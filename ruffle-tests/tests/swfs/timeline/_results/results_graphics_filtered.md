@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-11-28 21:46 UTC
+**Date**: 2026-11-28 22:42 UTC
 
-**Git SHA**: `c0386d0b36`
+**Git SHA**: `0ffde6a2e2`
 
-**Run Duration**: 4m 4s
+**Run Duration**: 7m 16s
 
 **Filtered**: 0 tests ignored out of 21 available
 
@@ -33,25 +33,25 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `clip_action_no_key_code` | 1 | 1.8s |  |
-| 2 | `frame_label_count_oom` | 1 | 2.8s |  |
-| 3 | `frame_script_cleanup` | 30 | 10.3s |  |
-| 4 | `frame_script_cleanup2` | 32 | 11.4s |  |
-| 5 | `frame_script_cleanup3` | 30 | 7.7s |  |
-| 6 | `frame_script_cleanup_goto` | 30 | 10.7s |  |
-| 7 | `frame_script_cleanup_goto2` | 34 | 7.5s |  |
-| 8 | `frame_script_cleanup_register_before_super` | 19 | 7.4s |  |
-| 9 | `frame_script_cleanup_remove_readd` | 17 | 7.3s |  |
-| 10 | `frame_script_construct` | 25 | 7.5s |  |
-| 11 | `missing_frame_scripts` | 22 | 7.5s |  |
+| 1 | `clip_action_no_key_code` | 1 | 20.6s |  |
+| 2 | `frame_label_count_oom` | 1 | 21.1s |  |
+| 3 | `frame_script_cleanup` | 30 | 33.7s |  |
+| 4 | `frame_script_cleanup2` | 32 | 26.6s |  |
+| 5 | `frame_script_cleanup3` | 30 | 25.8s |  |
+| 6 | `frame_script_cleanup_goto` | 30 | 26.3s |  |
+| 7 | `frame_script_cleanup_goto2` | 34 | 7.7s |  |
+| 8 | `frame_script_cleanup_register_before_super` | 19 | 10.5s |  |
+| 9 | `frame_script_cleanup_remove_readd` | 17 | 7.2s |  |
+| 10 | `frame_script_construct` | 25 | 26.2s |  |
+| 11 | `missing_frame_scripts` | 22 | 7.3s |  |
 | 12 | `scene_count_oom` | 1 | 1.7s |  |
-| 13 | `swf_9_event_goto_frame_script` | 5 | 7.5s |  |
-| 14 | `swf_9_frame_script_button_order` | 15 | 27.4s |  |
-| 15 | `swf_9_frame_script_cleanup_goto` | 30 | 10.9s |  |
-| 16 | `swf_9_frame_script_cleanup_goto2` | 34 | 7.9s |  |
+| 13 | `swf_9_event_goto_frame_script` | 5 | 26.2s |  |
+| 14 | `swf_9_frame_script_button_order` | 15 | 26.1s |  |
+| 15 | `swf_9_frame_script_cleanup_goto` | 30 | 25.9s |  |
+| 16 | `swf_9_frame_script_cleanup_goto2` | 34 | 7.7s |  |
 | 17 | `swf_9_frame_script_dynamic_goto` | 34 | 10.6s |  |
-| 18 | `swf_9_frame_script_dynamic_goto_2` | 33 | 7.8s |  |
-| 19 | `swf_9_frame_script_goto_later_clip` | 10 | 25.8s |  |
+| 18 | `swf_9_frame_script_dynamic_goto_2` | 33 | 31.8s |  |
+| 19 | `swf_9_frame_script_goto_later_clip` | 10 | 33.8s |  |
 
 ## Ruffle-Matched Tests
 
@@ -59,7 +59,7 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `frame_script_button_order` | 2 | 4 | 26.7s |  |
+| 1 | `frame_script_button_order` | 2 | 4 | 32.1s |  |
 
 ## Near-Passing Tests
 

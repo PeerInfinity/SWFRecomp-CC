@@ -6,26 +6,26 @@
 
 **Run Duration**: 48m 30s
 
-**Filtered**: 10 tests ignored out of 795 available
+**Filtered**: 9 tests ignored out of 795 available
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 785 |
-| Passing | **776** (98.9%) |
+| Total tests | 786 |
+| Passing | **776** (98.7%) |
 | Ruffle-matched | 4 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **780** (99.4%) |
-| Failing | 5 |
-| Total expected lines | 120307 |
-| Matching lines | 117187 (97.4%) |
-| Mismatched lines | 3120 |
+| Effective pass | **780** (99.2%) |
+| Failing | 6 |
+| Total expected lines | 126642 |
+| Matching lines | 123476 (97.5%) |
+| Mismatched lines | 3166 |
 
 ### Failure Breakdown
 
 | Category | Count | % of Failures |
 |----------|-------|---------------|
-| Output Mismatch | 5 | 100.0% |
+| Output Mismatch | 6 | 100.0% |
 
 ## Passing Tests
 
@@ -825,11 +825,12 @@
 
 Tests with output mismatch but >= 50% line match rate (low-hanging fruit).
 
-**1 tests** within reach
+**2 tests** within reach
 
 | # | Test | Match Rate | Matching | Total | Diff Lines | Notes |
 |---|------|------------|----------|-------|------------|-------|
-| 1 | `text_field_movie_clip_loader_own_listeners` | 53.6% | 15 | 28 | 13 |  |
+| 1 | `date` | 99.3% | 6289 | 6335 | 46 | [25](ruffle-tests/tests/swfs/avm1/_investigation/complete/DATE_PLAN.md) |
+| 2 | `text_field_movie_clip_loader_own_listeners` | 53.6% | 15 | 28 | 13 |  |
 
 ## Segfaults
 
@@ -845,15 +846,16 @@ No timeouts.
 
 ## All Output Mismatches
 
-**5 tests** with output mismatch, sorted by match rate (best first)
+**6 tests** with output mismatch, sorted by match rate (best first)
 
 | # | Test | Match Rate | Matching/Total | Actual | Expected | Notes |
 |---|------|------------|----------------|--------|----------|-------|
-| 1 | `text_field_movie_clip_loader_own_listeners` | 53.6% | 15/28 | 28 | 28 |  |
-| 2 | `set_property_values/swf4` | 19.9% | 346/1743 | 1743 | 1571 |  |
-| 3 | `globals_monkeypatch` | 16.0% | 49/306 | 222 | 306 |  |
-| 4 | `external_interface_monkeypatch` | 2.9% | 4/139 | 65 | 139 |  |
-| 5 | `shared_object_localhost_network` | 0.0% | 0/2 | 0 | 2 |  |
+| 1 | `date` | 99.3% | 6289/6335 | 6335 | 6335 | [25](ruffle-tests/tests/swfs/avm1/_investigation/complete/DATE_PLAN.md) |
+| 2 | `text_field_movie_clip_loader_own_listeners` | 53.6% | 15/28 | 28 | 28 |  |
+| 3 | `set_property_values/swf4` | 19.9% | 346/1743 | 1743 | 1571 |  |
+| 4 | `globals_monkeypatch` | 16.0% | 49/306 | 222 | 306 |  |
+| 5 | `external_interface_monkeypatch` | 2.9% | 4/139 | 65 | 139 |  |
+| 6 | `shared_object_localhost_network` | 0.0% | 0/2 | 0 | 2 |  |
 
 ## Investigation Documents
 
@@ -883,7 +885,7 @@ No timeouts.
 | 22 | [CREATETEXTFIELD_RENDERING_PLAN.md](ruffle-tests/tests/swfs/avm1/_investigation/blocked/CREATETEXTFIELD_RENDERING_PLAN.md) | 5 | 5 | 0 |
 | 23 | [CROSS_MOVIE_EXPORT_ISOLATION_PLAN.md](ruffle-tests/tests/swfs/avm1/_investigation/complete/CROSS_MOVIE_EXPORT_ISOLATION_PLAN.md) | 1 | 1 | 0 |
 | 24 | [CUSTOM_CLIP_METHODS_PLAN.md](ruffle-tests/tests/swfs/avm1/_investigation/complete/CUSTOM_CLIP_METHODS_PLAN.md) | 1 | 1 | 0 |
-| 25 | [DATE_PLAN.md](ruffle-tests/tests/swfs/avm1/_investigation/complete/DATE_PLAN.md) | 0 | 0 | 0 |
+| 25 | [DATE_PLAN.md](ruffle-tests/tests/swfs/avm1/_investigation/complete/DATE_PLAN.md) | 1 | 0 | 1 |
 | 26 | [DEFAULT_NAMES_PLAN.md](ruffle-tests/tests/swfs/avm1/_investigation/complete/DEFAULT_NAMES_PLAN.md) | 1 | 1 | 0 |
 | 27 | [DEPTH_REPLACEMENT_AUDIO_UNLOADING_PLAN.md](ruffle-tests/tests/swfs/avm1/_investigation/complete/DEPTH_REPLACEMENT_AUDIO_UNLOADING_PLAN.md) | 1 | 1 | 0 |
 | 28 | [DEVICE_FONT_RENDERING_PLAN.md](ruffle-tests/tests/swfs/avm1/_investigation/complete/DEVICE_FONT_RENDERING_PLAN.md) | 2 | 2 | 0 |

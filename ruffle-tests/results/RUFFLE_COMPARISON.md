@@ -1,7 +1,8 @@
 # SWFRecomp vs Ruffle vs Flash Player 32
 
-**Generated:** 2026-11-28 21:46 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
-**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46189388259
+**Generated:** 2026-11-28 22:42 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
+
+**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46193817906
 
 Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, `mode=graphics`), **Ruffle's own state** (the `known_failure` / `ignore` flags in the upstream `test.toml`), and **the golden's FP32 status** where a real Flash Player 32 capture exists. The project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image comparisons are a separate track and are not graded here.
 
@@ -19,7 +20,7 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 |---|---|---|---|---|---|---|---|---|---|
 | audio | 5 | 5 | · | · | · | · | · | · | · |
 | avm1 | 795 | 744 | 33 | 6 | 6 | 6 | · | · | · |
-| avm2 | 1,354 | 1,263 | 54 | 26 | 2 | 4 | 5 | · | · |
+| avm2 | 1,354 | 1,263 | 55 | 25 | 2 | 4 | 5 | · | · |
 | fonts | 9 | 8 | · | 1 | · | · | · | · | · |
 | from_avmplus | 1,574 | 1,511 | 51 | 5 | 2 | · | 5 | · | · |
 | from_gnash/actionscript.all | 243 | 102 | 91 | 47 | 3 | · | · | · | · |
@@ -35,10 +36,10 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 | text | 12 | 12 | · | · | · | · | · | · | · |
 | timeline | 21 | 16 | 3 | 1 | · | 1 | · | · | · |
 | visual | 151 | 149 | · | 2 | · | · | · | · | · |
-| **Upstream corpus** | **4,584** | **4,126** | **282** | **131** | **21** | **13** | **11** | **0** | **0** |
+| **Upstream corpus** | **4,584** | **4,126** | **283** | **130** | **21** | **13** | **11** | **0** | **0** |
 
-- **We pass 4,419 of 4,584 (96.4%).** Ruffle passes 4,139 (90.3%) by its own `test.toml` flags.
-- We pass **282** tests that Ruffle marks known_failure, and fail **13** that Ruffle passes.
+- **We pass 4,420 of 4,584 (96.4%).** Ruffle passes 4,139 (90.3%) by its own `test.toml` flags.
+- We pass **283** tests that Ruffle marks known_failure, and fail **13** that Ruffle passes.
 
 | Suite | Ruffle commit | Snapshot |
 |---|---|---|
@@ -66,13 +67,13 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 | FP32 | pass | rm | fail | Total |
 |---|---|---|---|---|
 | golden fixed to FP32 | 33 | 3 | 2 | 38 |
-| = FP32 | 116 | 73 | 15 | 204 |
+| = FP32 | 117 | 72 | 15 | 204 |
 | = FP32 (Win) | 5 | 20 | 1 | 26 |
 | FP10 variant | 0 | 4 | 0 | 4 |
 | untestable | 9 | 31 | 11 | 51 |
 | not checked | 4,256 | 0 | 5 | 4,261 |
 
-96 `rm` rows are graded against a golden FP32 is known to print, so they fail against Flash. The sweep checked only the non-passing rows of 2026-11-25 plus a sample of passes, so a blank FP32 cell is "not checked", not "not Flash".
+95 `rm` rows are graded against a golden FP32 is known to print, so they fail against Flash. The sweep checked only the non-passing rows of 2026-11-25 plus a sample of passes, so a blank FP32 cell is "not checked", not "not Flash".
 
 ## This project's own suite
 
@@ -194,6 +195,7 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `int_toprecision` | pass | KF |  | We pass, Ruffle KF |
 | `json_parse_numbers` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `matrix3d_append_rotation` | pass | KF |  | We pass, Ruffle KF |
+| `matrix3d_recompose_edge_cases` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `netconnection_serialize_arrays` | pass | KF | untestable | We pass, Ruffle KF |
 | `number_convert_edge_cases` | pass | KF |  | We pass, Ruffle KF |
 | `number_to_string` | pass | KF | = FP32 | We pass, Ruffle KF |
@@ -227,7 +229,6 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `error_1034_debug_string` | rm | KF | untestable | rm |
 | `gradient_values_readback` | rm | KF | = FP32 | rm |
 | `loader_events_2` | rm | KF | = FP32 | rm |
-| `matrix3d_recompose_edge_cases` | rm | KF | = FP32 | rm |
 | `number_convert_errors` | rm | KF | = FP32 | rm |
 | `primitive_bound_methods` | rm | KF | = FP32 | rm |
 | `simplebutton_childevents_multichild` | rm | KF | = FP32 | rm |

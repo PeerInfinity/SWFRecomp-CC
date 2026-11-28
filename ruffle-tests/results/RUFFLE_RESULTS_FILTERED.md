@@ -12,7 +12,7 @@
 | Suite | Pass | Total | Rate | Report |
 |-------|-----:|------:|-----:|--------|
 | audio | 4 | 5 | 80.0% | [details](../tests/swfs/audio/_results/results_filtered.md) |
-| avm1 | 776 | 785 | 98.9% | [details](../tests/swfs/avm1/_results/results_filtered.md) |
+| avm1 | 776 | 786 | 98.7% | [details](../tests/swfs/avm1/_results/results_filtered.md) |
 | avm2 | 1311 | 1325 | 98.9% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
 | fonts | 8 | 9 | 88.9% | [details](../tests/swfs/fonts/_results/results_filtered.md) |
 | from_avmplus | 1567 | 1572 | 99.7% | [details](../tests/swfs/from_avmplus/_results/results_filtered.md) |
@@ -31,19 +31,19 @@
 | text | 12 | 12 | 100% | [details](../tests/swfs/text/_results/results_filtered.md) |
 | timeline | 16 | 17 | 94.1% | [details](../tests/swfs/timeline/_results/results_filtered.md) |
 | visual | 149 | 151 | 98.7% | [details](../tests/swfs/visual/_results/results_filtered.md) |
-| **Upstream corpus** (all but regression) | **4402** | **4528** | **97.2%** | |
-| **Total** (upstream + this project's own suite) | **4749** | **4875** | **97.4%** | |
+| **Upstream corpus** (all but regression) | **4402** | **4529** | **97.2%** | |
+| **Total** (upstream + this project's own suite) | **4749** | **4876** | **97.4%** | |
 
 *Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
-*52 tests ignored.*
+*51 tests ignored.*
 
 ## Line-Level Accuracy
 
 | Suite | Matching | Expected | Accuracy |
 |-------|--------:|---------:|---------:|
 | audio | 18 | 24 | 75.0% |
-| avm1 | 117,187 | 120,307 | 97.4% |
+| avm1 | 123,476 | 126,642 | 97.5% |
 | avm2 | 161,647 | 162,785 | 99.3% |
 | fonts | 363 | 377 | 96.3% |
 | from_avmplus | 85,944 | 85,970 | 99.97% |
@@ -62,14 +62,14 @@
 | text | 979 | 979 | 100% |
 | timeline | 370 | 371 | 99.7% |
 | visual | 301 | 350 | 86.0% |
-| **Total** | **409,733** | **415,966** | **98.5%** |
+| **Total** | **416,022** | **422,301** | **98.5%** |
 
 ## Failure Breakdown
 
 | Suite | output_mismatch | ruffle_matched |
 |-------|-----------------:|----------------:|
 | audio | 1 | - |
-| avm1 | 5 | 4 |
+| avm1 | 6 | 4 |
 | avm2 | 2 | 12 |
 | fonts | - | 1 |
 | from_avmplus | - | 5 |
@@ -88,7 +88,7 @@
 | text | - | - |
 | timeline | - | 1 |
 | visual | - | 2 |
-| **Total** | **15** | **111** |
+| **Total** | **16** | **111** |
 
 ## Near-Passing Tests (≥80% line match)
 
@@ -96,6 +96,7 @@ Tests with `output_mismatch` status but ≥80% of expected lines matching.
 
 | Suite | Test | Match Rate |
 |-------|------|----------:|
+| avm1 | date | 99% |
 | avm2 | shared_object | 90% |
 
 ## Flash-Spec Results
@@ -117,10 +118,10 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 
 ### avm1
 
-- **Pass:** 776/785 (98.9%)
-- **Ignored:** 10 tests
+- **Pass:** 776/786 (98.7%)
+- **Ignored:** 9 tests
 - **Duration:** 48m30s across 30 shards
-- **Lines:** 117,187/120,307 matching (97.4%)
+- **Lines:** 123,476/126,642 matching (97.5%)
 - **Avg test duration:** 3.6s — slowest: `netstream_play_flv_screen` (33.2s)
 
 ### avm2

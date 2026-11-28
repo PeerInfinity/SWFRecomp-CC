@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-11-28T07:02:09.882113+00:00",
-    "git_sha": "3dfab12779f578444ee527167da7ee8e759fe388",
-    "duration_seconds": 44.3,
+    "timestamp": "2026-11-28T21:46:05.993847+00:00",
+    "git_sha": "c0386d0b3627e2af2027fc3c35b467d5b525632a",
+    "duration_seconds": 50.13,
     "total_available": 3,
     "shards": 30,
     "expected_shards": 30
@@ -20,8 +20,8 @@
       "test": "avm1_imports_avm1",
       "phases": {
         "recomp": 0.007,
-        "compile": 1.716,
-        "run": 0.723
+        "compile": 1.582,
+        "run": 0.697
       },
       "num_frames": 1,
       "lines": {
@@ -29,7 +29,7 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 2.58,
+      "duration": 2.42,
       "image_comparisons": {
         "output": {
           "status": "pass",
@@ -38,30 +38,7 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": false,
-          "stats": {
-            "width": 550,
-            "height": 400,
-            "total_channels": 880000,
-            "max_diff": 128,
-            "diff_channels": 1687,
-            "mean_diff": 0.0693,
-            "checks": [
-              {
-                "tolerance": 100,
-                "max_outliers": 500,
-                "outliers": 27,
-                "passed": true
-              }
-            ],
-            "applicable_checks": 1,
-            "failed_checks": 0,
-            "outliers": 27,
-            "max_outliers": 500,
-            "tolerance": 100,
-            "excess_outliers": 0
-          },
-          "expected_source": "repo"
+          "known_failure": false
         }
       },
       "status": "pass"
@@ -69,9 +46,9 @@
     {
       "test": "avm1_non_swf_import",
       "phases": {
-        "recomp": 0.004,
-        "compile": 20.612,
-        "run": 0.342
+        "recomp": 0.006,
+        "compile": 26.533,
+        "run": 0.458
       },
       "num_frames": 4,
       "lines": {
@@ -79,14 +56,14 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 20.96,
+      "duration": 27.01,
       "status": "pass"
     },
     {
       "test": "empty_url",
       "phases": {
         "recomp": 0.004,
-        "compile": 20.325,
+        "compile": 20.253,
         "run": 0.341
       },
       "num_frames": 2,
@@ -95,7 +72,7 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 20.67,
+      "duration": 20.6,
       "status": "pass"
     }
   ]
