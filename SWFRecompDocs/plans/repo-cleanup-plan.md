@@ -1006,3 +1006,55 @@ longer tells a session to `git add -f` a SWF. Nothing was untracked, so there wa
 
 ### Next slice
 S6 (branch and worktree prune, §3 S6) is unchanged. S7 no longer blocks the next fan-out.
+
+## 15. S6 closeout (2026-11-28, session `cleanup-s6-branch-worktree-prune`)
+
+**Done.** `git worktree list` shows the main tree plus the three held worktrees; `git branch` lists `master` and
+`seedling-wasm-leak`; origin has `master`, `ruffle-test-results` and `ruffle-image-results` only. The tree was quiet
+(no cleanup or fan-out session busy; `origin/master` head `68cfbc293`). No CI: nothing tracked changed.
+
+### Worktrees (4 removed, 1 pruned, 3 held)
+- **Removed** with plain `git worktree remove` (no `--force`): `SWFRecomp-CC-frameleak` (`344c85a16`),
+  `SWFRecomp-CC-frameleak-p4f` (`3dba9ba19`), `SWFRecomp-CC-p4e` (`bdf734c46`), `SWFRecomp-CC-rebuild` (`4c450f076`).
+  All four had an empty `git status --porcelain`, and no process had its cwd in any of them.
+- **Pruned:** the dead scratchpad worktree `wt-browser` (`git worktree prune`).
+- **Unlanded commit found: one, and its content is on master.** `3dba9ba19` (frameleak-p4f, detached on
+  `4c450f076`) was the build-only commit for the fix-only p4f Seedling rebuild. Every added line of it is in
+  `avm2_class.c` on master, which landed separately as `c1fa89bc2`. Archipelago-CC's plans cite it as provenance
+  (`seedling-wasm-rebuild-r2-plan.md`, `seedling-js-substrate-plan.md`). Nothing pins it. It is now unreachable,
+  so a `format-patch` copy was kept.
+- **Residue** (304 MB, nothing deleted): `~/CC/SWFRecomp-CC-local-residue/s6-worktrees/`, with a `README.md`:
+  - `frameleak-p4f/0001-*.patch`: the `3dba9ba19` patch;
+  - `p4e/docs2-examples/`, `rebuild/docs2-examples/`: the gitignored Seedling demo build outputs (p4d, p4e, p4ectl,
+    p4f, original, each also as a `_ruffle` variant).
+  The other ignored files (`SWFRecomp/build*`, `Recompiled*`, `__pycache__`) can be rebuilt, so they went with the
+  worktrees.
+- **Held (D11e / js-24 via `user-decisions-liaison-7`):** `SWFRecomp-CC-p4h`, `SWFRecomp-CC-p4h-rc1`,
+  `SWFRecomp-CC-wasm-leak`. They were not inspected or touched. **Re-ask trigger: Archipelago-CC's P2 (the p4h
+  default flip) has landed.**
+
+### Local branches (291 deleted)
+- 288 deleted with `git branch -d`, which refuses unmerged branches.
+- 3 unmerged branches were deleted with `-D`, on Robert's explicit word for each:
+  - `claude/explore-repository-files-011CUq1NmiHuuom4iGjkCrf1` (`77a8c8d2a`, 2025-11-05, repo-access notes);
+  - `t5-iso-base` (`dce1e5bec`) and `t5-iso-v1` (`51a337d5d`), the July tranche-5 CI isolation arms.
+- **Brief delta:** §3 S6 counted `seedling-wasm-leak` among the unmerged branches, but it is 0 commits ahead of
+  master, so it is merged. It is kept only because of the D11e hold, and `-d` would delete it at re-ask time.
+
+### Remote branches (11 deleted, Robert's rulings)
+| Branch | Last commit | State | Why it could go |
+|---|---|---|---|
+| `claude/swfrecomp-loaded-shell-phase2-ay014w` | 2026-11-23 | 3 ahead | s26 worker; patch and report in the history repo `session26-fanout-reports/` |
+| `claude/w2-avm1-leftovers-land-tr2wbq` | 2026-11-24 | 2 ahead | s27 worker; archived |
+| `claude/w2-flash-stroke-width-ebd9iq` | 2026-11-25 | 2 ahead | s28 worker; archived (3 patch variants) |
+| `claude/w2-netstream-flv-screen-iv54cy` | 2026-11-22 | 1 ahead | s25 worker; archived |
+| `claude/w2-textformat-ctor-7ashd0` | 2026-11-22 | 1 ahead | s24 worker; archived |
+| `claude/w3-enterframe-root-goto-io887d` | 2026-11-26 | 1 ahead | s28 worker; archived |
+| `fanout/s4-check-{bare,graphics,nographics}` | 2026-11-28 | 1 ahead each | S4 checks; archived (§11) |
+| `lowq-fixes` | 2026-11-26 | merged | fully landed |
+| `t5-iso-v1` | 2026-07-27 | 2 ahead | July isolation arm; `loader-arc.md` cites its run IDs, which still resolve |
+
+The `git push origin --delete` was not blocked by the permission check.
+
+### Next slice
+**R2, plus the P2 re-ask for the held worktrees and `seedling-wasm-leak`.** Both wait for Archipelago-CC's P2.
