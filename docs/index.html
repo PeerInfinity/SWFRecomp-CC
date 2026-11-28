@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SWFRecomp - Static Flash Recompiler</title>
+    <title>SWFRecomp-CC - Static Flash Recompiler</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -289,21 +289,23 @@
 <body>
     <div class="container">
         <header>
-            <h1>SWFRecomp</h1>
+            <h1>SWFRecomp-CC</h1>
             <p class="tagline">Static Flash Recompiler</p>
-            <p class="subtitle">Preserving Flash content forever through static recompilation to WebAssembly</p>
+            <p class="subtitle">Flash SWFs (AVM1 and AVM2) recompiled ahead of time to C, then to native code or WebAssembly on WebGPU</p>
         </header>
 
         <main>
             <section>
-                <h2>What is SWFRecomp?</h2>
+                <h2>What is SWFRecomp-CC?</h2>
                 <p>
-                    SWFRecomp is a <strong>static recompiler</strong> that translates Flash SWF files into portable C code,
+                    SWFRecomp-CC is a <strong>static recompiler</strong> that translates Flash SWF files into portable C code,
                     which can then be compiled to native executables or WebAssembly for modern web browsers.
                 </p>
                 <p>
-                    Unlike emulators that interpret Flash bytecode at runtime, SWFRecomp performs a one-time
-                    translation, enabling Flash content to run natively without the Flash Player plugin.
+                    Unlike emulators that interpret Flash bytecode at runtime, it performs a one-time
+                    translation, so Flash content runs without the Flash Player plugin. Its target is the behaviour of
+                    Flash Player 32, measured against Ruffle's test corpus. It is a fork of LittleCube's
+                    <a href="https://github.com/SWFRecomp/SWFRecomp" target="_blank">SWFRecomp</a>.
                 </p>
             </section>
 
@@ -314,7 +316,7 @@
                 </div>
                 <div class="feature">
                     <h3>WebAssembly Output</h3>
-                    <p>Compile to WASM for native browser execution with near-native performance</p>
+                    <p>Compile to WebAssembly and run in the browser on WebGPU, with no interpreter</p>
                 </div>
                 <div class="feature">
                     <h3>Native Builds</h3>
@@ -324,7 +326,7 @@
 
             <section class="demo-section" style="border-left-color: #e94560;">
                 <h2 style="color: #e94560; border-bottom-color: #e94560;">Try It In Your Browser</h2>
-                <p>The recompiler runs in your browser &mdash; no server needed. Drop a .swf file, watch it get recompiled to C client-side, and download a build bundle (generated C + runtime snapshot + build script) that Emscripten turns into a WebGPU WASM page on your machine.</p>
+                <p>The recompiler runs in your browser &mdash; no server needed. Drop a .swf file and it is recompiled to C in the page. Download the C with a build script, or compile and run it there with no toolchain installed. The in-page compile needs Chrome or Chromium 137+ (JSPI) and downloads a 110.7 MB clang package once; every page here needs WebGPU.</p>
                 <div style="margin-top: 15px; display: flex; gap: 12px; flex-wrap: wrap;">
                     <a href="recompiler/" class="card-link primary" style="background: #e94560; font-size: 1em; padding: 10px 24px;">Open In-Browser Recompiler</a>
                     <a href="demo.html" class="card-link compare" style="font-size: 1em; padding: 10px 24px;">View SWF in Ruffle</a>
@@ -407,14 +409,14 @@
                 <a href="injector/">Runtime SWF Injection</a>
                 <a href="demo.html">View SWF in Ruffle</a>
                 <a href="image-dashboard/">Graphics Image-Comparison Dashboard</a>
-                <a href="https://github.com/SWFRecomp/SWFRecomp" target="_blank">GitHub Repository</a>
-                <a href="https://github.com/SWFRecomp/SWFRecomp/blob/master/README.md" target="_blank">Documentation</a>
-                <a href="https://github.com/SWFRecomp/SWFModernRuntime" target="_blank">SWFModernRuntime</a>
+                <a href="https://github.com/PeerInfinity/SWFRecomp-CC" target="_blank">GitHub Repository</a>
+                <a href="https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/README.md" target="_blank">Documentation</a>
+                <a href="https://github.com/SWFRecomp/SWFRecomp" target="_blank">Upstream SWFRecomp</a>
             </section>
         </main>
 
         <footer>
-            <p>SWFRecomp - Preserving Flash History Through Modern Technology</p>
+            <p>SWFRecomp-CC &middot; MIT licence &middot; <a href="https://github.com/PeerInfinity/SWFRecomp-CC">github.com/PeerInfinity/SWFRecomp-CC</a></p>
         </footer>
     </div>
 
