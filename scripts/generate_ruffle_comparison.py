@@ -254,6 +254,7 @@ def generate(rows, classified, run_url):
     L.append(f"**Generated:** {now} by CI (`scripts/generate_ruffle_comparison.py`, called from "
              "`scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.")
     if run_url:
+        L.append("")
         L.append(f"**Last publishing run:** {run_url}")
     L.append("")
     L.append("Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, "

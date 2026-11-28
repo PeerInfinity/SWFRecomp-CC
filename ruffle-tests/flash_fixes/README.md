@@ -15,6 +15,12 @@ download.
   is NOT applied and the entry prints `STALE`; re-check the new golden against Flash. If upstream ships our fix byte
   for byte, it prints `UPSTREAMED`; delete the entry.
 
+**`fp32_trace_provenance.json`** (not read by `apply_flash_fixes.py`): the verdicts of the s28 trace-provenance sweep
+(2026-11-25), 315 rows saying whether FP32 prints each graded trace golden. It was imported verbatim from
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance.md`. Its only reader is the FP32
+column of [`../results/RUFFLE_COMPARISON.md`](../results/RUFFLE_COMPARISON.md), where a `fixes.json` entry applied on
+the run takes precedence. When a new trace sweep supersedes s28, replace the file rather than merging into it.
+
 ## Rules for adding an entry
 
 1. **The evidence is a real Flash Player 32 capture** (`tools/flash-oracle/`), never a Ruffle render and never our own
