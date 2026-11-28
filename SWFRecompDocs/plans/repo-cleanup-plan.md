@@ -1058,3 +1058,69 @@ The `git push origin --delete` was not blocked by the permission check.
 
 ### Next slice
 **R2, plus the P2 re-ask for the held worktrees and `seedling-wasm-leak`.** Both wait for Archipelago-CC's P2.
+
+## 16. Blind review and its fixes (D13, Robert, 2026-11-28)
+
+**The review:**
+- The session `blind-review` was launched from the local Ruffle checkout (`~/CC/ruffle`), so it had no SWFRecomp-CC
+  `CLAUDE.md` or memory loaded. It read fresh public clones as a Ruffle developer would, at SWFRecomp-CC `7540a7ad3`.
+- Report: `SWFRecomp-CC-history:SWFRecompDocs/plans/repo-cleanup/blind-review-2026-11-28.md` (history `d7f16ca`).
+- Verdict: serious and well documented, with exemplary attribution (the ports it spot-checked are correct). Blocking:
+  - **B1:** pre-oracle "Ruffle golden is wrong" entries in `RUFFLE_VS_FLASH_DIFFERENCES.md`. `native_objects_swf6`
+    was confirmed wrong (Ruffle's Flash golden itself says `undefined`).
+  - **B2:** no correction was ever sent upstream.
+  - **B3:** the README totals don't match the results table (`from_shumway/avm1` is missing, and `regression` is mixed
+    in).
+- The confusing and polish items are in the report §3.
+
+**Rulings:**
+
+| # | Ruling |
+|---|---|
+| D13a | **Audit B1 with the FP32 oracle (slice B1).** Every entry is capture-backed, corrected or removed. The cross-suite policy docs move out of `avm1/_investigation/`. |
+| D13b | **Upstream reports live IN THIS REPO with an index page (slice U1).** Nothing is filed at `ruffle-rs/ruffle`. |
+| D13c | **One docs slice now (slice D1)**, in parallel with B1. |
+| D13d | **All four extras:** the swfrecomp-browser root redirect, the sibling openers and moving `docs2/` out (all in D1), plus a CI-generated SWFRecomp-vs-Ruffle comparison (slice C1). |
+
+**Slices:**
+- **B1: the RUFFLE_VS_FLASH oracle audit (local; the FP32 projectors never leave this machine).**
+  - Run every `RUFFLE_VS_FLASH_DIFFERENCES.md` entry through `tools/flash-oracle/`.
+  - Mark each entry **capture-backed** (with the capture path), **corrected**, or **removed**.
+  - If a "keep Flash-correct" decision turns out wrong, fix the runtime to match FP32, add a `flash_fixes/` entry if
+    the Ruffle golden is the wrong one, and run per-change CI (`categories=full` if AVM2 is touched).
+  - In `ACCEPTED_DIFFS.md`, `RUFFLE_COMPAT_TWEAKS.md` and `FLASH_BUGS_REPLICATED.md`, mark claims that have no capture
+    as unverified. Don't re-audit those three.
+  - Move the four policy docs to `ruffle-tests/policy/`, with stubs. Update the `CLAUDE.md` §"Documenting Accepted
+    Diffs" paths, the referencing files and the memories.
+  - **Done:** no entry lacks a verdict, `native_objects_swf6` is fixed, the docs have moved and the links pass
+    `check_links.py`, and CI passes with no pass→fail.
+- **D1: docs fixes from the review (now, in parallel with B1).**
+  - Reconcile the README headline with `ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`: include
+    `from_shumway/avm1`, and report `regression` separately from the upstream corpus.
+  - Update the stale facts in `CLAUDE.md`.
+  - Add `SWFRecompDocs/GLOSSARY.md`, linked from the README.
+  - Add a README "Known limitations" section: no run-time loading of SWFs that weren't recompiled, WebGPU required,
+    Chromium 137+ with JSPI and the 110 MB clang download for the in-page compile, and the Flixel fast paths.
+  - Pages landing (`docs/index.html`): name it SWFRecomp-CC, drop "near-native" and "forever", and describe the
+    in-page compile.
+  - Pin the Ruffle version in `docs/demo.html`.
+  - Add a root `index.html` redirect in swfrecomp-browser, and one-line openers in swfrecomp-browser and
+    SWFRecomp-CC-history. **seedling-wasm is untouched**, since every commit there costs an Archipelago bump.
+  - Move the tracked `docs2/` to the history repo (D13d). It remains a local-only tree.
+  - Deploy Pages and check that the Deploy step ran.
+  - **Leave the four policy docs' paths alone;** B1 moves them.
+  - **Done:** the README totals equal the table, and the links pass. Pages is deployed and the swfrecomp-browser root
+    no longer 404s.
+- **U1: upstream reports with an index, after B1.**
+  - For each capture-backed correction (`flash_fixes/` plus the B1 entries ruled "Ruffle golden wrong"), write one
+    report under `ruffle-tests/upstream-reports/`: the test, Ruffle's golden, the FP32 capture, the diff, and the
+    capture method.
+  - Add an index page there, linked from the README and from each `flash_fixes` entry.
+  - Nothing is filed upstream.
+  - **Done:** every capture-backed correction has a report, and the index lists them all.
+- **C1: CI-generated SWFRecomp-vs-Ruffle comparison, after D1.**
+  - CI publishes a current comparison across all suites, AVM1 and AVM2. For each row: our verdict, Ruffle's
+    `known_failure` state from `test.toml`, and the FP32 status where `flash_fixes` or captures exist.
+  - It replaces the May 2026 `RUFFLE_COMPARISON*.md` snapshot in `ruffle-tests/results/`.
+  - It must follow S3's results-merge rule.
+  - **Done:** a full CI run publishes it, the README links it, and the old snapshot is retired.
