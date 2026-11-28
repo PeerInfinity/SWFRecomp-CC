@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-11-28 08:08 UTC
+**Date**: 2026-11-28 23:58 UTC
 
-**Git SHA**: `3dfab12779`
+**Git SHA**: `644c4861f0`
 
-**Run Duration**: 1m 20s
+**Run Duration**: 1m 37s
 
 ## Summary
 
@@ -24,12 +24,12 @@
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
 | 1 | `convolution_filter_big_matrix` | 2 | 19.7s |  |
-| 2 | `lzma_length_too_long` | 19 | 19.4s |  |
-| 3 | `lzma_length_too_short` | 18 | 1.1s |  |
-| 4 | `swf_length_too_long` | 18 | 18.6s |  |
+| 2 | `lzma_length_too_long` | 19 | 25.2s |  |
+| 3 | `lzma_length_too_short` | 18 | 1.3s |  |
+| 4 | `swf_length_too_long` | 18 | 26.3s |  |
 | 5 | `swf_length_too_short_no_end` | 19 | 1.1s |  |
-| 6 | `swf_length_too_short_no_second_frame` | 18 | 18.9s |  |
-| 7 | `swf_length_zero` | 0 | 1.4s |  |
+| 6 | `swf_length_too_short_no_second_frame` | 18 | 21.8s |  |
+| 7 | `swf_length_zero` | 0 | 1.0s |  |
 
 ## Near-Passing Tests
 

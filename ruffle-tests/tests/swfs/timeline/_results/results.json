@@ -1,26 +1,28 @@
 {
   "metadata": {
-    "timestamp": "2026-11-28T08:08:56.347583+00:00",
-    "git_sha": "3dfab12779f578444ee527167da7ee8e759fe388",
-    "duration_seconds": 324.6,
-    "total_available": 17,
+    "timestamp": "2026-11-28T23:58:17.398199+00:00",
+    "git_sha": "644c4861f07afb0068882a853912dc52dc6ba4ed",
+    "duration_seconds": 409.78,
+    "total_available": 21,
     "shards": 30,
     "expected_shards": 30
   },
-  "total": 17,
-  "pass": 16,
+  "total": 21,
+  "pass": 19,
   "ruffle_matched": 1,
-  "fail": 0,
-  "pass_rate": 94.1,
-  "effective_pass": 17,
-  "effective_pass_rate": 100.0,
-  "breakdown": {},
+  "fail": 1,
+  "pass_rate": 90.5,
+  "effective_pass": 20,
+  "effective_pass_rate": 95.2,
+  "breakdown": {
+    "output_mismatch": 1
+  },
   "tests": [
     {
       "test": "clip_action_no_key_code",
       "phases": {
         "recomp": 0.006,
-        "compile": 19.711,
+        "compile": 19.786,
         "run": 0.002
       },
       "num_frames": 16,
@@ -29,14 +31,14 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 19.72,
+      "duration": 19.8,
       "status": "pass"
     },
     {
       "test": "frame_label_count_oom",
       "phases": {
-        "recomp": 0.004,
-        "compile": 19.482,
+        "recomp": 0.006,
+        "compile": 24.593,
         "run": 0.002
       },
       "num_frames": 16,
@@ -45,15 +47,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 19.49,
+      "duration": 24.61,
       "status": "pass"
     },
     {
       "test": "frame_script_button_order",
       "phases": {
-        "recomp": 0.012,
-        "compile": 24.661,
-        "run": 0.004
+        "recomp": 0.015,
+        "compile": 23.733,
+        "run": 0.005
       },
       "num_frames": 20,
       "lines": {
@@ -61,7 +63,7 @@
         "expected_lines": 14,
         "matching_lines": 13
       },
-      "duration": 24.68,
+      "duration": 23.76,
       "ruffle_diff_count": 4,
       "ours_diff_count": 2,
       "status": "ruffle_matched",
@@ -70,9 +72,9 @@
     {
       "test": "frame_script_cleanup",
       "phases": {
-        "recomp": 0.017,
-        "compile": 23.679,
-        "run": 0.004
+        "recomp": 0.023,
+        "compile": 34.075,
+        "run": 0.006
       },
       "num_frames": 20,
       "lines": {
@@ -80,14 +82,14 @@
         "expected_lines": 30,
         "matching_lines": 30
       },
-      "duration": 23.71,
+      "duration": 34.12,
       "status": "pass"
     },
     {
       "test": "frame_script_cleanup2",
       "phases": {
         "recomp": 0.013,
-        "compile": 25.179,
+        "compile": 25.084,
         "run": 0.004
       },
       "num_frames": 20,
@@ -96,30 +98,14 @@
         "expected_lines": 32,
         "matching_lines": 32
       },
-      "duration": 25.2,
+      "duration": 25.11,
       "status": "pass"
     },
     {
       "test": "frame_script_cleanup3",
       "phases": {
-        "recomp": 0.013,
-        "compile": 24.28,
-        "run": 0.004
-      },
-      "num_frames": 20,
-      "lines": {
-        "actual_lines": 30,
-        "expected_lines": 30,
-        "matching_lines": 30
-      },
-      "duration": 24.3,
-      "status": "pass"
-    },
-    {
-      "test": "frame_script_cleanup_goto",
-      "phases": {
-        "recomp": 0.021,
-        "compile": 32.997,
+        "recomp": 0.02,
+        "compile": 27.992,
         "run": 0.005
       },
       "num_frames": 20,
@@ -128,14 +114,30 @@
         "expected_lines": 30,
         "matching_lines": 30
       },
-      "duration": 33.03,
+      "duration": 28.03,
+      "status": "pass"
+    },
+    {
+      "test": "frame_script_cleanup_goto",
+      "phases": {
+        "recomp": 0.013,
+        "compile": 24.928,
+        "run": 0.004
+      },
+      "num_frames": 20,
+      "lines": {
+        "actual_lines": 30,
+        "expected_lines": 30,
+        "matching_lines": 30
+      },
+      "duration": 24.95,
       "status": "pass"
     },
     {
       "test": "frame_script_cleanup_goto2",
       "phases": {
         "recomp": 0.013,
-        "compile": 6.472,
+        "compile": 6.56,
         "run": 0.004
       },
       "num_frames": 20,
@@ -144,14 +146,65 @@
         "expected_lines": 34,
         "matching_lines": 34
       },
-      "duration": 6.49,
+      "duration": 6.58,
       "status": "pass"
+    },
+    {
+      "test": "frame_script_cleanup_register_before_super",
+      "phases": {
+        "recomp": 0.007,
+        "compile": 5.417,
+        "run": 0.005
+      },
+      "num_frames": 3,
+      "lines": {
+        "actual_lines": 19,
+        "expected_lines": 19,
+        "matching_lines": 19
+      },
+      "duration": 5.44,
+      "status": "pass"
+    },
+    {
+      "test": "frame_script_cleanup_remove_readd",
+      "phases": {
+        "recomp": 0.004,
+        "compile": 5.958,
+        "run": 0.003
+      },
+      "num_frames": 3,
+      "lines": {
+        "actual_lines": 17,
+        "expected_lines": 17,
+        "matching_lines": 17
+      },
+      "duration": 5.97,
+      "status": "pass"
+    },
+    {
+      "test": "frame_script_cleanup_replace_then_goto",
+      "phases": {
+        "recomp": 0.008,
+        "compile": 32.177,
+        "run": 0.006
+      },
+      "num_frames": 3,
+      "lines": {
+        "actual_lines": 14,
+        "expected_lines": 15,
+        "matching_lines": 9
+      },
+      "duration": 32.2,
+      "status": "output_mismatch",
+      "detail": "6 line(s) differ (actual=14, expected=15)",
+      "actual_output": "... (3 lines before) ...\nA frame1\nB frame1 start\nA replacing its frame script\nB gotoAndStop(1)\nB frame1 end\nexitFrame 1\nexitFrame 1\nenterFrame 2\nexitFrame 2\nenterFrame 3\nexitFrame 3",
+      "expected_output": "... (3 lines before) ...\nA frame1\nB frame1 start\nA replacing its frame script\nB gotoAndStop(1)\nB frame1 end\nA frame1b\nexitFrame 1\nexitFrame 1\nenterFrame 2\nexitFrame 2\nenterFrame 3\nexitFrame 3"
     },
     {
       "test": "frame_script_construct",
       "phases": {
-        "recomp": 0.014,
-        "compile": 20.033,
+        "recomp": 0.015,
+        "compile": 21.116,
         "run": 0.004
       },
       "num_frames": 20,
@@ -160,15 +213,15 @@
         "expected_lines": 25,
         "matching_lines": 25
       },
-      "duration": 20.06,
+      "duration": 21.14,
       "status": "pass"
     },
     {
       "test": "missing_frame_scripts",
       "phases": {
-        "recomp": 0.012,
-        "compile": 24.577,
-        "run": 0.003
+        "recomp": 0.02,
+        "compile": 5.511,
+        "run": 0.004
       },
       "num_frames": 20,
       "lines": {
@@ -176,15 +229,15 @@
         "expected_lines": 22,
         "matching_lines": 22
       },
-      "duration": 24.6,
+      "duration": 5.54,
       "status": "pass"
     },
     {
       "test": "scene_count_oom",
       "phases": {
-        "recomp": 0.004,
-        "compile": 0.99,
-        "run": 0.001
+        "recomp": 0.006,
+        "compile": 1.654,
+        "run": 0.002
       },
       "num_frames": 16,
       "lines": {
@@ -192,15 +245,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 1.0,
+      "duration": 1.67,
       "status": "pass"
     },
     {
       "test": "swf_9_event_goto_frame_script",
       "phases": {
         "recomp": 0.012,
-        "compile": 23.925,
-        "run": 0.003
+        "compile": 24.405,
+        "run": 0.004
       },
       "num_frames": 5,
       "lines": {
@@ -208,15 +261,15 @@
         "expected_lines": 5,
         "matching_lines": 5
       },
-      "duration": 23.94,
+      "duration": 24.43,
       "status": "pass"
     },
     {
       "test": "swf_9_frame_script_button_order",
       "phases": {
-        "recomp": 0.021,
-        "compile": 32.132,
-        "run": 0.006
+        "recomp": 0.017,
+        "compile": 23.701,
+        "run": 0.003
       },
       "num_frames": 20,
       "lines": {
@@ -224,14 +277,14 @@
         "expected_lines": 15,
         "matching_lines": 15
       },
-      "duration": 32.18,
+      "duration": 23.73,
       "status": "pass"
     },
     {
       "test": "swf_9_frame_script_cleanup_goto",
       "phases": {
-        "recomp": 0.013,
-        "compile": 6.307,
+        "recomp": 0.019,
+        "compile": 31.324,
         "run": 0.004
       },
       "num_frames": 20,
@@ -240,14 +293,14 @@
         "expected_lines": 30,
         "matching_lines": 30
       },
-      "duration": 6.33,
+      "duration": 31.37,
       "status": "pass"
     },
     {
       "test": "swf_9_frame_script_cleanup_goto2",
       "phases": {
-        "recomp": 0.014,
-        "compile": 5.686,
+        "recomp": 0.013,
+        "compile": 6.64,
         "run": 0.004
       },
       "num_frames": 20,
@@ -256,15 +309,15 @@
         "expected_lines": 34,
         "matching_lines": 34
       },
-      "duration": 5.71,
+      "duration": 6.66,
       "status": "pass"
     },
     {
       "test": "swf_9_frame_script_dynamic_goto",
       "phases": {
-        "recomp": 0.019,
-        "compile": 26.403,
-        "run": 0.005
+        "recomp": 0.016,
+        "compile": 7.025,
+        "run": 0.004
       },
       "num_frames": 20,
       "lines": {
@@ -272,14 +325,14 @@
         "expected_lines": 34,
         "matching_lines": 34
       },
-      "duration": 26.43,
+      "duration": 7.05,
       "status": "pass"
     },
     {
       "test": "swf_9_frame_script_dynamic_goto_2",
       "phases": {
-        "recomp": 0.017,
-        "compile": 7.152,
+        "recomp": 0.013,
+        "compile": 25.005,
         "run": 0.004
       },
       "num_frames": 20,
@@ -288,7 +341,23 @@
         "expected_lines": 33,
         "matching_lines": 33
       },
-      "duration": 7.18,
+      "duration": 25.03,
+      "status": "pass"
+    },
+    {
+      "test": "swf_9_frame_script_goto_later_clip",
+      "phases": {
+        "recomp": 0.008,
+        "compile": 31.888,
+        "run": 0.005
+      },
+      "num_frames": 3,
+      "lines": {
+        "actual_lines": 10,
+        "expected_lines": 10,
+        "matching_lines": 10
+      },
+      "duration": 31.91,
       "status": "pass"
     }
   ]
