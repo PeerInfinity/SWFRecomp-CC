@@ -7,7 +7,7 @@
 > [`SWFRecompDocs/plans/video-codec-support-plan.md`](../../../../../../SWFRecompDocs/plans/video-codec-support-plan.md);
 > Phase A of that plan delivered Spark decode via libavcodec. Remaining
 > pixel-level diff vs Ruffle is documented in
-> [`ACCEPTED_DIFFS.md`](../ACCEPTED_DIFFS.md) Category 9 and tracked by
+> [`ACCEPTED_DIFFS.md`](../../../../../policy/ACCEPTED_DIFFS.md) Category 9 and tracked by
 > [`ignored_tests.txt`](../../../../../ignored_tests.txt). This document is
 > retained as the original Phase 1 hypothesis-ranking record.
 

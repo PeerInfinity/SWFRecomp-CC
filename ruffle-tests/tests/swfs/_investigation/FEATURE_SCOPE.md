@@ -357,10 +357,10 @@ even if it currently has a low match rate.
 | Document | Purpose |
 |----------|---------|
 | `avm1/_investigation/IMAGE_COMPARISON_TESTS.md` | Headless image test status, tier breakdown, rendering gaps |
-| `avm1/_investigation/ACCEPTED_DIFFS.md` | Tests with permanently unfixable diffs |
-| `avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md` | Where we match Flash but not Ruffle |
-| `avm1/_investigation/RUFFLE_COMPAT_TWEAKS.md` | Arbitrary choices made to match Ruffle |
-| `avm1/_investigation/FLASH_BUGS_REPLICATED.md` | Known Flash Player bugs we deliberately replicate |
+| `ruffle-tests/policy/ACCEPTED_DIFFS.md` | Tests with permanently unfixable diffs |
+| `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` | Where we match Flash but not Ruffle |
+| `ruffle-tests/policy/RUFFLE_COMPAT_TWEAKS.md` | Arbitrary choices made to match Ruffle |
+| `ruffle-tests/policy/FLASH_BUGS_REPLICATED.md` | Known Flash Player bugs we deliberately replicate |
 | `avm1/_investigation/BLOCKER_SUMMARY.md` | Active and resolved blockers |
 | `avm1/_investigation/REMAINING_FAILURES_ANALYSIS.md` | Per-test failure analysis |
 | `avm1/_investigation/blocked/IGNORED_INFRASTRUCTURE_TESTS.md` | Details on ignored network/external tests |

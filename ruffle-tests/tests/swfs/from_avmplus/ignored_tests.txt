@@ -19,6 +19,6 @@
 # (visible in eforin_001), then string keys in insertion order (eforin_002 is
 # pure insertion order). NOTE (2026-08-12): avmplus IS the Flash VM here, and
 # its order is NOT insertion order — do not describe ours as "Flash-matching".
-# See avm1/_investigation/ACCEPTED_DIFFS.md Category 12.
+# See ruffle-tests/policy/ACCEPTED_DIFFS.md Category 12.
 ecma3/Statements/eforin_001
 ecma3/Statements/eforin_002

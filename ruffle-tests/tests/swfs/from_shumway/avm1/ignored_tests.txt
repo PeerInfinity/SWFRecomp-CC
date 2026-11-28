@@ -11,7 +11,7 @@
 # had no effect on the pixel board — scripts/image_triage.py classifies a
 # suite-local ignore as "TRACE-axis triage, kept on the board". The trace test
 # passes, so the entry is gone from here. The image rationale that lived in
-# avm1/_investigation/ACCEPTED_DIFFS.md was retired in s22 (w2-default-fonts-draw):
+# ruffle-tests/policy/ACCEPTED_DIFFS.md was retired in s22 (w2-default-fonts-draw):
 # the recompiler now resolves `_sans` through test.toml [default_fonts] ->
 # [fonts.*], and the image passes.
 

@@ -230,17 +230,17 @@ depend on. Implementing the "correct" version fails tests and games. We keep fou
 classification documents that are directly reusable (links are to this repo on
 GitHub so they work standalone):
 
-- [FLASH_BUGS_REPLICATED.md](https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/FLASH_BUGS_REPLICATED.md)
+- [FLASH_BUGS_REPLICATED.md](https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/policy/FLASH_BUGS_REPLICATED.md)
   — bugs to replicate deliberately (e.g. ColorTransform alpha-multiplier-only
   assignment being a no-op).
-- [RUFFLE_VS_FLASH_DIFFERENCES.md](https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md)
+- [RUFFLE_VS_FLASH_DIFFERENCES.md](https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md)
   — where Ruffle's expected output reflects Ruffle, not Flash; decide which oracle
   you serve *before* chasing these.
-- [ACCEPTED_DIFFS.md](https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/ACCEPTED_DIFFS.md)
+- [ACCEPTED_DIFFS.md](https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/policy/ACCEPTED_DIFFS.md)
   — expected outputs that are platform UB or internally inconsistent; provably
   unfixable, maintain an ignore list instead of burning weeks (we burned the
   weeks).
-- [RUFFLE_COMPAT_TWEAKS.md](https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/RUFFLE_COMPAT_TWEAKS.md)
+- [RUFFLE_COMPAT_TWEAKS.md](https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/policy/RUFFLE_COMPAT_TWEAKS.md)
   — underspecified behaviors and the pragmatic choices that match real-world
   expectations.
 

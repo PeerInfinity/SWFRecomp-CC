@@ -1239,8 +1239,10 @@ jobs:
           TZ: NPT-5:45
         run: |
           # Always no-graphics, regardless of `mode`. These are the three
-          # avm1 trace tests that ship an output.flash.txt (Flash's real
-          # behavior, where Ruffle's output.txt encodes Ruffle's own); the
+          # avm1 trace tests that ship an output.flash.txt. Since B1
+          # (2026-11-28) these are Flash Player 32 captures; before that they
+          # were our own output, and FP32 showed Ruffle's output.txt is the
+          # Flash recording (ruffle-tests/policy/B1_RVF_AUDIT.md). The
           # graphics build would produce identical trace output. More to the
           # point, results_flash.json has no per-mode stem, so running it
           # under two modes would have them overwrite each other — and the

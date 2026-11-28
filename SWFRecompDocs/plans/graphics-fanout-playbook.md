@@ -124,7 +124,7 @@ enforce it per comparison and per frame.
 ### Image-axis dispositions of record
 
 Every entry below lives in
-`ruffle-tests/tests/swfs/avm1/_investigation/ACCEPTED_DIFFS.md` and carries the
+`ruffle-tests/policy/ACCEPTED_DIFFS.md` and carries the
 `<!-- image-axis: ... -->` marker `image_triage.py` reads. Keep this list in
 sync when a session adds or narrows one — the board's "hard" exclusion set is
 exactly these markers plus the global `ignored_tests.txt`.

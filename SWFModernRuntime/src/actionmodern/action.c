@@ -70857,6 +70857,9 @@ void actionDefineFunction2(SWFAppContext* app_context, const char* name, Functio
 		PUSH(ACTION_STACK_VALUE_FUNCTION, (u64) as_func);
 	}
 }
+// FP32 default angle of the AVM1 Bevel / DropShadow / GradientBevel / GradientGlow
+// filters: 0.785398163 rad (Ruffle stores the same constant), read back in degrees.
+#define AVM1_FILTER_DEFAULT_ANGLE_DEG (0.785398163 * 180.0 / 3.14159265358979323846)
 
 // invokeNativeSuperConstructor: handles super() calls to stub constructors (no simple_func/advanced_func).
 // Dispatches by constructor name to initialize properties on the this_obj.
@@ -71208,8 +71211,9 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 		double d;
 		d = (num_args > 0) ? varToDoubleSimple(&args[0]) : 4.0;
 		v = makeF64(d); setProperty(app_context, obj, "distance", 8, &v);
-		// Default angle: Ruffle uses 0.785398163 radians ≈ 44.9999999772279 degrees
-		d = (num_args > 1) ? varToDoubleSimple(&args[1]) : 45.0;
+		// Default angle: FP32 stores 0.785398163 rad and reads it back in degrees,
+		// 44.9999999772279 (avm1/bitmap_filters: FP32 capture == golden, B1 2026-11-28).
+		d = (num_args > 1) ? varToDoubleSimple(&args[1]) : AVM1_FILTER_DEFAULT_ANGLE_DEG;
 		v = makeF64(d); setProperty(app_context, obj, "angle", 5, &v);
 		d = (num_args > 2) ? varToDoubleSimple(&args[2]) : 16777215.0;
 		v = makeF64(d); setProperty(app_context, obj, "highlightColor", 14, &v);
@@ -71291,7 +71295,7 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 		if (obj->native_type == NATIVE_NONE) obj->native_type = NATIVE_FILTER;
 		// Order: distance, angle, color, alpha, quality, inner, knockout, blurX, blurY, strength, hideObject
 		FILTER_SET_F64("distance", 8, (num_args > 0) ? varToDoubleSimple(&args[0]) : 4.0);
-		FILTER_SET_F64("angle", 5, (num_args > 1) ? varToDoubleSimple(&args[1]) : 45.0);
+		FILTER_SET_F64("angle", 5, (num_args > 1) ? varToDoubleSimple(&args[1]) : AVM1_FILTER_DEFAULT_ANGLE_DEG);
 		FILTER_SET_F64("color", 5, (num_args > 2) ? varToDoubleSimple(&args[2]) : 0.0);
 		FILTER_SET_F64("alpha", 5, (num_args > 3) ? varToDoubleSimple(&args[3]) : 1.0);
 		// Argument order (Flash docs; Ruffle drop_shadow_filter.rs:103-113):
@@ -71341,7 +71345,7 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 		// Flash API order: distance, angle, colors, alphas, ratios, blurX, blurY, strength, quality, type, knockout
 		// Property insertion order: distance, angle, colors, alphas, ratios, blurX, blurY, quality, strength, knockout, type
 		FILTER_SET_F64("distance", 8, (num_args > 0) ? varToDoubleSimple(&args[0]) : 4.0);
-		FILTER_SET_F64("angle", 5, (num_args > 1) ? varToDoubleSimple(&args[1]) : 45.0);
+		FILTER_SET_F64("angle", 5, (num_args > 1) ? varToDoubleSimple(&args[1]) : AVM1_FILTER_DEFAULT_ANGLE_DEG);
 		if (num_args > 2 && args[2].type == ACTION_STACK_VALUE_ARRAY) {
 			setProperty(app_context, obj, "colors", 6, &args[2]);
 		} else { FILTER_SET_ARR("colors", 6); }

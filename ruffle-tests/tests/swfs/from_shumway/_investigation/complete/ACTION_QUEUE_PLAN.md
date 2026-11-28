@@ -867,7 +867,7 @@ Plans currently blocked or partially blocked on this:
 | `from_shumway/incomplete/SHUMWAY_FUZZ_TIMELINE_PLAN.md` | `timeline/timeline_as2_1`, `timeline/timeline_as2_5` |
 | `from_gnash/incomplete/MISC_MING_SWFC_PLAN.md` (deferred-DoAction subset) | `action_execution_order_test8-v5/v6`, `ActionOrderTest3/4`, similar |
 | `from_gnash/incomplete/MISC_SWFMILL_PLAN.md` | `dict_event` (interleaved DoAction/PlaceObject) — now FIXED |
-| `avm1/RUFFLE_VS_FLASH_DIFFERENCES.md` (stage_object_enumerate entry) | `stage_object_enumerate` (would flip to passing) |
+| `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` (stage_object_enumerate entry) | `stage_object_enumerate` (would flip to passing) |
 
 Estimated total impact: roughly 5–10 newly passing or `ruffle_matched`-promoted
 tests, plus simplification of ~10 ad-hoc deferral queues.
@@ -1240,7 +1240,7 @@ compressed to 6–8 sessions by skipping the parallel-queue step in Phases 1–3
 - `from_shumway/_investigation/incomplete/SHUMWAY_FUZZ_TIMELINE_PLAN.md`
 - `from_gnash/_investigation/incomplete/MISC_MING_SWFC_PLAN.md`
 - `from_gnash/_investigation/incomplete/MISC_SWFMILL_PLAN.md`
-- `avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md` (stage_object_enumerate
+- `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` (stage_object_enumerate
   entry — same root cause from the opposite direction)
 - Ruffle source: `~/CC/ruffle/core/src/context.rs:488–540`,
   `~/CC/ruffle/core/src/player.rs:2144–2223`,

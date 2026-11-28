@@ -4,8 +4,8 @@ Tests where some output lines will never match because our implementation is mor
 than Gnash's expected output. Each entry explains the discrepancy and references the
 relevant specification.
 
-This is analogous to `avm1/_investigation/ACCEPTED_DIFFS.md` and
-`avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md` — see those for the AVM1 pattern.
+This is analogous to `ruffle-tests/policy/ACCEPTED_DIFFS.md` and
+`ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` — see those for the AVM1 pattern.
 
 For a separate category — tests whose **matched-line count jitters between
 runs** because the test consumes `Math.random()` — see `FLAKY_TESTS.md` in this

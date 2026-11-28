@@ -182,7 +182,7 @@ Numbers below are from CI `eb8206f8` (no-graphics, 2026-05-15). The four Gnash s
   output (neither marked `known_failure`); the `native_objects_swf6` line
   56 expectation is internally inconsistent with the rest of the AVM1
   corpus. Reverted (`d11aa45a`); documented in
-  `avm1/_investigation/ACCEPTED_DIFFS.md` Category 2. The test stays in
+  `ruffle-tests/policy/ACCEPTED_DIFFS.md` Category 2. The test stays in
   `ignored_tests.txt` as `known_failure`, so the residual 1-line diff
   doesn't affect the filtered pass rate.
 
@@ -355,8 +355,8 @@ Note: Boolean-v5/v6/v7/v8, Video-v6/v7/v8, Selection-v5, Stage-v5 were already p
 - `avm1/_investigation/FAILING_TESTS_BY_FEATURE.md` — Failures by feature category
 - `avm1/_investigation/REMAINING_FAILURES_ANALYSIS.md` — Detailed remaining failure analysis
 - `avm1/_investigation/BLOCKER_SUMMARY.md` — Active and resolved blockers
-- `avm1/_investigation/ACCEPTED_DIFFS.md` — Tests with permanently unfixable diffs
-- `avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md` — Where we match Flash but not Ruffle
+- `ruffle-tests/policy/ACCEPTED_DIFFS.md` — Tests with permanently unfixable diffs
+- `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` — Where we match Flash but not Ruffle
 
 ### from_gnash
 - `from_gnash/_investigation/CURRENT_STATUS.md` — Pass rates, Phase 1/2/3 work order

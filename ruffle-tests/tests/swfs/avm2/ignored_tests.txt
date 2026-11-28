@@ -220,7 +220,7 @@ bytearray_oom
 
 # swz: FP32 = securityError #2046 (3 lines); we print it without the [file:line] debug suffixes
 # (needs ABC debugfile/debugline at runtime). s29 w1-disposition-audit / w2-disposition-land;
-# avm1/_investigation/ACCEPTED_DIFFS.md Category 13. (loader_applicationDomain removed
+# ruffle-tests/policy/ACCEPTED_DIFFS.md Category 13. (loader_applicationDomain removed
 # 2026-11-26: FP32 golden via flash_fixes + the URLRequest.digest -> #2046 path, pass 3/3.)
 swz
 
@@ -240,7 +240,7 @@ swz
 #   same SWF; insertion order is irrelevant). URLVariables.toString joins in
 #   `for (p in this)` order, so the golden is ONE FP32 run's order. Same category
 #   as eforin_*: no deterministic implementation can match it. bom's ceiling is
-#   6/9, loader_load's 126/128. avm1/_investigation/ACCEPTED_DIFFS.md
+#   6/9, loader_load's 126/128. ruffle-tests/policy/ACCEPTED_DIFFS.md
 #   "AVM2 for-in order is Flash-nondeterministic" + RVF EOF s29 entry.
 # (dependent_strings removed 2026-11-26, s29 w2-disposition-land: golden swapped to the FP32
 #  capture via flash_fixes; FP32 traces "" for each ruffle::isDependent() call, as we do. pass.)

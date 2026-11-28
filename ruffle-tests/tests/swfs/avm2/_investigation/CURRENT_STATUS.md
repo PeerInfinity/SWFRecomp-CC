@@ -369,7 +369,7 @@ in the Stage 8/9 notes below is now out of date.
   `log_fetch = true` in `test.toml`), shared between both VMs in
   `SWFModernRuntime/src/utils.c`. **Neither predicted test landed:**
   `loader_load` reaches 124/128 and stops on Ruffle's hash-ordered property
-  enumeration (`avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md`
+  enumeration (`ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md`
   §"AVM2 dynamic-property enumeration order"), and `loader_method` sits at
   83/85 waiting on uncaught-error tracing.
 - **Tranche 6a** (`16955d6e8`+`e0d53f7c3`+`5a7162e20`+`2bc6c9b9b`, CI

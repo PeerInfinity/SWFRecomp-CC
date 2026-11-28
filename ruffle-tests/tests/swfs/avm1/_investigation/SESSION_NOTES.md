@@ -64,7 +64,7 @@ expected output, neither marked `known_failure`). The `native_objects_swf6` line
 expectation contradicts the rest of the AVM1 test corpus; net effect of the fix was
 +1 line / -132 lines.
 
-Reverted (`d11aa45a`). Added Category 2 entry to `avm1/_investigation/ACCEPTED_DIFFS.md`
+Reverted (`d11aa45a`). Added Category 2 entry to `ruffle-tests/policy/ACCEPTED_DIFFS.md`
 documenting the contradiction so future sessions don't re-attempt the same fix.
 `textfield_props_swf6` and `toString_valueOf-v6` are the canaries for any future
 TextField-constructor change in SWF6.

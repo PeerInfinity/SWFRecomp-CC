@@ -2,6 +2,11 @@
 
 Completed: 2026-04-02
 
+> **REFUTED (B1 audit, 2026-11-28).** The premise of this plan was wrong. A Flash Player 32 capture of
+> `global_proto_decls` is byte-identical to Ruffle's `output.txt`, so the "Ruffle-specific behavior" below IS Flash's
+> behaviour, and the `output.flash.txt` files this plan generated from our runtime were never Flash output. B1 replaced
+> them with FP32 captures. See `ruffle-tests/policy/B1_RVF_AUDIT.md` and NO_GO_REGISTER ("Real Flash gap, priced L").
+
 ## Summary
 
 Three tests enumerate every global object and its properties: `global_proto_decls`, `global_proto_decls_delete`, `global_instance_decls`. These tests were originally tracked against Ruffle's expected output, but ~1665 lines of Ruffle-specific behavior (Object.prototype methods ENUMERABLE, constructor as own property on all objects) made them permanently unfixable against the Ruffle baseline.

@@ -408,7 +408,7 @@ verification.
   - `avm1/clip_events`, `avm1/issue_1104` (clip event tests, multi-place)
   - `from_gnash/misc-ming.all/place_object_test` (PlaceObject2 driver)
   - `from_gnash/misc-ming.all/replace_sprites1test`
-  - Any test in `_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md` that
+  - Any test in `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` that
     mentions placement.
 
 ### Risks

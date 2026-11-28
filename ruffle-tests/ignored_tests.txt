@@ -210,7 +210,7 @@ global_instance_decls
 # (timeout removed — 0 expected lines, vacuous pass is fine to track)
 
 # --- Permanently accepted diffs ---
-# These tests have unfixable output differences. See ACCEPTED_DIFFS.md for full rationale.
+# These tests have unfixable output differences. See ruffle-tests/policy/ACCEPTED_DIFFS.md for full rationale.
 # Root causes: Flash UB we don't replicate, platform-dependent UB in expected output,
 # or internally inconsistent expected output (Ruffle test generation bugs).
 date

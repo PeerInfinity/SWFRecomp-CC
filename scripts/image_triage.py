@@ -412,9 +412,9 @@ def classify(row, f):
 # its own doc's scope, so avm1's `### \`date\`` cannot silently disposition some
 # other suite's test that happens to share a basename.
 DISPOSITION_DOCS = [
-    ("ACCEPTED_DIFFS (avm1)", "avm1/_investigation/ACCEPTED_DIFFS.md", ("avm1",)),
+    ("ACCEPTED_DIFFS (avm1)", "../../policy/ACCEPTED_DIFFS.md", ("avm1",)),
     ("RUFFLE_VS_FLASH (avm1)",
-     "avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md", ("avm1",)),
+     "../../policy/RUFFLE_VS_FLASH_DIFFERENCES.md", ("avm1",)),
     ("ACCEPTED_DIFFS (from_gnash)",
      "from_gnash/_investigation/ACCEPTED_DIFFS.md", ("from_gnash",)),
 ]

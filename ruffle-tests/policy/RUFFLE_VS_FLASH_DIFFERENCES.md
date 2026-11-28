@@ -1,0 +1,1842 @@
+# Ruffle vs Flash Spec Differences
+
+Differences between Ruffle and Flash Player 32 found while running Ruffle's test corpus. Each one is either a Ruffle
+golden that is not what Flash produces, or a Ruffle behaviour that differs from Flash.
+
+**How to read Ruffle's test files:** `output.txt` is normally the Flash Player recording. `output.ruffle.txt`, where it
+exists, is Ruffle's own output for a `known_failure` row. An `output.expected.png` may be either a Flash render or a
+Ruffle render. **The only evidence that a golden is wrong is a Flash Player 32 capture** (`tools/flash-oracle/`).
+Neither our own output nor reasoning alone counts. Goldens that FP32 disproves are replaced via
+[`ruffle-tests/flash_fixes/`](../flash_fixes/README.md).
+
+**Evidence status (B1 audit, 2026-11-28).** Every entry carries a `B1 audit` line:
+- **CAPTURE-BACKED:** an FP32 capture agrees with the claim.
+- **CORRECTED:** the claim was wrong, and Flash agrees with Ruffle's golden. The heading is struck through.
+- **REMOVED:** obsolete. The row passes, or the claim is moot. The heading is struck through.
+- **UNVERIFIED:** the oracle could not run the test; the claim is unproven.
+
+The audit re-ran every named test through FP32. Per-entry and per-test results:
+[`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md). Captures for the pre-oracle entries: [`captures/b1/`](captures/b1/).
+
+## ~~For-In Enumeration Order~~ (CORRECTED, B1)
+
+> **B1 audit, 2026-11-28: CORRECTED: the claim was wrong.** FP32's `xml_attributes_read` trace is byte-identical to Ruffle's `output.txt`: Flash enumerates these attributes in forward order (`attrx` before `attry`), not in reverse. The row has passed byte-exact for some time, so no runtime change was needed. Capture: `ruffle-tests/policy/captures/b1/avm1_xml_attributes_read.txt`. The text below is the original pre-oracle claim, kept for traceability.
+
+**Test:** `xml_attributes_read`
+
+Flash Player enumerates object properties in **reverse insertion order** (last-inserted property iterated first). This is because for-in pushes properties onto the stack in forward order and the LIFO stack reverses them.
+
+Ruffle's expected output for XML attribute enumeration shows **forward insertion order** (first attribute iterated first: `attrx` before `attry`). Our implementation correctly produces reverse insertion order matching Flash, but this doesn't match the Ruffle test expectation.
+
+Reversing attribute storage order to match Ruffle's expectation breaks `xml_namespaces` (203/203 → 197/203) because namespace resolution walks attributes and depends on storage order.
+
+**Decision:** Keep Flash-correct reverse insertion order. Accept `xml_attributes_read` as a known Ruffle difference.
+
+## ~~Sprite Frame 0 Child Visibility~~ (REMOVED, B1)
+
+> **B1 audit, 2026-11-28: REMOVED (obsolete; not a Ruffle≠Flash claim).** FP32 == Ruffle's golden, and `stage_object_enumerate` passes byte-exact (the recompiler limitation below was fixed later). Capture: `ruffle-tests/policy/captures/b1/avm1_stage_object_enumerate.txt`.
+
+**Test:** `stage_object_enumerate`
+
+In Flash Player, when a sprite is placed via PlaceObject2, its frame 0 **placement tags** (PlaceObject2, SetInstanceName) execute immediately, but frame 0 **scripts** (DoAction) are deferred to ShowFrame. This means child display objects exist and can be enumerated by parent scripts, but child scripts don't run until ShowFrame.
+
+Our recompiler emits sprite frame functions as single C functions mixing both placement tags and scripts. There's no `if (!catch_up_mode)` guard on sprite-level scripts (only root frame scripts have the guard), so we can't selectively execute placement-only. Eager execution breaks `execution_order1`, `execution_order2`, `variable_args`, and `define_function2_preload_order`.
+
+**Decision:** Keep deferred sprite init (correct execution order for 4+ tests). Accept `stage_object_enumerate` as needing a recompiler-side fix to add `catch_up_mode` guards to sprite frame scripts.
+
+**Note:** This is not strictly a Ruffle difference — it's a limitation of our recompiler's code generation that prevents us from matching Flash's split placement/script behavior.
+
+## ~~SWF6 `new TextField()` Returns Object, Not Undefined~~ (CORRECTED, B1)
+
+> **B1 audit, 2026-11-28: CORRECTED: the claim was wrong.** Ruffle's `output.txt` (the Flash recording) and FP32 both print `new TextField(): non-object: undefined`. SWF ≤ 6 names are case-insensitive, so the test's earlier `createTextField("textField", …)` instance shadows the `TextField` class. The runtime was fixed in s29 (`actionNewObject`; regression fixtures `avm1_textfield_ctor_shadow_swf6/7`, FP32 goldens; see the s29 disposition entry near EOF), and the row passes 115/115. FP32 == golden: `ruffle-tests/policy/captures/b1/avm1_native_objects_swf6.txt`. The evidence cited below (our own passing `textfield_props_swf6`) was never valid evidence. The original text is kept for traceability.
+
+**Test:** `native_objects_swf6`
+
+In Flash Player, `new TextField()` returns a valid object in SWF6 (and all other versions). Our fully-passing `textfield_props_swf6` test (all lines match) confirms this — it creates `new TextField()` and exercises its properties as an object.
+
+Ruffle's `native_objects_swf6` test expects `new TextField(): non-object: undefined`, suggesting Ruffle's SWF6 implementation returns `undefined` for `new TextField()`. The test is also marked `known_failure = true` in its own `test.toml`, confirming Ruffle knows this expectation is questionable.
+
+```diff
+- new TextField(): non-object: undefined
++ new TextField(): native
+```
+
+**Decision:** Keep Flash-correct behavior (`new TextField()` returns an object in SWF6). Accept the 1-line diff as a Ruffle implementation difference.
+
+## ~~SetTarget Debug Trace on Removed Base Clip~~ (RESOLVED upstream 2026-06-11)
+
+> **B1 audit, 2026-11-28: REMOVED (resolved; now FP32-confirmed).** FP32 prints the golden exactly (`GOOD!`, with no `Target not found` line). Capture: `ruffle-tests/policy/captures/b1/avm1_removed_base_clip_tell_target.txt`.
+
+**Test:** `removed_base_clip_tell_target` — **now passing; removed from ignored_tests.txt.**
+
+This entry predicted correctly: the expected `Target not found: Target="_root" Base="?"` line was Ruffle's speculative emulation (their source carried a `// TODO: Emulate AVM1 trace error message.` comment), and Flash Player actually prints nothing. Upstream Ruffle removed the trace in `71864d539` (2026-06-10, "avm1: Remove 'Target not found' trace" — "Flash Player does not trace anything in this case") and regenerated the expected outputs. We removed our matching emission the same week.
+
+With the trace gone from the expectation, the test exposed a real bug on our side (we printed `BAD`, not `GOOD!`): `actionSetTarget` did not fail named-target resolution (including `"_root"`) when the **base clip was removed** (Ruffle: `filter(|_| !self.base_clip.avm1_removed())` — "All properties invalid if base clip is removed"), and `actionPlay`/`actionStop`'s in-sprite arm ignored `g_settarget_explicit_root`, playing/stopping the executing sprite instead of the root. Both fixed 2026-06-11.
+
+---
+
+*See also: `FLASH_BUGS_REPLICATED.md` for documented Flash bugs we deliberately replicate (where Flash and Ruffle agree on the buggy behavior).*
+
+## ~~MCL Callback Unset Parameter Concatenation in SWF7~~ (CORRECTED, B1)
+
+> **B1 audit, 2026-11-28: CORRECTED: the claim was wrong.** FP32 prints `rest=` (empty), exactly as Ruffle's golden does. It differs from the golden only on the host-path `_url` lines. `rest=undefined` is not Flash. Both rows pass against the golden; nothing to change. Captures: `ruffle-tests/policy/captures/b1/avm1_mcl_replace_root_swf7_to_swf{5,6}.txt`. The original text is kept for traceability.
+
+**Tests:** `mcl_replace_root_swf7_to_swf5`, `mcl_replace_root_swf7_to_swf6`
+
+The test defines MCL callbacks with extra parameters beyond what broadcastMessage passes. For example, `onLoadStart = function(mc, rest) { trace("rest=" + rest); }` where `rest` is not passed by the MCL (only `mc` is). In SWF7, unset function parameters are `undefined`, and Flash's string concatenation rule is `"" + undefined` = `"undefined"`.
+
+Our output correctly produces `rest=undefined` (SWF7 concatenation of undefined). Ruffle's expected output shows `rest=` (empty), suggesting either Ruffle treats unset parameters differently or Ruffle's string concatenation of undefined in this context produces an empty string.
+
+```diff
+  onLoadStart
+    d=closure var
+-   rest=
++   rest=undefined
+    _target=/
+```
+
+This affects only the `onLoadStart` callback (1 line per test). All other callbacks fire after the SWF version switch to the child's version (SWF5/6), where undefined concatenates as `""` — those lines already match.
+
+**Decision:** Accept 1-line diff per test. Our SWF7 `"" + undefined` = `"undefined"` behavior is correct per Flash spec.
+
+## ~~String Relational Comparison Uses UTF-8 Bytes vs UTF-16 Code Units~~ — RESOLVED 2026-08-01
+
+> **B1 audit, 2026-11-28: REMOVED (resolved; now FP32-confirmed).** FP32 == golden for both `avm1/` and `avm2/string_relational_compare`, and both pass. Captures: `ruffle-tests/policy/captures/b1/avm{1,2}_string_relational_compare.txt`.
+
+**Test:** `string_relational_compare` — now **PASS (4/4)** in both `avm1` and `avm2`
+(re-verified locally at `feb8882b0`). Removed from `ruffle-tests/ignored_tests.txt`
+in the same change.
+
+**This entry's premise was wrong.** It asserted that Flash Player compares strings
+using UTF-16 code unit values (matching the ECMAScript spec), and defended our
+code-unit comparison as the Flash-correct behaviour. In fact AVM1 stores strings as
+UTF-8 and Flash's relational operators compare *those bytes*, which is **code-point**
+order, not UTF-16 code-unit order — Ruffle does the same
+(`core/src/avm1/value.rs:490`: `a.bytes().lt(b.bytes())`). Flash and Ruffle agree
+here; our implementation was the odd one out, so this was never a Ruffle-vs-Flash
+divergence. The runtime now compares by code point in `u16_cmp`
+(`SWFModernRuntime/src/actionmodern/action.c:284-292`), whose comment records the
+same reasoning. Equality callers are unaffected either way.
+
+The original (incorrect) analysis is preserved below so the reversal is traceable.
+
+This difference manifests when comparing BMP characters above U+D800 with supplementary characters encoded as surrogate pairs. For `"\uFF61" < "\uD800\uDC02"`:
+- Flash (UTF-16 code units): first code units 0xFF61 vs 0xD800 → 0xFF61 > 0xD800 → `false`
+- Ruffle (UTF-8 bytes / code points): U+FF61 (65377) vs U+10002 (65538) → `true`
+
+```diff
+     "\uFF61" < "\uD800\uDC02"
+-    true
++    false
+```
+
+**Original decision (SUPERSEDED — see the RESOLVED note at the top of this section):**
+Accept 1-line diff. Our UTF-16 code unit comparison matches Flash Player and ECMAScript spec. Add to ignored_tests.txt.
+
+**Current decision:** compare by code point; the test passes; entry closed.
+
+## ~~Filter Angle Property Precision~~ (CORRECTED, B1)
+
+> **B1 audit, 2026-11-28: CORRECTED: the claim was wrong, and the runtime is now fixed.** FP32 prints the default angle as `44.9999999772279`, exactly as Ruffle's golden does: Flash stores 0.785398163 rad and reads it back in degrees. Our `45` passed only through the test's `number_patterns` epsilon. The runtime now uses that constant (`action.c` `AVM1_FILTER_DEFAULT_ANGLE_DEG`), and `bitmap_filters` is byte-identical to FP32. Capture: `ruffle-tests/policy/captures/b1/avm1_bitmap_filters.txt`. The original text is kept for traceability.
+
+**Test:** `bitmap_filters` — now PASS via verifier `number_patterns` support
+
+Ruffle stores filter angles internally as f64 radians. The default angle (45°) goes through a deg→rad→deg round-trip that produces `44.9999999772279` instead of `45`. Our implementation stores angles directly as degrees (Flash-correct behavior), so `new BevelFilter().angle` returns exactly `45`.
+
+The 4 differing lines are default constructor angles for BevelFilter, DropShadowFilter, GradientBevelFilter, and GradientGlowFilter. Angles set from SWF tag data (stored as FIXED 16.16 radians) produce Ruffle-matching precision values (e.g., `49.9991703850277` for 50°) because the precision loss comes from the fixed-point encoding in the SWF binary itself.
+
+```diff
+- distance=4, angle=44.9999999772279, highlightColor=16777215, ...
++ distance=4, angle=45, highlightColor=16777215, ...
+```
+
+**Decision:** Implemented `[approximations.number_patterns]` support in `verify_output.py` so the test's own `number_patterns = ["angle=([\\d.]+)"]` + `epsilon = 0.001` config matches Ruffle's framework behavior. Each capture group is compared as a float with epsilon tolerance, and the rest of the line must match exactly. The 4 angle-only diffs now pass within tolerance, while still catching any structural differences. Companion fix: filter object property order in the timeline-reconstruction path (`actionGetMember "filters"` → FilterListData) was reordered to match Flash's enumeration order (e.g., BevelFilter: `..., quality, strength, knockout, blurX, blurY, type` instead of `..., blurX, blurY, strength, quality, type, knockout`). Test now PASS at 548/548.
+
+## ~~Object.prototype Methods ENUMERABLE by Default~~ (CORRECTED, B1)
+
+> **B1 audit, 2026-11-28: CORRECTED: the claim was inverted.** In `global_proto_decls`, Ruffle's `output.txt` IS Flash: FP32 is byte-identical to it, and it lists the Object.prototype methods (the test unhides everything with `ASSetPropFlags(o, null, 0, 1)`). It is `output.ruffle.txt`, Ruffle's own run, that omits them. `_delete` differs from FP32 only by the host-dependent `System.capabilities.manufacturer` position (ACCEPTED_DIFFS Category 15), and `global_instance_decls` only by the host-TZ `Date` line. So these rows are a real Flash gap (NO_GO_REGISTER: "Real Flash gap, priced L"), not a Ruffle difference. The project-authored `output.flash.txt` files in the three test dirs were "generated from our runtime" (`complete/GLOBALS_ALIGNMENT_PLAN.md`), not captured from Flash. B1 replaced them with the FP32 captures. Captures: `ruffle-tests/policy/captures/b1/avm1_global_{proto_decls,proto_decls_delete,instance_decls}.txt`. The original text is kept for traceability.
+
+**Tests:** `global_proto_decls` (~3700 lines affected), `global_proto_decls_delete` (~3870 lines affected)
+
+In Flash Player, Object.prototype methods (toLocaleString, isPropertyEnumerable, isPrototypeOf, hasOwnProperty, toString, valueOf, addProperty, unwatch, watch) are **DONT_ENUM** — they do not appear in for-in loops. Similarly, `constructor` and `__proto__` on built-in prototype objects are DONT_ENUM.
+
+In Ruffle, these are all **ENUMERABLE** by default. The `global_proto_decls` test was generated by Ruffle and its expected output reflects this: every prototype object listing includes ~9 inherited Object.prototype methods without the DONT_ENUM label, plus `constructor` and `__proto__` as non-DONT_ENUM own properties.
+
+Confirmed by cross-referencing with Flash-behavior tests: `context_menu`, `context_menu_item`, `printjob_props_swf5/6/7`, `sound_props_swf5/6` all do for-in on built-in prototypes and expect NO inherited Object.prototype methods to appear. These tests all pass with our Flash-compatible DONT_ENUM implementation.
+
+Additionally, Ruffle sets `constructor` as an **own property** on all objects (e.g., `System.capabilities` has `constructor, own, type=[function]`). In Flash, `constructor` is inherited from the prototype chain, not stored as an own property on each instance.
+
+```diff
+  Testing _global.ContextMenu.prototype
+-   toLocaleString, type=[function]
+-   isPropertyEnumerable, type=[function]
+-   ... (9 inherited Object.prototype methods)
+    hideBuiltInItems, own, DONT_ENUM, type=[function]
+    copy, own, DONT_ENUM, type=[function]
+-   __proto__, own, type=[object]
+-   constructor, own, type=[function]
++   __proto__, own, DONT_ENUM, type=[object]
++   constructor, own, DONT_ENUM, type=[function]
+```
+
+This pattern repeats for every prototype object in the test (~50+ prototypes × ~11 lines each = ~550+ lines), making it the single largest source of mismatch in `global_proto_decls`.
+
+**Decision:** Keep Flash-correct DONT_ENUM behavior. Accept as permanent Ruffle difference. Not added to ignored_tests.txt because the tests have other fixable diffs alongside this systematic difference.
+
+## ~~SWF5 Constructor Visibility: LocalConnection, NetConnection, Video (RESOLVED s29: see EOF)~~ (REMOVED, B1)
+
+> **B1 audit, 2026-11-28: REMOVED (resolved s29; FP32 == golden, the row passes 304/304).** Capture: `ruffle-tests/policy/captures/b1/avm1_globals_swf5.txt`.
+
+**Test:** `globals_swf5`
+
+> **Correction (s24 `w1-native-proto-report.md` §3, re-confirmed s26 `w1-trace-tail-audit-report.md` §5).**
+> The original rationale below ("Flash hides them") is refuted. `globals_swf5` is `known_failure = true`, and
+> `output.ruffle.txt` differs from `output.txt` **only at line 136** — so `output.txt`, which is Flash's capture,
+> shows LocalConnection/NetConnection/Video **visible** (`[type Function] / function / object`) in SWF5, and Ruffle
+> matches Flash there. Gnash's `LocalConnection-v5`, `NetConnection-v5`, `Video-v5` (Flash-unverified here) assert
+> hidden; all three are `known_failure` and `pass` for us. **We follow gnash because flipping costs 3 known_failure
+> passes** (they would demote to `ruffle_matched`, a regression), and `globals_swf5` would still fail on line 136
+> (`typeof TextField.prototype` at SWF5: Flash `undefined`, Ruffle and we `object`; the TextField-gate family —
+> do not chase it). This entry is therefore a deliberate gnash-over-Flash choice, not a Ruffle-vs-Flash difference.
+
+Original (refuted) text: In Flash Player, `LocalConnection`, `NetConnection`, and `Video` are not accessible in SWF5 — `typeof(LocalConnection)` returns `"undefined"`. This is confirmed by Gnash test suite tests (`LocalConnection-v5`, `NetConnection-v5`, `Video-v5`) which specifically assert these are undefined in SWF5.
+
+Ruffle's `globals_swf5` test expects all three to be visible as `[type Function]` in SWF5. Our implementation uses `flash_flags=0x0080` (hidden by SWF5 version mask `0x7480`) to follow the gnash v5 tests.
+
+```diff
+- [type Function]    // LocalConnection (line 66)
+- function
+- object
++ undefined
++ undefined
++ undefined
+```
+
+Same pattern for NetConnection (lines 90-92) and Video (lines 146-148).
+
+**Impact:** 10 diff lines: 9 (3 constructors × 3 lines each: value, typeof, own_props) plus line 136 (`typeof TextField.prototype`). The row is 294/304 (10 lines since at least s18; the old "295/304, 9 lines" was never the count).
+
+**Decision:** Keep hiding them in SWF5 to keep the gnash `LocalConnection-v5`, `NetConnection-v5`, `Video-v5` passes (Flash's own capture shows them visible). Accept `globals_swf5` at 294/304; keep the ignore entry.
+
+## PlaceObject Before DefineSprite (Place-Before-Define)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 run on all 30 `from_shumway/fuzz/*` SWFs: 30/30 byte-identical to the goldens, and we pass all 30. The "16 still fail" count below is stale; `from_shumway/ignored_tests.txt` already dropped that bucket. The goldens are Flash here, so Ruffle's pre-scan (place-before-define succeeds) is a Ruffle *implementation* difference, not a wrong golden.
+
+**Tests:** `from_shumway/fuzz/*` (cluster of fuzz-generated SWFs)
+
+A SWF tag stream may contain a `PlaceObject{,2,3}` that references a character ID whose `DefineSprite` only appears later in the tag stream. The three runtimes diverge on how to handle this:
+
+- **Flash Player**: builds the character dictionary sequentially as tags are processed. A `PlaceObject` referencing a not-yet-defined character is a failed placement — nothing is added to the display list, no sprite frame scripts run.
+- **Ruffle**: pre-scans the tag stream for `Define*` tags so the character dictionary is fully populated before timeline execution. The early `PlaceObject` succeeds and the sprite plays from frame 0.
+- **Our previous behavior**: matched Ruffle (the recompiler emitted all `tagDefineSprite` calls in `tagInit`, which runs before any frame).
+
+We now match Flash. The recompiler tracks the set of `Define*`-registered character IDs in tag-stream order during compile time. When emitting a *root-timeline* `tagPlaceObject{,2,3}` that references a `char_id` not yet in that set, the call's `char_id` is forced to 0, which the runtime treats as a "modify" — a benign no-op when the depth has no prior placement (the typical case for these fuzz SWFs).
+
+The change is in `SWFRecomp/src/swf.cpp` (root `PLACE_OBJECT{,_2,_3}` cases only) and `SWFRecomp/include/swf.hpp` (the new `defined_chars` set member).
+
+**Scope: root-timeline only.** The check is *not* applied to sprite-internal `PlaceObject` tags inside `DefineSprite`'s sub-tag handler. Those placements run at runtime when the sprite is instantiated, by which point the full root-level character dictionary has been built — so a sprite that internally places a sibling defined later in the root tag stream succeeds, matching Flash. Applying the check inline regressed AVM1 `placeobject_occupied_depth`, `textsnapshot_available_text` (both have `DefineSprite N` placing a sibling defined after `N` in the root stream), and the entire Gnash actionscript.all suite (Dejagnu's exported sprite places its child characters internally; the test SWFs import them via `ImportAssets` at root level, so `DefineSprite N` referencing imported chars `M`, `O` only works because the inner check is disabled).
+
+**ImportAssets registers char_ids.** The `IMPORT_ASSETS` / `IMPORT_ASSETS_2` handler now inserts each imported `char_id` into `defined_chars`. A subsequent root `PlaceObject{,2,3}` referencing one of those ids isn't degraded.
+
+**Tracked types.** `DefineSprite`, `DefineShape{,2,3,4}`, `DefineMorphShape{,2}`, `DefineFont{,2,3}`, `DefineButton{,2}`, `DefineText{,2}`, `DefineEditText`, `DefineBits` family, `DefineSound`, `DefineVideoStream`, plus `ImportAssets` imports.
+
+**Tests affected:** Of the 20 originally failing `from_shumway/fuzz/*` tests, 4 now PASS, 2 promoted from `MISMATCH` to `RUFFLE_MATCHED` (`4949de46…`, `887c02ab…`), 2 previously `RUFFLE_MATCHED` upgraded to PASS (`1276557624…`, `a86fee6d…`). The remaining 16 still fail — most because of unrelated fuzzer-generated state divergences. Those are listed in `from_shumway/ignored_tests.txt` with this rationale.
+
+**Decision:** Match Flash's sequential-dictionary semantics for root-timeline placement. Sprite-internal placement intentionally diverges from a literal "tag-stream-order dictionary" reading because Flash, Ruffle, and us all instantiate sprites at runtime — by which point the dictionary is complete.
+
+## Drawing-API `getBounds` Stroke Expansion: Full Thickness vs Geometric Half
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 == gnash golden for `DrawingApiTest` and `matrix_test` (`PASSED: bnd == "80,80 220,220"`). Ruffle's `output.ruffle.txt` shows the half-thickness `90,90 210,210`. Captures: `ruffle-tests/policy/captures/b1/from_gnash_misc-ming.all_{DrawingApiTest,matrix_test}.txt` (the second is 80 KB; it equals the golden apart from trailing whitespace).
+
+**Tests:** `from_gnash/misc-ming.all/DrawingApiTest`, `from_gnash/misc-ming.all/matrix_test`
+
+For `mc.lineStyle(thickness, ...)` followed by `mc.lineTo(...)` / `mc.curveTo(...)`, Flash's `getBounds()` expands the rendered shape's bounding box by the **full** stroke `thickness` on each side, not the geometrically correct half-thickness. A line from `(100,100)` to `(200,200)` with `lineStyle(20)` reports bounds `(80,80) (220,220)` (±20 expansion), not `(90,90) (210,210)` (±10).
+
+The DrawingApiTest source comment for line 89 — `check_equals(bnd, "80,80 220,220"); // line is 20 pixels thick..` — directly asserts this, treating the thickness as if it were the diameter rather than the geometric width.
+
+**Ruffle uses geometric half-thickness.** `core/src/drawing.rs::stretch_bounds` computes `radius = stroke_width / 2` and encompasses `(point ± radius)`, which gives `(90,90) (210,210)` for the same input. Ruffle's `output.ruffle.txt` for DrawingApiTest line 89 shows `obtained: 90,90 210,210` — Ruffle is geometrically correct but doesn't match Flash's overestimate.
+
+**Decision:** Match Flash. Our `actionCallFunction` (WITH-scope) and `actionCallMethod` (method-dispatch) `lineTo`/`curveTo` paths fold both endpoints with `h = ds->line_w` (full thickness) when `ds->has_line` is true. The same logic applies to every new segment — the start point is re-expanded with the *current* segment's thickness even when it was already in bounds from a prior segment with a different thickness, matching Flash's accumulating overestimate.
+
+**Side-effect on `moveTo`:** Flash also doesn't fold the pen position into bounds when only `moveTo` has been called — `getBounds()` returns the empty-bounds sentinel `134217727/20 = 6710886.35` until a `lineTo`/`curveTo` actually draws something. Our impl previously folded `moveTo` into bounds (returning `(x,y,x,y)` for a single `moveTo`); now both endpoints fold-in moves to `lineTo`/`curveTo` instead.
+
+**Impact:** DrawingApiTest goes from 66/93 → 80/93 line match (closes all bounds-related diffs). Test stays `output_mismatch` because the residual 13 diffs are all hitTest precision failures (zshape.hitTest undefined, inv4/inv8 boolean drift) which Ruffle gets right and we now don't — our diffs are entirely disjoint from Ruffle's diff set, so no `ruffle_matched` promotion. matrix_test (already `ruffle_matched 1081/1086`) is unaffected.
+
+## `gotoFrameFromInterval`: Ruffle's Expected Output Is an Unbounded Runaway
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 == the golden (`output.txt`, a clean stop after 3 tests). `output.ruffle.txt` is Ruffle's runaway. The row passes. Note that the heading's "Expected Output" means Ruffle's own output (`output.ruffle.txt`), not the golden. Capture: `ruffle-tests/policy/captures/b1/from_gnash_misc-swfc.all_gotoFrameFromInterval.txt`.
+
+**Test:** `from_gnash/misc-swfc.all/gotoFrameFromInterval` (`known_failure = true`)
+
+A `setInterval`/`onEnterFrame`-driven `gotoAndPlay` test. Flash Player
+(`output.txt`) cleanly terminates: 3 tests run, `#passed: 3`, ending with a
+single `frame7` trace and `__END_OF_TEST__`.
+
+Ruffle's `output.ruffle.txt` does **not** match Flash — it is a runaway:
+`_root.asOrder` grows without bound (`x0xx1xx2…x89…`, far past Flash's
+`x0xx1x234`), it reports **10** tests instead of 3, and the trace output
+continues *past* `__END_OF_TEST__` (the file's last line is another growing
+`asOrder` FAILED at ~90 iterations). The test is marked `known_failure = true`
+in its own `test.toml`, confirming Ruffle knows its expectation is wrong.
+
+```diff
+- frame7
+- PASSED: _root.asOrder == x0xx1x234   (Flash: clean stop, 3 tests)
++ FAILED: _root.asOrder: ... obtained: "x0xx1xx2xx3...x89..."  (Ruffle: runaway, 10 tests, never cleanly ends)
+```
+
+**Caveat (updated s29 w2-timers-goto-land).** The old caveat here ("our runtime
+... currently **times out**") is stale: we have terminated cleanly since the s27
+timer work, and printed Flash's output except for one check (`asOrder`, see the
+"goto target frame runs its children in TAG order" entry at EOF). With that
+landed (s29), the row passes against Flash's `output.txt` in both modes.
+
+**Decision:** Do not pursue `ruffle_matched` — matching Ruffle's buggy,
+non-terminating output is not a worthwhile target (working rule: reach
+`ruffle_matched` *unless Ruffle is doing something wrong*, and here it is). Leave
+as `known_failure`. The runtime timeout (making us terminate the runaway like a
+frame-capped player instead of hanging) is a separate, lower-priority follow-up
+that would not change the pass rate (the test fails against Flash regardless).
+See `_investigation/NEW_UPSTREAM_TESTS_TRIAGE.md` for the discovery context and
+the sibling `gotoFrameFromInterval2` fix (timer-callback `gotoAndPlay` over-advance
+→ `ruffle_matched`).
+
+## ~~Image tests: reference semantics, and the inverse case (we match Ruffle, not Flash)~~ (CORRECTED, B1)
+
+> **B1 audit, 2026-11-28: CORRECTED.** The first bullet below is wrong as a general rule. A Ruffle `output.expected.png` is often Ruffle's own render: the s27 golden-provenance sweep and the s28 lowq-recapture found dozens of them, and `ruffle-tests/flash_fixes/` replaces the ones FP32 disproves. Only a Flash Player 32 capture (`tools/flash-oracle/run_image.py`) shows what Flash renders. `output.ruffle.png` is Ruffle's render for a `known_failure` row, as stated.
+
+This doc's usual pattern is "we match **Flash**, the test's expected (which reflects
+**Ruffle**) differs." **Image** comparisons invert which file is which, so be
+careful:
+
+- **`output.expected.png` = the real Flash Player render** (the Flash oracle) — for
+  image tests this IS the authoritative target, *not* a Ruffle artifact.
+- **`output.ruffle.png` = Ruffle's *own* render**, present only for `known_failure`
+  image tests, often at `quality="low"` (1× MSAA). Comparing our 4× render against a
+  1× `ruffle.png` shows spurious 1px "row/column off-by-one" lines that are **pure
+  sample-count mismatch, not real divergence** — always evaluate against
+  `expected.png`, and render a fresh 4× Ruffle reference (via
+  `ruffle-tests/triage_image_tests.py`) if you want an apples-to-apples Ruffle compare.
+
+**The inverse-of-this-doc category exists for rendering:** a class of image tests
+where **we match Ruffle's renderer but neither matches Flash's** — Flash's analytic
+coverage rasterizer + thin-stroke pixel-hinting yields crisp edges/seams that any 4×
+MSAA renderer (ours and Ruffle's) antialiases into a sub-pixel blend. Because we ==
+Ruffle here, these are inherent, not Ruffle-design-choice diffs, so they live in
+`ACCEPTED_DIFFS.md` (avm1 Category 11; `from_gnash` Category 5 —
+`simple_loop_test`, `display_object_properties`), **not** here.
+
+Conversely, when Ruffle ≈ Flash on an image test but **we** don't, that's a real
+SWFRecomp rendering bug (not a Ruffle-vs-Flash spec difference): e.g.
+`movieclip_setmask` (now fixed: drawing-API stroke closing + mask-fill-only + miter
+joins → 0px, beating Ruffle), and the still-open **gradient color-ramp/banding** gap
+on `movieclip_begin_gradient_fill` / `movieclip_line_gradient_style`.
+
+## AVM2 dynamic-property enumeration order: `URLVariables.toString`
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED, as corrected in s29** (FP32 for-in order is nondeterministic; see the s29 disposition entry near EOF and ACCEPTED_DIFFS Category 12). B1's own FP32 run of `bom` happened to equal the golden. `loader_load`'s `Navigator::fetch` lines are Ruffle-harness output that FP32 cannot produce (FP32 prints `Error #2044 … #2035: URL Not Found`), so they are **unverified** by the oracle.
+
+**Tests:** `avm2/loader_load` (126/128 — both remaining lines),
+`avm2/bom` (3 of its 9 lines)
+
+`URLVariables.toString` (Ruffle `globals/flash/net/URLVariables.as`) joins the
+bag's properties with `&` **in `for (p in this)` order**. That order is not
+specified anywhere; each player just exposes its own property store:
+
+- **Ruffle** stores AVM2 dynamic properties in a `DynamicMap`, an FNV-hashed
+  `hashbrown` table (`core/src/avm2/dynamic_map.rs`), and enumerates in *bucket*
+  order. `loader_load` sets `vars.aaa` then `vars.cccc` and expects
+  `cccc=true&aaa=bbb` — pure hash artifact.
+- **We** enumerate in insertion order, so we emit
+  `aaa=bbb&cccc=true`, on both the `trace(request.data)` line and the
+  `Body:` line of the navigator log.
+
+> **Reason corrected 2026-08-12 (session 14 wave-1 board audit §3.2).** This
+> bullet used to read "**We** (and Flash) enumerate in insertion order". The
+> parenthesis is factually wrong and has been struck: the Flash VM does **not**
+> enumerate dynamic properties in insertion order. `from_avmplus` *is* Adobe
+> Tamarin's own acceptance suite, so its checked-in `output.txt` files record
+> real Flash-VM order — and `from_avmplus/ecma3/Statements/eforin_002`, whose
+> object is built by the successive assignments
+> `value, valueOf, toString, toNumber, toBoolean`, expects
+> `toString, value, toNumber, toBoolean, valueOf`. That is Tamarin's
+> `InlineHashtable` slot/bucket layout, not insertion order. Three engines,
+> three orders — see `ACCEPTED_DIFFS.md` Category 12 for the full table.
+> (s26 `w1-trace-tail-audit` §6: avmplus order is pointer-hashed — keyed on
+> interned-string addresses — so it is not reproducible either. Neither
+> `loader_load` nor `bom` is `known_failure`: Ruffle passes both, so their
+> `output.txt` is Ruffle's own hashbrown order, not a Flash capture.)
+>
+> **The decisions in this section are unchanged**: Ruffle's expectations for
+> `loader_load` and `bom` are still its own `hashbrown` bucket order and still
+> unreproducible, and we still keep insertion order. What changes is the
+> *reason* — insertion order is defensible because it is the ES2015+ rule for
+> string keys and because no player's hash layout is reproducible, **not**
+> because it is what Flash does. Do not defend it as "Flash-matching" again.
+
+Ruffle's own `avm2/url_vars` test documents the problem in a source comment —
+*"Ruffle's property iteration order is not consistent with Flash's (yet)"* — and
+works around it by calling `.toString().split("&").sort()` before tracing.
+`loader_load` does not, so its expectation is unreproducible without emulating
+FNV-1a plus hashbrown's SIMD bucket layout, which would break the moment either
+crate changes.
+
+**Decision:** keep insertion order. `loader_load` cannot pass on any amount of
+Loader work. Added to `ruffle-tests/tests/swfs/avm2/ignored_tests.txt`
+(suite-local) 2026-08-06 — see "Ignore-list scope" below.
+
+### Same mechanism, second test: `avm2/bom`
+
+`avm2/bom` loads one `lastName=Jones&firstName=Tom` fixture three times (UTF-8,
+UTF-16LE, UTF-16BE) through `URLLoader` in each of the three `dataFormat`
+modes. Its three `dataFormat=variables` lines trace a `URLVariables` built from
+that body, so they are the same `for (p in this)` join as above. The fixture's
+on-disk order is `lastName` then `firstName` — verified with `xxd`, and
+independently by the test's own `dataFormat=text` line, which round-trips the
+body verbatim and matches — yet the expected output is `firstName` first:
+
+```
+-  URLLoader dataFormat=variables utf8: firstName=Tom&lastName=Jones
++  URLLoader dataFormat=variables utf8: lastName=Jones&firstName=Tom
+```
+
+Nothing in the test re-orders the pairs, so the expectation is purely Ruffle's
+`hashbrown` bucket order. Unlike `loader_load`, which merely happens to be
+unreproducible, `bom` has no route to `ruffle_matched` either: that status needs
+both `known_failure = true` in `test.toml` and a sibling `output.ruffle.txt`
+(`verify_output.py`), and `bom` has neither — Ruffle *passes* it, so `output.txt`
+**is** Ruffle's own output.
+
+**Decision:** `avm2/bom` stays `output_mismatch` permanently, ceiling 6/9. Its
+other two failing lines *were* real bugs on our side (UTF-16LE/BE bodies were
+handed to the string constructor as raw bytes instead of being BOM-decoded) and
+are fixed — `ul_set_data` now shares `avm2_strip_bom` with `ByteArray.toString`.
+
+### Ignore-list scope for `loader_load` / `bom` (corrected 2026-08-06, session 13)
+
+<!-- image-axis: none -->
+
+This section previously ended "it is **not** added to `ignored_tests.txt`",
+reasoning that a `RUFFLE_VS_FLASH_DIFFERENCES.md` entry does not carry
+CLAUDE.md's ACCEPTED_DIFFS → ignore-list obligation. That is right about the
+**global** list and wrong about the suite-local one, and the cost was measurable:
+with both tests unlisted, `loader_load` (gap 2) and `bom` (gap 3) were the two
+cheapest-looking rows in the entire 4400-test corpus and headed *every* near-pass
+regeneration. The session-13 board audit re-costed them from scratch before
+noticing they were already ruled unwinnable here
+(`SWFRecomp-CC-history:SWFRecompDocs/plans/session13-fanout-reports/wave1-board-audit.md` §4.3(c)).
+
+- **Suite-local** (`ruffle-tests/tests/swfs/avm2/ignored_tests.txt`): **added**
+  2026-08-06, following the s11 precedent for `loader_applicationDomain` / `swz`
+  at that file's tail. A suite-local entry is TRACE-axis triage only.
+- **Global** (`ruffle-tests/ignored_tests.txt`): **deliberately not added.** Per
+  that file's header (traps 1–2), a global entry is *also* an image-axis
+  disposition — `scripts/image_triage.py` returns `image_axis=True` for it. Both
+  `test.toml`s were checked: neither test has an `[[image_comparisons]]` block,
+  so a global entry would buy nothing and mislabel the pixel board.
+
+The same split applies to `url_vars`, which passes and needs no entry at all.
+
+## Ruffle-internal rope-string introspection: `ruffle::isDependent()`
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED** (flash_fixes swap). FP32 == our swapped golden, and the row passes. Capture: `ruffle-tests/policy/captures/b1/avm2_dependent_strings.txt`.
+
+**Test:** `avm2/dependent_strings` (84 expected / 83 actual / 46 matching —
+38 differing lines)
+
+<!-- image-axis: none -->
+
+The test's own `test.toml` says it outright: `# NOTE: this is a Ruffle-only
+test.` `Test.as` opens with
+
+```actionscript
+namespace ruffle = "__ruffle__";
+
+function print(text) {
+    trace(text);
+    try {
+        trace(text.ruffle::isDependent());
+    } catch(e) {
+        trace();
+    }
+}
+```
+
+and then prints ~40 strings built by `substr`, `+=` concatenation (narrow and
+wide/UTF-16), and substring-of-concat, asking each one whether it is
+"dependent". `isDependent()` is **not a Flash API**. It is a debug hook Ruffle
+exposes in a private `__ruffle__` namespace onto its own *rope string*
+representation (`core/src/string`): a Ruffle `AvmString` may be either an owned
+buffer or a dependent slice/rope that borrows another string's storage, and this
+method reports which. The expected `true`/`false` sequence is therefore a
+transcript of Ruffle's internal allocation heuristics — when its concatenation
+path decides to build a rope versus copy, and at which lengths and widths.
+
+Our strings are ordinary owned UTF-8/UTF-16 buffers, so the method does not
+exist, the call throws, the test's own `catch` runs, and `trace()` with no
+argument prints a blank line. Every string line matches; every boolean line is
+blank on our side:
+
+```diff
+  abcd
+- true
++
+  bcd
+- true
++
+```
+
+**Flash Player would produce exactly what we produce** — an undefined method in
+an unknown namespace throws there too, and the test would print the same blank
+lines. So the graded `output.txt` is not a Flash oracle at all; it is Ruffle
+describing its own string internals.
+
+**Decision:** never fix. Matching would mean re-implementing Ruffle's rope-string
+model *and* its allocation thresholds, purely to report them back. Added to
+`ruffle-tests/tests/swfs/avm2/ignored_tests.txt` (suite-local) 2026-08-06;
+**not** added to the global `ruffle-tests/ignored_tests.txt` — the test has no
+`[[image_comparisons]]` block, so a global entry would wrongly disposition a
+pixel-axis row (same reasoning as `loader_load` / `bom` above).
+
+## The name of an AVM1 root loaded by an AVM2 `Loader`: `_root` vs `_level-61440`
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 == `output.txt` (Flash). `output.ruffle.txt` shows the `_level-61440` naming. The row is still `output_mismatch` (cross-VM path resolution is open work). Capture: `ruffle-tests/policy/captures/b1/avm2_avm1_root.txt`.
+
+**Test:** `avm2/avm1_root` (58 expected / 46 differing lines at HEAD;
+`known_failure = true` in its own `test.toml`)
+
+> **s20 measurement (w2-avm2-smalls §3) — the decision and the ceiling both stand,
+> now with a mechanism instead of an estimate.** The row is exactly **one ours-only
+> index** from `ruffle_matched`, and taking that index **costs three Flash-exact
+> lines** (`matching_lines` 12 → 10). The reason is that Flash's own `output.txt`
+> contains *both* answers: `_level0: undefined` in the child's frame 1, and
+> `_level0: _level0` ten lines later — resolving to the AVM2 root, `#1056 … on
+> Test` — in a second AVM1 movie loaded afterwards. **So the rule is temporal
+> (attachment state), not static**, and no single gate can express it.
+> Two narrowing gates were built and measured as failures; do not build them a
+> third time. (a) `g_child_swf_init` — also covers MCL child init, so it fires for
+> both movies. (b) A dedicated first-frame flag — fails because our MCL drain runs
+> *nested inside* the child's frame-0 pass, which is the cross-VM ordering this
+> entry's original NO-GO already named. Reverted and re-verified at baseline.
+> This also re-confirms the s15/s16/s17 verdict that had been re-priced as cheap
+> twice: a `+1 effective` here is a **quality regression on the same row**.
+
+<!-- image-axis: none -->
+
+This test's directory ships **two** oracles: `output.txt` (Flash) and
+`output.ruffle.txt` (Ruffle's own trace, recorded because upstream marks the row
+a known failure). They disagree on roughly thirty of the fifty-eight lines, and
+the disagreement has a single root cause.
+
+Ruffle inserts an AVM1 movie loaded by an AVM2 `Loader` at a synthetic depth,
+`LOADER_INSERTED_AVM1_DEPTH = -0xF000` (`core/src/loader.rs:61`), and then
+*names* the resulting root after that depth. Flash does not: it calls the loaded
+root `_root`, gives it an empty target path, and resolves AVM1 target paths
+**through** the AVM2 containers above it.
+
+```diff
+  === avm1_child
+- this: _root                                (Flash)
++ this: _level-61440                         (Ruffle)
+- _root: _root
++ _root: _level-61440
+- _level-61440: undefined
++ _level-61440: _level-61440
+- child_via_mcl._target: /child_via_mcl
++ child_via_mcl._target: _level-61440/child_via_mcl
+```
+
+and, nine lines later, the same divergence in the other direction — Flash
+resolves `_level0.as3Loader.defined_avm1_name._x: 10` *through* the AVM2 Loader,
+while Ruffle answers `undefined` for every one of those lookups because its AVM1
+child sits on a level of its own with no path back to `_level0`.
+
+Note that the depth constant itself is not in dispute, and we **do** adopt it:
+`actionBootAvm1ChildUnderAvm2` stamps the child `-0xF000 - 16384 = -77824`,
+which is what AVM1's `getDepth` (`AVM_DEPTH_BIAS = 16384`,
+`core/src/avm1/globals.rs:864`) reports, and `mixed_avm/avm2_loads_avm1` grades
+exactly that number in its `Root depth: -77824` line. What we decline is
+Ruffle's *naming* of the root after the internal depth.
+
+Two consequences worth recording:
+
+* **The ceiling on this row is `ruffle_matched`, never `pass`** — `output.txt`
+  requires Flash's full cross-VM target-path resolution (an AVM1 path walking
+  down through an AVM2 `Loader` into a nested AVM1 clip), which is the same
+  session-sized machinery `avm2/mouse_pick_loader_avm1` and
+  `avm2/focus_events_mixed_avm_edittext` need.
+* **Moving toward `ruffle_matched` would move us away from Flash.** Adopting
+  `_level{internal_depth}` naming is a two-line change, but it would break
+  `mixed_avm/avm2_loads_avm1`'s `_root == _level0: false` line and put us on
+  record following Ruffle's implementation against a Flash oracle that sits in
+  the same directory.
+
+**Decision:** leave the row alone; keep the depth constant, decline the naming.
+Not added to `ignored_tests.txt` — this is a `RUFFLE_VS_FLASH` entry, not an
+`ACCEPTED_DIFFS` one, and the row's remaining diff is genuinely fixable work
+(cross-VM target-path resolution) rather than a permanent divergence.
+
+## AVM2 `JSON.parse` number grammar: Flash's leading zeros vs serde's strict ECMA-404
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 == golden, and the row passes. Capture: `ruffle-tests/policy/captures/b1/avm2_json_parse_numbers.txt`.
+
+**Tests:** `avm2/json_parse_numbers` (`known_failure = true`),
+`from_avmplus/ecma3/JSON/adhoc`.
+**Added:** 2026-09-11 (session 19, `w2-avm2-json`).
+
+ECMA-404 forbids a leading zero in a JSON number, and Ruffle inherits that
+rule verbatim from `serde_json`. Flash Player does not: `JSON$/parseCore()`
+scans the integer part as a plain digit run, so the three rows
+
+```
+{"t": 01}  -> 1
+{"t": 007} -> 7
+{"t": 010} -> 10        (decimal ten — FP does not read this as octal)
+```
+
+come back as numbers in Flash's own `output.txt`, while Ruffle throws
+`SyntaxError: Error #1132` on all three (`output.ruffle.txt`). Every other
+non-grammatical form in the same test — `+5`, `.5`, `5.`, `0x1F`, `0b101`,
+`1_000_000`, a full-width `５` — throws in Flash as well as in Ruffle, so the
+relaxation is precisely and only "a digit run may start with `0`".
+
+**Decision: follow Flash.** `jp_value`'s integer-part scan
+(`SWFModernRuntime/src/avm2/avm2_json.c`) accepts a leading zero; nothing else
+in the grammar moved. Two reasons beyond the oracle:
+
+* It is strictly more permissive, so no SWF that worked in Flash can start
+  failing on it — the opposite direction (adopting serde's reject) would make
+  real content throw where Flash returned a number.
+* It is also what keeps `json_parse_numbers` line-index aligned with
+  `output.txt`. Throwing on those three rows inserts nine trace lines and
+  shifts every later line, which is what kept the row out of `ruffle_matched`
+  even after the frame and integer-wrap fixes landed: Ruffle's own output is
+  shifted by a *different* amount (it additionally rejects the out-of-f64-range
+  literal `1.7976931348623159e308`, which Flash and we both return as
+  `Infinity`), so the two shifts do not cancel.
+
+The row is `ruffle_matched` with four residual diff lines, all of them in
+already-dispositioned families: Flash printing `Infinity` for `DBL_MAX`
+itself, and the 17-significant-digit subnormal/denormal spellings
+(`5e-324` → `4.9406564584124654e-324`, `1.1754944e-38` →
+`1.1754943999999998e-38`) that `number_to_string` already owns, plus Flash's
+lower-precision `strtod` on a 270-digit literal. Not added to
+`ignored_tests.txt`: the row counts as an effective pass.
+
+---
+
+## SWF4 `setProperty` with an unparseable string: Flash abandons the set, Ruffle stores 0
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 == the gnash golden for `swf4opcode`, and the row passes. Capture: `ruffle-tests/policy/captures/b1/from_gnash_misc-swfc.all_swf4opcode.txt`.
+
+**Test**: `from_gnash/misc-swfc.all/swf4opcode` (2026-09-11, session 19)
+
+**Our behaviour matches Flash.** In SWF4, `setProperty(_x, "not a number")` leaves
+the property untouched. Ruffle instead runs `parse_float_impl` in its non-strict
+SWF<5 mode and folds the resulting NaN to `0.0` (`core/src/avm1/value.rs:970`),
+storing 0 — which is why this test ships as `known_failure` with an
+`output.ruffle.txt`.
+
+**Example diff** (`swf4opcode.sc:239`, ours vs Ruffle's expectation):
+
+```
+ours/Flash: PASSED: /mc1.x == 100
+Ruffle:     FAILED: expected: 100 obtained: 0
+```
+
+**How this nearly went wrong**: session 19's twips-quantizer fix routed ALL
+strings through the strict SWF5+ parse that `set_property_values/swf5-7` needs,
+which silently imported Ruffle's SWF4 rule too and moved this test from `pass` to
+`ruffle_matched`. That is a REGRESSION even though the effective count does not
+change. The fix gates the strict parse to SWF5+, so SWF4 keeps prefix-parsing
+(`"10x"` is 10 there) and only SWF5+ yields NaN. The two goals were never in
+conflict.
+
+**Correction (s21, 2026-09-29).** The "`\"10x\"` is 10 there" clause above describes what
+OUR SWF4 path does, not Flash: Flash's own oracle in `avm1/set_property_values/swf4` shows
+`setProperty(_x, "10x")` ABANDONS the set (the property keeps its value), exactly like the
+fully-unparseable case. Prefix-parsing may still be right for SWF4 arithmetic, but not for
+`setProperty`. Tracked as part of the SWF4 `setProperty` arc (`polish-sweep-arc.md` §22.5).
+
+**User ruling (2026-09-29): match Flash.** Adopting Ruffle's store-0 rule would promote
+`avm1/set_property_values/swf4` to `ruffle_matched` (+1) only by moving `swf4opcode`
+pass → `ruffle_matched`; that trade is declined. `set_property_values/swf4` stays failing until
+a Flash-exact SWF4 `setProperty` arc lands.
+
+**Decision**: keep Flash's behaviour. The version gate is the mechanism; a sweep
+for a change to a version-gated coercion helper must be selected by SWF VERSION,
+not by feature name (the original sweep covered `actionscript.all` and
+`misc-ming.all` but not `misc-swfc.all`).
+
+## AVM2 goto past the last frame: SWF ≤ 9 still runs the landing frame's script (Flash), Ruffle never does
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 == the golden over its full length (plus 3 overrun `enterFrame` lines past the cut), and the row passes. Capture: `ruffle-tests/policy/captures/b1/avm2_goto_queued_invalid_swf9.txt`.
+
+**Test**: `avm2/goto_queued_invalid/swf9` (`known_failure = true` upstream; ships `output.ruffle.txt`).
+Siblings `goto_queued_invalid/swf10` and `/swf11` are where Flash and Ruffle agree.
+
+**Ruffle** (`display_object/movie_clip.rs` `run_goto`): *"gotoAndStop(9999) displays the final frame, but
+actions don't run!"* `run_frame_internal`, the only writer of the queued frame script, is skipped when the
+goto did not hit its target frame. That holds for every SWF version.
+
+**Flash**: the same rule from SWF 10 on (swf10: `gotoAndPlay(999)` lands on frame 6, its script does not
+run, the next tick wraps to frame 1). In SWF 9, Flash DOES run the landing frame's script:
+
+```
+Flash (output.txt):          Ruffle (output.ruffle.txt):
+// gotoAndPlay(999)          // gotoAndPlay(999)
+Entered frame 6              (no line: frame 6's script skipped)
+// stop()                    enterFrame : currentFrame=1 ...
+```
+
+**Ours** (`avm2_display.c` `run_goto`, session 22 `w2-goto-collator`): re-arm `queued_script_frame` only when
+`clamped == frame || ctx->swf_version <= 9`. Applying Ruffle's rule unconditionally moved swf9 to
+`ruffle_matched`, a regression under rule 3 (KF test), so the SWF ≤ 9 arm was kept.
+
+**Decision**: match Flash. swf9, swf10 and swf11 all pass.
+
+## AVM2 `BitmapData.draw()` at stage quality LOW: Flash anti-aliases, Ruffle does not (pixel axis)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** "No Flash render" below is stale. FP32 LOW `draw()` of `bitmapdata_opaque` and `blend_scroll` equals their `flash_fixes` goldens with 0 outliers (vs the Ruffle originals: 2 and 87 px).
+
+**Tests (pixel axis, Ruffle-rendered goldens)**: `avm2/bitmapdata_opaque` (`quality = "low"`, tol 0: 4 channels,
+the four round-join corner pixels of a 2-px stroked rect, ours red 128 vs golden 255) and `avm2/blend_scroll`
+(`quality = "low"`, tol 0: 296 channels on the rims of two `drawCircle` fills drawn into an opaque BitmapData).
+Both were passes before session 22 and are fails after it, by decision.
+
+**Ruffle** draws `draw()` with the stage quality's sample count (LOW = 1, `render/src/quality.rs`), so its
+LOW goldens are aliased.
+
+**Flash** anti-aliases `draw()` at any stage quality. Evidence: the Shumway acid pair
+`from_shumway/acid/acid-bitmap-draw_quality_high` / `_quality_low` have **md5-identical, visibly AA'd Flash
+goldens**, and Ruffle marks `_low` `known_failure` with `FIXME Even on low quality, Flash uses antialiasing here`.
+There is no Flash render of the two tests above themselves, so the evidence for them is by mechanism, not by
+golden (an optional Flash capture of `bitmapdata_opaque` pixel (9,9) would settle it first-hand).
+
+**Ours** (session 22 `w2-draw-bigcap-aa`, CPU `draw()` 4x-sample AA): always anti-aliases, as Flash. The
+alternative (`SWFRecomp-CC-history:SWFRecompDocs/plans/session22-fanout-reports/w2-draw-bigcap-aa-qualitygate.patch`, AA off at LOW) would keep both
+rows passing and leave `_quality_low` failing — i.e. match Ruffle against Flash's own golden.
+
+**Decision**: match Flash (user ruling 2026-09-29). Net pixel effect: +3 (`acid-bitmap-draw_quality_high`,
+`_quality_low`, `acid-bitmapData-draw`) / −2 (the two rows above). The two rows stay visible fails; they are not
+added to an ignore list (a disposition, not an accepted diff).
+
+## AVM2 `applyFilter` ConvolutionFilter: Flash convolves, Ruffle copies (pixel axis)
+
+> **B1 audit, 2026-11-28: UNVERIFIED by the oracle; golden-backed.** `run_image.py` cannot run this SWF (`Test()` throws #1009 under the wrapper: no `stage` before ADDED_TO_STAGE). The upstream `output.expected.png` is Flash's, since the row is `known_failure` and ships a separate `output.ruffle.png`. The model was fitted to it. Treat the claim as unproven until a direct capture exists.
+
+**Tests**: `avm2/bitmapdata_applyfilter_destpoint_edges` cell 7 (count 7, x 100..199 / y 100..199:
+`ConvolutionFilter(3, 3, [0,-1,0,-1,5,-1,0,-1,0])` at destPoint (-10,-10)). The row is `known_failure` and does not
+flip on this alone (other cells keep Flash-only blur edge semantics).
+
+**Ruffle** has no convolution pass: `render/wgpu/src/filters.rs` lists `ConvolutionFilter` as unsupported, so
+`core/src/bitmap/operations.rs::apply_filter` falls back to `copy_on_cpu(merge_alpha = false)`. `output.ruffle.png`
+shows the unfiltered source in cell 7 (5035 channels off Flash).
+
+**Flash** convolves. Model fitted to its golden (session 26 `w2-avm2-applyfilter-kernels`): taps read the
+PREMULTIPLIED integer form; `channel = round(sum / divisor + bias)`; alpha is the centre tap's when `preserveAlpha`;
+colour clamped to `[0, alpha]`; taps outside the source rect clamp to its edge (`clamp = true`) or read
+`color`/`alpha` (`clamp = false`); and the output GROWS by the kernel reach (the golden fills the column and row just
+past the source's right and bottom edges). This model gives 0 channels over tolerance 1 on cell 7.
+
+**Ours** (`avm2_bitmap.c` `bd_convolve_source_region` / `bd_apply_convolution`): the Flash model. `clamp = false`,
+`preserveAlpha = false`, a non-unit divisor and even-sized kernels follow the same formula. No Flash golden covers
+them yet.
+
+**Decision**: match Flash (rule 3). Cell 7 goes from 5035 channels to 0; Ruffle's copy is not replicated.
+
+### `avm2/bitmapdata_applyfilter_blur` (image) — golden is Ruffle's own blur, cropped at the sourceRect (s26)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden; images: 3 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+<!-- image-axis: avm2/bitmapdata_applyfilter_blur output -->
+
+**Diff:** pass → fail after `w2-applyfilter-edge-growth` (39 351 outliers, max diff 238). The residual is the grown
+ring at each cell's sourceRect edge.
+
+**Why we match Flash and not Ruffle:** `git log --follow` on the golden shows 9 rewrites, each bundled with a Ruffle
+blur change (`e73389aa7`, `b140029e9`, `c0e932422`, `7e96a2fda`, `4ac13de2f`, `1aa2ac28c`, `0076d6586`, `e14b92ae3`,
+`2e721fdcb`), so the image is Ruffle's output. Ruffle crops `applyFilter` at the sourceRect. Flash grows the output
+by the filter reach and reads the real source pixels beyond the rect: `avm2/bitmapdata_filter_sourcerect`'s Flash
+golden, with the same sub-rect geometry, now matches at max diff 0, and `bitmapdata_applyfilter_destpoint_edges` flips
+to pass.
+
+**Decision:** match Flash (user ruling 2026-09-29, Flash over Ruffle). **Prune criterion:** a Flash capture of this
+SWF (s26 local oracle request) re-grades it.
+
+**s27 Flash capture** (`SWFRecomp-CC-history:SWFRecompDocs/plans/flash-oracle-captures/bitmapdata_applyfilter_blur/flash.png`, Flash Player
+32 LNX, `--screen`, quality low; screen == draw()): it confirms the grown-output blur model. The trace is
+byte-identical to `output.txt`. The capture cannot replace the golden as is, because its "Ruffle" text band renders in
+Flash's device serif, where the golden has Ruffle's default font (with_default_font has no Flash equivalent). **Updated
+prune criterion:** a golden built from the Flash capture with the text band masked out, or a fixture twin without that
+field.
+
+**s27 w2 re-measure (`cceb5133a` PASS_SCALES growth, `w2b-filter-kernels-residual`; lavapipe, CI-identical before
+leg):** against the Ruffle golden the row moved 39 351 → **47 515** outliers (max diff 238 unchanged) because Flash's
+grown band is now reproduced (each side grows `ceil(PASS_SCALES[q-1] * blur / 2)`, so `(3,3,4)` grows 5, `(5,5,3)` 7,
+`(10,1,15)` 4 in y). Against the Flash capture, ours has **0 px over diff 1 outside the three text bands** (rows
+87–104, 305–323, 523–545, one per cell row); all 17 231 px over 1 sit inside them (Flash's device serif vs the
+golden's Ruffle default font). The Ruffle golden is 65 735 px over 1 off the same Flash capture. **Scope of this
+image-axis disposition:** `avm2/bitmapdata_applyfilter_blur output` at up to ~47.5 k outliers vs the Ruffle golden,
+max 238. A count materially above that, or any ours-vs-`flash.png` difference over 1 outside the three text bands,
+is NOT covered: re-triage the blur path.
+
+
+## AVM1 typing into an HTML TextField at index 0: Flash keeps the run's format, Ruffle drops it (`c0=0`)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 0/1 byte-identical to the graded golden (the rest: `regression/avm1_edittext_html_typed_runs`: needs XTest typing, not re-run with it). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Test:** `regression/avm1_edittext_html_typed_runs` (s26 fixture, held until a Flash capture existed; landed s27).
+`input.json` types "C" at the end of an HTML field holding red runs, then "D" at index 0.
+
+**Diff (Ruffle test runner vs Flash):**
+```
+- changed: text=DABC c0=16711680 c1=16711680 c2=16711680 n=4
++ changed: text=DABC c0=0 ...
+```
+
+**Flash** (Flash Player 32 debug projector, LNX 32,0,0,465, XTest typing; 3/3 identical runs;
+`SWFRecomp-CC-history:SWFRecompDocs/plans/flash-oracle-captures/avm1_edittext_html_typed_runs/output.flash.txt`) is byte-identical to the
+fixture's analytic `output.txt`: a character inserted at index 0 takes the format of the run it is inserted into.
+Ruffle's `replace_text` at index 0 gives the new character the default format (`c0=0`).
+
+**Ours** matches Flash (the s26 `a18a9cc61` insert path).
+
+**Decision:** match Flash (user ruling: Flash over Ruffle). The fixture's golden is Flash's output. **Prune
+criterion:** Ruffle's `replace_text` inherits the run format at index 0.
+
+## AVM1 `BitmapData.applyFilter` onto an OPAQUE target, and live PlaceObject3 ColorMatrix caches (s27 w2b-avm1-applyfilter-flash)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: the traces of `regression/avm1_applyfilter_{blur,glow,bevel,convolution}` are 4/4 byte-identical to their FP32 goldens. The image halves were not re-run; the entry cites its own captures. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests** (all `regression/`, Flash Player 32 goldens captured by the coordinator, archived under
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/w2-local-oracles/w2-applyfilter-cm/`):
+`avm1_applyfilter_{blur,glow,bevel,convolution}` (trace + image), `avm1_po3_color_matrix_live{,_nested}` (image).
+
+**Flash** (what we now implement; Ruffle at `1e604fa87` does none of it):
+1. `applyFilter` of a DropShadow / Glow / Bevel / GradientGlow / GradientBevel onto an **opaque** BitmapData returns
+   **-6** and leaves the target untouched (`opaque ret -6`, every probe `-1`). Ruffle applies the filter and returns 0.
+   (The AVM2 analogue is Error #2077, already implemented in `avm2_bitmap.c`.)
+2. A **Blur** into an opaque target stores the premultiplied word *with* its alpha: `getPixel32` reads `0x6B640005`
+   where the transparent twin reads `0x6BEE000C`, and `0` on the empty grown rim; the display ignores that alpha (the
+   rim draws black). Ruffle forces alpha 0xFF (`dop 20,20 -16777216`).
+3. A live (unfoldable) PlaceObject3 ColorMatrix-only entry is **not pixel-snapped** (quadrant 4: a rect at x 110.5
+   covers 110..169, its half-covered rim at the full `(255,127,127)`; Ruffle snaps to 111..169), and an **alpha
+   bias tints empty texels** inside the cache rect `floor(xmin)..floor(xmax)` (quadrant 2: the 20 px gap between two
+   bars, plus column 170 / row 50, read `(127,127,255)`; Ruffle leaves them white).
+
+**Decision:** match Flash (user ruling). The two `avm1_po3_color_matrix_live*` goldens were Ruffle-exporter PNGs and are
+replaced by the Flash capture. Example (before → after the change, vs Flash): `avm1_po3_color_matrix_live` 1000 px /
+max 128 → 0.
+
+## `visual/filters/blur_quality` (image): the golden is not Flash, and ours is pixel-identical to Flash (s27 golden-provenance)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden; images: 3 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Test:** `visual/filters/blur_quality`
+
+<!-- image-axis: visual/filters/blur_quality output -->
+
+**Diff (ours vs the upstream golden, CI `dc5d2936a`):** 205 332 outlier channels at tolerance 6, max diff 9. Every
+one is in the quality ≥ 7, even-size cells (ACCEPTED_DIFFS Category 2 has the s26 analysis).
+
+**Flash:** the s27 golden-provenance sweep captured this SWF in Flash Player 32 LNX (wrapper `draw()`, tick 1, quality
+from `test.toml`). Our CI render (`origin/ruffle-image-results` `3c450b5c0`) equals that capture **exactly**: 0
+channels over tolerance 6, max diff 0. The upstream golden is 342 229 px off Flash (max 9). The sibling
+`visual/filters/blur_fractional` golden is Flash-exact. That settles s26's "the two goldens contradict each other": the
+`blur_quality` golden is the wrong one. Its upstream history begins at `5f840bf103` "tests: Add a visual test for blur
+filter quality" (2023-07-24) and has no Flash-reference commit. Evidence:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance.md` (table row plus the re-priced board), Flash PNG
+`golden-provenance/visual__filters__blur_quality__output.png`.
+
+**Decision:** match Flash (user ruling: Flash over Ruffle). The image row stays failing against the Ruffle golden,
+and the failure is dispositioned here. The trace row passes and is NOT ignored.
+
+**Scope of this image-axis disposition:** `visual/filters/blur_quality output` at up to ~205 k outliers / max diff 9
+against the golden. Any ours-vs-Flash-PNG difference over tolerance 6 is NOT covered: re-triage the blur path.
+
+**Prune criterion:** upstream replaces the golden with a Flash reference (then the row passes outright), or our render
+drifts off the Flash PNG.
+
+## JPEG chroma upsampling: Flash's IJG-v7+ DCT-scaled decode vs Ruffle's triangle filter (pixel axis)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden; images: 2 captured, 1 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+<!-- image-axis: from_shumway/acid/acid-color-0 output -->
+
+**Test (pixel axis, Ruffle-rendered golden):** `from_shumway/acid/acid-color-0` (`quality = "low"`, tolerance 3,
+max_outliers 3). It passes at 3/3 with the old stb_image decode and fails at **1138 / 3** with the s27 Flash-faithful
+decoder (`SWFRecomp/src/jpeg_flash.cpp`, s27 `w2-jpeg-flash-decode` + `w2b-jpeg-refine`). Every new outlier lies in the
+DefineBitsJPEG3 footprint (x 8–249, y 388–498: a 500×500 4:2:0 JPEG with alpha, drawn minified and unsmoothed at
+quality low).
+
+**Ruffle** decodes with the `jpeg-decoder` crate: libjpeg-6b-style "fancy" triangle chroma upsampling and rounded
+YCbCr→RGB, i.e. stb-like. That is why stb sat on the golden.
+
+**Flash** (Flash Player 32 LNX 32,0,0,465 capture of this SWF, quality low; draw() wrapper,
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/w2-local-oracles/w2-jpeg-flash-decode/acid-color-0/flash.png`) decodes
+the way IJG v7+ does: chroma upsampled by a 16×16 IDCT, truncating colour (bit-exact on the Flash golden of
+`bitmapdata-clone`). On the 15 836 footprint pixels where the two decoders differ (same box, lavapipe, s27
+`w2b-jpeg-refine`):
+
+| | closer to Flash | exact = Flash | sum \|RGB − Flash\| | > 3 vs Flash |
+|---|---|---|---|---|
+| stb decode (= the Ruffle golden; 1 px > 3 apart) | 3 300 px | 992 | 89 326 | 2 647 |
+| **Flash decode (ours)** | **5 441 px** | **1 978** | **85 251** | **2 567** |
+
+(7 095 ties.) Whole footprint vs Flash: golden 2 963 px > 3, ours 2 887. The rest of the footprint gap is texel
+choice in Flash's quality-low minification (max 186, same in both legs), not decode.
+
+**Decision:** match Flash (user ruling, Flash over Ruffle). The row stays a visible pixel fail; it is not added to
+an ignore list. **Prune criterion:** a Flash-made golden for this row (the capture above, once its whole frame is
+checked against our render), or Ruffle adopting a DCT-scaled decoder.
+
+## s27 golden swaps: five Ruffle image goldens replaced by Flash Player 32 captures (`ruffle-tests/flash_fixes/`)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 7/7 byte-identical to the graded golden; images: 7 captured, 7 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+<!-- image-axis: visual/simple_shapes/strokes/scale output -->
+<!-- image-axis: avm2/graphics_draw_path output -->
+<!-- image-axis: avm2/bitmapdata_opaque output -->
+<!-- image-axis: avm2/blend_scroll output -->
+<!-- image-axis: visual/definefont4 output -->
+
+**Tests (pixel axis):** the five rows below. Their upstream `output.expected.png` is not Flash Player 32 output on
+either OS. The s27 golden-provenance sweep (round 2, goal 4; `SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance.md`)
+captured each one with the real FP32 debug projector. The Linux and Windows captures are pixel-identical, and for
+`strokes/scale` the root capture also equals the wrapper capture.
+
+| test | golden vs Flash (px over tol) | ours vs Flash | note |
+|---|---:|---:|---|
+| `visual/simple_shapes/strokes/scale` | 3 589 | 7 797 | stroke scaling |
+| `avm2/graphics_draw_path` | 28 | 387 | AVM2 quality=low: wrapper capture |
+| `avm2/bitmapdata_opaque` | 2 | 4 (tol 0) | the swapped golden is confirmed in the harness: 4 channels, max 128 |
+| `avm2/blend_scroll` | 87 | 195 | |
+| `visual/definefont4` | 6 331 | 5 325 | embedded DefineFont4; we are closer to Flash than the golden |
+
+Px values are round-1 numbers, from the goal-4 table.
+
+**Decision (user, 2026-11-24):** "If we notice problems with the Ruffle tests, then one idea is to store a set of fixes,
+and apply the fixes after redownloading the latest Ruffle tests. The goal is still to match Flash, not to match Ruffle."
+The Flash captures are stored in `ruffle-tests/flash_fixes/` and copied over the downloaded goldens by
+`apply_flash_fixes.py`, which runs at the end of `download_tests.sh`. None of the five flips to pass. Each now fails
+against what Flash actually draws, which is the honest residual.
+
+**Prune criterion:** an entry prints `UPSTREAMED` when upstream ships a Flash golden equal to ours. It prints `STALE`
+when upstream changes the golden; then re-capture with Flash.
+
+**Not swapped, and why:**
+- `place_object_test` and `shape_test`: the wrapper and root Flash captures disagree by ~600 px. Swap to the root
+  capture once our miss is under ~1k px.
+- `bitmapdata_draw`: Linux ≠ Windows (device-font spacing).
+- `MaskTest-2`, `captions`, `hardwrap`, `stylesheet`, `acid-text-5`: device text from an unreproducible host. The
+  2026-11-24 ClearType-off Windows FP32 pass does not reproduce them either (golden-provenance.md §Round 3).
+- `gradientTransform` and `acid-color` frame1: already Flash at quality HIGH.
+
+## s28 trace-provenance: Ruffle trace goldens checked against Flash Player 32 (2026-11-25)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 6/8 byte-identical to the graded golden (the rest: `avm2/verify_method_info_duplicate`: blank lines only; `from_avmplus/as3/Types/Number/cos`: host libm). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+The s28 trace-provenance sweep (`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance.md`) ran the real FP32 debug
+projector (`tools/flash-oracle/run_trace.py`, pinned direct mode, cross-checked `--no-pin`, a 20 s cap and the Windows
+projector) over every non-passing and `ruffle_matched` trace row at results `e1425f417`. The Ruffle≠Flash trace
+differences it confirmed are below. FP32 captures are in `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/`.
+
+**Golden ≠ Flash, fixed through `ruffle-tests/flash_fixes/`** (Linux pinned ×2 == `--no-pin` == Windows):
+
+| test | golden vs FP32 | ours vs FP32 | note |
+|---|---|---|---|
+| `avm1/goto_rewind_movieclip_replace` | golden has 1 extra last line, `Child A frame 1` | **0** (byte-identical) | After the frame-3 `gotoAndStop(1)` rewind re-places Child A at the same depth, FP32 does not run Child A's frame-1 script again. FP32 == `output.ruffle.txt`, so Ruffle is right and the golden is wrong. Expected move: `ruffle_matched` → pass. |
+| `avm1/movieclip_hittest_shapeflag` | 3 lines: `hitTest(400,500,true)`, `(500,400,true)`, `(400,300,true)` are `false` in FP32, `true` in the golden | 9 lines (difflib) | The stage is 800 px and the points are on-stage. The cloud slot `w2-hittest-shape-stale` is implementing the same-frame stale shape-hitTest matrix behind it. The row stays `output_mismatch`, now graded against Flash. |
+
+**Golden ≠ Flash, documented and not fixed.** These depend on the uncaught-error log convention, which is a harness
+decision for the coordinator:
+- `avm2/slot_holes_fail`, `avm2/slot_id_exceeds_trait_count`: the golden is empty, because Ruffle's test framework does
+  not compare uncaught errors (see the test.toml notes). FP32 logs `VerifyError: Error #1107: The ABC data is corrupt…`.
+  `slot_id_exceeds_trait_count` also logs `ReferenceError: Error #1065: Variable SlotTest is not defined.` Each error
+  is followed by a blank line.
+- `avm2/swz`, `avm2/loader_applicationDomain`: FP32 refuses an unsigned `.swz` with `Error #2044: Unhandled
+  securityError:. text=Error #2046: The loaded file did not have a valid signature.` plus a stack trace. The golden
+  instead lists the classes loaded from it (Ruffle loads unsigned SWZ). Our output is empty.
+- `avm2/verify_method_info_duplicate`: equal except for the blank line Flash logs after each uncaught error.
+
+**Platform splits (the golden is Windows FP32; Linux FP32 differs).** No fix: the golden is a Flash target.
+- `from_avmplus/as3/Types/Number/cos`: `cos(Number.MAX_VALUE)` follows the host libm. Linux == `output.ruffle.txt`.
+- avmplus `e15_9_5_10_10`, `e15_9_5_10_11`, `e15_9_5_35_1`: for pre-2007 dates, Windows FP32 applies current US DST
+  rules and Linux applies historical tz rules.
+- gnash `Math-v5..8`: Linux == Ruffle's output.
+- gnash `ASnative-v5..8`, `MovieClip-v8` (blendMode `darken` vs `normal`), `TextFormat-v8`,
+  `MovieClipLoader-v7/8`, `argstest-v6`, and `Microphone-v6..8` / `Sound-v6..8` / `soundchannel_soundcomplete` (no
+  audio or mic device on the Xvfb host).
+- `html_text_img_parsing` (#2124 vs #2035), `uncaught_errors_stringified`, `loader-events` (Linux adds 4096/8192
+  progress chunks), `flash_text_TextField2`, `asnative_instrument`.
+
+**Version variant:** gnash `Date-v5..8` grade `output.fp10.txt`. FP32 (Linux == Windows) prints
+`-6.77681005679424e+19` where FP10 printed `…748e+19`, on 3 lines.
+
+**Harness artifacts, not Flash differences.** Recorded so they are not booked as RvF:
+- The pinned stub leaks `_global._quality` / `_global.PinStub` into `_global`-enumerating tests.
+- A replaced `_level0` drops the frame-1 `_root.onLoad` (s28-coordinator finding).
+- `_url` shows temp-dir paths.
+- Single-frame dumps get cut at num_frames/fps + 2 s.
+- Goldens made with `ErrorReportingEnable=1` need `--log-warnings` (`set_property_values/swf4`, `global_proto_decls*`),
+  although their test.toml has no `log_warnings`.
+
+**Prune criterion:** a fix entry prints `UPSTREAMED`/`STALE` from `apply_flash_fixes.py`. Drop a platform-split row if
+upstream re-bakes the golden on Linux.
+
+## s28 w2-glyph-quarter-snap: embedded glyph outlines snap to 1/4 px; slanted text-box borders are heavier and unshifted
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden; images: 3 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests (pixel axis):** FLASH goldens `regression/avm1_edittext_{wordwrap_render, long_text_layout, tab_render,
+tabstops_metric, border_subpixel, rotated_borders, rotated_glyphs}`, `text/br_at_start`. No corpus Ruffle-golden row
+changes status (s28 w2-glyph-quarter-snap report: 330-comparison A/B, 9 moved, 0 pass -> fail outside the two
+regression goldens swapped to Flash).
+
+1. **Glyph outline snap (tag.c `tf_glyph_quarter_snap`).** Flash Player 32 snaps the scaled embedded-font glyph
+   outline, glyph-local, to a 1/4-px (5-twip) grid and places it at the pen rounded to the same grid. A 117.19-twip
+   square glyph draws 115 twips tall at 10 px (235 at 20 px). Ruffle draws the exact outline. Example (px > 2 vs the
+   Flash capture): `avm1_edittext_wordwrap_render` 199 (Ruffle model) -> 23; `avm1_long_text_layout` 30 -> 16.
+   Scope we implement: HIGH quality (MSAA > 1), embedded fonts, identity-matrix fields. Unpinned: quality LOW (the
+   draw()-wrapper captures fit no single rule), scaled/rotated fields, AVM2 and DefineText (FLASH requests F2-F4).
+2. **Slanted border hairline (tag.c `tf_border_line_segment`).** Ruffle draws a rotated/sheared text-box border edge
+   as a 1-px minor-axis quad shifted by HALF_PX. Flash's ink across the edge is 1 + tan(theta)/2 px along the minor
+   axis (15 deg 1.137, shear 26.6 deg 1.255, 30 deg 1.293; exactly 1.0 at 45 deg) and is centred on the line.
+   `avm1_edittext_rotated_borders` L1 vs Flash 166744 -> 69309. Ruffle's own goldens agree better with this too:
+   `visual/edittext/edittext_border_transform` .04/.06 outliers 16/15 -> 0/0 (tolerance 128).
+
+**Decision:** match Flash (user ruling). Both differences are Flash-only fits; the AVM2 twin
+(`avm2_display.c avm2_draw_border_line`) keeps Ruffle's model until a Flash capture of the AVM2 fixture lands.
+
+### s28 w1b-rm-avm1-misc B8: watch_recursion goldens lost FP32's trailing spaces (2026-11-25)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+| test | Flash vs golden | ours vs FP32 | decision |
+|---|---|---|---|
+| `avm1/watch_recursion_swf6` | FP32 prints `  o2.prop: ` with a trailing space (1 line); the golden's trailing whitespace was stripped | **0** (byte-identical) | flash_fixes entry (golden = FP32 capture `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__watch_recursion_swf6.r1.txt`); expected `ruffle_matched` → pass |
+| `avm1/watch_recursion_double_swf6` | same, 4 lines | **0** | same; expected `ruffle_matched` → pass |
+
+## gnash action_execution_order_test12 (fp10): onEnterFrame of a clip removed later in the same tick
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 0/1 byte-identical to the graded golden (the rest: `from_gnash/misc-swfc.all/action_execution_order_test12`: equals `output.fp10.txt`). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Test:** `from_gnash/misc-swfc.all/action_execution_order_test12` (graded `output.fp10.txt`; Ruffle runs it as
+`known_failure`). Flash 32 prints `output.fp10.txt` (trace-provenance: golden = Flash). Ruffle prints `output.fp9.txt`
+line 17:
+
+    FAILED: _root.enterFrameOrder: expected: "0+1+2+3+1+2+3+1+2+1+2+" , obtained: "0+1+2+3+1+2+4+3+1+2+5+3+1+2+1+2+"
+
+Flash 10+ keeps the onEnterFrame queued for a clip at the start of a frame when that frame's timeline advance then
+removes the clip (a parent's loop-back or a RemoveObject2), PROVIDED the clip has an onUnload function and no
+PlaceObject clip actions. mc2.mc21 / mc1.mc12 / mc1.mc11 (removed by their parent's loop-back) and mc1 / mc2 (removed by
+the root's RemoveObject2) all carry onUnload and fire. Discriminators, all FP32: regression/avm1_enterframe_removed_same_tick{,_swf7}
+(b/s/k fire; n/t without onUnload and c with clip actions do not; SWF 7 == SWF 8), gnash action_execution_order_extend_test
+fp10 (mc_blu fires; mc_red, onUnload + onClipEvent(load), does not), avm1/clip_events and avm1/movieclip_in_removed_button
+(goldens = FP32: clip actions / no onUnload, no fire). Ruffle (`core/src/player.rs` `run_actions`) skips every queued
+non-unload action whose clip is `avm1_removed()` or `avm1_pending_removal()`, which is Flash 9's behaviour.
+Flash also runs a clip's onClipEvent(enterFrame) in the same exec-list walk as the onEnterFrame methods (the fixture's
+`t EF, n EF, c clipEvent(enterFrame), s EF`).
+**Decision:** match Flash 32 (s28 w2-test12-land: action.c `ef_removal_keeps_enterframe` + tag.c clip-event interleave).
+
+## s28: `hitTest(x, y, true)` uses the clip's last-RENDERED bounds in the frame its transform changes
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `avm1/movieclip_hittest_shapeflag` (lines 35/37/39), `regression/avm1_hittest_shape_stale_matrix`;
+corroborated by gnash `actionscript.all/HitTest-v6/v7/v8` (`HitTest.as:66/67/73/140/141/142`, Flash-derived
+expectations Ruffle fails).
+**Evidence:** FP32 LNX debug projector, direct, pinned (== no-pin for the 640x520 probe):
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w1-leads/`.
+
+**Flash:** in the frame where `_root._x`, `_root._xscale` or the clip's own `_x` changes, `clip.hitTest(x, y, true)`
+first rejects the (root-local → global, live `_root` matrix) point against the clip's world bounds as of the last
+render, then runs the exact shape test with the live matrix. `hitTest(x, y, false)` and `localToGlobal` use the live
+matrix. The next frame is consistent again. Probe phase B (`_root._x = 100`, square at root (100,100)-(200,200)):
+`hit(150,150) shape=false bounds=true`.
+
+**Ruffle:** `movie_clip.rs` `hit_test` maps the point through `_root`'s live matrix and calls `hit_test_shape` with
+the live world matrix and live bounds: `shape=true` in phase B, `true` on the golden's lines 35/37/39.
+
+**Decision:** match Flash (`action.c` `actionHitTestStaleBounds`, s28 w2-hittest-shape-stale). The golden is replaced
+by the FP32 capture via `flash_fixes`. The row keeps its 6 ACCEPTED Cat 8 lines (our glyph/morph precision, = FP32 ≠
+ours).
+
+## Display DropShadow at a fractional offset: Flash interpolates, Ruffle snaps to the nearest pixel (s28 w2-filter-residuals-land)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 5/5 byte-identical to the graded golden; images: 5 captured, 3 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Ruffle:** `render/wgpu/src/filters/{drop_shadow,glow}.rs` read the blurred layer through
+`get_sampler(false, false)` (NEAREST) at the shadow offset, so a DropShadow at
+`distance · (cos, sin)` lands on whole pixels (`floor(-off + 0.5)`).
+**Flash Player 32:** reads the blurred layer at the FRACTIONAL offset, bilinearly.
+
+**Evidence (FP32 LNX captures, coordinator-run):**
+- `w2b_shadow_shape_a50` (s27 w2-local-oracles/w2b-group-alpha-triggers; now
+  `regression/group_alpha_shadow_shape_a50` + AVM2 twin): DropShadow blur 4, 45°,
+  distance 12 (offset 8.485 px). Nearest offset 8 reproduces our old render; bilinear at
+  8.485 reproduces Flash at 0 px > 1. Row 50, x 105..111: ours (nearest)
+  128/144/176/208/240/255/255, Flash 128/136/160/192/224/248/255. Old render 768 px (max
+  20) off, now 0.
+- `regression/avm1_runtime_filters` case D (8 px at 45°, bbox (43,173)–(168,253)): 1006 px
+  (max 18) off, now 0 (max 1). `regression/avm1_nested_po3_filters`: 2872 channels (max 9)
+  off, now exact at tolerance 2. Both are re-goldened from the Ruffle exporter to FP32.
+
+**Implementation:** `tag.c filter_shadow_offset_px` / `render_filtered_core` /
+`compose_chain_entry_to_layer`, `avm2_display.c avm2_render_filtered` and its chain
+composer. The whole pixels are folded into the blur's pre-shift (floor), and the sub-texel
+remainder goes through the composite's LINEAR sampler.
+
+**Priced losses (Ruffle goldens; graded on the pixels the change moves, vs the archived
+FP32 captures in SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles):**
+
+| row | moved px | vs FP32 direct capture: Σ\|err\| before → after | px closer after / before |
+|---|---|---|---|
+| `visual/filters/drop_shadow` (`output`) | 13260 | 354061 → 280819 | 8769 / 4141 |
+| `visual/cache_as_bitmap/edittext_scroll` `output.01` | 92 | 15200 → 11932 | 62 / 29 |
+| `visual/cache_as_bitmap/edittext_scroll` `output.02` | 91 | 14959 → 11603 | 62 / 29 |
+
+All three move Flash-ward. Both goldens are Ruffle renders that also depend on the
+default font, so they stay far from FP32 in text either way.
+**Decision:** match Flash. These rows are priced losses under this entry.
+
+## gnash `simple_loop_test` (image): Flash pixel-snaps the 1-px outline; the Ruffle golden AA-straddles it (s28 n-stroke-snap)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden; images: 2 captured, 1 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Test:** `from_gnash/misc-ming.all/loop/simple_loop_test`
+
+<!-- image-axis: frames 1 2 3 5 6 7 only -->
+
+**Diff (ours vs the upstream goldens, local graphics, `09b2c9130`):**
+- frame1, 5: 242 outlier channels; frame2, 6: 482; frame3, 7: 722 (tolerance 1).
+- Before the stroke snap these frames passed at 0.
+- frame4 passes, as before.
+
+**Flash:** ours now equals the s27 golden-provenance Flash Player 32 captures **exactly** on all six frames (0 px over
+max diff 1; `SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/from_gnash__misc-ming.all__loop__simple_loop_test__frameN.png`).
+Those six goldens were already graded "not Flash" (121/241/361 px off Flash, max 255). frame4's golden is Flash-exact
+and still passes. The cause is Flash's thin-stroke rule:
+- axis-aligned strokes of ≤ 1 px, 2 px or 3 px device width are drawn solid on whole pixels;
+- Ruffle centres them on the edge with AA.
+
+Rule and captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/n-stroke-snap-report.md` §1.
+
+**Decision:** match Flash (user ruling: Flash over Ruffle). These image comparisons fail against the Ruffle goldens.
+The trace row passes and is NOT ignored.
+
+**Scope:** frames 1, 2, 3, 5, 6, 7 at up to ~722 outlier channels. Any difference from the Flash PNGs is NOT covered:
+re-triage the stroke snap.
+
+**Prune criterion:** upstream replaces these goldens with Flash references, or our render drifts off the Flash PNGs.
+
+**Update (s28 snap-pixel-audit, 2026-11-25):** the six goldens are now swapped for the Flash Player 32 captures through
+`ruffle-tests/flash_fixes/` (re-captured: draw() wrapper at quality low, Linux == Windows at 0 px,
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/`). Master (`00b35fa5e`) still equals them
+exactly, so the six rows return to pass. This entry stays as the record of why the goldens differ.
+
+## s28 stroke snap at quality LOW: 31 image comparisons lose a Ruffle golden while moving toward Flash (s28 snap-pixel-audit)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 36/37 byte-identical to the graded golden (the rest: `avm1/mouse_events_visible_enabled`: mouse input not injected); images: 37 captured, 23 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `avm2/symbol_class_conflict`, `from_shumway/acid/acid-chars`, `from_shumway/acid/acid-scale`, `from_shumway/acid/acid-text`, `regression/avm2_layer_group_alpha`, `regression/avm2_layer_group_erase`, `visual/blend_modes/add`, `visual/blend_modes/alpha_no_layer`, `visual/blend_modes/darken`, `visual/blend_modes/difference`, `visual/blend_modes/erase_no_layer`, `visual/blend_modes/hardlight`, `visual/blend_modes/invert`, `visual/blend_modes/layer_alpha`, `visual/blend_modes/layer_erase`, `visual/blend_modes/lighten`, `visual/blend_modes/multiply`, `visual/blend_modes/overlay`, `visual/blend_modes/screen`, `visual/blend_modes/subtract`, `visual/drawing_api/drawing_order`, `visual/filters/blur_size_grows`, `visual/filters/color_matrix`, `visual/filters/displacement_map`, `visual/filters/drop_shadow_angles`, `visual/opaque_background`, `visual/simple_shapes/gradients/focal_radial`, `visual/simple_shapes/gradients/gradients`, `visual/simple_shapes/layers`, `visual/simple_shapes/masks`, `visual/simple_shapes/masks_equal_clipdepth`
+
+<!-- image-axis: output only; ours closer to (or level with) the Flash 32 capture than the golden-matching render was; any move away from the Flash PNGs is NOT covered -->
+
+**Cause:** n-stroke-snap `09b2c9130` re-stages every timeline stroke in device space (¼-px width and centre, and
+axis-aligned snap of 1/2/3-px strokes). Interim #2 (`947443a23`, built at `10a5b515a`) shows 51 pass → fail image
+comparisons and 0 gains. Graded locally with `SWF_STROKE_SNAP=0` on and off: the stroke snap owns all 51 (off gives 0
+vs the golden on every row except `drop_shadow`, whose default-font text differs by host).
+
+**Goldens:** none of these rows has a Flash-made golden. They are all "not Flash" in the s27 golden-provenance sweep, or
+(for the two `regression/` twins) upstream Ruffle's `layer_alpha` / `layer_erase` goldens.
+
+**Flash:** re-captured with Flash Player 32 at each test's quality (draw() wrapper; `--screen` for the 14 blend_modes and
+the 2 layer_group rows). On the pixels the snap changed, ours now lands within 2 of Flash far more often than before.
+Examples:
+- `blend_modes/darken`: 593 vs 0 of 611 changed px
+- `opaque_background`: 1388 vs 1 of 1390
+- `focal_radial`: 3616 vs 0 of 3667
+- `acid-text`: 833 vs 6 of 866
+
+Whole-image outlier channels vs Flash, before → after: `add` 6344 → 5718, `darken` 8678 → 6966, `layer_alpha` 14103 →
+12322, `opaque_background` 6248 → 3474, `focal_radial` 10366 → 3, `gradients` 6959 → 5874.
+
+Neutral rows: `drawing_order` (1492 vs 1501 changed px within 2), `masks` ×2 (2/2), `displacement_map` (387/397) and
+`layers` (1 px). `drawing_order`'s remaining gap is a separate geometry one: Flash's 3-px rect stroke is 2 px narrower
+on each axis. Full table: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit-report.md`.
+
+**Not covered here:**
+- the default-font `visual/filters/*` rows (`bevel` ×4, `drop_shadow`, `glow` ×3): host fonts make them ungradable;
+- `avm1/mouse_events_visible_enabled`: input.json, no valid capture;
+- `visual/filters/blur_scales_with_screen`: stage size;
+- `from_shumway/acid/acid-gradient-2` and `from_shumway/doubleAndRegister`: these two move AWAY from Flash. They are a
+  defect (the report's D1), not a priced loss.
+
+**Decision:** match Flash (user ruling: Flash over Ruffle). These rows fail against the Ruffle goldens and are NOT
+ignored. No flash_fixes swap: ours is not equal to Flash on any of them, and the two layer_group captures exist only
+for Linux (the Windows harness has no screen mode).
+
+**Prune criterion:** a row returns to pass, gets a Flash golden, or its render moves away from the Flash PNG (then
+re-triage the stroke code).
+
+## Unfiltered cacheAsBitmap: no pixel snap at quality HIGH (s28 w2-lowq-sample-point)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden; images: 3 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Capture:** Flash Player 32 LNX, `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w1-avm2-vector-flash/lowq_sample_point.high.png`
+(AS3 probe `w1-avm2-vector-flash-fixtures/lowq_sample_point/Test.as`, cell x 0-40 / y 120-160): a 25x25 shape with
+`cacheAsBitmap = true`, no filters, at (7.5, 127.5).
+- **HIGH:** columns 7 and 32 and rows 127 and 152 are half coverage (`(128, 213, 255)` over white): the cached bitmap is
+  NOT moved to the pixel grid. Ruffle blits every cached bitmap with `PixelSnapping::Always` (rounded origin, so the
+  shape covers 8..32 solid), and so do we (`tag.c cab_snap_delta`).
+- **LOW:** pixels 8..32 solid. Both "snapped" and "not snapped, centre rule with the AS3 .5 tie excluded" fit, so LOW
+  does not decide it.
+**Consequence:** `visual/cache_as_bitmap/avm1_color` (HIGH, golden = Flash, failing 1200) is the no-snap rule (s26:
+1200 → 230 max 1 with the snap dropped for unfiltered entries). The three rows that blocked it in s26/s28
+(`cache_as_bitmap/scroll_rect`, `drawing_api`, `avm2_button`) are all quality LOW, so a HIGH-only no-snap does not touch
+them. **Decision:** not changed in this slot (open lead: drop the unfiltered snap at `MSAA_SAMPLES != 1`, then re-grade
+avm1_color and the HIGH cacheAsBitmap rows).
+
+## s28 w2-loaded-shell-land: MovieClipLoader fires `onLoadProgress` twice per load (2026-11-25)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/5 byte-identical to the graded golden (the rest: `avm1/mcl_loadclip`: one trailing blank line; `avm1/mcl_mislabeled_target`: one extra onLoadProgress (load timing); `avm1/mcl_target_png`: one extra onLoadProgress (load timing)); images: 1 captured, 0 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Flash:** Windows FP32 fires `onLoadProgress` **twice** per MovieClipLoader load, `bytesLoaded == bytesTotal`
+both times, whatever the target (SWF, text, JPEG). Linux FP32 adds one more event per 4096-byte read (I/O
+chunking; the same Linux-only artifact as shumway `loader-events` in the s28 trace-provenance table).
+**Ruffle:** fires it once for a clip/level target and twice only for a root replacement (`loader.rs`
+`on_success_root_movie`, "For some reason, progress event is dispatched twice here").
+
+| evidence | count |
+|---|---|
+| gnash `actionscript.all/MovieClipLoader-v7/v8`, **Windows** FP32 (`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/*.win1.txt`) | `Number of onLoadProgress runs: 4` over 2 loads (vars.txt, 4387-byte green.jpg); Linux r1: 5 |
+| `avm1/mcl_replace_root_swf7_to_swf5/6` golden (Flash per trace-provenance) | 2 × `loaded=97 total=97` |
+| `avm1/mcl_unloadclip`, Linux FP32 (`w1-local-oracles/w1-loaded-shell-residuals/mcl_unloadclip.flash32.txt`; 118-byte target, below one chunk, so Linux == Windows) | 2 (golden: 1) |
+| `avm1/mcl_target_png`, Linux FP32 (4534-byte target) | 3 (golden: 1); Windows predicted 2 |
+| `regression/avm1_mcl_load_tick`, Linux FP32 (child < 100 bytes) | 2 |
+
+**Ours (since s28 w2-loaded-shell-land):** 2 for every load (`actionFirePendingLoadInits` Phase 1). This
+matches Windows FP32 and every Linux capture below 4096 bytes. **Golden ≠ Flash, flash_fixes candidates** (our
+output, = golden + one more `onLoadProgress` per load, is archived as the predicted golden in
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/w2-loaded-shell-land-predicted-goldens/`): `avm1/mcl_unloadclip` (Flash capture ==
+ours, byte-exact), `avm1/mcl_loadclip` (68-byte target, 5 loads), `avm1/mcl_target_png`, `_jpg`, `_gif87a`,
+`_gif89a` and `avm1/mcl_mislabeled_target` (> 4096 bytes: need a WINDOWS capture). Until fixed these 7 rows grade
+pass → `output_mismatch` against the Ruffle golden.
+
+
+
+## AVM2 TextField selection background is tinted by the field's colour transform (Ruffle draws it untinted)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden; images: 1 captured, 1 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+<!-- image-axis: regression/avm2_edittext_selection_cxform output -->
+
+**Test:** `regression/avm2_edittext_selection_cxform` (hand-assembled ABC; 5 rows of "ababa", setSelection(1,4),
+alwaysShowSelection: control / field cx red / field cx +blue / parent-Sprite cx magenta / focused field cx green).
+
+**Flash Player 32** (LNX 32,0,0,465, direct, tick 2; `draw()` and the `--screen` grab are identical): the selection
+rect is drawn under the field's full concatenated colour transform — the gap pixels read 0xFF0000 / 0x5555FF /
+0xFF00FF / 0x00C800 on rows 1-4 (0x555555 on the control row).
+
+**Ruffle** (`core/src/display_object/edit_text.rs` `render_selection_background_for_line` at `c2f7d24b7`):
+`context.commands.draw_rect(color, selection_box)`; `CommandList::draw_rect` (`render/src/commands.rs`) takes no
+colour transform, so the rect stays 0x555555 (unfocused) / 0x000000 (focused) under any tint.
+
+**Ours:** `avm2_display.c avm2_render_text` draws the rects with the field's concatenated cx (`cxid`) = Flash. Our
+render vs the Flash golden: 230 channels > 48 (glyph raster only); Ruffle's untinted analytic render: 5884 > 48.
+
+**Decision:** match Flash (keep the tint). The fixture's `output.expected.png` is the Flash capture (tolerance 48,
+max_outliers 500), so a regression to Ruffle's untinted rect fails by ~12x the budget.
+
+
+## s28: PlaceObject onto an occupied depth — SWF 5 keeps both; and the "Failed to place" warning is Flash (ErrorReporting)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+- **SWF ≤ 5:** Flash 32 keeps BOTH objects placed at one depth, the newcomer BEHIND the occupant (gnash
+  `place_object_test` xtrace `#passed: 7`; the same SWF with its version byte patched to 6/7/8/10 refuses, `#passed: 3`).
+  Ruffle refuses at every version. We now match Flash (`tag.c` ng_under chain, s28 `w2-occupied-depth`).
+- **The warning line:** `Warning: Failed to place object at depth N.` is printed by Flash's DEBUG player when
+  `ErrorReportingEnable=1` (FP32 `--log-warnings` == `avm1/placeobject_occupied_depth`'s golden byte for byte; it prints
+  it even on the SWF-5 keep-both path). Ruffle-authored goldens are captured that way (`log_warnings` defaults true);
+  gnash goldens were captured WITHOUT ErrorReporting (they also lack Flash's other warnings). We keep printing it, and
+  the 3 gnash rows get `log_warnings = false` via `flash_fixes` (test.toml) so it is stripped there.
+- Evidence: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-occupied-depth/` and
+  `…/w1-render-flash-headroom/` (2026-11-25). An earlier s28 note ("Flash never prints it") was a harness artifact
+  (captures without ErrorReporting).
+
+### s28 w2b-gnash-holds: gnash hidden-gap HOLDs answered by FP32 (2026-11-25)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+Oracle: FP32 LNX direct traces of `regression/avm1_gnash_flash_probes{,_v6,_v5}` (SWF 8/6/5; captures in
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w1b-rm-gnash/`), plus the FP32 gnash goldens. Ruffle
+fails every gnash row below (`known_failure`, `output.ruffle.txt` = Ruffle's own lines); we now match Flash.
+
+| mechanism | Flash (FP32) | Ruffle | rows |
+|---|---|---|---|
+| B10 `Selection.setSelection` arg count | programmatic `setFocus(tf)` selects all: begin 0, end = caret = len. 3+ args: no-op. 1 arg: no-op while a selection exists; from "no selection" (begin -1) it applies `(a, end of text)` (avm1/selection, Flash golden) | 1 arg = `(a, INT_MAX)` always, extra args ignored | `Selection-v6..v8` |
+| B11 NaN `==` | two NaNs are equal only if they are the same number atom (one variable read twice; the `NaN` global and `Number.NaN`); `0/0`, `"abc"*0`, `Number(new Number(NaN))`, `--"a"`, a pushed NaN literal, ... are all distinct | every NaN != every NaN | `ops-v5..v8` |
+| B11b `Less2` with `""` | `"" < X` false and `X < ""` true for every non-empty X (`"" < "0"`, `"" < " "` false) | lexicographic | `ops-v5..v8` (ops.as:177) |
+| P6 `String.prototype.valueOf()` | the STRING `"[type Object]"` | returns the prototype object | probe only |
+| B2 `with` cap | 13 levels at frame level (all versions); 12 inside a SWF6+ function; 13 inside a SWF5 function; after a frame-level overflow a SWF6+ DefineFunction (type 1) called later in the script enters none (FITTED, lifetime unpinned) | no cap | `with-v5..v8` (frame part, landed `ace9d2f88`) |
+| B6 SWF5 function `__proto__` | a function's creation-time `__proto__` is SWF6-flagged: SWF5 GetMember sees no `__proto__`, `valueOf`, `toString` on it (`constructor` stays visible), a function compares `== undefined` / `== null` and `isNaN(fn)` is false | visible | `Object-v5`, `Number-v5` |
+| B19 SWF6 inherited setter | `a.m = v` calls an inherited addProperty setter hidden by flag 256 or 1024 (not 4096); writing an own property keeps flag 1024 (256/4096 cleared) | visible setters only; write clears all | `Global-v6` |
+
+**Decision:** match Flash (user ruling). Unpinned parts are listed in `w2b-gnash-holds-report.md` §LOCAL ORACLE REQUESTS.
+## Drawing-API strokes: Flash's device-space stroke rule (s28 n-drawapi-stroke-snap)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden; images: 3 captured, 1 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `visual/drawing_api/cursor`, `visual/drawing_api/fills_and_lines` (image; quality LOW; Ruffle-made goldens)
+
+Flash rasterises Drawing-API strokes like timeline strokes (n-stroke-snap rule): width in device quarter pixels,
+exactly axis-aligned 1/2/3 px segments snapped to whole pixels, AVM1 thickness truncated to whole pixels, AVM2
+rounded. Ruffle's goldens tessellate the nominal width and AA-straddle pixel edges. With the rule, `cursor` moves
+from 399 to 200 px off the archived Flash PNG (`golden-provenance/visual__drawing_api__cursor__output.png`) but now
+differs from its golden by 200 px; `fills_and_lines` stays as far from the Flash screen capture as before
+(20166 → 20239 px of a mostly-different LOW frame) and differs from its golden by 394.
+
+**Decision:** keep the Flash rule (Flash over Ruffle). Both rows are LOW quality, where w2-lowq-sample-point owns
+the sample-point rule; re-grade them against Flash when that lands. Prune when either golden is replaced by a Flash
+reference or our render matches the golden again.
+
+**Also `avm2/stage3d_texture`** (image, LOW, Ruffle-made golden: "Driver: Dummy Ruffle driver"; graded in s28 interim
+#5 `45750698566`): pass → fail, 2219 outliers (limit 117), all on the 5 buttons' `lineStyle(1)` + `drawRect` borders.
+The AVM2 rounding rule moves the left border from x=4 to x=5 and the bottom border from y=393 to y=394. A Flash 32
+capture (`run_image.py --screen`, Linux, LOW) draws those two edges at **x=5 and y=394**, the same as ours. Both depend
+only on `PAD` and the stage size, not on font metrics. Flash does not render the Stage3D content and uses a different
+`_sans` font, so the whole frame can't be compared. Same decision. Prune with the rows above.
+
+### s28 lowq-recapture: quality=LOW image goldens that are not FP32 at LOW (2026-11-25)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 20/22 byte-identical to the graded golden (the rest: `avm2/loader_loadbytes_events`: host-path `loaderURL` lines only; `avm2/mouse_pick_dobj_mask`: mouse input not injected); images: 22 captured, 20 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+Oracle: Flash Player 32 at `--quality low`, using the wrapper's `draw()`, or `--screen` for the non-LAYER blends
+`alpha_no_layer`, `erase_no_layer`, `layer_alpha` and `layer_erase`. Linux captures were byte-identical over 2 runs.
+Windows `draw()` == Linux within each row's tolerance.
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/`. Report: `…/lowq-recapture-report.md`.
+
+The Ruffle goldens below are Ruffle renders at quality low: GPU pixel-centre sampling and the hardware-lerp
+gradient ramp. FP32 LOW samples slanted fill edges at the scanline TOP. Its horizontal and vertical edges follow
+the pixel-centre rule, and radial and axis-aligned linear gradients are painted at the pixel corner. The
+w2-lowq-sample-point model reproduces this.
+
+| test | cmp | golden vs FP32-LOW (channels > tol) |
+|---|---|---:|
+| `avm2/displayobject_mask` | output | 56 |
+| `avm2/displayobject_scrollrect` | output | 428 |
+| `avm2/graphics_bad_direct_commands` | output | 588 |
+| `avm2/loader_loadbytes_events` | output | 188 |
+| `avm2/mouse_pick_dobj_mask` / `mouse_pick_non_interactive_dobj_mask` | output | 177 / 168 |
+| `from_gnash/misc-ming.all/morph_test1` | frame1–6 | 393 / 1563 ×4 / 760 |
+| `visual/blend_modes/*` (14) | output | 5 465 – 13 763 |
+| `visual/cache_as_bitmap/drawing_api` / `nested_rotation` | output | 1 798 / 387 |
+| `visual/drawing_api/gradient_focal_point` | output | 28 805 |
+| `visual/filters/color_matrix` | output | 16 717 |
+| `visual/fonts/glyph` | output | 1 656 |
+| `visual/simple_shapes/gradients/focal_radial` | output | 10 366 (ours with the model: 0) |
+| `visual/simple_shapes/layers` | output | 1 759 |
+| `visual/simple_shapes/gradients/gradients` (s28 lowq-corner-rule) | output | 6 959 (ours with the model: 3) |
+| `visual/simple_shapes/gradients/reflect` / `repeat` (s28 lowq-corner-rule) | output | 644 343 / 649 083 (ours: 5 628 each) |
+| `visual/opaque_background` (s28 lowq-corner-rule) | output | 6 248 (ours: 1 956) |
+
+**Decision:** match Flash. The FP32 captures are stored as `flash_fixes` entries on branch `lowq-fixes`, to land
+with the model. Rows not swapped (FP32 platform-dependent, device font, or load timing) are listed in the report, §6.
+
+Also measured: three corpus goldens that an earlier audit counted as Flash at LOW are FP32 at **HIGH**.
+- `from_shumway/gradientTransform`: direct pinned at LOW, 9 channels over tol 3.
+- `from_shumway/acid/acid-color` frame1 and `acid/acid-bitmap-draw_quality_low`: the wrapper at HIGH PASSES; at
+  LOW it does not.
+
+We keep these rows' goldens (test.toml says low; see the report, §5).
+
+## Flash quality=LOW gradient paint: corner sample, spread translation 255/256, snapped placement (s28 lowq-corner-rule)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 5/5 byte-identical to the graded golden; images: 5 captured, 4 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `visual/simple_shapes/gradients/{gradients,reflect,repeat,radial,focal_radial}`, `avm2/graphics_gradients`,
+`visual/drawing_api/{fills_and_lines,gradient_focal_point}`, `visual/opaque_background`; fixture
+`regression/lowq_gradient_orient_probe` (Flash 32 LOW golden, 71 cells).
+
+**Flash 32 at quality LOW** (probe fits, pixel-exact except fixed-point ties; report
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-corner-rule-report.md`):
+- gradient paint is evaluated at the pixel's TOP-LEFT corner, for every linear orientation, mirror, skew and
+  placement, and for radials;
+- linear ramps read entry floor(256 t); radial and focal ramps read round(256 t);
+- reflect / repeat spreads use the gradient matrix translation scaled by 255/256 (shape-local). On
+  `gradients/gradients`' big reflect field that is a constant +1.52 ramp entries. Pad fills have no such term;
+- in the main pass the object's device-pixel translation is rounded half-down for the paint (x.5 -> x, x.75 -> x+1);
+  inside blend / filter layers it is not;
+- an `opaqueBackground` rect fills device pixels floor(min) .. ceil(max) inclusive (applied to unsnapped entries;
+  a cacheAsBitmap entry keeps its snapped rect, `visual/cache_as_bitmap/avm2_button`).
+
+Ruffle's goldens at quality low use GPU pixel-centre sampling and the hardware-lerp ramp, so its reflect / repeat
+goldens sit 640k+ channels away from FP32 (ours with the rules: 5 628).
+
+**Decision:** match Flash (Flash over Ruffle). The affected goldens are swapped to the FP32 LOW captures on branch
+`lowq-fixes`. Prune criterion: when a row's golden is a Flash reference, or Ruffle's LOW renderer adopts these rules.
+
+## s29 LOW swap candidates: Windows FP32 check (s29 coordinator, 2026-11-26)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 5/5 byte-identical to the graded golden; images: 5 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `from_shumway/invalidClipDepth`, `from_shumway/acid/acid-filter` (swapped); `from_shumway/gradient`,
+`from_shumway/acid/acid-gradient`, `from_shumway/acid/acid-gradient-0` (not swapped).
+
+s28 lowq-corner-rule named five quality=low rows whose Ruffle goldens differ from the Linux FP32 LOW capture while our
+LOW model is close to it (invalidClipDepth 0, gradient 16, acid-gradient-0 61, acid-gradient 1 686, acid-filter 104).
+The Windows FP32 projector (`run_image.py --windows --quality low`, wrapper draw()) decides which are platform-stable.
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/swapcheck-win/`.
+
+| test | WIN vs LNX FP32 (tol 0) | golden vs WIN / LNX (tol 3) | decision |
+|---|---|---|---|
+| `invalidClipDepth` | byte-identical | 0 / 0 px, max 1 (tol-0 row) | **flash_fix** (ours == FP32) |
+| `acid/acid-filter` | 0 outliers | 268 / 268 px, max 255 | **flash_fix** |
+| `gradient` | 15 871 ch, max 8 | 15 873 / 15 897 px | keep golden: host-dependent (WIN ≠ LNX) |
+| `acid/acid-gradient-0` | 49 151 ch, max 3 | 18 325 / 18 274 px | keep golden: host-dependent |
+| `acid/acid-gradient` | 71 241 ch, max 8 | 4 378 / 3 916 px | keep golden: host-dependent |
+
+The three gradient goldens are neither Windows nor Linux Flash, but Flash itself is not platform-stable on these
+ramps (the s27/s28 WIN ≠ LNX radial/focal finding), so README rule 4 applies: no swap. They stay priced losses of the
+s28 LOW model. Prune criterion: a platform-stable Flash reference for the gradient rows, or a decision to target one
+FP32 host.
+
+## AVM2 `BitmapData.paletteMap` reads `arr[i]`; Ruffle reads `arr[i-1]` (s29 w2-palettemap-land, 2026-11-26)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `regression/avm2_bitmapdata_palettemap_index` (our fixture, FP32 golden). The corpus row
+`avm2/bitmapdata_palettemap_opaque` cannot see it (all 256 entries per array are equal and index 0 is never sampled).
+
+Ruffle's AVM2 `paletteMap` builds each channel LUT with `arg.get_enumerant_value(i)`. For an `ArrayObject` that is the
+enumerant `i-1` (`core/src/avm2/object/array_object.rs`, `get_enumerant_value`: `index.checked_sub(1)`), so Ruffle's
+`lut[i] = arr[i-1]` and `lut[0]` reads undefined → 0. Real Flash Player 32 (LNX 32,0,0,465, coordinator capture
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-drift/palettemap_avm2_index.fp32.txt`) reads `arr[i]`:
+
+```
+identity arrays opaque: 0xFF102030            (Ruffle's arr[i-1] predicts 0xFF0F1F2F)
+index zero transparent: 0xFFAA0000            (Ruffle predicts 0xFE000000)
+identity arrays transparent half: 0x80102030
+null red, identity rest opaque: 0xFF102030    (Ruffle predicts 0xFF101F2F)
+Done
+```
+
+**Decision:** match Flash. `avm2_bitmap.c::bd_palette_map` reads `avm2_array_get(arr, i)`; the off-by-one is not
+replicated. Our AVM1 arm (`action.c::bitmapDataPaletteMap`) and Ruffle's AVM1 arm both already read `arr[i]`. Prune
+criterion: Ruffle's AVM2 `palette_map` switches to `arr[i]`.
+
+## s29 skewed text box: Flash does not size-snap a sheared/rotated EditText box; HIGH coverage is 4 sub-scanlines x exact x (s29 w2-text-coverage-land, 2026-11-26)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 4/4 byte-identical to the graded golden; images: 4 captured, 3 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `regression/avm1_edittext_rotated_glyphs`, `regression/avm1_edittext_rotated_borders`,
+`regression/avm1_edittext_rotated_color` (FP32 goldens); `visual/edittext/edittext_border_transform` .04 / .06 (Ruffle
+goldens).
+
+Ruffle's `EditTextPixelSnapping::apply` (edit_text.rs ~3614, quality != Low) rounds a skewed text box's size along its
+snapped axis with `rint(s - 0.35)`: the `rotated_glyphs` shear field's C = 27.5 px becomes 27, so its slanted edge has
+slope 27/55. Flash Player 32 (FP32 capture of `rotated_glyphs`) keeps the box unsnapped: the shear edge's per-row ink
+repeats every 2 rows exactly (7+13 / 15+5 sixteenths), slope 0.5. Flash rounds the skewed box's corners to 1/4 device
+px and composes glyph translations unrounded (rot30 glyph bottom 69.75 px; Ruffle's per-push whole-twip rounding,
+`render/src/matrix.rs` `Mul`, gives 70.0). Flash's HIGH quality coverage is 4 sub-scanlines per row at y + j/4 with
+exact horizontal coverage, n = round(16 cov), written as floor((dst (16 - n) + c n) / 16) with the exact colour byte;
+Ruffle (and our old path) uses the GPU's MSAA. Evidence and fits:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-text-pixels-report.md` §2,
+`w2-text-coverage-land-report.md`.
+
+Example (`edittext_border_transform` .04, vs Ruffle golden): px > 2 181 -> 86, still pass (limit 20 outliers at its
+tolerance). Our skewed AVM1 text now takes Flash's rule (`tag.c` `tf_cpu_cov_fill`), which happens to move the two
+Ruffle-golden rows toward Ruffle too.
+
+Also measured on W1 (not changed here): Ruffle colours embedded glyphs with `Fixed8::from_f32(c / 255)` (`font_like.rs`),
+so 0xCC draws 203; FP32 draws 204 (W1 glyph interior 204,51,0). Our non-skewed paths keep the Ruffle multiply
+(`TF_FIXED8_MULT`, s24 w2-text-pitch); the skewed coverage path uses the exact byte.
+
+**Decision:** match Flash for skewed AVM1 text (landed). Prune criterion: Ruffle drops the size snap for skewed boxes and
+adopts an exact-coverage rasteriser, or a Flash capture contradicts the rule.
+## s29 w1-disposition-audit / w2-disposition-land: corrections and new Ruffle≠Flash entries (2026-11-26)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden; images: 1 captured, 1 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+- **avm2/dependent_strings:** FP32 has no `ruffle::isDependent()`; each call traces `""` (capture
+  `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__dependent_strings.r1.txt`). We match FP32
+  exactly. flash_fixes swap → pass 83/83 (was mm 46/84 vs the Ruffle golden).
+- **avm2/swz, avm2/loader_applicationDomain:** FP32 refuses a URLLoader fetch whose `URLRequest.digest` is set:
+  `Error #2044: Unhandled securityError:. text=Error #2046: The loaded file did not have a valid signature.` + stack
+  (Linux == Windows; `trace-provenance/avm2__{swz,loader_applicationDomain}.r1.txt`). Ruffle loads the SWZ and lists
+  its classes. flash_fixes swap for both. With the s29 patch (`URLRequest.digest` stored; `ul_start_load` /
+  `ul_deliver` dispatch `SecurityErrorEvent` #2046 and print the #2044 report when unhandled)
+  `loader_applicationDomain` passes 3/3; `swz` matches line 1 and misses FP's `[file:line]` stack suffixes (1/3).
+- **avm2/bom, avm2/loader_load:** CORRECTION to "AVM2 dynamic-property enumeration order": FP32 order is
+  nondeterministic; the golden is one run. The s29 coordinator's AS3 for-in fixture (`SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/
+  w1-local-oracles/w1-disposition-audit/forin_order/flash.r{1,2}.txt`) shows a hash-scattered order that changes
+  between two FP32 runs of the same SWF (4 of 7 key sets reorder) and ignores insertion order. Neither Ruffle's
+  hashbrown order nor our insertion order is "Flash's order"; the rows are re-dispositioned as Flash-nondeterministic
+  (ACCEPTED_DIFFS Category 12, kept ignored).
+- **SWF5 Constructor Visibility (globals_swf5):** CORRECTION: FP32 shows LocalConnection/NetConnection/Video visible
+  in SWF5 AND passes gnash `X == undefined` (the SWF5 Equals2 function rule). We now show them (s29 patch:
+  `ensureGlobalInit` no longer sets `flash_flags = 0x0080` on them); `globals_swf5` pass 304/304, gnash
+  `LocalConnection-v5` / `NetConnection-v5` / `Video-v5` stay pass 7/7. This was never a Ruffle-vs-Flash difference.
+  The old entry is RESOLVED.
+- **avm1/native_objects_swf6 line 56:** not a Ruffle≠Flash case either. FP32 prints `new TextField(): non-object:
+  undefined` because SWF ≤ 6 names are case-insensitive and the test's earlier `createTextField("textField", …)`
+  instance shadows the class. Fixed in `actionNewObject`; regression fixtures `avm1_textfield_ctor_shadow_swf6/7`
+  (FP32 goldens).
+## Two image goldens swapped to FP32 LOW: `text_field_mask`, `gradientTransform` (s29 w2-pixel-gaps-land, 2026-11-26)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 4/4 byte-identical to the graded golden; images: 4 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `visual/simple_shapes/text_field_mask`, `from_shumway/gradientTransform` (both `quality = "low"`).
+**Evidence:** coordinator FP32 captures, new stub, Linux LNX 32,0,0,465 and Windows, byte-identical across hosts:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-pixel-flash-gaps/{text_field_mask,gradientTransform}{,.win}.low.png`
+and `gradientTransform.high.png` (README in the same directory).
+
+| test | golden → FP32 LOW | ours → FP32 LOW, master | ours → FP32 LOW, w2-pixel-gaps-land |
+|---|---|---:|---:|
+| `text_field_mask` (tol 0) | Ruffle render: 1 189 px / 2 378 ch, max 255 (the big embedded "W" glyphs) | 2 404 ch | **1 336 ch** (prototype A) |
+| `gradientTransform` (tol 3) | Flash **HIGH** exactly (0 px vs FP32 HIGH); vs FP32 LOW 3 px / 9 ch over, max 15 | 3 ch over (max 21) | 3 ch over (unchanged) |
+
+- `text_field_mask`: Ruffle draws this plain (non-FlashType) embedded-font field at LOW with sub-pixel pen positions;
+  Flash LOW rounds the glyph pen to a whole device px (the same rule fits the FP32 LOW gnash goldens
+  `place_object_test` / `shape_test` / `morph_test1`). Against the Ruffle golden the rule is a priced loss
+  (630 → 1 738 ch); against Flash it is a gain (2 404 → 1 336).
+- `gradientTransform`: the upstream golden was made at HIGH but the row runs at LOW; FP32 LOW differs from FP32 HIGH on
+  3 ramp pixels. Our LOW render vs the HIGH golden was 6 ch over, vs Flash LOW 3 ch over.
+
+**Decision:** both `output.expected.png` goldens are replaced by the FP32 LOW capture via `ruffle-tests/flash_fixes/`
+(platform-stable, README rule 1). Both rows still fail; the residuals above are the honest Flash gap. Prune criterion:
+upstream ships a Flash LOW golden (the entry then prints `UPSTREAMED`).
+## AVM2 rm pool landed: Date capture host, debug `[file:line]`, freestanding `super`, interface aliases, `scrollV` (s29 w2-rm-avm2-land, 2026-11-26)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 6/6 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+Diagnosis: `SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-rm-avm2-report.md`. Landing report:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w2-rm-avm2-land-report.md`.
+
+1. **Date capture host (15 avmplus `ecma3/Date` rows).** The goldens are FP32 output on a US-Pacific Windows host
+   (current US DST rule applied to every year, e.g. `Fri Apr 3 17:00:00 GMT-0700 1970`), captured 2025-07-23 ~22:00 PDT.
+   Ruffle's runner pins a fixed +5:45 with no DST for every test (`DeterministicLocaleBackend`). Coordinator FP32
+   (`w1-local-oracles/w1-rm-avm2/e15_9_5_35_1.pst8pdt.fp32.txt`): Linux FP32 under host
+   `TZ=PST8PDT,M3.2.0,M11.1.0` is byte-identical to the `e15_9_5_35_1` golden. **Decision:** emulate the capture host
+   per test with the project-only `test.toml` keys `mock_timezone` (+ `mock_date_time` = the instant the golden prints),
+   delivered as flash_fixes `kind: "toml"` entries; AVM2 `Date` applies DST per timestamp (`avm2_date.c`).
+2. **FP debug-player `[file:line]` stack suffixes** (`avm2/try_catch_typed`, `event_handler_exception`,
+   `coerce_property`, and `swz`'s securityError report). FP32 (`w1-local-oracles/w1-rm-avm2/try_catch_typed.fp32.txt`)
+   prints `\tat Test()[Z:\tests\tests\swfs\avm2\try_catch_typed\Test.as:33]` and
+   `\tat test_fla::MainTimeline/frame1()[test_fla.MainTimeline::frame1:1]`; Ruffle prints no suffix. The DebugFile
+   string `root;pkg;file` is joined per avmplus `StackTrace::dumpFilename` (`\` if the string holds any backslash, else
+   `/`; a `;` after a separator is dropped). **Decision:** match Flash; `try_catch_typed` gets a flash_fixes
+   `output.txt` swap to the FP32 capture (pass → stays pass).
+3. **`super` in a freestanding function** (`avm2/freestanding_superclass`): FP resolves against Object and prints the
+   function; Ruffle raises VerifyError #1035. Match Flash.
+4. **Interface aliases survive a shadowing slot** (`avm2/weird_superinterface_properties`): `c.f` is undefined but
+   `(c as I).I::f` is still the base method in FP (Ruffle's own FIXME in `vtable.rs` `copy_interface_properties`). Match Flash.
+5. **`scrollV` survives a TextField `height =`** (clamped to maxScrollV) (`avm2/edittext_getcharboundaries_culling`):
+   the golden's scroll-4 block starts at line 3 for every height; Ruffle's `relayout` resets it. Match Flash.
+6. **Slot-id VerifyError #1107** (`avm2/slot_holes_fail`, `avm2/slot_id_exceeds_trait_count`): upstream goldens are
+   EMPTY by Ruffle convention (uncaught errors not compared). FP32 (`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_*.r1.txt`)
+   rejects the ABC (avmplus `Traits::buildBindings`: raw slot id > the trait block's `nameCount`) and logs
+   `VerifyError: Error #1107…` (+ `ReferenceError: Error #1065: Variable SlotTest is not defined.`). flash_fixes
+   `output.txt` swaps to the captures; we do not implement the check yet (lead O3), so both stay failing vs Flash.
+
+Prune criterion: Ruffle adopts the FP behaviour (per item), or upstream re-captures the goldens.
+
+## s29 LOW TSNAP golden swaps (s29 coordinator, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 5/5 byte-identical to the graded golden; images: 5 captured, 4 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `from_shumway/acid/acid-color` (output, frame1), `from_shumway/acid/acid-gc`, `from_shumway/acid/acid-gradient-1`.
+
+Flash Player 32 at quality LOW snaps each placed object's device translation to a whole pixel per display-list level,
+ties to even (s29 `w2-lowq-tsnap`, `1fcf2b1c1`; fixture `regression/lowq_tsnap_tie_probe`, FP32 golden). With it our
+LOW render of these four comparisons equals the FP32 LOW capture at 0 channels. The Ruffle goldens (GPU pixel-centre
+LOW, no translation snap) are 2 to 3 792 outliers away. Fresh FP32 LOW captures (LNX == WIN, 0 px; identical to the
+s27 golden-provenance captures) in `SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/`.
+
+**Decision:** match Flash; goldens swapped through `flash_fixes` (4 entries). Prune criterion: Ruffle's LOW renderer
+adopts the translation snap, or upstream re-bakes these goldens from Flash.
+
+## s29 w2b-tabindex: `_root.tabIndex` raw-property mode (2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+- **avm1/tab_ordering_properties_tab_index_edge_case** (`known_failure`): FP32 prints `asdf asdf2 5 asdf3` (raw; capture
+  `SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/tab_edge_corpus.flash.txt`); Ruffle
+  prints `-2147483648 -2147483648 5 -2147483648` (`output.ruffle.txt`, its i32 setter always runs). Rule fitted on 13
+  single-variable FP32 fixtures + 3 MTASC captures (`w1-local-oracles/w2-disposition-land/`, `L3b_tabindex*`): the
+  timeline root has no native tabIndex accessor until a name lookup on the root misses its own properties (a read
+  of `tabIndex`, an unresolved scope name, a prototype method call); a set before that makes a plain, sticky own
+  property. Script-created clips coerce from the start, and a non-numeric value coerces to INT_MIN (Ruffle agrees
+  on INT_MIN for strings/objects). We match FP32 (`action.c` `tabRootNoteLookup`, `actionSetMember` tabIndex block):
+  rm → pass. Regression rows `avm1_tabindex_{fn2_root_raw,fresh_child_coerce,read_first_coerce,mtasc_class_main}`.
+## goto target frame runs its children in TAG order (Ruffle runs the frame's DoActions first)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `from_gnash/misc-swfc.all/gotoFrameFromInterval`, `gotoFrameFromInterval2`
+(both `known_failure = true` upstream; FLASH `output.txt`); regression fixtures
+`avm1_goto_target_child_order_{normal,gotoscript,interval}` (FP32 goldens, s29
+coordinator capture `SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-timers-goto/goto_*.r1.txt`).
+
+A root goto (from a frame script or from a setInterval callback) whose target
+frame is `DoAction A / PlaceObject2 c1, c2 (sprites with frame-1 scripts) /
+DoAction B` runs, in Flash, `A, c1, c2, B` — the same tag order as a natural
+advance into that frame. Ruffle (`movie_clip.rs` `run_goto`: "Finally, run
+frames for children that are placed on this frame") runs `A, B, c1, c2`.
+
+```diff
+  (gnash, sc:67)
+- PASSED: asOrder == 0+1+2+3+4+1+2+3+4+1+2+3+4+     (Flash: after the 15 clip lines)
++ FAILED: asOrder: expected ..., obtained "0+"      (Ruffle / us before s29: before them)
+```
+
+**Decision:** match Flash. `ng_executeGotoCatchUp` (swf.c / swf_core.c) marks its
+inline target replay and the PlaceObject2 skip arms in `tag.c` run each
+target-frame child's deferred init at its own tag position
+(`ng_goto_inline_place_hook`). s29 w2-timers-goto-land.
+
+## s29 MovieClip method rules: super() on a clip `this`, `meth` hook, `_width` sign, form BOM, blendMode 0/15, 16.16 rotation matrix (s29 w2-rm-avm1-gnash-land, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `from_gnash/actionscript.all/MovieClip-v5..v8`, `from_gnash/misc-ming.all/matrix_test` (FP32 goldens, all
+`ruffle_matched` before: Ruffle's `output.ruffle.txt` carries the same wrong lines); `regression/avm1_mc_super_native_probe`
+and `regression/avm1_rotation_matrix_fixed` (FP32 captures,
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-rm-avm1-gnash/`).
+
+FP32 differs from Ruffle on six MovieClip rules (evidence: `w1-rm-avm1-gnash-report.md`, `w2-rm-avm1-gnash-land-report.md`):
+1. `super(v)` from a plain function called on a clip calls `this.__proto__.__constructor__` with the clip as `this`
+   (`U(7)` sets `u = 7`); with `Boolean`/`Number` the clip answers `Boolean.prototype.toString/valueOf` (resp. Number's)
+   with the value; the wrong-type native and `String.prototype.toString` answer `undefined`; `String.prototype.valueOf`
+   gives the clip path.
+2. `MovieClip.prototype.loadVariables/getURL/loadMovie` call a user-replaced `this.meth(method)` once per call.
+3. A `_width`/`_height` write resets BOTH negative scales to positive (`_xscale -50, _yscale -50, _height = 10` →
+   `50, 50`); Ruffle keeps the signs.
+4. The SWF6+ form loader drops a leading UTF-8 BOM (Ruffle keeps it in the first variable name).
+5. `blendMode = 0` is ignored (keeps the previous mode); `= 15` is stored and reads back `""`.
+6. A matrix rebuilt from `_rotation`/`_xscale`/`_yscale` reads back 16.16 fixed point (`cos 30° = 0.86602783203125`,
+   90° multiples exact); Ruffle prints double trig (`0.866025403784439`, `8.74e-8`-class residues in `matrix_test`).
+
+Example (`MovieClip-v6` `output.fp23.txt` vs our old output): `PASSED: mcm == 1 [./MovieClip.as:2257]` vs
+`FAILED: expected: 1 obtained: 0` (×12), `PASSED: draw._yscale == 50 [./MovieClip.as:1520]` vs `obtained: -50`,
+`PASSED: mc.toString() == "false" [./MovieClip.as:2596]` vs `obtained: ` (undefined).
+
+**Decision:** match Flash (landed, `action.c`; rule 6 is read-back only, the renderer keeps its float matrix). Prune
+criterion: Ruffle adopts the rule, or a Flash capture contradicts it.
+
+## s29 LOW stroke raster golden swaps (s29 coordinator, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden; images: 3 captured, 3 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `visual/drawing_api/drawing_order`, `visual/drawing_api/cursor`.
+
+Flash Player 32 at quality LOW strokes with its own raster (s29 `w2b-lowq-stroke`, `6a27fc2e0`; fixture
+`regression/lowq_stroke_probe`, FP32 golden): width rounded on the ¼-px grid, a thin minor-axis pen of
+n = min(W, 4) px below 5.5 px, polygon above, the axis-band rule (n = 3 depends on travel direction), plus TSNAP
+translation snapping. Ruffle's LOW goldens use its GPU stroker. Ours with the rule vs the FP32 LOW captures
+(LNX == WIN, 0 px): `drawing_order` 12 784 → 3 016 channels; `cursor` 400 → 2 (golden 399 px off Flash).
+
+**Decision:** match Flash; both goldens swapped through `flash_fixes`. Prune criterion: Ruffle's LOW stroker adopts
+these rules, or upstream re-bakes the goldens from Flash.
+
+## s30 acid-large FP32 LOW swap (s30 coordinator, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden; images: 1 captured, 1 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Test:** `from_shumway/acid/acid-large` (quality LOW, 500 ticks, tolerance 11).
+
+FP32 LOW (wrapper `draw()`, LAYER-only content) on Linux and Windows is byte-identical
+(`SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/from_shumway__acid__acid-large.{lnx,win}.low.png`). The upstream golden is
+Ruffle-made and is 178 720 channels over tolerance from Flash; ours at `2d40d3799` (TSNAP + LOW stroke raster) is
+138 478. The row went pass → fail in s29 when TSNAP moved us toward Flash (priced).
+
+**Decision:** match Flash; golden swapped through `flash_fixes`. The row stays fail, now graded against Flash. Prune
+criterion: upstream re-bakes the golden from Flash, or a later model makes ours match.
+
+## s30 AVM2 layer-group fixtures: Ruffle golden → FP32 `--screen` (s30 coordinator, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden; images: 2 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `regression/avm2_layer_group_alpha`, `regression/avm2_layer_group_erase` (our fixtures; re-goldened in place).
+
+Ruffle's exporter render (the old golden) is 13 763 / 11 979 channels (tol 2) from FP32 LOW `--screen`; ours is 4 268 /
+2 143. The pre-launch `draw()` captures of these rows are invalid (ALPHA/ERASE are non-LAYER blends; draw vs screen =
+82 531 channels), so the "~80 k layer-group compositing gap at LOW" read off them was an artifact.
+
+**Decision:** match Flash. Prune criterion: none (our own fixtures).
+
+## s30 w2-rm-avm2-land: eight AVM2 rules from `w1-rm-avm2`, plus pixelBounds, clip layers, two golden fixes (2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 12/13 byte-identical to the graded golden (the rest: `avm2/swf_9_goto_in_construct_frame`: equals the swapped golden over its 19 lines; the rest is overrun past the cut); images: 1 captured, 1 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+All goldens below are FP32 (s28 trace-provenance or the s30 coordinator captures in
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/`). Every row is `known_failure` upstream: Ruffle
+prints `output.ruffle.txt`, we now print Flash. Decision for each: **match Flash** (landed, s30
+`w2-rm-avm2-land`). Prune criterion for each: Ruffle adopts the rule, or a Flash capture contradicts it.
+
+1. **SWF ≤ 9 goto during the frame-script phase** (`timeline/swf_9_frame_script_dynamic_goto`). FP runs the target
+   frame's script at the tail of the SAME frame-script cleanup drain (`LeafChild 2 frame2` right after `LeafChild 3
+   frame1`); Ruffle's `run_inner_goto_frame` returns early for SWF ≤ 9, so it runs next tick after `Main frame2`.
+   Ours: `avm2_display.c` `swf9_goto_cleanup_push` from `run_goto`.
+2. **SWF ≤ 9 goto-placed children are constructed in the frame-script walk, before the parent's script**
+   (`timeline/swf_9_event_goto_frame_script`, `avm2/swf_9_goto_in_construct_frame`). `MyChild Constructor` precedes
+   `Main frame3`; `Calling/Called MyChild super` come after `Stopping Test at frame 2` and before `MyContainer
+   framescript 1`, and `MyChild framescript 0` runs twice. Ruffle constructs them at the next Construct phase. Ours:
+   `swf9_construct_goto_children` from `run_local_frame_scripts`.
+3. **A timeline RemoveObject of an AS3 mask nulls the maskee's `mask`** (`from_shumway/MaskTest-3`); Ruffle keeps it.
+   Scope (FP32 fixture `regression/avm2_mask_removal_script`): a SCRIPT `removeChild` of the mask, directly or via its
+   ancestor, does NOT null it, and hiding / re-adding keeps it (Ruffle agrees there). Goto-driven removal: no capture.
+   Ours: `run_remove_op`, timeline arm only.
+4. **avmplus bugzilla 558863: SWF ≤ 10 `name in byteArray` throws ReferenceError #1069 for a non-index name it lacks**
+   (`from_avmplus/regress/bug_558863_swf10`); Ruffle answers false (Ruffle issue 21224). Ours: `avm2_ops.c` `avm2_op_in`.
+5. **PCRE multiline `^` never matches after a newline that ends the subject** (`from_avmplus/regress/bug_479786`,
+   `"foo\n     bar\n\n    baz\n".replace(/^ */gm, " * ")` has no trailing ` * `). Ruffle's regex follows ECMAScript.
+   Ours: `third_party/quickjs-libregexp/libregexp.c` `lre_exec_backtrack` (`REOP_line_start_m`).
+6. **avmplus `MathUtils::parseInt` power-of-two re-read past 2^53, bug for bug** (`from_avmplus/as3/Math/e15_1_2_2`:
+   `parseInt("1234567890123", 32)` = `38390726480134180`, the true value / 32). Ours: `avm2_value.c`
+   `pow2_digit` / `avmplus_pow2_parse` from `avm2_string_to_int`.
+7. **FTE: `createTextLine(prev)` on a line that already has a successor invalidates and unlinks the old tail**
+   (`avm2/textblock_releaselines`: `line5` reads `invalid`, prev/next null). Ours: `avm2_text.c` `tb_do_create_text_line`.
+8. **FTE: a surrogate pair is one atom; a GraphicElement is one U+FDEF char of a TextLine's raw text**
+   (`avm2/textline_atom_index_at_char_index`). `GroupElement.text` still omits it. Ours: `avm2_text.c`
+   `line_text_of` / `tl_atom_index_of` (+ `ce_text_of`, `tb_do_create_text_line`, `tb_recreate_text_line`,
+   `tl_get_has_tabs`, `tl_get_atom_index_at_char_index`).
+9. **Off-stage `transform.pixelBounds` = the transformed bounds × 5 on every component**
+   (`from_shumway/avm2/flash/geom/transform/pixelBounds` line 2 `(x=0, y=0, w=500, h=500)`; FP32 fixture
+   `regression/avm2_pixelbounds_offlist`: rect (0,0,100,100) at x=5,y=7 → `(x=25, y=35, w=500, h=500)`, scaleX 2 →
+   w 1000, on stage the normal `(x=5, y=7, w=100, h=100)`, after `removeChild` the ×5 form again, empty → 0). Ruffle
+   prints the plain bounds. Untested: an object inside an off-stage parent (we apply ×5 to the full concat). Ours:
+   `avm2_display.c` `transform_get_pixel_bounds`.
+10. **`getObjectsUnderPoint` never reports a timeline clip layer or anything it masks**
+    (`from_shumway/timeline/nav/clipDepth`, FP32 6-frame capture == golden): `Masked: true` (empty result) both with
+    the point outside the clip shape (frame 1) AND inside it (frame 2); after the clip layer is replaced by one that
+    no longer covers the bar's depth, the bar is reported (frame 3, and frame 4's goto back to frame 1, which keeps
+    the depth-1 clip with clipDepth 2). Ruffle reports the masked shape. Ours: `goup_clip_layer_hidden` from
+    `doc_get_objects_under_point`. The golden covers 4 ticks (frame 4's script prints the last 2 lines), so a
+    `flash_fixes` `kind: "toml"` entry raises `num_ticks` 3 → 4.
+11. **`avm2/swf_9_goto_in_construct_frame` golden ends mid-tick.** FP32 (2 captures) prints the 20-line golden as an
+    exact prefix, then a 6-line steady-state cycle that starts at `MyContainer enterFrame`; the golden's line 20 is the
+    first line of a third tick (FP's next line is `MyOtherChild onEnterFrame`). `flash_fixes` `output.txt` = the FP32
+    capture cut at the clean tick boundary after line 19, which `num_ticks = 3` covers (Ruffle's own file also stops
+    before that `enterFrame`).
+
+## s30 `avm2/array_sort_swf10_32bit` / `_64bit`: both goldens are Flash; the split is the HOST projector's bitness (2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/2 byte-identical to the graded golden (the rest: `avm2/array_sort_swf10_32bit`: the host-bitness split this entry describes). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `avm2/array_sort_swf10_32bit` (pass), `avm2/array_sort_swf10_64bit` (`ruffle_matched`). The two `test.swf`
+are byte-identical (md5 `92e259984ee6…`).
+
+FP32 (`SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/avm2_array_sort_swf10_32bit.r1.{lnx,win}.txt`): the Linux
+x86_64 projector prints the `_64bit` golden, the Windows projector prints the `_32bit` golden. The numeric sort compare
+of a SWF10 Array depends on avmplus's atom width, so the result is a property of the player build, not a Ruffle≠Flash
+difference. Ruffle fakes the 32-bit form and marks `_64bit` known_failure.
+
+**Decision:** no golden swap (flash_fixes rule 1: LNX ≠ WIN; rule 4: host-dependent). We keep the 32-bit behaviour
+(`_32bit` pass, `_64bit` rm). The +1/0 option, if ever wanted: a project-only toml host-emulation key on `_32bit`
+(e.g. `mock_avm2_atom_bits = 32`) with 64-bit compare as the default (s28 `w1b-rm-avm2-sort64.patch`). Prune
+criterion: none (a genuine Flash host split).
+
+## s30 w2-lowq-land FP32 LOW grading (coordinator, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 5/5 byte-identical to the graded golden; images: 5 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+The LOW vertex-tie bias + field-local pen rule (`w2-lowq-land`) move six already-failing rows away from their
+Ruffle goldens. Graded against FP32 LOW captures (`SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/
+w2-lowq-land/README.md` §2):
+- `visual/filters/bevel`, `glow`, `drop_shadow_angles`: our render moves TOWARD Flash (LNX). Flash's own filter
+  output is host-dependent (WIN ≠ LNX by 176–46 243 channels), so the goldens are kept (no swap).
+- `visual/simple_shapes/overlaps`, `from_shumway/acid/acid-scale`: WIN == LNX; the Ruffle goldens are 1 795 /
+  11 240 channels from Flash. Swapped to the FP32 LOW captures (`flash_fixes`). Both stay failing.
+- `text/style_changes_in_html`: moves AWAY from Flash too (+904 channels at t16). A real priced loss of the pen rule;
+  golden kept.
+Decision: match Flash; land the rule (net Flash-ward), price acid-scale (+160) and style_changes_in_html by name.
+
+## s30 ALPHA blend: a PAINTED alpha-0 child pixel erases the layer (w1-lowq-residues → w2-lowq-land, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden; images: 2 captured, 2 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `visual/blend_modes/layer_alpha` (flash_fixes FP32 LOW `--screen`), `regression/avm2_layer_group_alpha` (twin).
+
+The ALPHA child (shape 19: linear gradient alpha 0 → 1, padded, at world x 116..363) paints alpha 0 over world
+x 116..124. FP32 multiplies the LAYER group by that 0 and erases the first "r" of all three logo rows. Ruffle's
+`shaders/blend/alpha.wgsl` discards src.a == 0 (it cannot tell painted-0 from unpainted in its child surface), so the
+upstream golden keeps the glyph; ours copies that (`render_webgpu.c` `fs_alpha_erase` / `fs_alpha_layer`). 2186 of
+layer_alpha's 4268 channels vs FP32 at s30 launch (3772 after w2-lowq-land A + C; the 2186 is untouched). ERASE is
+unaffected (a = 0 is a no-op there).
+
+**Decision:** match Flash, NOT YET IMPLEMENTED. Completion mechanism: a coverage channel for the child layer (a stencil
+bit written by the child's own draws; the ALPHA / ERASE composite tests the stencil instead of `discard`ing
+src.a == 0), so a painted 0 erases and an unpainted texel keeps the group. Prune criterion: Ruffle's alpha blend
+stops discarding painted alpha-0 texels.
+
+## s30 LOW DefineFont2 advances round UP to a whole px, SWF 7+ only (w2-lowq-land → w2b-lowq-text, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 3/3 byte-identical to the graded golden; images: 3 captured, 1 equal to the graded golden. The rest differ from a Ruffle golden, as the entry states, or are harness-limited (see the table). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `from_gnash/misc-ming.all/BeginBitmapFill` (golden = Flash, s27 provenance), `regression/lowq_glyph_probe_df2`
+(FP32 LOW); counter-case `from_gnash/misc-ming.all/morph_test1` frames 2–6 (flash_fixes FP32 LOW).
+
+At quality LOW, FP32 advances each glyph of an embedded DefineFont2 (em 1024) EditText by ceil(advance px)
+(df2 probe at 12 px: steps 8,7,8,8,7,8,8,12,… = ceil(7.35, 6.60, 7.38, …); all 8 EditText-flag variants of
+`w2-lowq-land-fixtures/lowq_adv_flags_probe` too). `morph_test1` (SWF 6) keeps the fractional advance although its
+xtrace DefineEditText and DefineFont2 are byte-identical to `BeginBitmapFill`'s (SWF 8, ceils), so the switch is the
+SWF version; `EmbeddedFontTest` (SWF 7) `textWidth` = the per-glyph ceil sum (w1-rm-avm1-gnash FP32 request 2) puts
+the edge at 7. Ruffle never ceils (font_like.rs whole-twip truncation), so its LOW goldens of SWF 7+ DF2 text drift
+left along each line.
+
+**Decision:** match Flash. `tag.c` `textfield_glyph_render_cb_impl`: on for `g_swf_version >= 7`, LOW, embedded
+em-1024 fonts (`SWF_TF_LOW_ADV_CEIL=0` kills it, `SWF_TF_LOW_ADV_CEIL_MINVER` moves the edge). The 7-vs-8 edge and
+the SmallText-only question are open (w2b-lowq-text LOCAL ORACLE REQUEST 1, `w2b-lowq-text-fixtures/
+swfver_ceil_probe/`). Prune criterion: Ruffle lays out SWF 7+ DefineFont2 text with whole-px advances at LOW.
+## s30 `XML.prototype.load` on a non-XML receiver (s30 w2-rm-avm1-gnash-land, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `from_gnash/actionscript.all/LoadVars-v6`, `-v7`, `-v8` (LoadVars.as:183, 195-197).
+
+`x = new LoadVars(); x.load = XML.prototype.load; x.load("vars.txt")`. FP32 (the corpus golden is Flash, s28
+trace-provenance) returns `true` and delivers the response through the RECEIVER's `onData` (LoadVars: decode, then
+`onLoad`, which sees `x['var2'] == 'val2'`). Ruffle (`core/src/avm1/globals/xml.rs:414`, `if let NativeObject::Xml(_)
+= this.native()`) returns `false` and loads nothing; `output.ruffle.txt` prints `FAILED: expected: true obtained:
+false`.
+
+**Decision:** match Flash (landed: `builtin_xml_load` accepts any receiver; the XML DOM reset and `status`/`loaded`
+slots stay XML-only, `aq_dispatch_xml_load`). A plain-Object receiver (no `onData`) is unprobed: it returns true and
+fires nothing. Prune criterion: Ruffle drops the native check.
+
+## s30 SetMember on a version-hidden native MovieClip.prototype member (s30 w2-rm-avm1-gnash-land, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Tests:** `from_gnash/actionscript.all/Sound-v5` (Sound.as:240-269); `regression/avm1_asnative_mc_probe_swf5`
+(section B).
+
+SWF5: `MovieClip.prototype.createEmptyMovieClip = ASnative(901, 0); createEmptyMovieClip('c1', 1)`. FP32 creates
+`_level0.c1` (`w1-local-oracles/w1-rm-avm1-gnash/avm1_asnative_mc_probe/swf5.lnx.txt` line B: `typeof a2=movieclip`):
+a script SetMember of the SWF6-tagged member clears (or bypasses) its version-hide flag. Ruffle keeps the attributes
+on `set_local` (`script_object.rs`), so the bare call stays undefined and every later Sound check binds to `_root`
+(`obtained: 76`).
+
+Same row, second rule: in SWF5 a `Sound` bound to a clip loses the association on `removeMovieClip()` even when the
+clip has an `onUnload` handler (Sound.as:268-269 `typeof(s2.getVolume()) == 'undefined'` PASSED in FP32; gnash marks
+it `xcheck`). Ruffle keeps the binding through the deferred-removal window in every version.
+
+**Decision:** match Flash (landed: `actionSetMember` clears the hide bits when the member still holds its native
+stub; `actionCallFunction`'s `createEmptyMovieClip` SWF5 gate defers to the now-visible member;
+`resolveSoundOwner` drops a pending-removal owner at SWF<6). Prune criterion: Ruffle clears attributes on
+SetMember, or a Flash capture contradicts either rule.
+
+## s30 ASnative(900/901, n) identity: fresh object per call at SWF6+ (s30 w2-rm-avm1-gnash-land, 2026-11-27)
+
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+
+**Test:** `regression/avm1_asnative_mc_probe_swf6` (section D; FP32 golden `swf6.lnx.txt`).
+
+FP32 SWF6: `ASnative(901,0) == MovieClip.prototype.createEmptyMovieClip` is **false**, and two `ASnative(901,0)` calls
+compared are **false**; SWF5 prints true/true. Ruffle's side was not checked (no corpus row grades it); this is an
+ours≠Flash record more than a Ruffle≠Flash one. **Decision:** match Flash (landed: `actionMCNativeByASnativeId` returns a fresh wrapper
+of the stub at SWF6+, mapped back by `actionMCNativeStubOf`). Prune criterion: none.

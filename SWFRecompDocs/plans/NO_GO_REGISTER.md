@@ -188,7 +188,7 @@ Older items that also fell (pre-s26; listed so they aren't re-cited):
 
 ---
 
-## 3. ACCEPTED_DIFFS categories (avm1 `_investigation/ACCEPTED_DIFFS.md`)
+## 3. ACCEPTED_DIFFS categories (`ruffle-tests/policy/ACCEPTED_DIFFS.md`)
 
 The doc defines **14 categories**:
 1. platform/UB-dependent expected output;

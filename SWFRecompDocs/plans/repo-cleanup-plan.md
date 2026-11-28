@@ -1210,3 +1210,66 @@ generator edit, so no peer hunks were touched.
 
 **C1: the CI-generated SWFRecomp-vs-Ruffle comparison** (§16). B1 is still running, and U1 follows it. C1 should
 reuse `generate_results_index.py`'s nested-row rule (`nested_in`), so its totals don't double-count either.
+
+### B1 closeout (2026-11-28, session `cleanup-b1-rvf-oracle-audit`)
+
+**Result:** every `RUFFLE_VS_FLASH_DIFFERENCES.md` heading has a verdict. The audit is
+[`ruffle-tests/policy/B1_RVF_AUDIT.md`](../../ruffle-tests/policy/B1_RVF_AUDIT.md), which has the per-entry and
+per-test tables. Each entry in the doc also carries a `B1 audit` line.
+
+- **66 headings:** 53 capture-backed, 6 corrected, 4 removed, 1 unverified, and 2 sub-sections.
+- **Re-run through FP32 (LNX 32,0,0,465):**
+  - the 22 tests named by the pre-oracle entries, plus `global_instance_decls`;
+  - all 30 `from_shumway/fuzz/*` rows;
+  - 170 tests named by the s26–s30 entries: 159 traces, 112 images, plus 11 regression fixtures.
+- **Trace match:** 147 of the 159 later traces are byte-identical to the graded golden. The other 12 are harness
+  limits: mouse or typing input, host paths, overrun past the cut, and host libm.
+- **Image match:** every swapped image golden that was re-graded equals FP32. The six non-LAYER blend and layer-group
+  swaps need `--screen`; all six give 0 channels. The FP32-vs-Ruffle-golden counts also reproduce s28 lowq-recapture's
+  table exactly.
+- **Local mirror:** it was missing 45 image swaps. CI applies them on every download; locally, run
+  `apply_flash_fixes.py`. The audit graded after applying them.
+
+**Corrected.** These pre-oracle claims were wrong; FP32 == Ruffle's `output.txt`:
+- `native_objects_swf6`: the runtime was already fixed in s29, but the top entry was stale (the review's B1 finding).
+- `xml_attributes_read` (for-in order).
+- `mcl_replace_root_swf7_to_swf{5,6}`: FP32 prints `rest=`.
+- `bitmap_filters`: FP32 prints the default angle `44.9999999772279`. **Runtime fix:** `AVM1_FILTER_DEFAULT_ANGLE_DEG`
+  in `action.c`. The row was a pass only through the epsilon; it is now byte-identical to FP32.
+- `global_proto_decls*` / `global_instance_decls`: the claim was inverted. The golden IS Flash and the gap is real
+  (NO-GO L). The three `output.flash.txt` files were our own output labelled as Flash (2026-04); they are now FP32
+  captures, and `GLOBALS_ALIGNMENT_PLAN.md` is marked REFUTED.
+- The "image reference semantics" note: `expected.png` is not always Flash.
+
+**Removed (obsolete):**
+- `stage_object_enumerate`;
+- the already-resolved SetTarget, string-compare and `globals_swf5` entries, each now FP32-confirmed.
+
+**Unverified:** `avm2/bitmapdata_applyfilter_destpoint_edges`. It throws #1009 in the image wrapper. The golden is
+upstream Flash.
+
+**Captures:** `ruffle-tests/policy/captures/b1/` (23 traces).
+
+**U1 input:** `B1_RVF_AUDIT.md` §"Capture-backed 'Ruffle golden is wrong'" lists:
+- the 100 `flash_fixes` entries;
+- 18 image rows whose upstream golden FP32 disproves, with no swap;
+- `loader_load` / `bom`, whose order is not reproducible.
+
+**Docs moved:**
+- The four policy docs are now in `ruffle-tests/policy/`, with one-line stubs at the old `avm1/_investigation/` paths.
+- Path-qualified references were rewritten in 21 files, as were relative links, `image_triage.py`'s disposition paths,
+  the `CLAUDE.md` §"Documenting Accepted Diffs" text and paths, and the `ignored_tests.txt` rule text.
+- Bare-name mentions (about 90 files) still resolve through the stubs.
+- `check_links.py` over every touched `.md`: 164 links, 1 broken, and that one is a pre-existing code snippet in
+  `ACTION_QUEUE_PLAN.md`.
+- Memories updated: `triage-check-accepted-diffs-first`, `flash-over-ruffle-ruling`, `parallel-fanout-wave-pattern`.
+
+**Unverified markers:** entries citing no FP32 capture are marked "unverified (pre-oracle)": 16 in
+`ACCEPTED_DIFFS.md`, 3 in `RUFFLE_COMPAT_TWEAKS.md` and 4 in `FLASH_BUGS_REPLICATED.md`. They were not re-audited.
+
+**CI:** per-change graphics `categories=all`, after C1's full run and its results merge. The run ID and results are
+recorded below once it completes.
+
+### Next slice
+
+**U1: upstream reports with an index** (§16). Its input is `B1_RVF_AUDIT.md`'s U1 section.

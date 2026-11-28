@@ -405,7 +405,7 @@ namespace SWFRecomp
 		// Currently tracks DefineSprite only — that is the case our fuzz suite
 		// exercises and other character types either follow a different runtime
 		// registration path or do not appear before a referencing Place tag in
-		// our test corpus. See `_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md`.
+		// our test corpus. See `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md`.
 		std::set<u16> defined_chars;
 
 		// Cross-DoAction backward-jump support: maps the absolute SWF address of

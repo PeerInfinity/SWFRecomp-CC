@@ -385,7 +385,7 @@ Four things worth remembering:
       ruffle-tests/tests/swfs/from_avmplus/ | sort -u
   ```
   Written up as a replicated Flash quirk — **do not "correct" these to the
-  spec values**: `avm1/_investigation/FLASH_BUGS_REPLICATED.md`
+  spec values**: `ruffle-tests/policy/FLASH_BUGS_REPLICATED.md`
   §"[AVM2] `Function.length` on builtins deviates from ECMA-262".
 
 **+36, CI `30128240863`.** `ecma3/String` 47/83 → 70/83.

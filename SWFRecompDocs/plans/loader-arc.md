@@ -1049,7 +1049,7 @@ be loadable as a child, and every step of that is tranche-8 shaped:
 | `loader_child_getdefinition` 2/5, `loader_duplicate_class` 2/48, `loader_duplicate_coerce` 1/3, `loader_duplicate_coerce_new_domain` 1/4 | failing | **tranche 8** — nested-child download + per-movie ApplicationDomain |
 | `loader_loadbytes_url` 3/12 | failing | **tranche 8** (§ above) |
 | `loader_try_click_root` 1/16 | failing | needs child-SWF **shape bounds**; the AVM2 raster reads the global `shape_data` arrays by offset, so a child's prefixed copies cannot feed hit-testing either. Also wants sub-pixel stage coords (`248.25`). Deferred with child geometry (§8) |
-| `loader_load` 124/128 | failing | **retired to RUFFLE_VS_FLASH** — Ruffle's hash-ordered property enumeration (`avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md` §"AVM2 dynamic-property enumeration order") |
+| `loader_load` 124/128 | failing | **retired to RUFFLE_VS_FLASH** — Ruffle's hash-ordered property enumeration (`ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` §"AVM2 dynamic-property enumeration order") |
 | `loader_method` 83/85 | failing | corpus-wide uncaught-error tracing — gated on the Stage3D/PixelBender/filters arcs (§7) |
 | `loader_applicationDomain` 0/4 | failing | **won't-do** — needs the real Flex `framework_*.swz` |
 | `loaderinfo_quine` 1/1005 | failing | **won't-do** — grades a byte-for-byte dump of the SWF's own bytes |

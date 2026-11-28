@@ -144,16 +144,16 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 
 ## Documenting Accepted Diffs and Ruffle/Flash Differences
 
-Three investigation docs track cases where test diffs are permanent or intentional:
+Four policy docs in `ruffle-tests/policy/` (cross-suite; moved out of `avm1/_investigation/` in repo cleanup B1, 2026-11-28) track cases where test diffs are permanent or intentional:
 
-- `ruffle-tests/tests/swfs/avm1/_investigation/ACCEPTED_DIFFS.md` — Tests where some output lines will **never match** due to platform UB, inconsistent expected output, Flash quirks we can't replicate, or Flash UB we intentionally don't replicate. Each entry documents the category, example diff, explanation, and decision.
-- `ruffle-tests/tests/swfs/avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md` — Tests where our implementation **matches Flash's actual behavior** but disagrees with Ruffle's expected output (i.e., the Ruffle test expectation reflects Ruffle's own behavior, not Flash's).
-- `ruffle-tests/tests/swfs/avm1/_investigation/RUFFLE_COMPAT_TWEAKS.md` — Pragmatic implementation choices made specifically to match Ruffle's expected test output, where the "correct" behavior is unclear or unspecified (e.g., +1 pixel on text field bounds).
-- `ruffle-tests/tests/swfs/avm1/_investigation/FLASH_BUGS_REPLICATED.md` — Known Flash Player bugs that we deliberately replicate. Both Flash and Ruffle exhibit the same buggy behavior, and our implementation matches both (e.g., colorTransform aMult-only no-op).
+- `ruffle-tests/policy/ACCEPTED_DIFFS.md` — Tests where some output lines will **never match** due to platform UB, inconsistent expected output, Flash quirks we can't replicate, or Flash UB we intentionally don't replicate. Each entry documents the category, example diff, explanation, and decision.
+- `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` — Differences between Ruffle (its golden, or its own implementation) and Flash Player 32. Ruffle's `output.txt` is usually the Flash recording; only a Flash Player 32 capture (`tools/flash-oracle/`) can show that a golden is wrong.
+- `ruffle-tests/policy/RUFFLE_COMPAT_TWEAKS.md` — Pragmatic implementation choices made specifically to match Ruffle's expected test output, where the "correct" behavior is unclear or unspecified (e.g., +1 pixel on text field bounds).
+- `ruffle-tests/policy/FLASH_BUGS_REPLICATED.md` — Known Flash Player bugs that we deliberately replicate. Both Flash and Ruffle exhibit the same buggy behavior, and our implementation matches both (e.g., colorTransform aMult-only no-op).
 
 **When to update these docs:**
 - If you discover a test diff that cannot be fixed because it depends on C undefined behavior, platform-specific results, or internally inconsistent expected output → add it to `ACCEPTED_DIFFS.md` under the appropriate category.
-- If you discover a test diff where our output matches Flash's documented/known behavior but Ruffle's expected output reflects Ruffle's own divergent implementation → add it to `RUFFLE_VS_FLASH_DIFFERENCES.md`.
+- If a Flash Player 32 capture shows a Ruffle golden (or Ruffle's behaviour) differs from Flash → add it to `RUFFLE_VS_FLASH_DIFFERENCES.md` with the capture path (and a `ruffle-tests/flash_fixes/` entry if the golden is wrong). Never cite our own output or reasoning alone; a claim without a capture is marked "unverified".
 - If you make an arbitrary implementation choice (not clearly documented in Flash specs) specifically to match Ruffle's expected output → add it to `RUFFLE_COMPAT_TWEAKS.md`.
 - If you deliberately replicate a documented Flash Player bug to match both Flash and Ruffle behavior → add it to `FLASH_BUGS_REPLICATED.md`.
 - Always include: test name, example diff, explanation of why it's unfixable/intentional, and the decision.

@@ -22,7 +22,7 @@ download.
    - It must be reproducible: Linux == Windows, or the capture mode documented (AVM1 direct pinned; `--screen` for
      non-LAYER blends; quality as the test runs).
    - Archive the capture under `SWFRecompDocs/plans/…` and name it in `evidence`.
-2. **Write the RvF entry** in `ruffle-tests/tests/swfs/avm1/_investigation/RUFFLE_VS_FLASH_DIFFERENCES.md`, with test,
+2. **Write the RvF entry** in `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md`, with test,
    evidence, pixel or line deltas, and the date. Every Ruffle≠Flash difference we find is documented there, whether or
    not it gets a fix here.
 3. **Grade the move by name in the next CI run.** A swap changes what the row is graded against. A row can go
