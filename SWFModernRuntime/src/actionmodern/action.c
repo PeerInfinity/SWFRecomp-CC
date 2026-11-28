@@ -74872,7 +74872,7 @@ static int callArrayMethod(SWFAppContext* app_context,
                            const char* method_name, u32 method_name_len,
                            ActionVar* args, u32 num_args)
 {
-	method_name = swf6CanonBuiltinName(method_name, method_name_len, k_swf6_array_methods); // s27 item 6
+	method_name = swf6CanonBuiltinName(method_name, method_name_len, k_swf6_array_methods); // SWF<=6: case-insensitive builtin names
 	// hasOwnProperty(name) — arrays own "length", their live numeric indices,
 	// and any name in the props sidecar. Object.prototype.hasOwnProperty
 	// mis-casts an ASArray to ASObject, so handle it here (XML.as:354
@@ -75961,7 +75961,7 @@ static int callArrayMethod(SWFAppContext* app_context,
 
 		// --- Standard sort: Flash QuickSort (iterative, leftmost pivot) ---
 		//
-		// Model (session 21, w2-arraysort-m3): sort a SNAPSHOT of the elements
+		// Model: sort a SNAPSHOT of the elements
 		// with Flash's leftmost-pivot quicksort (the same partition Ruffle's
 		// avm1 `qsort`, core/src/avm1/globals/array.rs, uses), tracking each slot's ORIGIN index, then write
 		// back ONLY the positions whose origin changed (origin[i] != i).
@@ -75981,7 +75981,8 @@ static int callArrayMethod(SWFAppContext* app_context,
 		//  * testCmp is called exactly 7 times on the 4-element array (:297).
 		// Ruffle writes back EVERY position (hence length 4 on :317 and a
 		// fully-own sparse array); an in-place sort over the live array reads
-		// the popped state and gets :324/:325 wrong. Harness of record:
+		// the popped state and gets :324/:325 wrong. The harness and the runs that
+		// established this rule:
 		// SWFRecomp-CC-history:SWFRecompDocs/plans/session21-fanout-reports/w2-arraysort-m3-report.md.
 		{
 			ActionVar* _qbuf = (ActionVar*) HALLOC(n * sizeof(ActionVar));

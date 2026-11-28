@@ -26,38 +26,47 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
   [`RUFFLE_VS_FLASH_DIFFERENCES.md`](ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md). Each such golden has a
   ready-to-file report in [`ruffle-tests/upstream-reports/`](ruffle-tests/upstream-reports/README.md).
   The Flash binaries themselves are never committed or uploaded anywhere.
-- **The second purpose is speed in the browser.** Recompiled AVM2 games run without interpreter dispatch, which is
-  what makes games such as Seedling playable in a browser tab (see [Live demos](#live-demos)).
+- **Speed in the browser is a secondary aim, and the measured gain is modest.** Recompiled code skips the
+  interpreter's per-instruction dispatch, but almost every optimization in the runtime is one Ruffle's own AVM2
+  optimizer already performs (30 of 36 catalogued:
+  [`performance-optimizations-vs-ruffle.md`](SWFRecompDocs/reference/performance-optimizations-vs-ruffle.md)). On one
+  real-GPU rig (Windows Chrome, 2026-07-20, five interleaved rounds;
+  [`RWK_AB_STATUS.md`](tools/divergence/perf/RWK_AB_STATUS.md), "The scoreboard"), Seedling averaged 18.4 ms per
+  frame against Ruffle's 36.9 ms, while on Robot Wants Kitty and Robot Wants Puppy Ruffle was slightly ahead and
+  neither reached 30 fps. An earlier "11x slower than Ruffle" figure was measured on a title screen and is retracted
+  (the same-rig gap on Robot Wants Kitty's own compiled code was 1.3x). See [Live demos](#live-demos).
 
-## Headline results (2026-11-28)
+## Headline results
 
-Source: the graphics-mode results table
-[`ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`](ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md), as published at
-commit `a86c97c1c`. Its rows come from two CI runs: the avm1, avm2, from_gnash, from_shumway and regression suites
-from run [`46180085211`](https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46180085211) (commit `ab18c4dff`),
-and from_avmplus plus the nine small suites from the full run
-[`46111106971`](https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46111106971) (commit `3dfab1277`; the
-commits between the two change no runtime code).
+**The live numbers are in
+[`ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`](ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md)**, which CI
+regenerates on every run. The rounded figures below are from the full graphics-mode run
+[`46193817906`](https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46193817906) (2026-11-28) and are not
+updated by hand after every run, so expect the table to differ from them by a few tests.
 
-**Ruffle's corpus** (every upstream suite, including `from_shumway/avm1`, which is a subdirectory of `from_shumway`
-and is counted inside its 229 rows): 4,580 graded trace tests.
+**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): about 4,580 graded
+trace tests.
 
-| | Tests | Share |
-|---|---:|---:|
-| Pass (byte-exact trace output) | 4,416 | 96.4% |
-| `ruffle_matched` (every remaining diff is one Ruffle also has) | 131 | 2.9% |
-| Failing | 33 | 0.7% |
+| | Share |
+|---|---:|
+| Pass: the trace matches the golden exactly (rule below) | about 96% |
+| `ruffle_matched`: every remaining diff is one Ruffle also has | about 3% |
+| Failing | under 1% |
+
+"Matches exactly" means line-for-line string equality after `verify_output.py` drops lines that match the runtime's
+own banner patterns (`BOILERPLATE_PATTERNS`, such as `[Frame N]`), trims blank lines at the start and end, and
+normalizes line endings. Tests whose `test.toml` has an `[approximations]` section (a few dozen Ruffle tests) compare
+numbers within that section's epsilon and `number_patterns`, as Ruffle's own runner does.
 
 **This project's own [`regression`](ruffle-tests/tests/swfs/regression/README.md) suite**, kept apart because we
-wrote it: 347 of 347 pass. With it, the table's Total row is 4,763 of 4,927.
+wrote it: all of its ~350 fixtures pass.
 
-- `ruffle_matched` is **not** a Flash pass. About 85 of those 131 rows have Flash-captured goldens and are real gaps.
-- Rendered-pixel comparisons (a separate `images=true` run, 2026-11-27): **564 of 701** pass.
+- `ruffle_matched` is **not** a Flash pass. Most of those rows have Flash-captured goldens and are real gaps.
+- Rendered-pixel comparisons (a separate `images=true` run, 2026-11-27): about 80% of ~700 comparisons pass. Many
+  of the reference PNGs are Ruffle's own renders, not Flash captures.
 - The current state of every track, with what is still worth doing:
   [`SWFRecompDocs/plans/PROJECT_STATE.md`](SWFRecompDocs/plans/PROJECT_STATE.md). Work ruled not worth doing, each
   with its reopen criterion: [`NO_GO_REGISTER.md`](SWFRecompDocs/plans/NO_GO_REGISTER.md).
-
-These numbers go stale with every commit; the results table, which CI regenerates on every run, is the live source.
 
 **Versus Ruffle and Flash Player 32, per test:**
 [`ruffle-tests/results/RUFFLE_COMPARISON.md`](ruffle-tests/results/RUFFLE_COMPARISON.md), also regenerated by CI on
@@ -136,7 +145,9 @@ goldens is wrong, that is recorded in
 evidence, and the corrected golden lives in [`ruffle-tests/flash_fixes/`](ruffle-tests/flash_fixes/README.md). Both are
 public, for anyone who wants to check them, Ruffle's developers included. The
 [upstream reports index](ruffle-tests/upstream-reports/README.md) has one self-contained report per disproved golden
-(test, Ruffle's golden, the FP32 capture, the diff and the capture method). None has been filed upstream yet.
+(test, Ruffle's golden, the FP32 capture, the diff and the capture method). None has been filed upstream yet: the
+reports are ready to file, and are held for the maintainer to file in person rather than having an automated session
+open issues on Ruffle's tracker.
 
 ### Upstream SWFRecomp
 
@@ -163,7 +174,8 @@ workflow rather than project documentation; this README, [`GETTING_STARTED.md`](
 [`ARCHITECTURE.md`](SWFRecompDocs/ARCHITECTURE.md) are the docs for people. The shorthand that plans, commit messages
 and session notes use (fan-out, s30, rm, D13, "Robert's ruling") is decoded in
 [`SWFRecompDocs/GLOSSARY.md`](SWFRecompDocs/GLOSSARY.md). The
-session-by-session record (fan-out reports, session briefs, dated status logs) (about 30 sessions of AI-agent working notes) lives in a separate public repository,
+session-by-session record (about 30 sessions of AI-agent working notes: fan-out reports, session briefs, dated
+status logs) lives in a separate public repository,
 [SWFRecomp-CC-history](https://github.com/PeerInfinity/SWFRecomp-CC-history), at the same relative paths; citations in
 this repo written as `SWFRecomp-CC-history:<path>` point there.
 

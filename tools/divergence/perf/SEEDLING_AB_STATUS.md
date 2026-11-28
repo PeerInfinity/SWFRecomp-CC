@@ -113,12 +113,12 @@ classes (this/getlex/classobj) are all specialized; the residue is native `flash
 (a different lever — Matrix/Point ABC slot traits, fresh-profile #4 ~2.3%) + irreducible
 IC-hit glue. Building a nullable-guarded instance-slot op to hit 0.4% of hot gets would
 ship dead complexity below the ±2–3 ms noise floor. North-star already met (~1.4× faster
-than Ruffle). Memory: [[seedling-instance-slot-lever-gated-out]].
+than Ruffle).
 
 ---
 
 ## ★★★ UPDATE 2026-07-15 (session 8) — BLIT SIMD (fresh-profile lever #2): byte-exact 4-px WASM-SIMD blend_over; ~+1.4 ms (~6%), UNANIMOUS 11/11 rounds vs master, render byte-identical
-The 2nd fresh-profile lever ([[seedling-fresh-profile-poststep4-lever-map]], lever #2:
+The 2nd fresh-profile lever (the 2026-07-14 post-Step-4 CDP profile, lever #2:
 `bd_copy_pixels` 4.3% + `bd_draw` 1.2% self-time — FlashPunk's per-frame CPU software
 blit). **STEP-1 gate first** (a GPU-independent per-pixel branch tally, headless):
 Seedling's `Image.render` hits exactly two hot branches — `blend_over` into an
@@ -174,7 +174,7 @@ fresh-profile levers: typed-Number arithmetic spec (~2-4%), Matrix/Point sealed 
 
 ## ★★★★ UPDATE 2026-07-14 (session 7) — COERCE-CLASS-RESOLUTION MEMO: ~6 ms (~12%), CLEANLY ABOVE NOISE — the fresh-profile #1 lever, and the first win past the compile-time-slot arc
 New perf arc opened from the post-Step-4 fresh profile
-([[seedling-fresh-profile-poststep4-lever-map]], lever #1). `avm2_coerce_to_type_mn`
+(the 2026-07-14 post-Step-4 CDP profile, lever #1). `avm2_coerce_to_type_mn`
 re-ran `avm2_class_for_mn` (**2.9 % self-time** — `avm2_domain_find` + `avm2_vtable_find`)
 on EVERY coerce, for a compile-time-constant `mn_idx` → a stable Class. The
 `(file, mn_idx) → Class*` mapping is a pure function of append-only state (a class

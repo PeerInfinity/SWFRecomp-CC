@@ -231,7 +231,7 @@ check). A check may carry a `filter` (cfg-like expression over `os`/`arch`/
 match the grading platform are skipped, and a comparison with no applicable
 check fails ("No checks executed"). We grade as Linux x86_64 (CI's platform)
 on every host; override with `SWFRECOMP_IMAGE_FILTER_OS/_ARCH/_FAMILY`.
-(Before s21, 2026-09-28, `verify_output.py` wrongly passed a comparison when
+(Before 2026-09-28, `verify_output.py` wrongly passed a comparison when
 ANY check passed and ignored `filter`.)
 
 ### Expected images

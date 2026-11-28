@@ -4,12 +4,13 @@ Read this document at the start of each session to get up to speed quickly.
 
 ## How to Check Current Status
 
-1. Read `ruffle-tests/tests/swfs/_investigation/OVERVIEW.md` — cross-suite summary (pass rates, key findings, where to focus)
+1. Read `SWFRecompDocs/plans/PROJECT_STATE.md` (current numbers and what is still worth doing) and the live tables in
+   `ruffle-tests/results/`. `_investigation/OVERVIEW.md` is a superseded 2026-03 to 2026-07 log; read it only for history.
 2. Read the `CURRENT_STATUS.md` for whichever suite you're working on:
    - `ruffle-tests/tests/swfs/avm1/_investigation/CURRENT_STATUS.md` — AVM1 (Ruffle): plan status, remaining work
    - `ruffle-tests/tests/swfs/from_gnash/_investigation/CURRENT_STATUS.md` — Gnash: segfaults, compile failures, near-passing
    - `ruffle-tests/tests/swfs/from_shumway/_investigation/CURRENT_STATUS.md` — Shumway: AVM1 vs AVM2 classification
-3. Read `ruffle-tests/tests/swfs/avm1/_investigation/SESSION_NOTES.md` — historical session-by-session notes
+3. Optional history: `ruffle-tests/tests/swfs/avm1/_investigation/SESSION_NOTES.md` (session-by-session notes, mostly 2026)
 
 > **Verify against fresh data before concluding "nothing to do."** The prose
 > status docs (and any "100% filtered / zero failures" claim) go **stale** —

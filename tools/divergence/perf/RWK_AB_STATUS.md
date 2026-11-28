@@ -240,7 +240,7 @@ recursive normalized closure-body + signature hashing (depth-capped,
 fail-safe). Constants re-baked (FlxQuadTree `2c1994f2e30e0642`; FlxList
 unchanged), RWK==RWP re-verified, emitted output byte-neutral, probe evidence
 per hole. See `SWFRecomp-CC-history:SWFRecompDocs/prompts/avm2-fingerprint-gate-holes.md` §3 for
-the verification suite and the memory `avm2-fingerprint-gate-holes-closed`.
+the verification suite.
 The text below is retained as the historical record of the gap:
 
 **Residual risk, on the record and NOT closed:**
@@ -508,7 +508,8 @@ allocation at all (`o1heapAllocate` is 3.43% of it); the rest is the AVM2 cost
 of *executing* the algorithm. And a recycled node is not a free node — the
 ctor body is dominated by the **parent-list copy loops** and ~12 field stores
 that any `recycle()` must still run (later Flixel's own `recycle()` does
-exactly this). This re-confirms [[avm2-alloc-arc-ruled-out]] from a new angle.
+exactly this). This re-confirms, from a new angle, the earlier ruling that a nursery/bump allocator
+is not worth an arc (the birth/death cluster was ~6% of frame time, a ceiling under 1.10x).
 
 **Do not build the pooled instrument of §4.** Its prize is now known in
 advance — which is precisely what levers 5 and 6 lacked.
@@ -766,8 +767,8 @@ plus a chain of up to five `memcmp`s to re-derive a constant like "int → 0".
   default, so construction becomes a `memcpy` plus a patch loop over only the
   slots needing per-object realization. **GC HAZARD RULE: the template never
   holds a STRING or OBJECT pointer** — it is plain malloc'd memory the collector
-  neither traces nor sweeps, so a pointer parked there is an untraced root (see
-  [[avm2-collectable-strings]]). Realization is decided on the META, never by
+  neither traces nor sweeps, so a pointer parked there is an untraced root (AVM2
+  strings are collectable since 2026-07-16: census, mark and sweep in `avm2_gc.c`). Realization is decided on the META, never by
   computing the value, because computing a function-trait or namespace default
   ALLOCATES and must happen per object, not per class; a result-kind check
   backstops it. String constants are provably static-pool/immortal and *could*
@@ -984,7 +985,7 @@ alloc/ctor: `slots_init_defaults` 4.76 + `setup_locals` 4.10 +
 Sketch: `slots_init_defaults` is a per-element loop that could become a
 per-class precomputed default-slot image + memcpy, but ONLY for slots whose
 default is a non-pointer kind — a template holding a string/object pointer
-would be an un-traced GC root (see [[avm2-collectable-strings]]).
+would be an un-traced GC root (AVM2 strings are collected by `avm2_gc.c`).
 `setup_locals` recomputes a per-call `unchecked` flag from method-static data
 every call; that is a pure per-method memo.
 

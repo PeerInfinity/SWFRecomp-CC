@@ -1,6 +1,6 @@
 # Upstream reports: Ruffle goldens checked against Flash Player 32
 
-One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be not reproducible in Flash. Each report names the upstream test in `ruffle-rs/ruffle`, links Ruffle's golden and the FP32 capture, shows the diff, and says how the capture was made, so it can be filed as-is. **Nothing has been filed upstream** (repo-cleanup ruling D13b, 2026-11-28).
+One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be not reproducible in Flash. Each report names the upstream test in `ruffle-rs/ruffle`, links Ruffle's golden and the FP32 capture, shows the diff, and says how the capture was made, so it can be filed as-is. **Nothing has been filed upstream yet.** The reports are ready to file; they are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
 **110 reports:**
 - 89 tests with a `flash_fixes` correction (100 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);

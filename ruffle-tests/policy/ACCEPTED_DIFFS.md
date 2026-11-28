@@ -365,8 +365,8 @@ The entry recorded that we produced `0` / `undefined` where the test expects `10
 and concluded that because Ruffle also fails the test "there is no correct reference to
 match against". That second step was the error: the test is graded against Flash's
 `output.txt`, which IS a valid reference — `known_failure = true` says only that *Ruffle*
-fails it, not that the expectation is unreliable (see memory `t2`:
-"known_failure upstream = Ruffle NOT oracle"). Our path-resolution work has since made us
+fails it, not that the expectation is unreliable: an upstream `known_failure` marks a test
+where Ruffle is not the oracle, not one where the golden is in doubt. Our path-resolution work has since made us
 match `output.txt` in full, so this is a case where we match Flash and Ruffle does not.
 
 **Decision:** Closed. Kept here as a worked example of the "Ruffle known failure ⇒

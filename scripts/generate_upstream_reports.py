@@ -379,7 +379,8 @@ def main():
          "One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be "
          "not reproducible in Flash. Each report names the upstream test in `ruffle-rs/ruffle`, links Ruffle's golden and "
          "the FP32 capture, shows the diff, and says how the capture was made, so it can be filed as-is. "
-         "**Nothing has been filed upstream** (repo-cleanup ruling D13b, 2026-11-28).",
+         "**Nothing has been filed upstream yet.** The reports are ready to file; they are held for the maintainer "
+         "to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.",
          "",
          f"**{len(rows)} reports:**",
          f"- {n_fix_tests} tests with a `flash_fixes` correction ({len(fixes)} `fixes.json` entries; a test with several "

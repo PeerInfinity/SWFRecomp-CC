@@ -95,7 +95,8 @@ env-gated pieces; each is inert when its env var / file is unset.
 ### B4 — `RUFFLE_LOCAL_FETCH_DIR`: file-serving navigator *(added 2026-07-21)*
 - **Why:** the stock exporter uses `NullNavigatorBackend` — **every** external
   fetch fails silently, which masks a game's real failure behind an early
-  missing-dependency error (see [[ruffle-oracle-nullnav-perf-watchdog]]). This
+  missing-dependency error (found during the Elephant Quest bring-up: the game
+  stopped at its first network dependency, hiding what it would do next). This
   serves external SWFs/assets from local files so the game's environment is
   faithfully reproduced *without* a live network stack.
 - **Env:** `RUFFLE_LOCAL_FETCH_DIR=<dir>`. Maps `http(s)://host/path` →

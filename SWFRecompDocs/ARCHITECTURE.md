@@ -186,10 +186,11 @@ emission options in §2 exist.
   Image results never change a test's status.
 - **Determinism.** `MOCK_DATE_TIME` (Ruffle's `--deterministic` epoch by default) seeds `Date` and the `Math.random`
   generator, so two runs at the same commit produce identical results.
-- **Statuses.** `pass` is a byte-exact trace. `ruffle_matched` means every remaining diff is one that Ruffle's own
+- **Statuses.** `pass` is an exact trace match, line for line, after the runtime's banner lines and blank edge lines
+  are dropped (numbers within epsilon where `test.toml` has `[approximations]`, as in Ruffle's runner). `ruffle_matched` means every remaining diff is one that Ruffle's own
   `output.ruffle.txt` also has (only for tests Ruffle marks `known_failure`); it is **not** a Flash pass. Everything
   else (`output_mismatch`, `runtime_error`, `segfault`, `timeout`, `compile_fail`) is a failure. Tests excluded with a
-  reason are in `ignored_tests.txt`, and the reasons are written up under `tests/swfs/avm1/_investigation/`
+  reason are in `ignored_tests.txt`, and the reasons are written up in [`ruffle-tests/policy/`](../ruffle-tests/policy/)
   (`ACCEPTED_DIFFS.md`, `RUFFLE_VS_FLASH_DIFFERENCES.md`, `RUFFLE_COMPAT_TWEAKS.md`, `FLASH_BUGS_REPLICATED.md`).
 - **CI.** [`ruffle-tests.yml`](../.github/workflows/ruffle-tests.yml) (manual dispatch) shards the corpus over 30
   runners by default.

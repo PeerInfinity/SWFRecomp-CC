@@ -1434,3 +1434,96 @@ so no CI.
 ### Next slice
 
 **R2 and the p4h re-ask both wait for Archipelago P2.**
+
+### D14: second blind review and its rulings (Robert, 2026-11-28)
+
+The second blind review (launched from `~/CC/ruffle` with no project context, master at `644c4861f`):
+`SWFRecomp-CC-history:SWFRecompDocs/plans/repo-cleanup/blind-review-2-2026-11-28.md`. Robert's rulings, slice D2
+(docs only, like D1):
+
+1. README speed bullet: match `performance-optimizations-vs-ruffle.md` and the measured state; state only what's measured.
+2. README totals: rounded figures plus their run, `RUFFLE_RESULTS_GRAPHICS.md` as the live number; no CI rewriting of the README.
+3. Wording: "byte-exact" → what `verify_output.py` compares; GLOSSARY graphics/no-graphics default (both); gallery
+   "expected Flash output" → reference images, many Ruffle's own.
+4. `RUFFLE_COMPARISON.md`: Ruffle's figure "by known_failure flags", plus how many "we pass, Ruffle KF" rows use a
+   `flash_fixes` golden, in the GENERATOR.
+5. Visitor docs point at `ruffle-tests/policy/`, not the `avm1/_investigation/` stubs; fix or drop the
+   SESSION_START_GUIDE link.
+6. Visitor docs: replace `memory \`…\`` / `[[…]]` citations with the evidence (plans/, .claude/, tools/coord/, lib/ left).
+7. Session shorthand in visitor docs and the quoted code comments → plain statements with a history-repo link.
+8. Unfiled reports: D13b stands (nothing filed); one sentence in README + the generated index saying they are ready
+   and held for the maintainer to file.
+9. GitHub description and topics: DRAFT only, Robert approves before anything is set.
+10. Out of scope: splitting `action.c` (review #10b), a future code-health idea only.
+
+### D2 closeout (2026-11-28, session `cleanup-d2-docs-fixes`)
+
+**Fixed:**
+1. README "The goal": the speed bullet now says the gain is modest; 30 of 36 catalogued optimizations are already in
+   Ruffle; the measured numbers are the 2026-07-20 same-rig scoreboard (`tools/divergence/perf/RWK_AB_STATUS.md`
+   "The scoreboard": Seedling 18.4 vs Ruffle 36.9 ms; Ruffle slightly ahead on RWK/RWP, neither at 30 fps) and the
+   retracted 11x (title-screen artefact; 1.3x on RWK's own compiled code).
+2. README "Headline results": rounded (about 96% / 3% / under 1% of ~4,580; regression ~350 all pass; pixels about
+   80% of ~700), sourced to full graphics run `46193817906`, with `RUFFLE_RESULTS_GRAPHICS.md` named as the live
+   number. The exact commit/run block and the "go stale" paragraph are gone.
+3. "Matches exactly" is now defined from `verify_output.py` (`compare_output`, `filter_output`,
+   `_lines_approx_equal`): string equality per line after dropping `BOILERPLATE_PATTERNS` lines (incl. `[Frame N]`),
+   trimming blank edge lines, normalizing CRLF; `[approximations]` epsilon and `number_patterns` as in Ruffle's runner.
+   README, GLOSSARY `pass`, ARCHITECTURE §4. GLOSSARY mode row: graphics = CI per-change default, no-graphics =
+   local `verify_output.py` default. Gallery (`docs/index.html`): "reference image from Ruffle's corpus (many are
+   Ruffle's own renders …; a few replaced by FP32 captures)".
+4. `scripts/generate_ruffle_comparison.py`: "Ruffle: N (x%) by known_failure flags … not a run of Ruffle", ours "as
+   graded (Ruffle's goldens with `flash_fixes` applied)", and the count of "we pass, Ruffle KF" rows graded on a
+   `flash_fixes` trace/toml golden. Run in a clean worktree on the committed results: **22 of 283**. NOT committed:
+   the concurrency rule bars `ruffle-tests/results/`, and C1 says never regenerate it locally, so the next CI
+   publish carries the new wording.
+5. `ruffle-tests/policy/` links in GETTING_STARTED §7, `ruffle-tests/README.md`, ARCHITECTURE §4 (README already had
+   them). The SESSION_START_GUIDE link is gone from GETTING_STARTED "Going further" and `ruffle-tests/README.md`
+   (replaced by ARCHITECTURE / PROJECT_STATE), and the guide's own step 1 now starts at PROJECT_STATE + the live
+   tables, with OVERVIEW.md flagged as superseded history. New `ruffle-tests/policy/README.md`: what each policy doc
+   holds and how to read the `s28 w2-…` provenance labels.
+6. Memory citations inlined: `performance-optimizations-vs-ruffle.md` (line-47 citation + the "Memory:" list →
+   `RWK_AB_STATUS.md` sections), `ruffle-local-patches.md`, `policy/ACCEPTED_DIFFS.md` (`t2`), and, because the
+   README now links them, `tools/divergence/perf/RWK_AB_STATUS.md` (4) and `SEEDLING_AB_STATUS.md` (3). GLOSSARY's
+   "Memory" row says which docs no longer use them.
+7. Comments only: `gradient_ramp.h` "blast radius"; `action.c` `callArrayMethod` ("session 21, w2-arraysort-m3"
+   dropped, history link kept; "s27 item 6" → what the call does). Perf reference: "the prompt warned … I have
+   filed" and five other "the prompt"/"this session" phrases → plain statements. HEADLESS_SETUP "Before s21".
+8. Upstream reports: the sentence is in `generate_upstream_reports.py`; index regenerated (only line 3 changed;
+   a dry run into scratch first showed the committed tree is byte-identical to the generator's output). README
+   Relationships says the same.
+
+**Left, and why:**
+- About 300 `sN wN-…` provenance labels in `RUFFLE_VS_FLASH_DIFFERENCES.md` (153), `ACCEPTED_DIFFS.md` (94),
+  `B1_RVF_AUDIT.md` (47) and a few in RCT/FBR: they are ledger provenance next to stated findings, so the new policy
+  README decodes them instead of a 300-line rewrite.
+- Memory citations in `plans/`, `.claude/`, `tools/coord/`, per-suite `_investigation/` notes (agent working notes,
+  outside ruling 6's list).
+- Other "blast radius" comments (`action.c` 17184/27297/27391, `avm2_globals.c`, `abc_timeline.cpp`): not quoted by
+  the review and not in the same function.
+- seedling-wasm landing page (review C10) and the polish items P3–P9: no ruling.
+
+**Review points that were wrong, or that the brief got wrong:**
+- Brief §1's "(parity with Ruffle on Seedling)" is the 2026-07-14 IC-arc milestone (~47 vs ~46 ms). The newest
+  same-rig measurement (2026-07-20, 5 interleaved rounds) has Seedling ~2.0x ahead (18.4 vs 36.9). The README states
+  the measured numbers, not "parity"; the perf reference got one sentence noting the later result.
+- Review C1's "49 Ruffle tests use approximations": the local mirror has 47 `test.toml` with `[approximations]`; the
+  README says "a few dozen".
+- Review B3's "55 memory citations across docs": 7 were in visitor-facing docs (+7 in the perf logs the README now
+  links); the rest are in plans/ and agent notes.
+- Brief §5's path `SWFRecompDocs/GETTING_STARTED.md` is the root `GETTING_STARTED.md`.
+
+**Deviations:** README "How this project is developed" double parenthetical (P1) also fixed. "himself" in the
+brief → "the maintainer … in person".
+
+**Checks:** `check_links.py` over every edited doc: 313 relative links, 0 broken. `apply_flash_fixes.py --check`:
+ALREADY 100, upstream-reports coverage OK. Pages deployed for the gallery wording (see commit log). No CI (docs and
+comments only).
+
+**GitHub metadata (draft, awaiting Robert):**
+- Description (111 chars): `Ahead-of-time recompiler for Flash: SWF bytecode (AVM1 and AVM2) to C, run natively or as WebAssembly on WebGPU`
+- Topics: `flash`, `swf`, `actionscript`, `static-recompilation`, `webassembly`, `webgpu`, `ruffle`, `emulation`
+
+### Next slice
+
+**R2 and the p4h re-ask wait for Archipelago P2. GitHub description/topics await Robert's approval.**

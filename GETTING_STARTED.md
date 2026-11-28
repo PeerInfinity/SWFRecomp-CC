@@ -171,16 +171,16 @@ a test's pass or fail. More detail:
   from_gnash, from_shumway and regression; `full` adds from_avmplus and the nine small suites), `images`, and
   `single_test`.
 - **Known and accepted differences:** `ruffle-tests/ignored_tests.txt`, and the documents in
-  `ruffle-tests/tests/swfs/avm1/_investigation/` (`ACCEPTED_DIFFS.md`, `RUFFLE_VS_FLASH_DIFFERENCES.md`,
+  [`ruffle-tests/policy/`](ruffle-tests/policy/) (`ACCEPTED_DIFFS.md`, `RUFFLE_VS_FLASH_DIFFERENCES.md`,
   `RUFFLE_COMPAT_TWEAKS.md`, `FLASH_BUGS_REPLICATED.md`).
 
 ## Going further
 
 - Building a SWF for the browser (WebAssembly) needs Emscripten: `scripts/setup_build_env.sh` installs it, and
   `SWFRecomp/scripts/` has the build scripts. Guide: [`SWFRecompDocs/guides/`](SWFRecompDocs/guides/).
-- The architecture, test infrastructure and debugging workflow are described in
-  [`SESSION_START_GUIDE.md`](ruffle-tests/tests/swfs/_investigation/SESSION_START_GUIDE.md). It is written for
-  development sessions, so it assumes the commands above.
+- How the recompiler, runtime and test harness work, and how they differ from Ruffle:
+  [`SWFRecompDocs/ARCHITECTURE.md`](SWFRecompDocs/ARCHITECTURE.md). The current state of every track:
+  [`SWFRecompDocs/plans/PROJECT_STATE.md`](SWFRecompDocs/plans/PROJECT_STATE.md).
 
 ## Last fresh-clone check
 

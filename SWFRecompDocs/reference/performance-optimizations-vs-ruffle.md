@@ -10,7 +10,7 @@ carries our uncommitted oracle/perf patches, none of which touch the code cited
 here). gc-arena at `75671ae03f53718357b741ed4027560f14e90836`.
 
 **Evidence rule:** every verdict below cites a Ruffle `file.rs::symbol` that was
-actually read this session. No verdict rests on "it's an interpreter, so
+actually read for this analysis (2026-07-22). No verdict rests on "it's an interpreter, so
 presumably…". Where a verdict could not be settled by reading, it says so and
 names the measurement that would settle it.
 
@@ -44,16 +44,20 @@ caches tessellation per scale, and uploads texture sub-regions.
 
 The catalog's own numbers corroborate this rather than contradict it: the
 Seedling IC arc is recorded as landing at "**Ruffle parity**" (~47 ms), and the
-retracted 11x gap ([[rwk-ruffle-gap-is-1_3x-not-11x]]) resolved to 1.30x. Those
-levers were **catching up to Ruffle's baseline, not passing it**.
+retracted 11x gap resolved to 1.30x (the 11x figure was a Ruffle run captured on the
+RWK title screen; the same-rig, interleaved re-measure is the "VERDICT 2026-07-20"
+section of `tools/divergence/perf/RWK_AB_STATUS.md`). Those
+levers were **catching up to Ruffle's baseline, not passing it**. (Later levers did
+put Seedling ahead on the same rig, 18.4 ms against Ruffle's 36.9 ms on 2026-07-20,
+"The scoreboard" in the same file; on RWK and RWP Ruffle stayed slightly ahead.)
 
-**Column C is empty, and that is the load-bearing finding.** The prompt warned
-that the tempting error is filing something as impossible when it is merely
+**Column C is empty, and that is the load-bearing finding.** The easy mistake in
+this kind of audit is to file something as impossible when it is merely
 inconvenient in Rust. Having read the code, *nothing* in the catalog is blocked
 by gc-arena's borrow discipline, `Gc`/`GcWeak` layout, safe-Rust aliasing, or the
 wasm/JS boundary. The closest thing to a structural block — the fingerprint-gated
-native intrinsic — is blocked by project *policy*, not architecture, and I have
-filed it as B with that stated plainly.
+native intrinsic — is blocked by project *policy*, not architecture, so it is
+filed as B with that stated plainly.
 
 **Column D is empty at the row level, and that is the real architectural
 argument.** There is no single catalog entry that only an AOT compiler could
@@ -513,7 +517,7 @@ commitment blocks it.
 
 ### §3.1 goto catch-up walk gate — B, portable, and easier there than here
 
-*Verified 2026-07-22 against `be11d7e89`; re-verified this session.*
+*Verified 2026-07-22 against `be11d7e89`; re-verified the same day.*
 
 **What we do.** Skip the construct / frame-script catch-up on display subtrees
 with no pending work (`walk_clean` per node, `dirty_kids` per container, a
@@ -575,7 +579,7 @@ that point*. **Could not determine without a measurement**: what fraction of
 Ruffle's executed `GetPropertyStatic`/`CallProperty` ops survive the optimizer on
 a real title. The measurement is a counter in `Activation::run_loop`'s
 `Op::GetPropertyStatic` arm on a local Ruffle build, run on RWK and Seedling —
-deliberately not done this session, since the checkout is read-only.
+not done in this analysis, which read the checkout without modifying it.
 
 ### §1.10 blit SIMD — B, portable, and the hard part is already built
 
@@ -709,7 +713,7 @@ accelerator that any player could adopt.
 
 **Empty.**
 
-This was the bucket the prompt flagged as the likely source of error, so it is
+This is the bucket most likely to hide a mistake, so it is
 worth stating what was checked and rejected:
 
 - **The walk gate** looked like a candidate (a mutable flag threaded through a
@@ -753,7 +757,7 @@ even though each lever's *idea* already existed upstream: we were applying known
 transforms to a substrate where they pay several times more.
 
 The nearest interpreter-shaped equivalent would be a JIT — i.e. a different
-project, exactly as the prompt's category definition says. Ruffle's optimizer is,
+project, which is how category D is defined. Ruffle's optimizer is,
 in effect, the front half of a JIT with no back end.
 
 ### The one thing that is genuinely ours by construction
@@ -791,7 +795,7 @@ did by arithmetic.
 
 ## Open questions (explicitly unsettled)
 
-Marked per the prompt's rule that uncertainty is a legitimate verdict.
+Marked uncertain: an unsettled verdict is recorded as such rather than guessed.
 
 1. **How often does Ruffle's optimizer actually fire on our corpus?** Every
    category-A verdict in §1 rests on the optimizer's *capability*, which is read
@@ -800,7 +804,7 @@ Marked per the prompt's rule that uncertainty is a legitimate verdict.
    survive in that bytecode. **Settling measurement:** a counter incremented in
    the `optimize_op_to!` macro in `optimizer/type_aware.rs`, aggregated per
    method, on a local Ruffle build running each title. Not done — the checkout is
-   read-only this session.
+   read without modification for this analysis.
 2. **Expected value of the three unmeasured B rows.** Compare→branch fusion
    (§L5a), blit SIMD (§1.10), and the hover gate (§4.4) are all "portable and
    plausibly worth it", but the sizes are ours, not theirs. **Settling
@@ -822,7 +826,6 @@ Marked per the prompt's rule that uncertainty is a legitimate verdict.
   `tools/divergence/perf/SEEDLING_AB_STATUS.md`
 - Session prompt: [`SWFRecomp-CC-history:SWFRecompDocs/prompts/perf-optimizations-ruffle-applicability.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/prompts/perf-optimizations-ruffle-applicability.md)
 - Ruffle checkout recovery: [`ruffle-local-patches.md`](ruffle-local-patches.md)
-- Memory: [[swfrecomp-purpose-beat-ruffle-perf]],
-  [[rwk-ruffle-gap-is-1_3x-not-11x]], [[avm2-goto-catchup-walk-gate]],
-  [[avm2-flixel-native-intrinsic]], [[avm2-gc-tier2-collector-cost]],
-  [[ruffle-optimizer-already-does-our-rc-levers]]
+- Same-rig Ruffle comparisons (the 1.30x RWK re-measure and the five-title
+  scoreboard): `tools/divergence/perf/RWK_AB_STATUS.md`, sections "VERDICT
+  2026-07-20" and "The scoreboard"

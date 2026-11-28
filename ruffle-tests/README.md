@@ -56,6 +56,6 @@ known failure: every remaining difference is one that Ruffle's own output (`outp
 as "effective" but is not a Flash pass. Everything else (`output_mismatch`, `runtime_error`, `segfault`, `timeout`, `compile_fail`, …) is a failure.
 Image comparisons are reported separately and never change a test's status.
 
-Where to look before calling a difference a bug: `ignored_tests.txt` and `tests/swfs/avm1/_investigation/`
+Where to look before calling a difference a bug: `ignored_tests.txt` and [`policy/`](policy/)
 (`ACCEPTED_DIFFS.md`, `RUFFLE_VS_FLASH_DIFFERENCES.md`, `RUFFLE_COMPAT_TWEAKS.md`, `FLASH_BUGS_REPLICATED.md`).
-Development notes for this harness: [`SESSION_START_GUIDE.md`](tests/swfs/_investigation/SESSION_START_GUIDE.md).
+How the harness fits into the project: [`SWFRecompDocs/ARCHITECTURE.md`](../SWFRecompDocs/ARCHITECTURE.md) §4.

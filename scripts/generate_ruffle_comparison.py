@@ -290,10 +290,17 @@ def generate(rows, classified, run_url):
     n_up = sum(tot.values())
     ours_pass = sum(1 for c in up if c["ours"] == "pass")
     ruffle_pass = sum(1 for c in up if c["ruffle"] == "passes")
-    L.append(f"- **We pass {ours_pass:,} of {n_up:,} ({pct(ours_pass, n_up)}).** Ruffle passes "
-             f"{ruffle_pass:,} ({pct(ruffle_pass, n_up)}) by its own `test.toml` flags.")
+    kf_fixed = sum(1 for c in up if c["bucket"] == "we_pass_ruffle_kf" and c.get("fp32") == "fixed")
+    L.append(f"- **We pass {ours_pass:,} of {n_up:,} ({pct(ours_pass, n_up)})** in CI, against the goldens as "
+             "graded (Ruffle's, with the `flash_fixes` FP32 corrections applied).")
+    L.append(f"- **Ruffle: {ruffle_pass:,} ({pct(ruffle_pass, n_up)}) by known_failure flags.** This counts the "
+             "tests its `test.toml` files do not mark `known_failure` or `ignore`; it is not a run of Ruffle. The "
+             "corpus is also this project's development target, so neither figure says much about Flash content "
+             "outside it.")
     L.append(f"- We pass **{tot['we_pass_ruffle_kf']:,}** tests that Ruffle marks known_failure, and fail "
-             f"**{tot['ruffle_pass_we_fail']:,}** that Ruffle passes.")
+             f"**{tot['ruffle_pass_we_fail']:,}** that Ruffle passes. **{kf_fixed:,}** of those "
+             f"{tot['we_pass_ruffle_kf']:,} are graded against a `flash_fixes` golden (Ruffle's trace golden "
+             "or `test.toml` corrected from an FP32 capture); the rest pass Ruffle's own golden.")
     if tot["unknown"]:
         L.append(f"- **{tot['unknown']:,}** rows have no Ruffle state yet (their suite has not been re-run since "
                  "the snapshot was added; the next run that downloads it fills them in).")
