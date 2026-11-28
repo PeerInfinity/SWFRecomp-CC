@@ -1286,7 +1286,11 @@ table is in `B1_RVF_AUDIT.md` §"Follow-up".
 - **Still out of reach:** mouse injection, viewport scale, host fonts.
 
 **CI:** one graphics `categories=full` run covering B1 and the Matrix3D fix, after C1's full run and its results
-merge. (An `all` run, 46193551832, was cancelled so that one full run grades both.) The run ID and results are
+merge. (An `all` run, 46193551832, was cancelled so that one full run grades both.)
+Result: run **46193817906** (graphics, `categories=full`, at `0ffde6a2e`) is green. `corpus_status_diff.py
+0ffde6a2e WORKTREE` over 4,931 tests: **0 regressions**, 0 gains, and 1 other move,
+`avm2/matrix3d_recompose_edge_cases` `ruffle_matched` → pass. `date` stays `output_mismatch` and now counts in the
+filtered tables. `git ls-files 'RUFFLE_*.md'` at the root is empty. The run ID and results are
 recorded below once it completes.
 
 ### Next slice
