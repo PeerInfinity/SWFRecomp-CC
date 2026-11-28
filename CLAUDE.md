@@ -53,9 +53,11 @@ to make the pipeline resumable across sessions.
 - A failing-but-completed CI run is a result to report, not a blocker — surface
   regressions (pass→fail) by name.
 
-## Current Focus: Ruffle AVM1 Test Suite
+## Current Focus: the Ruffle test corpus, matched against Flash Player 32
 
-We are improving the pass rate on the Ruffle AVM1 test suite (ActionScript 1/2 trace tests).
+We are improving the pass rate on the full mirrored Ruffle corpus (AVM1 and AVM2; trace output, and rendered pixels
+as a separate track). The target is Flash Player 32's behaviour, not Ruffle's (`PROJECT_STATE.md`, goal paragraph).
+Current per-suite numbers: `ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`.
 
 **Key docs to read at session start:**
 - `SWFRecompDocs/plans/PROJECT_STATE.md` — current overall state, what is still worth doing, every non-corpus track; companion `SWFRecompDocs/plans/NO_GO_REGISTER.md` (work ruled not worthwhile, with reopen criteria)
@@ -98,8 +100,8 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 - `SWFRecomp/` — Recompiler: converts SWF bytecode to C (`src/action/action.cpp` is the main bytecode→C translator)
 - `SWFModernRuntime/` — Runtime: executes the generated C (`src/actionmodern/action.c` is ~90K lines, the core runtime)
 - `ruffle-tests/` — Ruffle test suites (since 2026-07-24 the FULL upstream corpus is mirrored, no AVM filtering; see `tests/swfs/_investigation/FULL_SUITE_IMPORT_AUDIT.md`):
-  - `tests/swfs/avm1/` — ~720 AVM1 tests from Ruffle (100% filtered pass rate)
-  - `tests/swfs/avm2/` — ~1220 AVM2 tests from Ruffle
+  - `tests/swfs/avm1/` — ~795 AVM1 tests from Ruffle
+  - `tests/swfs/avm2/` — ~1350 AVM2 tests from Ruffle
   - `tests/swfs/from_avmplus/` — 1574 AVM2 tests (Adobe Tamarin acceptance: ecma3/as3/e4x/regress)
   - `tests/swfs/from_gnash/` — 404 tests from Gnash (5 sub-suites)
   - `tests/swfs/from_shumway/` — 229 tests from Shumway (AVM1 + AVM2, unfiltered)
@@ -111,7 +113,7 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 
 ## Two Test Systems
 
-1. **Ruffle tests** (`ruffle-tests/tests/swfs/avm1/`): 641 tests from Ruffle project. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in `results.json`. CI via GitHub Actions workflow (manual dispatch).
+1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): ~4,580 upstream tests across the suites above, plus ~350 in `regression/`. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via GitHub Actions workflow (manual dispatch).
 
 2. **Old tests** (`SWFRecomp/tests/`): 115 hand-written tests. Per-test `validate.py` validators. Runner is `all_tests.sh`. Results in `test_results.json`. Run locally only.
 

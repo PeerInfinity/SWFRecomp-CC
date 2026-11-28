@@ -20,6 +20,7 @@ relative paths. Citations written `SWFRecomp-CC-history:<path>` point there, and
 | [`plans/PROJECT_STATE.md`](plans/PROJECT_STATE.md) | **The current state**: corpus results, what is still worth doing, and every non-corpus track |
 | [`plans/NO_GO_REGISTER.md`](plans/NO_GO_REGISTER.md) | Work ruled not worth doing, each with its reopen criterion |
 | [`BACKLOG.md`](BACKLOG.md) | Known issues and deferred work, one line each |
+| [`GLOSSARY.md`](GLOSSARY.md) | The shorthand in plans, commit messages and session notes: fan-out, sN, rm, eff, D-numbers, slices, "Robert's ruling" |
 
 ## Plans, playbooks and arcs (`plans/`)
 
