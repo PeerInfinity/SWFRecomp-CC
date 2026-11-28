@@ -1393,3 +1393,44 @@ branch.
 
 **U1: upstream reports with an index** (§16; its input is `B1_RVF_AUDIT.md`'s U1 section). B1's per-change CI is
 cleared to dispatch.
+
+### U1 closeout (2026-11-28, session `cleanup-u1-upstream-reports`)
+
+**Done.** [`ruffle-tests/upstream-reports/`](../../ruffle-tests/upstream-reports/README.md) holds 110 reports and an
+index. Nothing was filed at `ruffle-rs/ruffle`.
+
+**Counts** (every item of `B1_RVF_AUDIT.md` §"Capture-backed 'Ruffle golden is wrong'"; no exclusions):
+- 89 reports for the 100 `fixes.json` entries (one report per test; `simple_loop_test` ×6, `morph_test1` ×6 and so on
+  share one). The index also lists all 100 entries one by one.
+- 19 no-swap image rows (the 18 plus `h263`), graded against the upstream golden.
+- 2 "not reproducible" rows: `avm2/bom` and `avm2/loader_load`.
+- By kind: image 70, trace 18, config 20, nondeterministic 2.
+
+**Generator:** `python3 scripts/generate_upstream_reports.py`. It needs the upstream mirrors downloaded with the fixes
+applied (`download_tests.sh` does that), and it is deterministic. It recomputes every image metric from the PNGs with
+Ruffle's metric (per-channel outliers over the test's tolerance), and exits if a recomputed no-swap metric disagrees
+with B1's `metrics.json` (all 18 agree) or if a `.upstream` sha256 no longer matches `fixes.json`. Each report has: the
+upstream test link, Ruffle's `known_failure` state, the golden (GitHub link plus sha256 prefix), the FP32 file (relative
+link), the inline diff (traces and toml, capped at 300 lines) or the image metrics, the `evidence`/`reason` text with
+history-repo links, the capture method and the date.
+
+**Deviations:**
+- **A fourth kind, `config`:** the 20 `kind: "toml"` entries correct `test.toml` (`mock_timezone`, `mock_date_time`,
+  `log_warnings`, `num_ticks`), not a golden. The reports say so rather than calling them wrong goldens.
+- **The `flash_fixes/README.md` table is not exhaustive** (it groups batches and leaves out, for example, the `mcl_*`
+  and `place_object_test*` entries). It got a report column, and the index has the complete per-entry list.
+  `fixes.json`'s schema is unchanged (`apply_flash_fixes.py` would ignore an extra field, but none was needed).
+- **The 18 B1 image captures lived only in B1's scratchpad.** At U1's request, B1 committed them with `metrics.json`
+  to `ruffle-tests/policy/captures/b1/u1-images/` (`e68729dea`, about 25 KB each, the same kind as the PNGs already
+  tracked there). The reports link those.
+- **The B1 closeout above says "18 image rows"; the audit list has 19** (`h263` was added in the follow-up). U1
+  reports all 19.
+- `bom`'s B1 capture happened to equal the golden; its report says so and cites the s29 two-run for-in fixture.
+
+**Checks:** `check_links.py` over `README.md`, `flash_fixes/README.md` and all 111 report files: 491 relative links,
+0 broken. All 90 distinct history-repo paths exist in the local history checkout (the repo is public). `apply_flash_fixes.py --check`: ALREADY 100. Docs-only,
+so no CI.
+
+### Next slice
+
+**R2 and the p4h re-ask both wait for Archipelago P2.**

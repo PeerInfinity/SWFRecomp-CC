@@ -1,0 +1,403 @@
+#!/usr/bin/env python3
+"""Generate ruffle-tests/upstream-reports/: one report per Ruffle test whose golden a
+Flash Player 32 capture disproves (or, for two rows, shows to be non-reproducible).
+
+    python3 scripts/generate_upstream_reports.py
+
+Inputs (repo-cleanup slice U1, input list = ruffle-tests/policy/B1_RVF_AUDIT.md
+§"Capture-backed 'Ruffle golden is wrong': input for slice U1"):
+  1. ruffle-tests/flash_fixes/fixes.json: every entry (the FP32 file is the stored fix,
+     Ruffle's golden is the downloaded `<file>.upstream`).
+  2. ruffle-tests/policy/captures/b1/u1-images/ (18 rows) plus
+     ruffle-tests/policy/captures/b1/visual_video_colorconversion_h263.fp32.png:
+     image rows whose golden FP32 disproves but which have no flash_fixes swap.
+  3. avm2/loader_load and avm2/bom: "not reproducible" (FP32 for-in order is
+     nondeterministic); text below in NONDET.
+
+Needs the upstream mirrors downloaded with the fixes applied (so every `.upstream`
+file exists): `ruffle-tests/download_tests.sh <categories>` runs
+`apply_flash_fixes.py` itself. Image metrics are recomputed here from the PNGs with
+Ruffle's metric (outliers counted per RGBA channel above the test's tolerance).
+The output is deterministic; re-running on an unchanged tree changes nothing.
+Nothing here files anything upstream.
+"""
+import difflib
+import hashlib
+import json
+import os
+import sys
+import tomllib
+from collections import defaultdict
+
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RT = os.path.join(ROOT, "ruffle-tests")
+SWFS = os.path.join(RT, "tests", "swfs")
+FIXES = os.path.join(RT, "flash_fixes")
+OUT = os.path.join(RT, "upstream-reports")
+CAPS = os.path.join(RT, "policy", "captures", "b1")
+UPSTREAM_TREE = "https://github.com/ruffle-rs/ruffle/tree/master/tests/tests/swfs/"
+UPSTREAM_BLOB = "https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/"
+HISTORY = "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/"
+PLAYER = "Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)"
+MAX_DIFF_LINES = 300
+
+NO_SWAP_FINDINGS = {
+    "visual/video/colorconversion/h263": "FP32 Linux draw() == Linux screen == Windows draw(); all three differ from the golden",
+}
+
+NONDET = {
+    "avm2/bom": {
+        "golden_lines": "3 of 9",
+        "finding": "The three `dataFormat=variables` lines trace `URLVariables.toString()`, which joins in `for (p in this)` order. "
+                   "The fixture body is `lastName=Jones&firstName=Tom` (on-disk order, also round-tripped by the test's own "
+                   "`dataFormat=text` line); the golden prints `firstName=Tom&lastName=Jones`.",
+        "capture": "avm2_bom.txt",
+        "capture_note": "This B1 run (2026-11-28) happened to print the golden's order.",
+    },
+    "avm2/loader_load": {
+        "golden_lines": "2 of 128",
+        "finding": "Line 81 (`trace(request.data)`) and the matching navigator `Body:` line print `URLVariables.toString()` for "
+                   "a bag built by `vars.aaa = ...; vars.cccc = ...`; the golden has `cccc=true&aaa=bbb`. "
+                   "Separately, the golden's `Navigator::fetch:` blocks are output of Ruffle's test harness navigator; "
+                   "FP32 prints `Error #2044: Unhandled IOErrorEvent:. text=Error #2035: URL Not Found.` in their place, "
+                   "so those blocks cannot be checked against Flash at all.",
+        "capture": "avm2_loader_load.txt",
+        "capture_note": "Captured without a server at `http://localhost:8000`, so the request lines end in Error #2035.",
+    },
+}
+FORIN_EVIDENCE = ("SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/forin_order/",
+                  "flash.r1.txt / flash.r2.txt")
+
+
+def sha(p):
+    with open(p, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def rel(frm_dir, path):
+    return os.path.relpath(path, frm_dir).replace(os.sep, "/")
+
+
+def link_evidence(text):
+    """Turn `SWFRecomp-CC-history:PATH` into a markdown link."""
+    out = []
+    for tok in text.split(" "):
+        stripped = tok.rstrip(".,;)")
+        tail = tok[len(stripped):]
+        lead = ""
+        if stripped.startswith("("):
+            lead, stripped = "(", stripped[1:]
+        if stripped.startswith("SWFRecomp-CC-history:"):
+            p = stripped.split(":", 1)[1].strip("`")
+            if p.endswith(":"):
+                p, tail = p[:-1], ":" + tail
+            target = p.rsplit("/", 1)[0] + "/" if "{" in p or "*" in p else p
+            target = target.replace("/blob/", "/tree/")
+            out.append(f"{lead}[`{p}`]({HISTORY}{target}){tail}")
+        else:
+            out.append(tok)
+    return " ".join(out)
+
+
+def load_toml(test):
+    d = os.path.join(SWFS, test)
+    p = os.path.join(d, "test.toml.upstream")
+    if not os.path.exists(p):
+        p = os.path.join(d, "test.toml")
+    with open(p, "rb") as f:
+        try:
+            return tomllib.load(f)
+        except tomllib.TOMLDecodeError:
+            return {}
+
+
+def known_failure(toml):
+    kf = toml.get("known_failure", False)
+    if kf is True or isinstance(kf, dict):
+        return "yes (`known_failure` in upstream `test.toml`)"
+    return "no"
+
+
+def image_tolerance(toml, file):
+    name = file[: -len(".expected.png")]
+    comps = toml.get("image_comparisons", {})
+    comp = comps.get(name) or (next(iter(comps.values())) if len(comps) == 1 else {})
+    checks = comp.get("checks") or [comp]
+    return checks[0].get("tolerance", 0), checks[0].get("max_outliers", 0)
+
+
+def compare(a_path, b_path, tol):
+    a = np.asarray(Image.open(a_path).convert("RGBA"), dtype=np.int16)
+    b = np.asarray(Image.open(b_path).convert("RGBA"), dtype=np.int16)
+    if a.shape != b.shape:
+        return {"size_mismatch": f"{a.shape[1]}x{a.shape[0]} vs {b.shape[1]}x{b.shape[0]}"}
+    d = np.abs(a - b)
+    over = d > tol
+    return {"outliers": int(over.sum()), "outlier_pixels": int(over.any(axis=2).sum()),
+            "max_difference": int(d.max()), "size": f"{a.shape[1]}x{a.shape[0]}"}
+
+
+def text_diff(a_path, b_path, a_name, b_name):
+    with open(a_path, encoding="utf-8", errors="replace") as f:
+        a = f.read().splitlines()
+    with open(b_path, encoding="utf-8", errors="replace") as f:
+        b = f.read().splitlines()
+    lines = list(difflib.unified_diff(a, b, a_name, b_name, lineterm=""))
+    plus = sum(1 for l in lines[2:] if l[:1] == "+")
+    minus = sum(1 for l in lines[2:] if l[:1] == "-")
+    changed = f"+{plus} / −{minus}"
+    if len(lines) > MAX_DIFF_LINES:
+        lines = lines[:MAX_DIFF_LINES] + [f"... ({len(lines) - MAX_DIFF_LINES} more diff lines; diff the two files linked above)"]
+    return lines, changed, len(a), len(b)
+
+
+def fence(lines, lang="diff"):
+    body = "\n".join(lines).replace("```", "` ` `")
+    return f"```{lang}\n{body}\n```"
+
+
+def method_text(kind, evidence):
+    ev = evidence.lower()
+    if kind == "image":
+        how = ("`tools/flash-oracle/validate_images.py` / `run_image.py`: the SWF is loaded in an AS3 wrapper and the stage "
+               "is captured with `BitmapData.draw()` at the tick and quality named in `test.toml`")
+        if "low" in ev:
+            how += " (here quality `low`, as the test runs)"
+        if "screen" in ev:
+            how += "; non-LAYER blend rows were taken from the Xvfb window screenshot (`--screen`) instead, because `draw()` " \
+                   "renders those blends differently from the screen"
+        return how + ". Linux runs under Xvfb, `LC_ALL=C`; the projector window is pinned to the stage size."
+    if kind == "trace":
+        return ("`tools/flash-oracle/run_trace.py <test_dir>`: direct mode (the SWF itself is the projector's movie, window "
+                "pinned to the stage size), `flashlog.txt` taken as written, `mm.cfg` as in Ruffle's "
+                "`tests/src/flashplayer/` (`TraceOutputFileEnable=1`; `ErrorReportingEnable=1` only for `log_warnings` "
+                "tests), `LC_ALL=C`.")
+    return ("The correction is to `test.toml` (the test's host or harness assumptions), not to the golden. The golden was "
+            "checked with `tools/flash-oracle/run_trace.py` (direct mode, pinned window); the host property the golden "
+            "depends on (time zone, capture instant, or ErrorReportingEnable) is named in the finding above.")
+
+
+def report_header(test, kind, toml):
+    return [
+        f"# `{test}`",
+        "",
+        f"- **Upstream test:** [`tests/tests/swfs/{test}`]({UPSTREAM_TREE}{test}) in `ruffle-rs/ruffle`",
+        f"- **Kind:** {kind}",
+        f"- **Marked known_failure by Ruffle:** {known_failure(toml)}",
+        f"- **Player:** {PLAYER}",
+    ]
+
+
+def fix_report(test, entries, finding_out):
+    d = os.path.join(OUT, os.path.dirname(test))
+    toml = load_toml(test)
+    kinds = sorted({e["kind"] for e in entries})
+    kind = {"toml": "config"}.get(kinds[0], kinds[0]) if len(kinds) == 1 else "/".join(kinds)
+    L = report_header(test, kind, toml)
+    L += [f"- **Date added:** {', '.join(sorted({e['added'] for e in entries}))}",
+          f"- **SWFRecomp-CC handling:** the FP32 file is stored in `ruffle-tests/flash_fixes/` and replaces the downloaded "
+          f"golden on every run ([`fixes.json`]({rel(d, os.path.join(FIXES, 'fixes.json'))})).", ""]
+    L += ["## Finding", ""]
+    findings = []
+    for e in entries:
+        up = os.path.join(SWFS, test, e["file"] + ".upstream")
+        fix = os.path.join(FIXES, e["fix"])
+        if sha(up) != e["upstream_sha256"]:
+            sys.exit(f"STALE upstream for {test}/{e['file']}: re-run apply_flash_fixes.py --check")
+        L += [f"### `{e['file']}`", ""]
+        cfg = e["kind"] == "toml"
+        L += [f"- **Ruffle's {'test config' if cfg else 'golden'}:** [`{e['file']}`]({UPSTREAM_BLOB}{test}/{e['file']}) (sha256 `{e['upstream_sha256'][:16]}…`)",
+              f"- **{'Corrected test config' if cfg else 'FP32 capture'}:** [`flash_fixes/{e['fix']}`]({rel(d, fix)})"]
+        if e["kind"] == "image":
+            tol, maxo = image_tolerance(toml, e["file"])
+            m = compare(up, fix, tol)
+            if "size_mismatch" in m:
+                L.append(f"- **Diff:** size mismatch ({m['size_mismatch']}).")
+                findings.append("image size differs from FP32")
+            else:
+                L.append(f"- **Diff (golden vs FP32, Ruffle's metric):** {m['outliers']:,} channel outliers "
+                         f"({m['outlier_pixels']:,} pixels) over tolerance {tol} (test's `max_outliers` {maxo}); "
+                         f"max channel delta {m['max_difference']}; image {m['size']}.")
+                findings.append(f"{m['outliers']:,} ch over tol {tol} (max Δ {m['max_difference']})")
+        else:
+            an, bn = ("Ruffle", "corrected") if cfg else ("Ruffle golden", "FP32")
+            lines, changed, na, nb = text_diff(up, fix, f"a/{e['file']} ({an})", f"b/{e['file']} ({bn})")
+            L.append(f"- **Diff:** {changed} lines ({an} {na} lines, {bn} {nb} lines).")
+            L += ["", fence(lines)]
+            findings.append(("test.toml " if e["kind"] == "toml" else "") + f"{changed} lines")
+        L += ["", "**Capture evidence:** " + link_evidence(e["evidence"]), "",
+              "**Why the golden is not FP32:** " + e["reason"], ""]
+        if e.get("rvf"):
+            L += [f"**Cross-reference:** `ruffle-tests/policy/{e['rvf'].split(':')[0]}`"
+                  f"{(' §' + e['rvf'].split(':', 1)[1].strip()) if ':' in e['rvf'] else ''}.", ""]
+    L += ["## Capture method", "", method_text(entries[0]["kind"], " ".join(e["evidence"] for e in entries)), "",
+          "## Reproduce", "",
+          "1. Download the test from `ruffle-rs/ruffle` (`ruffle-tests/download_tests.sh <suite>`).",
+          "2. Run it in Flash Player 32 with the method above (`tools/flash-oracle/README.md` has the setup; the projectors are "
+          "Adobe's own downloads and are not redistributed).",
+          "3. Compare the output with the upstream golden and with the FP32 file linked above.", "",
+          "_Generated by `scripts/generate_upstream_reports.py`. Nothing has been filed at `ruffle-rs/ruffle`._", ""]
+    finding_out.append("; ".join(findings) if len(findings) <= 2 else f"{len(entries)} files: " + "; ".join(findings[:2]) + "; …")
+    return L, kind
+
+
+def noswap_report(test, m, png):
+    d = os.path.join(OUT, os.path.dirname(test))
+    toml = load_toml(test)
+    golden = os.path.join(SWFS, test, "output.expected.png")
+    tol, maxo = image_tolerance(toml, "output.expected.png")
+    got = compare(golden, png, tol)
+    if m is not None:
+        for k in ("outliers", "max_difference"):
+            if got.get(k) != m.get(k):
+                sys.exit(f"{test}: recomputed {k}={got.get(k)} != B1 metrics.json {m.get(k)}")
+    L = report_header(test, "image", toml)
+    L += ["- **Date:** 2026-11-28 (B1 audit)",
+          "- **SWFRecomp-CC handling:** no `flash_fixes` swap; the row keeps grading against the upstream golden.", "",
+          "## Finding", "",
+          f"- **Ruffle's golden:** [`output.expected.png`]({UPSTREAM_BLOB}{test}/output.expected.png)",
+          f"- **FP32 capture:** [`{os.path.basename(png)}`]({rel(d, png)})",
+          f"- **Diff (golden vs FP32, Ruffle's metric):** {got['outliers']:,} channel outliers ({got['outlier_pixels']:,} pixels) "
+          f"over tolerance {tol} (test's `max_outliers` {maxo}); max channel delta {got['max_difference']}; image {got['size']}.",
+          ]
+    if test in NO_SWAP_FINDINGS:
+        L.append(f"- **Cross-check:** {NO_SWAP_FINDINGS[test]}.")
+    docs = policy_docs_naming(test)
+    L += ["", "**Cross-reference:** `ruffle-tests/policy/B1_RVF_AUDIT.md` §\"Capture-backed 'Ruffle golden is wrong'\""
+          + (" and §\"Follow-up\"" if test in NO_SWAP_FINDINGS else "")
+          + ("; also discussed in " + ", ".join(f"`ruffle-tests/policy/{x}`" for x in docs) if docs else "") + ".", "",
+          "## Capture method", "",
+          "`python3 tools/flash-oracle/validate_images.py <test_dir> --json out.json --save-dir DIR`: the AS3 wrapper's "
+          "`BitmapData.draw()` at the tick and quality from `test.toml` (quality `low` for this row), Linux under Xvfb, "
+          "`LC_ALL=C`. Not a non-LAYER blend row, so `draw()` equals the screen."
+          + (" Also captured with `--screen` on Linux and with `--windows`; all three agree." if test in NO_SWAP_FINDINGS else
+             " Linux only (no Windows run)."),
+          "", "## Reproduce", "",
+          "Download the test, run the command above, and compare with the upstream golden.", "",
+          "_Generated by `scripts/generate_upstream_reports.py`. Nothing has been filed at `ruffle-rs/ruffle`._", ""]
+    return L, f"{got['outliers']:,} ch over tol {tol} (max Δ {got['max_difference']}); no swap"
+
+
+def nondet_report(test, info):
+    d = os.path.join(OUT, os.path.dirname(test))
+    toml = load_toml(test)
+    cap = os.path.join(CAPS, info["capture"])
+    golden = os.path.join(SWFS, test, "output.txt")
+    lines, changed, na, nb = text_diff(golden, cap, "a/output.txt (Ruffle golden)", f"b/{info['capture']} (FP32, one run)")
+    L = report_header(test, "nondeterministic (not reproducible)", toml)
+    L += ["- **Date:** 2026-11-26 (s29 for-in fixture), re-run 2026-11-28 (B1 audit)",
+          "- **SWFRecomp-CC handling:** accepted diff (`ruffle-tests/policy/ACCEPTED_DIFFS.md` Category 12); listed in "
+          "`ruffle-tests/tests/swfs/avm2/ignored_tests.txt`.", "",
+          "## Finding", "",
+          f"The golden is **not reproducible in Flash** (affected lines: {info['golden_lines']}). "
+          + info["finding"], "",
+          "FP32's `for-in` order over dynamic properties is hash-scattered and changes between runs of the same SWF. "
+          "An AS3 fixture enumerating Object, URLVariables and decoded URLVariables over 7 key sets, run twice in FP32, "
+          "reordered 4 of the 7 key sets between the runs (`aaa,cccc` came out `cccc,aaa` in run 1 and `aaa,cccc` in run 2): "
+          f"[`{FORIN_EVIDENCE[0]}`]({HISTORY}{FORIN_EVIDENCE[0]}) ({FORIN_EVIDENCE[1]}). "
+          "So the golden records one order (Ruffle's own `DynamicMap` bucket order, since Ruffle passes this test), and no "
+          "deterministic player matches FP32 in general. Ruffle's `avm2/url_vars` test already sorts the joined string for "
+          "this reason; doing the same here would make the test portable.", "",
+          f"- **Ruffle's golden:** [`output.txt`]({UPSTREAM_BLOB}{test}/output.txt)",
+          f"- **FP32 capture (one run):** [`{info['capture']}`]({rel(d, cap)}). {info['capture_note']}",
+          (f"- **Diff:** {changed} lines (golden {na} lines, FP32 {nb} lines)." if lines else
+           f"- **Diff:** none in this run (golden {na} lines, FP32 {nb} lines); other runs reorder the lines named above."), "",
+          *([fence(lines), ""] if lines else []),
+          "## Capture method", "", method_text("trace", ""), "",
+          "_Generated by `scripts/generate_upstream_reports.py`. Nothing has been filed at `ruffle-rs/ruffle`._", ""]
+    return L, "FP32 for-in order is nondeterministic; golden = one order"
+
+
+POLICY_DOCS = ("RUFFLE_VS_FLASH_DIFFERENCES.md", "ACCEPTED_DIFFS.md", "RUFFLE_COMPAT_TWEAKS.md", "FLASH_BUGS_REPLICATED.md")
+
+
+def policy_docs_naming(test):
+    out = []
+    for doc in POLICY_DOCS:
+        with open(os.path.join(RT, "policy", doc), encoding="utf-8") as f:
+            if test in f.read():
+                out.append(doc)
+    return out
+
+
+def write(test, lines):
+    p = os.path.join(OUT, test + ".md")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w") as f:
+        f.write("\n".join(lines))
+    return p
+
+
+def main():
+    with open(os.path.join(FIXES, "fixes.json")) as f:
+        fixes = json.load(f)
+    by_test = defaultdict(list)
+    for e in fixes:
+        by_test[e["test"]].append(e)
+    rows = []  # (test, kind, finding, path, n_entries, source)
+    for test in sorted(by_test):
+        fo = []
+        lines, kind = fix_report(test, by_test[test], fo)
+        rows.append((test, kind, fo[0], write(test, lines), len(by_test[test]), "flash_fixes"))
+    with open(os.path.join(CAPS, "u1-images", "metrics.json")) as f:
+        metrics = json.load(f)
+    noswap = {t: (m, os.path.join(CAPS, "u1-images", m["file"])) for t, m in metrics.items()}
+    noswap["visual/video/colorconversion/h263"] = (None, os.path.join(CAPS, "visual_video_colorconversion_h263.fp32.png"))
+    for test in sorted(noswap):
+        if test in by_test:
+            sys.exit(f"{test} is both a flash_fixes entry and a no-swap row")
+        lines, finding = noswap_report(test, *noswap[test])
+        rows.append((test, "image", finding, write(test, lines), 0, "no swap"))
+    for test in sorted(NONDET):
+        lines, finding = nondet_report(test, NONDET[test])
+        rows.append((test, "nondeterministic", finding, write(test, lines), 0, "not reproducible"))
+
+    n_fix_tests = sum(1 for r in rows if r[5] == "flash_fixes")
+    kinds = defaultdict(int)
+    for r in rows:
+        kinds[r[1]] += 1
+    I = ["# Upstream reports: Ruffle goldens checked against Flash Player 32",
+         "",
+         "One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be "
+         "not reproducible in Flash. Each report names the upstream test in `ruffle-rs/ruffle`, links Ruffle's golden and "
+         "the FP32 capture, shows the diff, and says how the capture was made, so it can be filed as-is. "
+         "**Nothing has been filed upstream** (repo-cleanup ruling D13b, 2026-11-28).",
+         "",
+         f"**{len(rows)} reports:**",
+         f"- {n_fix_tests} tests with a `flash_fixes` correction ({len(fixes)} `fixes.json` entries; a test with several "
+         f"corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);",
+         f"- {sum(1 for r in rows if r[5] == 'no swap')} image rows whose golden FP32 disproves but which have no swap "
+         "(our output is not FP32 either);",
+         f"- {sum(1 for r in rows if r[5] == 'not reproducible')} rows reported as not reproducible (FP32 for-in order is "
+         "nondeterministic).",
+         "",
+         "By kind: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + ". `config` means the correction is to "
+         "`test.toml` (time zone, capture instant, or warnings), not to the golden.",
+         "",
+         "Excluded: the B1 entries ruled CORRECTED, where Ruffle's golden was right "
+         "([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).",
+         "",
+         "**Regenerate:** `python3 scripts/generate_upstream_reports.py` (needs the upstream mirrors downloaded, which also "
+         "applies the fixes). Image metrics use Ruffle's metric: outliers counted per RGBA channel above the test's tolerance.",
+         "",
+         "| test | kind | source | finding (golden vs FP32) | report |",
+         "|---|---|---|---|---|"]
+    for test, kind, finding, path, n, src in rows:
+        src_txt = f"flash_fixes ×{n}" if src == "flash_fixes" else src
+        I.append(f"| `{test}` | {kind} | {src_txt} | {finding.replace('|', '/')} | [report]({rel(OUT, path)}) |")
+    I += ["", "## Every `flash_fixes` entry", "",
+          f"All {len(fixes)} [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.", "",
+          "| # | test | file | kind | added | report |", "|---:|---|---|---|---|---|"]
+    for i, e in enumerate(fixes, 1):
+        I.append(f"| {i} | `{e['test']}` | `{e['file']}` | {e['kind']} | {e['added']} | [report]({e['test']}.md) |")
+    I.append("")
+    with open(os.path.join(OUT, "README.md"), "w") as f:
+        f.write("\n".join(I))
+    print(f"wrote {len(rows)} reports + README.md ({n_fix_tests} flash_fixes tests / {len(fixes)} entries)")
+
+
+if __name__ == "__main__":
+    main()

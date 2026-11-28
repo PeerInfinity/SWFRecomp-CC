@@ -23,7 +23,8 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
   [`tools/flash-oracle/`](tools/flash-oracle/README.md). Where a Ruffle golden disagrees with what FP32 actually does,
   the FP32 capture wins: the corrected golden is stored in [`ruffle-tests/flash_fixes/`](ruffle-tests/flash_fixes/README.md)
   and re-applied after every download, and the difference is written up in
-  [`RUFFLE_VS_FLASH_DIFFERENCES.md`](ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md).
+  [`RUFFLE_VS_FLASH_DIFFERENCES.md`](ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md). Each such golden has a
+  ready-to-file report in [`ruffle-tests/upstream-reports/`](ruffle-tests/upstream-reports/README.md).
   The Flash binaries themselves are never committed or uploaded anywhere.
 - **The second purpose is speed in the browser.** Recompiled AVM2 games run without interpreter dispatch, which is
   what makes games such as Seedling playable in a browser tab (see [Live demos](#live-demos)).
@@ -133,7 +134,9 @@ Where our results and Ruffle's disagree, we check against real Flash Player 32. 
 goldens is wrong, that is recorded in
 [`RUFFLE_VS_FLASH_DIFFERENCES.md`](ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md) with the
 evidence, and the corrected golden lives in [`ruffle-tests/flash_fixes/`](ruffle-tests/flash_fixes/README.md). Both are
-public, for anyone who wants to check them, Ruffle's developers included.
+public, for anyone who wants to check them, Ruffle's developers included. The
+[upstream reports index](ruffle-tests/upstream-reports/README.md) has one self-contained report per disproved golden
+(test, Ruffle's golden, the FP32 capture, the diff and the capture method). None has been filed upstream yet.
 
 ### Upstream SWFRecomp
 
