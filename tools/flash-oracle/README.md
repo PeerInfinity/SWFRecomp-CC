@@ -61,6 +61,17 @@ python3 tools/flash-oracle/run_image.py <test_dir> -o out.png [--ticks 1,3,5] [-
 python3 tools/flash-oracle/validate_images.py <ruffle test dirs…> [--screen] [--windows] [--save-dir D]
 ```
 
+```bash
+# Direct-mode screenshot (B1, 2026-11-28): the test is the pinned projector root, and the stage is grabbed from Xvfb.
+# Use it where the draw() wrapper fails: `stage` in the constructor (#1009), a frame RECT with a non-zero
+# origin, or AVM1 children loaded with loadMovie. It is not tick-aligned, so use it for content that is static by the grab.
+python3 tools/flash-oracle/direct_shot.py <test_dir> -o out.png [--marker TEXT] [--delay 3] [--compare expected.png --tolerance T]
+```
+
+- **Timezone:** the projector uses the host TZ. Run Date tests with the corpus zone, `TZ=NPT-5:45 python3
+  tools/flash-oracle/run_trace.py …` (B1: `avm1/date` then matched its golden apart from the current-time lines; there
+  is no mocked clock).
+
 - `run_image.py` reads `num_ticks`/`num_frames` and `player_options.with_renderer.quality` from `test.toml`. The default
   quality is `high`.
 - The stage size, frame rate and background come from the test SWF header. The wrapper's own header is patched to

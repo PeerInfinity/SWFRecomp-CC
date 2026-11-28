@@ -10,16 +10,15 @@ This is distinct from:
 - `RUFFLE_VS_FLASH_DIFFERENCES.md` — Ruffle-vs-Flash Player 32 differences, each checked against an FP32 capture
 - `FLASH_BUGS_REPLICATED.md` — documented Flash bugs we deliberately replicate
 
-> **Evidence status (B1 audit, 2026-11-28):** an entry marked *unverified (pre-oracle)* cites no Flash Player 32
-> capture, and its claim about Flash is unproven. Policy docs live in `ruffle-tests/policy/` (moved from
-> `avm1/_investigation/`).
+> **Evidence status (B1, 2026-11-28):** every entry that cited no Flash Player 32 capture was re-run through the
+> FP32 oracle. The result is in its `B1 follow-up` line: CAPTURE-BACKED, OBSOLETE, REFUTED (a real gap) or
+> "golden is NOT Flash". Policy docs live in `ruffle-tests/policy/` (moved from `avm1/_investigation/`).
 
 ---
 
 ## Text Field Background/Border: +1 Pixel on Right and Bottom Edges
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: CAPTURE-BACKED: this is Flash behaviour, not an arbitrary tweak.** A direct-mode FP32 screenshot (the `draw()` wrapper ignores the translated frame origin) shows the 21×11 box. Its only difference from the golden is the bottom-right corner pixel, which Flash leaves unpainted. Both rows are within `max_outliers = 1`. Captures: `ruffle-tests/policy/captures/b1/``avm1_frame_size_translated_{negative,positive}.fp32.png`.
 
 **Affected tests**: `frame_size_translated_negative`, `frame_size_translated_positive`
 
@@ -98,8 +97,7 @@ with Flash's semantics (`bd_convolve_source_region`), fitted to the Flash golden
 
 ## Matrix3D.recompose: the non-unit-quaternion tolerance is `1e-2`
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: REFUTED for `matrix3d_recompose_edge_cases`.** FP32 == golden byte for byte, but we are only `ruffle_matched`: 16 lines differ, e.g. FP32 prints `Recomposed: NaN,…,NaN` (all 16) where we print `1,NaN,NaN,0,…`. The tolerance tweak follows Ruffle rather than Flash, so this is a real gap under the Flash-over-Ruffle ruling. `matrix3d_compose`: FP32 == golden, and we pass. Captures: `ruffle-tests/policy/captures/b1/``avm2_matrix3d_{recompose_edge_cases,compose}.txt`.
 
 **Test**: `avm2/matrix3d_recompose_edge_cases`, `avm2/matrix3d_compose` (2026-09-11, session 19)
 
@@ -164,8 +162,7 @@ comparison.
 
 ## AVM2 bound methods on String receivers: one closure per string *pointer*
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: REFUTED.** FP32 == golden byte for byte. We are only `ruffle_matched` (we print `false` on line 2, where Flash prints `true`), so the tweak follows Ruffle rather than Flash. This is a real gap. Capture: `ruffle-tests/policy/captures/b1/``avm2_primitive_bound_methods.txt`.
 
 **Test**: `avm2/primitive_bound_methods` (`known_failure = true`; s24 w2-avm2-small-natives,
 2026-11-22). Lives here because `avm2/_investigation/` has no compat-tweaks file.

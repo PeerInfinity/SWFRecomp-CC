@@ -7,9 +7,9 @@ This is distinct from `RUFFLE_VS_FLASH_DIFFERENCES.md`, which covers Ruffle-vs-F
 differences, each checked against an FP32 capture. The cases
 here are impossible to fix for more fundamental reasons.
 
-> **Evidence status (B1 audit, 2026-11-28):** an entry marked *unverified (pre-oracle)* cites no Flash Player 32
-> capture, and its claim about Flash is unproven. Policy docs live in `ruffle-tests/policy/` (moved from
-> `avm1/_investigation/`).
+> **Evidence status (B1, 2026-11-28):** every entry that cited no Flash Player 32 capture was re-run through the
+> FP32 oracle. The result is in its `B1 follow-up` line: CAPTURE-BACKED, OBSOLETE, REFUTED (a real gap) or
+> "golden is NOT Flash". Policy docs live in `ruffle-tests/policy/` (moved from `avm1/_investigation/`).
 
 ---
 
@@ -22,8 +22,7 @@ cannot portably replicate the specific UB values without introducing our own UB.
 
 ### `date` — NaN/Infinity year in multi-arg constructor (~9 diff pairs)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: REFUTED: these lines are deterministic Flash output, not UB.** Run with the test's timezone (`TZ=NPT-5:45`), FP32 reproduces the golden on every line except the 5 that print the current time (the oracle has no mocked clock). All 46 of our differing lines, this entry's included, are lines FP32 prints exactly as the golden does (e.g. `FullYear = -2147481678` where we print `NaN`). This is a real gap, so `date` is removed from `ignored_tests.txt`. Capture: `ruffle-tests/policy/captures/b1/``avm1_date.tz.txt`.
 
 **Example diff:**
 ```
@@ -40,8 +39,7 @@ is possible without hardcoding UB-specific magic values.
 
 ### `date` — TimezoneOffset precision for extreme dates (~1 diff pair)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: REFUTED.** See the first `date` entry: FP32 reproduces this line exactly. A real gap.
 
 **Example diff:**
 ```
@@ -56,8 +54,7 @@ of special-casing the offset calculation for extreme values.
 
 ### `native_subclasses` — Date toString timezone (1 diff line)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: OBSOLETE.** With the test's timezone, FP32 == golden byte for byte, and the row passes. Capture: `ruffle-tests/policy/captures/b1/``avm1_native_subclasses.tz.txt`.
 
 **Example diff:**
 ```
@@ -79,8 +76,7 @@ test expected output was generated.
 
 ### `date` — UTCHours at boundary −8.64e15 (~18 diff pairs)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: REFUTED: the golden is not internally inconsistent.** FP32 reproduces these lines exactly (see the first `date` entry). A real gap.
 
 **Example diff:**
 ```
@@ -186,8 +182,7 @@ produce outputs we cannot portably reproduce without hardcoding platform-specifi
 
 ### `array_sort` — Non-ASCII `CASEINSENSITIVE` ordering (1 diff pair, line 50)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: OBSOLETE.** FP32 == golden byte for byte, and the row passes. Capture: `ruffle-tests/policy/captures/b1/``avm1_array_sort.txt`.
 
 **Diff:**
 ```
@@ -218,8 +213,7 @@ dependent in Flash and not reliably reproducible.
 
 ### `array_sort` — `sortOn` multi-key `DESCENDING` flag quirk (2 diff pairs, lines 129, 132)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: OBSOLETE.** FP32 == golden byte for byte, and the row passes (see the previous entry).
 
 **Diff:**
 ```
@@ -254,8 +248,7 @@ the diff and prefer the spec-correct behavior.
 
 ### `date` — Infinity getter values (~14 diff pairs)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: REFUTED: Flash's output here is deterministic.** FP32 reproduces these lines exactly (see the first `date` entry). A real gap.
 
 **Example diff:**
 ```
@@ -276,8 +269,7 @@ magic constants or deliberately invoking UB.
 
 ### `movieclip_getbounds` — Morph shape getBounds matrix precision (2 diff pairs, lines 63, 159)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: OBSOLETE.** FP32 == golden byte for byte, and the row passes. Capture: `ruffle-tests/policy/captures/b1/``avm1_movieclip_getbounds.txt`.
 
 **Diff:**
 ```
@@ -304,8 +296,7 @@ default mouse position, etc.) that our native test harness does not replicate.
 
 ### `movieclip_library_state_values` — Default mouse position (1 diff line)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: CAPTURE-BACKED (host-dependent).** FP32 on Xvfb, with no pointer moved, prints `_xmouse = 0`, as we do. The golden's 21 is the recording host's pointer position. Capture: `ruffle-tests/policy/captures/b1/``avm1_movieclip_library_state_values.txt`.
 
 **Example diff:**
 ```
@@ -324,8 +315,7 @@ default mouse position formula (viewport center → stage coordinates → _xmous
 
 ### `movieclip_library_state_values` — VFS URL path format (1 diff line)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: CAPTURE-BACKED (path-dependent).** FP32 prints `_url = movieclip_library_state_values/test.swf`, the same as the golden: the test prints the last two path components, and Flash's URL includes the test's directory. Ours is `/test.swf` because our harness serves the SWF at the root. That is a harness limit, not a Flash quirk.
 
 **Example diff:**
 ```
@@ -348,8 +338,7 @@ The anomalous expected output is likely a Ruffle test-generation artifact.
 
 ## Category 6: Missing Feature (Image Loading)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: MOOT.** The category is empty.
 
 **(Empty)** — `movieclip_state_values` was previously here but now passes (114/114) thanks
 to image loading support via loadMovie (synthetic MovieEntry with swf_version=0, image
@@ -533,8 +522,7 @@ The row stays `output_mismatch` on the 4 ACCEPTED device-font lines (171, 173, 1
 
 ### `movieclip_hittest_shapeflag` — Drawing API stroke tessellation (0 diff lines as of s26; was 1)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: OBSOLETE.** FP32 == the (flash_fixes) golden byte for byte. This entry has 0 diff lines.
 
 **Example diff (scribble curve boundary):**
 ```
@@ -592,8 +580,7 @@ crate and VP6 (codecs 4/5) with `nihav`; we use libavcodec (`flv1`, `vp6f`,
 
 ### `visual/video/colorconversion/h263` — Spark IDCT precision (3 outlier channels, max 1; FAAN)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: the golden is NOT Flash.** FP32 differs from `output.expected.png` on 563 018 channels (max 8): Linux `draw()` == Linux direct screen == Windows `draw()`, all byte for byte. So the 3-channel residual below is measured against a non-Flash render, and the target for this row is the FP32 capture. This is a U1 candidate. Capture: `ruffle-tests/policy/captures/b1/``visual_video_colorconversion_h263.fp32.png`.
 
 <!-- image-axis: visual/video/colorconversion/h263 output -->
 
@@ -834,8 +821,7 @@ banding in the diff), a distinct next target. Do not file these as accepted.
 
 ### `visual/simple_shapes/masks` + `visual/simple_shapes/masks_equal_clipdepth` — 1-sample rasteriser tie (1686 outlier channels each)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: the golden is NOT Flash.** FP32 LOW `draw()` differs from the golden on 4 119 channels for both rows (the RvF "s28 stroke snap at quality LOW" entry found the same). The "1-sample tie" residual below is therefore vs a Ruffle render.
 
 <!-- image-axis: none -->
 
@@ -942,8 +928,7 @@ materially above ~359 channels, this entry does not cover it.
 
 ### `avm2/bitmapdata_applyfilter_blur` — residual is the default-font text, not the blur (30 844 outlier channels, mean 1.21)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: PARTLY VERIFIED.** The golden is Ruffle's own blur (RvF entry; FP32 `draw()` is 73 140 channels off it). The claim that the residual is the default-font text cannot be checked against Flash, because Flash draws host fonts.
 
 <!-- image-axis: none -->
 
@@ -1066,8 +1051,7 @@ reverse source order — not source order.
 
 ### `from_avmplus/ecma3/Statements/eforin_002` (10 diff lines of 10)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: CAPTURE-BACKED.** FP32's order again differs from the golden's (8 diff lines this run), which is consistent with Category 12's nondeterministic Flash for-in order.
 
 Same mechanism, on an object built by successive assignments
 (`Test.as:22-26`: `value`, `valueOf`, `toString`, `toNumber`, `toBoolean`):
@@ -1248,16 +1232,16 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | Test | Category | Diff pairs | Decision |
 |------|----------|-----------|----------|
 | ~~`display_object_properties`~~ | ~~Graphics: MSAA edge AA vs Flash analytic/hairline~~ | ~~192 img px~~ | **STALE — image comparison now PASSES** (re-confirmed at baseline `1f8396f57`, run `31090651530`); kept for the mechanism only |
-| `date` | Platform UB (NaN/Infinity year cast) | ~9 | Accept; no portable fix |
-| `date` | Float precision (TimezoneOffset extreme dates) | ~1 | Accept; edge case |
-| `date` | Inconsistent expected output (UTCHours at −8.64e15) | ~18 | Accept; Ruffle test bug |
-| `date` | Flash UB (Infinity getter values) | ~14 | Accept; prefer NaN (spec-correct) |
-| `array_sort` | Flash quirk (non-ASCII CASEINSENSITIVE ordering) | 1 | Accept; locale-dependent, not reproducible |
-| `array_sort` | Flash quirk (sortOn multi-key DESCENDING flag) | 2 | Accept; undocumented Flash internals |
-| `movieclip_getbounds` | Float precision (morph getBounds matrix) | 2 | Accept; 0.0001px beyond epsilon |
-| `movieclip_library_state_values` | Test harness limitation (default mouse position) | 1 | Accept; Ruffle infrastructure artifact |
-| `movieclip_library_state_values` | Test harness limitation (VFS URL path format) | 1 | Accept; anomalous expected output |
-| `native_subclasses` | Platform UB (Date timezone) | 1 | Accept; timezone-dependent |
+| ~~`date`~~ | ~~Platform UB (NaN/Infinity year cast)~~ | ~9 | **REFUTED (B1 follow-up): FP32 reproduces it; real gap, un-ignored** |
+| ~~`date`~~ | ~~Float precision (TimezoneOffset extreme dates)~~ | ~1 | **REFUTED (B1 follow-up)** |
+| ~~`date`~~ | ~~Inconsistent expected output (UTCHours at −8.64e15)~~ | ~18 | **REFUTED (B1 follow-up): FP32 prints these lines** |
+| ~~`date`~~ | ~~Flash UB (Infinity getter values)~~ | ~14 | **REFUTED (B1 follow-up): Flash is deterministic here** |
+| ~~`array_sort`~~ | ~~Flash quirk (non-ASCII CASEINSENSITIVE ordering)~~ | 0 | **OBSOLETE: passes; FP32 == golden** |
+| ~~`array_sort`~~ | ~~Flash quirk (sortOn multi-key DESCENDING flag)~~ | 0 | **OBSOLETE: passes; FP32 == golden** |
+| ~~`movieclip_getbounds`~~ | ~~Float precision (morph getBounds matrix)~~ | 0 | **OBSOLETE: passes; FP32 == golden** |
+| `movieclip_library_state_values` | Test harness limitation (default mouse position) | 1 | Accept; host pointer position (FP32 headless prints 0, as we do) |
+| `movieclip_library_state_values` | Test harness limitation (URL path) | 1 | Accept; FP32 == golden: our harness serves the SWF at the root |
+| ~~`native_subclasses`~~ | ~~Platform UB (Date timezone)~~ | 0 | **OBSOLETE: passes; FP32 (test TZ) == golden** |
 | `mcl_replace_root_swf7_to_swf5` | Ruffle vs Flash (SWF7 undefined concatenation) | 1 | **RESOLVED s28** (w1b-rm-avm1-misc B1): FP32 prints the golden (`rest=`); the function version follows the base clip's current movie. Passes |
 | `mcl_replace_root_swf7_to_swf6` | Ruffle vs Flash (SWF7 undefined concatenation) | 1 | **RESOLVED s28** (same) |
 | ~~`movieclip_state_values`~~ | ~~Missing feature~~ | ~~75~~ | **REMOVED** — now PASS (114/114) via image loading support |
@@ -1268,7 +1252,7 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | `movieclip_hittest_shapeflag` | Hit test accuracy (line 296: stroke minimum width ignored scale; FP32 false) | 0 (was 1) | **FIXED s30** w2-drift-smalls-land (scale-aware min stroke) |
 | `movieclip_hittest_shapeflag` | Hit test accuracy (Drawing API stroke tessellation) | 0 (was 1; line 137 no longer differs, s26) | Accept; tessellation boundary |
 | `bitmap_data_thorough/pixelDissolve` | Ruffle known failure (panic) + Flash's dissolve permutation is not Ruffle's Feistel (corrected s26) | 20 (trace lines; **no image comparison exists**; was ~38) | Accept; 98.5% match, no Ruffle oracle for `ruffle_matched` |
-| `visual/video/colorconversion/h263` | Spark IDCT precision, FAAN IDCT landed (Category 9) | 3 image outlier channels, max 1 | Accept (image axis only; trace passes). The single pixel (447,289) the FAAN arm predicted; tolerance 0 / max_outliers 0 upstream |
+| `visual/video/colorconversion/h263` (**golden is NOT Flash**: B1 follow-up) | Spark IDCT precision, FAAN IDCT landed (Category 9) | 3 image outlier channels, max 1 | Accept (image axis only; trace passes). The single pixel (447,289) the FAAN arm predicted; tolerance 0 / max_outliers 0 upstream |
 | ~~`from_shumway/bitmapdata/getpixel-from-embedded`~~ | ~~JPEG decoder parity (Category 9)~~ | **0** | **RESOLVED 2026-11-24 (s27 `w2-jpeg-flash-decode`): IJG v7+ DCT-scaled chroma + truncating YCbCr reproduce Flash `200d04`; ignore entry pruned** |
 | ~~`visual/simple_shapes/masks`~~ | ~~Graphics: 1-sample rasteriser tie (Category 11)~~ | **0** | **RESOLVED 2026-10-16 (s22 `w2-float-verts`) — vertex quantization, not a tie; image-axis exclusion withdrawn** |
 | ~~`visual/simple_shapes/masks_equal_clipdepth`~~ | ~~Graphics: 1-sample rasteriser tie (Category 11)~~ | **0** | **RESOLVED 2026-10-16 (s22 `w2-float-verts`) — vertex quantization, not a tie; image-axis exclusion withdrawn** |

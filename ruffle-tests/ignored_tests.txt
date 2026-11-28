@@ -213,7 +213,8 @@ global_instance_decls
 # These tests have unfixable output differences. See ruffle-tests/policy/ACCEPTED_DIFFS.md for full rationale.
 # Root causes: Flash UB we don't replicate, platform-dependent UB in expected output,
 # or internally inconsistent expected output (Ruffle test generation bugs).
-date
+# (date removed 2026-11-28, B1 follow-up: FP32 with the test's TZ reproduces every golden line except the
+#  current-time ones, so its 46 diff lines are a real Flash gap, not UB. ACCEPTED_DIFFS `date` entries REFUTED.)
 movieclip_library_state_values
 # (native_objects_swf6 removed 2026-11-26, s29 w2-disposition-land: SWF<=6 `textField` instance
 #  shadows TextField in actionNewObject, as FP32 does. Now pass 115/115.)

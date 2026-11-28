@@ -1245,8 +1245,8 @@ per-test tables. Each entry in the doc also carries a `B1 audit` line.
 - `stage_object_enumerate`;
 - the already-resolved SetTarget, string-compare and `globals_swf5` entries, each now FP32-confirmed.
 
-**Unverified:** `avm2/bitmapdata_applyfilter_destpoint_edges`. It throws #1009 in the image wrapper. The golden is
-upstream Flash.
+**Unverified:** none now. `avm2/bitmapdata_applyfilter_destpoint_edges` throws #1009 in the image wrapper, but the
+follow-up captured it with the new direct-mode screenshot: 0 channels off the golden.
 
 **Captures:** `ruffle-tests/policy/captures/b1/` (23 traces).
 
@@ -1266,6 +1266,22 @@ upstream Flash.
 
 **Unverified markers:** entries citing no FP32 capture are marked "unverified (pre-oracle)": 16 in
 `ACCEPTED_DIFFS.md`, 3 in `RUFFLE_COMPAT_TWEAKS.md` and 4 in `FLASH_BUGS_REPLICATED.md`. They were not re-audited.
+
+**Follow-up (Robert, same day): the other three docs' markers tested too.** All 23 were run through FP32; the
+table is in `B1_RVF_AUDIT.md` §"Follow-up".
+- **Refuted:**
+  - the four `date` ACCEPTED_DIFFS entries. With `TZ=NPT-5:45`, FP32 reproduces every golden line except the current
+    time, so `date` is un-ignored as a real gap (46 lines);
+  - the RUFFLE_COMPAT_TWEAKS Matrix3D tolerance and String-receiver bound-method entries: FP32 == golden, and we
+    only match Ruffle.
+- **Obsolete (now passing):** `array_sort` ×2, `movieclip_getbounds`, `native_subclasses`, and the
+  `hittest_shapeflag` drawing-API entry.
+- **The golden is not Flash:** `visual/video/colorconversion/h263` (Linux == Windows == screen; U1 candidate) and
+  `masks` ×2.
+- **Capture-backed:** the text field "+1 px" tweak is Flash behaviour; all four FLASH_BUGS_REPLICATED entries; the
+  typed-runs row with `--type`.
+- **New tool:** `tools/flash-oracle/direct_shot.py`.
+- **Still out of reach:** mouse injection, viewport scale, host fonts.
 
 **CI:** per-change graphics `categories=all`, after C1's full run and its results merge. The run ID and results are
 recorded below once it completes.

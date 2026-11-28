@@ -10,9 +10,9 @@ This is distinct from:
 - `RUFFLE_VS_FLASH_DIFFERENCES.md` — Ruffle-vs-Flash Player 32 differences, each checked against an FP32 capture
 - `RUFFLE_COMPAT_TWEAKS.md` — arbitrary choices where correct behavior is unclear
 
-> **Evidence status (B1 audit, 2026-11-28):** an entry marked *unverified (pre-oracle)* cites no Flash Player 32
-> capture, and its claim about Flash is unproven. Policy docs live in `ruffle-tests/policy/` (moved from
-> `avm1/_investigation/`).
+> **Evidence status (B1, 2026-11-28):** every entry that cited no Flash Player 32 capture was re-run through the
+> FP32 oracle. The result is in its `B1 follow-up` line: CAPTURE-BACKED, OBSOLETE, REFUTED (a real gap) or
+> "golden is NOT Flash". Policy docs live in `ruffle-tests/policy/` (moved from `avm1/_investigation/`).
 
 **Scope note (2026-07-24):** this file lives under `avm1/_investigation/` for
 historical reasons, but the category is corpus-wide. Entries are tagged
@@ -23,8 +23,7 @@ historical reasons, but the category is corpus-wide. Entries are tagged
 
 ## [AVM2] `Function.length` on builtins deviates from ECMA-262
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: CAPTURE-BACKED.** FP32 == golden for `ecma3/String/concat` and `e15_5_4_6_2_rt`, and both pass. Captures: `ruffle-tests/policy/captures/b1/``from_avmplus_ecma3_String_{concat,e15_5_4_6_2_rt}.txt`.
 
 **Affected tests**: `from_avmplus/ecma3/String/concat`,
 `ecma3/String/e15_5_4_6_2_rt`, and every Tamarin test whose opening
@@ -82,8 +81,7 @@ to the `String`/`Array` prototype methods above — but check, don't assume.
 
 ## [AVM2] `Vector3D.nearEquals(v, tol, true)` ASSIGNS `this.w = toCompare.w`
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: CAPTURE-BACKED.** FP32 == golden, and the row passes. Capture: `ruffle-tests/policy/captures/b1/``avm2_vector3d_near_equals.txt`.
 
 **Affected test**: `avm2/vector3d_near_equals`
 
@@ -131,8 +129,7 @@ evaluated first, and only if they all pass *and* `allFour` is set do we write
 
 ## colorTransform: aMult-Only > 1 Has No Effect
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: CAPTURE-BACKED (trace).** FP32 == golden, and the row passes. Capture: `ruffle-tests/policy/captures/b1/``avm1_bitmap_data_colortransform.txt`.
 
 **Affected test**: `bitmap_data_colortransform`
 
@@ -174,8 +171,7 @@ RGB values (726 outliers at tolerance 5, max diff 125). With the fix, 0 outliers
 
 ## duplicateMovieClip invalidates source for TextSnapshot (accidentally matched)
 
-> **Evidence status: unverified (pre-oracle).** This entry cites no Flash Player 32 capture, so treat its claim about
-> Flash as unproven until one exists (`tools/flash-oracle/`). Marked in the B1 audit (2026-11-28); not re-audited.
+> **B1 follow-up, 2026-11-28: CAPTURE-BACKED.** FP32 == golden, and the row passes. Capture: `ruffle-tests/policy/captures/b1/``avm1_textsnapshot_available_text.txt`.
 
 **Affected test**: `textsnapshot_available_text`
 

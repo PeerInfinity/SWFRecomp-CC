@@ -6,8 +6,9 @@ the test's quality, or `--screen` for the non-LAYER blends. The FP32 output was 
 `flash_fixes` swap where one exists), with the upstream original in `~/CC/ruffle`, and with `output.ruffle.txt`. Our verdict is the
 graphics-mode CI status at `70492af29`.
 
-**Summary:** 66 headings, every one with a verdict: 53 capture-backed (some with harness-limited rows noted), 6
-corrected, 4 removed, 1 unverified, and 2 sub-sections of a capture-backed entry. One runtime change: the AVM1 filter
+**Summary:** 66 headings, every one with a verdict: 54 capture-backed (some with harness-limited rows noted), 6
+corrected, 4 removed, and 2 sub-sections of a capture-backed entry. The one entry the first pass left unverified
+(`destpoint_edges`) was captured in the follow-up below. One runtime change: the AVM1 filter
 default angle (`bitmap_filters` is now byte-identical to FP32). The three project-authored `output.flash.txt` files
 (our own output, labelled as Flash since 2026-04) were replaced with FP32 captures. Re-run totals: 22 pre-oracle tests,
 30 shumway fuzz rows, and 170 tests named by the later entries (159 traces and 112 images, plus 11 regression fixtures).
@@ -41,7 +42,7 @@ default angle (`bitmap_filters` is now byte-identical to FP32). The three projec
 | SWF4 setProperty unparseable | gnash `swf4opcode` | == golden | pass |
 | goto past last frame | `avm2/goto_queued_invalid/swf9` | == golden (+3 overrun lines) | pass |
 | draw() at LOW anti-aliases | `avm2/bitmapdata_opaque`, `blend_scroll` | == flash_fixes golden, 0 outliers | fail by decision (vs Flash: 4 ch / 195 px) |
-| ConvolutionFilter convolves | `avm2/bitmapdata_applyfilter_destpoint_edges` | **UNVERIFIED**: #1009 under the wrapper | n/a |
+| ConvolutionFilter convolves | `avm2/bitmapdata_applyfilter_destpoint_edges` | direct-mode screenshot == golden, 0 channels (the wrapper throws #1009) | known_failure |
 
 ## Every entry
 
@@ -69,7 +70,7 @@ default angle (`bitmap_filters` is now byte-identical to FP32). The three projec
 | 20 | SWF4 `setProperty` with an unparseable string: Flash abandons the set, Ruffle stores 0 | CAPTURE-BACKED |
 | 21 | AVM2 goto past the last frame: SWF ≤ 9 still runs the landing frame's script (Flash), Ruffle never does | CAPTURE-BACKED |
 | 22 | AVM2 `BitmapData.draw()` at stage quality LOW: Flash anti-aliases, Ruffle does not (pixel axis) | CAPTURE-BACKED |
-| 23 | AVM2 `applyFilter` ConvolutionFilter: Flash convolves, Ruffle copies (pixel axis) | UNVERIFIED |
+| 23 | AVM2 `applyFilter` ConvolutionFilter: Flash convolves, Ruffle copies (pixel axis) | CAPTURE-BACKED (follow-up: direct screenshot) |
 | 24 | `avm2/bitmapdata_applyfilter_blur` (image) — golden is Ruffle's own blur, cropped at the sourceRect (s26) | CAPTURE-BACKED |
 | 25 | AVM1 typing into an HTML TextField at index 0: Flash keeps the run's format, Ruffle drops it (`c0=0`) | CAPTURE-BACKED |
 | 26 | AVM1 `BitmapData.applyFilter` onto an OPAQUE target, and live PlaceObject3 ColorMatrix caches (s27 w2b-avm1-applyfilter-flash) | CAPTURE-BACKED |
@@ -314,7 +315,47 @@ test's tolerance against the graded golden, after `apply_flash_fixes.py`.
    - `visual/filters/drop_shadow_angles` (image, 68725 outliers over tolerance 2 (limit 0), max 255)
    - `visual/simple_shapes/masks` (image, 4119 outliers over tolerance 0 (limit 0), max 255)
    - `visual/simple_shapes/masks_equal_clipdepth` (image, 4119 outliers over tolerance 0 (limit 0), max 255)
+   - `visual/video/colorconversion/h263` (image, 563 018 channels, max 8; FP32 Linux draw() == Linux screen == Windows draw(); found in the follow-up)
    - `visual/filters/blur_quality` and `avm2/bitmapdata_applyfilter_blur` are included above (Ruffle renders; see their RvF entries).
 3. `avm2/loader_load` / `avm2/bom`: the goldens are one Ruffle hash order; FP32's order is nondeterministic (report it as "not reproducible", not as "wrong").
 
 Not U1 input: the CORRECTED entries above, where Ruffle's golden was right.
+
+## Follow-up: the other three policy docs (2026-11-28)
+
+Robert asked for the "unverified (pre-oracle)" markers in `ACCEPTED_DIFFS.md`, `RUFFLE_COMPAT_TWEAKS.md` and
+`FLASH_BUGS_REPLICATED.md` to be tested as well. All 23 were run through FP32, and each marker is replaced by a
+`B1 follow-up` verdict line in its doc. Captures are in `captures/b1/`.
+
+| doc | entry | FP32 result | verdict |
+|---|---|---|---|
+| AD | `date` × 4 (NaN year, TimezoneOffset, UTCHours, Infinity getters) | with `TZ=NPT-5:45`, == golden except the 5 current-time lines | **REFUTED**: our 46 diff lines are deterministic Flash output; `date` removed from `ignored_tests.txt` |
+| AD | `native_subclasses` | == golden (test TZ) | OBSOLETE (passes) |
+| AD | `array_sort` × 2 | == golden | OBSOLETE (passes) |
+| AD | `movieclip_getbounds` | == golden | OBSOLETE (passes) |
+| AD | `movieclip_library_state_values` × 2 | `_xmouse = 0` (host pointer); `_url` == golden | capture-backed (host and harness limits) |
+| AD | Category 6 | n/a | moot (empty) |
+| AD | `movieclip_hittest_shapeflag` drawing API | == golden | OBSOLETE |
+| AD | `h263` | 563 018 ch off the golden (Linux == Windows == screen) | **golden is NOT Flash**; U1 candidate |
+| AD | `masks` × 2 | 4 119 ch off the golden | golden is NOT Flash (as RvF s28 found) |
+| AD | `bitmapdata_applyfilter_blur` residual | the golden is Ruffle's; the text band is a host font | partly verified |
+| AD | `eforin_002` | order differs from the golden again | capture-backed (nondeterministic, Cat. 12) |
+| RCT | text field +1 px | direct screenshot: 21×11 box, minus the bottom-right corner pixel | **capture-backed: it is Flash behaviour** |
+| RCT | Matrix3D.recompose tolerance | `recompose_edge_cases` == golden; we are ruffle_matched (16 lines) | **REFUTED**: real gap |
+| RCT | bound methods on String receivers | `primitive_bound_methods` == golden; we print `false` where Flash prints `true` | **REFUTED**: real gap |
+| FBR | `Function.length`, `Vector3D.nearEquals`, colorTransform aMult, duplicateMovieClip TextSnapshot | == golden, and all pass | capture-backed |
+
+Also in the follow-up:
+- `regression/avm1_edittext_html_typed_runs`, re-run with `--type CD`: 2/2 runs == golden.
+- New tool: `tools/flash-oracle/direct_shot.py`, a direct-mode (pinned) screenshot. It reached `destpoint_edges`
+  and `frame_size_translated_*`, which the `draw()` wrapper cannot render.
+
+**Still out of reach:**
+- mouse-input rows (`mouse_events_visible_enabled`, `mouse_pick_dobj_mask`, the `frame_size_translated` click
+  line): `xgrab` has no mouse injection;
+- `*_scales_with_screen`: the viewport scale is not modelled;
+- `loader_load`'s `Navigator::fetch` lines: Ruffle-harness output;
+- device- and default-font rows: host fonts.
+
+**New real gaps (runtime work, not done here):** `avm1/date` (46 lines), `avm2/matrix3d_recompose_edge_cases` (16),
+`avm2/primitive_bound_methods` (1).

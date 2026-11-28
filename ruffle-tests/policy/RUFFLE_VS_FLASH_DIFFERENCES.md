@@ -13,7 +13,7 @@ Neither our own output nor reasoning alone counts. Goldens that FP32 disproves a
 - **CAPTURE-BACKED:** an FP32 capture agrees with the claim.
 - **CORRECTED:** the claim was wrong, and Flash agrees with Ruffle's golden. The heading is struck through.
 - **REMOVED:** obsolete. The row passes, or the claim is moot. The heading is struck through.
-- **UNVERIFIED:** the oracle could not run the test; the claim is unproven.
+- **UNVERIFIED:** the oracle could not run the test; the claim is unproven. None remain after the B1 follow-up.
 
 The audit re-ran every named test through FP32. Per-entry and per-test results:
 [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md). Captures for the pre-oracle entries: [`captures/b1/`](captures/b1/).
@@ -723,7 +723,7 @@ added to an ignore list (a disposition, not an accepted diff).
 
 ## AVM2 `applyFilter` ConvolutionFilter: Flash convolves, Ruffle copies (pixel axis)
 
-> **B1 audit, 2026-11-28: UNVERIFIED by the oracle; golden-backed.** `run_image.py` cannot run this SWF (`Test()` throws #1009 under the wrapper: no `stage` before ADDED_TO_STAGE). The upstream `output.expected.png` is Flash's, since the row is `known_failure` and ships a separate `output.ruffle.png`. The model was fitted to it. Treat the claim as unproven until a direct capture exists.
+> **B1 audit, 2026-11-28: CAPTURE-BACKED (follow-up).** `run_image.py` cannot run this SWF: `Test()` throws #1009 under the wrapper. A direct-mode FP32 screenshot (`tools/flash-oracle/direct_shot.py`) equals `output.expected.png` exactly (0 channels), and cell 7 is 5 035 channels off `output.ruffle.png`, the number this entry gives. Capture: `ruffle-tests/policy/captures/b1/avm2_bitmapdata_applyfilter_destpoint_edges.fp32.png`.
 
 **Tests**: `avm2/bitmapdata_applyfilter_destpoint_edges` cell 7 (count 7, x 100..199 / y 100..199:
 `ConvolutionFilter(3, 3, [0,-1,0,-1,5,-1,0,-1,0])` at destPoint (-10,-10)). The row is `known_failure` and does not
@@ -784,7 +784,7 @@ is NOT covered: re-triage the blur path.
 
 ## AVM1 typing into an HTML TextField at index 0: Flash keeps the run's format, Ruffle drops it (`c0=0`)
 
-> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 0/1 byte-identical to the graded golden (the rest: `regression/avm1_edittext_html_typed_runs`: needs XTest typing, not re-run with it). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
+> **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 1/1 byte-identical to the graded golden (`regression/avm1_edittext_html_typed_runs` with `--type CD --type-after "before:"`, 2/2 runs; capture `ruffle-tests/policy/captures/b1/regression_avm1_edittext_html_typed_runs.typed.txt`). Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
 
 **Test:** `regression/avm1_edittext_html_typed_runs` (s26 fixture, held until a Flash capture existed; landed s27).
 `input.json` types "C" at the end of an HTML field holding red runs, then "D" at index 0.
