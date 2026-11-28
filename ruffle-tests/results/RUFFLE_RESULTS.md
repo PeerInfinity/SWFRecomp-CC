@@ -21,7 +21,7 @@
 | from_gnash/misc-swfc.all | 17 | 21 | 81.0% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results.md) |
 | from_gnash/misc-swfmill.all | 20 | 20 | 100% | [details](../tests/swfs/from_gnash/misc-swfmill.all/_results/results.md) |
 | from_shumway | 218 | 229 | 95.2% | [details](../tests/swfs/from_shumway/_results/results.md) |
-| from_shumway/avm1 | 47 | 47 | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results.md) |
+| from_shumway/avm1 *(inside from_shumway; not added to Total)* | 47 | 47 | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results.md) |
 | import_assets | 3 | 3 | 100% | [details](../tests/swfs/import_assets/_results/results.md) |
 | mixed_avm | 10 | 12 | 83.3% | [details](../tests/swfs/mixed_avm/_results/results.md) |
 | regression | 347 | 347 | 100% | [details](../tests/swfs/regression/_results/results.md) |
@@ -30,7 +30,10 @@
 | text | 12 | 12 | 100% | [details](../tests/swfs/text/_results/results.md) |
 | timeline | 16 | 17 | 94.1% | [details](../tests/swfs/timeline/_results/results.md) |
 | visual | 149 | 151 | 98.7% | [details](../tests/swfs/visual/_results/results.md) |
-| **Total** | **4808** | **4974** | **96.7%** | |
+| **Upstream corpus** (all but regression) | **4414** | **4580** | **96.4%** | |
+| **Total** (upstream + this project's own suite) | **4761** | **4927** | **96.6%** | |
+
+*Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
 ## Line-Level Accuracy
 
@@ -47,7 +50,7 @@
 | from_gnash/misc-swfc.all | 565 | 603 | 93.7% |
 | from_gnash/misc-swfmill.all | 95 | 95 | 100% |
 | from_shumway | 2,414 | 2,484 | 97.2% |
-| from_shumway/avm1 | 491 | 491 | 100% |
+| from_shumway/avm1 *(nested)* | 491 | 491 | 100% |
 | import_assets | 14 | 14 | 100% |
 | mixed_avm | 57 | 79 | 72.2% |
 | regression | 3,770 | 3,770 | 100% |
@@ -56,7 +59,7 @@
 | text | 979 | 979 | 100% |
 | timeline | 370 | 371 | 99.7% |
 | visual | 301 | 350 | 86.0% |
-| **Total** | **422,076** | **442,649** | **95.4%** |
+| **Total** | **421,585** | **442,158** | **95.3%** |
 
 ## Failure Breakdown
 

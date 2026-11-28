@@ -22,7 +22,7 @@
 | from_gnash/misc-swfc.all | 17 | 20 | 85.0% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results_filtered.md) |
 | from_gnash/misc-swfmill.all | 20 | 20 | 100% | [details](../tests/swfs/from_gnash/misc-swfmill.all/_results/results_filtered.md) |
 | from_shumway | 217 | 223 | 97.3% | [details](../tests/swfs/from_shumway/_results/results_filtered.md) |
-| from_shumway/avm1 | 47 | 47 | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results_filtered.md) |
+| from_shumway/avm1 *(inside from_shumway; not added to Total)* | 47 | 47 | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results_filtered.md) |
 | import_assets | 3 | 3 | 100% | [details](../tests/swfs/import_assets/_results/results_filtered.md) |
 | mixed_avm | 10 | 12 | 83.3% | [details](../tests/swfs/mixed_avm/_results/results_filtered.md) |
 | regression | 347 | 347 | 100% | [details](../tests/swfs/regression/_results/results_filtered.md) |
@@ -31,7 +31,10 @@
 | text | 12 | 12 | 100% | [details](../tests/swfs/text/_results/results_filtered.md) |
 | timeline | 16 | 17 | 94.1% | [details](../tests/swfs/timeline/_results/results_filtered.md) |
 | visual | 149 | 151 | 98.7% | [details](../tests/swfs/visual/_results/results_filtered.md) |
-| **Total** | **4796** | **4922** | **97.4%** | |
+| **Upstream corpus** (all but regression) | **4402** | **4528** | **97.2%** | |
+| **Total** (upstream + this project's own suite) | **4749** | **4875** | **97.4%** | |
+
+*Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
 *52 tests ignored.*
 
@@ -50,7 +53,7 @@
 | from_gnash/misc-swfc.all | 550 | 585 | 94.0% |
 | from_gnash/misc-swfmill.all | 95 | 95 | 100% |
 | from_shumway | 2,368 | 2,409 | 98.3% |
-| from_shumway/avm1 | 491 | 491 | 100% |
+| from_shumway/avm1 *(nested)* | 491 | 491 | 100% |
 | import_assets | 14 | 14 | 100% |
 | mixed_avm | 57 | 79 | 72.2% |
 | regression | 3,770 | 3,770 | 100% |
@@ -59,7 +62,7 @@
 | text | 979 | 979 | 100% |
 | timeline | 370 | 371 | 99.7% |
 | visual | 301 | 350 | 86.0% |
-| **Total** | **410,224** | **416,457** | **98.5%** |
+| **Total** | **409,733** | **415,966** | **98.5%** |
 
 ## Failure Breakdown
 

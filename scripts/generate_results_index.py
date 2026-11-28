@@ -138,7 +138,21 @@ def load_all_suites(stem: str = "results"):
             "flash": load_json(results_dir / "results_flash.json") if stem == "results" else None,
         })
 
+    # A results dir nested inside another suite's dir (from_shumway/avm1,
+    # from_avmplus/as3/Vector, ...) is already counted in its parent's
+    # results file. Keep its row for the per-directory view, but mark it so
+    # the totals don't count those tests twice.
+    names = {r["cat_name"] for r in rows}
+    for r in rows:
+        parts = r["cat_name"].split("/")
+        r["nested_in"] = next(("/".join(parts[:i]) for i in range(len(parts) - 1, 0, -1)
+                               if "/".join(parts[:i]) in names), None)
+
     return rows
+
+
+# The project's own fixture suite: tracked here, not part of Ruffle's corpus.
+OWN_SUITES = {"regression"}
 
 
 def generate_report(rows, filtered, mode_label: str = ""):
@@ -220,12 +234,19 @@ def generate_report(rows, filtered, mode_label: str = ""):
     grand_pass = 0
     grand_total = 0
     grand_ignored = 0
+    own_pass = 0
+    own_total = 0
 
     for row, d in suite_rows:
         passed = d.get("pass", 0)
         total = d.get("total", 0)
-        grand_pass += passed
-        grand_total += total
+        nested = row.get("nested_in")
+        if not nested:
+            grand_pass += passed
+            grand_total += total
+            if row["cat_name"] in OWN_SUITES:
+                own_pass += passed
+                own_total += total
 
         rel = row["results_rel"]
         stem = row.get("stem", "results")
@@ -238,14 +259,23 @@ def generate_report(rows, filtered, mode_label: str = ""):
         note = ""
         if meta.get("incomplete"):
             note = " ⚠️"
-        if filtered:
+        if filtered and not nested:
             grand_ignored += meta.get("ignored_count", 0)
 
         rate = format_pct(passed, total)
-        lines.append(f"| {row['cat_name']} | {passed} | {total} | {rate}{note} | {report_link} |")
+        label = row['cat_name']
+        if nested:
+            label += f" *(inside {nested}; not added to Total)*"
+        lines.append(f"| {label} | {passed} | {total} | {rate}{note} | {report_link} |")
 
+    up_pass = grand_pass - own_pass
+    up_total = grand_total - own_total
+    lines.append(f"| **Upstream corpus** (all but {', '.join(sorted(OWN_SUITES))}) "
+                 f"| **{up_pass}** | **{up_total}** | **{format_pct(up_pass, up_total)}** | |")
     grand_rate = format_pct(grand_pass, grand_total)
-    lines.append(f"| **Total** | **{grand_pass}** | **{grand_total}** | **{grand_rate}** | |")
+    lines.append(f"| **Total** (upstream + this project's own suite) | **{grand_pass}** | **{grand_total}** | **{grand_rate}** | |")
+    lines.append("\n*Rows marked \"inside\" are subdirectories whose tests are already in their "
+                 "parent suite's row; they are listed but not added to the totals.*")
     if filtered and grand_ignored:
         lines.append(f"\n*{grand_ignored} tests ignored.*")
     lines.append("")
@@ -271,10 +301,11 @@ def generate_report(rows, filtered, mode_label: str = ""):
     for row, d in suite_rows:
         tests = d.get("tests", [])
         matching, expected, _ = compute_line_stats(tests)
-        all_matching += matching
-        all_expected += expected
+        if not row.get("nested_in"):
+            all_matching += matching
+            all_expected += expected
         acc = format_pct(matching, expected)
-        lines.append(f"| {row['cat_name']} | {matching:,} | {expected:,} | {acc} |")
+        lines.append(f"| {row['cat_name']}{' *(nested)*' if row.get('nested_in') else ''} | {matching:,} | {expected:,} | {acc} |")
 
     all_acc = format_pct(all_matching, all_expected)
     lines.append(f"| **Total** | **{all_matching:,}** | **{all_expected:,}** | **{all_acc}** |")
@@ -300,7 +331,8 @@ def generate_report(rows, filtered, mode_label: str = ""):
             cells = []
             for c in all_categories:
                 v = bd.get(c, 0)
-                totals[c] += v
+                if not row.get("nested_in"):
+                    totals[c] += v
                 cells.append(str(v) if v else "-")
             lines.append(f"| {row['cat_name']} | " + " | ".join(cells) + " |")
 
