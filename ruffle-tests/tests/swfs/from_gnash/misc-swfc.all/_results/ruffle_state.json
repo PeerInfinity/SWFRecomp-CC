@@ -1,0 +1,148 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "from_gnash/misc-swfc.all",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 21
+},
+"tests": {
+"action_execution_order_test10": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"action_execution_order_test12": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"button_test1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_test1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"gotoFrameFromInterval": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"gotoFrameFromInterval2": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"gotoFrameLabelAsFunction": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hello": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"matrix_accuracy_test1": {
+"toml": true,
+"known_failure": "panic",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"mouse_drag_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_destruction_test1": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"movieclip_destruction_test2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_destruction_test3": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"movieclip_destruction_test4": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"opcode_guard_test2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"registerclass_test3": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"soft_reference_test1": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"sound": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stackscope": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"submoviegetvar": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf4opcode": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+}
+}
+}

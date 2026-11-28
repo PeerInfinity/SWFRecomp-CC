@@ -1,0 +1,70 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "text",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 12
+},
+"tests": {
+"auto_size/height": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"auto_size/return": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"auto_size/width": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"br_at_start": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"html_entity_parsing": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"html_entity_whitespace": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"links_in_scrolled_text": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"style_changes_in_html": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_caret_placement_align": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_caret_placement_leading": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_caret_placement_scroll": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_caret_placement_translated_bounds": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

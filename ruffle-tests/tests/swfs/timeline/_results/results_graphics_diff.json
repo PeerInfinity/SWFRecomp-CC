@@ -2,10 +2,10 @@
   "metadata": {
     "old_timestamp": "2026-11-28T07:02:09.867077+00:00",
     "old_git_sha": "3dfab12779f578444ee527167da7ee8e759fe388",
-    "new_timestamp": "2026-11-28T07:02:09.867077+00:00",
-    "new_git_sha": "3dfab12779f578444ee527167da7ee8e759fe388",
+    "new_timestamp": "2026-11-28T21:46:05.981248+00:00",
+    "new_git_sha": "c0386d0b3627e2af2027fc3c35b467d5b525632a",
     "partial": false,
-    "same_commit": true
+    "same_commit": false
   },
   "summary": {
     "old_pass": 16,
@@ -13,21 +13,70 @@
     "old_effective_pass": 17,
     "old_total": 17,
     "old_pass_rate": 94.1,
-    "new_pass": 16,
+    "new_pass": 19,
     "new_ruffle_matched": 1,
-    "new_effective_pass": 17,
-    "new_total": 17,
-    "new_pass_rate": 94.1,
+    "new_effective_pass": 20,
+    "new_total": 21,
+    "new_pass_rate": 90.5,
     "old_mismatched_lines": 1,
-    "new_mismatched_lines": 1,
+    "new_mismatched_lines": 7,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
     "unchanged": 17,
-    "added": 0,
+    "added": 4,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "frame_script_cleanup_register_before_super",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 19,
+        "expected_lines": 19,
+        "matching_lines": 19
+      }
+    },
+    {
+      "test": "frame_script_cleanup_remove_readd",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 17,
+        "expected_lines": 17,
+        "matching_lines": 17
+      }
+    },
+    {
+      "test": "frame_script_cleanup_replace_then_goto",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 14,
+        "expected_lines": 15,
+        "matching_lines": 9
+      }
+    },
+    {
+      "test": "swf_9_frame_script_goto_later_clip",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 10,
+        "expected_lines": 10,
+        "matching_lines": 10
+      }
+    }
+  ]
 }

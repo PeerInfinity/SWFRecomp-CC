@@ -1,0 +1,695 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "from_gnash/misc-ming.all",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 111
+},
+"tests": {
+"BeginBitmapFill": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"BitmapDataDraw": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": null
+},
+"fp15": {
+"output_path": "output.fp15.txt",
+"version": 15,
+"known_failure": null
+}
+}
+},
+"ButtonEventsTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"ButtonPropertiesTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"DefineEditTextTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"DefineEditTextVariableNameTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"DefineEditTextVariableNameTest2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"DefineTextTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"DepthLimitsTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"DragDropTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"DrawingApiTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"EmbeddedFontTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"GradientFillTest": {
+"toml": true,
+"known_failure": "no_ruffle_check",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"KeyEventOrder": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"NetStream-SquareTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"PlaceObject2Test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"PrototypeEventListeners": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": "trace"
+}
+}
+},
+"ResolveEventsTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"RollOverOutTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextSnapshotTest": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"VarAndCharClashTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Version4Loader": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Video-EmbedSquareTest": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"action_order/ActionOrderTest3": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"action_order/ActionOrderTest4": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"action_order/ActionOrderTest5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"action_order/PlaceAndRemove": {
+"toml": true,
+"known_failure": "panic",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"action_order/action_execution_order_extend_test": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"action_order/action_execution_order_test": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": "trace"
+}
+}
+},
+"action_order/action_execution_order_test1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test11": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"action_order/action_execution_order_test7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test8-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test8-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_order/action_execution_order_test9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"attachExtImported": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"attachImported": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"attachMovieLoopingTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"attachMovieTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"callFunction_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"consecutive_goto_frame_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test10": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test11": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test2": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test3": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displaylist_depths/displaylist_depths_test9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"duplicate_movie_clip_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"duplicate_movie_clip_test2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"event_handler_scope_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_label_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"getTimer_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"get_frame_number_test": {
+"toml": true,
+"known_failure": "panic",
+"output_txt": true
+},
+"gotoFrame2Test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_frame_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"init_action/InitActionTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"init_action/InitActionTest2": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"instanceNameTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"key_event_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"loading/LoadBitmapTest": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": null
+}
+}
+},
+"loading/LoadVarsTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loading/loadMovieTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"loop/loop_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loop/loop_test10": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"loop/loop_test2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loop/loop_test3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loop/loop_test4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loop/loop_test5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loop/loop_test6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"loop/loop_test7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"loop/loop_test8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loop/loop_test9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loop/simple_loop_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"frame1.expected.png",
+"frame2.expected.png",
+"frame3.expected.png",
+"frame5.expected.png",
+"frame6.expected.png",
+"frame7.expected.png"
+]
+},
+"masks_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"masks_test2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"matrix_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"morph_test1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"frame1.expected.png",
+"frame2.expected.png",
+"frame3.expected.png",
+"frame4.expected.png",
+"frame5.expected.png",
+"frame6.expected.png"
+]
+},
+"move_object_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"multi_doactions_and_goto_frame_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"new_child_in_unload_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"opcode_guard_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"path_format_test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true,
+"flash_fixed": [
+"test.toml"
+]
+},
+"place_and_remove_object_insane_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"place_and_remove_object_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"place_object_test": {
+"toml": true,
+"known_failure": "trace",
+"image_known_failure": [
+"output"
+],
+"output_txt": true,
+"flash_fixed": [
+"test.toml"
+]
+},
+"place_object_test2": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true,
+"flash_fixed": [
+"test.toml"
+]
+},
+"register_class/RegisterClassTest3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"register_class/RegisterClassTest4": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"register_class/registerClassTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"register_class/registerClassTest2": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"replace_buttons1test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"replace_shapes1test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"replace_sprites1test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"reverse_execute_PlaceObject2_test1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"reverse_execute_PlaceObject2_test2": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"runtime_vm_stack_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"shape_test": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"static_vs_dynamic1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"static_vs_dynamic2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline_var_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unload_movieclip_test1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

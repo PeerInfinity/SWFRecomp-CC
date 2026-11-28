@@ -1,0 +1,46 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "swf",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 7
+},
+"tests": {
+"convolution_filter_big_matrix": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lzma_length_too_long": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"lzma_length_too_short": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_length_too_long": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_length_too_short_no_end": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_length_too_short_no_second_frame": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_length_zero": {
+"toml": true,
+"known_failure": null,
+"ignore": true,
+"output_txt": true
+}
+}
+}

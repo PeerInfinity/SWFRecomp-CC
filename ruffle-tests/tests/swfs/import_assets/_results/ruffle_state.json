@@ -1,0 +1,25 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "import_assets",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 3
+},
+"tests": {
+"avm1_imports_avm1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1_non_swf_import": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"empty_url": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

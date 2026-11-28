@@ -1,0 +1,94 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "fonts",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 9
+},
+"tests": {
+"device_font_glyph_fallback": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"embedded": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"freetype": {
+"output_path": null,
+"version": null,
+"known_failure": null
+}
+},
+"output_txt": true
+},
+"device_font_kerning": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"embedded": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"freetype": {
+"output_path": null,
+"version": null,
+"known_failure": null
+}
+},
+"output_txt": true
+},
+"device_font_list": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"device_font_name_case": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"device_font_no_ink": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"embedded": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"freetype": {
+"output_path": "output.freetype.txt",
+"version": null,
+"known_failure": null
+}
+},
+"output_txt": true
+},
+"embed_matching/fallback_preferences": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"embed_matching/match_style": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"embed_matching/no_font_found": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"embed_name_lookup": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

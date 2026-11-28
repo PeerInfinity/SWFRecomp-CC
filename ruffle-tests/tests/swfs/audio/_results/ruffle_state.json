@@ -1,0 +1,35 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "audio",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 5
+},
+"tests": {
+"aac": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"g711": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"g711_event_alaw": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"g711_event_mulaw": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stream_incomplete_loop": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}
