@@ -11,7 +11,7 @@ By kind: config 20, image 70, nondeterministic 2, trace 18. `config` means the c
 
 Excluded: the B1 entries ruled CORRECTED, where Ruffle's golden was right ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
-**Regenerate:** `python3 scripts/generate_upstream_reports.py` (needs the upstream mirrors downloaded, which also applies the fixes). Image metrics use Ruffle's metric: outliers counted per RGBA channel above the test's tolerance.
+**Regenerate:** `python3 scripts/generate_upstream_reports.py` (needs the upstream mirrors downloaded, which also applies the fixes). Image metrics use Ruffle's metric: outliers counted per RGBA channel above the test's tolerance. **Re-run it after every `fixes.json` edit:** `python3 ruffle-tests/apply_flash_fixes.py --check` fails while a `fixes.json` test has no report, a report outlives its entry, or this index disagrees with the report files (it reads `manifest.json`, so it needs no download); the weekly full CI run diffs a fresh generation against this tree in its job summary.
 
 | test | kind | source | finding (golden vs FP32) | report |
 |---|---|---|---|---|

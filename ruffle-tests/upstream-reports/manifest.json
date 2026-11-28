@@ -1,0 +1,776 @@
+{
+ "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
+ "fixes_entries": 100,
+ "reports": [
+  {
+   "test": "avm1/global_instance_decls",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "avm1/global_instance_decls.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/goto_rewind_movieclip_replace",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/goto_rewind_movieclip_replace.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/mcl_loadclip",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/mcl_loadclip.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/mcl_mislabeled_target",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/mcl_mislabeled_target.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/mcl_target_gif87a",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/mcl_target_gif87a.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/mcl_target_gif89a",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/mcl_target_gif89a.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/mcl_target_jpg",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/mcl_target_jpg.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/mcl_target_png",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/mcl_target_png.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/mcl_unloadclip",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/mcl_unloadclip.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/movieclip_hittest_shapeflag",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/movieclip_hittest_shapeflag.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/watch_recursion_double_swf6",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/watch_recursion_double_swf6.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/watch_recursion_swf6",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm1/watch_recursion_swf6.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/bitmapdata_opaque",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/bitmapdata_opaque.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/blend_scroll",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/blend_scroll.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/dependent_strings",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm2/dependent_strings.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/displayobject_mask",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/displayobject_mask.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/displayobject_scrollrect",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/displayobject_scrollrect.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/graphics_bad_direct_commands",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/graphics_bad_direct_commands.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/graphics_draw_path",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/graphics_draw_path.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/loader_applicationDomain",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm2/loader_applicationDomain.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/loader_loadbytes_events",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/loader_loadbytes_events.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/mouse_pick_dobj_mask",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/mouse_pick_dobj_mask.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/mouse_pick_non_interactive_dobj_mask",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "avm2/mouse_pick_non_interactive_dobj_mask.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/slot_holes_fail",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm2/slot_holes_fail.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/slot_id_exceeds_trait_count",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm2/slot_id_exceeds_trait_count.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/swf_9_goto_in_construct_frame",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm2/swf_9_goto_in_construct_frame.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/swz",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm2/swz.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/try_catch_typed",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "report": "avm2/try_catch_typed.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_10",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_10.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_10_1",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_10_1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_10_10",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_10_10.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_10_11",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_10_11.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_11",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_11.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_12",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_12.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_12_1",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_12_1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_13",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_13.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_15_1",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_15_1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_17_1",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_17_1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_22_1",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_22_1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_28_1",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_28_1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_29_1",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_29_1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_35_1",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_35_1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/ecma3/Date/e15_9_5_4",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_avmplus/ecma3/Date/e15_9_5_4.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/loop/simple_loop_test",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_gnash/misc-ming.all/loop/simple_loop_test.md",
+   "fixes_entries": 6
+  },
+  {
+   "test": "from_gnash/misc-ming.all/morph_test1",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_gnash/misc-ming.all/morph_test1.md",
+   "fixes_entries": 6
+  },
+  {
+   "test": "from_gnash/misc-ming.all/path_format_test",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_gnash/misc-ming.all/path_format_test.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/place_object_test",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_gnash/misc-ming.all/place_object_test.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/place_object_test2",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_gnash/misc-ming.all/place_object_test2.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/acid/acid-color",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-color.md",
+   "fixes_entries": 2
+  },
+  {
+   "test": "from_shumway/acid/acid-filter",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-filter.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/acid/acid-gc",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-gc.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/acid/acid-gradient-1",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-gradient-1.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/acid/acid-large",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-large.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/acid/acid-scale",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-scale.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/gradientTransform",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_shumway/gradientTransform.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/invalidClipDepth",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "from_shumway/invalidClipDepth.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/timeline/nav/clipDepth",
+   "source": "flash_fixes",
+   "kind": "config",
+   "report": "from_shumway/timeline/nav/clipDepth.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/add",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/add.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/alpha_no_layer",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/alpha_no_layer.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/darken",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/darken.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/difference",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/difference.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/erase_no_layer",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/erase_no_layer.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/hardlight",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/hardlight.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/invert",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/invert.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/layer_alpha",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/layer_alpha.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/layer_erase",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/layer_erase.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/lighten",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/lighten.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/multiply",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/multiply.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/overlay",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/overlay.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/screen",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/screen.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/blend_modes/subtract",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/blend_modes/subtract.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/cache_as_bitmap/drawing_api",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/cache_as_bitmap/drawing_api.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/cache_as_bitmap/nested_rotation",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/cache_as_bitmap/nested_rotation.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/definefont4",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/definefont4.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/drawing_api/cursor",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/drawing_api/cursor.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/drawing_api/drawing_order",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/drawing_api/drawing_order.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/drawing_api/gradient_focal_point",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/drawing_api/gradient_focal_point.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/color_matrix",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/filters/color_matrix.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/fonts/glyph",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/fonts/glyph.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/opaque_background",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/opaque_background.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/gradients/focal_radial",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/gradients/focal_radial.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/gradients/gradients",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/gradients/gradients.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/gradients/reflect",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/gradients/reflect.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/gradients/repeat",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/gradients/repeat.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/heavy_tesselation",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/heavy_tesselation.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/layers",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/layers.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/overlaps",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/overlaps.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/strokes/scale",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/strokes/scale.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/text_field_mask",
+   "source": "flash_fixes",
+   "kind": "image",
+   "report": "visual/simple_shapes/text_field_mask.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/bitmapdata_applyfilter_blur",
+   "source": "no swap",
+   "kind": "image",
+   "report": "avm2/bitmapdata_applyfilter_blur.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "avm2/symbol_class_conflict",
+   "source": "no swap",
+   "kind": "image",
+   "report": "avm2/symbol_class_conflict.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "from_shumway/acid/acid-chars",
+   "source": "no swap",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-chars.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "from_shumway/acid/acid-color-0",
+   "source": "no swap",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-color-0.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "from_shumway/acid/acid-gradient",
+   "source": "no swap",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-gradient.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "from_shumway/acid/acid-gradient-0",
+   "source": "no swap",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-gradient-0.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "from_shumway/acid/acid-gradient-2",
+   "source": "no swap",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-gradient-2.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "from_shumway/acid/acid-text",
+   "source": "no swap",
+   "kind": "image",
+   "report": "from_shumway/acid/acid-text.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "from_shumway/doubleAndRegister",
+   "source": "no swap",
+   "kind": "image",
+   "report": "from_shumway/doubleAndRegister.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "from_shumway/gradient",
+   "source": "no swap",
+   "kind": "image",
+   "report": "from_shumway/gradient.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/cache_as_bitmap/avm2_button",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/cache_as_bitmap/avm2_button.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/drawing_api/fills_and_lines",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/drawing_api/fills_and_lines.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/filters/blur_quality",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/filters/blur_quality.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/filters/blur_size_grows",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/filters/blur_size_grows.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/filters/displacement_map",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/filters/displacement_map.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/filters/drop_shadow_angles",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/filters/drop_shadow_angles.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/simple_shapes/masks",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/simple_shapes/masks.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/simple_shapes/masks_equal_clipdepth",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/simple_shapes/masks_equal_clipdepth.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "visual/video/colorconversion/h263",
+   "source": "no swap",
+   "kind": "image",
+   "report": "visual/video/colorconversion/h263.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "avm2/bom",
+   "source": "not reproducible",
+   "kind": "nondeterministic",
+   "report": "avm2/bom.md",
+   "fixes_entries": 0
+  },
+  {
+   "test": "avm2/loader_load",
+   "source": "not reproducible",
+   "kind": "nondeterministic",
+   "report": "avm2/loader_load.md",
+   "fixes_entries": 0
+  }
+ ]
+}

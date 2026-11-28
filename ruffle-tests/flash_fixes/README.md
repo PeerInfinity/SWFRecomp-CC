@@ -40,7 +40,10 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
 
 Every entry has an upstream report, a self-contained write-up for the Ruffle developers (test, Ruffle's golden, the
 FP32 capture, the diff, the capture method): see the **[upstream reports index](../upstream-reports/README.md)**, which
-also lists all 100 `fixes.json` entries one by one. The table below groups entries by batch and is not exhaustive;
+also lists all 100 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
+`python3 ruffle-tests/apply_flash_fixes.py --check` enforces the coverage (it exits 1 while an entry's test has no
+report, a report outlives its entry, or the index counts disagree; no download needed), and the weekly full CI run
+reports any drift from a fresh generation in its job summary. The table below groups entries by batch and is not exhaustive;
 `fixes.json` is the source of truth.
 
 | test | file | added | evidence | effect when added | report |

@@ -2,7 +2,14 @@
 """Generate ruffle-tests/upstream-reports/: one report per Ruffle test whose golden a
 Flash Player 32 capture disproves (or, for two rows, shows to be non-reproducible).
 
-    python3 scripts/generate_upstream_reports.py
+    python3 scripts/generate_upstream_reports.py [--out DIR]
+
+`--out DIR` writes the tree somewhere else (links inside it are still computed for the
+committed location, so `diff -r DIR ruffle-tests/upstream-reports` shows only real
+drift); the weekly full CI run does this and reports the diff in its job summary.
+Besides the reports and README.md it writes `manifest.json` (every report: test,
+source, kind), which `ruffle-tests/apply_flash_fixes.py --check` reads to enforce
+coverage without the mirrors downloaded. Re-run after editing `fixes.json`.
 
 Inputs (repo-cleanup slice U1, input list = ruffle-tests/policy/B1_RVF_AUDIT.md
 §"Capture-backed 'Ruffle golden is wrong': input for slice U1"):
@@ -21,6 +28,7 @@ Ruffle's metric (outliers counted per RGBA channel above the test's tolerance).
 The output is deterministic; re-running on an unchanged tree changes nothing.
 Nothing here files anything upstream.
 """
+import argparse
 import difflib
 import hashlib
 import json
@@ -36,7 +44,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RT = os.path.join(ROOT, "ruffle-tests")
 SWFS = os.path.join(RT, "tests", "swfs")
 FIXES = os.path.join(RT, "flash_fixes")
-OUT = os.path.join(RT, "upstream-reports")
+OUT = os.path.join(RT, "upstream-reports")  # committed location: every link is computed relative to it
+WRITE_DIR = OUT                             # where files are written (--out)
 CAPS = os.path.join(RT, "policy", "captures", "b1")
 UPSTREAM_TREE = "https://github.com/ruffle-rs/ruffle/tree/master/tests/tests/swfs/"
 UPSTREAM_BLOB = "https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/"
@@ -324,14 +333,20 @@ def policy_docs_naming(test):
 
 
 def write(test, lines):
-    p = os.path.join(OUT, test + ".md")
+    p = os.path.join(WRITE_DIR, test + ".md")
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f:
         f.write("\n".join(lines))
-    return p
+    return test + ".md"
 
 
 def main():
+    global WRITE_DIR
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--out", help="write the tree here instead of ruffle-tests/upstream-reports/")
+    a = ap.parse_args()
+    if a.out:
+        WRITE_DIR = os.path.abspath(a.out)
     with open(os.path.join(FIXES, "fixes.json")) as f:
         fixes = json.load(f)
     by_test = defaultdict(list)
@@ -381,21 +396,34 @@ def main():
          "([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).",
          "",
          "**Regenerate:** `python3 scripts/generate_upstream_reports.py` (needs the upstream mirrors downloaded, which also "
-         "applies the fixes). Image metrics use Ruffle's metric: outliers counted per RGBA channel above the test's tolerance.",
+         "applies the fixes). Image metrics use Ruffle's metric: outliers counted per RGBA channel above the test's tolerance. "
+         "**Re-run it after every `fixes.json` edit:** `python3 ruffle-tests/apply_flash_fixes.py --check` fails while a "
+         "`fixes.json` test has no report, a report outlives its entry, or this index disagrees with the report files "
+         "(it reads `manifest.json`, so it needs no download); the weekly full CI run diffs a fresh generation against "
+         "this tree in its job summary.",
          "",
          "| test | kind | source | finding (golden vs FP32) | report |",
          "|---|---|---|---|---|"]
     for test, kind, finding, path, n, src in rows:
         src_txt = f"flash_fixes ×{n}" if src == "flash_fixes" else src
-        I.append(f"| `{test}` | {kind} | {src_txt} | {finding.replace('|', '/')} | [report]({rel(OUT, path)}) |")
+        I.append(f"| `{test}` | {kind} | {src_txt} | {finding.replace('|', '/')} | [report]({path}) |")
     I += ["", "## Every `flash_fixes` entry", "",
           f"All {len(fixes)} [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.", "",
           "| # | test | file | kind | added | report |", "|---:|---|---|---|---|---|"]
     for i, e in enumerate(fixes, 1):
         I.append(f"| {i} | `{e['test']}` | `{e['file']}` | {e['kind']} | {e['added']} | [report]({e['test']}.md) |")
     I.append("")
-    with open(os.path.join(OUT, "README.md"), "w") as f:
+    with open(os.path.join(WRITE_DIR, "README.md"), "w") as f:
         f.write("\n".join(I))
+    manifest = {"_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. "
+                        "source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), "
+                        "not reproducible (FP32 nondeterministic).",
+                "fixes_entries": len(fixes),
+                "reports": [{"test": t, "source": src, "kind": k, "report": path, "fixes_entries": n}
+                            for t, k, _f, path, n, src in rows]}
+    with open(os.path.join(WRITE_DIR, "manifest.json"), "w") as f:
+        json.dump(manifest, f, indent=1)
+        f.write("\n")
     print(f"wrote {len(rows)} reports + README.md ({n_fix_tests} flash_fixes tests / {len(fixes)} entries)")
 
 

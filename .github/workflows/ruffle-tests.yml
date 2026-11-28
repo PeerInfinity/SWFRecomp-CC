@@ -1254,6 +1254,42 @@ jobs:
             --mode=no-graphics \
             --expected-suffix=flash || true
 
+      # Upstream-report drift (repo-cleanup U2). Only on the full corpus,
+      # where every suite was downloaded and the flash fixes applied (the
+      # setup-tests artifact above carries the mirrors and their
+      # `.upstream` originals): a partial run would report false drift.
+      # Regenerates ruffle-tests/upstream-reports/ into a temp dir and
+      # diffs it against the committed tree. REPORT ONLY: it never fails
+      # the run, never writes under the checkout, and never touches the
+      # results-branch publish. Drift means upstream changed a golden or
+      # test.toml a report quotes; re-run the generator locally and commit.
+      - name: Upstream-report drift (full corpus only)
+        if: ${{ !cancelled() && inputs.categories == 'full' }}
+        continue-on-error: true
+        run: |
+          python3 -m pip install --quiet numpy || true
+          OUT="$RUNNER_TEMP/upstream-reports"
+          rm -rf "$OUT"
+          {
+            echo "## Upstream-report drift"
+            echo
+            if ! python3 scripts/generate_upstream_reports.py --out "$OUT" > "$RUNNER_TEMP/ur-gen.log" 2>&1; then
+              echo "⚠️ Generator failed (report only; the run is unaffected):"
+              echo; echo '```'; tail -20 "$RUNNER_TEMP/ur-gen.log"; echo '```'
+            elif diff -rq "$OUT" ruffle-tests/upstream-reports > "$RUNNER_TEMP/ur-diff.txt" 2>&1; then
+              echo "Clean: a fresh generation matches the committed \`ruffle-tests/upstream-reports/\` ($(tail -1 "$RUNNER_TEMP/ur-gen.log"))."
+            else
+              echo "⚠️ Drift: $(wc -l < "$RUNNER_TEMP/ur-diff.txt") file(s) differ from the committed tree. Re-run \`python3 scripts/generate_upstream_reports.py\` locally, review, commit."
+              echo; echo '```'
+              sed "s#$OUT#<fresh>#g" "$RUNNER_TEMP/ur-diff.txt" | head -60
+              echo '```'
+              echo; echo '<details><summary>diff (first 200 lines)</summary>'; echo; echo '```diff'
+              diff -ru ruffle-tests/upstream-reports "$OUT" | sed "s#$OUT#<fresh>#g" | head -200
+              echo '```'; echo; echo '</details>'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/ur-gen.log" || true
+
       - name: ccache stats
         if: always()
         run: ccache -s
