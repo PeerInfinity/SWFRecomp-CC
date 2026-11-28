@@ -107,7 +107,7 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
   - `tests/swfs/from_shumway/` — 229 tests from Shumway (AVM1 + AVM2, unfiltered)
   - nine small categories (`timeline`, `text`, `swf`, `import_assets`, `audio`, `fonts`, `visual`, `mixed_avm`, `stage3d`) — ~215 tests, CI `misc` group
   - `tests/swfs/regression/` — hand-written by this project, never downloaded; fully git-tracked. Run with `--tests-dir=ruffle-tests/tests/swfs/regression`. New custom tests go here, NOT in the upstream mirrors above (see that suite's `README.md`).
-- `SWFRecomp/tests/` — Old hand-written test suite (158 trace tests + 59 graphics tests, all passing)
+- `SWFRecomp/tests/` — Old hand-written test suite (~170 trace + ~65 graphics test dirs as of 2026-11-28)
 - `SWFRecomp/scripts/` — Build scripts (build_test.sh, deploy_example.sh, etc.)
 - `scripts/` — Test result processing scripts (diff, markdown generation)
 
@@ -115,7 +115,7 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 
 1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): ~4,580 upstream tests across the suites above, plus ~350 in `regression/`. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via GitHub Actions workflow (manual dispatch).
 
-2. **Old tests** (`SWFRecomp/tests/`): 115 hand-written tests. Per-test `validate.py` validators. Runner is `all_tests.sh`. Results in `test_results.json`. Run locally only.
+2. **Old tests** (`SWFRecomp/tests/`): The hand-written suite above. Per-test `validate.py` validators. Runner is `all_tests.sh`. Results in `test_results.json`. Run locally only.
 
 ## Browser Performance Measurement (standing capability — don't rediscover)
 
