@@ -1289,3 +1289,100 @@ recorded below once it completes.
 ### Next slice
 
 **U1: upstream reports with an index** (§16). Its input is `B1_RVF_AUDIT.md`'s U1 section.
+
+### C1 closeout (2026-11-28, session `cleanup-c1-ci-ruffle-comparison`)
+
+**Done.** `ruffle-tests/results/RUFFLE_COMPARISON.md` is now written by CI on every publishing run. Commits: `c0386d0b3`
+(generator, snapshot, CI wiring, retirement), results merge `17a37a763` (publish `5bb30b6b3`), and `299305a4c` (README
+and `flash_fixes/README.md` links). This closeout is the last commit.
+
+**Design.**
+- **Axis.** The comparison covers the trace verdict only. Image comparisons are a separate track with their own
+  baseline, and they never gate pass or fail.
+- **Per row** (every top-level upstream suite, AVM1 and AVM2):
+  - **Ours:** `pass`, `rm` or `fail`, from `results_graphics.json`. The fail cell carries the status.
+  - **Ruffle:** read the way Ruffle's own runner reads `test.toml`.
+    - *passes*.
+    - *KF*: the top-level `known_failure`, in all three `KnownFailure` shapes (`true`, `.ruffle_check = false`,
+      `.panic`), or the KF of the graded subtest. The graded subtest is chosen with the same rule as
+      `verify_output.resolve_expected_filename`: none if `output.txt` exists, otherwise the highest version.
+      `<test>__<variant>` allow_networking rows use their own variant.
+    - *doesn't run*: `ignore = true`, or no `test.toml`. `regression_tests.rs` discovers tests by `test.toml`.
+    - The notes column also shows panics, `required_features` and image KF.
+  - **FP32:**
+    - *golden fixed*: a trace-axis `fixes.json` entry whose `.upstream` file is present on the run, so the fix was
+      really applied (not merely listed);
+    - otherwise the s28 trace-provenance verdict: `= FP32`, `= FP32 (Win)`, `≠ FP32`, `untestable` or
+      `FP10 variant`;
+    - otherwise blank, which means "not checked".
+- **Buckets per suite:** both pass, we pass and Ruffle KF, `rm`, both fail, Ruffle passes and we fail, Ruffle doesn't
+  run (split into we pass and we fail), and unknown. There is also an FP32 × ours cross-tab.
+- **Totals:** `nested_in` skips nested results dirs, and the skipped dirs are named in the header. `regression` is a
+  separate section with our verdict only.
+- **The row list** covers every row except plain both-pass rows that have no FP32 note. Those are counted, not
+  listed.
+- **No `_FILTERED` variant.** "Where are we versus Ruffle" should not hide accepted diffs.
+- **No per-row JSON.** It cost 625 KB per publish for rows a reader can derive.
+
+**Plumbing.** Ruffle's state has to be known for suites a `categories=all` run doesn't download.
+- `ruffle-tests/download_tests.sh` stamps each category it downloads with `ruffle_commit.txt`, which is gitignored.
+  It is deliberately not a dotfile, because `upload-artifact` drops hidden files between jobs.
+- `scripts/ci/snapshot_ruffle_state.py` runs in `publish_results.sh` before the branch switch. It writes
+  `<suite>/_results/ruffle_state.json` straight into the `/tmp/results_backup` tree, for stamped categories only.
+  - An unstamped suite gets no file, so the branch keeps its last snapshot: the conditional `image_results` rule.
+  - Test files are no proof that a suite was downloaded: `avm1/external_interface/test.toml` is git-tracked. That is
+    why the stamp is required.
+  - TOML 1.1 multi-line inline tables, which Python 3.12's `tomllib` rejects (3 avm1 files), fall back to a line
+    scan.
+- `scripts/generate_ruffle_comparison.py` is rewritten. It reads the merged `results_graphics.json` files, the
+  `ruffle_state.json` files, `flash_fixes/fixes.json` and the new `flash_fixes/fp32_trace_provenance.json`.
+  - `fp32_trace_provenance.json` holds the 315 s28 verdicts, imported verbatim from the history repo's
+    `trace-provenance.md` tables A, B and C.
+  - It is the only machine-readable FP32 trace provenance, and it gets replaced, not merged, when a sweep
+    supersedes s28.
+  - The s27 image-provenance `merged.json` was left out, because this comparison has no image axis.
+  - `publish_results.sh` backs up and restores both `flash_fixes` JSONs, like `ignored_tests.txt`.
+- **Retired:**
+  - `results/RUFFLE_COMPARISON{,_FILTERED}.md` (the 2026-05-09 AVM1-only snapshot) were deleted on master;
+  - the old generator's content was replaced (it is in history at `68340372a`).
+  - The branch's stale root copies stay untouched on purpose. A plain merge then deletes an unmodified file on
+    master's side, while deleting them on the branch too risks git pairing that delete with the new file as a
+    rename (rename/delete).
+  - Replayed in scratch worktrees before landing: clean, with 0 root `RUFFLE_*`.
+
+**CI.**
+
+| Run | Mode | SHA | Result | Merge | Status moves (`corpus_status_diff.py bf5b10c70 5bb30b6b3`) |
+|---|---|---|---|---|---|
+| `46189388259` | graphics, `full` | `c0386d0b3` | green, published `5bb30b6b3` | `17a37a763`; `RUFFLE_RESULTS_GRAPHICS{,_FILTERED}.md` conflicted with D1's clean-worktree regeneration (`a86c97c1c`), so `--theirs` was taken; 0 root `RUFFLE_*` | **0** on the 4,927 intersection, so no pass→fail |
+
+- **New upstream tests (4, timeline).** `frame_script_cleanup_register_before_super`, `_remove_readd` and
+  `swf_9_frame_script_goto_later_clip` pass. **`frame_script_cleanup_replace_then_goto` is `output_mismatch`.** It is
+  new, not a regression, and Ruffle passes it.
+- Upstream is now 4,584 tests. Every suite was snapshotted at Ruffle `e3b18c31e`.
+
+**Sanity check (read fresh after the merge).**
+- The comparison's upstream total and our passes are **4,419 of 4,584**. That equals
+  `RUFFLE_RESULTS_GRAPHICS.md`'s "Upstream corpus" row exactly. Its 131 `rm` plus 34 fail (21 both fail + 13 Ruffle
+  passes) also equal the table.
+- Buckets: 4,126 both pass, **282 we pass where Ruffle is KF**, 131 `rm`, 21 both fail, **13 Ruffle passes and we
+  fail**, and 11 Ruffle doesn't run (all of which we pass).
+- Ruffle passes 4,139 (90.3%) by its own flags.
+- Spot checks:
+  - `avm1/date`: Ruffle passes, we fail; upstream `test.toml` has no KF.
+  - `goto_rewind_movieclip_replace`: we pass, KF, golden fixed.
+  - `misc-ming.all/get_frame_number_test`: KF (Ruffle panics).
+  - `action_order/action_execution_order_test`: `rm`, KF via `subtest fp10`, = FP32.
+  - `avm2/external_interface`: doesn't run (no `test.toml`).
+  - `native_objects_swf6`: we pass, KF, = FP32.
+- **FP32 cross-tab:** 96 `rm` rows are graded against a golden known to be FP32 (73 Linux, 20 Windows, 3 fixed).
+  The README's "about 85" (D1) was counted differently and is not regenerated; the comparison is the live figure.
+
+**Overturned in the brief (§Task 2).** "From the downloaded corpus's `test.toml` files" alone can't work on most
+runs. A `categories=all` run downloads only five suites, which is why the per-suite snapshot rides the results
+branch.
+
+### Next slice
+
+**U1: upstream reports with an index** (§16; its input is `B1_RVF_AUDIT.md`'s U1 section). B1's per-change CI is
+cleared to dispatch.
