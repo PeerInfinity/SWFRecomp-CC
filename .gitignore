@@ -323,3 +323,5 @@ SWFRecomp/tests/swfbridge_toy_as3/recompiled/
 # tracked fixture dirs (e.g. regression/); upstream suites are ignored wholesale.
 ruffle-tests/tests/swfs/**/*.actual.png
 ruffle-tests/tests/swfs/**/*.difference.png
+# Upstream commit stamp written per category by download_tests.sh (C1).
+ruffle-tests/tests/swfs/**/ruffle_commit.txt

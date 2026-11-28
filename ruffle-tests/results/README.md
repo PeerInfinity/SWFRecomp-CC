@@ -8,7 +8,13 @@ by hand.
 |---|---|
 | `RUFFLE_RESULTS_GRAPHICS.md` / `_FILTERED.md` | `mode=graphics` (the per-change CI mode), every suite |
 | `RUFFLE_RESULTS.md` / `_FILTERED.md` | `mode=no-graphics` (weekly canary), every suite |
-| `RUFFLE_COMPARISON.md` / `_FILTERED.md` | SWFRecomp vs Ruffle pass/fail buckets. **Not CI-generated**: a 2026-05-09 snapshot from `scripts/generate_ruffle_comparison.py` (run by hand) |
+| [`RUFFLE_COMPARISON.md`](RUFFLE_COMPARISON.md) | **SWFRecomp vs Ruffle vs Flash Player 32**, every suite: per test, our verdict (graphics mode), Ruffle's own `test.toml` state (`known_failure`, `ignore`), and the golden's FP32 status where a capture exists; per-suite buckets (both pass, we pass and Ruffle fails, Ruffle passes and we fail, ...). `scripts/generate_ruffle_comparison.py`, from each suite's `results_graphics.json` + `ruffle_state.json` |
+
+Never regenerate these locally and commit them: a local tree carries untracked nested `_results` dirs and stale
+mirrors that leak into the totals. `ruffle_state.json` (per suite, next to the results JSONs) is written by
+`scripts/ci/snapshot_ruffle_state.py` only for the suites a run downloads, so a `categories=all` run keeps
+from_avmplus' and the misc suites' last snapshot. The comparison replaced a hand-run, AVM1-only 2026-05-09 snapshot
+(`RUFFLE_COMPARISON{,_FILTERED}.md`, retired in repo-cleanup slice C1; in git history before that commit).
 
 `_FILTERED` excludes the tests on `ruffle-tests/ignored_tests.txt` and the per-suite ignore lists. Per-suite detail is
 in each suite's `ruffle-tests/tests/swfs/<suite>/_results/`. These files lived at the repo root until repo-cleanup

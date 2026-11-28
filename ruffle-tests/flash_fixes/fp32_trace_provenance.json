@@ -1,0 +1,1590 @@
+{
+ "_about": "FP32 trace-golden provenance, imported verbatim from the s28 trace-provenance sweep (SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance.md, tables A/B/C; done 2026-11-25 against results e1425f417). Read by scripts/generate_ruffle_comparison.py for the FP32 column. Verdicts describe the upstream golden AS OF 2026-11-25; a later flash_fixes entry supersedes a row. The 167 sampled passing rows whose pinned FP32 equalled the golden byte for byte are not enumerated in the source and so are not here. Replace this file (do not hand-merge) when a new trace sweep supersedes s28.",
+ "verdict_codes": {
+  "flash": "golden = Flash",
+  "flash_windows": "golden = Flash (Windows FP32)",
+  "not_flash": "golden ≠ Flash (we don't either)",
+  "not_flash_we_match": "golden ≠ Flash (we match Flash)",
+  "fp10_variant": "golden = FP10 variant; FP32 differs",
+  "untestable": "untestable"
+ },
+ "source_date": "2026-11-25",
+ "source_results": "e1425f417",
+ "tests": {
+  "avm1/allow_networking_import_assets": {
+   "graded_file": "output.all.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "avm1/allow_networking_import_assets2": {
+   "graded_file": "output.all.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "avm1/asnative_instrument": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "avm1/asnative_sweep": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/attach_movie_export_not_yet_run": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/bitmap_data_thorough/copyPixels": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/bitmap_data_thorough/paletteMap": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/bitmap_data_thorough/perlinNoise": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/bitmap_data_thorough/pixelDissolve": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "avm1/bitmapdata_custom_rectangle": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/date": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "avm1/edittext_onscroller": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "avm1/external_interface_monkeypatch": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm1/form_loader_encoding_4": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/global_instance_decls": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "avm1/global_proto_decls": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm1/global_proto_decls_delete": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm1/globals_monkeypatch": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "avm1/globals_swf5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm1/goto_rewind_movieclip_replace": {
+   "graded_file": "output.txt",
+   "verdict": "not_flash_we_match",
+   "status_at_capture": "rm"
+  },
+  "avm1/load_cancel_via_unloadclip": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/load_cancel_via_unloadmovie": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/mcl_replace_root_swf7_to_swf5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/mcl_replace_root_swf7_to_swf6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/movieclip_hittest_shapeflag": {
+   "graded_file": "output.txt",
+   "verdict": "not_flash",
+   "status_at_capture": "mm"
+  },
+  "avm1/movieclip_library_state_values": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "avm1/native_objects_swf6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm1/root_onload": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "pass"
+  },
+  "avm1/sandbox_type_remote": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "avm1/set_property_values/swf4": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm1/tab_ordering_properties_tab_index_edge_case": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/target_paths/swf5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/target_paths/swf6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/textfield_props_swf5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/virtual_property_recursion_swf6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/watch_recursion_double_swf6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm1/watch_recursion_swf6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/allow_networking": {
+   "graded_file": "output.all.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "avm2/amf_array_serialization": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "avm2/array_access_oob_interpreter": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/array_sort_swf10_64bit": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/avm1_root": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm2/blend_transform": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/bom": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm2/bounds_mode": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/coerce_property": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "avm2/coerce_to_primitive_side_effects_with_nulls": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/collator_compare_basic": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "avm2/dependent_strings": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "avm2/dictionary_weak_keys": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/displayobjectcontainer_stopallmovieclips_nonconstructed": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/edittext_device_transform_layout": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/edittext_getcharboundaries_culling": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/edittext_getcharboundaries_missing_embedded_font": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/edittext_set_text_same_after_edits": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/edittext_tab_stops": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/encode_uri_surrogate_pair_swf10": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/error_1034_debug_string": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "avm2/event_handler_exception": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/filereference_save_and_load": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "avm2/freestanding_superclass": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/goto_queued_invalid/swf9": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "pass"
+  },
+  "avm2/gradient_values_readback": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/graphics_draw_path": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/groupelement_text": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/html_text_img_parsing": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "avm2/int_toexponential": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/json_parse_numbers": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/loader_applicationDomain": {
+   "graded_file": "output.txt",
+   "verdict": "not_flash",
+   "status_at_capture": "mm"
+  },
+  "avm2/loader_events_2": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/loader_load": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "avm2/matrix3d_recompose_edge_cases": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/netconnection_serialize_arrays": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "avm2/number_convert_errors": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/number_to_string": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/number_tostring": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm2/primitive_bound_methods": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/sandbox_type_remote": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "avm2/simplebutton_childevents_multichild": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/simplebutton_childevents_script_order": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/slot_holes_fail": {
+   "graded_file": "output.txt",
+   "verdict": "not_flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/slot_id_exceeds_trait_count": {
+   "graded_file": "output.txt",
+   "verdict": "not_flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/soundchannel_position": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "avm2/soundchannel_soundcomplete": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "avm2/sprite_dropTarget": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "avm2/swf_9_goto_in_construct_frame": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/swz": {
+   "graded_file": "output.txt",
+   "verdict": "not_flash",
+   "status_at_capture": "mm"
+  },
+  "avm2/textblock_line_changes": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/textblock_recreateline": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/textblock_releaselines": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/textline_atom_index_at_char_index": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/uint_toexponential": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/uncaught_errors_stringified": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "avm2/vector_indexing_cutoffs": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "avm2/verify_method_info_duplicate": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "avm2/weird_superinterface_properties": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "fonts/device_font_no_ink": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/as3/Array/bug_535446": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/as3/Array/length_mods": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/as3/Math/e15_1_2_2": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/as3/RegExp/replace": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/as3/RuntimeErrors/Error1095XmlUnterminatedAttr": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/as3/Types/Number/cos": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/as3/Types/Number/e15_7_4_6_1/swf14": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/as3/Types/Number/e15_7_4_6_1/swf15": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/e4x/XML/bug_564468": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/e4x/XML/e13_4_4_30": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/e4x/XML/misc_errors": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/e4x/XML/setNotification": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/e4x/XMLList/e13_5_4_18": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_4_2_1": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_10": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_10_1": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_10_10": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_10_11": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_11": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_12": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_12_1": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_13": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_15_1": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_17_1": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_22_1": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_28_1": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_29_1": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_35_1": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Date/e15_9_5_4": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/JSON/Classes": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/JSON/adhoc": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Number/eregress_121952": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Number/toStringLimits": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/ecma3/Statements/eforin_001": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "from_avmplus/ecma3/Statements/eforin_002": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "from_avmplus/misc/bug_508617": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/regress/bug_479786": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/regress/bug_539328": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/regress/bug_558863_swf10": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/regress/bug_609416_swf10": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_avmplus/regress/bug_638233": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/ASnative-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/ASnative-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/ASnative-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/ASnative-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/BitmapData-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Camera-v6": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Camera-v7": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Camera-v8": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Date-v5": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "fp10_variant",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Date-v6": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "fp10_variant",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Date-v7": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "fp10_variant",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Date-v8": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "fp10_variant",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/ExternalInterface-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Function-v5": {
+   "graded_file": "output.fp13-18.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Global-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/HitTest-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/HitTest-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/HitTest-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Inheritance-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Inheritance-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Inheritance-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Inheritance-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/LoadVars-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/LoadVars-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/LoadVars-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Math-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Math-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Math-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Math-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Microphone-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Microphone-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Microphone-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/MovieClip-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/MovieClip-v6": {
+   "graded_file": "output.fp23.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/MovieClip-v7": {
+   "graded_file": "output.fp23.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/MovieClip-v8": {
+   "graded_file": "output.fp23.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/MovieClipLoader-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/MovieClipLoader-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/NetConnection-v6": {
+   "graded_file": "output.fp30.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/NetConnection-v7": {
+   "graded_file": "output.fp30.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/NetConnection-v8": {
+   "graded_file": "output.fp30.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Number-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Object-v5": {
+   "graded_file": "output.fp18-20.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Object-v6": {
+   "graded_file": "output.fp18-20.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Object-v7": {
+   "graded_file": "output.fp18-20.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Object-v8": {
+   "graded_file": "output.fp18-20.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Selection-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Selection-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Selection-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Sound-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Sound-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "pass"
+  },
+  "from_gnash/actionscript.all/Sound-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "pass"
+  },
+  "from_gnash/actionscript.all/Sound-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "pass"
+  },
+  "from_gnash/actionscript.all/Stage-v6": {
+   "graded_file": "output.fp32.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Stage-v7": {
+   "graded_file": "output.fp32.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Stage-v8": {
+   "graded_file": "output.fp32.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/String-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/String-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/String-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/String-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/TextField-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/TextField-v6": {
+   "graded_file": "output.fp13-17.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/TextField-v7": {
+   "graded_file": "output.fp13-17.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/TextField-v8": {
+   "graded_file": "output.fp13-17.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/TextFormat-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/TextFormat-v8": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/Transform-v8": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/XML-v5": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/XML-v6": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/XML-v7": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/XML-v8": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/XMLNode-v5": {
+   "graded_file": "output.fp11.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/XMLNode-v6": {
+   "graded_file": "output.fp11.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/XMLNode-v7": {
+   "graded_file": "output.fp11.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/XMLNode-v8": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/argstest-v6": {
+   "graded_file": "output.fp32.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/actionscript.all/argstest-v7": {
+   "graded_file": "output.fp32.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/actionscript.all/argstest-v8": {
+   "graded_file": "output.fp32.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/actionscript.all/array-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/array-v6": {
+   "graded_file": "output.fp24.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/array-v7": {
+   "graded_file": "output.fp24.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/array-v8": {
+   "graded_file": "output.fp24.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/getvariable-v6": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "pass"
+  },
+  "from_gnash/actionscript.all/getvariable-v7": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "pass"
+  },
+  "from_gnash/actionscript.all/getvariable-v8": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "pass"
+  },
+  "from_gnash/actionscript.all/ops-v5": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/ops-v6": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/ops-v7": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/ops-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/setProperty-v5": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/setProperty-v6": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/setProperty-v7": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/setProperty-v8": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/toString_valueOf-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/toString_valueOf-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/toString_valueOf-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/toString_valueOf-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/with-v5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/with-v6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/with-v7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/actionscript.all/with-v8": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/ButtonEventsTest": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/ButtonPropertiesTest": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/DefineTextTest": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/DragDropTest": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/DrawingApiTest": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/EmbeddedFontTest": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/GradientFillTest": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-ming.all/KeyEventOrder": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/NetStream-SquareTest": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/PrototypeEventListeners": {
+   "graded_file": "output.fp11.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/TextSnapshotTest": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/action_order/ActionOrderTest3": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-ming.all/action_order/ActionOrderTest4": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-ming.all/action_order/ActionOrderTest5": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-ming.all/action_order/PlaceAndRemove": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "untestable",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-ming.all/action_order/action_execution_order_extend_test": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-ming.all/action_order/action_execution_order_test": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/action_order/action_execution_order_test11": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-ming.all/action_order/action_execution_order_test4": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/action_order/action_execution_order_test6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/callFunction_test": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/displaylist_depths/displaylist_depths_test": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/displaylist_depths/displaylist_depths_test2": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/displaylist_depths/displaylist_depths_test3": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/duplicate_movie_clip_test": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/init_action/InitActionTest": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/key_event_test": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/loading/LoadBitmapTest": {
+   "graded_file": "output.fp11.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/loading/loadMovieTest": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/loop/loop_test10": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/loop/loop_test6": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/loop/loop_test7": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/masks_test": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/matrix_test": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/path_format_test": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/place_object_test": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/place_object_test2": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/register_class/RegisterClassTest4": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-ming.all/register_class/registerClassTest2": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-ming.all/replace_buttons1test": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-mtasc.all/TextFieldTest": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-mtasc.all/levels": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-swfc.all/action_execution_order_test10": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-swfc.all/action_execution_order_test12": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-swfc.all/gotoFrameFromInterval": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-swfc.all/gotoFrameFromInterval2": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-swfc.all/matrix_accuracy_test1": {
+   "graded_file": "output.fp10.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_gnash/misc-swfc.all/movieclip_destruction_test1": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-swfc.all/registerclass_test3": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_gnash/misc-swfmill.all/tags_after_last_showframe": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "from_gnash/misc-swfmill.all/trace-as2/root_onload": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "pass"
+  },
+  "from_gnash/misc-swfmill.all/zeroframe_definesprite": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/MaskTest-3": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/acid/acid-shapes-testing": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/acid/acid-text-x": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/acid/acid-textfield": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/as3-loader/LoaderTest": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/as3-loader/events/loader-events": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/avm1movie": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/avm2/flash/geom/transform/pixelBounds": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/esc": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "from_shumway/flash_net_SharedObject": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/flash_text_TextField": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/flash_text_TextField2": {
+   "graded_file": "output.txt",
+   "verdict": "flash_windows",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/getobjectsunderpoint": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "from_shumway/hittesting/mask-hit-test": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "pass"
+  },
+  "from_shumway/timeline/nav/clipDepth": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "mixed_avm/avm1_loads_avm2": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "mm"
+  },
+  "mixed_avm/avm2_loads_avm1_events": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "swf/lzma_length_too_long": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "swf/swf_length_too_long": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "timeline/frame_script_button_order": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "timeline/swf_9_event_goto_frame_script": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "timeline/swf_9_frame_script_dynamic_goto": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "visual/edittext/edittext_device_transform_metrics": {
+   "graded_file": "output.txt",
+   "verdict": "flash",
+   "status_at_capture": "rm"
+  },
+  "visual/edittext/edittext_device_transform_negative": {
+   "graded_file": "output.txt",
+   "verdict": "untestable",
+   "status_at_capture": "rm"
+  }
+ }
+}

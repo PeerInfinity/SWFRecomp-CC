@@ -146,6 +146,12 @@ git clone --depth=1 --filter=blob:none --sparse --branch="${BRANCH}" \
 
 git -C "${TMPDIR}/ruffle" sparse-checkout set "${SPARSE_PATHS[@]}" 2>&1
 
+# The upstream commit these tests came from. Written into each category dir as
+# ruffle_commit.txt (gitignored; not a dotfile, because upload-artifact drops
+# hidden files between CI jobs); scripts/ci/snapshot_ruffle_state.py records it
+# in ruffle_state.json, which the SWFRecomp-vs-Ruffle comparison cites.
+RUFFLE_COMMIT="$(git -C "${TMPDIR}/ruffle" rev-parse HEAD 2>/dev/null || echo "")"
+
 # Install each category
 TOTAL_INSTALLED=0
 
@@ -285,6 +291,9 @@ install_category() {
     fi
 
     mkdir -p "${dest_base}"
+    if [[ -n "${RUFFLE_COMMIT}" ]]; then
+        echo "${RUFFLE_COMMIT}" > "${dest_base}/ruffle_commit.txt"
+    fi
 
     # Discover all test.swf files anywhere under the category, at any nesting
     # depth (handles flat tests like from_shumway/add/, single-nested tests

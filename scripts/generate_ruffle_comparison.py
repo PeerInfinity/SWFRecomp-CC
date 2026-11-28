@@ -1,288 +1,391 @@
 #!/usr/bin/env python3
-"""Generate RUFFLE_COMPARISON.md and RUFFLE_COMPARISON_FILTERED.md.
+"""Generate ruffle-tests/results/RUFFLE_COMPARISON.md.
 
-Compares SWFRecomp pass/fail against Ruffle pass/fail across every Ruffle test
-suite under ``ruffle-tests/tests/swfs/`` and groups tests into four buckets:
+SWFRecomp vs Ruffle vs Flash Player 32, per test, for every suite. CI writes it
+on every publishing ruffle-tests.yml run (scripts/ci/publish_results.sh), from
+the merged results branch. **Never regenerate it locally and commit it**: a
+local tree carries untracked nested `_results` dirs, stale mirrors and stale
+ruffle_state.json files, all of which would leak into the numbers.
 
-    1. SWFRecomp passes, Ruffle passes
-    2. SWFRecomp fails,  Ruffle passes   (← targets to fix)
-    3. SWFRecomp passes, Ruffle fails    (← we beat Ruffle here)
-    4. SWFRecomp fails,  Ruffle fails
+Inputs, per suite (`ruffle-tests/tests/swfs/<suite>/_results/`):
+  * results_graphics.json — our verdict (graphics mode, the per-change CI mode).
+  * ruffle_state.json     — Ruffle's own test.toml flags, snapshotted by
+    scripts/ci/snapshot_ruffle_state.py on the run that last downloaded the
+    suite.
+Plus ruffle-tests/flash_fixes/fixes.json and fp32_trace_provenance.json for
+the FP32 column.
 
-Produces two reports in ruffle-tests/results/ (the repo root until
-repo-cleanup slice S3, 2026-11-28):
+Columns:
+  Ours    pass | rm (ruffle_matched: fails its golden, but our diff lines are a
+          subset of Ruffle's own known-failure diff) | fail (any other status)
+  Ruffle  passes | known_failure (test.toml flags the graded output, including
+          `.panic`) | not run (`ignore = true`, or no test.toml, which Ruffle's
+          runner needs to discover a test) | unknown (no snapshot yet)
+  FP32    golden fixed (flash_fixes replaced the graded golden with a Flash
+          Player 32 capture on that run) | = FP32 / = FP32 (Win) (the s28 trace
+          sweep printed the golden on real FP32) | ≠ FP32 | untestable |
+          FP10 variant | blank (never checked)
 
-* ``RUFFLE_COMPARISON.md``           — every available test
-* ``RUFFLE_COMPARISON_FILTERED.md``  — tests on the relevant ``ignored_tests.txt``
-                                       lists are excluded
+Totals sum top-level leaf suites only: a results dir nested inside another
+suite (from_shumway/avm1, ...) is already counted by its parent — the
+`nested_in` rule of generate_results_index.py. `regression` is this project's
+own suite and is reported apart from the upstream corpus.
 
-Detection rules:
-
-* SWFRecomp passes  ⇔ status == ``pass`` in the suite's ``results.json``
-* SWFRecomp fails   ⇔ any other status (``output_mismatch`` / ``ruffle_matched``)
-* Ruffle fails      ⇔ ``output.ruffle.txt`` exists in the test directory
-                       (Ruffle's tooling writes this sidecar when its actual
-                       output diverges from the canonical ``output.txt``)
-* Ruffle passes     ⇔ no such sidecar exists
+Replaces the hand-run 2026-05-09 AVM1-only generator (repo-cleanup slice C1,
+2026-11-28; the old script is in git history at 68340372a).
 """
 
-import glob
 import json
+import os
 import sys
-from datetime import datetime
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
-BASE_DIR = Path(__file__).parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 RUFFLE_DIR = BASE_DIR / "ruffle-tests"
 SWF_DIR = RUFFLE_DIR / "tests" / "swfs"
 RESULTS_DIR = RUFFLE_DIR / "results"
-OUTPUT_RAW = RESULTS_DIR / "RUFFLE_COMPARISON.md"
-OUTPUT_FILTERED = RESULTS_DIR / "RUFFLE_COMPARISON_FILTERED.md"
+OUT_MD = RESULTS_DIR / "RUFFLE_COMPARISON.md"
+FIXES = RUFFLE_DIR / "flash_fixes" / "fixes.json"
+PROVENANCE = RUFFLE_DIR / "flash_fixes" / "fp32_trace_provenance.json"
+STEM = "results_graphics"
+OWN_SUITES = {"regression"}
 
-# Bucket keys (kept stable; used as dict keys and for column ordering)
-BUCKETS = ("sr_pass_ru_pass", "sr_fail_ru_pass", "sr_pass_ru_fail", "sr_fail_ru_fail")
-BUCKET_LABELS = {
-    "sr_pass_ru_pass": "SWFRecomp passes, Ruffle passes",
-    "sr_fail_ru_pass": "SWFRecomp fails, Ruffle passes",
-    "sr_pass_ru_fail": "SWFRecomp passes, Ruffle fails",
-    "sr_fail_ru_fail": "SWFRecomp fails, Ruffle fails",
-}
-BUCKET_HEADERS = {
-    "sr_pass_ru_pass": "SR✓ R✓",
-    "sr_fail_ru_pass": "SR✗ R✓",
-    "sr_pass_ru_fail": "SR✓ R✗",
-    "sr_fail_ru_fail": "SR✗ R✗",
+# Buckets, in display order: (key, header, description)
+BUCKETS = [
+    ("both_pass", "Both pass", "we pass; Ruffle has no known_failure"),
+    ("we_pass_ruffle_kf", "We pass, Ruffle KF", "we pass a test Ruffle marks known_failure"),
+    ("rm", "rm", "both fail; our diff ⊆ Ruffle's (ruffle_matched)"),
+    ("both_fail", "Both fail", "we fail (not ⊆ Ruffle's diff); Ruffle known_failure"),
+    ("ruffle_pass_we_fail", "Ruffle passes, we fail", "our targets"),
+    ("not_run_pass", "Ruffle doesn't run, we pass", "`ignore = true` or no test.toml"),
+    ("not_run_fail", "Ruffle doesn't run, we fail", ""),
+    ("unknown", "Ruffle state unknown", "no ruffle_state.json entry"),
+]
+BUCKET_KEYS = [b[0] for b in BUCKETS]
+
+FP32_LABEL = {
+    "fixed": "golden fixed to FP32",
+    "flash": "= FP32",
+    "flash_windows": "= FP32 (Win)",
+    "not_flash": "≠ FP32",
+    "not_flash_we_match": "≠ FP32 (we = FP32)",
+    "fp10_variant": "FP10 variant",
+    "untestable": "untestable",
 }
 
 
 def load_json(path):
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         return None
 
 
-def load_ignored_tests(path):
-    """Load test names from an ``ignored_tests.txt`` file."""
-    ignored = set()
-    if not path.exists():
-        return ignored
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            ignored.add(line)
-    return ignored
+def our_verdict(status):
+    if status == "pass":
+        return "pass"
+    if status == "ruffle_matched":
+        return "rm"
+    return "fail"
 
 
-def format_pct(numerator, denominator):
-    if denominator == 0:
-        return "0%"
-    if numerator == denominator:
-        return "100%"
-    if numerator == 0:
-        return "0%"
-    pct = 100 * numerator / denominator
-    rounded = round(pct, 1)
-    if rounded >= 100.0 or rounded <= 0.0:
-        return f"{pct:.2f}%"
-    return f"{rounded}%"
+def graded_subtest(entry):
+    """The subtest verify_output.resolve_expected_filename grades: none when
+    output.txt exists; otherwise the highest player version (ties: first)."""
+    subs = entry.get("subtests") or {}
+    if not subs or entry.get("output_txt"):
+        return None
+    best, best_v = None, -2
+    for name, s in subs.items():
+        if not s.get("output_path"):
+            continue
+        v = s.get("version") if s.get("version") is not None else -1
+        if v > best_v:
+            best, best_v = name, v
+    return best
 
 
-def classify_test(test_entry, suite_dir):
-    """Return one of the BUCKETS keys for a single test."""
-    sr_pass = test_entry["status"] == "pass"
-    test_name = test_entry["test"]
-    ruffle_sidecar = suite_dir / test_name / "output.ruffle.txt"
-    ru_pass = not ruffle_sidecar.exists()
+def ruffle_state(state_tests, test_name):
+    """Return (state, note) for one results row."""
+    if state_tests is None:
+        return "unknown", ""
+    entry = state_tests.get(test_name)
+    sub_name = None
+    if entry is None and "__" in test_name:
+        # `<test>__<variant>` rows (allow_networking subtests) grade one variant.
+        base, sub_name = test_name.rsplit("__", 1)
+        entry = state_tests.get(base)
+        if entry is not None and sub_name not in (entry.get("subtests") or {}):
+            entry, sub_name = None, None
+    if entry is None:
+        return "unknown", ""
+    if not entry.get("toml"):
+        return "not_run", "no test.toml"
+    if entry.get("ignore"):
+        return "not_run", "ignore = true"
+    notes = []
+    kf = entry.get("known_failure")
+    subs = entry.get("subtests") or {}
+    if kf is None and subs:
+        name = sub_name or graded_subtest(entry)
+        if name and subs.get(name, {}).get("known_failure"):
+            kf = subs[name]["known_failure"]
+            notes.append(f"subtest {name}")
+    if kf == "panic":
+        notes.append("Ruffle panics")
+    if entry.get("required_features"):
+        notes.append("needs " + ",".join(entry["required_features"]))
+    if entry.get("image_known_failure"):
+        notes.append("image KF")
+    return ("known_failure" if kf else "passes"), "; ".join(notes)
 
-    if sr_pass and ru_pass:
-        return "sr_pass_ru_pass"
-    if not sr_pass and ru_pass:
-        return "sr_fail_ru_pass"
-    if sr_pass and not ru_pass:
-        return "sr_pass_ru_fail"
-    return "sr_fail_ru_fail"
+
+def bucket_for(ours, ruffle):
+    if ruffle == "unknown":
+        return "unknown"
+    if ruffle == "not_run":
+        return "not_run_pass" if ours == "pass" else "not_run_fail"
+    if ruffle == "passes":
+        return "both_pass" if ours == "pass" else "ruffle_pass_we_fail"
+    # known_failure
+    return {"pass": "we_pass_ruffle_kf", "rm": "rm", "fail": "both_fail"}[ours]
 
 
-def collect_suites(filtered):
-    """Walk the swfs tree and gather classified results per suite.
+def trace_fix_files(fixes):
+    """test -> set of fixed files that are trace-axis (not images)."""
+    out = defaultdict(set)
+    for f in fixes or []:
+        if f.get("kind") != "image":
+            out[f["test"]].add(f["file"])
+    return out
 
-    Returns a list of dicts, one per suite, each with:
-        cat_name, suite_dir, results_rel, metadata, buckets {key: [test_names]}
-    """
-    results_files = sorted(glob.glob(
-        str(SWF_DIR / "**" / "_results" / "results.json"), recursive=True))
 
-    if not results_files:
-        print("No _results/results.json files found.", file=sys.stderr)
-        sys.exit(1)
-
-    global_ignore = load_ignored_tests(RUFFLE_DIR / "ignored_tests.txt")
-
-    suites = []
-    for path_str in results_files:
-        results_path = Path(path_str)
-        results_dir = results_path.parent
-        suite_dir = results_dir.parent  # parent of _results/
-
-        try:
-            cat_name = str(suite_dir.relative_to(SWF_DIR))
-        except ValueError:
-            cat_name = suite_dir.name
-
-        data = load_json(results_path)
+def load_suites():
+    rows = []
+    for p in sorted(SWF_DIR.glob(f"**/_results/{STEM}.json")):
+        cat = str(p.parent.parent.relative_to(SWF_DIR))
+        data = load_json(p)
         if not data:
             continue
-
-        # Choose the test list (filtered or unfiltered)
-        if filtered:
-            ignored = global_ignore | load_ignored_tests(suite_dir / "ignored_tests.txt")
-            tests = [t for t in data.get("tests", []) if t["test"] not in ignored]
-            ignored_count = len(data.get("tests", [])) - len(tests)
-        else:
-            tests = list(data.get("tests", []))
-            ignored_count = 0
-
-        buckets = {b: [] for b in BUCKETS}
-        for t in tests:
-            buckets[classify_test(t, suite_dir)].append(t["test"])
-        for b in buckets:
-            buckets[b].sort()
-
-        suites.append({
-            "cat_name": cat_name,
-            "suite_dir": suite_dir,
-            "results_rel": str(results_dir.relative_to(BASE_DIR)),
-            "metadata": data.get("metadata", {}),
-            "total": len(tests),
-            "buckets": buckets,
-            "ignored_count": ignored_count,
-        })
-
-    return suites
+        rows.append({"cat": cat, "data": data,
+                     "state": load_json(p.parent / "ruffle_state.json"),
+                     "results_rel": os.path.relpath(p.parent, RESULTS_DIR)})
+    names = {r["cat"] for r in rows}
+    for r in rows:
+        parts = r["cat"].split("/")
+        r["nested_in"] = next(("/".join(parts[:i]) for i in range(len(parts) - 1, 0, -1)
+                               if "/".join(parts[:i]) in names), None)
+    return rows
 
 
-def render_report(suites, filtered):
-    md = []
-    if filtered:
-        md.append("# Ruffle vs SWFRecomp Comparison (Filtered)\n")
-        md.append("*Tests on the relevant `ignored_tests.txt` lists are excluded.*  ")
-        md.append("*See [RUFFLE_COMPARISON.md](RUFFLE_COMPARISON.md) for unfiltered results.*\n")
-    else:
-        md.append("# Ruffle vs SWFRecomp Comparison\n")
-        md.append("*See [RUFFLE_COMPARISON_FILTERED.md](RUFFLE_COMPARISON_FILTERED.md) "
-                  "for results with ignored tests excluded.*\n")
-
-    # Detection methodology
-    md.append("Each test is classified using two signals:")
-    md.append("")
-    md.append("* **SWFRecomp pass** — `status == \"pass\"` in the suite's `results.json` "
-              "(other statuses, including `ruffle_matched`, count as fail).")
-    md.append("* **Ruffle pass** — no `output.ruffle.txt` sidecar exists in the test "
-              "directory (Ruffle's tooling writes that file when its actual output "
-              "diverges from the canonical `output.txt`).")
-    md.append("")
-
-    # Newest commit/timestamp from any available metadata
-    newest_ts = None
-    git_sha = None
-    for s in suites:
-        ts = s["metadata"].get("timestamp")
-        if ts and (newest_ts is None or ts > newest_ts):
-            newest_ts = ts
-            git_sha = s["metadata"].get("git_sha")
-    if git_sha:
-        md.append(f"**Commit:** `{git_sha[:12]}`  ")
-    if newest_ts:
-        try:
-            dt = datetime.fromisoformat(newest_ts)
-            md.append(f"**Date:** {dt.strftime('%Y-%m-%d %H:%M UTC')}")
-        except ValueError:
-            pass
-    md.append("")
-
-    # ----- Summary table -----
-    md.append("## Summary\n")
-    md.append("| Suite | "
-              + " | ".join(BUCKET_HEADERS[b] for b in BUCKETS)
-              + " | Total |")
-    md.append("|-------|"
-              + "|".join("------:" for _ in BUCKETS)
-              + "|------:|")
-
-    grand_totals = {b: 0 for b in BUCKETS}
-    grand_total = 0
-    for s in suites:
-        cells = [str(len(s["buckets"][b])) for b in BUCKETS]
-        md.append(f"| {s['cat_name']} | " + " | ".join(cells) + f" | {s['total']} |")
-        for b in BUCKETS:
-            grand_totals[b] += len(s["buckets"][b])
-        grand_total += s["total"]
-
-    total_cells = [f"**{grand_totals[b]}**" for b in BUCKETS]
-    md.append(f"| **Total** | " + " | ".join(total_cells) + f" | **{grand_total}** |")
-    md.append("")
-
-    # Aggregate-level percentages for at-a-glance reading
-    md.append("**Bucket totals across all suites:**\n")
-    md.append("| Bucket | Tests | Share |")
-    md.append("|--------|------:|------:|")
-    for b in BUCKETS:
-        n = grand_totals[b]
-        md.append(f"| {BUCKET_LABELS[b]} | {n} | {format_pct(n, grand_total)} |")
-    md.append(f"| **Total** | **{grand_total}** | 100% |")
-    md.append("")
-
-    if filtered:
-        ignored_total = sum(s["ignored_count"] for s in suites)
-        if ignored_total:
-            md.append(f"*{ignored_total} tests excluded by `ignored_tests.txt` lists.*\n")
-
-    # ----- Per-suite detail lists -----
-    md.append("## Per-Suite Detail\n")
-    md.append("Full lists for the three non-trivial buckets are emitted below "
-              "(`SR✓ R✓` is omitted to keep these reports tractable).\n")
-
-    detail_buckets = ("sr_fail_ru_pass", "sr_pass_ru_fail", "sr_fail_ru_fail")
-
-    for s in suites:
-        md.append(f"### {s['cat_name']}\n")
-        line_parts = []
-        for b in BUCKETS:
-            line_parts.append(f"{BUCKET_HEADERS[b]}: **{len(s['buckets'][b])}**")
-        line_parts.append(f"total: **{s['total']}**")
-        md.append("- " + " · ".join(line_parts))
-        md.append("")
-
-        for b in detail_buckets:
-            tests = s["buckets"][b]
-            heading = f"#### {BUCKET_LABELS[b]} — {len(tests)} test{'s' if len(tests) != 1 else ''}"
-            md.append(heading)
-            md.append("")
-            if not tests:
-                md.append("*(none)*")
-                md.append("")
+def classify(rows):
+    fixes = load_json(FIXES) or []
+    trace_fixes = trace_fix_files(fixes)
+    prov = (load_json(PROVENANCE) or {}).get("tests", {})
+    out = []
+    for r in rows:
+        if r["nested_in"]:
+            continue
+        own = r["cat"] in OWN_SUITES
+        st = r["state"]
+        state_tests = None if own or not st else st.get("tests", {})
+        for t in r["data"].get("tests", []):
+            full = f"{r['cat']}/{t['test']}"
+            ours = our_verdict(t.get("status"))
+            row = {"suite": r["cat"], "test": t["test"], "status": t.get("status"),
+                   "ours": ours}
+            if own:
+                out.append(row)
                 continue
-            for name in tests:
-                md.append(f"- `{name}`")
-            md.append("")
+            ruffle, note = ruffle_state(state_tests, t["test"])
+            row["ruffle"] = ruffle
+            row["bucket"] = bucket_for(ours, ruffle)
+            if note:
+                row["ruffle_note"] = note
+            fp = None
+            entry = (state_tests or {}).get(t["test"]) or {}
+            applied = set(entry.get("flash_fixed") or [])
+            if trace_fixes.get(full) and (applied & trace_fixes[full] or not state_tests):
+                fp = "fixed"
+            elif full in prov:
+                fp = prov[full]["verdict"]
+            if fp:
+                row["fp32"] = fp
+            out.append(row)
+    return out
 
-    return "\n".join(md)
+
+def pct(n, d):
+    return "—" if not d else f"{100 * n / d:.1f}%"
+
+
+def md_table_counts(per_suite, suites, label_total):
+    head = ["Suite", "Tests"] + [b[1] for b in BUCKETS]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    tot = Counter()
+    for s in suites:
+        c = per_suite[s]
+        n = sum(c.values())
+        tot.update(c)
+        lines.append(f"| {s} | {n:,} | " + " | ".join(f"{c[k]:,}" if c[k] else "·" for k in BUCKET_KEYS) + " |")
+    n = sum(tot.values())
+    lines.append(f"| **{label_total}** | **{n:,}** | " +
+                 " | ".join(f"**{tot[k]:,}**" for k in BUCKET_KEYS) + " |")
+    return lines, tot
+
+
+def generate(rows, classified, run_url):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    up = [c for c in classified if c["suite"] not in OWN_SUITES]
+    own = [c for c in classified if c["suite"] in OWN_SUITES]
+    per_suite = defaultdict(Counter)
+    for c in up:
+        per_suite[c["suite"]][c["bucket"]] += 1
+    suites = sorted(per_suite)
+    nested = [r for r in rows if r["nested_in"]]
+    meta = {r["cat"]: r for r in rows}
+
+    L = []
+    L.append("# SWFRecomp vs Ruffle vs Flash Player 32")
+    L.append("")
+    L.append(f"**Generated:** {now} by CI (`scripts/generate_ruffle_comparison.py`, called from "
+             "`scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.")
+    if run_url:
+        L.append(f"**Last publishing run:** {run_url}")
+    L.append("")
+    L.append("Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, "
+             "`mode=graphics`), **Ruffle's own state** (the `known_failure` / `ignore` flags in the upstream "
+             "`test.toml`), and **the golden's FP32 status** where a real Flash Player 32 capture exists. The "
+             "project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image "
+             "comparisons are a separate track and are not graded here.")
+    L.append("")
+    L.append("## How to read it")
+    L.append("")
+    L.append("- **Ours:** `pass`; `rm` (`ruffle_matched`: fails its golden, but every line we get wrong Ruffle "
+             "also gets wrong in its own `output.ruffle.txt`); `fail` (any other status).")
+    L.append("- **Ruffle:** *passes* (no `known_failure` on the graded output); *known_failure* (KF, including "
+             "`.panic`); *doesn't run* (`ignore = true`, or no `test.toml`, which Ruffle's runner needs to find a "
+             "test).")
+    L.append("- **FP32:** *golden fixed* (`ruffle-tests/flash_fixes/` replaced the graded golden with an FP32 "
+             "capture on that run); *= FP32* (the s28 trace sweep, 2026-11-25, printed the golden on real FP32, "
+             "Linux, or Windows for *(Win)*); *≠ FP32*; *untestable* (network, host dialogs, wall clock, ...); "
+             "blank = never checked. Source: `ruffle-tests/flash_fixes/fp32_trace_provenance.json`.")
+    L.append("- **`rm` is not a pass against Flash.** Where the golden is FP32, an `rm` row is a real Flash gap "
+             "that happens to be a Ruffle gap too.")
+    L.append("- Totals sum top-level suites only. "
+             + (("Nested results dirs already inside their parent are left out: "
+                 + ", ".join(f"`{r['cat']}` (in `{r['nested_in']}`)" for r in nested) + ". ") if nested else "")
+             + "`regression` (this project's own fixtures) is reported apart.")
+    L.append("")
+
+    L.append("## Summary by suite (upstream corpus)")
+    L.append("")
+    t_lines, tot = md_table_counts(per_suite, suites, "Upstream corpus")
+    L += t_lines
+    L.append("")
+    n_up = sum(tot.values())
+    ours_pass = sum(1 for c in up if c["ours"] == "pass")
+    ruffle_pass = sum(1 for c in up if c["ruffle"] == "passes")
+    L.append(f"- **We pass {ours_pass:,} of {n_up:,} ({pct(ours_pass, n_up)}).** Ruffle passes "
+             f"{ruffle_pass:,} ({pct(ruffle_pass, n_up)}) by its own `test.toml` flags.")
+    L.append(f"- We pass **{tot['we_pass_ruffle_kf']:,}** tests that Ruffle marks known_failure, and fail "
+             f"**{tot['ruffle_pass_we_fail']:,}** that Ruffle passes.")
+    if tot["unknown"]:
+        L.append(f"- **{tot['unknown']:,}** rows have no Ruffle state yet (their suite has not been re-run since "
+                 "the snapshot was added; the next run that downloads it fills them in).")
+    L.append("")
+    L.append("| Suite | Ruffle commit | Snapshot |")
+    L.append("|---|---|---|")
+    for s in suites:
+        st = (meta[s]["state"] or {}).get("metadata", {})
+        com = st.get("ruffle_commit")
+        com_md = f"[`{com[:10]}`](https://github.com/ruffle-rs/ruffle/tree/{com})" if com else "?"
+        L.append(f"| {s} | {com_md} | {st.get('generated', 'none')[:10]} |")
+    L.append("")
+
+    # FP32 cross-tab
+    L.append("## FP32 status of the graded golden × our verdict (upstream corpus)")
+    L.append("")
+    fp_keys = ["fixed", "flash", "flash_windows", "not_flash", "not_flash_we_match", "fp10_variant",
+               "untestable", None]
+    xt = defaultdict(Counter)
+    for c in up:
+        xt[c.get("fp32")][c["ours"]] += 1
+    L.append("| FP32 | pass | rm | fail | Total |")
+    L.append("|---|---|---|---|---|")
+    for k in fp_keys:
+        c = xt.get(k, Counter())
+        n = sum(c.values())
+        if not n:
+            continue
+        L.append(f"| {FP32_LABEL.get(k, 'not checked')} | {c['pass']:,} | {c['rm']:,} | {c['fail']:,} | {n:,} |")
+    L.append("")
+    flash_rm = sum(1 for c in up if c["ours"] == "rm" and c.get("fp32") in ("flash", "flash_windows", "fixed"))
+    L.append(f"{flash_rm:,} `rm` rows are graded against a golden FP32 is known to print, so they fail against "
+             "Flash. The sweep checked only the non-passing rows of 2026-11-25 plus a sample of passes, so a "
+             "blank FP32 cell is \"not checked\", not \"not Flash\".")
+    L.append("")
+
+    # regression
+    L.append("## This project's own suite")
+    L.append("")
+    oc = Counter(c["ours"] for c in own)
+    L.append(f"`regression`: {oc['pass']:,} of {len(own):,} pass"
+             + (f", {oc['rm']:,} rm" if oc["rm"] else "") + (f", {oc['fail']:,} fail" if oc["fail"] else "")
+             + ". These fixtures are not in Ruffle's corpus, so they have no Ruffle column.")
+    if oc["fail"] or oc["rm"]:
+        for c in own:
+            if c["ours"] != "pass":
+                L.append(f"- `{c['test']}`: {c['status']}")
+    L.append("")
+
+    # per-suite rows
+    L.append("## Rows")
+    L.append("")
+    L.append("Every row except the plain \"both pass\" ones (we pass, Ruffle has no flag, FP32 never checked), "
+             "which are counted above and are every other test in the suite's results file.")
+    L.append("")
+    for s in suites:
+        sel = [c for c in up if c["suite"] == s and (c["bucket"] != "both_pass" or c.get("fp32"))]
+        if not sel:
+            continue
+        order = {k: i for i, k in enumerate(BUCKET_KEYS)}
+        sel.sort(key=lambda c: (order[c["bucket"]], c["test"]))
+        L.append(f"<details><summary><b>{s}</b>: {len(sel):,} rows "
+                 f"(<a href=\"{meta[s]['results_rel']}/{STEM}.md\">our results</a>)</summary>")
+        L.append("")
+        L.append("| Test | Ours | Ruffle | FP32 | Bucket |")
+        L.append("|---|---|---|---|---|")
+        for c in sel:
+            ours = c["ours"] if c["ours"] != "fail" else f"fail ({c['status']})"
+            rf = {"passes": "passes", "known_failure": "KF", "not_run": "doesn't run",
+                  "unknown": "?"}[c["ruffle"]]
+            if c.get("ruffle_note"):
+                rf += f" ({c['ruffle_note']})"
+            fp = FP32_LABEL.get(c.get("fp32"), "")
+            head = dict((b[0], b[1]) for b in BUCKETS)[c["bucket"]]
+            L.append(f"| `{c['test']}` | {ours} | {rf} | {fp} | {head} |")
+        L.append("")
+        L.append("</details>")
+        L.append("")
+    return "\n".join(L) + "\n", {"upstream_total": n_up, "buckets": dict(tot), "ours_pass": ours_pass}
 
 
 def main():
+    rows = load_suites()
+    if not rows:
+        print(f"No {STEM}.json files found.", file=sys.stderr)
+        return 1
+    classified = classify(rows)
+    md, summary = generate(rows, classified, os.environ.get("RUN_URL", ""))
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    for filtered, output_path in ((False, OUTPUT_RAW), (True, OUTPUT_FILTERED)):
-        suites = collect_suites(filtered=filtered)
-        markdown = render_report(suites, filtered=filtered)
-        with open(output_path, "w") as f:
-            f.write(markdown)
-        print(f"Written {output_path}")
-        for s in suites:
-            counts = " ".join(f"{BUCKET_HEADERS[b]}={len(s['buckets'][b])}" for b in BUCKETS)
-            print(f"  {s['cat_name']}: {counts} (total {s['total']})")
+    OUT_MD.write_text(md, encoding="utf-8")
+    print(f"Wrote {OUT_MD}: {summary}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

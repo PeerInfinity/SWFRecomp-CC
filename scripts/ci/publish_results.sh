@@ -101,6 +101,17 @@ find ruffle-tests/tests/swfs -path '*/_results' -type d | while read -r dir; do
   done
 done
 
+# Ruffle's own per-test state (test.toml known_failure / ignore flags, plus
+# which flash_fixes applied) for every upstream suite THIS run downloaded,
+# written straight into the backup so it rides onto the branch like the JSONs
+# above. A suite this run did not download (from_avmplus and the misc group on
+# categories=all) gets no file here, so the branch keeps the snapshot from the
+# run that last tested it. It must never be taken from the work tree's copy:
+# that came from the master checkout, which lags the branch (the same
+# conditional rule as image_results_graphics.json). Read by
+# scripts/generate_ruffle_comparison.py below (repo-cleanup slice C1).
+python3 scripts/ci/snapshot_ruffle_state.py /tmp/results_backup || true
+
 # Also stash the post-processing scripts so they survive the branch switch even
 # if origin/ruffle-test-results lags master.
 mkdir -p /tmp/scripts_backup
@@ -108,6 +119,10 @@ cp -r scripts /tmp/scripts_backup/ 2>/dev/null || true
 mkdir -p /tmp/scripts_backup/ruffle-tests
 cp ruffle-tests/filter_results.py /tmp/scripts_backup/ruffle-tests/ 2>/dev/null || true
 cp ruffle-tests/ignored_tests.txt /tmp/scripts_backup/ruffle-tests/ 2>/dev/null || true
+# The comparison's FP32 column reads these; the branch's copies may lag master.
+mkdir -p /tmp/scripts_backup/ruffle-tests/flash_fixes
+cp ruffle-tests/flash_fixes/fixes.json ruffle-tests/flash_fixes/fp32_trace_provenance.json \
+  /tmp/scripts_backup/ruffle-tests/flash_fixes/ 2>/dev/null || true
 # Per-suite ignore lists live alongside each suite directory. Back them up so
 # the filter step sees master's versions instead of the (stale) copies
 # inherited from the ruffle-test-results branch — otherwise per-suite
@@ -169,10 +184,14 @@ done
 # before landing: a master that only DELETED the root files instead hit a
 # rename/delete conflict here.
 #
-# RUFFLE_COMPARISON{,_FILTERED}.md are deliberately NOT in this list: CI never
-# regenerates them (scripts/generate_ruffle_comparison.py is run by hand), so
-# the branch's untouched root copies are harmless, whereas deleting them here
-# turns master's rename of them into a rename/delete conflict.
+# The root RUFFLE_COMPARISON{,_FILTERED}.md are deliberately NOT in this list.
+# They were the hand-run 2026-05-09 snapshot; master renamed them to
+# ruffle-tests/results/ in S3 and deleted them in C1 (2026-11-28), when CI
+# began writing a new ruffle-tests/results/RUFFLE_COMPARISON.md. The branch's
+# root copies stay untouched, so master's side of every merge is a plain
+# delete of an unmodified file: clean. Deleting them here as well is what risks
+# a rename/delete conflict (git may pair the branch's delete with its new
+# comparison file).
 for f in RUFFLE_RESULTS.md RUFFLE_RESULTS_FILTERED.md \
          RUFFLE_RESULTS_GRAPHICS.md RUFFLE_RESULTS_GRAPHICS_FILTERED.md; do
   git rm -q -f --ignore-unmatch "$f" 2>/dev/null || true
@@ -212,6 +231,10 @@ fi
 if [ -f /tmp/scripts_backup/ruffle-tests/ignored_tests.txt ]; then
   cp /tmp/scripts_backup/ruffle-tests/ignored_tests.txt ruffle-tests/
 fi
+if [ -d /tmp/scripts_backup/ruffle-tests/flash_fixes ]; then
+  mkdir -p ruffle-tests/flash_fixes
+  cp /tmp/scripts_backup/ruffle-tests/flash_fixes/*.json ruffle-tests/flash_fixes/ 2>/dev/null || true
+fi
 # Restore per-suite ignore lists onto the ruffle-test-results working tree (see
 # the backup step above) so filter_results.py reads master's versions and the
 # commit carries them forward.
@@ -248,6 +271,10 @@ done
 # Regenerate markdown reports + cross-suite index for every mode.
 python3 scripts/generate_ruffle_results_markdown.py --scan || true
 python3 scripts/generate_results_index.py || true
+# SWFRecomp vs Ruffle vs FP32, from the merged results_graphics.json and
+# ruffle_state.json files (repo-cleanup slice C1). CI-only: a local tree's
+# untracked nested _results dirs would pollute it.
+RUN_URL="$RUN_URL" python3 scripts/generate_ruffle_comparison.py || true
 
 # Drop per-run intermediates from the working tree before the sweep below —
 # `git add -f '*/_results/*.json'` is indiscriminate, and re-adding a
@@ -257,7 +284,7 @@ python3 scripts/generate_results_index.py || true
 find ruffle-tests/tests/swfs -path '*/_results/*_current.json' -delete 2>/dev/null || true
 
 find ruffle-tests/tests/swfs -path '*/_results/*.json' -o -path '*/_results/*.md' | xargs git add -f 2>/dev/null || true
-git add -f ruffle-tests/results/RUFFLE_RESULTS*.md 2>/dev/null || true
+git add -f ruffle-tests/results/RUFFLE_RESULTS*.md ruffle-tests/results/RUFFLE_COMPARISON.md 2>/dev/null || true
 
 if git diff --staged --quiet; then
   echo "No changes to commit"
