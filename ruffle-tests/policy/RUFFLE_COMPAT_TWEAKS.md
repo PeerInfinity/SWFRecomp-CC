@@ -97,7 +97,7 @@ with Flash's semantics (`bd_convolve_source_region`), fitted to the Flash golden
 
 ## Matrix3D.recompose: the non-unit-quaternion tolerance is `1e-2`
 
-> **B1 follow-up, 2026-11-28: REFUTED for `matrix3d_recompose_edge_cases`.** FP32 == golden byte for byte, but we are only `ruffle_matched`: 16 lines differ, e.g. FP32 prints `Recomposed: NaN,…,NaN` (all 16) where we print `1,NaN,NaN,0,…`. The tolerance tweak follows Ruffle rather than Flash, so this is a real gap under the Flash-over-Ruffle ruling. `matrix3d_compose`: FP32 == golden, and we pass. Captures: `ruffle-tests/policy/captures/b1/``avm2_matrix3d_{recompose_edge_cases,compose}.txt`.
+> **B1 follow-up, 2026-11-28: REFUTED, then FIXED.** FP32 == golden byte for byte for `matrix3d_recompose_edge_cases`, and the 16 lines we missed were not about the tolerance below. All 8 cases have NaN/Infinity components, and Flash composes the result as FULL 4x4 products, `M = T * (R * S)`, with the rotation carrying `appendRotation`'s pivot translation column `0 - R.0`. IEEE `0*NaN` therefore spreads non-finite values into the "zero" entries. `matrix3d_recompose` now computes those products, and the row is byte-identical to FP32. Finite results are bit-identical: `matrix3d_compose`'s output is unchanged before and after. The tolerance tweak itself stays unpinned. Captures: `ruffle-tests/policy/captures/b1/avm2_matrix3d_{recompose_edge_cases,compose}.txt`.
 
 **Test**: `avm2/matrix3d_recompose_edge_cases`, `avm2/matrix3d_compose` (2026-09-11, session 19)
 

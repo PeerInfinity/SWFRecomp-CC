@@ -1273,7 +1273,9 @@ table is in `B1_RVF_AUDIT.md` §"Follow-up".
   - the four `date` ACCEPTED_DIFFS entries. With `TZ=NPT-5:45`, FP32 reproduces every golden line except the current
     time, so `date` is un-ignored as a real gap (46 lines);
   - the RUFFLE_COMPAT_TWEAKS Matrix3D tolerance and String-receiver bound-method entries: FP32 == golden, and we
-    only match Ruffle.
+    only matched Ruffle. Matrix3D is now FIXED: `recompose` uses full 4x4 products (NaN propagation), and
+    `matrix3d_recompose_edge_cases` is byte-identical to FP32. Bound methods need an avmplus source read. `date` is a
+    port of Ruffle's AVM1 date arithmetic (about five mechanisms).
 - **Obsolete (now passing):** `array_sort` ×2, `movieclip_getbounds`, `native_subclasses`, and the
   `hittest_shapeflag` drawing-API entry.
 - **The golden is not Flash:** `visual/video/colorconversion/h263` (Linux == Windows == screen; U1 candidate) and
@@ -1283,7 +1285,8 @@ table is in `B1_RVF_AUDIT.md` §"Follow-up".
 - **New tool:** `tools/flash-oracle/direct_shot.py`.
 - **Still out of reach:** mouse injection, viewport scale, host fonts.
 
-**CI:** per-change graphics `categories=all`, after C1's full run and its results merge. The run ID and results are
+**CI:** one graphics `categories=full` run covering B1 and the Matrix3D fix, after C1's full run and its results
+merge. (An `all` run, 46193551832, was cancelled so that one full run grades both.) The run ID and results are
 recorded below once it completes.
 
 ### Next slice

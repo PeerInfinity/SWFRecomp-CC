@@ -4168,17 +4168,17 @@ static Avm2Value matrix3d_recompose(Avm2Activation* act)
 		double sx = sin(m3d_component(ctx, r, "x"));
 		double sy = sin(m3d_component(ctx, r, "y"));
 		double sz = sin(m3d_component(ctx, r, "z"));
-		m[0] = cy * cz * sx3;
-		m[1] = cy * sz * sx3;
-		m[2] = -sy * sx3;
+		m[0] = cy * cz;
+		m[1] = cy * sz;
+		m[2] = -sy;
 		m[3] = 0;
-		m[4] = (sx * sy * cz - cx * sz) * sy3;
-		m[5] = (sx * sy * sz + cx * cz) * sy3;
-		m[6] = sx * cy * sy3;
+		m[4] = (sx * sy * cz - cx * sz);
+		m[5] = (sx * sy * sz + cx * cz);
+		m[6] = sx * cy;
 		m[7] = 0;
-		m[8] = (cx * sy * cz + sx * sz) * sz3;
-		m[9] = (cx * sy * sz - sx * cz) * sz3;
-		m[10] = cx * cy * sz3;
+		m[8] = (cx * sy * cz + sx * sz);
+		m[9] = (cx * sy * sz - sx * cz);
+		m[10] = cx * cy;
 		m[11] = 0;
 	}
 	else
@@ -4230,23 +4230,46 @@ static Avm2Value matrix3d_recompose(Avm2Activation* act)
 				                 "invalid.");
 			}
 		}
-		m[0] = (1 - 2 * y * y - 2 * z * z) * sx3;
-		m[1] = (2 * x * y + 2 * w * z) * sx3;
-		m[2] = (2 * x * z - 2 * w * y) * sx3;
+		m[0] = (1 - 2 * y * y - 2 * z * z);
+		m[1] = (2 * x * y + 2 * w * z);
+		m[2] = (2 * x * z - 2 * w * y);
 		m[3] = 0;
-		m[4] = (2 * x * y - 2 * w * z) * sy3;
-		m[5] = (1 - 2 * x * x - 2 * z * z) * sy3;
-		m[6] = (2 * y * z + 2 * w * x) * sy3;
+		m[4] = (2 * x * y - 2 * w * z);
+		m[5] = (1 - 2 * x * x - 2 * z * z);
+		m[6] = (2 * y * z + 2 * w * x);
 		m[7] = 0;
-		m[8] = (2 * x * z + 2 * w * y) * sz3;
-		m[9] = (2 * y * z - 2 * w * x) * sz3;
-		m[10] = (1 - 2 * x * x - 2 * y * y) * sz3;
+		m[8] = (2 * x * z + 2 * w * y);
+		m[9] = (2 * y * z - 2 * w * x);
+		m[10] = (1 - 2 * x * x - 2 * y * y);
 		m[11] = 0;
 	}
-	m[12] = m3d_component(ctx, t, "x");
-	m[13] = m3d_component(ctx, t, "y");
-	m[14] = m3d_component(ctx, t, "z");
+	// FP composes the result as FULL 4x4 products, M = T * (R * S), with the
+	// rotation carrying appendRotation's pivot translation column (0 - R.0).
+	// For finite input this is bit-identical to the closed form (every extra
+	// term is an exact +0), but IEEE 0*NaN / 0*Inf = NaN spreads non-finite
+	// components the way FP does. Measured on matrix3d_recompose_edge_cases
+	// (B1 follow-up, FP32 capture == golden): a NaN/Inf scale.x poisons all of
+	// column 0 (m30 included); a NaN/Inf rotation poisons all 16 entries; a
+	// non-finite translation poisons the 3x3 and keeps m30..m32 = 0.
+	for (int row = 0; row < 3; row++)
+		m[12 + row] = 0 - (m[row] * 0 + m[4 + row] * 0 + m[8 + row] * 0);
+	m[3] = m[7] = m[11] = 0;
 	m[15] = 1;
+	double sm[16], ts[16], rs[16];
+	m3d_identity(sm);
+	sm[0] = sx3; sm[5] = sy3; sm[10] = sz3;
+	m3d_identity(ts);
+	ts[12] = m3d_component(ctx, t, "x");
+	ts[13] = m3d_component(ctx, t, "y");
+	ts[14] = m3d_component(ctx, t, "z");
+	for (int c = 0; c < 4; c++)        // rs = R * S   (column-major m[c*4+r])
+		for (int r4 = 0; r4 < 4; r4++)
+			rs[c * 4 + r4] = m[r4] * sm[c * 4] + m[4 + r4] * sm[c * 4 + 1]
+			               + m[8 + r4] * sm[c * 4 + 2] + m[12 + r4] * sm[c * 4 + 3];
+	for (int c = 0; c < 4; c++)        // mm = T * rs
+		for (int r4 = 0; r4 < 4; r4++)
+			mm[c * 4 + r4] = ts[r4] * rs[c * 4] + ts[4 + r4] * rs[c * 4 + 1]
+			               + ts[8 + r4] * rs[c * 4 + 2] + ts[12 + r4] * rs[c * 4 + 3];
 	m3d_narrow(mm, e->m);
 
 	// A zero scale component is written as a literal 0 (no 1e-15 substitution)

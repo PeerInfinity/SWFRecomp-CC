@@ -341,7 +341,7 @@ Robert asked for the "unverified (pre-oracle)" markers in `ACCEPTED_DIFFS.md`, `
 | AD | `bitmapdata_applyfilter_blur` residual | the golden is Ruffle's; the text band is a host font | partly verified |
 | AD | `eforin_002` | order differs from the golden again | capture-backed (nondeterministic, Cat. 12) |
 | RCT | text field +1 px | direct screenshot: 21×11 box, minus the bottom-right corner pixel | **capture-backed: it is Flash behaviour** |
-| RCT | Matrix3D.recompose tolerance | `recompose_edge_cases` == golden; we are ruffle_matched (16 lines) | **REFUTED**: real gap |
+| RCT | Matrix3D.recompose tolerance | `recompose_edge_cases` == golden; we were ruffle_matched (16 lines) | **REFUTED, then FIXED**: FP composes with full 4x4 products (NaN propagation); now byte-identical |
 | RCT | bound methods on String receivers | `primitive_bound_methods` == golden; we print `false` where Flash prints `true` | **REFUTED**: real gap |
 | FBR | `Function.length`, `Vector3D.nearEquals`, colorTransform aMult, duplicateMovieClip TextSnapshot | == golden, and all pass | capture-backed |
 
@@ -357,5 +357,7 @@ Also in the follow-up:
 - `loader_load`'s `Navigator::fetch` lines: Ruffle-harness output;
 - device- and default-font rows: host fonts.
 
-**New real gaps (runtime work, not done here):** `avm1/date` (46 lines), `avm2/matrix3d_recompose_edge_cases` (16),
-`avm2/primitive_bound_methods` (1).
+**New real gaps:**
+- `avm2/matrix3d_recompose_edge_cases` (16 lines): FIXED in the follow-up.
+- `avm1/date` (46 lines, about five mechanisms): Ruffle passes this test, so porting its AVM1 date arithmetic is the route.
+- `avm2/primitive_bound_methods` (1 line): needs an avmplus source read.
