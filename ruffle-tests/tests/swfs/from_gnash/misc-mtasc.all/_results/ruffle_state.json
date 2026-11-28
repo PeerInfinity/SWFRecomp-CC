@@ -1,0 +1,55 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "from_gnash/misc-mtasc.all",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 9
+},
+"tests": {
+"TextFieldTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"enum": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"exception": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"function_test": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hello": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"implementsOpTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"inheritance": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"levels": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"super_test1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

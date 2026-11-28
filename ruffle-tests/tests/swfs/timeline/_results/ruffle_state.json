@@ -1,0 +1,115 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "timeline",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 21
+},
+"tests": {
+"clip_action_no_key_code": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_label_count_oom": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_button_order": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"frame_script_cleanup": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_cleanup2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_cleanup3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_cleanup_goto": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_cleanup_goto2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_cleanup_register_before_super": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_cleanup_remove_readd": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_cleanup_replace_then_goto": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_script_construct": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"missing_frame_scripts": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"scene_count_oom": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_event_goto_frame_script": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_9_frame_script_button_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_frame_script_cleanup_goto": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_frame_script_cleanup_goto2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_frame_script_dynamic_goto": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_9_frame_script_dynamic_goto_2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_frame_script_goto_later_clip": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+}
+}
+}

@@ -1,0 +1,912 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "visual",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 151
+},
+"tests": {
+"avm2_button_scroll_rect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_copypixels_with_alpha_oob": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"blend_across_masks_issue_24549": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"blend_modes/add": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/alpha_no_layer": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/darken": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/difference": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/erase_no_layer": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/hardlight": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/invert": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/layer_alpha": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/layer_erase": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/lighten": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/masked_layer_cached_children": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"blend_modes/multiply": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/overlay": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/overlay_onto_stage": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"blend_modes/screen": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"blend_modes/shader_as_mask": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"blend_modes/shader_without_shader": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"blend_modes/subtract": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"bmd_draw_with_msaa_issue_10579": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/avm1_color": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"cache_as_bitmap/avm2_button": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/avm2_button_state": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/bitmap_changed": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/cab_bitmapdata_invalidate": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/cab_mask_alpha": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/cab_mask_filters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/cab_mask_transform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/cab_mask_triangle": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/children_changed": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/color_transform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/contains_grown_filter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/drawing_api": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"cache_as_bitmap/edittext_hscroll": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/edittext_scroll": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/edittext_selection": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/masks": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/morph": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/nested_color_transform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/nested_matrix": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/nested_rotation": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"cache_as_bitmap/oversize/swf_10_masks": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/oversize/swf_10_too_big": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"cache_as_bitmap/oversize/swf_9_masks": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/oversize/swf_9_too_big": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"cache_as_bitmap/scroll_rect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/scroll_rect_scaled": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/shape_changed": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cache_as_bitmap/text": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"color_transform_issue_9698": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_bits_jpeg2_huge": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_bits_lossless2_rgb15": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"definefont4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"drawing_api/cursor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"drawing_api/drawing_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"drawing_api/fills_and_lines": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"drawing_api/gradient_focal_point": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"edittext/edittext_background_basic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_background_basic_scale2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_border_basic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_border_basic_scale2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_border_filters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_border_transform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_bounds_vs_position": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_caret_empty": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_caret_multiline": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_device_transform_basic": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"embedded": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"freetype": {
+"output_path": "output.freetype.txt",
+"version": null,
+"known_failure": "trace"
+}
+},
+"output_txt": true
+},
+"edittext/edittext_device_transform_metrics": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"embedded": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"freetype": {
+"output_path": "output.freetype.txt",
+"version": null,
+"known_failure": "trace"
+}
+},
+"output_txt": true
+},
+"edittext/edittext_device_transform_negative": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"edittext/edittext_device_transform_small_rotation": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_device_transform_small_shear": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_gutter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_justify": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_negative_bounds": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_selection_font_size": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_selection_leading": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_underline": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext/edittext_underline_scale2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/any_blur_scales_with_screen": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/avm1_convolution_initialization": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/bevel": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/bevel_full": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/bevel_inner": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/bevel_outer": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/blur_fractional": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/blur_pass_scaling": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/blur_quality": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/blur_scales_with_screen": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/blur_size_grows": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/color_matrix": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"filters/displacement_map": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/displacement_map_scales_with_screen": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/displacement_map_through_applyFilter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/displacement_map_through_filters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/drop_shadow": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/drop_shadow_angles": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/drop_shadow_scales_with_screen": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/empty_child_filter_bounds": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/glow": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/glow_pass_scaling": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/glow_with_alpha_strength": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"filters/glow_without_composite_source": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_highlight/focus_highlight_avm1_button": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_highlight/focus_highlight_avm2_button_bounds": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_highlight/focus_highlight_basic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_highlight/focus_highlight_empty_clip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_highlight/focus_highlight_move": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_highlight/focus_highlight_render": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fonts/advance_u16": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fonts/device-font": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fonts/duplicate_font": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fonts/font_lookup_as3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fonts/glyph": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"fonts/leading_define_font": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fonts/leading_device_font": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"embedded": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"freetype": {
+"output_path": null,
+"version": null,
+"known_failure": null
+}
+},
+"output_txt": true
+},
+"fonts/leading_embedded_font": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"gradient_issue_9892": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"gradient_nonsequential_ratios": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"gradient_radial_same_ratios": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"gradient_same_ratios": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"layout/line_vertical_align": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"opaque_background": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"scale_rotation_cache": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"scroll_rect_culling": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"simple_shapes/gradients/focal_radial": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/gradients/gradients": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/gradients/radial": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"simple_shapes/gradients/reflect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/gradients/repeat": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/heavy_tesselation": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/layers": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/masks": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"simple_shapes/masks_equal_clipdepth": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"simple_shapes/overlaps": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/scroll_rect_mask": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"simple_shapes/strokes/scale": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/text_field_mask": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"simple_shapes/winding_rule": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"static_text_offstage": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text/String_path_variable_button": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/colorconversion/h263": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/colorconversion/vp6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/colorconversion/vp6a": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/deblocking": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/h264": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/h264_multinalu": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/vp6_alphaoffset": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/vp6_dispsize": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video/vp6_inter_frames": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

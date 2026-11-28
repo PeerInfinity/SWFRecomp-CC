@@ -1,0 +1,4058 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "avm1",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 791
+},
+"tests": {
+"access_unnamed_shape": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"action_to_integer": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"add": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"add2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"add_property": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"add_swf4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"add_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"allow_networking_import_assets": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"all": {
+"output_path": "output.all.txt",
+"version": null,
+"known_failure": null
+},
+"internal": {
+"output_path": "output.internal.txt",
+"version": null,
+"known_failure": null
+},
+"none": {
+"output_path": "output.none.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"allow_networking_import_assets2": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"all": {
+"output_path": "output.all.txt",
+"version": null,
+"known_failure": null
+},
+"internal": {
+"output_path": "output.internal.txt",
+"version": null,
+"known_failure": null
+},
+"none": {
+"output_path": "output.none.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"amf0_array_matrix": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf0_serde_suite": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf0_utf8_probe": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf_array_indices": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf_array_serialization": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf_serialize_typed_objects": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf_sharedobject_strict_array_serialization": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf_strict_array_serialization": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf_swf6_case_insensitive_typed_objects": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf_swf6_serialize_typed_objects": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"amf_swf8_case_sensitive_typed_objects": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"arguments": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_call_method": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_concat": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_constructor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_enumerate": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_length": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_prototyping": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_reverse": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_shift": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_slice": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_sort": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_sort_random": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_splice": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_trivial": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_truncation_non_canonical_keys": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"array_unshift": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as1_constructor_v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as1_constructor_v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as2_oop": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as2_super_and_this_v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as2_super_and_this_v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as2_super_via_manual_prototype": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_broadcaster": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_set_prop_flags": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_set_prop_flags_version": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_set_prop_flags_version_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_set_prop_flags_version_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_set_prop_flags_version_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_set_prop_flags_version_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_set_prop_flags_version_swf9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as_setup_error": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"as_transformed_flag": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"asfunction": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"asnative": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"asnative_instrument": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"asnative_sweep": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"asnew": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"assetnative": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"assetnative_ids": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"assetnativeaccessor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"assetnativeaccessor_ids": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"attach_movie": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"attach_movie_export_not_yet_run": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"attach_movie_stop": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bad_placeobject_clipaction": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bad_swf_tag_past_eof": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitand": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_colortransform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_compare": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_copypixels": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_draw_cliprect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_draw_return_value": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_draw_string_target": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_fillrect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_hittest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_max_size_swf10": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_max_size_swf9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_noise": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_perlinnoise": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_pixeldissolve": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_pixeldissolve_image": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/colorTransform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/compare": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/constructor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/copyChannel": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/copyPixels": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"bitmap_data_thorough/fillRect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/floodFill": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/getColorBoundsRect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/getPixel": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/getPixel32": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/hitTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/merge": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/noise": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/paletteMap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/perlinNoise": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"bitmap_data_thorough/pixelDissolve": {
+"toml": true,
+"known_failure": "panic",
+"output_txt": true
+},
+"bitmap_data_thorough/scroll": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/setPixel": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/setPixel32": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_thorough/threshold": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_data_threshold": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmap_filters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_applyfilter_colormatrix": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_channels": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_copypixels_self": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_custom_rectangle": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"bitmapdata_hittest_default_threshold": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_hittest_threshold": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_palettemap_values": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"biturshift": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"biturshift_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitxor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"boxed_primitives": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_children": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_goto": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_key_events": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_key_events_special": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_keypress": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_keypress_vs_press": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_keypress_vs_tab": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_keypress_vs_textinput": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_properties_special_cases": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"call": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"call_method_empty_name": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"capabilities_resolution": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"catch_references_registers": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"click_block": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"clip_constructors": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"clip_event_propagation_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"clip_events": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"clone_sprite_edittext": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"clone_sprite_edittext_dynamic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"clone_sprite_types": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"closure_scope": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"coerce_to_object_monkeypatch": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"coerce_to_primitive_resolve": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"color": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"color_transform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"conflicting_instance_names": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"constructor_function": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"context_menu": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"context_menu_item": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"context_menu_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"create_empty_movie_clip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"cross_movie_root": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"custom_clip_methods": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"date": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"default_names": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_font_glyph_table_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_font_glyph_table_overlap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_function2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_function2_preload": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_function2_preload_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_function_case_sensitive": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_local": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"define_local_with_paths": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"delete": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"delete2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"depth_replacement_audio_unloading": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"device_font_spacing": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displacementmapfilter_mappoint_throw_error": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"display_object_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"divide_swf4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"do_init_action": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"do_init_action_child": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"drag_drop": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"drag_over_from_outside": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"drag_over_without_startdrag": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"duplicate_movie_clip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"duplicate_movie_clip_drawing": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_align": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_align_trailing_spaces_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_align_trailing_spaces_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_antialiastype": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_asfunction_case_insensitive": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_autosize": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_autosize_setter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_bullet": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_default_format": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_default_format_empty": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_default_format_font_style": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_drag_select": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_focus_selection": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_font_size": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_hscroll": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_align_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_align_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_color": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_condensewhite_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_condensewhite_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_duplicate_attributes": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"edittext_html_entity": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_roundtrip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_html_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_ime_focus_lost": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_input": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_input_newlines": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_leading": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_letter_spacing": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_margins": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_newline_stripping": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_newlines": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_onscroller": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"edittext_password": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_password_copy": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_paste_empty": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_place_caret": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_programmatic_focus": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_restrict": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_restrict_paste": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_scroll": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_set_text_same": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_set_text_same_after_edits": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"edittext_stylesheet": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_tab_focus": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_tab_stops": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_tag_indent": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"edittext_text_height_leading": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_underline": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"edittext_width_height": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"empty_movieclip_can_attach_movies": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"enumerate": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"equals": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"equals2_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"equals2_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"equals2_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"equals_swf4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"equals_swf4_alt": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"equals_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"error": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"escape": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"execution_order1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"execution_order2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"execution_order3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"execution_order4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"export_assets": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"extends_chain": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"extends_native_type": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"external_interface": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"external_interface_escapexml": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"external_interface_jsquotestring": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"external_interface_monkeypatch": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"external_interface_toas_basic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"external_interface_toxml_array": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"external_interface_toxml_basic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"external_interface_unescapexml": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_browse_cancel": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_download_cancel": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_download_httperror_dns_error": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_download_httperror_status_code": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_download_success": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_list_asbroadcaster": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_list_browse_cancel": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_list_browse_invalid_filters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_list_browse_select": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_listeners_per_instance": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_upload_httperror_dns_error": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_upload_httperror_status_code": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_upload_request": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_upload_success": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_keyboard_press": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_mouse": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_mouse_focusable": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_mouse_rollout": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_remove": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_root_movie": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focus_visibility_change": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focusrect_focuslost": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focusrect_mouse_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focusrect_mouse_swf9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focusrect_property_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focusrect_property_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focusrect_property_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focusrect_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"focusrect_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"form_loader_encoding_1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"form_loader_encoding_2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"form_loader_encoding_3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"form_loader_encoding_4": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"frame_size_translated_negative": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"frame_size_translated_positive": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"function_as_function": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"function_base_clip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"function_base_clip_readded": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"function_base_clip_removed": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"function_suppress_and_preload": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"funky_function_calls": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"get_bytes_total": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"get_variable_in_scope": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"getproperty": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"getproperty_swf4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"getproperty_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"gettextextent": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"geturl": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"geturl_opcode_target_normalize": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"geturl_target_normalize": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"global_array": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"global_instance_decls": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true,
+"flash_fixed": [
+"test.toml"
+]
+},
+"global_is_bare": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"global_proto_decls": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"global_proto_decls_delete": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"global_swf5_6_7_8_9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"global_swf6_7_8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"globals_monkeypatch": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"globals_swf5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"globals_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"globals_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"globals_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_advance1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_advance2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_both_ways1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_both_ways2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_execution_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_execution_order2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_frame": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_frame2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_frame_number": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_label": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_methods": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_rewind1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_rewind2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_rewind3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"goto_rewind_movieclip_replace": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"greater_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"greater_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"greaterthan_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"greaterthan_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"has_own_property": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hitarea_lazy_getter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hitarea_remove_owner_drag": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hitarea_remove_sibling": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hitarea_sweep": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hittest_lockroot": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hittest_morph": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hittest_morph_input": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hittest_winding_rule": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"html_text_img_numeric_attributes": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"html_text_img_parsing_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"html_text_img_parsing_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"html_text_img_parsing_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"html_text_img_parsing_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"infinite_recursion_function": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"infinite_recursion_function_in_setter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"infinite_recursion_virtual_property": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"init_array_invalid": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"init_object_invalid": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"init_object_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"input_dead_keys_windows": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"instanceof_coercions": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"interface_implements_op": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"is_finite": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"is_finite_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"is_prototype_of": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_1086": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_1104": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_1671": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_1906": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_2030": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_2084": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_2166": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_2870": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_3169": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_3446": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_3522": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_4377": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_710": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_768": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_9327": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"issue_9885": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"key_isToggled": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lazy_prototype_shared": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lessthan": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lessthan2_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lessthan2_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lessthan2_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lessthan_swf4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lessthan_swf4_alt": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lessthan_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"load_cancel_via_removemovieclip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"load_cancel_via_unloadclip": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"load_cancel_via_unloadmovie": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"load_vars": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovie": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovie_fail": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovie_flashvars": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovie_method": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovie_registerclass": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovie_replace_root": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovie_var_persistence": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovienum": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadmovienum_cross_version_prototype": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadvariables": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadvariables2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadvariables_method": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadvariablesnum": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loadvars_tostring": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"local_to_global": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_reference_identity": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_serialize_function_array_elements": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_serialize_inherited_array_indices": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_serialize_sparse_array_getters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_serialize_undefined_array_elements": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_top_level": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_xml": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_xml_unavailable": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lock_root": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"logical_ops_swf4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"logical_ops_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"looping": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"looping_child_swf32": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"looping_child_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"looping_child_swf9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"looping_real_1_declared_1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"looping_real_1_declared_2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"looping_real_2_declared_1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"looping_real_2_declared_2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"malformed_actions/constant_pool_overlong": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"malformed_actions/constant_pool_overspill": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"malformed_actions/push_overspill": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mask_reapply": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mask_with_drawing": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"math_min_max": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"math_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"math_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"math_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"matrix": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mcl_as_broadcaster": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mcl_events_swf_version": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mcl_getprogress": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mcl_loadclip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"mcl_loadclip_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mcl_loadclip_replace_root": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mcl_mislabeled_target": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"mcl_replace_root_swf7_to_swf5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"mcl_replace_root_swf7_to_swf6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"mcl_target_gif87a": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"mcl_target_gif89a": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"mcl_target_jpg": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"mcl_target_png": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"mcl_unloadclip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"mouse_events": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mouse_events_visible_enabled": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mouse_hover_events_while_dragging": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mouse_listeners": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mouse_pos": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mouse_pos_with_scale_factor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mouse_wheel_enabled": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_begin_gradient_fill": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_blend_mode_property": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_create_text_field": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_default_state": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_depth_methods": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_focusenabled": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_get_instance_at_depth": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_getbounds": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_gettextsnapshot": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_hittest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_hittest_shapeflag": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"movieclip_in_removed_button": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_init_object": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_invalid_get_bounds_1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_invalid_get_bounds_2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_invalid_get_bounds_3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_invalid_get_bounds_4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_invalid_get_bounds_5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_invalid_get_bounds_6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_invalid_get_bounds_7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_invalid_get_bounds_8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_library_state_values": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"movieclip_line_gradient_style": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_lockroot": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_methods_with_loaded_image": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_name_from_timeline": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_onconstruct": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_prototype_extension": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_setmask": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip_state_values": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"moviecliploader_flashvars": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mutable_this": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"named_shapes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"nan_scale": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"native_double_construct": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"native_objects_swf6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"native_objects_swf7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"native_objects_swf8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"native_subclasses": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"nested_textfields_in_buttons": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netconnection_close": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netconnection_deserialize_strict_array_undefined": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netconnection_send_remote": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netconnection_serialize_arrays": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netstream_play_flv": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netstream_play_flv_screen": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netstream_seek_flv": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"new_class_prototype_getter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"new_method_wrap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"new_object_enumerate": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"new_object_wrap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"o": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"object_constructor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"object_function": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"object_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"object_prototypes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"object_resolve": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"object_string_coerce_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"object_string_coerce_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"on_construct": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"parse_float": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"parse_int": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"path_string": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"place_and_lookup": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"placeobject_all_event_flags": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"placeobject_occupied_depth": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"point": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"primitive_instanceof": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"primitive_type_globals": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"printjob_props_swf5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"printjob_props_swf6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"printjob_props_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"property_invalid_base_clip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"prototype_delete": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"prototype_enumerate": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"prototype_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"rectangle": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"recursive_prototypes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"register_and_init_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"register_class": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"register_class_return_value": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"register_class_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"register_class_with_sound": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"register_globals_across_frames": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"register_underflow": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"remove_different_level": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"remove_movie_clip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"removed_base_clip_tell_target": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"removed_clip_function_scope": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"removed_clip_halts_script": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"removed_target_clip_scope": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"resolve_different_root": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"rewind_depth": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"root_button_mode": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"root_global_parent": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"root_onload": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"root_onload_loaded_level": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sandbox_type_local_file": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sandbox_type_local_network": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sandbox_type_remote": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"selection": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"selection_asbroadcaster": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"selection_handlers": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"set_interval": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"set_property_values/swf4": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"set_property_values/swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"set_property_values/swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"set_property_values/swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"set_target_2_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"set_target_2_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"set_target_2_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"set_variable_scope": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"shared_object": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"initialize": {
+"output_path": "output1.txt",
+"version": null,
+"known_failure": null
+},
+"reload": {
+"output_path": "output2.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"shared_object_localhost_network": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"shared_object_members_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"shared_object_secure": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"shared_object_self_ref": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"initialize": {
+"output_path": "output1.txt",
+"version": null,
+"known_failure": null
+},
+"reload": {
+"output_path": "output2.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"shared_object_serialize_typed_objects": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"shared_stack": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"single_frame": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"slash_syntax": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_duration_position_props": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_getters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_gettransform_props": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_id3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_id3_prop": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_load_multiple_instances": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_load_multiple_remote": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_load_props": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_load_start": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_load_start_remote": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_load_stops_when_dereferenced": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_load_streaming_stop_remote": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_mixed_attach_load": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_multiple_load": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_nested_clips": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_owner_reference": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_owner_tostring_fail": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_props_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_props_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_setters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_start_load": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sound_start_stop": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sparse_array_truncation_non_canonical_keys": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stage_display_state": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stage_object_children": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stage_object_enumerate": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stage_object_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stage_object_properties_get_var": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stage_object_properties_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stage_property_representation": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stage_scale_mode": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"strictequals_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"strictly_equals": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_coercion": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_methods": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_methods_negative_args": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_methods_swfv5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_ops_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_basic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_eval": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_eval2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_hidden": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_keyevents": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_other": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_reference_launder": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"string_paths_timer": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_unload": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_variable_alias": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_paths_variable_scopes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"string_relational_compare": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stylesheet": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stylesheet_load": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stylesheet_transform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"super_edge_cases": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf4_actions_bool": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf4_actions_coercion_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf4_bool": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf4_function_calls": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf4_vars": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf5_encoding": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf5_global_funcs": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf5_no_closure": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf5_to_6_cross_call": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf5_xml_event_handler_context": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf6_case_insensitive": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf6_global_funcs": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf6_string_as_bool": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf6_to_5_cross_call": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf7_case_sensitive": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf7_global_funcs": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_automatic_basic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_automatic_order_grid": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_automatic_order_same_position": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_children": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_custom_basic": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_custom_duplicate_index": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_custom_i32_vs_u32": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_custom_m1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_events": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_events_mouse": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_movieclip_enabled_default": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_properties_tab_index_edge_case": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"tab_ordering_reverse": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tab_ordering_tabbable": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"target_clip_removed": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"target_clip_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"target_clip_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"target_path": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"target_paths/swf4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"target_paths/swf5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"target_paths/swf6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"tell_target": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tell_target_invalid": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"tell_target_invalid_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_blocks_clicks": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_field_movie_clip_loader_own_listeners": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_format": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_format_display": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_format_font_max_length": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_format_get_text_extent_own": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_format_get_text_extent_undefined_width": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_format_prototype_lazy": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_format_rounding_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"text_format_rounding_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_asbroadcaster": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_background_color": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_border_color": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_cache_as_bitmap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_get_text_format_args": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_maxchars": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_props_swf5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"textfield_props_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_props_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_props_swf8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_set_text_format_args": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_set_text_format_text_change": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_text": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textfield_variable": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textsnapshot_available_text": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textsnapshot_findtext": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textsnapshot_gettext": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textsnapshot_props_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textsnapshot_props_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"textsnapshot_text_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"this_scoping": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"this_swf5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"this_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"this_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline_function_def": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeout": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timer_run_actions": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timer_tie_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"trace": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"transform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"try_catch_finally": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"try_catch_stack": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"try_finally_simple": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"typeof": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"typeof_globals": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"uncaught_exception": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"uncaught_exception_bubbled": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"undefined_to_string_swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unescape": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unload": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unload_clip_event": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unload_nested_child": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unloadmovie": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unloadmovie_method": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unloadmovienum": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"use_hand_cursor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"variable_args": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video_prototype_lazy": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video_prototype_lazy_swf6_child": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"video_width_height": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"virtual_property_recursion_double_swf6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"virtual_property_recursion_double_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"virtual_property_recursion_scope": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"virtual_property_recursion_swf6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"virtual_property_recursion_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"waitforframe": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"waitforframe2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"watch": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"watch_infinite_recursion": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"watch_proto_recursion": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"watch_recursion_double_swf6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"watch_recursion_double_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"watch_recursion_swf6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
+},
+"watch_recursion_swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"watch_textfield": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"watch_virtual_property": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"watch_virtual_property_proto": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"with": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"with_return": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"with_variable_scopes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_append_child": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_append_child_with_parent": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_attributes_read": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_cdata": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_child_nodes_edge_cases": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_clone_expandos": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_first_last_child": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_getbytes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_has_child_nodes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_idmap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_ignore_comments": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_ignore_white": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_insert_before": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_inspect_createmethods": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_inspect_doctype": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_inspect_parsexml": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_inspect_xmldecl": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_load": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_namespaces": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_parent_and_child": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_remove_node": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_reparenting": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_siblings": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_socket": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_socket_close_in_handler": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_socket_connect_null": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_socket_on_data": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_socket_segmented": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_status_mismatched_tags": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_stringify_utf16": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_to_string": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_to_string_comment": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_unescaping": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xmlnode_proto": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

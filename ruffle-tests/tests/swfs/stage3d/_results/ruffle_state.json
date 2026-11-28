@@ -1,0 +1,50 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "stage3d",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 8
+},
+"tests": {
+"draw_to_bitmap_data_unconfigured": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"request_matching_profiles": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"request_profiles": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"sampler_odd_size": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"scissor_rectangle": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"scissor_rectangle_invalid": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unbound_texture": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unbound_texture_multiple": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

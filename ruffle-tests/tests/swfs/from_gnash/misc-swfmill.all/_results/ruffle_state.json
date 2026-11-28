@@ -1,0 +1,132 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "from_gnash/misc-swfmill.all",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 20
+},
+"tests": {
+"afunc_dict": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"background": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"dict_callframe": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"dict_cross": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"dict_event": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"dict_override": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"func_dict": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"initaction_in_definesprite": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"jump_after_end": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"jump_to_prev_block": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"missing_bitmap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mixed-bytecode-as2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"registers": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": null
+}
+}
+},
+"tags_after_last_showframe": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"trace-as2/arguments": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": "trace"
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": null
+}
+}
+},
+"trace-as2/root_onload": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"trace-as2/shortstack": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"trace-as2/super": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"trace-as2/this": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"zeroframe_definesprite": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+}
+}
+}

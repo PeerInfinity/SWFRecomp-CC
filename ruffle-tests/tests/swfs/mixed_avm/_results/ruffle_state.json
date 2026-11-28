@@ -1,0 +1,70 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "mixed_avm",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 12
+},
+"tests": {
+"avm1_doabc": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1_loads_avm2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1_loads_avm2_doaction": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1_sprite_sc_ignored": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2_doaction": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2_loads_avm1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2_loads_avm1_doabc": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2_loads_avm1_events": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"avm2_loads_avm1_loads_avm2_doabc": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2_loads_avm1_loads_into_root": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2_loads_avm1_v10": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2_loads_avm1_v9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}

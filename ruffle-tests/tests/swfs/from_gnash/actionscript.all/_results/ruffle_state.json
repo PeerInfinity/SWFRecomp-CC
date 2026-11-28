@@ -1,0 +1,2231 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "from_gnash/actionscript.all",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 243
+},
+"tests": {
+"ASnative-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"default": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"macos": {
+"output_path": null,
+"version": null,
+"known_failure": "no_ruffle_check"
+}
+},
+"output_txt": true
+},
+"ASnative-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"default": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"macos": {
+"output_path": null,
+"version": null,
+"known_failure": "no_ruffle_check"
+}
+},
+"output_txt": true
+},
+"ASnative-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"default": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"macos": {
+"output_path": null,
+"version": null,
+"known_failure": "no_ruffle_check"
+}
+},
+"output_txt": true
+},
+"ASnative-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"default": {
+"output_path": null,
+"version": null,
+"known_failure": null
+},
+"macos": {
+"output_path": null,
+"version": null,
+"known_failure": "no_ruffle_check"
+}
+},
+"output_txt": true
+},
+"Accessibility-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Accessibility-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Accessibility-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Accessibility-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"AsBroadcaster-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"AsBroadcaster-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"AsBroadcaster-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"AsBroadcaster-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"BitmapData-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"BitmapData-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"BitmapData-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"BitmapData-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Boolean-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Boolean-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Boolean-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Boolean-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Camera-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Camera-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Camera-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Camera-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Color-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Color-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Color-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Color-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ColorTransform-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ColorTransform-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ColorTransform-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ColorTransform-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ContextMenu-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ContextMenu-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ContextMenu-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ContextMenu-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Date-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"Date-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"Date-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"Date-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"Error-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Error-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Error-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Error-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ExternalInterface-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ExternalInterface-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ExternalInterface-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"ExternalInterface-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Function-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-18.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp13-18.txt",
+"version": 18,
+"known_failure": null
+}
+}
+},
+"Function-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-18.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp13-18.txt",
+"version": 18,
+"known_failure": null
+},
+"fp24": {
+"output_path": "output.fp24.txt",
+"version": 24,
+"known_failure": null
+}
+}
+},
+"Function-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-18.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp13-18.txt",
+"version": 18,
+"known_failure": null
+},
+"fp24": {
+"output_path": "output.fp24.txt",
+"version": 24,
+"known_failure": null
+}
+}
+},
+"Function-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-18.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp13-18.txt",
+"version": 18,
+"known_failure": null
+},
+"fp24": {
+"output_path": "output.fp24.txt",
+"version": 24,
+"known_failure": null
+}
+}
+},
+"Global-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": null
+}
+}
+},
+"Global-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Global-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Global-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"HitTest-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"HitTest-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"HitTest-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Inheritance-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Inheritance-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Inheritance-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Inheritance-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Instance-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Instance-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Instance-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Instance-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Key-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Key-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Key-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Key-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"LoadVars-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"LoadVars-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"LoadVars-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"LoadVars-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"LocalConnection-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"LocalConnection-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"LocalConnection-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"LocalConnection-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Math-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Math-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Math-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Math-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Matrix-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Matrix-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Matrix-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Matrix-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Microphone-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Microphone-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Microphone-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Microphone-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Mouse-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Mouse-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Mouse-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Mouse-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"MovieClip-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"MovieClip-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10-14.txt",
+"version": 10,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-16-21.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp10-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp16": {
+"output_path": "output.fp13-16-21.txt",
+"version": 16,
+"known_failure": null
+},
+"fp19": {
+"output_path": "output.fp19.txt",
+"version": 19,
+"known_failure": null
+},
+"fp21": {
+"output_path": "output.fp13-16-21.txt",
+"version": 21,
+"known_failure": null
+},
+"fp23": {
+"output_path": "output.fp23.txt",
+"version": 23,
+"known_failure": null
+}
+}
+},
+"MovieClip-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10-14.txt",
+"version": 10,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-16-21.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp10-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp16": {
+"output_path": "output.fp13-16-21.txt",
+"version": 16,
+"known_failure": null
+},
+"fp19": {
+"output_path": "output.fp19.txt",
+"version": 19,
+"known_failure": null
+},
+"fp21": {
+"output_path": "output.fp13-16-21.txt",
+"version": 21,
+"known_failure": null
+},
+"fp23": {
+"output_path": "output.fp23.txt",
+"version": 23,
+"known_failure": null
+}
+}
+},
+"MovieClip-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10-14.txt",
+"version": 10,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-16-21.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp10-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp16": {
+"output_path": "output.fp13-16-21.txt",
+"version": 16,
+"known_failure": null
+},
+"fp19": {
+"output_path": "output.fp19.txt",
+"version": 19,
+"known_failure": null
+},
+"fp21": {
+"output_path": "output.fp13-16-21.txt",
+"version": 21,
+"known_failure": null
+},
+"fp23": {
+"output_path": "output.fp23.txt",
+"version": 23,
+"known_failure": null
+}
+}
+},
+"MovieClipLoader-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"MovieClipLoader-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"MovieClipLoader-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"MovieClipLoader-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"NetConnection-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"NetConnection-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp30": {
+"output_path": "output.fp30.txt",
+"version": 30,
+"known_failure": null
+}
+}
+},
+"NetConnection-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp30": {
+"output_path": "output.fp30.txt",
+"version": 30,
+"known_failure": null
+}
+}
+},
+"NetConnection-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp30": {
+"output_path": "output.fp30.txt",
+"version": 30,
+"known_failure": null
+}
+}
+},
+"NetStream-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"NetStream-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"NetStream-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"NetStream-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Number-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Number-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Number-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Number-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Object-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-19.txt",
+"version": 9,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp18-20.txt",
+"version": 18,
+"known_failure": null
+},
+"fp19": {
+"output_path": "output.fp9-19.txt",
+"version": 19,
+"known_failure": null
+},
+"fp20": {
+"output_path": "output.fp18-20.txt",
+"version": 20,
+"known_failure": null
+}
+}
+},
+"Object-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-19.txt",
+"version": 9,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp18-20.txt",
+"version": 18,
+"known_failure": null
+},
+"fp19": {
+"output_path": "output.fp9-19.txt",
+"version": 19,
+"known_failure": null
+},
+"fp20": {
+"output_path": "output.fp18-20.txt",
+"version": 20,
+"known_failure": null
+}
+}
+},
+"Object-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-19.txt",
+"version": 9,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp18-20.txt",
+"version": 18,
+"known_failure": null
+},
+"fp19": {
+"output_path": "output.fp9-19.txt",
+"version": 19,
+"known_failure": null
+},
+"fp20": {
+"output_path": "output.fp18-20.txt",
+"version": 20,
+"known_failure": null
+}
+}
+},
+"Object-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-19.txt",
+"version": 9,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp18-20.txt",
+"version": 18,
+"known_failure": null
+},
+"fp19": {
+"output_path": "output.fp9-19.txt",
+"version": 19,
+"known_failure": null
+},
+"fp20": {
+"output_path": "output.fp18-20.txt",
+"version": 20,
+"known_failure": null
+}
+}
+},
+"Point-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Point-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Point-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Point-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Random-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Random-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Random-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Random-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Rectangle-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Rectangle-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Rectangle-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Rectangle-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Selection-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Selection-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Selection-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Selection-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Sound-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Sound-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Sound-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Sound-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Stage-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Stage-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp32": {
+"output_path": "output.fp32.txt",
+"version": 32,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"Stage-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp32": {
+"output_path": "output.fp32.txt",
+"version": 32,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"Stage-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp32": {
+"output_path": "output.fp32.txt",
+"version": 32,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"String-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"String-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"String-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"String-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"System-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"System-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"System-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"System-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextField-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"TextField-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-17.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp16": {
+"output_path": "output.fp16.txt",
+"version": 16,
+"known_failure": null
+},
+"fp17": {
+"output_path": "output.fp13-17.txt",
+"version": 17,
+"known_failure": null
+}
+}
+},
+"TextField-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-17.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp16": {
+"output_path": "output.fp16.txt",
+"version": 16,
+"known_failure": null
+},
+"fp17": {
+"output_path": "output.fp13-17.txt",
+"version": 17,
+"known_failure": null
+}
+}
+},
+"TextField-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-17.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp16": {
+"output_path": "output.fp16.txt",
+"version": 16,
+"known_failure": null
+},
+"fp17": {
+"output_path": "output.fp13-17.txt",
+"version": 17,
+"known_failure": null
+}
+}
+},
+"TextFieldHTML-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextFieldHTML-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextFieldHTML-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextFieldHTML-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextFormat-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextFormat-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextFormat-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"TextFormat-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"TextSnapshot-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"TextSnapshot-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"TextSnapshot-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"TextSnapshot-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Transform-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Transform-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Transform-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Transform-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"Try-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Try-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Try-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Try-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"Video-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Video-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Video-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"Video-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"XML-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"XML-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"XML-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"XML-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"XMLNode-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": null
+}
+}
+},
+"XMLNode-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": null
+}
+}
+},
+"XMLNode-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11.txt",
+"version": 11,
+"known_failure": null
+}
+}
+},
+"XMLNode-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"XMLSocket-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"XMLSocket-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"XMLSocket-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"XMLSocket-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"argstest-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"argstest-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11-14.txt",
+"version": 11,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-18.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp11-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp13-18.txt",
+"version": 18,
+"known_failure": null
+},
+"fp32": {
+"output_path": "output.fp32.txt",
+"version": 32,
+"known_failure": null
+}
+}
+},
+"argstest-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+},
+"fp11": {
+"output_path": "output.fp11-14.txt",
+"version": 11,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-18.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp11-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp13-18.txt",
+"version": 18,
+"known_failure": null
+},
+"fp32": {
+"output_path": "output.fp32.txt",
+"version": 32,
+"known_failure": null
+}
+}
+},
+"argstest-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp11": {
+"output_path": "output.fp11-14.txt",
+"version": 11,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-18.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp11-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp18": {
+"output_path": "output.fp13-18.txt",
+"version": 18,
+"known_failure": null
+},
+"fp32": {
+"output_path": "output.fp32.txt",
+"version": 32,
+"known_failure": null
+}
+}
+},
+"array-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"array-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-17.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp17": {
+"output_path": "output.fp13-17.txt",
+"version": 17,
+"known_failure": null
+},
+"fp24": {
+"output_path": "output.fp24.txt",
+"version": 24,
+"known_failure": null
+}
+}
+},
+"array-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-17.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp17": {
+"output_path": "output.fp13-17.txt",
+"version": 17,
+"known_failure": null
+},
+"fp24": {
+"output_path": "output.fp24.txt",
+"version": 24,
+"known_failure": null
+}
+}
+},
+"array-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9-14.txt",
+"version": 9,
+"known_failure": null
+},
+"fp13": {
+"output_path": "output.fp13-17.txt",
+"version": 13,
+"known_failure": null
+},
+"fp14": {
+"output_path": "output.fp9-14.txt",
+"version": 14,
+"known_failure": null
+},
+"fp17": {
+"output_path": "output.fp13-17.txt",
+"version": 17,
+"known_failure": null
+},
+"fp24": {
+"output_path": "output.fp24.txt",
+"version": 24,
+"known_failure": null
+}
+}
+},
+"case-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"case-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"case-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"case-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"delete-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"delete-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"delete-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"delete-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"enumerate-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"enumerate-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"enumerate-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"enumerate-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"flash-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"flash-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"flash-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"flash-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"getvariable-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"getvariable-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"getvariable-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"getvariable-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"ops-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"ops-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"ops-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"ops-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"setProperty-v5": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"setProperty-v6": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"setProperty-v7": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"setProperty-v8": {
+"toml": true,
+"known_failure": "trace",
+"subtests": {
+"fp9": {
+"output_path": "output.fp9.txt",
+"version": 9,
+"known_failure": null
+},
+"fp10": {
+"output_path": "output.fp10.txt",
+"version": 10,
+"known_failure": null
+}
+}
+},
+"swap-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swap-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swap-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swap-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"targetPath-v5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"targetPath-v6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"targetPath-v7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"targetPath-v8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"toString_valueOf-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"toString_valueOf-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"toString_valueOf-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"toString_valueOf-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"with-v5": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"with-v6": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"with-v7": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"with-v8": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+}
+}
+}

@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-11-28 07:02 UTC
+**Date**: 2026-11-28 21:46 UTC
 
-**Git SHA**: `3dfab12779`
+**Git SHA**: `c0386d0b36`
 
-**Run Duration**: 3m 15s
+**Run Duration**: 3m 12s
 
 **Filtered**: 0 tests ignored out of 9 available
 
@@ -27,14 +27,14 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `device_font_glyph_fallback` | 36 | 27.2s |  |
-| 2 | `device_font_kerning` | 4 | 26.4s |  |
-| 3 | `device_font_list` | 64 | 26.4s |  |
-| 4 | `device_font_name_case` | 13 | 1.7s |  |
-| 5 | `embed_matching/fallback_preferences` | 0 | 28.8s |  |
-| 6 | `embed_matching/match_style` | 0 | 27.1s |  |
-| 7 | `embed_matching/no_font_found` | 0 | 7.5s |  |
-| 8 | `embed_name_lookup` | 242 | 20.1s |  |
+| 1 | `device_font_glyph_fallback` | 36 | 26.3s |  |
+| 2 | `device_font_kerning` | 4 | 35.1s |  |
+| 3 | `device_font_list` | 64 | 26.8s |  |
+| 4 | `device_font_name_case` | 13 | 2.2s |  |
+| 5 | `embed_matching/fallback_preferences` | 0 | 28.0s |  |
+| 6 | `embed_matching/match_style` | 0 | 10.8s |  |
+| 7 | `embed_matching/no_font_found` | 0 | 7.3s |  |
+| 8 | `embed_name_lookup` | 242 | 19.7s |  |
 
 ## Ruffle-Matched Tests
 
@@ -42,7 +42,7 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `device_font_no_ink` | 14 | 14 | 29.7s |  |
+| 1 | `device_font_no_ink` | 14 | 14 | 36.0s |  |
 
 ## Near-Passing Tests
 

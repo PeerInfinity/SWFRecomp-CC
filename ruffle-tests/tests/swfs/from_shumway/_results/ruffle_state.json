@@ -1,0 +1,1230 @@
+{
+"metadata": {
+"generated": "2026-11-28T21:46:15.405700+00:00",
+"suite": "from_shumway",
+"ruffle_commit": "e3b18c31e452edb4de84d61a7fc7f08940c58776",
+"tests": 229
+},
+"tests": {
+"3_joystick": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"MaskTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"MaskTest-2": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"MaskTest-3": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"ZeroClipboardTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-big": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-bitmap-draw_quality_high": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-bitmap-draw_quality_low": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"acid/acid-bitmap-fill": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-bitmap-fill-2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-bitmapData-copyPixels": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-bitmapData-draw": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-bitmaps": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-blend": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-blend-2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-chars": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-child": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-clip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-clip-2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-clip-3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-color": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"frame1.expected.png",
+"output.expected.png"
+]
+},
+"acid/acid-color-0": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-color-2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-filter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"acid/acid-filter-2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-gc": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"acid/acid-gradient": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-gradient-0": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-gradient-1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"acid/acid-gradient-2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-image": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-large": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"acid/acid-mask": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output.01",
+"output.05",
+"output.10"
+],
+"output_txt": true
+},
+"acid/acid-morph": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-scale": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"acid/acid-shapes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-shapes-testing": {
+"toml": true,
+"known_failure": "trace",
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"acid/acid-small": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-stroke-0": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"acid/acid-text": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-text-2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-text-3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-text-4": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"acid/acid-text-5": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"acid/acid-text-6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-text-escape": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-text-x": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"acid/acid-textfield": {
+"toml": true,
+"known_failure": "trace",
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"acid/acid-textfield-scroll": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"acid/acid-video": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"add": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-interfaces": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-loader/LoaderLoadBytesTest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-loader/LoaderLoadBytesTest2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-loader/LoaderTest": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"as3-loader/LoaderTest2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-loader/bug1093712/loader": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-loader/bug1157243/empty": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-loader/bug1157243/invalid": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-loader/events/loader-events": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"as3-loader/loaderinfo/Preloader": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"as3-loader/loaderinfo/loaded-content-properties": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"avm1/array": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/bitmapdata/getPixel": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/bitmapdata/loadBitmap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/callee": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/depth": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/doactionorder/doactionorder": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/doactionorder/symbolclass": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/duplicateMovieClip/dontremove": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/duplicateMovieClip/duplicateMovieClip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/duplicateMovieClip/name-coercion": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/duplicateMovieClip/samedepth": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/externalinterface": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/filters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/haxe/flocons1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/haxe/flocons2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/hitarea": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/label": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/levels": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/loadevent": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/loadvariables/loadvariables": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/loadvariables/loadvars": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/lookup": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/mouse-transparency": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/moviecliploader": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"avm1/nativeinheritance": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/nested-button": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/operations": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/property-paths/property-paths-6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/property-paths/property-paths-7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/propertycase/propertycase": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/propertycase/propertycase-preserving-6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/propertycase/propertycase-preserving-7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/rollover": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/scope": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/setinterval": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/settimeout": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/super": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/target": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/text-bind": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/textfield/textfield-html": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/textfield/textfield-text-setters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/undefined/undefined-swf6": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/undefined/undefined-swf7": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/watch": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/xml/xmlbuild": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/xml/xmlload": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1/xml/xmlstring": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1movie": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"avm1timeline1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm1timeline2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2/event-dispatching": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2/flash/display/bitmapdata/bitmapdata-clone": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2/flash/geom/matrix3d/Matrix3DClass": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2/flash/geom/matrix3d/TransformBasics": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"avm2/flash/geom/perspectiveprojection/PerspectiveProjectionClass": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2/flash/geom/transform/pixelBounds": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"bitmapbuttons": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata/draw-and-read": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata/getpixel-from-embedded": {
+"toml": true,
+"known_failure": "no_ruffle_check",
+"output_txt": true
+},
+"blendmode/blendmode_1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"blendmode/blendmode_2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"blendmode/blendmode_3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"captions": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"clipping": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"doubleAndRegister": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"encoding1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"esc": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"flash_events_Event": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"flash_geom_ColorTransform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"flash_net_SharedObject": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"flash_net_URLLoader": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"flash_net_URLRequest": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"flash_net_classes": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"flash_text_TextField": {
+"toml": true,
+"known_failure": "trace",
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"flash_text_TextField2": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"flash_utils_Timer": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fscommand1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/07580c34e05cda7bd4c976c459f0a667ca3c2602110e34186bca676f311e84da": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/0cde3acaa5116dac19bf73b0b76556223ad9328a367e04ec9cab733bc6765d82": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/0db0a01a92ae6ad0d2805dcfbac2ddf9a9689e77cd007924adfac57b543b1ed2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/1276557624e197ee764676c0aa9cb8ee52156dc7269956ee9b3e131a6f7b6dd0": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/2f4f46bf21d6cd33a751b090ad97552e8cdd8f7a606e7f0796deba04abb2e229": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/33c31f96f8d026037b9024c497870471636f0c31dccb624be67775662b37b096": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/356bf4ddf127739c3a1e3ea06b5cee9261dfc55a5ea4755013927647455e7c77": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/42f71d860e22e456a9bd61c2d9e8c8da9536152b879a131dd7a400ff61a4a3e3": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/438789f3e93da74855898cceed80e21291c6ab14cf36314a856c6f2716606a49": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/4935e4aed5e63f07d9e6cc76e97d080f042b029a838630fb2b276b5da0affd26": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/4949de464f5408bc3eaaa543d2e2346e01961965a6aa057dba9a6903fcf1c822": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/5d828b99311b51073db245c0c3468e9f12d9cc8226ecbf00916cb725c02528cd": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/65f0c0a49528b4350e0521d10c632e475a5670010f817d406246b9771a1c2121": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/6f3b6cbd618b5b816edbf27e14f631aef42da1a4bcc467fb1aa2951d6c85ee48": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/7318344161196391b369e91217937687ebc437e42fdcc10c4c456bde55e0db61": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/81004241e3a9278ee3c26c5d7d04a3677e7a28618dd0dd2ad041a98374a280f0": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/887c02ab98dbdd3ae22b2363b212dba005565738a572a2156e703dd3bf9b40af": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/9cad44804736a4fbd806d349c97b81d33c3f09ed4d9278acc4ef5cfbab147f3c": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/a86fee6d68f77c63cd83f33d136be2c48f0ab7ab0414a93a0b711ec2a19c6883": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/ac649dcf28572cc8250759cc0f8571a4111361fb6923db34ff02901095cdc580": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/ac93c8c9a3efe3e9a0421d6163158827696b5e4d0ac4fa1262f32e8c5bb7f732": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/b29624af5fa348d05b0772ca3b4552c45c90f4515a1ab901e3c754688e35be1b": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/b480790b84c3a62fe6fa3486d26fd23988a5acd038261c04349ad4368107e6ca": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/c24e6e559fd66b092283a3bdcd925792e8dd7ca55ce1c7729d44d5b315ad8f75": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/c8b8069c2ba2a93e50b8d8410ed73191c3bb39b75ba0749309f9e580e0525d69": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/cf67270dbe5367af59f1bf029f413b8b7b0fb7000cbd0ee534d369087d20601b": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/e152812e2cfc0971237321dfadc37e3484631c355cb2e4b86344ff90bb89c75e": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"fuzz/e5b0ab65b5f16ff7117db5cb636de47c5132352253497256c2abcdec7e785897": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/f40458686ee60b6b4bd4fe59188ccadc6aeb4094f38536977c11e02430143052": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"fuzz/f5398dd73a3a38472dda7422831414d087af37bee1bb3119071526a55da8d09b": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"getobjectsunderpoint": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"gradient": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"gradientTransform": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"hardwrap": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"hitTestStyleChange": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"hittesting/hittesting": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"hittesting/mask-hit-test": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"image-loading": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"invalidClipDepth": {
+"toml": true,
+"known_failure": null,
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
+},
+"local2global": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"lzma": {
+"toml": true,
+"known_failure": null,
+"required_features": [
+"lzma"
+],
+"output_txt": true
+},
+"lzma_bytes": {
+"toml": true,
+"known_failure": null,
+"required_features": [
+"lzma"
+],
+"output_txt": true
+},
+"mouse/mouse_coords": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mouse/start_drag": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"mouse/start_drag_lock": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieclip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"movieinfo1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"slider_component": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stream1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stroke1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"stylesheet": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
+},
+"targetPath1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/Timeline3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/Timeline4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/Timeline8": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/Timeline9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/events/timeline_events_fp10": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/events/timeline_events_fp9": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/blendMode": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/cacheAsBitmap": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/clipDepth": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true,
+"flash_fixed": [
+"test.toml"
+]
+},
+"timeline/nav/colorTransform": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/filters": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/matrix": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/morphShape": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/name": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/ratio": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/ratio2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/ratio3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/nav/shape": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/scene/EncodedU32": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/scene/Scene_1_MainTimeline": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/scene/Scene_2_MovieClipTimeline": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/scene/Scene_3_GotoAndStop_LabelScene": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/scene/Scene_4_GotoAndStop_FrameScene": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/scene/Scene_5_GotoAndPlay_LabelScene": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/scene/Scene_6_GotoAndPlay_FrameScene": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/scene/Scene_7_NextPrevScene": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/timeline_as2_1": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/timeline_as2_2": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/timeline_as2_3": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/timeline_as2_4": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/timeline_as2_5": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/timeline_loop": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"timeline/timeline_name_0": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+}
+}
+}
