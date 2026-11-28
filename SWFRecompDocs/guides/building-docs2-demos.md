@@ -4,6 +4,14 @@ How to build, deploy, and view the WASM demos under `docs2/`. Every demo is a
 browser-WASM build of a recompiled SWF; `docs2/demo.html?test=<id>` plays one,
 and `docs2/index.html` lists them from the catalog files.
 
+**`docs2/` is not in git** (wholly gitignored since 2026-11-28, repo cleanup D1). It is
+the maintainer's local tree, because it holds games that are not freely licensed. Its
+former tracked shell (`index.html`, `demo.html`, `catalog.json`, `favicon.svg`, the
+`wasm-mp3-loading/` demo) is in the history repo,
+[`SWFRecomp-CC-history:docs2/`](https://github.com/PeerInfinity/SWFRecomp-CC-history/tree/master/docs2).
+To bootstrap a fresh clone, copy those files into `docs2/` and then run the build
+scripts below.
+
 All paths are relative to the repo root `/home/robert/CC/SWFRecomp-CC` unless
 noted. All script paths are under `SWFRecomp/scripts/`.
 

@@ -24,6 +24,7 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# docs2/ is local-only (gitignored); its page shell is in SWFRecomp-CC-history:docs2/.
 DEFAULT_ROOT = REPO_ROOT / "docs2"
 
 

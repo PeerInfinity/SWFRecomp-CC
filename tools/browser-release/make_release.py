@@ -170,7 +170,7 @@ def main():
                     "`source.commit` is the commit whose build inputs (SWFRecomp/, SWFModernRuntime/) produced every BUILT file (`build.files`, sha256 each); "
                     "`source.page.commit` is the commit the page files (docs/recompiler/) come from. `source.buildInputsUnchanged` is the measured "
                     "`git diff --name-only` of the build inputs between the two, which may name only paths that are not build inputs. "
-                    "Written by SWFRecomp-CC tools/browser-release/make_release.py; nothing here is hand-edited except README.md, LICENSE, licenses/, catalog.json and examples/. "
+                    "Written by SWFRecomp-CC tools/browser-release/make_release.py; nothing here is hand-edited except README.md, the root index.html redirect, LICENSE, licenses/, catalog.json and examples/. "
                     "`runtime` names what the page fetches at run time; those bytes are NOT in this repository.",
         "source": {
             "repo": "PeerInfinity/SWFRecomp-CC",

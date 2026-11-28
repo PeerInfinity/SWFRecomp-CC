@@ -253,13 +253,11 @@ docs/image-dashboard/
 
 # Local-only SWF batch artifacts (build_swf_batch.sh / clean_swf_batch.sh)
 docs/examples/local_batch/
-docs2/examples/local_batch/
-docs2/examples/glaiel/
-docs2/examples/flasharchive/
-docs2/examples/graphics/
-docs2/examples/wasm_probes/
-docs2/examples/avm2/
-docs2/examples/gpuprobe/
+# docs2/ is the maintainer's local-only demo site (non-OSS SWFs). All of it is
+# untracked since 2026-11-28 (repo cleanup D1); its former tracked shell
+# (index.html, demo.html, catalog.json, wasm-mp3-loading/) is in
+# SWFRecomp-CC-history:docs2/ — copy it into a local docs2/ to bootstrap one.
+docs2/
 
 # Per-probe generated artifacts (probe sources live at wasm_probes/<slug>/test.xml
 # and wasm_probes/<slug>/config.toml; everything else under each probe dir is
@@ -269,11 +267,6 @@ SWFRecomp/tests/wasm_probes/*/RecompiledScripts/
 SWFRecomp/tests/wasm_probes/*/RecompiledTags/
 SWFRecomp/tests/wasm_probes/*/build/
 docs/local_catalog.json
-docs2/local_catalog.json
-docs2/glaiel_catalog.json
-docs2/flasharchive_catalog.json
-docs2/avm2_catalog.json
-docs2/gpuprobe_catalog.json
 SWFRecomp/tests/local_batch/
 SWFRecomp/tests/glaiel/
 SWFRecomp/tests/flasharchive/

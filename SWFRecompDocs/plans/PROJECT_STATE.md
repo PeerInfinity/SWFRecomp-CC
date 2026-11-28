@@ -282,7 +282,7 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 
 ### 13. Docs site / GitHub Pages (`docs/` public, `docs2/` local)
 
-- **State:** Pages carries the demo gallery and the in-browser recompiler, and is deployed each session. The newest is the REAL deploy `45898148485` (2026-11-26). It took a third try, because `deploy-pages@v4` twice failed to list its own artifact. Pages builds link with `-Wl,--fatal-warnings`, and the runtime snapshot gained `avm1_filter_kernels.c` (`1994a761f`, 2026-11-24). `docs2/` is intentionally local-only, because it holds non-OSS games.
+- **State:** Pages carries the demo gallery and the in-browser recompiler, and is deployed each session. The newest is the REAL deploy `45898148485` (2026-11-26). It took a third try, because `deploy-pages@v4` twice failed to list its own artifact. Pages builds link with `-Wl,--fatal-warnings`, and the runtime snapshot gained `avm1_filter_kernels.c` (`1994a761f`, 2026-11-24). `docs2/` is intentionally local-only, because it holds non-OSS games; since 2026-11-28 it is wholly gitignored, and its old tracked shell is in `SWFRecomp-CC-history:docs2/` (cleanup D1).
 - **Status:** ACTIVE (routine maintenance).
 - **Next step:** None beyond deploying after `docs/` or recompiler changes. Check that the Deploy step actually ran, because a green `dry_run` deploys nothing (memory `pages-dry-run-is-not-a-deploy`).
 - **Ruled out:**

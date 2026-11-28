@@ -3,7 +3,8 @@
 # to docs2/examples/avm2/<name>/ AND stage a side-by-side Ruffle profiling page
 # at docs2/examples/avm2/<name>_ruffle/ so a Windows-Chrome perf A/B is two URLs.
 #
-# docs2/examples/ is gitignored (non-OSS) — nothing here is committed.
+# docs2/ is gitignored (non-OSS) — nothing here is committed. A fresh clone has
+# no docs2/ gallery shell: copy SWFRecomp-CC-history:docs2/ into it first.
 #
 # Usage: deploy_wasm_avm2.sh [name] [recompiled_dir]
 set -euo pipefail
@@ -23,6 +24,7 @@ SWFRECOMP_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${SWFRECOMP_ROOT}/.." && pwd)"
 BUILD_DIR="${SWFRECOMP_ROOT}/build_wasm_avm2/${NAME}"
 DOCS2="${REPO_ROOT}/docs2"
+[ -f "${DOCS2}/index.html" ] || echo "NOTE: ${DOCS2}/index.html missing — docs2/ is local-only; its shell is in SWFRecomp-CC-history:docs2/" >&2
 
 W="$(grep -oP '#define FRAME_WIDTH\s+\K[0-9]+' "${RECOMP_DIR}/RecompiledTags/constants.h" 2>/dev/null || echo 480)"
 H="$(grep -oP '#define FRAME_HEIGHT\s+\K[0-9]+' "${RECOMP_DIR}/RecompiledTags/constants.h" 2>/dev/null || echo 480)"

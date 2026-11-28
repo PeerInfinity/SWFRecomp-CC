@@ -22,6 +22,8 @@ SWFRECOMP_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${SWFRECOMP_ROOT}/.." && pwd)"
 PROBES_DIR="${SWFRECOMP_ROOT}/tests/wasm_probes"
 DEPLOY_ROOT="${REPO_ROOT}/docs2/examples"
+# docs2/ is untracked (gitignored whole since 2026-11-28). A fresh clone has no
+# gallery shell: copy SWFRecomp-CC-history:docs2/ into it first.
 
 if ! command -v swfmill &> /dev/null; then
     echo "Error: swfmill not found in PATH" >&2

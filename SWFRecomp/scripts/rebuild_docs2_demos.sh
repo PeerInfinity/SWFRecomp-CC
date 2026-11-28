@@ -79,6 +79,11 @@ done
 [ ${#NAMESPACES[@]} -eq 0 ] && NAMESPACES=(flasharchive glaiel)
 
 DOCS_DIR="${REPO_ROOT}/${DOCS_DIR_REL}"
+# docs2/ is untracked (gitignored whole since 2026-11-28). A fresh clone has no
+# gallery shell: copy SWFRecomp-CC-history:docs2/ into it first.
+if [ "${DOCS_DIR_REL}" = "docs2" ] && [ ! -f "${DOCS_DIR}/index.html" ]; then
+    echo "NOTE: ${DOCS_DIR}/index.html missing — docs2/ is local-only; its shell is in SWFRecomp-CC-history:docs2/" >&2
+fi
 EXAMPLES_DIR="${DOCS_DIR}/examples"
 [ -d "$EXAMPLES_DIR" ] || { echo "Error: examples dir not found: $EXAMPLES_DIR" >&2; exit 1; }
 
