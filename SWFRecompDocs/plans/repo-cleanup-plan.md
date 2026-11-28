@@ -1124,3 +1124,89 @@ The `git push origin --delete` was not blocked by the permission check.
   - It replaces the May 2026 `RUFFLE_COMPARISON*.md` snapshot in `ruffle-tests/results/`.
   - It must follow S3's results-merge rule.
   - **Done:** a full CI run publishes it, the README links it, and the old snapshot is retired.
+
+### D1 closeout (2026-11-28, session `cleanup-d1-docs-fixes`)
+
+Main repo commits: `a86c97c1c` (results index), `e5c21a850` (README, CLAUDE.md, glossary), `50e28deef` (`docs/`),
+`640a14636` (docs2 move), and this closeout. Sibling commits: swfrecomp-browser `22639e8`, SWFRecomp-CC-history
+`7957e24`.
+
+**Overturned: the review's B3 diagnosis (brief §Task 1).**
+- `from_shumway/avm1` was never missing from the README. It is a subdirectory of `from_shumway`, and
+  `from_shumway`'s results file already holds those 47 tests inside its 229.
+- The table's **Total row double-counted them**, so 4,974 was the wrong figure and the README's 4,927 was right.
+  This is the trap in memory `corpus-denominator-double-counts-nested`.
+- **Fix, at the generator.** `scripts/generate_results_index.py` now marks every nested results dir "(inside
+  <parent>; not added to Total)" and leaves it out of all three totals. It also adds an "Upstream corpus" row that
+  excludes `regression`.
+- The four `RUFFLE_RESULTS*.md` files were regenerated from the tracked JSONs in a clean worktree. A local run picks
+  up about a dozen untracked nested `_results` dirs and must not be committed.
+- This touches `scripts/`, beyond the brief's docs-only scope, but it is CI result processing, not runtime code.
+  The next CI run regenerates the same totals.
+
+**README.**
+- Upstream corpus: 4,416 of 4,580 pass, 131 rm, 33 failing.
+- `regression` is reported separately: 347 of 347.
+- The combined Total, 4,763 of 4,927, equals the table's Total row.
+- Source: run `46180085211` at `ab18c4dff` (avm1, avm2, from_gnash, from_shumway, regression) plus the full run
+  `46111106971` at `3dfab1277` (from_avmplus and the nine small suites). The rows were read fresh from the per-suite
+  JSONs.
+- New "Known limitations" section: AOT-only loading, WebGPU, Chromium 137+ with JSPI plus the 110.7 MB clang for the
+  in-page compile, and the Flixel fast paths (`AVM2_NO_INTRINSICS=1` for like-for-like perf).
+- The CLAUDE.md invitation now says it is the agents' manual and names the human-facing docs.
+- The `docs2/` code-map row is gone.
+
+**CLAUDE.md (facts only).**
+- Current Focus is now the full corpus against FP32.
+- AVM1 is ~795 and AVM2 ~1350.
+- The Ruffle-tests line says ~4,580 upstream tests plus ~350 regression, and names both results JSONs.
+- The "115 hand-written tests" line (vs "158 + 59" a few lines up) was outside the brief and is left for whoever
+  next owns CLAUDE.md.
+- Line ~148's "Ruffle's own behavior" framing is B1's.
+
+**Glossary.** `SWFRecompDocs/GLOSSARY.md` covers people and authority, sessions (sN, fan-out, coordinator, wave,
+ladder, slice, closeout), plan labels (D-numbers, the slice letters, P2), and results terms (golden, rm, eff, KF, TP,
+FP32, `flash_fixes`, modes, regression, memories). It is linked from the README and the docs index.
+
+**Pages.**
+- `docs/index.html`: renamed SWFRecomp-CC, and "forever" and "near-native" are gone. The in-page compile is described
+  as in the README.
+- **Also found:** the index's "GitHub Repository", "Documentation" and "SWFModernRuntime" links pointed at UPSTREAM
+  SWFRecomp. They now point here, with an "Upstream SWFRecomp" credit link.
+- `docs/demo.html`: both loads now use `@ruffle-rs/ruffle@0.8.0` (the stable release of 2026-11-19, next to the
+  local Ruffle checkout `0ddd12b6a` of 2026-11-20) through a single `RUFFLE_VERSION` constant. The panels read
+  "Ruffle 0.8.0".
+- The review suggested labelling a nightly. The stable release is reproducible and has a version name.
+- Deploy run `46188053674` (`640a14636`): the "Deploy to GitHub Pages" step = success.
+- curl: `/` 200 with `<h1>SWFRecomp-CC</h1>`; `/demo.html` 200 with `RUFFLE_VERSION = '0.8.0'`;
+  `swfrecomp-browser/` 200, redirecting to `recompiler/` (200).
+
+**Siblings.**
+- swfrecomp-browser got a root `index.html`, a meta-refresh plus `location.replace` that keeps the query and hash,
+  and a one-line README opener. `release.json` is untouched.
+- `make_release.py` (R2's tool) only rebuilds `recompiler/`, so the root redirect survives release 4. Its manifest
+  comment's "hand-edited" list now names the redirect. The `files[]` inventory refresh still waits for R2.
+- The history repo got a README opener and a Layout row for `docs2/`. seedling-wasm is untouched.
+
+**docs2.**
+- The 16 tracked files (1.1 MB, including the `wasm-mp3-loading` demo) were copied with `git ls-files` and
+  `cp --parents`. Mode, blob and path were checked identical (`git ls-files -s`) before `git rm -r --cached`.
+- `demo.wasm` needed `git add -f` in the history repo, because of its `*.wasm` ignore.
+- `.gitignore` now ignores all of `docs2/`, replacing 12 per-path lines.
+- The local tree is intact: `index.html`, `demo.html` and the examples are still on disk.
+- The four scripts that write or serve docs2 (`deploy_wasm_avm2.sh`, `rebuild_docs2_demos.sh`,
+  `build_wasm_probes.sh`, `serve.py`) note the bootstrap. The two main scripts print a NOTE when `docs2/index.html`
+  is missing.
+- `building-docs2-demos.md` and PROJECT_STATE §13 say the same.
+- The other ~190 `docs2` mentions are tools and docs that use the local tree. They stay correct.
+
+**Link check:** `check_links.py` on README, SWFRecompDocs/README, GLOSSARY, ARCHITECTURE, CLAUDE.md,
+building-docs2-demos and PROJECT_STATE gives 0 broken. The new external links return 200.
+
+**Process note:** a stray `git stash` in this shared tree was popped at once. It held only this session's
+generator edit, so no peer hunks were touched.
+
+### Next slice
+
+**C1: the CI-generated SWFRecomp-vs-Ruffle comparison** (§16). B1 is still running, and U1 follows it. C1 should
+reuse `generate_results_index.py`'s nested-row rule (`nested_in`), so its totals don't double-count either.
