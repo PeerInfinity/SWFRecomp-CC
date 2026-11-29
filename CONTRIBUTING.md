@@ -5,8 +5,8 @@ This page is for people working on SWFRecomp-CC itself. To build it and run a te
 
 ## How changes land
 
-- The project is developed mostly by Claude Code sessions under the maintainer's direction
-  ([README](README.md#how-this-project-is-developed)). [`CLAUDE.md`](CLAUDE.md) at the root is the instruction file
+- The project is developed almost entirely by Claude Code sessions under the maintainer's direction, with little
+  manual review ([README](README.md#how-this-project-is-developed)). [`CLAUDE.md`](CLAUDE.md) at the root is the instruction file
   for those sessions: workflow rules, test commands and architecture traps. It is written for this repo's own agent sessions, not as instructions for
   anyone else's tools.
 - Work is committed straight to `master`. CI ([`.github/workflows/ruffle-tests.yml`](.github/workflows/ruffle-tests.yml))

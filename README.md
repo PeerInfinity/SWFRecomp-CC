@@ -9,6 +9,10 @@ The idea comes from [N64Recomp](https://github.com/N64Recomp/N64Recomp) by Wiseg
 [SWFRecomp](https://github.com/SWFRecomp/SWFRecomp), which this project forked in October 2025 (see
 [Relationships](#relationships) below).
 
+**AI disclosure.** Almost all of the code and documentation here was written by [Claude Code](https://claude.com/claude-code)
+sessions directed by the maintainer, who has reviewed very little of it by hand. Most testing is automated; manual
+testing has been mostly on one game, Seedling. Details: [How this project is developed](#how-this-project-is-developed).
+
 **New here?** [`GETTING_STARTED.md`](GETTING_STARTED.md) builds the recompiler and runtime and runs one Ruffle test,
 in about five minutes on a stock Ubuntu 24.04 machine.
 
@@ -183,7 +187,21 @@ repositories were combined here; they are not used any more.
 ## How this project is developed
 
 SWFRecomp-CC is developed with [Claude Code](https://claude.com/claude-code) sessions, directed by the maintainer.
-That is why the root has a [`CLAUDE.md`](CLAUDE.md) and a `.claude/` directory: `CLAUDE.md` is the agent manual
+The sessions write almost all of the code, tests and documentation, and make the commits; the maintainer is the commit
+author and takes responsibility for them.
+
+**What has been reviewed and tested, plainly:**
+- **Manual review is light.** The maintainer sets goals, makes the rulings recorded in the plans, and reads reports,
+  but has read very little of the code line by line. Treat any file here as unreviewed by a person unless a doc says
+  otherwise.
+- **Most testing is automated.** The main check is the mirrored Ruffle test corpus (about 5,000 rows, see
+  [Headline results](#headline-results)), graded in CI against Ruffle's expected output, with corrections from real Flash Player 32
+  captures, plus this project's own regression suite. Those tests are also the target the sessions worked towards,
+  so a high pass rate says less about Flash content outside the corpus.
+- **Manual testing has been mostly on one game, Seedling**. The other demos have had far less
+  hands-on play.
+
+The sessions are why the root has a [`CLAUDE.md`](CLAUDE.md) and a `.claude/` directory: `CLAUDE.md` is the agent manual
 (workflow rules, test commands, architecture traps). It is written for the agents, so much of it is session
 workflow rather than project documentation; this README, [`GETTING_STARTED.md`](GETTING_STARTED.md) and
 [`ARCHITECTURE.md`](SWFRecompDocs/ARCHITECTURE.md) are the docs for people, and [`CONTRIBUTING.md`](CONTRIBUTING.md)
