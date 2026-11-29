@@ -815,6 +815,8 @@ Flash also runs a clip's onClipEvent(enterFrame) in the same exec-list walk as t
 
 ## s28: `hitTest(x, y, true)` uses the clip's last-RENDERED bounds in the frame its transform changes
 
+> **Refined 2026-11-29 (FP32 capture):** the stale part is the clip's MATRIX for the shape test, not the bounds. Flash rejects against the CURRENT bounds, then tests the shape with the pre-change matrix. A two-square probe separates the two models: the point in the new gap that was inside the old right square is `true`. The two models agree on every single-square line below. Tests and probes: `regression/avm1_hittest_shapeflag_stale_matrix` (FP32 golden; ours fails), `SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag.md`.
+
 > **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
 
 **Tests:** `avm1/movieclip_hittest_shapeflag` (lines 35/37/39), `regression/avm1_hittest_shape_stale_matrix`;

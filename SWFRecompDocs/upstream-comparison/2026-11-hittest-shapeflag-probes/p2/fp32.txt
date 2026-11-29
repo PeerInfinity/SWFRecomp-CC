@@ -1,0 +1,23 @@
+-- c._x = 150, same frame (old A[0,100] B[200,300]; new A[150,250] B[350,450])
+same: new A + old B x=225 shape=true bounds=true
+same: new gap + old B x=275 shape=true bounds=true
+same: new gap + old gap x=325 shape=false bounds=true
+same: new B only x=400 shape=false bounds=true
+-- next frame
+next: new A x=225 shape=true bounds=true
+next: gap x=275 shape=false bounds=true
+next: new B x=400 shape=true bounds=true
+-- move away and back in the same frame
+back: A x=225 shape=true bounds=true
+back: B x=400 shape=true bounds=true
+-- c._x = 0 then read c._width first
+afterread: old A x=50 shape=false bounds=true
+afterread: new... A x=50 shape=false bounds=true
+-- c._xscale = 50 same frame (new A[0,50] B[100,150])
+scale: new A only x=25 shape=true bounds=true
+scale: new B, old gap x=125 shape=false bounds=true
+scale: new gap, old A x=75 shape=true bounds=true
+-- next
+scale next: B x=125 shape=true bounds=true
+scale next: gap x=75 shape=false bounds=true
+done

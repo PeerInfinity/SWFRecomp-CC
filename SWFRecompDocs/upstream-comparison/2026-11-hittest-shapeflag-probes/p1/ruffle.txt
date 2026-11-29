@@ -1,0 +1,29 @@
+f1 untransformed
+f1 base rootlocal (150,150) shape=true bounds=true
+f1 base stage (350,150) shape=false bounds=false
+f1 base C^-1Rp (-50,150) shape=false bounds=false
+f1 root._x=200 same frame
+f1 same rootlocal (150,150) shape=true bounds=true
+f1 same stage (350,150) shape=false bounds=false
+f1 same C^-1Rp (-50,150) shape=false bounds=false
+f3 base
+f3 base rootlocal (150,150) shape=true bounds=true
+f3 base stage (350,150) shape=false bounds=false
+f3 base C^-1Rp (-50,150) shape=false bounds=false
+f3 same rootlocal (150,150) shape=true bounds=true
+f3 same stage (350,150) shape=false bounds=false
+f3 same C^-1Rp (-50,150) shape=false bounds=false
+f4 prevframe rootlocal (150,150) shape=true bounds=true
+f4 prevframe stage (350,150) shape=false bounds=false
+f4 prevframe C^-1Rp (-50,150) shape=false bounds=false
+f4 reset-same rootlocal (150,150) shape=true bounds=true
+f4 reset-same stage (350,150) shape=false bounds=false
+f4 reset-same C^-1Rp (-50,150) shape=false bounds=false
+f6 reset-prev rootlocal (150,150) shape=true bounds=true
+f6 reset-prev stage (350,150) shape=false bounds=false
+f6 reset-prev C^-1Rp (-50,150) shape=false bounds=false
+f6 clip._x=300 same old (150,150) shape=false bounds=false
+f6 clip._x=300 same new (350,150) shape=true bounds=true
+f7 clip prev old (150,150) shape=false bounds=false
+f7 clip prev new (350,150) shape=true bounds=true
+done

@@ -1,0 +1,7 @@
+moved: c._x = 150
+hitTest(400, 50, true)  = true  // inside the moved right square
+hitTest(275, 50, true)  = false  // gap now; the right square before the move
+hitTest(400, 50, false) = true  // bounds
+next frame
+hitTest(400, 50, true)  = true
+hitTest(275, 50, true)  = false

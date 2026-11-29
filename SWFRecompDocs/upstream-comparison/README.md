@@ -46,6 +46,12 @@ tracking lives in `upstream/MERGE-ANALYSIS.md` (local-only, gitignored).
   expired on 2026-02-25. Under a per-process faketime inside its validity, FP32 loads the file and matches Ruffle's
   goldens byte for byte, so the two `flash_fixes` entries record certificate expiry, not Flash behaviour.)
 
+- [`2026-11-hittest-shapeflag.md`](2026-11-hittest-shapeflag.md) — What does FP32 do in the frame a clip moved,
+  and what goes in the Ruffle report for `movieclip_hittest_shapeflag`? (#3244 confirmed, made precise: the shape arity
+  rejects against the clip's current bounds, then tests the shape with its previous matrix. That supersedes our s28
+  "stale bounds" model. New FP32-golden test `regression/avm1_hittest_shapeflag_stale_matrix`, which we fail;
+  issue draft §5.)
+
 ### Living references
 
 - [`upstream-architecture-advantages.md`](upstream-architecture-advantages.md) —

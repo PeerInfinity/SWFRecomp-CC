@@ -1,0 +1,14 @@
+-- frame 1, never rendered: move, no hitTest yet
+f1 at new x=250 shape=true
+-- frame 1: hitTest done, move again
+f1 at newer x=450 shape=false
+f1 at previous x=250 shape=false
+-- frame 2
+f2 at 400 x=450 shape=true
+f2 at 200 x=250 shape=false
+-- frame 3, invisible since f2; move
+f3 at 0 x=50 shape=true
+f3 at 400 x=450 shape=false
+f4 at 0 (invisible, rendered?) x=50 shape=true
+f4 at 400 x=450 shape=false
+done
