@@ -13,7 +13,7 @@
 #     (i.e. our diffs are not a subset of Ruffle's diffs against output.txt,
 #      or the test has no known_failure/output.ruffle.txt in the Ruffle repo)
 #
-# See from_gnash/_investigation/ACCEPTED_DIFFS.md for the historical list.
+# See ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md for the historical list.
 #
 # PRUNED 2026-08-01 (7 -> 4 entries, 3 removed). Criterion: an entry was
 # removed iff its status in _results/results_graphics.json at feb8882b0 is
@@ -30,7 +30,7 @@
 # 2192/2061/2434 expected; counts refreshed s26 w1-trace-tail-audit, were
 # 7731/7731/8093). known_failure upstream, but Ruffle under-emits
 # (~1298 lines) so our diff is not a subset -> no ruffle_matched promotion.
-# See _investigation/ACCEPTED_DIFFS.md Category 3 and
+# See ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md Category 3 and
 # _investigation/incomplete/ARGSTEST_VN_DECISION.md.
 # s30 (w1-native-table / w2-native-table-land): FP32 gates by SWF version here (v6 != v7 by 297
 # lines); ours does not. The generated native-object table moves all three Flash-ward; the
@@ -43,7 +43,7 @@ argstest-v8
 #  described a trailing Dejagnu #passed/#failed counter off-by-one caused by
 #  three Flash-correct PASSes that Gnash's expected output did not anticipate;
 #  that divergence is resolved and the counters now match. Historical detail:
-#  _investigation/ACCEPTED_DIFFS.md Category 1 and
+#  ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md Category 1 and
 #  _investigation/complete/GETVARIABLE_VN_PLAN.md.)
 
 # (array-v5 removed 2026-09-28, session 21 w2-arraysort-m3 — its PRUNE
@@ -53,5 +53,5 @@ argstest-v8
 #  leftmost-pivot quicksort and writes back ONLY the positions whose element
 #  changed (identity permutation under `pop(); return -1` -> nothing written,
 #  length 0; rotation under `pop(); return +1` -> all four written, length 4,
-#  "2,3,4,1"). Historical detail: _investigation/ACCEPTED_DIFFS.md and
+#  "2,3,4,1"). Historical detail: ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md and
 #  SWFRecomp-CC-history:SWFRecompDocs/plans/session21-fanout-reports/w2-arraysort-m3-report.md.)

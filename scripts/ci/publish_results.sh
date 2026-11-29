@@ -133,6 +133,18 @@ find ruffle-tests/tests/swfs -name ignored_tests.txt -print0 2>/dev/null | \
     cp "$f" "/tmp/scripts_backup/$f"
   done
 
+# The notes column of _results/results*.md comes from the `<!-- TESTS: -->`
+# markers in each suite's _investigation/ docs, plus the moved-docs index
+# ruffle-tests/tests/swfs/_investigation/investigation_index.json (repo-cleanup
+# slice S8: the per-test docs moved to the SWFRecomp-CC-history repo). The
+# --scan below runs on the ruffle-test-results checkout, whose _investigation/
+# trees are stale copies that the branch never updates, so back up master's
+# and put them in place after the switch. Only _results/ is staged later, so
+# the branch commit never carries them.
+rm -f /tmp/investigation_backup.tar
+find ruffle-tests/tests/swfs -type d -name _investigation -prune -print0 2>/dev/null | \
+  tar --null -T - -cf /tmp/investigation_backup.tar 2>/dev/null || true
+
 git config user.name "github-actions[bot]"
 git config user.email "github-actions[bot]@users.noreply.github.com"
 git fetch origin
@@ -245,6 +257,12 @@ if [ -d /tmp/scripts_backup/ruffle-tests/tests/swfs ]; then
       mkdir -p "$(dirname "$dest")"
       cp "$f" "$dest"
     done
+fi
+
+# Master's _investigation/ trees (see the backup above) replace the branch's.
+if [ -s /tmp/investigation_backup.tar ]; then
+  find ruffle-tests/tests/swfs -type d -name _investigation -prune -exec rm -rf {} + 2>/dev/null || true
+  tar -xf /tmp/investigation_backup.tar || true
 fi
 
 # Regenerate filtered results for every mode JSON we now have.

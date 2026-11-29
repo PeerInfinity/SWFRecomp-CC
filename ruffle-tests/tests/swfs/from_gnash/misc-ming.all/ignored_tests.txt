@@ -8,7 +8,7 @@
 #      correct than Ruffle on the test logic, throwing off line
 #      alignment)
 #
-# See from_gnash/_investigation/ACCEPTED_DIFFS.md for explanations.
+# See ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md for explanations.
 #
 # PRUNED 2026-08-01 (2 -> 1 entries, 1 removed). Criterion: an entry was
 # removed iff its status in _results/results_graphics.json at feb8882b0 is
@@ -18,7 +18,7 @@
 #  extra "Target not found" warning line that Gnash's expected output omits,
 #  making our trace 19 lines vs Flash's 18; that extra line is gone and we now
 #  match in full. Historical detail in
-#  from_gnash/_investigation/ACCEPTED_DIFFS.md.)
+#  ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md.)
 
 # register_class/RegisterClassTest4 — Flash-quirky construct/load/unload
 # cycle. Ruffle itself diverges from Flash by 33+ lines (its

@@ -5,7 +5,7 @@
 #   - AND they do NOT qualify for ruffle_matched promotion
 #     (no known_failure / no output.ruffle.txt sidecar)
 #
-# See from_gnash/_investigation/ACCEPTED_DIFFS.md for explanations.
+# See ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md for explanations.
 #
 # Re-triaged 2026-08-01 against _results/results_graphics.json at feb8882b0:
 # both entries are still `output_mismatch`, so nothing was pruned here.
@@ -19,5 +19,5 @@
 # overflow fixed s26 (12/18); residual is float _xscale (2^32 vs 2^32-1) and
 # Flash 10 extreme-scale _width/_height. Ruffle panics on this test
 # (known_failure.panic) and ships no output.ruffle.txt, so no ruffle_matched
-# promotion path exists. See _investigation/ACCEPTED_DIFFS.md Category 4.
+# promotion path exists. See ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md Category 4.
 matrix_accuracy_test1

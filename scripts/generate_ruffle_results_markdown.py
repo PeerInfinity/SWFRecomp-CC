@@ -34,6 +34,22 @@ EXCLUDED_DOCS = {
 
 _TESTS_RE = re.compile(r'<!--\s*TESTS:\s*(.+?)\s*-->')
 
+# Docs that moved to the SWFRecomp-CC-history repo in repo-cleanup slice S8
+# (SWFRecompDocs/plans/repo-cleanup-plan.md §20, D17j). Each entry keeps the
+# doc's old path, its TESTS list and its history URL, so the notes column
+# still links them. A doc that exists locally again wins over its entry.
+MOVED_DOCS_INDEX = RUFFLE_DIR / "tests" / "swfs" / "_investigation" / "investigation_index.json"
+
+
+def load_moved_docs(inv_rel: str) -> list[dict]:
+    """Index entries for docs that used to live under inv_rel (repo-relative)."""
+    try:
+        with open(MOVED_DOCS_INDEX) as f:
+            docs = json.load(f).get("docs", [])
+    except (OSError, ValueError):
+        return []
+    return [d for d in docs if d.get("path", "").startswith(inv_rel + "/")]
+
 
 def load_results(path: Path) -> dict:
     with open(path) as f:
@@ -54,8 +70,6 @@ def build_investigation_index(inv_dir: Path = None) -> tuple[dict[str, list[tupl
     """
     if inv_dir is None:
         return {}, []
-    if not inv_dir.is_dir():
-        return {}, []
 
     # Compute relative path prefix for links
     try:
@@ -64,9 +78,9 @@ def build_investigation_index(inv_dir: Path = None) -> tuple[dict[str, list[tupl
         inv_rel = str(inv_dir)
 
     # Collect all candidate docs from both directories
-    candidates = []  # list of (display_name, rel_path, abs_path)
+    candidates = []  # list of (display_name, link, abs_path or TESTS list)
 
-    for p in inv_dir.glob("*.md"):
+    for p in (inv_dir.glob("*.md") if inv_dir.is_dir() else ()):
         if p.name in EXCLUDED_DOCS:
             continue
         rel = f"{inv_rel}/{p.name}"
@@ -79,6 +93,15 @@ def build_investigation_index(inv_dir: Path = None) -> tuple[dict[str, list[tupl
                 rel = f"{inv_rel}/{subdir_name}/{p.name}"
                 candidates.append((p.name, rel, p))
 
+    # Moved docs: linked by history URL, TESTS taken from the index.
+    local = {rel for _n, rel, _p in candidates}
+    for d in load_moved_docs(inv_rel):
+        if d["path"] not in local:
+            candidates.append((d["name"], d["url"], list(d["tests"])))
+
+    if not candidates:
+        return {}, []
+
     # Sort alphabetically by display name (case-insensitive)
     candidates.sort(key=lambda d: d[0].lower())
 
@@ -86,15 +109,18 @@ def build_investigation_index(inv_dir: Path = None) -> tuple[dict[str, list[tupl
     test_to_docs: dict[str, list[tuple[int, str]]] = {}
     doc_list: list[tuple[str, str, list[str]]] = []
 
-    for display_name, rel_path, abs_path in candidates:
-        with open(abs_path) as f:
-            content = f.read()
+    for display_name, rel_path, source in candidates:
+        if isinstance(source, list):
+            test_names = source
+        else:
+            with open(source) as f:
+                content = f.read()
 
-        m = _TESTS_RE.search(content)
-        if not m:
-            continue
+            m = _TESTS_RE.search(content)
+            if not m:
+                continue
 
-        test_names = [t.strip() for t in m.group(1).split(",") if t.strip()]
+            test_names = [t.strip() for t in m.group(1).split(",") if t.strip()]
         if not test_names:
             continue
 
@@ -637,8 +663,8 @@ def scan_all_modes(generated_paths: list[Path] = None) -> bool:
         for results_json in sorted(glob_mod.glob(pattern, recursive=True)):
             results_json = Path(results_json)
             results_dir = results_json.parent
-            inv_dir = results_dir.parent / "_investigation"
-            inv_arg = inv_dir if inv_dir.is_dir() else None
+            # Passed even when absent: moved docs still come from the index.
+            inv_arg = results_dir.parent / "_investigation"
 
             generate_one(results_json, results_dir / f"{stem}.md",
                           investigation_dir=inv_arg)
@@ -731,8 +757,7 @@ def generate_markdown():
         out_name = json_path.stem + ".md"
         # Derive investigation dir: _results/ sibling _investigation/
         inv_dir = results_dir.parent / "_investigation"
-        generate_one(json_path, results_dir / out_name,
-                      investigation_dir=inv_dir if inv_dir.is_dir() else None)
+        generate_one(json_path, results_dir / out_name, investigation_dir=inv_dir)
         print("\nDone.")
         return
 

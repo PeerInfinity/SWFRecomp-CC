@@ -1,0 +1,2502 @@
+{
+ "_comment": "Repo-cleanup slice S8 (SWFRecompDocs/plans/repo-cleanup-plan.md \u00a720, D17j). The per-test investigation docs moved to the SWFRecomp-CC-history repo; this maps each moved doc that carried a <!-- TESTS: ... --> marker to its history URL so scripts/generate_ruffle_results_markdown.py can keep the notes column of _results/results*.md. Built once, at the move, from SWFRecomp-CC 96cece3b7. 'path' is the doc's old path in this repo (and its path in the history repo).",
+ "docs": [
+  {
+   "name": "CONSTRUCT_PARAMETER_REPLAY_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/blocked/CONSTRUCT_PARAMETER_REPLAY_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/CONSTRUCT_PARAMETER_REPLAY_PLAN.md",
+   "tests": [
+    "netstream_play_flv_screen",
+    "on_construct"
+   ]
+  },
+  {
+   "name": "CREATETEXTFIELD_RENDERING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/blocked/CREATETEXTFIELD_RENDERING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/CREATETEXTFIELD_RENDERING_PLAN.md",
+   "tests": [
+    "frame_size_translated_negative",
+    "frame_size_translated_positive",
+    "edittext_stylesheet",
+    "edittext_tag_indent",
+    "movieclip_create_text_field"
+   ]
+  },
+  {
+   "name": "DRAWING_API_RENDERING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/blocked/DRAWING_API_RENDERING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/DRAWING_API_RENDERING_PLAN.md",
+   "tests": [
+    "movieclip_begin_gradient_fill",
+    "movieclip_line_gradient_style",
+    "mask_with_drawing",
+    "movieclip_setmask"
+   ]
+  },
+  {
+   "name": "HIT_TESTING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/blocked/HIT_TESTING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/HIT_TESTING_PLAN.md",
+   "tests": [
+    "hittest_lockroot",
+    "hittest_morph",
+    "hittest_morph_input",
+    "hittest_winding_rule",
+    "text_blocks_clicks",
+    "movieclip_hittest",
+    "movieclip_hittest_shapeflag",
+    "local_to_global",
+    "movieclip_getbounds",
+    "movieclip_invalid_get_bounds_1",
+    "movieclip_invalid_get_bounds_2",
+    "movieclip_invalid_get_bounds_3",
+    "movieclip_invalid_get_bounds_4",
+    "movieclip_invalid_get_bounds_5",
+    "movieclip_invalid_get_bounds_6",
+    "movieclip_invalid_get_bounds_7",
+    "movieclip_invalid_get_bounds_8"
+   ]
+  },
+  {
+   "name": "IGNORED_INFRASTRUCTURE_TESTS.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/blocked/IGNORED_INFRASTRUCTURE_TESTS.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/IGNORED_INFRASTRUCTURE_TESTS.md",
+   "tests": [
+    "file_reference_browse_cancel",
+    "file_reference_download_cancel",
+    "file_reference_download_httperror_dns_error",
+    "file_reference_download_httperror_status_code",
+    "file_reference_download_success",
+    "file_reference_upload_httperror_dns_error",
+    "file_reference_upload_httperror_status_code",
+    "file_reference_upload_success",
+    "form_loader_encoding_2",
+    "form_loader_encoding_3",
+    "form_loader_encoding_4",
+    "load_vars",
+    "netconnection_close",
+    "netconnection_send_remote",
+    "netstream_play_flv",
+    "netstream_play_flv_screen",
+    "netstream_seek_flv",
+    "sound_duration_position_props",
+    "sound_id3",
+    "sound_id3_prop",
+    "sound_load_start",
+    "sound_multiple_load",
+    "stylesheet_load"
+   ]
+  },
+  {
+   "name": "LOCALCONNECTION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/blocked/LOCALCONNECTION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/LOCALCONNECTION_PLAN.md",
+   "tests": [
+    "localconnection"
+   ]
+  },
+  {
+   "name": "ARRAY_METHODS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/ARRAY_METHODS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ARRAY_METHODS_PLAN.md",
+   "tests": [
+    "array_call_method",
+    "array_prototyping",
+    "array_sort",
+    "array_sort_random"
+   ]
+  },
+  {
+   "name": "ASBROADCASTER_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/ASBROADCASTER_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ASBROADCASTER_PLAN.md",
+   "tests": [
+    "as_broadcaster",
+    "as_broadcaster_undef"
+   ]
+  },
+  {
+   "name": "ASNATIVE_ASNEW_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/ASNATIVE_ASNEW_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ASNATIVE_ASNEW_PLAN.md",
+   "tests": [
+    "asnative",
+    "asnew"
+   ]
+  },
+  {
+   "name": "ASSETNATIVEACCESSOR_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/ASSETNATIVEACCESSOR_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ASSETNATIVEACCESSOR_PLAN.md",
+   "tests": [
+    "assetnativeaccessor",
+    "assetnativeaccessor_ids"
+   ]
+  },
+  {
+   "name": "BITMAPDATA_APPLYFILTER_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAPDATA_APPLYFILTER_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAPDATA_APPLYFILTER_PLAN.md",
+   "tests": [
+    "bitmapdata_applyfilter_colormatrix (image)"
+   ]
+  },
+  {
+   "name": "BITMAPDATA_PERLINNOISE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAPDATA_PERLINNOISE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAPDATA_PERLINNOISE_PLAN.md",
+   "tests": [
+    "bitmap_data_perlinnoise (image)"
+   ]
+  },
+  {
+   "name": "BITMAPDATA_PIXELDISSOLVE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAPDATA_PIXELDISSOLVE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAPDATA_PIXELDISSOLVE_PLAN.md",
+   "tests": [
+    "bitmap_data_pixeldissolve_image (image)"
+   ]
+  },
+  {
+   "name": "BITMAPDATA_RENDERING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAPDATA_RENDERING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAPDATA_RENDERING_PLAN.md",
+   "tests": [
+    "bitmap_data_colortransform",
+    "bitmap_data_copypixels",
+    "bitmap_data_fillrect",
+    "bitmap_data_perlinnoise",
+    "bitmap_data_pixeldissolve_image",
+    "bitmapdata_applyfilter_colormatrix"
+   ]
+  },
+  {
+   "name": "BITMAP_DATA_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_DATA_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_DATA_PLAN.md",
+   "tests": [
+    "bitmap_data",
+    "bitmap_data_colortransform",
+    "bitmap_data_compare",
+    "bitmap_data_copypixels",
+    "bitmap_data_fillrect",
+    "bitmap_data_hittest",
+    "bitmap_data_max_size_swf9",
+    "bitmap_data_max_size_swf10",
+    "bitmap_data_noise",
+    "bitmap_data_perlinnoise",
+    "bitmap_data_pixeldissolve",
+    "bitmap_data_pixeldissolve_image",
+    "bitmap_data_threshold",
+    "bitmap_filters",
+    "bitmapdata_applyfilter_colormatrix",
+    "bitmapdata_channels",
+    "textfield_cache_as_bitmap"
+   ]
+  },
+  {
+   "name": "BITMAP_DATA_THOROUGH_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_DATA_THOROUGH_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_DATA_THOROUGH_PLAN.md",
+   "tests": [
+    "bitmap_data_thorough/colorTransform",
+    "bitmap_data_thorough/compare",
+    "bitmap_data_thorough/constructor",
+    "bitmap_data_thorough/copyChannel",
+    "bitmap_data_thorough/copyPixels",
+    "bitmap_data_thorough/fillRect",
+    "bitmap_data_thorough/floodFill",
+    "bitmap_data_thorough/getColorBoundsRect",
+    "bitmap_data_thorough/getPixel",
+    "bitmap_data_thorough/getPixel32",
+    "bitmap_data_thorough/hitTest",
+    "bitmap_data_thorough/merge",
+    "bitmap_data_thorough/noise",
+    "bitmap_data_thorough/paletteMap",
+    "bitmap_data_thorough/perlinNoise",
+    "bitmap_data_thorough/pixelDissolve",
+    "bitmap_data_thorough/scroll",
+    "bitmap_data_thorough/setPixel",
+    "bitmap_data_thorough/setPixel32",
+    "bitmap_data_thorough/threshold"
+   ]
+  },
+  {
+   "name": "BITMAP_FILTERS_MCFILTERS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_FILTERS_MCFILTERS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_FILTERS_MCFILTERS_PLAN.md",
+   "tests": [
+    "bitmap_filters"
+   ]
+  },
+  {
+   "name": "BITMAP_FILTERS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_FILTERS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_FILTERS_PLAN.md",
+   "tests": [
+    "bitmap_filters"
+   ]
+  },
+  {
+   "name": "BITMAP_FILTER_CLONE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_FILTER_CLONE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_FILTER_CLONE_PLAN.md",
+   "tests": [
+    "bitmap_filters"
+   ]
+  },
+  {
+   "name": "BUTTON_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/BUTTON_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/BUTTON_PLAN.md",
+   "tests": [
+    "button_children",
+    "button_goto",
+    "button_key_events",
+    "button_key_events_special",
+    "button_keypress",
+    "button_keypress_vs_press",
+    "button_keypress_vs_tab",
+    "button_keypress_vs_textinput",
+    "button_order",
+    "button_properties_special_cases",
+    "button_v5",
+    "button_v6",
+    "movieclip_in_removed_button",
+    "root_button_mode"
+   ]
+  },
+  {
+   "name": "CALL_SEMANTICS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/CALL_SEMANTICS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/CALL_SEMANTICS_PLAN.md",
+   "tests": [
+    "call",
+    "removed_target_clip_scope"
+   ]
+  },
+  {
+   "name": "CLONE_DUPLICATE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/CLONE_DUPLICATE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/CLONE_DUPLICATE_PLAN.md",
+   "tests": [
+    "duplicate_movie_clip",
+    "clone_sprite_types",
+    "clone_sprite_edittext",
+    "clone_sprite_edittext_dynamic",
+    "duplicate_movie_clip_drawing",
+    "clip_events",
+    "clip_event_propagation_order",
+    "on_construct"
+   ]
+  },
+  {
+   "name": "CLOSURE_CAPTURE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/CLOSURE_CAPTURE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/CLOSURE_CAPTURE_PLAN.md",
+   "tests": [
+    "focus_keyboard_press",
+    "focus_mouse",
+    "focus_mouse_rollout",
+    "swf5_no_closure"
+   ]
+  },
+  {
+   "name": "COLOR_OBJECT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/COLOR_OBJECT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/COLOR_OBJECT_PLAN.md",
+   "tests": [
+    "color",
+    "color_transform",
+    "transform",
+    "issue_1906",
+    "matrix"
+   ]
+  },
+  {
+   "name": "COPYPIXELS_ALPHA_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/COPYPIXELS_ALPHA_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/COPYPIXELS_ALPHA_PLAN.md",
+   "tests": [
+    "bitmap_data_copypixels (image)"
+   ]
+  },
+  {
+   "name": "CPU_GRADIENT_RASTERIZER_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/CPU_GRADIENT_RASTERIZER_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/CPU_GRADIENT_RASTERIZER_PLAN.md",
+   "tests": [
+    "GradientFillTest (from_gnash/misc-ming.all) \u2014 and any other test using BitmapData.draw on gradient-filled MCs"
+   ]
+  },
+  {
+   "name": "CROSS_MOVIE_EXPORT_ISOLATION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/CROSS_MOVIE_EXPORT_ISOLATION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/CROSS_MOVIE_EXPORT_ISOLATION_PLAN.md",
+   "tests": [
+    "loadmovie_registerclass"
+   ]
+  },
+  {
+   "name": "CUSTOM_CLIP_METHODS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/CUSTOM_CLIP_METHODS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/CUSTOM_CLIP_METHODS_PLAN.md",
+   "tests": [
+    "custom_clip_methods"
+   ]
+  },
+  {
+   "name": "DATE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/DATE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/DATE_PLAN.md",
+   "tests": [
+    "date"
+   ]
+  },
+  {
+   "name": "DEFAULT_NAMES_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/DEFAULT_NAMES_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/DEFAULT_NAMES_PLAN.md",
+   "tests": [
+    "default_names"
+   ]
+  },
+  {
+   "name": "DEPTH_REPLACEMENT_AUDIO_UNLOADING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/DEPTH_REPLACEMENT_AUDIO_UNLOADING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/DEPTH_REPLACEMENT_AUDIO_UNLOADING_PLAN.md",
+   "tests": [
+    "depth_replacement_audio_unloading"
+   ]
+  },
+  {
+   "name": "DEVICE_FONT_RENDERING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/DEVICE_FONT_RENDERING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/DEVICE_FONT_RENDERING_PLAN.md",
+   "tests": [
+    "edittext_tag_indent",
+    "edittext_stylesheet",
+    "and any future test using device fonts"
+   ]
+  },
+  {
+   "name": "DISPLACEMENTMAPFILTER_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/DISPLACEMENTMAPFILTER_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/DISPLACEMENTMAPFILTER_PLAN.md",
+   "tests": [
+    "displacementmapfilter_mappoint_throw_error"
+   ]
+  },
+  {
+   "name": "DRAG_DROP_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/DRAG_DROP_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/DRAG_DROP_PLAN.md",
+   "tests": [
+    "drag_drop",
+    "drag_over_from_outside",
+    "drag_over_without_startdrag",
+    "mouse_hover_events_while_dragging"
+   ]
+  },
+  {
+   "name": "DYNAMIC_MC_DRAWING_TRANSFORM_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/DYNAMIC_MC_DRAWING_TRANSFORM_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/DYNAMIC_MC_DRAWING_TRANSFORM_PLAN.md",
+   "tests": [
+    "BeginBitmapFill (from_gnash/misc-ming.all)"
+   ]
+  },
+  {
+   "name": "EDITTEXT_DRAG_SELECT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/EDITTEXT_DRAG_SELECT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/EDITTEXT_DRAG_SELECT_PLAN.md",
+   "tests": [
+    "edittext_drag_select"
+   ]
+  },
+  {
+   "name": "EDITTEXT_STYLESHEET_REMAINING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/EDITTEXT_STYLESHEET_REMAINING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/EDITTEXT_STYLESHEET_REMAINING_PLAN.md",
+   "tests": [
+    "edittext_stylesheet"
+   ]
+  },
+  {
+   "name": "ENTERFRAME_DISPATCH_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/ENTERFRAME_DISPATCH_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENTERFRAME_DISPATCH_PLAN.md",
+   "tests": [
+    "issue_1104",
+    "string_paths_variable_scopes"
+   ]
+  },
+  {
+   "name": "ENUMERATION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md",
+   "tests": [
+    "enumerate",
+    "array_enumerate",
+    "new_object_enumerate",
+    "prototype_enumerate",
+    "stage_object_enumerate",
+    "globals_swf5",
+    "globals_swf6",
+    "globals_swf7",
+    "globals_swf8",
+    "stage_object_properties",
+    "as_set_prop_flags",
+    "prototype_properties",
+    "object_prototypes",
+    "is_prototype_of"
+   ]
+  },
+  {
+   "name": "EXTERNAL_INTERFACE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/EXTERNAL_INTERFACE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/EXTERNAL_INTERFACE_PLAN.md",
+   "tests": [
+    "external_interface_escapexml",
+    "external_interface_unescapexml",
+    "external_interface_toxml_basic",
+    "external_interface_toxml_array",
+    "external_interface_jsquotestring",
+    "external_interface_toas_basic",
+    "external_interface"
+   ]
+  },
+  {
+   "name": "FILLRECT_COLOR_CONSTANT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/FILLRECT_COLOR_CONSTANT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FILLRECT_COLOR_CONSTANT_PLAN.md",
+   "tests": [
+    "bitmap_data_fillrect (image)"
+   ]
+  },
+  {
+   "name": "FLASH_CORRECT_REGRESSIONS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/FLASH_CORRECT_REGRESSIONS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FLASH_CORRECT_REGRESSIONS_PLAN.md",
+   "tests": [
+    "string_relational_compare",
+    "bitmap_filters",
+    "edittext_default_format_empty"
+   ]
+  },
+  {
+   "name": "FLV_PLAYBACK_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/FLV_PLAYBACK_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FLV_PLAYBACK_PLAN.md",
+   "tests": [
+    "netstream_play_flv",
+    "netstream_seek_flv",
+    "netstream_play_flv_screen"
+   ]
+  },
+  {
+   "name": "FOCUS_FOCUSRECT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/FOCUS_FOCUSRECT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FOCUS_FOCUSRECT_PLAN.md",
+   "tests": [
+    "focus_visibility_change",
+    "focusrect_property_swf5",
+    "focusrect_property_swf6",
+    "focusrect_property_swf7"
+   ]
+  },
+  {
+   "name": "FOCUS_RECT_RENDERING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/FOCUS_RECT_RENDERING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FOCUS_RECT_RENDERING_PLAN.md",
+   "tests": [
+    "focusrect_focuslost",
+    "focusrect_mouse_swf8",
+    "focusrect_mouse_swf9",
+    "focusrect_swf5",
+    "focusrect_swf6"
+   ]
+  },
+  {
+   "name": "FOCUS_SYSTEM_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/FOCUS_SYSTEM_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FOCUS_SYSTEM_PLAN.md",
+   "tests": [
+    "focus_mouse",
+    "focus_mouse_focusable",
+    "focus_mouse_rollout",
+    "focus_root_movie",
+    "focus_keyboard_press",
+    "focusrect_focuslost",
+    "movieclip_focusenabled"
+   ]
+  },
+  {
+   "name": "FRAME_NAVIGATION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md",
+   "tests": [
+    "goto_frame",
+    "goto_frame2",
+    "goto_label",
+    "goto_methods"
+   ]
+  },
+  {
+   "name": "FUNCTION_EDGE_CASES_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/FUNCTION_EDGE_CASES_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FUNCTION_EDGE_CASES_PLAN.md",
+   "tests": [
+    "function_as_function",
+    "funky_function_calls",
+    "asfunction"
+   ]
+  },
+  {
+   "name": "GEOMETRY_CLASSES_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/GEOMETRY_CLASSES_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GEOMETRY_CLASSES_PLAN.md",
+   "tests": [
+    "point",
+    "matrix",
+    "rectangle",
+    "arguments",
+    "bitmap_data_pixeldissolve",
+    "bitmap_data_hittest",
+    "global_instance_decls"
+   ]
+  },
+  {
+   "name": "GETTEXTSNAPSHOT_CONSTRUCTOR_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/GETTEXTSNAPSHOT_CONSTRUCTOR_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GETTEXTSNAPSHOT_CONSTRUCTOR_PLAN.md",
+   "tests": [
+    "movieclip_gettextsnapshot"
+   ]
+  },
+  {
+   "name": "GLOBALS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md",
+   "tests": [
+    "globals_swf5",
+    "globals_swf6",
+    "globals_swf7",
+    "globals_swf8",
+    "global_swf5_6_7_8_9",
+    "global_swf6_7_8",
+    "global_instance_decls",
+    "global_proto_decls",
+    "global_proto_decls_delete",
+    "swf5_global_funcs",
+    "swf6_global_funcs",
+    "swf7_global_funcs",
+    "math_min_max",
+    "parse_int",
+    "parse_float",
+    "is_finite",
+    "is_finite_swf6",
+    "primitive_type_globals",
+    "printjob_props_swf5",
+    "printjob_props_swf6",
+    "printjob_props_swf7",
+    "context_menu",
+    "context_menu_item",
+    "localconnection_properties",
+    "sound_props_swf5",
+    "sound_props_swf6",
+    "native_objects_swf6",
+    "native_objects_swf7",
+    "native_objects_swf8",
+    "native_subclasses",
+    "as_set_prop_flags"
+   ]
+  },
+  {
+   "name": "INPUT_DEAD_KEYS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/INPUT_DEAD_KEYS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/INPUT_DEAD_KEYS_PLAN.md",
+   "tests": [
+    "input_dead_keys_windows"
+   ]
+  },
+  {
+   "name": "INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md",
+   "tests": [
+    "sound_setters"
+   ]
+  },
+  {
+   "name": "LOADBITMAP_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADBITMAP_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADBITMAP_PLAN.md",
+   "tests": [
+    "bitmap_data_colortransform (image)"
+   ]
+  },
+  {
+   "name": "LOADMOVIE_MULTI_SWF_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_MULTI_SWF_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_MULTI_SWF_PLAN.md",
+   "tests": [
+    "issue_2870",
+    "cross_movie_root"
+   ]
+  },
+  {
+   "name": "LOADMOVIE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_PLAN.md",
+   "tests": [
+    "loadmovie",
+    "loadmovie_fail",
+    "loadmovie_flashvars",
+    "loadmovie_method",
+    "loadmovie_registerclass",
+    "loadmovie_replace_root",
+    "loadmovie_var_persistence",
+    "loadmovienum",
+    "loadmovienum_cross_version_prototype",
+    "loadvariables",
+    "loadvariables2",
+    "loadvariables_method",
+    "loadvariablesnum",
+    "mcl_as_broadcaster",
+    "mcl_events_swf_version",
+    "mcl_getprogress",
+    "mcl_loadclip",
+    "mcl_unloadclip",
+    "moviecliploader_flashvars",
+    "mcl_loadclip_properties",
+    "mcl_loadclip_replace_root",
+    "mcl_mislabeled_target",
+    "mcl_replace_root_swf7_to_swf5",
+    "mcl_replace_root_swf7_to_swf6",
+    "mcl_target_gif87a",
+    "mcl_target_gif89a",
+    "mcl_target_jpg",
+    "mcl_target_png",
+    "loading_avm2",
+    "unloadmovie",
+    "unloadmovie_method",
+    "unloadmovienum",
+    "movieclip_invalid_get_bounds_1",
+    "movieclip_invalid_get_bounds_2",
+    "movieclip_invalid_get_bounds_3",
+    "movieclip_invalid_get_bounds_4",
+    "movieclip_invalid_get_bounds_5",
+    "movieclip_invalid_get_bounds_6",
+    "movieclip_invalid_get_bounds_7",
+    "movieclip_invalid_get_bounds_8",
+    "root_button_mode",
+    "movieclip_state_values",
+    "movieclip_library_state_values",
+    "movieclip_methods_with_loaded_image",
+    "do_init_action_child",
+    "register_class",
+    "register_class_swf6",
+    "global_swf5_6_7_8_9",
+    "global_swf6_7_8"
+   ]
+  },
+  {
+   "name": "LOADMOVIE_REMAINING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_REMAINING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_REMAINING_PLAN.md",
+   "tests": [
+    "loadmovie_var_persistence",
+    "loadmovienum_cross_version_prototype",
+    "mcl_events_swf_version",
+    "movieclip_state_values",
+    "movieclip_library_state_values"
+   ]
+  },
+  {
+   "name": "LOADVARIABLES_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADVARIABLES_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADVARIABLES_PLAN.md",
+   "tests": [
+    "loadvariables",
+    "loadvariables2",
+    "loadvariables_method",
+    "loadvariablesnum"
+   ]
+  },
+  {
+   "name": "LOCKROOT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/LOCKROOT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOCKROOT_PLAN.md",
+   "tests": [
+    "movieclip_lockroot"
+   ]
+  },
+  {
+   "name": "MATH_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/MATH_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/MATH_PLAN.md",
+   "tests": [
+    "math_min_max",
+    "math_swf6",
+    "math_swf7",
+    "math_swf8"
+   ]
+  },
+  {
+   "name": "MORPH_INTERPOLATION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/MORPH_INTERPOLATION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/MORPH_INTERPOLATION_PLAN.md",
+   "tests": [
+    "hittest_morph"
+   ]
+  },
+  {
+   "name": "MOUSE_EVENTS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/MOUSE_EVENTS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/MOUSE_EVENTS_PLAN.md",
+   "tests": [
+    "mouse_pos",
+    "mouse_pos_with_scale_factor",
+    "mouse_events",
+    "mouse_events_visible_enabled",
+    "click_block"
+   ]
+  },
+  {
+   "name": "MOVIECLIPLOADER_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/MOVIECLIPLOADER_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/MOVIECLIPLOADER_PLAN.md",
+   "tests": [
+    "mcl_as_broadcaster",
+    "mcl_events_swf_version",
+    "mcl_getprogress",
+    "mcl_loadclip",
+    "mcl_unloadclip",
+    "moviecliploader_flashvars",
+    "mcl_loadclip_properties",
+    "mcl_loadclip_replace_root",
+    "mcl_mislabeled_target",
+    "mcl_replace_root_swf7_to_swf5",
+    "mcl_replace_root_swf7_to_swf6",
+    "mcl_target_gif87a",
+    "mcl_target_gif89a",
+    "mcl_target_jpg",
+    "mcl_target_png",
+    "loadmovie_fail"
+   ]
+  },
+  {
+   "name": "MOVIECLIP_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/MOVIECLIP_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/MOVIECLIP_PLAN.md",
+   "tests": [
+    "movieclip_default_state",
+    "movieclip_blend_mode_property",
+    "movieclip_focusenabled",
+    "movieclip_lockroot",
+    "movieclip_depth_methods",
+    "movieclip_get_instance_at_depth",
+    "create_empty_movie_clip",
+    "default_names",
+    "place_and_lookup",
+    "placeobject_occupied_depth",
+    "attach_movie",
+    "attach_movie_stop",
+    "export_assets",
+    "movieclip_init_object",
+    "empty_movieclip_can_attach_movies",
+    "duplicate_movie_clip",
+    "clone_sprite_types",
+    "remove_movie_clip",
+    "rewind_depth",
+    "clip_events",
+    "clip_event_propagation_order",
+    "on_construct",
+    "clip_constructors",
+    "do_init_action_child",
+    "execution_order4",
+    "movieclip_getbounds",
+    "movieclip_invalid_get_bounds_1",
+    "movieclip_invalid_get_bounds_2",
+    "movieclip_invalid_get_bounds_3",
+    "movieclip_invalid_get_bounds_4",
+    "movieclip_invalid_get_bounds_5",
+    "movieclip_invalid_get_bounds_6",
+    "movieclip_invalid_get_bounds_7",
+    "movieclip_invalid_get_bounds_8",
+    "movieclip_hittest",
+    "movieclip_hittest_shapeflag",
+    "local_to_global",
+    "custom_clip_methods",
+    "movieclip_state_values",
+    "movieclip_library_state_values",
+    "movieclip_methods_with_loaded_image",
+    "movieclip_create_text_field",
+    "movieclip_gettextsnapshot",
+    "movieclip_setmask",
+    "clone_sprite_edittext",
+    "clone_sprite_edittext_dynamic",
+    "duplicate_movie_clip_drawing",
+    "unload",
+    "unload_clip_event",
+    "unload_nested_child",
+    "removed_base_clip_tell_target",
+    "removed_clip_halts_script",
+    "removed_target_clip_scope",
+    "stage_object_children",
+    "swf7_case_sensitive",
+    "movieclip_name_from_timeline",
+    "register_class",
+    "register_and_init_order"
+   ]
+  },
+  {
+   "name": "NATIVE_INTROSPECTION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md",
+   "tests": [
+    "native_objects_swf6",
+    "native_objects_swf7",
+    "native_objects_swf8",
+    "native_subclasses",
+    "native_double_construct",
+    "as2_oop",
+    "as2_super_and_this_v6",
+    "as2_super_and_this_v8",
+    "extends_chain",
+    "extends_native_type",
+    "super_edge_cases",
+    "as2_super_via_manual_prototype",
+    "globals_swf5",
+    "globals_swf6",
+    "globals_swf7",
+    "globals_swf8",
+    "bitmap_filters"
+   ]
+  },
+  {
+   "name": "NATIVE_OBJECTS_UPDATED_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_OBJECTS_UPDATED_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_OBJECTS_UPDATED_PLAN.md",
+   "tests": [
+    "native_objects_swf6",
+    "native_objects_swf7",
+    "native_objects_swf8"
+   ]
+  },
+  {
+   "name": "NETCONNECTION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/NETCONNECTION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NETCONNECTION_PLAN.md",
+   "tests": [
+    "netconnection_close",
+    "netconnection_send_remote"
+   ]
+  },
+  {
+   "name": "NETSTREAM_PLAY_FLV_IMAGE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/NETSTREAM_PLAY_FLV_IMAGE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NETSTREAM_PLAY_FLV_IMAGE_PLAN.md",
+   "tests": [
+    "netstream_play_flv"
+   ]
+  },
+  {
+   "name": "NETSTREAM_PLAY_FLV_SCREEN_RENDERING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/NETSTREAM_PLAY_FLV_SCREEN_RENDERING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NETSTREAM_PLAY_FLV_SCREEN_RENDERING_PLAN.md",
+   "tests": [
+    "netstream_play_flv_screen"
+   ]
+  },
+  {
+   "name": "OBJECT_WATCH_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/OBJECT_WATCH_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/OBJECT_WATCH_PLAN.md",
+   "tests": [
+    "watch",
+    "watch_textfield",
+    "watch_virtual_property",
+    "watch_virtual_property_proto"
+   ]
+  },
+  {
+   "name": "OOP_SUPER_EXTENDS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/OOP_SUPER_EXTENDS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/OOP_SUPER_EXTENDS_PLAN.md",
+   "tests": [
+    "as2_oop",
+    "as2_super_and_this_v6",
+    "as2_super_and_this_v8",
+    "as2_super_via_manual_prototype",
+    "extends_chain",
+    "extends_native_type",
+    "super_edge_cases",
+    "interface_implements_op"
+   ]
+  },
+  {
+   "name": "PARSING_FUNCTIONS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/PARSING_FUNCTIONS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/PARSING_FUNCTIONS_PLAN.md",
+   "tests": [
+    "parse_int",
+    "parse_float",
+    "arguments"
+   ]
+  },
+  {
+   "name": "PIXEL_TEXT_LAYOUT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/PIXEL_TEXT_LAYOUT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/PIXEL_TEXT_LAYOUT_PLAN.md",
+   "tests": [
+    "edittext_drag_select",
+    "asfunction",
+    "edittext_ime_focus_lost"
+   ]
+  },
+  {
+   "name": "PRIMITIVE_COERCION_ADDPROPERTY_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/PRIMITIVE_COERCION_ADDPROPERTY_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/PRIMITIVE_COERCION_ADDPROPERTY_PLAN.md",
+   "tests": [
+    "coerce_to_primitive_resolve"
+   ]
+  },
+  {
+   "name": "PROTOTYPE_OBJECT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/PROTOTYPE_OBJECT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/PROTOTYPE_OBJECT_PLAN.md",
+   "tests": [
+    "is_prototype_of",
+    "object_prototypes",
+    "prototype_enumerate",
+    "prototype_properties",
+    "add_property",
+    "object_properties",
+    "as_set_prop_flags",
+    "as_set_prop_flags_version",
+    "object_resolve",
+    "coerce_to_primitive_resolve",
+    "boxed_primitives",
+    "init_object_order"
+   ]
+  },
+  {
+   "name": "REGISTERCLASS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/REGISTERCLASS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/REGISTERCLASS_PLAN.md",
+   "tests": [
+    "register_class_return_value",
+    "register_class",
+    "register_class_swf6",
+    "register_class_with_sound",
+    "register_and_init_order",
+    "register_globals_across_frames",
+    "register_underflow",
+    "attach_movie",
+    "attach_movie_stop",
+    "export_assets",
+    "clip_constructors",
+    "on_construct",
+    "movieclip_init_object",
+    "empty_movieclip_can_attach_movies",
+    "do_init_action_child"
+   ]
+  },
+  {
+   "name": "ROOT_REPLACEMENT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/ROOT_REPLACEMENT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ROOT_REPLACEMENT_PLAN.md",
+   "tests": [
+    "loadmovie_replace_root",
+    "mcl_loadclip_replace_root",
+    "mcl_replace_root_swf7_to_swf5",
+    "mcl_replace_root_swf7_to_swf6"
+   ]
+  },
+  {
+   "name": "RUNTIME_CXFORM_GPU_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/RUNTIME_CXFORM_GPU_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/RUNTIME_CXFORM_GPU_PLAN.md",
+   "tests": [
+    "color",
+    "display_object_properties"
+   ]
+  },
+  {
+   "name": "RUNTIME_SETMASK_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/RUNTIME_SETMASK_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/RUNTIME_SETMASK_PLAN.md",
+   "tests": [
+    "mask_reapply",
+    "mask_with_drawing",
+    "movieclip_setmask"
+   ]
+  },
+  {
+   "name": "RUNTIME_TRANSFORM_GPU_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/RUNTIME_TRANSFORM_GPU_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/RUNTIME_TRANSFORM_GPU_PLAN.md",
+   "tests": [
+    "display_object_properties",
+    "color"
+   ]
+  },
+  {
+   "name": "SCRIPT_HALTING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SCRIPT_HALTING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SCRIPT_HALTING_PLAN.md",
+   "tests": [
+    "removed_clip_halts_script",
+    "target_clip_removed"
+   ]
+  },
+  {
+   "name": "SELECTION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SELECTION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SELECTION_PLAN.md",
+   "tests": [
+    "selection",
+    "selection_handlers",
+    "edittext_focus_selection",
+    "edittext_programmatic_focus"
+   ]
+  },
+  {
+   "name": "SOUND_CLASS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SOUND_CLASS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SOUND_CLASS_PLAN.md",
+   "tests": [
+    "register_class_with_sound",
+    "sound"
+   ]
+  },
+  {
+   "name": "SOUND_DURATION_POSITION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SOUND_DURATION_POSITION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SOUND_DURATION_POSITION_PLAN.md",
+   "tests": [
+    "sound_duration_position_props"
+   ]
+  },
+  {
+   "name": "SOUND_ID3_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SOUND_ID3_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SOUND_ID3_PLAN.md",
+   "tests": [
+    "sound_id3",
+    "sound_id3_prop"
+   ]
+  },
+  {
+   "name": "SOUND_LOADING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SOUND_LOADING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SOUND_LOADING_PLAN.md",
+   "tests": [
+    "sound_load_start",
+    "sound_multiple_load"
+   ]
+  },
+  {
+   "name": "STAGE_FRAME_PROPS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/STAGE_FRAME_PROPS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/STAGE_FRAME_PROPS_PLAN.md",
+   "tests": [
+    "stage_property_representation",
+    "frame_size_translated_positive",
+    "frame_size_translated_negative",
+    "stage_scale_mode",
+    "stage_display_state",
+    "stage_object_properties",
+    "stage_object_properties_swf6",
+    "stage_object_enumerate",
+    "stage_object_children"
+   ]
+  },
+  {
+   "name": "STAGE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/STAGE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/STAGE_PLAN.md",
+   "tests": [
+    "stage_object_properties",
+    "stage_object_properties_swf6",
+    "stage_object_children",
+    "stage_object_enumerate",
+    "stage_display_state",
+    "stage_property_representation",
+    "stage_scale_mode"
+   ]
+  },
+  {
+   "name": "STRING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/STRING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/STRING_PLAN.md",
+   "tests": [
+    "string_methods_negative_args",
+    "string_methods_swfv5",
+    "string_methods",
+    "string_ops_swf6",
+    "string_paths_basic",
+    "string_paths_eval",
+    "string_paths_eval2",
+    "string_paths_hidden",
+    "string_paths_other",
+    "string_paths_reference_launder",
+    "string_paths_unload",
+    "string_paths_variable_alias",
+    "string_paths_variable_scopes"
+   ]
+  },
+  {
+   "name": "STYLESHEET_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/STYLESHEET_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/STYLESHEET_PLAN.md",
+   "tests": [
+    "edittext_stylesheet"
+   ]
+  },
+  {
+   "name": "SUBTESTS_HARNESS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SUBTESTS_HARNESS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SUBTESTS_HARNESS_PLAN.md",
+   "tests": [
+    "GradientFillTest",
+    "Date-v5",
+    "MovieClip-v6",
+    "Object-v6",
+    "setProperty-v5",
+    "matrix_accuracy_test1",
+    "\u2026 (70 total)"
+   ]
+  },
+  {
+   "name": "SWF5_XML_EVENT_HANDLER_CONTEXT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SWF5_XML_EVENT_HANDLER_CONTEXT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SWF5_XML_EVENT_HANDLER_CONTEXT_PLAN.md",
+   "tests": [
+    "swf5_xml_event_handler_context",
+    "xml_load"
+   ]
+  },
+  {
+   "name": "SWF_VERSION_SEMANTICS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/SWF_VERSION_SEMANTICS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/SWF_VERSION_SEMANTICS_PLAN.md",
+   "tests": [
+    "swf6_case_insensitive",
+    "swf6_string_as_bool",
+    "swf4_actions_coercion_order",
+    "swf5_to_6_cross_call",
+    "swf6_to_5_cross_call"
+   ]
+  },
+  {
+   "name": "TAB_ORDERING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TAB_ORDERING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TAB_ORDERING_PLAN.md",
+   "tests": [
+    "tab_ordering_automatic_basic",
+    "tab_ordering_automatic_order_grid",
+    "tab_ordering_automatic_order_same_position",
+    "tab_ordering_children",
+    "tab_ordering_custom_basic",
+    "tab_ordering_custom_duplicate_index",
+    "tab_ordering_custom_i32_vs_u32",
+    "tab_ordering_custom_m1",
+    "tab_ordering_events",
+    "tab_ordering_events_mouse",
+    "tab_ordering_movieclip_enabled_default",
+    "tab_ordering_reverse",
+    "tab_ordering_tabbable",
+    "edittext_tab_focus",
+    "focusrect_swf5",
+    "focusrect_swf6"
+   ]
+  },
+  {
+   "name": "TAB_ORDERING_PROPERTIES_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TAB_ORDERING_PROPERTIES_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TAB_ORDERING_PROPERTIES_PLAN.md",
+   "tests": [
+    "tab_ordering_properties"
+   ]
+  },
+  {
+   "name": "TELLTARGET_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TELLTARGET_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TELLTARGET_PLAN.md",
+   "tests": [
+    "tell_target",
+    "tell_target_invalid",
+    "tell_target_invalid_swf6",
+    "target_clip_swf5",
+    "target_clip_swf6",
+    "target_clip_removed",
+    "path_string",
+    "slash_syntax",
+    "string_paths_basic",
+    "string_paths_eval",
+    "string_paths_eval2",
+    "string_paths_hidden",
+    "string_paths_other",
+    "string_paths_reference_launder",
+    "string_paths_unload",
+    "string_paths_variable_alias",
+    "string_paths_variable_scopes",
+    "removed_base_clip_tell_target",
+    "removed_target_clip_scope"
+   ]
+  },
+  {
+   "name": "TEXTFIELD_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TEXTFIELD_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TEXTFIELD_PLAN.md",
+   "tests": [
+    "text_format",
+    "text_format_rounding_swf7",
+    "text_format_rounding_swf8",
+    "edittext_default_format_font_style",
+    "edittext_antialiastype",
+    "edittext_default_format",
+    "edittext_default_format_empty",
+    "textfield_variable",
+    "textfield_properties",
+    "text_format_display",
+    "edittext_autosize_setter",
+    "textfield_background_color",
+    "textfield_border_color",
+    "textfield_text",
+    "edittext_password",
+    "textfield_maxchars",
+    "text_format_font_max_length",
+    "textfield_props_swf5",
+    "textfield_props_swf6",
+    "textfield_props_swf7",
+    "textfield_props_swf8",
+    "edittext_width_height",
+    "edittext_html_align_swf7",
+    "edittext_html_align_swf8",
+    "textfield_cache_as_bitmap",
+    "edittext_newline_stripping",
+    "edittext_newlines",
+    "edittext_programmatic_focus",
+    "edittext_autosize",
+    "edittext_font_size",
+    "edittext_text_height_leading",
+    "edittext_scroll",
+    "edittext_hscroll",
+    "edittext_html_roundtrip",
+    "edittext_html_color",
+    "edittext_html_condensewhite_swf7",
+    "edittext_html_condensewhite_swf8",
+    "edittext_html_entity",
+    "edittext_html_swf6",
+    "edittext_html_swf7",
+    "edittext_html_swf8",
+    "edittext_align",
+    "edittext_align_trailing_spaces_swf7",
+    "edittext_align_trailing_spaces_swf8",
+    "edittext_leading",
+    "edittext_margins",
+    "edittext_letter_spacing",
+    "edittext_tag_indent",
+    "edittext_bullet",
+    "edittext_underline",
+    "edittext_tab_stops",
+    "edittext_stylesheet",
+    "textsnapshot_available_text",
+    "textsnapshot_findtext",
+    "textsnapshot_gettext",
+    "textsnapshot_props_swf5",
+    "textsnapshot_props_swf6",
+    "textsnapshot_text_order",
+    "edittext_drag_select",
+    "edittext_focus_selection",
+    "edittext_ime_focus_lost",
+    "edittext_input",
+    "edittext_input_newlines",
+    "edittext_password_copy",
+    "edittext_paste_empty",
+    "edittext_place_caret",
+    "edittext_restrict",
+    "edittext_restrict_paste",
+    "edittext_tab_focus",
+    "movieclip_create_text_field"
+   ]
+  },
+  {
+   "name": "TEXTSNAPSHOT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TEXTSNAPSHOT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TEXTSNAPSHOT_PLAN.md",
+   "tests": [
+    "textsnapshot_gettext",
+    "textsnapshot_findtext",
+    "textsnapshot_available_text",
+    "textsnapshot_text_order"
+   ]
+  },
+  {
+   "name": "THIS_BINDING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/THIS_BINDING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/THIS_BINDING_PLAN.md",
+   "tests": [
+    "this_swf5",
+    "this_swf6",
+    "this_scoping",
+    "mutable_this",
+    "swf5_no_closure"
+   ]
+  },
+  {
+   "name": "TIMER_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TIMER_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TIMER_PLAN.md",
+   "tests": [
+    "set_interval",
+    "timer_run_actions",
+    "timeout"
+   ]
+  },
+  {
+   "name": "TRY_CATCH_FINALLY_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TRY_CATCH_FINALLY_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TRY_CATCH_FINALLY_PLAN.md",
+   "tests": [
+    "try_finally_simple",
+    "catch_references_registers",
+    "uncaught_exception",
+    "uncaught_exception_bubbled",
+    "try_catch_finally"
+   ]
+  },
+  {
+   "name": "TRY_CATCH_STACK_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TRY_CATCH_STACK_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TRY_CATCH_STACK_PLAN.md",
+   "tests": [
+    "try_catch_stack"
+   ]
+  },
+  {
+   "name": "TYPE_COERCION_ADVANCED_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/TYPE_COERCION_ADVANCED_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TYPE_COERCION_ADVANCED_PLAN.md",
+   "tests": [
+    "coerce_to_object_monkeypatch",
+    "instanceof_coercions"
+   ]
+  },
+  {
+   "name": "UNCOVERED_SMALL_TESTS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/UNCOVERED_SMALL_TESTS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/UNCOVERED_SMALL_TESTS_PLAN.md",
+   "tests": [
+    "define_local_with_paths",
+    "device_font_spacing",
+    "gettextextent",
+    "get_bytes_total",
+    "geturl",
+    "issue_2030",
+    "issue_2084",
+    "issue_3169",
+    "resolve_different_root",
+    "root_global_parent",
+    "root_onload",
+    "sandbox_type_remote",
+    "string_paths_keyevents",
+    "string_paths_timer",
+    "displacementmapfilter_mappoint_throw_error",
+    "localconnection"
+   ]
+  },
+  {
+   "name": "UNLOAD_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/UNLOAD_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/UNLOAD_PLAN.md",
+   "tests": [
+    "unload_clip_event",
+    "unload_nested_child",
+    "unload",
+    "unloadmovie",
+    "unloadmovie_method",
+    "unloadmovienum",
+    "clip_events",
+    "clip_event_propagation_order",
+    "movieclip_depth_methods",
+    "remove_movie_clip",
+    "attach_movie",
+    "empty_movieclip_can_attach_movies"
+   ]
+  },
+  {
+   "name": "VECTOR_PATH_HITTEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/VECTOR_PATH_HITTEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/VECTOR_PATH_HITTEST_PLAN.md",
+   "tests": [
+    "movieclip_hittest_shapeflag"
+   ]
+  },
+  {
+   "name": "WITH_SCOPE_GRADIENT_FILL_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/WITH_SCOPE_GRADIENT_FILL_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/WITH_SCOPE_GRADIENT_FILL_PLAN.md",
+   "tests": [
+    "GradientFillTest",
+    "DrawingApiTest (from_gnash/misc-ming.all)"
+   ]
+  },
+  {
+   "name": "WITH_SCOPE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/WITH_SCOPE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/WITH_SCOPE_PLAN.md",
+   "tests": [
+    "with",
+    "with_variable_scopes",
+    "define_local",
+    "this_scoping",
+    "closure_scope"
+   ]
+  },
+  {
+   "name": "XML_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/XML_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/XML_PLAN.md",
+   "tests": [
+    "xml",
+    "xml_append_child",
+    "xml_append_child_with_parent",
+    "xml_attributes_read",
+    "xml_cdata",
+    "xml_child_nodes_edge_cases",
+    "xml_clone_expandos",
+    "xml_first_last_child",
+    "xml_has_child_nodes",
+    "xml_idmap",
+    "xml_ignore_comments",
+    "xml_ignore_white",
+    "xml_insert_before",
+    "xml_inspect_createmethods",
+    "xml_inspect_doctype",
+    "xml_inspect_parsexml",
+    "xml_inspect_xmldecl",
+    "xml_namespaces",
+    "xml_parent_and_child",
+    "xml_remove_node",
+    "xml_reparenting",
+    "xml_siblings",
+    "xml_to_string",
+    "xml_to_string_comment",
+    "xml_unescaping",
+    "xmlnode_proto",
+    "xml_load",
+    "xml_socket",
+    "xml_socket_close_in_handler",
+    "xml_socket_on_data",
+    "xml_socket_segmented",
+    "xml_getbytes",
+    "swf5_xml_event_handler_context"
+   ]
+  },
+  {
+   "name": "add2.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/add2.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/add2.md",
+   "tests": [
+    "add2"
+   ]
+  },
+  {
+   "name": "infinite_recursion_function.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/infinite_recursion_function.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/infinite_recursion_function.md",
+   "tests": [
+    "infinite_recursion_function",
+    "infinite_recursion_function_in_setter",
+    "infinite_recursion_virtual_property"
+   ]
+  },
+  {
+   "name": "issue_768.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/issue_768.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/issue_768.md",
+   "tests": [
+    "issue_768"
+   ]
+  },
+  {
+   "name": "object_string_coerce.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/object_string_coerce.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/object_string_coerce.md",
+   "tests": [
+    "object_string_coerce_swf5",
+    "object_string_coerce_swf6"
+   ]
+  },
+  {
+   "name": "string_coercion.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/string_coercion.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/string_coercion.md",
+   "tests": [
+    "string_coercion"
+   ]
+  },
+  {
+   "name": "this_swf7.md",
+   "path": "ruffle-tests/tests/swfs/avm1/_investigation/complete/this_swf7.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/this_swf7.md",
+   "tests": [
+    "this_swf7"
+   ]
+  },
+  {
+   "name": "ACTION_EXECUTION_ORDER_EXTEND_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/ACTION_EXECUTION_ORDER_EXTEND_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/ACTION_EXECUTION_ORDER_EXTEND_PLAN.md",
+   "tests": [
+    "misc-ming.all/action_order/action_execution_order_extend_test"
+   ]
+  },
+  {
+   "name": "INTER_TAG_UNLOAD_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md",
+   "tests": [
+    "action_order/ActionOrderTest3",
+    "action_order/ActionOrderTest4",
+    "action_order/ActionOrderTest5"
+   ]
+  },
+  {
+   "name": "REGISTERCLASS_LIFECYCLE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/REGISTERCLASS_LIFECYCLE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/REGISTERCLASS_LIFECYCLE_PLAN.md",
+   "tests": [
+    "register_class/registerClassTest",
+    "register_class/registerClassTest2",
+    "register_class/RegisterClassTest3"
+   ]
+  },
+  {
+   "name": "SPRITE_REWIND_IDENTITY_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md",
+   "tests": [
+    "action_order/ActionOrderTest3",
+    "action_order/ActionOrderTest4",
+    "action_order/ActionOrderTest5"
+   ]
+  },
+  {
+   "name": "ACTION_EXECUTION_ORDER_TEST12_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ACTION_EXECUTION_ORDER_TEST12_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ACTION_EXECUTION_ORDER_TEST12_PLAN.md",
+   "tests": [
+    "misc-swfc.all/action_execution_order_test12"
+   ]
+  },
+  {
+   "name": "ARGSTEST_VN_DECISION.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ARGSTEST_VN_DECISION.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ARGSTEST_VN_DECISION.md",
+   "tests": [
+    "argstest-v6",
+    "argstest-v7",
+    "argstest-v8"
+   ]
+  },
+  {
+   "name": "ASNATIVE_CLASSES_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ASNATIVE_CLASSES_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ASNATIVE_CLASSES_PLAN.md",
+   "tests": [
+    "ASnative-v5",
+    "ASnative-v6",
+    "ASnative-v7",
+    "ASnative-v8"
+   ]
+  },
+  {
+   "name": "ASSETPROPFLAGS_WITH_READONLY_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ASSETPROPFLAGS_WITH_READONLY_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ASSETPROPFLAGS_WITH_READONLY_PLAN.md",
+   "tests": [
+    "with-v6",
+    "with-v7",
+    "with-v8 (secondary blocker alongside SETTARGET_OBJECT_PATH_PLAN)"
+   ]
+  },
+  {
+   "name": "BITMAPDATA_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/BITMAPDATA_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/BITMAPDATA_PLAN.md",
+   "tests": [
+    "BitmapData-v8"
+   ]
+  },
+  {
+   "name": "BUTTON_INFRASTRUCTURE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/BUTTON_INFRASTRUCTURE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/BUTTON_INFRASTRUCTURE_PLAN.md",
+   "tests": [
+    "ButtonEventsTest",
+    "ButtonPropertiesTest",
+    "RollOverOutTest",
+    "key_event_test",
+    "DragDropTest",
+    "button_test1",
+    "mouse_drag_test"
+   ]
+  },
+  {
+   "name": "BUTTON_RESIDUAL_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/BUTTON_RESIDUAL_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/BUTTON_RESIDUAL_PLAN.md",
+   "tests": [
+    "ButtonEventsTest",
+    "key_event_test",
+    "DragDropTest",
+    "button_test1"
+   ]
+  },
+  {
+   "name": "CLIP_EVENT_ROUND_DISPATCH_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/CLIP_EVENT_ROUND_DISPATCH_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/CLIP_EVENT_ROUND_DISPATCH_PLAN.md",
+   "tests": [
+    "loop/loop_test6"
+   ]
+  },
+  {
+   "name": "CLONESPRITE_DEPTH_BIAS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/CLONESPRITE_DEPTH_BIAS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/CLONESPRITE_DEPTH_BIAS_PLAN.md",
+   "tests": [
+    "displaylist_depths/displaylist_depths_test",
+    "displaylist_depths/displaylist_depths_test2",
+    "displaylist_depths/displaylist_depths_test3",
+    "displaylist_depths/displaylist_depths_test8",
+    "displaylist_depths/displaylist_depths_test9",
+    "DepthLimitsTest",
+    "duplicate_movie_clip_test",
+    "duplicate_movie_clip_test2"
+   ]
+  },
+  {
+   "name": "CLONE_CLIP_EVENT_DISPATCH_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/CLONE_CLIP_EVENT_DISPATCH_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/CLONE_CLIP_EVENT_DISPATCH_PLAN.md",
+   "tests": [
+    "displaylist_depths/displaylist_depths_test2",
+    "displaylist_depths/displaylist_depths_test3",
+    "displaylist_depths/displaylist_depths_test9",
+    "duplicate_movie_clip_test"
+   ]
+  },
+  {
+   "name": "DEFERRED_CLIP_UNLOAD_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/DEFERRED_CLIP_UNLOAD_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/DEFERRED_CLIP_UNLOAD_PLAN.md",
+   "tests": [
+    "loop/loop_test6",
+    "loop/loop_test7",
+    "loop/loop_test8",
+    "action_order/action_execution_order_test2",
+    "action_order/action_execution_order_test3",
+    "action_order/action_execution_order_test5",
+    "action_order/action_execution_order_test11",
+    "action_order/ActionOrderTest3",
+    "action_order/ActionOrderTest4",
+    "action_order/ActionOrderTest5"
+   ]
+  },
+  {
+   "name": "DOINITACTION_PER_FRAME_PROLOGUE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/DOINITACTION_PER_FRAME_PROLOGUE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/DOINITACTION_PER_FRAME_PROLOGUE_PLAN.md",
+   "tests": [
+    "register_class/registerClassTest2",
+    "RegisterClassTest3",
+    "RegisterClassTest4",
+    "register_and_init_order",
+    "on_construct",
+    "resolve_different_root",
+    "from_shumway/avm1/doactionorder/symbolclass",
+    "do_init_action_child"
+   ]
+  },
+  {
+   "name": "DRAIN_SUPPRESS_PRIMITIVE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/DRAIN_SUPPRESS_PRIMITIVE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/DRAIN_SUPPRESS_PRIMITIVE_PLAN.md",
+   "tests": [
+    "(none \u2014 behavior-neutral primitive",
+    "validated via no-regression CI run)"
+   ]
+  },
+  {
+   "name": "EMBEDDEDFONTTEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/EMBEDDEDFONTTEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/EMBEDDEDFONTTEST_PLAN.md",
+   "tests": [
+    "misc-ming.all/EmbeddedFontTest"
+   ]
+  },
+  {
+   "name": "FLOAT_TOSTRING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/FLOAT_TOSTRING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/FLOAT_TOSTRING_PLAN.md",
+   "tests": [
+    "Number-v5",
+    "Number-v6",
+    "Number-v7",
+    "Number-v8",
+    "toString_valueOf-v5",
+    "toString_valueOf-v6",
+    "toString_valueOf-v7",
+    "toString_valueOf-v8"
+   ]
+  },
+  {
+   "name": "GETVARIABLE_VN_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/GETVARIABLE_VN_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/GETVARIABLE_VN_PLAN.md",
+   "tests": [
+    "getvariable-v5",
+    "getvariable-v6",
+    "getvariable-v7",
+    "getvariable-v8"
+   ]
+  },
+  {
+   "name": "GNASH_NEAR_PASSING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/GNASH_NEAR_PASSING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/GNASH_NEAR_PASSING_PLAN.md",
+   "tests": [
+    "NetStream-v6",
+    "NetStream-v7",
+    "NetStream-v8",
+    "Transform-v6",
+    "Transform-v7",
+    "TextField-v5",
+    "TextFieldHTML-v6",
+    "TextFieldHTML-v7",
+    "TextFieldHTML-v8",
+    "Color-v6",
+    "ColorTransform-v8",
+    "LocalConnection-v6",
+    "LocalConnection-v7",
+    "LocalConnection-v8",
+    "ExternalInterface-v8",
+    "Inheritance-v5",
+    "Inheritance-v6",
+    "Inheritance-v7",
+    "Inheritance-v8",
+    "Selection-v6",
+    "Selection-v7",
+    "Selection-v8"
+   ]
+  },
+  {
+   "name": "GOTO_FIFO_UNIFICATION_INCREMENTAL_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/GOTO_FIFO_UNIFICATION_INCREMENTAL_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/GOTO_FIFO_UNIFICATION_INCREMENTAL_PLAN.md",
+   "tests": [
+    "consecutive_goto_frame_test"
+   ]
+  },
+  {
+   "name": "IMPLICIT_COERCION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/IMPLICIT_COERCION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/IMPLICIT_COERCION_PLAN.md",
+   "tests": [
+    "Matrix-v6",
+    "Rectangle-v8",
+    "toString_valueOf-v5",
+    "toString_valueOf-v6",
+    "toString_valueOf-v7",
+    "toString_valueOf-v8"
+   ]
+  },
+  {
+   "name": "IMPORT_CHARACTER_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/IMPORT_CHARACTER_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/IMPORT_CHARACTER_PLAN.md",
+   "tests": [
+    "attachImported",
+    "attachMovieLoopingTest",
+    "loading/loadMovieTest"
+   ]
+  },
+  {
+   "name": "INHERITANCE_SEGFAULT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/INHERITANCE_SEGFAULT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/INHERITANCE_SEGFAULT_PLAN.md",
+   "tests": [
+    "Inheritance-v5",
+    "Inheritance-v6",
+    "Inheritance-v7",
+    "Inheritance-v8"
+   ]
+  },
+  {
+   "name": "LEVELS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LEVELS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LEVELS_PLAN.md",
+   "tests": [
+    "levels"
+   ]
+  },
+  {
+   "name": "LOADBITMAPTEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LOADBITMAPTEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LOADBITMAPTEST_PLAN.md",
+   "tests": [
+    "misc-ming.all/loading/LoadBitmapTest"
+   ]
+  },
+  {
+   "name": "LOADMOVIETEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LOADMOVIETEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LOADMOVIETEST_PLAN.md",
+   "tests": [
+    "loading/loadMovieTest"
+   ]
+  },
+  {
+   "name": "LOADVARS_MOVIECLIPLOADER_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LOADVARS_MOVIECLIPLOADER_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LOADVARS_MOVIECLIPLOADER_PLAN.md",
+   "tests": [
+    "LoadVars-v6",
+    "LoadVars-v7",
+    "LoadVars-v8",
+    "MovieClipLoader-v7",
+    "MovieClipLoader-v8"
+   ]
+  },
+  {
+   "name": "LOOP_TEST_REGRESSION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LOOP_TEST_REGRESSION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/LOOP_TEST_REGRESSION_PLAN.md",
+   "tests": [
+    "misc-ming.all/loop/loop_test",
+    "misc-ming.all/loop/loop_test10"
+   ]
+  },
+  {
+   "name": "MASKS_TEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MASKS_TEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MASKS_TEST_PLAN.md",
+   "tests": [
+    "misc-ming.all/masks_test"
+   ]
+  },
+  {
+   "name": "MATRIX_ACCURACY_TEST1_DECISION.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MATRIX_ACCURACY_TEST1_DECISION.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MATRIX_ACCURACY_TEST1_DECISION.md",
+   "tests": [
+    "misc-swfc.all/matrix_accuracy_test1"
+   ]
+  },
+  {
+   "name": "MATRIX_TEST_SKEW_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MATRIX_TEST_SKEW_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MATRIX_TEST_SKEW_PLAN.md",
+   "tests": [
+    "matrix_test"
+   ]
+  },
+  {
+   "name": "MISC_SWFMILL_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MISC_SWFMILL_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MISC_SWFMILL_PLAN.md",
+   "tests": [
+    "dict_event",
+    "jump_after_end",
+    "initaction_in_definesprite",
+    "jump_to_prev_block",
+    "tags_after_last_showframe",
+    "zeroframe_definesprite"
+   ]
+  },
+  {
+   "name": "MOVIECLIP_DRAW_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MOVIECLIP_DRAW_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MOVIECLIP_DRAW_PLAN.md",
+   "tests": [
+    "BitmapData-v8 (30+ lines)",
+    "bitmap_data_draw_cliprect",
+    "potentially others"
+   ]
+  },
+  {
+   "name": "NETCONNECTION_VN_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/NETCONNECTION_VN_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/NETCONNECTION_VN_PLAN.md",
+   "tests": [
+    "NetConnection-v6",
+    "NetConnection-v7",
+    "NetConnection-v8"
+   ]
+  },
+  {
+   "name": "NETSTREAM_NATIVE_PROPS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/NETSTREAM_NATIVE_PROPS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/NETSTREAM_NATIVE_PROPS_PLAN.md",
+   "tests": [
+    "NetStream-v6",
+    "NetStream-v7",
+    "NetStream-v8"
+   ]
+  },
+  {
+   "name": "OBJECT_VN_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/OBJECT_VN_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/OBJECT_VN_PLAN.md",
+   "tests": [
+    "Object-v6",
+    "Object-v7",
+    "Object-v8"
+   ]
+  },
+  {
+   "name": "ROOT_ONLOAD_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ROOT_ONLOAD_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ROOT_ONLOAD_PLAN.md",
+   "tests": [
+    "trace-as2/root_onload"
+   ]
+  },
+  {
+   "name": "RUFFLE_KNOWN_FAILURE_HANDLING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/RUFFLE_KNOWN_FAILURE_HANDLING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/RUFFLE_KNOWN_FAILURE_HANDLING_PLAN.md",
+   "tests": [
+    "Inheritance-v5",
+    "Inheritance-v6",
+    "Inheritance-v7",
+    "Inheritance-v8"
+   ]
+  },
+  {
+   "name": "SETTARGET_OBJECT_PATH_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/SETTARGET_OBJECT_PATH_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/SETTARGET_OBJECT_PATH_PLAN.md",
+   "tests": [
+    "with-v6",
+    "with-v7",
+    "with-v8 (primary). Candidates for collateral impact: tell_target_*",
+    "setproperty"
+   ]
+  },
+  {
+   "name": "STRING_REGEX_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/STRING_REGEX_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/STRING_REGEX_PLAN.md",
+   "tests": [
+    "String-v5",
+    "String-v6",
+    "String-v7",
+    "String-v8"
+   ]
+  },
+  {
+   "name": "STRING_VN_RUFFLE_MATCH_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/STRING_VN_RUFFLE_MATCH_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/STRING_VN_RUFFLE_MATCH_PLAN.md",
+   "tests": [
+    "String-v5",
+    "String-v6",
+    "String-v7",
+    "String-v8"
+   ]
+  },
+  {
+   "name": "SUBTESTS_NEWLY_VISIBLE_TRIAGE.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/SUBTESTS_NEWLY_VISIBLE_TRIAGE.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/SUBTESTS_NEWLY_VISIBLE_TRIAGE.md",
+   "tests": [
+    "Date-v5..v8",
+    "MovieClip-v6/v7/v8",
+    "Object-v5..v8",
+    "TextField-v6/v7/v8",
+    "Function-v5..v8",
+    "Stage-v6/v7/v8",
+    "XMLNode-v5..v8",
+    "XML-v5..v8",
+    "getvariable-v5..v8",
+    "setProperty-v5..v8",
+    "ops-v5/v6/v7",
+    "array-v6/v7/v8",
+    "argstest-v6/v7/v8",
+    "NetConnection-v6/v7/v8",
+    "Transform-v8",
+    "TextFormat-v8",
+    "flash-v8",
+    "Global-v5",
+    "BitmapDataDraw",
+    "GradientFillTest",
+    "PrototypeEventListeners",
+    "TextSnapshotTest",
+    "action_order/{PlaceAndRemove",
+    "action_execution_order_test",
+    "action_execution_order_extend_test}",
+    "loading/LoadBitmapTest",
+    "matrix_accuracy_test1",
+    "movieclip_destruction_test3",
+    "action_execution_order_test12",
+    "misc-swfmill.all/{registers",
+    "trace-as2/arguments}"
+   ]
+  },
+  {
+   "name": "SWAPDEPTHS_REWIND_FRESH_PLACEMENT_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/SWAPDEPTHS_REWIND_FRESH_PLACEMENT_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/SWAPDEPTHS_REWIND_FRESH_PLACEMENT_PLAN.md",
+   "tests": [
+    "displaylist_depths/displaylist_depths_test2",
+    "displaylist_depths/displaylist_depths_test3"
+   ]
+  },
+  {
+   "name": "SWAPDEPTHS_REWIND_UNBLOCK_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/SWAPDEPTHS_REWIND_UNBLOCK_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/SWAPDEPTHS_REWIND_UNBLOCK_PLAN.md",
+   "tests": [
+    "displaylist_depths/displaylist_depths_test2",
+    "displaylist_depths/displaylist_depths_test3",
+    "soft_reference_test1"
+   ]
+  },
+  {
+   "name": "TRANSFORMED_BY_SCRIPT_WRAP_BACK_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/TRANSFORMED_BY_SCRIPT_WRAP_BACK_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/TRANSFORMED_BY_SCRIPT_WRAP_BACK_PLAN.md",
+   "tests": [
+    "place_and_remove_object_insane_test"
+   ]
+  },
+  {
+   "name": "TRY_FINALLY_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/TRY_FINALLY_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/TRY_FINALLY_PLAN.md",
+   "tests": [
+    "Try-v6",
+    "Try-v7",
+    "Try-v8"
+   ]
+  },
+  {
+   "name": "XML_XMLNODE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/XML_XMLNODE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/XML_XMLNODE_PLAN.md",
+   "tests": [
+    "XML-v5",
+    "XML-v6",
+    "XML-v7",
+    "XML-v8",
+    "XMLNode-v5",
+    "XMLNode-v6",
+    "XMLNode-v7",
+    "XMLNode-v8"
+   ]
+  },
+  {
+   "name": "ZERO_OUTPUT_TRIAGE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ZERO_OUTPUT_TRIAGE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ZERO_OUTPUT_TRIAGE_PLAN.md",
+   "tests": [
+    "BeginBitmapFill",
+    "Version4Loader",
+    "frame_label_test",
+    "replace_buttons1test",
+    "replace_shapes1test",
+    "action_order/action_execution_order_test6",
+    "loading/LoadVarsTest",
+    "submoviegetvar",
+    "opcode_guard_test2"
+   ]
+  },
+  {
+   "name": "ACTION_EXECUTION_ORDER_TEST6_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/ACTION_EXECUTION_ORDER_TEST6_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/ACTION_EXECUTION_ORDER_TEST6_PLAN.md",
+   "tests": [
+    "misc-ming.all/action_order/action_execution_order_test6"
+   ]
+  },
+  {
+   "name": "ARRAY_V5_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/ARRAY_V5_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/ARRAY_V5_PLAN.md",
+   "tests": [
+    "array-v5"
+   ]
+  },
+  {
+   "name": "ARRAY_V6_V8_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/ARRAY_V6_V8_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/ARRAY_V6_V8_PLAN.md",
+   "tests": [
+    "array-v6",
+    "array-v7",
+    "array-v8"
+   ]
+  },
+  {
+   "name": "DRAWING_API_HITTEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/DRAWING_API_HITTEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/DRAWING_API_HITTEST_PLAN.md",
+   "tests": [
+    "misc-ming.all/DrawingApiTest"
+   ]
+  },
+  {
+   "name": "FUNCTION_VN_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/FUNCTION_VN_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/FUNCTION_VN_PLAN.md",
+   "tests": [
+    "Function-v5",
+    "Function-v6",
+    "Function-v7",
+    "Function-v8"
+   ]
+  },
+  {
+   "name": "GRADIENTFILLTEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/GRADIENTFILLTEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/GRADIENTFILLTEST_PLAN.md",
+   "tests": [
+    "misc-ming.all/GradientFillTest"
+   ]
+  },
+  {
+   "name": "MISC_MING_SWFC_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/MISC_MING_SWFC_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/MISC_MING_SWFC_PLAN.md",
+   "tests": [
+    "BeginBitmapFill",
+    "ButtonEventsTest",
+    "ButtonPropertiesTest",
+    "DefineEditTextTest",
+    "DefineEditTextVariableNameTest",
+    "DefineEditTextVariableNameTest2",
+    "DefineTextTest",
+    "DepthLimitsTest",
+    "DragDropTest",
+    "DrawingApiTest",
+    "EmbeddedFontTest",
+    "NetStream-SquareTest",
+    "ResolveEventsTest",
+    "RollOverOutTest",
+    "Version4Loader",
+    "action_order/ActionOrderTest3",
+    "action_order/ActionOrderTest4",
+    "action_order/ActionOrderTest5",
+    "action_order/action_execution_order_test11",
+    "action_order/action_execution_order_test2",
+    "action_order/action_execution_order_test3",
+    "action_order/action_execution_order_test5",
+    "action_order/action_execution_order_test6",
+    "action_order/action_execution_order_test8-v5",
+    "action_order/action_execution_order_test8-v6",
+    "attachImported",
+    "attachMovieLoopingTest",
+    "attachMovieTest",
+    "consecutive_goto_frame_test",
+    "displaylist_depths/displaylist_depths_test",
+    "displaylist_depths/displaylist_depths_test11",
+    "displaylist_depths/displaylist_depths_test2",
+    "displaylist_depths/displaylist_depths_test3",
+    "displaylist_depths/displaylist_depths_test8",
+    "displaylist_depths/displaylist_depths_test9",
+    "duplicate_movie_clip_test",
+    "duplicate_movie_clip_test2",
+    "event_handler_scope_test",
+    "frame_label_test",
+    "get_frame_number_test",
+    "goto_frame_test",
+    "instanceNameTest",
+    "key_event_test",
+    "loading/LoadVarsTest",
+    "loading/loadMovieTest",
+    "loop/loop_test",
+    "loop/loop_test10",
+    "loop/loop_test2",
+    "loop/loop_test3",
+    "loop/loop_test4",
+    "loop/loop_test5",
+    "loop/loop_test6",
+    "loop/loop_test7",
+    "loop/loop_test8",
+    "loop/loop_test9",
+    "masks_test",
+    "matrix_test",
+    "new_child_in_unload_test",
+    "opcode_guard_test",
+    "place_and_remove_object_insane_test",
+    "place_and_remove_object_test",
+    "register_class/RegisterClassTest3",
+    "register_class/RegisterClassTest4",
+    "register_class/registerClassTest",
+    "register_class/registerClassTest2",
+    "replace_buttons1test",
+    "replace_shapes1test",
+    "replace_sprites1test",
+    "reverse_execute_PlaceObject2_test1",
+    "reverse_execute_PlaceObject2_test2",
+    "shape_test",
+    "static_vs_dynamic1",
+    "static_vs_dynamic2",
+    "timeline_var_test",
+    "button_test1",
+    "edittext_test1",
+    "mouse_drag_test",
+    "movieclip_destruction_test2",
+    "movieclip_destruction_test4",
+    "opcode_guard_test2",
+    "soft_reference_test1",
+    "sound",
+    "stackscope",
+    "submoviegetvar",
+    "swf4opcode"
+   ]
+  },
+  {
+   "name": "MOVIECLIP_DESTRUCTION_TEST3_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/MOVIECLIP_DESTRUCTION_TEST3_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/MOVIECLIP_DESTRUCTION_TEST3_PLAN.md",
+   "tests": [
+    "misc-swfc.all/movieclip_destruction_test3"
+   ]
+  },
+  {
+   "name": "MOVIECLIP_DESTRUCTION_TEST4_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/MOVIECLIP_DESTRUCTION_TEST4_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/MOVIECLIP_DESTRUCTION_TEST4_PLAN.md",
+   "tests": [
+    "misc-swfc.all/movieclip_destruction_test4"
+   ]
+  },
+  {
+   "name": "MOVIECLIP_VN_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/MOVIECLIP_VN_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/MOVIECLIP_VN_PLAN.md",
+   "tests": [
+    "MovieClip-v6",
+    "MovieClip-v7",
+    "MovieClip-v8"
+   ]
+  },
+  {
+   "name": "NETSTREAM_SQUARETEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/NETSTREAM_SQUARETEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/NETSTREAM_SQUARETEST_PLAN.md",
+   "tests": [
+    "misc-ming.all/NetStream-SquareTest"
+   ]
+  },
+  {
+   "name": "PLACEANDREMOVE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/PLACEANDREMOVE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/PLACEANDREMOVE_PLAN.md",
+   "tests": [
+    "misc-ming.all/action_order/PlaceAndRemove"
+   ]
+  },
+  {
+   "name": "PROTOTYPEEVENTLISTENERS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/PROTOTYPEEVENTLISTENERS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/PROTOTYPEEVENTLISTENERS_PLAN.md",
+   "tests": [
+    "misc-ming.all/PrototypeEventListeners"
+   ]
+  },
+  {
+   "name": "REMAINING_TAIL_TRIAGE.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/REMAINING_TAIL_TRIAGE.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/REMAINING_TAIL_TRIAGE.md",
+   "tests": [
+    "EmbeddedFontTest",
+    "DrawingApiTest",
+    "NetStream-SquareTest",
+    "masks_test",
+    "movieclip_destruction_test4",
+    "action_order/action_execution_order_test6"
+   ]
+  },
+  {
+   "name": "SPRITE_EXEC_LIST_LIFO_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/SPRITE_EXEC_LIST_LIFO_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/SPRITE_EXEC_LIST_LIFO_PLAN.md",
+   "tests": [
+    "action_order/action_execution_order_test11"
+   ]
+  },
+  {
+   "name": "TEXTFIELD_VN_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/TEXTFIELD_VN_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/TEXTFIELD_VN_PLAN.md",
+   "tests": [
+    "TextField-v6",
+    "TextField-v7",
+    "TextField-v8"
+   ]
+  },
+  {
+   "name": "TEXTFORMAT_V8_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/TEXTFORMAT_V8_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/TEXTFORMAT_V8_PLAN.md",
+   "tests": [
+    "TextFormat-v8"
+   ]
+  },
+  {
+   "name": "TEXTSNAPSHOTTEST_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/TEXTSNAPSHOTTEST_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/TEXTSNAPSHOTTEST_PLAN.md",
+   "tests": [
+    "misc-ming.all/TextSnapshotTest"
+   ]
+  },
+  {
+   "name": "TRANSFORM_V8_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/TRANSFORM_V8_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/TRANSFORM_V8_PLAN.md",
+   "tests": [
+    "Transform-v8"
+   ]
+  },
+  {
+   "name": "VIDEO_EMBED_SQUARE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/VIDEO_EMBED_SQUARE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/VIDEO_EMBED_SQUARE_PLAN.md",
+   "tests": [
+    "from_gnash/misc-ming.all/Video-EmbedSquareTest"
+   ]
+  },
+  {
+   "name": "GOTO_CATCHUP_HYGIENE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/superseded/GOTO_CATCHUP_HYGIENE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/superseded/GOTO_CATCHUP_HYGIENE_PLAN.md",
+   "tests": [
+    "goto_frame_test",
+    "consecutive_goto_frame_test",
+    "place_and_remove_object_insane_test"
+   ]
+  },
+  {
+   "name": "GOTO_FIFO_UNIFICATION_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/superseded/GOTO_FIFO_UNIFICATION_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/superseded/GOTO_FIFO_UNIFICATION_PLAN.md",
+   "tests": [
+    "consecutive_goto_frame_test"
+   ]
+  },
+  {
+   "name": "NEAR_PASSING_TESTS_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/superseded/NEAR_PASSING_TESTS_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/superseded/NEAR_PASSING_TESTS_PLAN.md",
+   "tests": [
+    "Color-v6",
+    "Selection-v6",
+    "Selection-v7",
+    "Selection-v8",
+    "super_test1",
+    "inheritance",
+    "TextFieldTest"
+   ]
+  },
+  {
+   "name": "WITH_AUTOBOXING_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_gnash/_investigation/superseded/WITH_AUTOBOXING_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/superseded/WITH_AUTOBOXING_PLAN.md",
+   "tests": [
+    "with-v5",
+    "with-v6",
+    "with-v7",
+    "with-v8"
+   ]
+  },
+  {
+   "name": "ACTION_QUEUE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_shumway/_investigation/complete/ACTION_QUEUE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/ACTION_QUEUE_PLAN.md",
+   "tests": [
+    "trace-as2/root_onload",
+    "avm1/doactionorder/doactionorder",
+    "avm1/stage_object_enumerate",
+    "timeline/timeline_as2_1",
+    "timeline/timeline_as2_5"
+   ]
+  },
+  {
+   "name": "SHUMWAY_AVM1_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md",
+   "tests": [
+    "scope",
+    "nativeinheritance",
+    "hitarea",
+    "nested-button",
+    "settimeout",
+    "setinterval",
+    "array",
+    "target",
+    "moviecliploader",
+    "filters",
+    "watch",
+    "avm1/scope",
+    "avm1/nativeinheritance",
+    "avm1/hitarea",
+    "avm1/nested-button",
+    "avm1/settimeout",
+    "avm1/setinterval",
+    "avm1/array",
+    "avm1/target",
+    "avm1/moviecliploader",
+    "avm1/filters",
+    "avm1/watch"
+   ]
+  },
+  {
+   "name": "SHUMWAY_AVM1_SUBTREES_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_SUBTREES_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_SUBTREES_PLAN.md",
+   "tests": [
+    "moviecliploader",
+    "avm1/moviecliploader"
+   ]
+  },
+  {
+   "name": "SHUMWAY_FUZZ_TIMELINE_PLAN.md",
+   "path": "ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md",
+   "url": "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md",
+   "tests": [
+    "fuzz/0cde3acaa5116dac19bf73b0b76556223ad9328a367e04ec9cab733bc6765d82",
+    "fuzz/33c31f96f8d026037b9024c497870471636f0c31dccb624be67775662b37b096",
+    "fuzz/356bf4ddf127739c3a1e3ea06b5cee9261dfc55a5ea4755013927647455e7c77",
+    "fuzz/42f71d860e22e456a9bd61c2d9e8c8da9536152b879a131dd7a400ff61a4a3e3",
+    "fuzz/438789f3e93da74855898cceed80e21291c6ab14cf36314a856c6f2716606a49",
+    "fuzz/4935e4aed5e63f07d9e6cc76e97d080f042b029a838630fb2b276b5da0affd26",
+    "fuzz/4949de464f5408bc3eaaa543d2e2346e01961965a6aa057dba9a6903fcf1c822",
+    "fuzz/5d828b99311b51073db245c0c3468e9f12d9cc8226ecbf00916cb725c02528cd",
+    "fuzz/65f0c0a49528b4350e0521d10c632e475a5670010f817d406246b9771a1c2121",
+    "fuzz/7318344161196391b369e91217937687ebc437e42fdcc10c4c456bde55e0db61",
+    "fuzz/887c02ab98dbdd3ae22b2363b212dba005565738a572a2156e703dd3bf9b40af",
+    "fuzz/ac649dcf28572cc8250759cc0f8571a4111361fb6923db34ff02901095cdc580",
+    "fuzz/b29624af5fa348d05b0772ca3b4552c45c90f4515a1ab901e3c754688e35be1b",
+    "fuzz/b480790b84c3a62fe6fa3486d26fd23988a5acd038261c04349ad4368107e6ca",
+    "fuzz/c24e6e559fd66b092283a3bdcd925792e8dd7ca55ce1c7729d44d5b315ad8f75",
+    "fuzz/cf67270dbe5367af59f1bf029f413b8b7b0fb7000cbd0ee534d369087d20601b",
+    "fuzz/e152812e2cfc0971237321dfadc37e3484631c355cb2e4b86344ff90bb89c75e",
+    "fuzz/e5b0ab65b5f16ff7117db5cb636de47c5132352253497256c2abcdec7e785897",
+    "fuzz/f40458686ee60b6b4bd4fe59188ccadc6aeb4094f38536977c11e02430143052",
+    "fuzz/f5398dd73a3a38472dda7422831414d087af37bee1bb3119071526a55da8d09b"
+   ]
+  }
+ ]
+}

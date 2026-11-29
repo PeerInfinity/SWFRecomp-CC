@@ -416,7 +416,7 @@ DISPOSITION_DOCS = [
     ("RUFFLE_VS_FLASH (avm1)",
      "../../policy/RUFFLE_VS_FLASH_DIFFERENCES.md", ("avm1",)),
     ("ACCEPTED_DIFFS (from_gnash)",
-     "from_gnash/_investigation/ACCEPTED_DIFFS.md", ("from_gnash",)),
+     "../../policy/GNASH_ACCEPTED_DIFFS.md", ("from_gnash",)),
 ]
 
 _NAME_RE = re.compile(r"`([A-Za-z0-9][\w./-]{2,})`")

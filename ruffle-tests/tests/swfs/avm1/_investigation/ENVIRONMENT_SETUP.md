@@ -1,5 +1,4 @@
 # Cloud Environment Setup — Moved
 
-This guide has been moved to the top-level investigation directory since it applies to all test suites (AVM1, Gnash, Shumway):
-
-**`ruffle-tests/tests/swfs/_investigation/ENVIRONMENT_SETUP.md`**
+This guide applies to all test suites (AVM1, Gnash, Shumway). It now lives at
+[`SWFRecompDocs/guides/ENVIRONMENT_SETUP.md`](../../../../../SWFRecompDocs/guides/ENVIRONMENT_SETUP.md).
