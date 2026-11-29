@@ -35,6 +35,12 @@ tracking lives in `upstream/MERGE-ANALYSIS.md` (local-only, gitignored).
   the term bundles three separable things, and the valuable outcomes are mostly
   already obtained via process/WASM-module isolation.)
 
+- [`2026-11-ruffle-issue-search.md`](2026-11-ruffle-issue-search.md) — Which of our
+  `ruffle-tests/upstream-reports/` are already known at `ruffle-rs/ruffle`? (Of the four
+  "strong" reports, `goto_rewind_movieclip_replace` is already fixed in open PR #25344, the two
+  SWZ reports conflict with a deliberate Ruffle design choice, and only `movieclip_hittest_shapeflag`
+  is left to file.)
+
 ### Living references
 
 - [`upstream-architecture-advantages.md`](upstream-architecture-advantages.md) —
