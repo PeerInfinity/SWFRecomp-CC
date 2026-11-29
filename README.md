@@ -26,7 +26,7 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
   [`RUFFLE_VS_FLASH_DIFFERENCES.md`](ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md). Each such golden has a
   ready-to-file report in [`ruffle-tests/upstream-reports/`](ruffle-tests/upstream-reports/README.md).
   The Flash binaries themselves are never committed or uploaded anywhere.
-- **Speed in the browser is a secondary aim, and the measured gain is modest.** Recompiled code skips the
+- **Speed in the browser is a secondary aim. On one machine, the five demo games run 1.1–2.8x faster than in Ruffle.** Recompiled code skips the
   interpreter's per-instruction dispatch, but almost every optimization in the runtime is one Ruffle's own AVM2
   optimizer already performs (30 of 36 catalogued:
   [`performance-optimizations-vs-ruffle.md`](SWFRecompDocs/reference/performance-optimizations-vs-ruffle.md)). On one
