@@ -37,6 +37,10 @@ NOT_BUILD_INPUTS = {
         "licence text; CMake embeds only assets/NotoSans.ttf (--embed-file of that one file)",
 }
 
+# How releases 1-3 were built (no extra compiler flags).
+ARCHIVE_RECIPE = ("built files: git archive <source.commit> SWFRecomp SWFModernRuntime docs/recompiler | tar -x; bash SWFRecomp/scripts/deploy_wasm_demo.sh --build (emsdk 5.0.0); "
+                  "build_info.json `commit` set to the short SHA (the archive has no .git). Release: tools/browser-release/make_release.py at source.page.commit.")
+
 # Built files, relative to recompiler/ in the release (gitignored in docs/recompiler/ here).
 def is_built(rel):
     return rel in ("SWFRecomp.js", "SWFRecomp.wasm", "build_info.json") or rel.startswith(("host/", "bundle/"))
@@ -70,6 +74,9 @@ def main():
     ap.add_argument("--rebuild", action="store_true", help="new built files: needs --built-dir and --build-commit")
     ap.add_argument("--built-dir")
     ap.add_argument("--build-commit")
+    ap.add_argument("--emcc-cflags", default="",
+                    help="--rebuild: the EMCC_CFLAGS the build ran with, UNEXPANDED (e.g. '-ffile-prefix-map=$HOME=~'; "
+                         "recorded in source.recipe and source.toolchain, so never pass an expanded home path)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -188,10 +195,13 @@ def main():
                 "diff": changed,
                 "allowlist": [{"path": k, "reason": v} for k, v in NOT_BUILD_INPUTS.items()],
             },
-            "recipe": "built files: git archive <source.commit> SWFRecomp SWFModernRuntime docs/recompiler | tar -x; bash SWFRecomp/scripts/deploy_wasm_demo.sh --build (emsdk 5.0.0); "
-                      "build_info.json `commit` set to the short SHA (the archive has no .git). Release: tools/browser-release/make_release.py at source.page.commit.",
+            "recipe": (f"built files: git worktree add --detach <dir> <source.commit>; EMCC_CFLAGS='{a.emcc_cflags}' bash SWFRecomp/scripts/deploy_wasm_demo.sh --build (emsdk 5.0.0). "
+                       "Release: tools/browser-release/make_release.py."
+                       if a.rebuild and a.emcc_cflags else
+                       ARCHIVE_RECIPE if a.rebuild else prev["source"].get("recipe") or ARCHIVE_RECIPE),
             "licence": prev["source"].get("licence"),
-            "toolchain": {"emsdk": "5.0.0"},
+            "toolchain": ({"emsdk": "5.0.0", "EMCC_CFLAGS": a.emcc_cflags} if a.rebuild and a.emcc_cflags
+                          else {"emsdk": "5.0.0"} if a.rebuild else prev["source"].get("toolchain") or {"emsdk": "5.0.0"}),
             "builtAt": build_info.get("built_at"),
         },
         "page": "recompiler/index.html",

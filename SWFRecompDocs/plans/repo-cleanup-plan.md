@@ -2039,3 +2039,69 @@ The 7 `FAILING_TESTS_BY_FEATURE{,_FILTERED}.md` (avm1, gnash, avmplus: both; shu
 
 None is ready. **R2 and the seedling-wasm rebuild list wait for Archipelago P2.** Read the next CI publish's avm1
 notes column (deviation 2).
+
+## 22. R2 closeout (2026-11-29, the R2 release session)
+
+The maintainer confirmed R2 in the coordinator session on 2026-11-29: cut release 4 now, before Archipelago-CC's P2.
+
+### Result
+
+| Item | Value |
+|---|---|
+| Release commit | swfrecomp-browser `main` `ac0e916` ("Release 4"), pushed (no force) |
+| Tag | none. Releases 1–3 are untagged (no tags on the remote, no GitHub releases), so the pattern is "no tag" |
+| `release.json` `source.commit` | `746c394898ffceb55caf9f970515677ae891c798` (the p4h Seedling build's `source.recompiler`) |
+| `release.json` `source.page.commit` | `746c394898ffceb55caf9f970515677ae891c798` |
+| `source.buildInputsUnchanged` | **holds**: from = to = 746c39489, `diff: []` |
+| Flag | `EMCC_CFLAGS='-ffile-prefix-map=$HOME=~'`, recorded unexpanded in `source.recipe` and `source.toolchain.EMCC_CFLAGS` |
+| emsdk | 5.0.0 (`a7c5deabd7c8`) |
+| Built | `deploy_wasm_demo.sh --build` in a detached scratch worktree at 746c39489 (removed afterwards), under `flock /tmp/swfrecomp-cpu.lock`, `EMCC_CORES=4`, `taskset -c 0-3` (so the script's `make -j$(nproc)` runs at -j4). No file under `SWFRecomp/` or `SWFModernRuntime/` was edited |
+| Live | swfrecomp-browser Pages `46293390687` success; `recompiler/build_info.json` there says `746c39489` |
+
+### Page commit
+
+746c39489 was chosen. It descends from release 3's page commit 344c85a16, so it carries every fix release 3 shipped; its
+page differs from release 3's only in `guest_loader.js` (+4 lines). A master-HEAD page commit is not just "unchanged =
+false": `make_release.py` REFUSES it outright, because `SWFRecomp/` and `SWFModernRuntime/` differ (CMakeLists,
+Makefiles, runtime sources).
+
+### Home-path checks (every built file: SWFRecomp.{js,wasm}, build_info.json, host/, bundle/; 173 files)
+
+- `grep -c "$HOME"`: 0 in every file. User name (case-insensitive): 0. `release.json`: 0.
+- `strings | grep /home/`: 0 in all three `.wasm` files. Three `.js` files (SWFRecomp.js, host/graphics_host{,_avm2}.js)
+  have 1 hit each, Emscripten's virtual-FS `/home/web_user`, which is not a build path.
+- The flag works: release 3's host wasm had 9 (`graphics_host.wasm`) and 11 (`graphics_host_avm2.wasm`) absolute
+  home-path strings; release 4 has 0, and the same strings now read `~/CC/<worktree>/…`.
+- `check_personal_info.sh ~/CC/swfrecomp-browser`: clean.
+
+### Smoke test (local, `python3 -m http.server`, WSLg Chrome SwiftShader; functional only)
+
+Driver: `tools/browser-test/live_recompiler_run.py` (upload, recompile, "Build & run in browser").
+- AVM2 `regression/avm2_contextmenu_stub`: recompiled, compiled in-browser (11 C files, 13.7 s), AVM2 host ran; the
+  trace equals `output.txt` (4 lines).
+- AVM1 `regression/avm1_closure_base_clip_root_frame`: recompiled, compiled (8 C files, 9.6 s), ran, but the trace
+  is NOT the golden (`handler LIMIT=` with no 17, one `fn` line instead of two). **Not a release 4 regression:**
+  release 3 (served from a temporary worktree of its commit) prints the same trace, and the live SWFRecomp-CC Pages
+  copy (master) prints the golden. The fixes are browser-runtime work that landed after 746c39489 (s30 browser
+  ladder). Release 4 is pinned to 746c39489 for Archipelago, so it cannot carry them; the next rebuild after P2 can.
+- Intermittent `@wasmer/sdk` panics (`unwrap() on an Err value`) in the console, as known (the page retries).
+
+### Other changes
+
+- `tools/browser-release/make_release.py` gained `--emcc-cflags` (pass it UNEXPANDED as `--emcc-cflags=…`, since the
+  value starts with `-`). On a rebuild it rewrites `source.recipe` (worktree + flag) and `source.toolchain`; a
+  page-only release now carries the previous release's recipe and toolchain instead of the hard-coded git-archive
+  text. The old text is `ARCHIVE_RECIPE`.
+- swfrecomp-browser README: the licence paragraph names the build commit `746c39489`; the stb row adds
+  stb_image_write (new in the bundle at 746c39489; hosts + bundle); the rebuild recipe names the flag.
+
+### For Archipelago-CC P2
+
+Release commit `ac0e916` (no tag); `source.commit` = `746c394898ffceb55caf9f970515677ae891c798`;
+`buildInputsUnchanged` holds. Nothing in Archipelago-CC was touched; seedling-wasm was not touched.
+
+### Next slice
+
+The seedling-wasm rebuild list (prefix-map flag, the two text hits, landing-page rewrite, `licenses/`) and the p4h
+re-ask wait for P2. A later swfrecomp-browser release on a newer commit picks up the post-746c39489 browser fixes;
+it needs a matching Archipelago re-pin.
