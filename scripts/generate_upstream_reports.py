@@ -167,8 +167,19 @@ def link_history(p, d):
     if "file" in ent:
         return f"[`{ent['file']}`]({_local_link(d, ent['file'])}) ({orig})"
     name = p.rstrip("/").rsplit("/", 1)[-1]
-    parts = " · ".join(f"[{k}]({_local_link(d, v)})" for k, v in ent["files"].items())
-    return f"`{name}`: {parts} ({orig})"
+    # Byte-identical captures (D3 deduplicated them onto one file) share one link, their names joined by " = ",
+    # so a reader never clicks five links to one file believing they are five files.
+    groups = {}
+    for k, v in ent["files"].items():
+        groups.setdefault(sha(os.path.join(RT, v)), []).append((k, v))
+    parts = " · ".join(f"[{' = '.join(k for k, _ in g)}]({_local_link(d, g[0][1])})" for g in groups.values())
+    if len(groups) == 1 and len(ent["files"]) > 1:
+        note = f"all {len(ent['files'])} captures byte-identical"
+    elif len(groups) < len(ent["files"]):
+        note = "`=` joins byte-identical captures"
+    else:
+        note = ""
+    return f"`{name}`: {parts} ({note + '; ' if note else ''}{orig})"
 
 
 def link_evidence(text, d):

@@ -35,7 +35,7 @@
  
 ```
 
-**Capture evidence:** Flash Player 32 traces `avm1__movieclip_hittest_shapeflag.{r1,r2,np1,L1,win1}.txt`: [r1](../../flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt) · [r2](../../flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt) · [np1](../../policy/captures/reports/avm1__movieclip_hittest_shapeflag.np1.txt) · [L1](../../flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt) · [win1](../../flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/)) (s28 trace-provenance)
+**Capture evidence:** Flash Player 32 traces `avm1__movieclip_hittest_shapeflag.{r1,r2,np1,L1,win1}.txt`: [r1 = r2 = L1 = win1](../../flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt) · [np1](../../policy/captures/reports/avm1__movieclip_hittest_shapeflag.np1.txt) (`=` joins byte-identical captures; [original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/)) (s28 trace-provenance)
 
 **Why the golden is not FP32:** Linux pinned x2, --no-pin, 20 s cap and Windows all agree: hitTest(400,500,true), (500,400,true), (400,300,true) are false in FP32 (golden says true). Ours vs FP32: 7 lines.
 

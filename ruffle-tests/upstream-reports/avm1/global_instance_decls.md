@@ -26,7 +26,7 @@
 +mock_timezone = "CET-1CEST,M3.5.0,M10.5.0/3"
 ```
 
-**Capture evidence:** Golden = FP32 LNX table (`README.md`: [avm1__global_instance_decls.lnx.txt](../../policy/captures/reports/avm1__global_instance_decls.lnx.txt) · [avm1__global_instance_decls.win.txt](../../policy/captures/reports/avm1__global_instance_decls.win.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/README.md)) §6: 0 diff apart from the TZ line); it prints 'Sat Apr 4 00:00:00 GMT+0200 2020'. w2b-native-residues measured the line == golden under this mock_timezone
+**Capture evidence:** Golden = FP32 LNX table (`README.md`: [avm1__global_instance_decls.lnx.txt = avm1__global_instance_decls.win.txt](../../policy/captures/reports/avm1__global_instance_decls.lnx.txt) (all 2 captures byte-identical; [original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/README.md)) §6: 0 diff apart from the TZ line); it prints 'Sat Apr 4 00:00:00 GMT+0200 2020'. w2b-native-residues measured the line == golden under this mock_timezone
 
 **Why the golden is not FP32:** The golden's host TZ was +0200 in April 2020 (CEST; any +2 zone prints the same single line). Our default NPT pin prints +0545. Row stays output_mismatch (161 other lines).
 

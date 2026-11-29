@@ -143,6 +143,27 @@ def ruffle_state(state_tests, test_name):
     return ("known_failure" if kf else "passes"), "; ".join(notes)
 
 
+def multi_variant(state_tests, test_name, row_names):
+    """(N, graded) for a test with >= 2 [subtests] whose row grades one variant.
+
+    Ruffle runs every subtest and its top-level known_failure covers them all;
+    our trace side grades ONE golden (resolve_expected_filename: output.txt if
+    present, else the highest player_options.version). Such a row is not the
+    same measurement as Ruffle's flag. `<test>__<variant>` rows grade their own
+    variant, so a test whose other variants have their own rows (the
+    allow_networking tests) is fully graded and not flagged."""
+    entry = (state_tests or {}).get(test_name)
+    if not entry:
+        return None
+    subs = entry.get("subtests") or {}
+    if len(subs) < 2:
+        return None
+    if any(f"{test_name}__{v}" in row_names for v in subs):
+        return None
+    graded = "output.txt" if entry.get("output_txt") else (graded_subtest(entry) or "?")
+    return len(subs), graded
+
+
 def bucket_for(ours, ruffle):
     if ruffle == "unknown":
         return "unknown"
@@ -192,6 +213,7 @@ def classify(rows):
         own = r["cat"] in OWN_SUITES
         st = r["state"]
         state_tests = None if own or not st else st.get("tests", {})
+        names = {t["test"] for t in r["data"].get("tests", [])}
         for t in r["data"].get("tests", []):
             full = f"{r['cat']}/{t['test']}"
             ours = our_verdict(t.get("status"))
@@ -205,6 +227,9 @@ def classify(rows):
             row["bucket"] = bucket_for(ours, ruffle)
             if note:
                 row["ruffle_note"] = note
+            mv = multi_variant(state_tests, t["test"], names)
+            if mv:
+                row["variants"], row["graded_variant"] = mv
             fp = None
             entry = (state_tests or {}).get(t["test"]) or {}
             applied = set(entry.get("flash_fixed") or [])
@@ -309,6 +334,26 @@ def generate(rows, classified, run_url):
              f"**{tot['ruffle_pass_we_fail']:,}** that Ruffle passes. **{kf_fixed:,}** of those "
              f"{tot['we_pass_ruffle_kf']:,} are graded against a `flash_fixes` golden (Ruffle's trace golden "
              "or `test.toml` corrected from an FP32 capture); the rest pass Ruffle's own golden.")
+    mv = [c for c in up if c.get("variants")]
+    if mv:
+        sv = [c for c in up if not c.get("variants")]
+        mvb = Counter(c["bucket"] for c in mv)
+        svb = Counter(c["bucket"] for c in sv)
+        sv_ours = sum(1 for c in sv if c["ours"] == "pass")
+        sv_ruffle = sum(1 for c in sv if c["ruffle"] == "passes")
+        L.append(f"- **{len(mv):,} rows are graded on one variant of several.** These tests have two or more "
+                 "`[subtests]` (usually one per `player_options.version`). Ruffle runs every variant, and its "
+                 "test-level `known_failure` covers all of them; our trace side grades only one golden "
+                 "(`output.txt` if present, else the highest-version variant: `verify_output.py` "
+                 "`resolve_expected_filename`). So for these rows our verdict and Ruffle's flag are not the same "
+                 "measurement. They are marked *graded on one variant of N* in the rows below. "
+                 f"{mvb['we_pass_ruffle_kf']:,} of them are in \"We pass, Ruffle KF\", "
+                 f"{mvb['both_pass']:,} both pass, {mvb['rm']:,} `rm`, {mvb['both_fail']:,} both fail, "
+                 f"{mvb['ruffle_pass_we_fail']:,} Ruffle passes and we fail.")
+        L.append(f"- **Single-variant rows only ({len(sv):,} tests):** we pass {sv_ours:,} "
+                 f"({pct(sv_ours, len(sv))}); Ruffle {sv_ruffle:,} ({pct(sv_ruffle, len(sv))}) by its flags; we "
+                 f"pass **{svb['we_pass_ruffle_kf']:,}** that Ruffle marks known_failure and fail "
+                 f"**{svb['ruffle_pass_we_fail']:,}** that Ruffle passes.")
     if tot["unknown"]:
         L.append(f"- **{tot['unknown']:,}** rows have no Ruffle state yet (their suite has not been re-run since "
                  "the snapshot was added; the next run that downloads it fills them in).")
@@ -361,11 +406,12 @@ def generate(rows, classified, run_url):
     # per-suite rows
     L.append("## Rows")
     L.append("")
-    L.append("Every row except the plain \"both pass\" ones (we pass, Ruffle has no flag, FP32 never checked), "
-             "which are counted above and are every other test in the suite's results file.")
+    L.append("Every row except the plain \"both pass\" ones (we pass, Ruffle has no flag, FP32 never checked, one "
+             "variant), which are counted above and are every other test in the suite's results file.")
     L.append("")
     for s in suites:
-        sel = [c for c in up if c["suite"] == s and (c["bucket"] != "both_pass" or c.get("fp32"))]
+        sel = [c for c in up if c["suite"] == s
+               and (c["bucket"] != "both_pass" or c.get("fp32") or c.get("variants"))]
         if not sel:
             continue
         order = {k: i for i, k in enumerate(BUCKET_KEYS)}
@@ -377,6 +423,8 @@ def generate(rows, classified, run_url):
         L.append("|---|---|---|---|---|")
         for c in sel:
             ours = c["ours"] if c["ours"] != "fail" else f"fail ({c['status']})"
+            if c.get("variants"):
+                ours += f"; graded on one variant of {c['variants']} (`{c['graded_variant']}`)"
             rf = {"passes": "passes", "known_failure": "KF", "not_run": "doesn't run",
                   "unknown": "?"}[c["ruffle"]]
             if c.get("ruffle_note"):
