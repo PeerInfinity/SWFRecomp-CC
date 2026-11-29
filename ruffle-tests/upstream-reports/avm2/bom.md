@@ -4,17 +4,17 @@
 - **Kind:** nondeterministic (not reproducible)
 - **Marked known_failure by Ruffle:** no
 - **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
-- **Date:** 2026-11-26 (s29 for-in fixture), re-run 2026-11-28 (B1 audit)
+- **Date:** 2026-11-26 (for-in fixture), re-run 2026-11-28 (Flash Player 32 audit of the policy docs)
 - **SWFRecomp-CC handling:** accepted diff (`ruffle-tests/policy/ACCEPTED_DIFFS.md` Category 12); listed in `ruffle-tests/tests/swfs/avm2/ignored_tests.txt`.
 
 ## Finding
 
 The golden is **not reproducible in Flash** (affected lines: 3 of 9). The three `dataFormat=variables` lines trace `URLVariables.toString()`, which joins in `for (p in this)` order. The fixture body is `lastName=Jones&firstName=Tom` (on-disk order, also round-tripped by the test's own `dataFormat=text` line); the golden prints `firstName=Tom&lastName=Jones`.
 
-FP32's `for-in` order over dynamic properties is hash-scattered and changes between runs of the same SWF. An AS3 fixture enumerating Object, URLVariables and decoded URLVariables over 7 key sets, run twice in FP32, reordered 4 of the 7 key sets between the runs (`aaa,cccc` came out `cccc,aaa` in run 1 and `aaa,cccc` in run 2): [`SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/forin_order/`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/forin_order/) (flash.r1.txt / flash.r2.txt). So the golden records one order (Ruffle's own `DynamicMap` bucket order, since Ruffle passes this test), and no deterministic player matches FP32 in general. Ruffle's `avm2/url_vars` test already sorts the joined string for this reason; doing the same here would make the test portable.
+FP32's `for-in` order over dynamic properties is hash-scattered and changes between runs of the same SWF. An AS3 fixture enumerating Object, URLVariables and decoded URLVariables over 7 key sets, run twice in FP32, reordered 4 of the 7 key sets between the runs (`aaa,cccc` came out `cccc,aaa` in run 1 and `aaa,cccc` in run 2): `forin_order`: [flash.r1.txt](../../policy/captures/reports/forin_order/flash.r1.txt) · [flash.r2.txt](../../policy/captures/reports/forin_order/flash.r2.txt) · [Test.as](../../policy/captures/reports/forin_order/Test.as) · [test.toml](../../policy/captures/reports/forin_order/test.toml) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/forin_order/)). So the golden records one order (Ruffle's own `DynamicMap` bucket order, since Ruffle passes this test), and no deterministic player matches FP32 in general. Ruffle's `avm2/url_vars` test already sorts the joined string for this reason; doing the same here would make the test portable.
 
 - **Ruffle's golden:** [`output.txt`](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/avm2/bom/output.txt)
-- **FP32 capture (one run):** [`avm2_bom.txt`](../../policy/captures/b1/avm2_bom.txt). This B1 run (2026-11-28) happened to print the golden's order.
+- **FP32 capture (one run):** [`avm2_bom.txt`](../../policy/captures/b1/avm2_bom.txt). The 2026-11-28 oracle-audit run happened to print the golden's order.
 - **Diff:** none in this run (golden 9 lines, FP32 9 lines); other runs reorder the lines named above.
 
 ## Capture method

@@ -28,7 +28,7 @@
 +	at test_fla::MainTimeline/frame1()[test_fla.MainTimeline::frame1:1]
 ```
 
-**Capture evidence:** Flash Player 32 trace [`SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-rm-avm2/try_catch_typed.fp32.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-rm-avm2/try_catch_typed.fp32.txt) (s29 coordinator, LNX debug projector, direct pinned)
+**Capture evidence:** Flash Player 32 trace [`flash_fixes/avm2/try_catch_typed/output.txt`](../../flash_fixes/avm2/try_catch_typed/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-rm-avm2/try_catch_typed.fp32.txt)) (s29 coordinator, LNX debug projector, direct pinned)
 
 **Why the golden is not FP32:** The SWF carries DebugFile/DebugLine ops and the FP32 debug player (the only player with getStackTrace) prints the [file:line] suffixes: '\tat Test()[Z:\\tests\\tests\\swfs\\avm2\\try_catch_typed\\Test.as:33]' and '\tat test_fla::MainTimeline/frame1()[test_fla.MainTimeline::frame1:1]'. The upstream golden (Ruffle, no suffixes) is not FP32 output. Ours (with s29 debug line info, bucket P) == FP32.
 

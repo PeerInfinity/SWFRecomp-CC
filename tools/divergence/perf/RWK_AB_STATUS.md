@@ -12,8 +12,9 @@ Seedling's own arc is [`SEEDLING_AB_STATUS.md`](SEEDLING_AB_STATUS.md).
 Measurement only; no runtime code changed. Same protocol as the 2026-07-20
 scoreboard (§1 of the 2026-07-20b session in [`RWK_AB_LOG_2026-07.md`](RWK_AB_LOG_2026-07.md)): one rig, one afternoon, 5 strictly
 interleaved rounds, every arm state-proven, drain-polled per-frame samples.
-Raw outputs (not committed): `/mnt/c/playwright/pb_2026-11-28/` (`rounds.log`,
-`analysis.txt`, per-arm JSON and menu/post-click/final screenshots).
+Raw data (per-arm JSON, `analysis.txt`, `rounds.log`, `round.sh`; no screenshots, SWFs or wasm):
+[`SWFRecomp-CC-history:SWFRecompDocs/perf/scoreboard-2026-11-28/`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/perf/scoreboard-2026-11-28/README.md).
+Only Seedling is public; the four Robot Wants games are commercial SWFs and are never published.
 
 **Versions.**
 - **SWFRecomp:** code at `d3b142927` (later commits up to `5581e84a9` touch only

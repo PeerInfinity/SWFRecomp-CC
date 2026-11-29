@@ -263,6 +263,16 @@ def generate(rows, classified, run_url):
              "project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image "
              "comparisons are a separate track and are not graded here.")
     L.append("")
+    L.append("**This is not a head-to-head run.** Two things to keep in mind:")
+    L.append("")
+    L.append("- **Ruffle's figure counts flags, not a run.** Its column reads the `known_failure` / `ignore` flags in "
+             "each upstream `test.toml`. Those flags are Ruffle's own list of open bugs, kept by Ruffle's developers; "
+             "Ruffle was not run here, and a test it would pass today may still carry a stale flag. Our column is a CI "
+             "run, graded against Ruffle's goldens with the `flash_fixes` FP32 corrections applied.")
+    L.append("- **This corpus is this project's development target, not a held-out benchmark.** Much of the runtime "
+             "work was aimed at the failing rows of exactly these tests, so a high pass rate here says less about "
+             "Flash content outside the corpus.")
+    L.append("")
     L.append("## How to read it")
     L.append("")
     L.append("- **Ours:** `pass`; `rm` (`ruffle_matched`: fails its golden, but every line we get wrong Ruffle "
@@ -271,7 +281,7 @@ def generate(rows, classified, run_url):
              "`.panic`); *doesn't run* (`ignore = true`, or no `test.toml`, which Ruffle's runner needs to find a "
              "test).")
     L.append("- **FP32:** *golden fixed* (`ruffle-tests/flash_fixes/` replaced the graded golden with an FP32 "
-             "capture on that run); *= FP32* (the s28 trace sweep, 2026-11-25, printed the golden on real FP32, "
+             "capture on that run); *= FP32* (the 2026-11-25 FP32 trace sweep printed the golden on real FP32, "
              "Linux, or Windows for *(Win)*); *≠ FP32*; *untestable* (network, host dialogs, wall clock, ...); "
              "blank = never checked. Source: `ruffle-tests/flash_fixes/fp32_trace_provenance.json`.")
     L.append("- **`rm` is not a pass against Flash.** Where the golden is FP32, an `rm` row is a real Flash gap "
@@ -294,9 +304,7 @@ def generate(rows, classified, run_url):
     L.append(f"- **We pass {ours_pass:,} of {n_up:,} ({pct(ours_pass, n_up)})** in CI, against the goldens as "
              "graded (Ruffle's, with the `flash_fixes` FP32 corrections applied).")
     L.append(f"- **Ruffle: {ruffle_pass:,} ({pct(ruffle_pass, n_up)}) by known_failure flags.** This counts the "
-             "tests its `test.toml` files do not mark `known_failure` or `ignore`; it is not a run of Ruffle. The "
-             "corpus is also this project's development target, so neither figure says much about Flash content "
-             "outside it.")
+             "tests its `test.toml` files do not mark `known_failure` or `ignore`; it is not a run of Ruffle (see the note at the top).")
     L.append(f"- We pass **{tot['we_pass_ruffle_kf']:,}** tests that Ruffle marks known_failure, and fail "
              f"**{tot['ruffle_pass_we_fail']:,}** that Ruffle passes. **{kf_fixed:,}** of those "
              f"{tot['we_pass_ruffle_kf']:,} are graded against a `flash_fixes` golden (Ruffle's trace golden "

@@ -25,7 +25,7 @@
 -Child A frame 1
 ```
 
-**Capture evidence:** Flash Player 32 traces [`SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__goto_rewind_movieclip_replace.{r1,r2,np1,L1,win1}.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/) (s28 trace-provenance)
+**Capture evidence:** Flash Player 32 traces `avm1__goto_rewind_movieclip_replace.{r1,r2,np1,L1,win1}.txt`: [r1](../../flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt) · [r2](../../flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt) · [np1](../../flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt) · [L1](../../flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt) · [win1](../../flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/)) (s28 trace-provenance)
 
 **Why the golden is not FP32:** Linux pinned x2, --no-pin, 20 s cap and Windows all agree: FP32 does not re-run "Child A frame 1" after the frame-3 gotoAndStop(1) rewind (the golden's last line). FP32 == output.ruffle.txt == our output.
 

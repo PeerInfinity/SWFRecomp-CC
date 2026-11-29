@@ -143,7 +143,7 @@
 +
 ```
 
-**Capture evidence:** Flash Player 32 trace [`SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__dependent_strings.r1.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__dependent_strings.r1.txt) (s28 trace-provenance; Linux == Windows per trace-provenance.md)
+**Capture evidence:** Flash Player 32 trace [`flash_fixes/avm2/dependent_strings/output.txt`](../../flash_fixes/avm2/dependent_strings/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__dependent_strings.r1.txt)) (s28 trace-provenance; Linux == Windows per trace-provenance.md)
 
 **Why the golden is not FP32:** Ruffle's golden prints the result of ruffle::isDependent() (a Ruffle-internal debug hook, not a Flash API); FP32 traces "" for every such call. Our output == FP32 (no code change). mm -> pass.
 

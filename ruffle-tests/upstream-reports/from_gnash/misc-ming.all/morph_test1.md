@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame1.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame1.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 393 channel outliers (201 pixels) over tolerance 5 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame1.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame1.low.png) (s28 lowq-recapture, quality=low, wrapper draw())
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame1.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame1.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame1.low.png)) (s28 lowq-recapture, quality=low, wrapper draw())
 
 **Why the golden is not FP32:** Flash LOW (Linux == Windows draw() within the test tolerance, Linux deterministic x2). Golden is 393 channels over tol 5 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 393, with the w2-lowq-sample-point model 193.
 
@@ -27,7 +27,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame2.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame2.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 1,563 channel outliers (521 pixels) over tolerance 5 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame2.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame2.low.png) (s28 lowq-recapture, quality=low, wrapper draw())
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame2.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame2.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame2.low.png)) (s28 lowq-recapture, quality=low, wrapper draw())
 
 **Why the golden is not FP32:** Flash LOW (Linux == Windows draw() within the test tolerance, Linux deterministic x2). Golden is 1563 channels over tol 5 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 1563, with the w2-lowq-sample-point model 1530.
 
@@ -39,7 +39,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame3.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame3.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 1,563 channel outliers (521 pixels) over tolerance 5 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame3.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame3.low.png) (s28 lowq-recapture, quality=low, wrapper draw())
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame3.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame3.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame3.low.png)) (s28 lowq-recapture, quality=low, wrapper draw())
 
 **Why the golden is not FP32:** Flash LOW (Linux == Windows draw() within the test tolerance, Linux deterministic x2). Golden is 1563 channels over tol 5 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 1563, with the w2-lowq-sample-point model 1530.
 
@@ -51,7 +51,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame4.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame4.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 1,563 channel outliers (521 pixels) over tolerance 5 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame4.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame4.low.png) (s28 lowq-recapture, quality=low, wrapper draw())
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame4.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame4.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame4.low.png)) (s28 lowq-recapture, quality=low, wrapper draw())
 
 **Why the golden is not FP32:** Flash LOW (Linux == Windows draw() within the test tolerance, Linux deterministic x2). Golden is 1563 channels over tol 5 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 1563, with the w2-lowq-sample-point model 1530.
 
@@ -63,7 +63,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame5.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame5.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 1,563 channel outliers (521 pixels) over tolerance 5 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame5.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame5.low.png) (s28 lowq-recapture, quality=low, wrapper draw())
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame5.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame5.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame5.low.png)) (s28 lowq-recapture, quality=low, wrapper draw())
 
 **Why the golden is not FP32:** Flash LOW (Linux == Windows draw() within the test tolerance, Linux deterministic x2). Golden is 1563 channels over tol 5 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 1563, with the w2-lowq-sample-point model 1530.
 
@@ -75,7 +75,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame6.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame6.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 760 channel outliers (320 pixels) over tolerance 5 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame6.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame6.low.png) (s28 lowq-recapture, quality=low, wrapper draw())
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/morph_test1/frame6.expected.png`](../../../flash_fixes/from_gnash/misc-ming.all/morph_test1/frame6.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame6.low.png)) (s28 lowq-recapture, quality=low, wrapper draw())
 
 **Why the golden is not FP32:** Flash LOW (Linux == Windows draw() within the test tolerance, Linux deterministic x2). Golden is 760 channels over tol 5 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 760, with the w2-lowq-sample-point model 727.
 

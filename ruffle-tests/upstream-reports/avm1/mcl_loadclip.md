@@ -100,7 +100,7 @@
 -
 ```
 
-**Capture evidence:** Flash Player 32 traces [`SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_loadclip.win.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_loadclip.win.txt) (Windows, == this file) and mcl_loadclip.lnx.txt (Linux) (s28 coordinator)
+**Capture evidence:** Flash Player 32 traces [`policy/captures/reports/mcl_loadclip.win.txt`](../../policy/captures/reports/mcl_loadclip.win.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_loadclip.win.txt)) (Windows, == this file) and mcl_loadclip.lnx.txt (Linux) (s28 coordinator)
 
 **Why the golden is not FP32:** Flash fires onLoadProgress twice per MCL load (bytesLoaded == bytesTotal both times); the golden has one. Windows FP32 == this file (trailing blank line trimmed); Linux FP32 adds one more per 4096-byte read (host I/O artifact, not modelled) and agrees otherwise.
 

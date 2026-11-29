@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame1.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame1.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 242 channel outliers (121 pixels) over tolerance 1 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame1.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame1.png) (draw() wrapper, quality=low; .win.png identical, 0 px)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame1.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame1.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame1.png)) (draw() wrapper, quality=low; .win.png identical, 0 px)
 
 **Why the golden is not FP32:** Linux == Windows; no text. The golden is not FP32 output: 242 channels over tol 1 vs Flash (hairline stroke rows one pixel off). Since n-stroke-snap 09b2c9130 ours == Flash exactly (0 channels), so the row went pass -> fail against the Ruffle golden only. Frame 4's golden already equals Flash and is left alone.
 
@@ -27,7 +27,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame2.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame2.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 482 channel outliers (241 pixels) over tolerance 1 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame2.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame2.png) (draw() wrapper, quality=low; .win.png identical, 0 px)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame2.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame2.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame2.png)) (draw() wrapper, quality=low; .win.png identical, 0 px)
 
 **Why the golden is not FP32:** Linux == Windows; no text. The golden is not FP32 output: 482 channels over tol 1 vs Flash (hairline stroke rows one pixel off). Since n-stroke-snap 09b2c9130 ours == Flash exactly (0 channels), so the row went pass -> fail against the Ruffle golden only. Frame 4's golden already equals Flash and is left alone.
 
@@ -39,7 +39,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame3.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame3.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 722 channel outliers (361 pixels) over tolerance 1 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame3.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame3.png) (draw() wrapper, quality=low; .win.png identical, 0 px)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame3.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame3.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame3.png)) (draw() wrapper, quality=low; .win.png identical, 0 px)
 
 **Why the golden is not FP32:** Linux == Windows; no text. The golden is not FP32 output: 722 channels over tol 1 vs Flash (hairline stroke rows one pixel off). Since n-stroke-snap 09b2c9130 ours == Flash exactly (0 channels), so the row went pass -> fail against the Ruffle golden only. Frame 4's golden already equals Flash and is left alone.
 
@@ -51,7 +51,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame5.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame5.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 242 channel outliers (121 pixels) over tolerance 1 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame5.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame5.png) (draw() wrapper, quality=low; .win.png identical, 0 px)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame5.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame5.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame5.png)) (draw() wrapper, quality=low; .win.png identical, 0 px)
 
 **Why the golden is not FP32:** Linux == Windows; no text. The golden is not FP32 output: 242 channels over tol 1 vs Flash (hairline stroke rows one pixel off). Since n-stroke-snap 09b2c9130 ours == Flash exactly (0 channels), so the row went pass -> fail against the Ruffle golden only. Frame 4's golden already equals Flash and is left alone.
 
@@ -63,7 +63,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame6.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame6.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 482 channel outliers (241 pixels) over tolerance 1 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame6.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame6.png) (draw() wrapper, quality=low; .win.png identical, 0 px)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame6.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame6.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame6.png)) (draw() wrapper, quality=low; .win.png identical, 0 px)
 
 **Why the golden is not FP32:** Linux == Windows; no text. The golden is not FP32 output: 482 channels over tol 1 vs Flash (hairline stroke rows one pixel off). Since n-stroke-snap 09b2c9130 ours == Flash exactly (0 channels), so the row went pass -> fail against the Ruffle golden only. Frame 4's golden already equals Flash and is left alone.
 
@@ -75,7 +75,7 @@
 - **FP32 capture:** [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame7.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame7.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 722 channel outliers (361 pixels) over tolerance 1 (test's `max_outliers` 0); max channel delta 255; image 800x600.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame7.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame7.png) (draw() wrapper, quality=low; .win.png identical, 0 px)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame7.expected.png`](../../../../flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame7.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame7.png)) (draw() wrapper, quality=low; .win.png identical, 0 px)
 
 **Why the golden is not FP32:** Linux == Windows; no text. The golden is not FP32 output: 722 channels over tol 1 vs Flash (hairline stroke rows one pixel off). Since n-stroke-snap 09b2c9130 ours == Flash exactly (0 channels), so the row went pass -> fail against the Ruffle golden only. Frame 4's golden already equals Flash and is left alone.
 

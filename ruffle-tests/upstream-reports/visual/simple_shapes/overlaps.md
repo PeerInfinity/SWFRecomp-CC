@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/visual/simple_shapes/overlaps/output.expected.png`](../../../flash_fixes/visual/simple_shapes/overlaps/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 1,795 channel outliers (627 pixels) over tolerance 0 (test's `max_outliers` 0); max channel delta 255; image 550x400.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/visual_simple_shapes_overlaps.lnx.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/visual_simple_shapes_overlaps.lnx.low.png) (s30 coordinator, Linux, quality=low, 1 tick, wrapper draw(); --screen capture within 3 channels); Windows FP32 visual_simple_shapes_overlaps.win.low.png identical (0 channels)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/visual/simple_shapes/overlaps/output.expected.png`](../../../flash_fixes/visual/simple_shapes/overlaps/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/visual_simple_shapes_overlaps.lnx.low.png)) (s30 coordinator, Linux, quality=low, 1 tick, wrapper draw(); --screen capture within 3 channels); Windows FP32 visual_simple_shapes_overlaps.win.low.png identical (0 channels)
 
 **Why the golden is not FP32:** Flash LOW, Linux == Windows. golden (Ruffle) 1 795 ch (t0) from Flash; ours s30 before 1 091, after w2-lowq-land 747. Stays fail (limit 0), now graded against Flash.
 

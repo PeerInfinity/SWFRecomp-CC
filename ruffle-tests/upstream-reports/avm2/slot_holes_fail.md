@@ -23,7 +23,7 @@
 +
 ```
 
-**Capture evidence:** Flash Player 32 trace [`SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_holes_fail.r1.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_holes_fail.r1.txt) (s28 trace-provenance)
+**Capture evidence:** Flash Player 32 trace [`flash_fixes/avm2/slot_holes_fail/output.txt`](../../flash_fixes/avm2/slot_holes_fail/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_holes_fail.r1.txt)) (s28 trace-provenance)
 
 **Why the golden is not FP32:** The upstream golden is EMPTY by Ruffle convention (its test.toml: uncaught errors are not compared). FP32 rejects the ABC at load (avmplus Traits::buildBindings: slot_id > the trait block's nameCount) and logs VerifyError #1107. Ours does not implement the check yet (O3): stays failing vs Flash.
 

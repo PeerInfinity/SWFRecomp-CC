@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/visual/simple_shapes/heavy_tesselation/output.expected.png`](../../../flash_fixes/visual/simple_shapes/heavy_tesselation/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 69,352 channel outliers (23,229 pixels) over tolerance 0 (test's `max_outliers` 3); max channel delta 155; image 871x528.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/visual_simple_shapes_heavy_tesselation.lnx.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/visual_simple_shapes_heavy_tesselation.lnx.low.png) (s30 coordinator, Linux, quality=low, 1 tick, --screen run; draw() png); Windows FP32 .win.low.png within 42 channels
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/visual/simple_shapes/heavy_tesselation/output.expected.png`](../../../flash_fixes/visual/simple_shapes/heavy_tesselation/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/visual_simple_shapes_heavy_tesselation.lnx.low.png)) (s30 coordinator, Linux, quality=low, 1 tick, --screen run; draw() png); Windows FP32 .win.low.png within 42 channels
 
 **Why the golden is not FP32:** Flash LOW, host-stable (WIN vs LNX 42 ch). Golden (Ruffle) 69 352 ch from Flash; ours at interim #2 (a18a0e033) 44 486. Its interim #2 move (+20% vs the Ruffle golden, w2-lowq-land tie rule) was unpriced; graded against Flash from now on. Stays fail.
 

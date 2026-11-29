@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/visual/blend_modes/hardlight/output.expected.png`](../../../flash_fixes/visual/blend_modes/hardlight/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 11,610 channel outliers (4,995 pixels) over tolerance 4 (test's `max_outliers` 0); max channel delta 255; image 550x400.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__hardlight__output.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__hardlight__output.low.png) (s28 lowq-recapture, quality=low, wrapper draw())
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/visual/blend_modes/hardlight/output.expected.png`](../../../flash_fixes/visual/blend_modes/hardlight/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__hardlight__output.low.png)) (s28 lowq-recapture, quality=low, wrapper draw())
 
 **Why the golden is not FP32:** Flash LOW (Linux == Windows draw() within the test tolerance, Linux deterministic x2). Golden is 11610 channels over tol 4 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 10636, with the w2-lowq-sample-point model 8812.
 

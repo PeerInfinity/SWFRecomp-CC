@@ -28,7 +28,7 @@
 +	at test_fla::MainTimeline/frame1()
 ```
 
-**Capture evidence:** Flash Player 32 trace [`SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__loader_applicationDomain.r1.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__loader_applicationDomain.r1.txt) (s28 trace-provenance; Linux == Windows per trace-provenance.md)
+**Capture evidence:** Flash Player 32 trace [`flash_fixes/avm2/loader_applicationDomain/output.txt`](../../flash_fixes/avm2/loader_applicationDomain/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__loader_applicationDomain.r1.txt)) (s28 trace-provenance; Linux == Windows per trace-provenance.md)
 
 **Why the golden is not FP32:** FP32 refuses a URLLoader fetch whose URLRequest.digest is set (signed-RSL .swz): 'Error #2044: Unhandled securityError:. text=Error #2046: The loaded file did not have a valid signature.' + 2-frame stack (Linux == Windows). Ruffle loads the SWZ and lists its classes. Lands with the s29 w2-disposition-land digest -> #2046 path: ours == FP32 byte-exact, mm -> pass.
 

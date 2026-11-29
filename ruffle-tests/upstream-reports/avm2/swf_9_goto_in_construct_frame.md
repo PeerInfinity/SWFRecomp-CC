@@ -25,7 +25,7 @@
 -MyContainer enterFrame
 ```
 
-**Capture evidence:** Flash Player 32 trace [`SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/avm2_swf_9_goto_in_construct_frame.f6.lnx.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/avm2_swf_9_goto_in_construct_frame.f6.lnx.txt) and .f6r2.lnx.txt (s30 coordinator, LNX, direct pinned, 6 frames; both captures identical over the first 19 lines)
+**Capture evidence:** Flash Player 32 trace [`policy/captures/reports/avm2_swf_9_goto_in_construct_frame.f6.lnx.txt`](../../policy/captures/reports/avm2_swf_9_goto_in_construct_frame.f6.lnx.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/avm2_swf_9_goto_in_construct_frame.f6.lnx.txt)) and .f6r2.lnx.txt (s30 coordinator, LNX, direct pinned, 6 frames; both captures identical over the first 19 lines)
 
 **Why the golden is not FP32:** The 20-line golden ends mid-tick: its last line 'MyContainer enterFrame' opens a third tick whose next line in FP32 is 'MyOtherChild onEnterFrame' (FP's steady state is a 6-line cycle that starts at enterFrame). The fix is the FP32 capture cut at the clean tick boundary after line 19 (= the golden's first 19 lines), which is what num_ticks = 3 covers (Ruffle's own output.ruffle.txt also stops before that enterFrame). num_ticks unchanged.
 

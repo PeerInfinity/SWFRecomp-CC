@@ -155,6 +155,13 @@ def load_all_suites(stem: str = "results"):
 OWN_SUITES = {"regression"}
 
 
+def _ruffle_matched(d):
+    """ruffle_matched count for one results JSON (older files lack the field)."""
+    if "ruffle_matched" in d:
+        return d["ruffle_matched"] or 0
+    return sum(1 for t in d.get("tests", []) if t.get("status") == "ruffle_matched")
+
+
 def generate_report(rows, filtered, mode_label: str = ""):
     """Generate a markdown report.
 
@@ -228,25 +235,27 @@ def generate_report(rows, filtered, mode_label: str = ""):
 
     # --- Main results table ---
     lines.append("## Results by Suite\n")
-    lines.append("| Suite | Pass | Total | Rate | Report |")
-    lines.append("|-------|-----:|------:|-----:|--------|")
+    lines.append("Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the golden only "
+                 "on lines where Ruffle's own output also differs, so it is **not** a Flash pass; *Effective* counts "
+                 "it anyway. See [GLOSSARY](../../SWFRecompDocs/GLOSSARY.md).\n")
+    lines.append("| Suite | Pass | ruffle_matched | Fail | Total | Rate | Effective | Report |")
+    lines.append("|-------|-----:|-----:|-----:|------:|-----:|-----:|--------|")
 
-    grand_pass = 0
-    grand_total = 0
+    grand = {"pass": 0, "rm": 0, "total": 0}
+    own = {"pass": 0, "rm": 0, "total": 0}
     grand_ignored = 0
-    own_pass = 0
-    own_total = 0
 
     for row, d in suite_rows:
         passed = d.get("pass", 0)
         total = d.get("total", 0)
+        rm = _ruffle_matched(d)
+        fail = total - passed - rm
         nested = row.get("nested_in")
         if not nested:
-            grand_pass += passed
-            grand_total += total
-            if row["cat_name"] in OWN_SUITES:
-                own_pass += passed
-                own_total += total
+            for acc in (grand,) + ((own,) if row["cat_name"] in OWN_SUITES else ()):
+                acc["pass"] += passed
+                acc["rm"] += rm
+                acc["total"] += total
 
         rel = row["results_rel"]
         stem = row.get("stem", "results")
@@ -266,14 +275,18 @@ def generate_report(rows, filtered, mode_label: str = ""):
         label = row['cat_name']
         if nested:
             label += f" *(inside {nested}; not added to Total)*"
-        lines.append(f"| {label} | {passed} | {total} | {rate}{note} | {report_link} |")
+        lines.append(f"| {label} | {passed} | {rm} | {fail} | {total} | {rate}{note} "
+                     f"| {format_pct(passed + rm, total)} | {report_link} |")
 
-    up_pass = grand_pass - own_pass
-    up_total = grand_total - own_total
-    lines.append(f"| **Upstream corpus** (all but {', '.join(sorted(OWN_SUITES))}) "
-                 f"| **{up_pass}** | **{up_total}** | **{format_pct(up_pass, up_total)}** | |")
-    grand_rate = format_pct(grand_pass, grand_total)
-    lines.append(f"| **Total** (upstream + this project's own suite) | **{grand_pass}** | **{grand_total}** | **{grand_rate}** | |")
+    up = {k: grand[k] - own[k] for k in grand}
+
+    def total_row(label, t):
+        p, r, n = t["pass"], t["rm"], t["total"]
+        return (f"| {label} | **{p}** | **{r}** | **{n - p - r}** | **{n}** "
+                f"| **{format_pct(p, n)}** | **{format_pct(p + r, n)}** | |")
+
+    lines.append(total_row(f"**Upstream corpus** (all but {', '.join(sorted(OWN_SUITES))})", up))
+    lines.append(total_row("**Total** (upstream + this project's own suite)", grand))
     lines.append("\n*Rows marked \"inside\" are subdirectories whose tests are already in their "
                  "parent suite's row; they are listed but not added to the totals.*")
     if filtered and grand_ignored:

@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/from_shumway/acid/acid-color/output.expected.png`](../../../flash_fixes/from_shumway/acid/acid-color/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 675 channel outliers (633 pixels) over tolerance 3 (test's `max_outliers` 0); max channel delta 6; image 550x400.
 
-**Capture evidence:** Flash Player 32 LOW capture [`SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-color.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-color.low.png) (s29 coordinator, --quality low, wrapper draw(); Windows LOW byte-identical; == the s27 golden-provenance capture)
+**Capture evidence:** Flash Player 32 LOW capture [`flash_fixes/from_shumway/acid/acid-color/output.expected.png`](../../../flash_fixes/from_shumway/acid/acid-color/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-color.low.png)) (s29 coordinator, --quality low, wrapper draw(); Windows LOW byte-identical; == the s27 golden-provenance capture)
 
 **Why the golden is not FP32:** Golden is not Flash LOW. FP32 LOW is platform-stable (WIN == LNX, 0 px) and equals the s27 capture. With s29 TSNAP (1fcf2b1c1) ours == this capture (w2-lowq-tsnap report §5).
 
@@ -27,7 +27,7 @@
 - **FP32 capture:** [`flash_fixes/from_shumway/acid/acid-color/frame1.expected.png`](../../../flash_fixes/from_shumway/acid/acid-color/frame1.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 2 channel outliers (2 pixels) over tolerance 3 (test's `max_outliers` 0); max channel delta 4; image 550x400.
 
-**Capture evidence:** Flash Player 32 LOW capture [`SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-color__frame1.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-color__frame1.low.png) (s29 coordinator, --quality low, wrapper draw(); Windows LOW byte-identical; == the s27 golden-provenance capture)
+**Capture evidence:** Flash Player 32 LOW capture [`flash_fixes/from_shumway/acid/acid-color/frame1.expected.png`](../../../flash_fixes/from_shumway/acid/acid-color/frame1.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-color__frame1.low.png)) (s29 coordinator, --quality low, wrapper draw(); Windows LOW byte-identical; == the s27 golden-provenance capture)
 
 **Why the golden is not FP32:** Golden is not Flash LOW. FP32 LOW is platform-stable (WIN == LNX, 0 px) and equals the s27 capture. With s29 TSNAP (1fcf2b1c1) ours == this capture (w2-lowq-tsnap report §5).
 

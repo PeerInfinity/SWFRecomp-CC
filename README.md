@@ -26,7 +26,8 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
   [`RUFFLE_VS_FLASH_DIFFERENCES.md`](ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md). Each such golden has a
   ready-to-file report in [`ruffle-tests/upstream-reports/`](ruffle-tests/upstream-reports/README.md).
   The Flash binaries themselves are never committed or uploaded anywhere.
-- **Speed in the browser is a secondary aim. On one machine, the five demo games run 1.1–2.8x faster than in Ruffle.** Recompiled code skips the
+- **Speed in the browser is a secondary aim. On one machine, five AVM2 games ran 1.1–2.8x faster than in Ruffle.** Only
+  one of them, Seedling, is public; the four Robot Wants games are commercial SWFs that are never published. Recompiled code skips the
   interpreter's per-instruction dispatch, but almost every optimization in the runtime is one Ruffle's own AVM2
   optimizer already performs (30 of 36 catalogued:
   [`performance-optimizations-vs-ruffle.md`](SWFRecompDocs/reference/performance-optimizations-vs-ruffle.md)). On one
@@ -36,7 +37,10 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
   comes from a fingerprint-gated native replacement of the Flixel collision quadtree, not from compiling the game's
   own code. On Robot Wants Fishy and Ice Cream, where Ruffle already runs near full speed, it is 1.1–1.3x. All five
   titles clear 30 fps here. Ruffle misses it only on Robot Wants Kitty. These are one machine's numbers. An earlier
-  "11x slower than Ruffle" figure was measured on a title screen and is retracted. See [Live demos](#live-demos).
+  "11x slower than Ruffle" figure was measured on a title screen and is retracted. Raw data for all five (no game
+  art, SWFs or builds):
+  [`scoreboard-2026-11-28`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/perf/scoreboard-2026-11-28/README.md)
+  in the history repo.
 
 ## Headline results
 

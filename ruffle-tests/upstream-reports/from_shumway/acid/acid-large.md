@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/from_shumway/acid/acid-large/output.expected.png`](../../../flash_fixes/from_shumway/acid/acid-large/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 178,720 channel outliers (65,971 pixels) over tolerance 11 (test's `max_outliers` 0); max channel delta 115; image 550x400.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/from_shumway__acid__acid-large.lnx.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/from_shumway__acid__acid-large.lnx.low.png) (s29 coordinator pre-s30 pass, Linux, quality=low, 500 ticks, wrapper draw()); Windows FP32 from_shumway__acid__acid-large.win.low.png byte-identical
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/from_shumway/acid/acid-large/output.expected.png`](../../../flash_fixes/from_shumway/acid/acid-large/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/from_shumway__acid__acid-large.lnx.low.png)) (s29 coordinator pre-s30 pass, Linux, quality=low, 500 ticks, wrapper draw()); Windows FP32 from_shumway__acid__acid-large.win.low.png byte-identical
 
 **Why the golden is not FP32:** Flash LOW, Linux == Windows byte for byte. Golden (Ruffle-made) is 178 720 channels over tol 11 from Flash; ours (s29 FINAL, TSNAP + LOW stroke raster) 138 478. Stays fail, now graded against Flash.
 

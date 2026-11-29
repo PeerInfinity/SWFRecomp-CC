@@ -26,7 +26,7 @@
  known_failure = true # https://github.com/ruffle-rs/ruffle/issues/12142
 ```
 
-**Capture evidence:** Flash Player 32 trace [`SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/from_shumway_timeline_nav_clipDepth.f6.lnx.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/from_shumway_timeline_nav_clipDepth.f6.lnx.txt) (s30 coordinator, LNX debug projector, direct pinned, 6 frames) == the 8-line golden exactly, nothing after it
+**Capture evidence:** Flash Player 32 trace [`policy/captures/reports/from_shumway_timeline_nav_clipDepth.f6.lnx.txt`](../../../../policy/captures/reports/from_shumway_timeline_nav_clipDepth.f6.lnx.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/from_shumway_timeline_nav_clipDepth.f6.lnx.txt)) (s30 coordinator, LNX debug projector, direct pinned, 6 frames) == the 8-line golden exactly, nothing after it
 
 **Why the golden is not FP32:** The golden (Shumway's FP capture) covers 4 ticks: frame 4's script does gotoAndStop(1), which prints the last 2 lines. Ruffle's num_ticks = 3 cuts it at 6 lines. num_ticks = 4 prints exactly the golden.
 

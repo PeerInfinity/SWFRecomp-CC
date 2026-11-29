@@ -26,7 +26,7 @@
  known_failure = true
 ```
 
-**Capture evidence:** [`SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-occupied-depth/path_format_test.logwarn.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-occupied-depth/path_format_test.logwarn.txt): FP32 with ErrorReportingEnable == output.txt + 'Warning:' lines (the gnash golden was captured without it); FP32 without it == output.txt (w1-local-oracles/w1-render-flash-headroom)
+**Capture evidence:** [`policy/captures/reports/path_format_test.logwarn.txt`](../../../policy/captures/reports/path_format_test.logwarn.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-occupied-depth/path_format_test.logwarn.txt)): FP32 with ErrorReportingEnable == output.txt + 'Warning:' lines (the gnash golden was captured without it); FP32 without it == output.txt (w1-local-oracles/w1-render-flash-headroom)
 
 **Why the golden is not FP32:** Corpus convention mismatch: Ruffle's runner defaults log_warnings=true (ErrorReporting on), but this gnash golden is Flash with ErrorReporting off. Set log_warnings=false so Flash's debug-warning lines are stripped from our output, as Ruffle does for such rows.
 

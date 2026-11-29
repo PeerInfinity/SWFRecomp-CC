@@ -47,6 +47,10 @@ FIXES = os.path.join(RT, "flash_fixes")
 OUT = os.path.join(RT, "upstream-reports")  # committed location: every link is computed relative to it
 WRITE_DIR = OUT                             # where files are written (--out)
 CAPS = os.path.join(RT, "policy", "captures", "b1")
+# Evidence captures cited from the history repo, copied here (or byte-identical to a flash_fixes swap source).
+HISTORY_MAP_PATH = os.path.join(RT, "policy", "captures", "reports", "history_map.json")
+with open(HISTORY_MAP_PATH) as _f:
+    HISTORY_MAP = json.load(_f)["map"]
 UPSTREAM_TREE = "https://github.com/ruffle-rs/ruffle/tree/master/tests/tests/swfs/"
 UPSTREAM_BLOB = "https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/"
 HISTORY = "https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/"
@@ -64,7 +68,7 @@ NONDET = {
                    "The fixture body is `lastName=Jones&firstName=Tom` (on-disk order, also round-tripped by the test's own "
                    "`dataFormat=text` line); the golden prints `firstName=Tom&lastName=Jones`.",
         "capture": "avm2_bom.txt",
-        "capture_note": "This B1 run (2026-11-28) happened to print the golden's order.",
+        "capture_note": "The 2026-11-28 oracle-audit run happened to print the golden's order.",
     },
     "avm2/loader_load": {
         "golden_lines": "2 of 128",
@@ -77,8 +81,58 @@ NONDET = {
         "capture_note": "Captured without a server at `http://localhost:8000`, so the request lines end in Error #2035.",
     },
 }
-FORIN_EVIDENCE = ("SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/forin_order/",
-                  "flash.r1.txt / flash.r2.txt")
+FORIN_EVIDENCE = "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/forin_order/"
+
+
+# Strength triage for the index (D15, 2026-11-28), kept here so it survives regeneration.
+#   strong  = a clear FP32 disproof of a deterministic golden (behaviour Ruffle could act on);
+#   weak    = host-dependent or trivial (capture-host time zone, host I/O, debug-player-only text, a test-harness
+#             convention, a trailing space, a Ruffle-only hook);
+#   image   = every image row (pixel goldens; judged separately).
+# A trace/config/nondeterministic row must be listed in STRONG or WEAK, or the generator exits.
+STRENGTH_LABEL = {"strong": "strong", "weak": "host-dependent or trivial", "image": "image"}
+STRONG = {
+    "avm1/movieclip_hittest_shapeflag": "three `hitTest(x, y, true)` calls are false in FP32 and true in the golden; "
+                                        "Linux (pinned twice, unpinned) and Windows agree",
+    "avm1/goto_rewind_movieclip_replace": "FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` "
+                                          "rewind; Linux and Windows agree, and FP32 equals Ruffle's own output",
+    "avm2/loader_applicationDomain": "FP32 refuses a `URLRequest.digest` (signed `.swz`) load with Error #2046; Ruffle "
+                                     "loads it (Linux == Windows)",
+    "avm2/swz": "the same #2046 refusal as `loader_applicationDomain`; file the two together",
+}
+_MCL = "host I/O: Windows fires `onLoadProgress` twice, Linux once more per 4096-byte read"
+_TZ = "capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference"
+_LOGW = "harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)"
+WEAK = {
+    "avm1/global_instance_decls": "capture-host time zone in one `Date` line",
+    **{f"avm1/{t}": _MCL for t in ("mcl_loadclip", "mcl_mislabeled_target", "mcl_target_gif87a", "mcl_target_gif89a",
+                                   "mcl_target_jpg", "mcl_target_png", "mcl_unloadclip")},
+    "avm1/watch_recursion_swf6": "one trailing space",
+    "avm1/watch_recursion_double_swf6": "trailing spaces on four lines",
+    "avm2/dependent_strings": "the golden prints a Ruffle-only debug hook (`isDependent`), not a Flash API",
+    "avm2/slot_holes_fail": "Ruffle's convention leaves the golden empty for uncaught errors",
+    "avm2/slot_id_exceeds_trait_count": "Ruffle's convention leaves the golden empty for uncaught errors",
+    "avm2/swf_9_goto_in_construct_frame": "the golden stops one line into a tick; the fix cuts at the tick boundary",
+    "avm2/try_catch_typed": "debug-player-only `[file:line]` suffixes in stack traces",
+    **{f"from_avmplus/ecma3/Date/{t}": _TZ for t in (
+        "e15_9_5_10", "e15_9_5_10_1", "e15_9_5_10_10", "e15_9_5_10_11", "e15_9_5_11", "e15_9_5_12", "e15_9_5_12_1",
+        "e15_9_5_13", "e15_9_5_15_1", "e15_9_5_17_1", "e15_9_5_22_1", "e15_9_5_28_1", "e15_9_5_29_1",
+        "e15_9_5_35_1", "e15_9_5_4")},
+    **{f"from_gnash/misc-ming.all/{t}": _LOGW for t in ("path_format_test", "place_object_test", "place_object_test2")},
+    "from_shumway/timeline/nav/clipDepth": "harness config: `num_ticks` 3 cuts a 4-tick golden",
+    "avm2/bom": "FP32 `for-in` order is nondeterministic",
+    "avm2/loader_load": "FP32 `for-in` order is nondeterministic",
+}
+
+
+def strength(test, kind):
+    if kind == "image":
+        return "image"
+    if test in STRONG:
+        return "strong"
+    if test in WEAK:
+        return "weak"
+    sys.exit(f"{test} ({kind}): add it to STRONG or WEAK in scripts/generate_upstream_reports.py")
 
 
 def sha(p):
@@ -90,8 +144,35 @@ def rel(frm_dir, path):
     return os.path.relpath(path, frm_dir).replace(os.sep, "/")
 
 
-def link_evidence(text):
-    """Turn `SWFRecomp-CC-history:PATH` into a markdown link."""
+def _history_url(p):
+    target = p.rsplit("/", 1)[0] + "/" if "{" in p or "*" in p else p
+    return HISTORY + target.replace("/blob/", "/tree/")
+
+
+def _local_link(d, path):
+    return rel(d, os.path.join(RT, path))
+
+
+def link_history(p, d):
+    """Markdown for one cited history-repo capture path, seen from report dir `d`.
+
+    Captures cited as evidence are copied into this repo (HISTORY_MAP); the link goes to the copy, with the
+    original in the history repo kept as provenance. An unmapped path falls back to the history-repo link."""
+    ent = HISTORY_MAP.get(p)
+    orig = f"[original]({_history_url(p)})"
+    if ent is None:
+        print(f"warning: {p} has no copy in {os.path.relpath(HISTORY_MAP_PATH, ROOT)}; linking the history repo",
+              file=sys.stderr)
+        return f"[`{p}`]({_history_url(p)})"
+    if "file" in ent:
+        return f"[`{ent['file']}`]({_local_link(d, ent['file'])}) ({orig})"
+    name = p.rstrip("/").rsplit("/", 1)[-1]
+    parts = " · ".join(f"[{k}]({_local_link(d, v)})" for k, v in ent["files"].items())
+    return f"`{name}`: {parts} ({orig})"
+
+
+def link_evidence(text, d):
+    """Turn `SWFRecomp-CC-history:PATH` into a markdown link (to the in-repo copy, see link_history)."""
     out = []
     for tok in text.split(" "):
         stripped = tok.rstrip(".,;)")
@@ -103,9 +184,7 @@ def link_evidence(text):
             p = stripped.split(":", 1)[1].strip("`")
             if p.endswith(":"):
                 p, tail = p[:-1], ":" + tail
-            target = p.rsplit("/", 1)[0] + "/" if "{" in p or "*" in p else p
-            target = target.replace("/blob/", "/tree/")
-            out.append(f"{lead}[`{p}`]({HISTORY}{target}){tail}")
+            out.append(f"{lead}{link_history(p, d)}{tail}")
         else:
             out.append(tok)
     return " ".join(out)
@@ -237,7 +316,7 @@ def fix_report(test, entries, finding_out):
             L.append(f"- **Diff:** {changed} lines ({an} {na} lines, {bn} {nb} lines).")
             L += ["", fence(lines)]
             findings.append(("test.toml " if e["kind"] == "toml" else "") + f"{changed} lines")
-        L += ["", "**Capture evidence:** " + link_evidence(e["evidence"]), "",
+        L += ["", "**Capture evidence:** " + link_evidence(e["evidence"], d), "",
               "**Why the golden is not FP32:** " + e["reason"], ""]
         if e.get("rvf"):
             L += [f"**Cross-reference:** `ruffle-tests/policy/{e['rvf'].split(':')[0]}`"
@@ -264,7 +343,7 @@ def noswap_report(test, m, png):
             if got.get(k) != m.get(k):
                 sys.exit(f"{test}: recomputed {k}={got.get(k)} != B1 metrics.json {m.get(k)}")
     L = report_header(test, "image", toml)
-    L += ["- **Date:** 2026-11-28 (B1 audit)",
+    L += ["- **Date:** 2026-11-28 (Flash Player 32 audit of the policy docs)",
           "- **SWFRecomp-CC handling:** no `flash_fixes` swap; the row keeps grading against the upstream golden.", "",
           "## Finding", "",
           f"- **Ruffle's golden:** [`output.expected.png`]({UPSTREAM_BLOB}{test}/output.expected.png)",
@@ -297,7 +376,7 @@ def nondet_report(test, info):
     golden = os.path.join(SWFS, test, "output.txt")
     lines, changed, na, nb = text_diff(golden, cap, "a/output.txt (Ruffle golden)", f"b/{info['capture']} (FP32, one run)")
     L = report_header(test, "nondeterministic (not reproducible)", toml)
-    L += ["- **Date:** 2026-11-26 (s29 for-in fixture), re-run 2026-11-28 (B1 audit)",
+    L += ["- **Date:** 2026-11-26 (for-in fixture), re-run 2026-11-28 (Flash Player 32 audit of the policy docs)",
           "- **SWFRecomp-CC handling:** accepted diff (`ruffle-tests/policy/ACCEPTED_DIFFS.md` Category 12); listed in "
           "`ruffle-tests/tests/swfs/avm2/ignored_tests.txt`.", "",
           "## Finding", "",
@@ -306,7 +385,7 @@ def nondet_report(test, info):
           "FP32's `for-in` order over dynamic properties is hash-scattered and changes between runs of the same SWF. "
           "An AS3 fixture enumerating Object, URLVariables and decoded URLVariables over 7 key sets, run twice in FP32, "
           "reordered 4 of the 7 key sets between the runs (`aaa,cccc` came out `cccc,aaa` in run 1 and `aaa,cccc` in run 2): "
-          f"[`{FORIN_EVIDENCE[0]}`]({HISTORY}{FORIN_EVIDENCE[0]}) ({FORIN_EVIDENCE[1]}). "
+          f"{link_history(FORIN_EVIDENCE, d)}. "
           "So the golden records one order (Ruffle's own `DynamicMap` bucket order, since Ruffle passes this test), and no "
           "deterministic player matches FP32 in general. Ruffle's `avm2/url_vars` test already sorts the joined string for "
           "this reason; doing the same here would make the test portable.", "",
@@ -372,8 +451,13 @@ def main():
 
     n_fix_tests = sum(1 for r in rows if r[5] == "flash_fixes")
     kinds = defaultdict(int)
+    n_str = defaultdict(int)
     for r in rows:
         kinds[r[1]] += 1
+        n_str[strength(r[0], r[1])] += 1
+    for t in list(STRONG) + list(WEAK):
+        if t not in {r[0] for r in rows}:
+            sys.exit(f"{t} is triaged in STRONG/WEAK but has no report")
     I = ["# Upstream reports: Ruffle goldens checked against Flash Player 32",
          "",
          "One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be "
@@ -393,7 +477,7 @@ def main():
          "By kind: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + ". `config` means the correction is to "
          "`test.toml` (time zone, capture instant, or warnings), not to the golden.",
          "",
-         "Excluded: the B1 entries ruled CORRECTED, where Ruffle's golden was right "
+         "Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about "
          "([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).",
          "",
          "**Regenerate:** `python3 scripts/generate_upstream_reports.py` (needs the upstream mirrors downloaded, which also "
@@ -403,11 +487,27 @@ def main():
          "(it reads `manifest.json`, so it needs no download); the weekly full CI run diffs a fresh generation against "
          "this tree in its job summary.",
          "",
-         "| test | kind | source | finding (golden vs FP32) | report |",
-         "|---|---|---|---|---|"]
+         "## Strength",
+         "",
+         "Each report is triaged so the strongest can be filed first, and the rest are not sent as a batch:",
+         f"- **strong** ({n_str['strong']}): a clear FP32 disproof of a deterministic golden;",
+         f"- **host-dependent or trivial** ({n_str['weak']}): the difference comes from the capture host (time zone, "
+         "file I/O, the debug player), a test-harness convention, or is one character;",
+         f"- **image** ({n_str['image']}): pixel goldens, judged separately.",
+         "",
+         "**File these first** (trace, strong):",
+         *[f"- [`{t}`]({t}.md): {why}." for t, why in STRONG.items()],
+         "",
+         "## All reports",
+         "",
+         "| test | kind | strength | source | finding (golden vs FP32) | report |",
+         "|---|---|---|---|---|---|"]
     for test, kind, finding, path, n, src in rows:
         src_txt = f"flash_fixes ×{n}" if src == "flash_fixes" else src
-        I.append(f"| `{test}` | {kind} | {src_txt} | {finding.replace('|', '/')} | [report]({path}) |")
+        st = strength(test, kind)
+        why = WEAK.get(test) if st == "weak" else None
+        st_txt = STRENGTH_LABEL[st] + (f" ({why})" if why else "")
+        I.append(f"| `{test}` | {kind} | {st_txt} | {src_txt} | {finding.replace('|', '/')} | [report]({path}) |")
     I += ["", "## Every `flash_fixes` entry", "",
           f"All {len(fixes)} [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.", "",
           "| # | test | file | kind | added | report |", "|---:|---|---|---|---|---|"]
@@ -420,7 +520,8 @@ def main():
                         "source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), "
                         "not reproducible (FP32 nondeterministic).",
                 "fixes_entries": len(fixes),
-                "reports": [{"test": t, "source": src, "kind": k, "report": path, "fixes_entries": n}
+                "reports": [{"test": t, "source": src, "kind": k, "strength": STRENGTH_LABEL[strength(t, k)],
+                             "report": path, "fixes_entries": n}
                             for t, k, _f, path, n, src in rows]}
     with open(os.path.join(WRITE_DIR, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1)

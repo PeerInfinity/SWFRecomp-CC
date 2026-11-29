@@ -29,7 +29,7 @@
    o2.prop: c
 ```
 
-**Capture evidence:** Flash Player 32 trace [`SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__watch_recursion_swf6.r1.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__watch_recursion_swf6.r1.txt) (s28 trace-provenance); w1b-rm-avm1-misc B8
+**Capture evidence:** Flash Player 32 trace [`flash_fixes/avm1/watch_recursion_swf6/output.txt`](../../flash_fixes/avm1/watch_recursion_swf6/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__watch_recursion_swf6.r1.txt)) (s28 trace-provenance); w1b-rm-avm1-misc B8
 
 **Why the golden is not FP32:** FP32 prints '  o2.prop: ' with a trailing space; the upstream golden had trailing spaces stripped. Ours is byte-identical to FP32.
 

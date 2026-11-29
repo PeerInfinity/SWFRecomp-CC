@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/avm2/blend_scroll/output.expected.png`](../../flash_fixes/avm2/blend_scroll/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 174 channel outliers (87 pixels) over tolerance 0 (test's `max_outliers` 0); max channel delta 255; image 550x400.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/avm2__blend_scroll__output.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/avm2__blend_scroll__output.png) (s27 golden-provenance round 2, goal 4)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/avm2/blend_scroll/output.expected.png`](../../flash_fixes/avm2/blend_scroll/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/avm2__blend_scroll__output.png)) (s27 golden-provenance round 2, goal 4)
 
 **Why the golden is not FP32:** Linux == Windows. Golden 87 px off Flash; ours 195 px.
 

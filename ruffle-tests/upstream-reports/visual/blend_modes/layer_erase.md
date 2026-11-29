@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/visual/blend_modes/layer_erase/output.expected.png`](../../../flash_fixes/visual/blend_modes/layer_erase/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 11,579 channel outliers (4,550 pixels) over tolerance 3 (test's `max_outliers` 0); max channel delta 255; image 550x400.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__layer_erase__output.screen.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__layer_erase__output.screen.low.png) (s28 lowq-recapture, quality=low, --screen)
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/visual/blend_modes/layer_erase/output.expected.png`](../../../flash_fixes/visual/blend_modes/layer_erase/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__layer_erase__output.screen.low.png)) (s28 lowq-recapture, quality=low, --screen)
 
 **Why the golden is not FP32:** Flash LOW (Linux --screen capture (non-LAYER blend; Windows has no screen path, its draw() == Linux draw() exactly), deterministic x2). Golden is 11579 channels over tol 3 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 9786, with the w2-lowq-sample-point model 9032.
 

@@ -1,0 +1,298 @@
+{
+ "_doc": "History-repo capture paths cited by flash_fixes/fixes.json evidence (and scripts/generate_upstream_reports.py), mapped to the copy in this repo (paths relative to ruffle-tests/). A flash_fixes/ path means the cited capture is byte-identical to the swap source. Written once by hand-run tooling; edit when an evidence citation is added. Read by scripts/generate_upstream_reports.py.",
+ "map": {
+  "SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/avm2__bitmapdata_opaque__output.png": {
+   "file": "flash_fixes/avm2/bitmapdata_opaque/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/avm2__blend_scroll__output.png": {
+   "file": "flash_fixes/avm2/blend_scroll/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/avm2__graphics_draw_path__output.png": {
+   "file": "flash_fixes/avm2/graphics_draw_path/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/visual__definefont4__output.png": {
+   "file": "flash_fixes/visual/definefont4/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/visual__simple_shapes__strokes__scale__output.png": {
+   "file": "flash_fixes/visual/simple_shapes/strokes/scale/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-corner-rule/flash_rest/from_shumway__acid__acid-filter__output.low.png": {
+   "file": "flash_fixes/from_shumway/acid/acid-filter/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-corner-rule/flash_rest/from_shumway__invalidClipDepth__output.low.png": {
+   "file": "flash_fixes/from_shumway/invalidClipDepth/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/avm2__displayobject_mask__output.low.png": {
+   "file": "flash_fixes/avm2/displayobject_mask/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/avm2__displayobject_scrollrect__output.low.png": {
+   "file": "flash_fixes/avm2/displayobject_scrollrect/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/avm2__graphics_bad_direct_commands__output.low.png": {
+   "file": "flash_fixes/avm2/graphics_bad_direct_commands/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/avm2__loader_loadbytes_events__output.low.png": {
+   "file": "flash_fixes/avm2/loader_loadbytes_events/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/avm2__mouse_pick_dobj_mask__output.low.png": {
+   "file": "flash_fixes/avm2/mouse_pick_dobj_mask/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/avm2__mouse_pick_non_interactive_dobj_mask__output.low.png": {
+   "file": "flash_fixes/avm2/mouse_pick_non_interactive_dobj_mask/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame1.low.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/morph_test1/frame1.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame2.low.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/morph_test1/frame2.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame3.low.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/morph_test1/frame3.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame4.low.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/morph_test1/frame4.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame5.low.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/morph_test1/frame5.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/from_gnash__misc-ming.all__morph_test1__frame6.low.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/morph_test1/frame6.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__add__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/add/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__alpha_no_layer__output.screen.low.png": {
+   "file": "flash_fixes/visual/blend_modes/alpha_no_layer/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__darken__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/darken/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__difference__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/difference/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__erase_no_layer__output.screen.low.png": {
+   "file": "flash_fixes/visual/blend_modes/erase_no_layer/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__hardlight__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/hardlight/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__invert__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/invert/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__layer_alpha__output.screen.low.png": {
+   "file": "flash_fixes/visual/blend_modes/layer_alpha/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__layer_erase__output.screen.low.png": {
+   "file": "flash_fixes/visual/blend_modes/layer_erase/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__lighten__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/lighten/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__multiply__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/multiply/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__overlay__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/overlay/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__screen__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/screen/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__blend_modes__subtract__output.low.png": {
+   "file": "flash_fixes/visual/blend_modes/subtract/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__cache_as_bitmap__drawing_api__output.low.png": {
+   "file": "flash_fixes/visual/cache_as_bitmap/drawing_api/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__cache_as_bitmap__nested_rotation__output.low.png": {
+   "file": "flash_fixes/visual/cache_as_bitmap/nested_rotation/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__drawing_api__drawing_order__output.low.png": {
+   "file": "flash_fixes/visual/drawing_api/drawing_order/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__drawing_api__gradient_focal_point__output.low.png": {
+   "file": "flash_fixes/visual/drawing_api/gradient_focal_point/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__filters__color_matrix__output.low.png": {
+   "file": "flash_fixes/visual/filters/color_matrix/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__fonts__glyph__output.low.png": {
+   "file": "flash_fixes/visual/fonts/glyph/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__opaque_background__output.low.png": {
+   "file": "flash_fixes/visual/opaque_background/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__gradients__focal_radial__output.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/gradients/focal_radial/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__gradients__gradients__output.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/gradients/gradients/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__gradients__reflect__output.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/gradients/reflect/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__gradients__repeat__output.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/gradients/repeat/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__layers__output.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/layers/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame1.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame1.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame2.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame2.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame3.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame3.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame5.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame5.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame6.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame6.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/snap-pixel-audit/flash/png/from_gnash__misc-ming.all__loop__simple_loop_test__frame7.png": {
+   "file": "flash_fixes/from_gnash/misc-ming.all/loop/simple_loop_test/frame7.expected.png"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__goto_rewind_movieclip_replace.{r1,r2,np1,L1,win1}.txt": {
+   "files": {
+    "r1": "flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt",
+    "r2": "flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt",
+    "np1": "flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt",
+    "L1": "flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt",
+    "win1": "flash_fixes/avm1/goto_rewind_movieclip_replace/output.txt"
+   }
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__movieclip_hittest_shapeflag.{r1,r2,np1,L1,win1}.txt": {
+   "files": {
+    "r1": "flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt",
+    "r2": "flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt",
+    "np1": "policy/captures/reports/avm1__movieclip_hittest_shapeflag.np1.txt",
+    "L1": "flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt",
+    "win1": "flash_fixes/avm1/movieclip_hittest_shapeflag/output.txt"
+   }
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__watch_recursion_double_swf6.r1.txt": {
+   "file": "flash_fixes/avm1/watch_recursion_double_swf6/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__watch_recursion_swf6.r1.txt": {
+   "file": "flash_fixes/avm1/watch_recursion_swf6/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__dependent_strings.r1.txt": {
+   "file": "flash_fixes/avm2/dependent_strings/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__loader_applicationDomain.r1.txt": {
+   "file": "flash_fixes/avm2/loader_applicationDomain/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_holes_fail.r1.txt": {
+   "file": "flash_fixes/avm2/slot_holes_fail/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_id_exceeds_trait_count.r1.txt": {
+   "file": "flash_fixes/avm2/slot_id_exceeds_trait_count/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__swz.r1.txt": {
+   "file": "flash_fixes/avm2/swz/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_loadclip.win.txt": {
+   "file": "policy/captures/reports/mcl_loadclip.win.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_mislabeled_target.win.txt": {
+   "file": "flash_fixes/avm1/mcl_mislabeled_target/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_target_gif87a.win.txt": {
+   "file": "flash_fixes/avm1/mcl_target_gif87a/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_target_gif89a.win.txt": {
+   "file": "flash_fixes/avm1/mcl_target_gif89a/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_target_jpg.win.txt": {
+   "file": "flash_fixes/avm1/mcl_target_jpg/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_target_png.win.txt": {
+   "file": "flash_fixes/avm1/mcl_target_png/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_unloadclip.win.txt": {
+   "file": "flash_fixes/avm1/mcl_unloadclip/output.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-occupied-depth/path_format_test.logwarn.txt": {
+   "file": "policy/captures/reports/path_format_test.logwarn.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-occupied-depth/place_object_test.logwarn.txt": {
+   "file": "policy/captures/reports/place_object_test.logwarn.txt"
+  },
+  "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-occupied-depth/place_object_test2.logwarn.txt": {
+   "file": "policy/captures/reports/place_object_test2.logwarn.txt"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/swapcheck-win/from_shumway__acid__acid-filter.win.low.png": {
+   "file": "flash_fixes/from_shumway/acid/acid-filter/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/swapcheck-win/from_shumway__invalidClipDepth.win.low.png": {
+   "file": "flash_fixes/from_shumway/invalidClipDepth/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-pixel-flash-gaps/gradientTransform.high.png": {
+   "file": "policy/captures/reports/gradientTransform.high.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-pixel-flash-gaps/gradientTransform.low.png": {
+   "file": "flash_fixes/from_shumway/gradientTransform/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-pixel-flash-gaps/gradientTransform.win.low.png": {
+   "file": "flash_fixes/from_shumway/gradientTransform/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-pixel-flash-gaps/text_field_mask.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/text_field_mask/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-pixel-flash-gaps/text_field_mask.win.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/text_field_mask/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-rm-avm2/try_catch_typed.fp32.txt": {
+   "file": "flash_fixes/avm2/try_catch_typed/output.txt"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-color.low.png": {
+   "file": "flash_fixes/from_shumway/acid/acid-color/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-color__frame1.low.png": {
+   "file": "flash_fixes/from_shumway/acid/acid-color/frame1.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-gc.low.png": {
+   "file": "flash_fixes/from_shumway/acid/acid-gc/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-gradient-1.low.png": {
+   "file": "flash_fixes/from_shumway/acid/acid-gradient-1/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2b-lowq-stroke/cursor.low.png": {
+   "file": "flash_fixes/visual/drawing_api/cursor/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/README.md": {
+   "files": {
+    "avm1__global_instance_decls.lnx.txt": "policy/captures/reports/avm1__global_instance_decls.lnx.txt",
+    "avm1__global_instance_decls.win.txt": "policy/captures/reports/avm1__global_instance_decls.win.txt"
+   }
+  },
+  "SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/from_shumway__acid__acid-large.lnx.low.png": {
+   "file": "flash_fixes/from_shumway/acid/acid-large/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/avm2_swf_9_goto_in_construct_frame.f6.lnx.txt": {
+   "file": "policy/captures/reports/avm2_swf_9_goto_in_construct_frame.f6.lnx.txt"
+  },
+  "SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/from_shumway_timeline_nav_clipDepth.f6.lnx.txt": {
+   "file": "policy/captures/reports/from_shumway_timeline_nav_clipDepth.f6.lnx.txt"
+  },
+  "SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/from_shumway_acid_acid-scale.lnx.low.png": {
+   "file": "flash_fixes/from_shumway/acid/acid-scale/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/visual_simple_shapes_heavy_tesselation.lnx.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/heavy_tesselation/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/visual_simple_shapes_overlaps.lnx.low.png": {
+   "file": "flash_fixes/visual/simple_shapes/overlaps/output.expected.png"
+  },
+  "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/forin_order/": {
+   "files": {
+    "flash.r1.txt": "policy/captures/reports/forin_order/flash.r1.txt",
+    "flash.r2.txt": "policy/captures/reports/forin_order/flash.r2.txt",
+    "Test.as": "policy/captures/reports/forin_order/Test.as",
+    "test.toml": "policy/captures/reports/forin_order/test.toml"
+   }
+  }
+ }
+}

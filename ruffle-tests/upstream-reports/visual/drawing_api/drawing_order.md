@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/visual/drawing_api/drawing_order/output.expected.png`](../../../flash_fixes/visual/drawing_api/drawing_order/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 11,831 channel outliers (5,933 pixels) over tolerance 0 (test's `max_outliers` 0); max channel delta 255; image 500x500.
 
-**Capture evidence:** Flash Player 32 LOW capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__drawing_api__drawing_order__output.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__drawing_api__drawing_order__output.low.png) (s28 lowq-recapture LNX LOW == WIN LOW (0 px, re-checked s29))
+**Capture evidence:** Flash Player 32 LOW capture [`flash_fixes/visual/drawing_api/drawing_order/output.expected.png`](../../../flash_fixes/visual/drawing_api/drawing_order/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__drawing_api__drawing_order__output.low.png)) (s28 lowq-recapture LNX LOW == WIN LOW (0 px, re-checked s29))
 
 **Why the golden is not FP32:** ours (s29 TSNAP + LOW stroke raster) 3016 ch vs this capture; was 12784. Golden is a Ruffle LOW render.
 

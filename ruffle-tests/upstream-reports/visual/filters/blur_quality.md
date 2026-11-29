@@ -4,7 +4,7 @@
 - **Kind:** image
 - **Marked known_failure by Ruffle:** no
 - **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
-- **Date:** 2026-11-28 (B1 audit)
+- **Date:** 2026-11-28 (Flash Player 32 audit of the policy docs)
 - **SWFRecomp-CC handling:** no `flash_fixes` swap; the row keeps grading against the upstream golden.
 
 ## Finding

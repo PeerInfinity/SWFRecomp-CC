@@ -15,7 +15,7 @@
 - **FP32 capture:** [`flash_fixes/visual/simple_shapes/gradients/gradients/output.expected.png`](../../../../flash_fixes/visual/simple_shapes/gradients/gradients/output.expected.png)
 - **Diff (golden vs FP32, Ruffle's metric):** 6,959 channel outliers (6,295 pixels) over tolerance 1 (test's `max_outliers` 0); max channel delta 255; image 550x400.
 
-**Capture evidence:** Flash Player 32 capture [`SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__gradients__gradients__output.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__gradients__gradients__output.low.png) (s28 lowq-recapture, quality=low, wrapper draw())
+**Capture evidence:** Flash Player 32 capture [`flash_fixes/visual/simple_shapes/gradients/gradients/output.expected.png`](../../../../flash_fixes/visual/simple_shapes/gradients/gradients/output.expected.png) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__gradients__gradients__output.low.png)) (s28 lowq-recapture, quality=low, wrapper draw())
 
 **Why the golden is not FP32:** Flash LOW (Linux == Windows draw() exactly, Linux deterministic x2). Golden is 6959 channels over tol 1 vs Flash LOW. Ours vs Flash: master 5874, with the s28 lowq-corner-rule model 3 (s28 lowq-corner-rule swap).
 

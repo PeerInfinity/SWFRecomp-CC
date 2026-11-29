@@ -26,7 +26,7 @@
 +	at test_fla::MainTimeline/frame1()[test_fla.MainTimeline::frame1:3]
 ```
 
-**Capture evidence:** Flash Player 32 trace [`SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__swz.r1.txt`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__swz.r1.txt) (s28 trace-provenance; Linux == Windows per trace-provenance.md)
+**Capture evidence:** Flash Player 32 trace [`flash_fixes/avm2/swz/output.txt`](../../flash_fixes/avm2/swz/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__swz.r1.txt)) (s28 trace-provenance; Linux == Windows per trace-provenance.md)
 
 **Why the golden is not FP32:** Same FP32 #2046 securityError path as loader_applicationDomain (Linux == Windows); Ruffle loads the SWZ and lists its asset classes. With the s29 w2-disposition-land patch we print line 1 exactly; the 2 stack lines lack FP's [file:line] debug suffixes (ABC debugline, open lead L1). Stays mm (1/3).
 
