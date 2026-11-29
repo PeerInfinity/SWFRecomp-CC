@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-29T06:02:45.630514+00:00",
-    "old_git_sha": "e67d069f4504aa9f01c40cdbdcb5c8aa706cc0d6",
-    "new_timestamp": "2026-11-29T07:06:55.887272+00:00",
-    "new_git_sha": "d3415956ccb11ef27b80f7a3267074985ab5c920",
+    "old_timestamp": "2026-11-29T07:06:55.887272+00:00",
+    "old_git_sha": "d3415956ccb11ef27b80f7a3267074985ab5c920",
+    "new_timestamp": "2026-11-29T19:14:21.830480+00:00",
+    "new_git_sha": "a3f7afda8f4674a4ff87d7d715735d417a1b9d3b",
     "partial": false,
     "same_commit": false
   },
@@ -13,21 +13,54 @@
     "old_effective_pass": 1348,
     "old_total": 1354,
     "old_pass_rate": 97.7,
-    "new_pass": 1323,
+    "new_pass": 1321,
     "new_ruffle_matched": 25,
-    "new_effective_pass": 1348,
+    "new_effective_pass": 1346,
     "new_total": 1354,
-    "new_pass_rate": 97.7,
+    "new_pass_rate": 97.6,
     "old_mismatched_lines": 1312,
-    "new_mismatched_lines": 1312,
-    "increased_mismatches": 0,
+    "new_mismatched_lines": 1318,
+    "increased_mismatches": 6,
     "decreased_mismatches": 0,
     "newly_passing": 0,
-    "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 1354,
+    "newly_failing": 2,
+    "status_changed": 2,
+    "unchanged": 1352,
     "added": 0,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "loader_applicationDomain",
+      "change_type": "changed",
+      "old_status": "pass",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3,
+        "expected_lines": 3,
+        "matching_lines": 3
+      },
+      "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 4,
+        "matching_lines": 0
+      }
+    },
+    {
+      "test": "swz",
+      "change_type": "changed",
+      "old_status": "pass",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3,
+        "expected_lines": 3,
+        "matching_lines": 3
+      },
+      "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 2,
+        "matching_lines": 0
+      }
+    }
+  ]
 }
