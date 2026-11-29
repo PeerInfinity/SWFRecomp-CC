@@ -1,66 +1,33 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-29T07:06:55.887272+00:00",
-    "old_git_sha": "d3415956ccb11ef27b80f7a3267074985ab5c920",
-    "new_timestamp": "2026-11-29T19:14:21.830480+00:00",
-    "new_git_sha": "a3f7afda8f4674a4ff87d7d715735d417a1b9d3b",
+    "old_timestamp": "2026-11-29T19:14:21.830480+00:00",
+    "old_git_sha": "a3f7afda8f4674a4ff87d7d715735d417a1b9d3b",
+    "new_timestamp": "2026-11-29T20:58:42.595080+00:00",
+    "new_git_sha": "a15ab994e2e1bc4256046efe51247f1d31433d9d",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 1323,
+    "old_pass": 1321,
     "old_ruffle_matched": 25,
-    "old_effective_pass": 1348,
+    "old_effective_pass": 1346,
     "old_total": 1354,
-    "old_pass_rate": 97.7,
+    "old_pass_rate": 97.6,
     "new_pass": 1321,
     "new_ruffle_matched": 25,
     "new_effective_pass": 1346,
     "new_total": 1354,
     "new_pass_rate": 97.6,
-    "old_mismatched_lines": 1312,
+    "old_mismatched_lines": 1318,
     "new_mismatched_lines": 1318,
-    "increased_mismatches": 6,
+    "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
-    "newly_failing": 2,
-    "status_changed": 2,
-    "unchanged": 1352,
+    "newly_failing": 0,
+    "status_changed": 0,
+    "unchanged": 1354,
     "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "loader_applicationDomain",
-      "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 3,
-        "expected_lines": 3,
-        "matching_lines": 3
-      },
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 4,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "swz",
-      "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 3,
-        "expected_lines": 3,
-        "matching_lines": 3
-      },
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 2,
-        "matching_lines": 0
-      }
-    }
-  ]
+  "changes": []
 }
