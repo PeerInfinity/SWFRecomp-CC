@@ -1287,8 +1287,11 @@ jobs:
               diff -ru ruffle-tests/upstream-reports "$OUT" | sed "s#$OUT#<fresh>#g" | head -200
               echo '```'; echo; echo '</details>'
             fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/ur-gen.log" || true
+          } > "$RUNNER_TEMP/ur-summary.md"
+          cat "$RUNNER_TEMP/ur-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          # Also into the job log: step summaries are not readable through
+          # the GitHub API, the log is (`gh api .../actions/jobs/<id>/logs`).
+          cat "$RUNNER_TEMP/ur-gen.log" "$RUNNER_TEMP/ur-summary.md" || true
 
       - name: ccache stats
         if: always()

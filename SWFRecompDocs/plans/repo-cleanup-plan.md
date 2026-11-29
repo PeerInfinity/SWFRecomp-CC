@@ -1527,3 +1527,57 @@ comments only).
 ### Next slice
 
 **R2 and the p4h re-ask wait for Archipelago P2. GitHub description/topics await Robert's approval.**
+
+### U2 closeout (2026-11-28, session `cleanup-u2-report-staleness`)
+
+Commits: `644c4861f` (checks + drift step), and this closeout (drift step also echoes to the job log). CI: weekly
+canary `46200703211` (`weekly-no-graphics.yml` dispatch, no-graphics, `categories=full`) at `644c4861f`, success.
+
+**What was added:**
+- `scripts/generate_upstream_reports.py --out DIR`: writes the tree elsewhere. Links are still computed for the
+  committed location, so `diff -r DIR ruffle-tests/upstream-reports` shows only real drift (verified locally: the
+  110 reports came out byte-identical). It now also writes `ruffle-tests/upstream-reports/manifest.json`, with every
+  report's test, source (`flash_fixes` / `no swap` / `not reproducible`), kind and file. That manifest marks the 19
+  no-swap and the 2 not-reproducible rows.
+- `ruffle-tests/apply_flash_fixes.py --check` runs a coverage check that needs no download. It exits 1 when:
+  - a `fixes.json` test has no report;
+  - a `flash_fixes` report outlives its entry, or its entry count differs;
+  - a no-swap or not-reproducible row gains a fixes entry;
+  - a report file is missing or orphaned against the manifest;
+  - the index README's counts, main table links or per-entry table disagree.
+
+  The per-entry fix statuses and their output are unchanged, and never set the exit code. The download path
+  (`download_tests.sh` → no `--check`) is unaffected.
+- `ruffle-tests.yml` `combine-results` has a new step, "Upstream-report drift (full corpus only)". It is gated
+  `!cancelled() && inputs.categories == 'full'` and is `continue-on-error`. It regenerates into `$RUNNER_TEMP` from
+  the `setup-tests` artifact, which already carries every mirror with its `.upstream` originals, so there is **no
+  second download**. It diffs against the checkout and writes "Clean" or the changed-file list plus the diff to the job
+  summary. It never writes under the checkout, so the results publish is untouched.
+- Docs: one sentence each in `ruffle-tests/flash_fixes/README.md` and the generated index.
+
+**Proof:**
+- Local `--check` on master exits 0 (`coverage OK`). On a scratch copy without mirrors, every case exits 1 with a
+  named problem:
+  - the clean copy exits 0 (with `MISSING 100`);
+  - a removed report;
+  - a dropped fixes entry (5 problems);
+  - an added fixes entry with no regeneration;
+  - an orphan report;
+  - a doctored index count.
+- CI: the drift step ran and succeeded, and the generator printed `wrote 110 reports + README.md (89 flash_fixes tests
+  / 100 entries)` on freshly downloaded mirrors.
+- **Deviation:** the clean-or-drift line went only to the job summary, and GitHub exposes step summaries through
+  neither the REST API nor an anonymous page fetch. So this session could not read it.
+  - Indirect evidence for **clean**: the generator `sys.exit`s on any `.upstream` sha that differs from `fixes.json`
+    and on any no-swap metric that differs from `metrics.json`, and neither fired. The only unguarded inputs are
+    upstream `test.toml` `known_failure` / tolerance values and the 3 h263/nondet goldens.
+  - Fix: the step now also prints its summary block into the job log, so `gh api .../actions/jobs/<id>/logs` reads
+    it. The first run to show it is the scheduled canary on Sunday 2026-11-29 08:00 UTC. I did not dispatch a second
+    run (the brief said once).
+- Results merge: `corpus_status_diff.py --stem results`, intersection 4927. Effective 4892 → 4892, **0 regressions**.
+  The only move is `avm2/matrix3d_recompose_edge_cases` ruffle_matched → pass, the same move B1 saw under graphics.
+  `git ls-files 'RUFFLE_*.md'` at the root is empty.
+
+### Next slice
+
+**R2 and the p4h re-ask wait for Archipelago P2.** Read the 2026-11-29 canary's drift line from its Combine job log.
