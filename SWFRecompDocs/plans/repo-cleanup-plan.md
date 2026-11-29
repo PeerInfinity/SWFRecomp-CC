@@ -1764,3 +1764,84 @@ upstream-report drift step runs the same generator and reads the committed `hist
 
 **R2 and the seedling-wasm rebuild list wait for Archipelago P2.** R2 carries the two seedling-wasm text fixes, the
 wasm path-prefix flag, the landing page's build table in plain language, and the `licenses/` folder (review #4, #13).
+
+## 19. Fourth blind review and its fixes (D16, the maintainer, 2026-11-28)
+
+The fourth blind review (launched from `~/CC/ruffle` with no project context, master at `8bcb52042`):
+`SWFRecomp-CC-history:SWFRecompDocs/plans/repo-cleanup/blind-review-4-2026-11-28.md`. The maintainer's rulings, slice D4:
+
+1. Comparison fairness (review #1): flag rows graded on one variant of a multi-subtest test, give the counts apart;
+   do not change grading.
+2. Capture links (review #9): byte-identical captures share one link.
+3. Speed claim (review #2): say up front that the two engines use different instruments and only Seedling is public.
+4. Stale perf figures (review #3): mark surviving Ruffle ratios superseded, inline; delete nothing.
+5. PROJECT_STATE (review #5): a plain-language opening for people; agent body unchanged.
+6. Gallery row (review #6): match the live page (legacy, not graded).
+7. Test counts (review #7): one breakdown, 4,584 upstream + 347 regression = 4,931, everywhere visitors read.
+8. "Ruffle Display Editor" (review #10): retitle; deploy Pages.
+
+Review #6 of the top-10 (move plans/ and `_investigation/`) is planned by a separate read-only inventory slice.
+
+### D4 closeout (2026-11-28, session `cleanup-d4-docs-fixes`)
+
+Commits: `b84bb49be` (rulings 1–2, generators), `74f602f6d` (rulings 3–8), and this closeout. Pages:
+`deploy-pages.yml` run `46226348510` at `74f602f6d`, Upload and **Deploy steps both success**; the live
+`injector/ruffle_editor.html` serves the new title.
+
+**Fixed:**
+1. **Multi-variant rows.** `scripts/generate_ruffle_comparison.py` marks a row *graded on one variant of N
+   (`<graded>`)* when its test has ≥2 `[subtests]` and the row grades one golden; such rows are listed even when both
+   pass. The summary gives their bucket split and a single-variant-only line for both sides. Tests whose other
+   variants have their own `<test>__<variant>` rows (the 4 `allow_networking` tests) are fully graded and not
+   flagged. **Counts on the committed results** (clean worktree at `8bcb52042`; the unchanged generator gives the
+   same 4,420 / 4,584 and buckets as before): 85 tests have ≥2 subtests; **81 rows flagged**: **32 in "We pass,
+   Ruffle KF"**, 8 both pass, 32 `rm`, 7 both fail, 2 Ruffle passes and we fail. Single-variant rows only (4,503):
+   we pass 4,380 (97.3%), Ruffle 4,129 (91.7%) by its flags, 251 we-pass/Ruffle-KF, 11 Ruffle-passes/we-fail. 12 of
+   the 85 grade `output.txt` (it exists beside the subtests), the rest the highest version. Grading is unchanged; the
+   live file changes on the next normal publish.
+2. **Capture links.** `scripts/generate_upstream_reports.py` groups a cited capture set by sha256: one link per
+   distinct file, its names joined by ` = ` ("all 5 captures byte-identical", or "`=` joins byte-identical
+   captures"). The old generator reproduced the committed tree byte for byte locally first; the new one changed 3
+   reports (`goto_rewind_movieclip_replace`, `movieclip_hittest_shapeflag` with `np1` apart, `global_instance_decls`).
+   Every other report cites single files. `apply_flash_fixes.py --check` passes.
+3. **Speed claim.** README bullet and a "Read this first" paragraph in `RWK_AB_STATUS.md`'s 2026-11-28 scoreboard:
+   `__swfPerf.cpu` vs a `CARGO_FEATURES=profiling` Ruffle with `ruffle-perf-shim.patch`, both tick + render per
+   frame; only Seedling reproducible.
+4. **Stale ratios.** Inline "Superseded: … `RWK_AB_STATUS.md`, the 2026-11-28 scoreboard" on: `RWK_AB_LOG_2026-07.md`
+   (1.51x), `seedling-perf-compile-time-specialization.md` (~1.4x, line 5; "parity", line 18),
+   `seedling-perf-instance-slot-lever.md` (~1.4x), `avm2-robot-wants-kitty.md` (~1.4x),
+   `WINDOWS_PLAYWRIGHT_FROM_WSL.md` (~6x), `tools/divergence/perf/README.md` (6.7x, SwiftShader). Left alone:
+   `SEEDLING_AB_STATUS.md` (already has a superseded banner over its dated ratios), PROJECT_STATE's 1.30x line (a
+   correction, in the body ruling 5 keeps), the README's retraction sentence, and
+   `performance-optimizations-vs-ruffle.md` (quotes the current scoreboard).
+5. **PROJECT_STATE.** New "In brief": what the project is, the 2026-11-28 totals (4,420 / 130 rm / 34 fail of 4,584;
+   347/347 regression; 4,931), links to `RUFFLE_RESULTS_GRAPHICS.md` and `RUFFLE_COMPARISON.md`, a note that the
+   body's figures are older, and a GLOSSARY pointer. The body is unchanged.
+6. **Gallery row.** README "Live demos": "Legacy demo gallery" (linking `#legacy`): early hand-written suite
+   (`SWFRecomp/tests/`), frozen, not graded against Flash Player 32.
+7. **Counts.** "4,584 upstream + 347 regression = 4,931 (as of 2026-11-28)" in README, GETTING_STARTED,
+   PROJECT_STATE, ARCHITECTURE (CI bullet; it had no count), CLAUDE.md, and `ruffle-tests/README.md` (also said
+   "more than 4,900"). README's regression "~350" is now 347.
+8. **Injector pages.** Titles and headings "Display-list editor (runs in Ruffle)" and "Display-list editor, injected
+   bridge (runs in Ruffle)", plus a line "An SWFRecomp-CC demo, not a Ruffle product"; the injector index cards match.
+   URLs unchanged, so no redirects.
+
+**Wrong in the review or the brief:**
+- Brief ruling numbers: the brief cites review #4 for capture links, #8 for the gallery and #9 for counts; in the
+  review they are #9, #6 and #7 (#4 and #8 are the shorthand and `_investigation/` findings).
+- Review #10 says the injector pages load "Ruffle 0.8.0"; they load unversioned `@ruffle-rs/ruffle` from unpkg
+  (latest). Not pinned here (no ruling); `docs/demo.html` is the pinned one (D1).
+- Review #1 implies Ruffle's flag for a multi-variant test is always test-level. 4 flagged tests carry only
+  per-subtest KFs (`PrototypeEventListeners` fp11, `action_execution_order_test` fp10, swfmill `arguments` fp10,
+  `edittext_device_transform_basic` freetype), and 7 more have both kinds. The generator reads the graded subtest's
+  KF, so `arguments` (graded fp11, KF on fp10) shows Ruffle "passes"; it is flagged like the rest.
+
+**Checks:** `check_links.py` 139 links over the edited docs and the avm1 reports, 0 broken. `apply_flash_fixes.py
+--check` passes. Personal-info check clean before each commit. No CI: the two generator changes ride the next normal
+publish (the weekly canary's drift step regenerates the reports with the same generator, so the committed 3 reports
+match it); nothing else CI runs was touched.
+
+### Next slice
+
+**The plans/ and `_investigation/` inventory is a separate slice** (read-only first; review #8/#12, top-10 item 6).
+**R2 and the seedling-wasm rebuild list wait for Archipelago P2.**
