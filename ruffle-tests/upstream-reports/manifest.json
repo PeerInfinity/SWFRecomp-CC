@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 100,
+ "fixes_entries": 98,
  "reports": [
   {
    "test": "avm1/global_instance_decls",
@@ -155,14 +155,6 @@
    "fixes_entries": 1
   },
   {
-   "test": "avm2/loader_applicationDomain",
-   "source": "flash_fixes",
-   "kind": "trace",
-   "strength": "Ruffle design choice",
-   "report": "avm2/loader_applicationDomain.md",
-   "fixes_entries": 1
-  },
-  {
    "test": "avm2/loader_loadbytes_events",
    "source": "flash_fixes",
    "kind": "image",
@@ -208,14 +200,6 @@
    "kind": "trace",
    "strength": "host-dependent or trivial",
    "report": "avm2/swf_9_goto_in_construct_frame.md",
-   "fixes_entries": 1
-  },
-  {
-   "test": "avm2/swz",
-   "source": "flash_fixes",
-   "kind": "trace",
-   "strength": "Ruffle design choice",
-   "report": "avm2/swz.md",
    "fixes_entries": 1
   },
   {

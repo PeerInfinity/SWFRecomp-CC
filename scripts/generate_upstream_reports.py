@@ -104,20 +104,14 @@ KNOWN = {
     "avm1/goto_rewind_movieclip_replace": "FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` "
                                           "rewind; Linux and Windows agree, and FP32 equals Ruffle's own output",
 }
-DESIGN = {
-    "avm2/loader_applicationDomain": "FP32 refuses a `URLRequest.digest` (signed `.swz`) load with Error #2046; Ruffle "
-                                     "loads it (Linux == Windows)",
-    "avm2/swz": "the same #2046 refusal as `loader_applicationDomain`",
-}
+# Empty since 2026-11-29: its two rows (avm2/swz, avm2/loader_applicationDomain) were retired from flash_fixes.
+# FP32's #2046 was the signed .swz's expired Adobe certificate, not Flash behaviour
+# (SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md).
+DESIGN = {}
 # Upstream status (hand-kept, from the 2026-11-29 issue search): test -> (status, [(label, url)], note).
 # Printed in each affected report and in the index. "Possibly related" links are unverified leads.
 _RI = "https://github.com/ruffle-rs/ruffle/issues/"
 _RP = "https://github.com/ruffle-rs/ruffle/pull/"
-_SWZ_NOTE = ("Ruffle stubs `URLRequest.digest` on purpose (it is \"just for caching purposes\", #8069 review thread) and "
-             "serves SWZs to real Flex content (#22168), so \"Ruffle should refuse\" is unlikely to be accepted. Held: if "
-             "filed at all, as a golden-provenance note (these goldens are not FP32 output), not a behaviour request. "
-             "Why FP32 rejects the signature (an aged-out Adobe certificate, the digest value, or local-file mode) is not "
-             "yet explained; a separate session is testing that")
 UPSTREAM = {
     "avm1/goto_rewind_movieclip_replace": (
         "known upstream", [("PR #25344", _RP + "25344")],
@@ -127,9 +121,6 @@ UPSTREAM = {
         "none found; possibly related", [("#3244", _RI + "3244")],
         "nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the "
         "current and the previous frame, which could explain the three false results; unverified"),
-    "avm2/loader_applicationDomain": (
-        "Ruffle design choice", [("PR #8069", _RP + "8069"), ("PR #22168", _RP + "22168")], _SWZ_NOTE),
-    "avm2/swz": ("Ruffle design choice", [("PR #8069", _RP + "8069"), ("PR #22168", _RP + "22168")], _SWZ_NOTE),
     "from_shumway/timeline/nav/clipDepth": (
         "already tracked", [("#12142", _RI + "12142")],
         "its upstream `test.toml` cites #12142 (open, \"Test failure: shumway's timeline/nav/clip_depth\"); nothing "
@@ -569,8 +560,10 @@ def main():
          *[f"- [`{t}`]({t}.md): {why}. Upstream: {upstream_text(t)}." for t, why in KNOWN.items()],
          "",
          "**Ruffle design choice** (held):",
-         *[f"- [`{t}`]({t}.md): {why}." for t, why in DESIGN.items()],
-         f"- Upstream: {_SWZ_NOTE}.",
+         *([f"- [`{t}`]({t}.md): {why}." for t, why in DESIGN.items()]
+           or ["- None. The two `.swz` rows that were here were retired on 2026-11-29: FP32's Error #2046 came from "
+               "the file's expired Adobe certificate, and inside its validity FP32 prints Ruffle's goldens "
+               "([`2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md))."]),
          "",
          "## All reports",
          "",

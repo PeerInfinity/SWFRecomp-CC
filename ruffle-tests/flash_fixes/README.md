@@ -40,7 +40,7 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
 
 Every entry has an upstream report, a self-contained write-up for the Ruffle developers (test, Ruffle's golden, the
 FP32 capture, the diff, the capture method): see the **[upstream reports index](../upstream-reports/README.md)**, which
-also lists all 100 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
+also lists all 98 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
 `python3 ruffle-tests/apply_flash_fixes.py --check` enforces the coverage (it exits 1 while an entry's test has no
 report, a report outlives its entry, or the index counts disagree; no download needed), and the weekly full CI run
 reports any drift from a fresh generation in its job summary. The table below groups entries by batch and is not exhaustive;
@@ -58,7 +58,7 @@ reports any drift from a fresh generation in its job summary. The table below gr
 | `from_gnash/misc-ming.all/loop/simple_loop_test` | `frame{1,2,3,5,6,7}.expected.png` | 2026-11-25 | s28 snap-pixel-audit (draw, quality low, LNX == WIN) | 6 × fail → pass (ours == FP32, 0 channels) | [simple_loop_test](../upstream-reports/from_gnash/misc-ming.all/loop/simple_loop_test.md) |
 | 33 quality=low image rows (28 tests: 6 avm2, `morph_test1` ×6, 14 `blend_modes`, `cache_as_bitmap/{drawing_api,nested_rotation}`, `gradient_focal_point`, `color_matrix`, `fonts/glyph`, `gradients/focal_radial`, `simple_shapes/layers`) | `*.expected.png` | 2026-11-25 | s28 lowq-recapture: FP32 `--quality low` (LNX ×2 deterministic, WIN == LNX in tol; 4 non-LAYER blends from `--screen`) | **land only together with the w2-lowq-sample-point model.** Without it every row fails vs Flash; with it all fail except `focal_radial` (PASS). Report: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture-report.md` §6 | [index](../upstream-reports/README.md) |
 | `visual/simple_shapes/gradients/{gradients,reflect,repeat}`, `visual/opaque_background` | `output.expected.png` | 2026-11-25 | s28 lowq-corner-rule (same FP32 LOW captures; LNX == WIN exact) | **land with the lowq model** (`lowq-final.patch`). Ours vs Flash: master → model 5 874 → 3, 645 528 → 5 628, 649 083 → 5 628, 3 474 → 1 956 channels; all still fail (gradients by 3). Report: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-corner-rule-report.md` | [gradients](../upstream-reports/visual/simple_shapes/gradients/gradients.md), [reflect](../upstream-reports/visual/simple_shapes/gradients/reflect.md), [repeat](../upstream-reports/visual/simple_shapes/gradients/repeat.md), [opaque_background](../upstream-reports/visual/opaque_background.md) |
-| `avm2/dependent_strings`, `avm2/loader_applicationDomain`, `avm2/swz` | `output.txt` | 2026-11-26 | s28 trace-provenance `avm2__{dependent_strings,loader_applicationDomain,swz}.r1.txt` (Linux == Windows) | **land with the s29 w2-disposition-land patch** (URLRequest.digest → securityError #2046). `dependent_strings` mm → pass (no code); `loader_applicationDomain` mm → pass (0/3 without the patch); `swz` stays mm (1/3: missing `[file:line]` stack suffixes) | [dependent_strings](../upstream-reports/avm2/dependent_strings.md), [loader_applicationDomain](../upstream-reports/avm2/loader_applicationDomain.md), [swz](../upstream-reports/avm2/swz.md) |
+| `avm2/dependent_strings` | `output.txt` | 2026-11-26 | s28 trace-provenance `avm2__dependent_strings.r1.txt` (Linux == Windows) | mm → pass (no code). Added with `avm2/{loader_applicationDomain,swz}`, which were retired on 2026-11-29 (see §Retired entries) | [dependent_strings](../upstream-reports/avm2/dependent_strings.md) |
 | `from_shumway/invalidClipDepth`, `from_shumway/acid/acid-filter` | `output.expected.png` | 2026-11-26 | s28 lowq-corner-rule LNX FP32 LOW + s29 coordinator WIN FP32 LOW (WIN == LNX exact) | invalidClipDepth expected fail → pass (ours == FP32); acid-filter stays fail (104 vs Flash) | [invalidClipDepth](../upstream-reports/from_shumway/invalidClipDepth.md), [acid-filter](../upstream-reports/from_shumway/acid/acid-filter.md) |
 | `visual/simple_shapes/text_field_mask` | `output.expected.png` | 2026-11-26 | s29 coordinator FP32 LOW (LNX == WIN byte for byte; `SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-pixel-flash-gaps/`) | **land with w2-pixel-gaps-land prototype A** (LOW glyph pen → whole device px). Golden (Ruffle) is 2 378 ch from Flash. Ours vs Flash: master 2 404 → A 1 336 ch; fails either way | [text_field_mask](../upstream-reports/visual/simple_shapes/text_field_mask.md) |
 | `from_shumway/gradientTransform` | `output.expected.png` | 2026-11-26 | same dir: FP32 LOW (LNX == WIN byte for byte); FP32 HIGH == upstream golden exactly | golden was Flash HIGH on a quality=low row. Ours vs Flash LOW: 3 ch over tol 3 (max 21), was 6 over vs the HIGH golden; fails either way | [gradientTransform](../upstream-reports/from_shumway/gradientTransform.md) |
@@ -82,3 +82,12 @@ Excess channels vs the new Flash goldens:
 - `bitmapdata_opaque` unchanged
 
 That is the honest residual against Flash.
+
+## Retired entries
+
+Entries removed because a later FP32 capture showed the "fix" was not Flash behaviour. The `RUFFLE_VS_FLASH_DIFFERENCES.md`
+entry moves to `RUFFLE_VS_FLASH_RETIRED.md` with the same note.
+
+| test | file | added | retired | why |
+|---|---|---|---|---|
+| `avm2/swz`, `avm2/loader_applicationDomain` | `output.txt` | 2026-11-26 | 2026-11-29 | The FP32 #2046 capture was an expired certificate, not Flash behaviour. The signed `.swz`'s Adobe Flex leaf certificate expired on 2026-02-25 20:42:57 UTC. With the projector's clock faked inside the validity, FP32 loads the file and prints Ruffle's golden byte for byte (both tests). Ruffle's goldens are graded again, and the runtime no longer raises #2046 for `URLRequest.digest`. Evidence: [`2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md) |

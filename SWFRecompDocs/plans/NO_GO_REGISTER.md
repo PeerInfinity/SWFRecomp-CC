@@ -152,7 +152,7 @@ Session 26 = Arc §27.2. Session 27 = Arc §28.2. Session 28 = Arc §29.2, plus 
 - "`avm2/bom` is a real Flash gap (TP)": FP32 AVM2 for-in order is hash-scattered AND differs between runs, so a single FP32 golden cannot be matched (s29 coordinator captures). Re-filed in §1a as Flash-nondeterministic.
 - "`dependent_strings` is RvF / Ruffle-internal": FP32's empty lines are now the golden (flash_fix) and it passes (s29).
 - "`globals_swf5` costs 3 gnash `-v5` passes": the trade was void; those gnash goldens are Flash too. It passes (s29 `883d02f35`).
-- "`swz` / `loader_applicationDomain` = AOT ceiling (Cat 13)": FP32 refuses the unsigned SWZ with #2044/#2046. Both now print the Flash path (`loader_applicationDomain` pass s29 interim #3; `swz` pass at s29 FINAL via the URLLoader-ctor stack, w3).
+- "`swz` / `loader_applicationDomain` = AOT ceiling (Cat 13)": FP32 refuses the unsigned SWZ with #2044/#2046. Both now print the Flash path (`loader_applicationDomain` pass s29 interim #3; `swz` pass at s29 FINAL via the URLLoader-ctor stack, w3). **Superseded 2026-11-29:** the #2046 was the `.swz`'s expired Adobe certificate, and Ruffle's goldens are FP32 inside its validity ([`2026-11-swz-signature.md`](../upstream-comparison/2026-11-swz-signature.md)). The swaps and the runtime #2046 path are retired. Both rows fail again on a missing feature (signed-SWZ `loadBytes`; ACCEPTED_DIFFS Cat 13) and are suite-ignored.
 - "from_avmplus Date TZ rows are harness-only NO-GO": `mock_timezone` + per-timestamp DST landed; all 15 avmplus Date rows pass (s29 w2-rm-avm2-land `73d80aea1`).
 - The s28 "Open HOLDs" `attach_movie_export_not_yet_run`, `tab_ordering_properties_tab_index_edge_case`, `load_cancel_via_unloadclip`: all three pass (s29 w2-rm-avm1-gnash-land / w2b-tabindex, FP32 fixtures). LocalConnection queue growth, gnash `Function-v5` and the B2' rule stay held (§1a "w1b priced" row).
 - "`avm1_color` no-snap rule NO-GO": FP32 shows cacheAsBitmap snaps at LOW only; 1200 → 230 (s29 w2-pixel-gaps-land).
@@ -227,7 +227,7 @@ All 12 s28 UNSURE items were worked or re-graded in s29. Resolutions (detail in 
 3. `avm2/bom`: **resolved, NO-GO**. FP32 for-in order is nondeterministic between runs (§1a).
 4. `avm2/dependent_strings`: **resolved, passes** with the FP32 golden (§2).
 5. `globals_swf5`: **resolved, passes**. The gnash `-v5` trade was void (§2).
-6. `swz` / `loader_applicationDomain`: **resolved**. Both print the FP32 securityError path (§2; `swz` graded at s29 FINAL).
+6. `swz` / `loader_applicationDomain`: **resolved**. Both print the FP32 securityError path (§2; `swz` graded at s29 FINAL). **Superseded 2026-11-29:** the FP32 capture was an expired certificate; both rows are graded against Ruffle's (Flash) goldens again and fail (§2).
 7. `tab_ordering_properties_tab_index_edge_case`: **resolved, passes** (root accessor materialises on the first root lookup miss; §2).
 8. `movieclip_hittest_shapeflag`: **resolved pre-s30** (FP32 run 2026-11-27): golden = Flash; 4 lines device-font ACCEPTED, lines 71/296 real gaps (§1a).
 9. `acid-shapes`: **resolved, live target** (243 → 88 in s29, structural residue; §1b).

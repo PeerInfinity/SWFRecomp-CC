@@ -181,17 +181,11 @@
   "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__dependent_strings.r1.txt": {
    "file": "flash_fixes/avm2/dependent_strings/output.txt"
   },
-  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__loader_applicationDomain.r1.txt": {
-   "file": "flash_fixes/avm2/loader_applicationDomain/output.txt"
-  },
   "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_holes_fail.r1.txt": {
    "file": "flash_fixes/avm2/slot_holes_fail/output.txt"
   },
   "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_id_exceeds_trait_count.r1.txt": {
    "file": "flash_fixes/avm2/slot_id_exceeds_trait_count/output.txt"
-  },
-  "SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__swz.r1.txt": {
-   "file": "flash_fixes/avm2/swz/output.txt"
   },
   "SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/w2-loaded-shell-land-E/mcl_loadclip.win.txt": {
    "file": "policy/captures/reports/mcl_loadclip.win.txt"

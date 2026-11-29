@@ -26,6 +26,11 @@ one of them.
 | `avm2/loader_applicationDomain` | **Related discussion only.** Ruffle stubs `URLRequest.digest` deliberately ([PR #8069](https://github.com/ruffle-rs/ruffle/pull/8069)) and serves SWZs for real content ([PR #22168](https://github.com/ruffle-rs/ruffle/pull/22168)) | Optional; low priority; frame it as a golden-provenance note |
 | `avm2/swz` | Same as `loader_applicationDomain` | File it with that one, or not at all |
 
+> **Superseded 2026-11-29 for `loader_applicationDomain` and `avm2/swz`: drop, nothing to file.** FP32's #2046 came from the
+> `.swz`'s Adobe certificate, which expired on 2026-02-25. Inside its validity FP32 prints Ruffle's goldens byte for byte, so
+> the goldens are Flash and both `flash_fixes` entries are retired. See [`2026-11-swz-signature.md`](2026-11-swz-signature.md).
+> The text below is kept as it was written.
+
 ### `avm1/goto_rewind_movieclip_replace`: already reported, fix open
 
 - **History:** the test was added in [PR #24699](https://github.com/ruffle-rs/ruffle/pull/24699) (merged 2026-09-19,
@@ -75,6 +80,9 @@ history or about AVM2). Zero hits: `hitTest shapeflag transformed`, `hitTest sha
 (issues), `hitTest _root transformed` (issues).
 
 ### `avm2/loader_applicationDomain` and `avm2/swz`: related discussion only
+
+> **Superseded 2026-11-29: drop (nothing to file).** The "expired or revoked Adobe signing certificate" possibility below
+> is the answer ([`2026-11-swz-signature.md`](2026-11-swz-signature.md)).
 
 - **History:** `swz` was added in [PR #8069](https://github.com/ruffle-rs/ruffle/pull/8069) ("avm2: Add support for
   SWZ files", 2022-09). `loader_applicationDomain` was added in [PR #8910](https://github.com/ruffle-rs/ruffle/pull/8910)
@@ -135,7 +143,8 @@ file scan, not by a name search (both names are too generic to search).
 2. **File `movieclip_hittest_shapeflag`.** It is the one strong report with no upstream trace. Mention
    [#3244](https://github.com/ruffle-rs/ruffle/issues/3244) as a possible mechanism (unverified), or post it as a
    comment there if the maintainer prefers.
-3. **Hold `loader_applicationDomain` + `swz`.** Ruffle's SWZ loading is a deliberate compatibility choice (#8069,
+3. ~~**Hold `loader_applicationDomain` + `swz`.**~~ **Superseded 2026-11-29: drop, nothing to file** (the goldens are FP32
+   inside the certificate's validity; [`2026-11-swz-signature.md`](2026-11-swz-signature.md)). Original text: Ruffle's SWZ loading is a deliberate compatibility choice (#8069,
    #22168). Filed as a bug, these would probably be closed as intended behaviour. If they are filed at all, file them
    as "these two goldens are not FP32 output; FP32 refuses with #2046", without asking Ruffle to change behaviour,
    and ideally after finding out why FP32 rejects the signature.

@@ -728,9 +728,7 @@ decision for the coordinator:
   not compare uncaught errors (see the test.toml notes). FP32 logs `VerifyError: Error #1107: The ABC data is corrupt…`.
   `slot_id_exceeds_trait_count` also logs `ReferenceError: Error #1065: Variable SlotTest is not defined.` Each error
   is followed by a blank line.
-- `avm2/swz`, `avm2/loader_applicationDomain`: FP32 refuses an unsigned `.swz` with `Error #2044: Unhandled
-  securityError:. text=Error #2046: The loaded file did not have a valid signature.` plus a stack trace. The golden
-  instead lists the classes loaded from it (Ruffle loads unsigned SWZ). Our output is empty.
+- `avm2/swz`, `avm2/loader_applicationDomain`: retired 2026-11-29 (the #2046 was an expired certificate); see [`RUFFLE_VS_FLASH_RETIRED.md`](RUFFLE_VS_FLASH_RETIRED.md).
 - `avm2/verify_method_info_duplicate`: equal except for the blank line Flash logs after each uncaught error.
 
 **Platform splits (the golden is Windows FP32; Linux FP32 differs).** No fix: the golden is a Flash target.
@@ -1239,12 +1237,7 @@ adopts an exact-coverage rasteriser, or a Flash capture contradicts the rule.
 - **avm2/dependent_strings:** FP32 has no `ruffle::isDependent()`; each call traces `""` (capture
   `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__dependent_strings.r1.txt`). We match FP32
   exactly. flash_fixes swap → pass 83/83 (was mm 46/84 vs the Ruffle golden).
-- **avm2/swz, avm2/loader_applicationDomain:** FP32 refuses a URLLoader fetch whose `URLRequest.digest` is set:
-  `Error #2044: Unhandled securityError:. text=Error #2046: The loaded file did not have a valid signature.` + stack
-  (Linux == Windows; `trace-provenance/avm2__{swz,loader_applicationDomain}.r1.txt`). Ruffle loads the SWZ and lists
-  its classes. flash_fixes swap for both. With the s29 patch (`URLRequest.digest` stored; `ul_start_load` /
-  `ul_deliver` dispatch `SecurityErrorEvent` #2046 and print the #2044 report when unhandled)
-  `loader_applicationDomain` passes 3/3; `swz` matches line 1 and misses FP's `[file:line]` stack suffixes (1/3).
+- `avm2/swz`, `avm2/loader_applicationDomain`: retired 2026-11-29 (the #2046 was an expired certificate); see [`RUFFLE_VS_FLASH_RETIRED.md`](RUFFLE_VS_FLASH_RETIRED.md).
 - **avm2/bom, avm2/loader_load:** CORRECTION to "AVM2 dynamic-property enumeration order": FP32 order is
   nondeterministic; the golden is one run. The s29 coordinator's AS3 for-in fixture (`SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/
   w1-local-oracles/w1-disposition-audit/forin_order/flash.r{1,2}.txt`) shows a hash-scattered order that changes

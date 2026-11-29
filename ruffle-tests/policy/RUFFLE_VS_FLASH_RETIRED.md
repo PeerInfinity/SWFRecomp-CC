@@ -7,7 +7,8 @@ audit line that retired it, followed by the original text.
 - **CORRECTED:** the claim was wrong, and Flash agrees with Ruffle's golden.
 - **REMOVED:** obsolete. The row passes, or the claim is moot (including entries resolved upstream).
 
-All ten were retired by the B1 audit (2026-11-28; per-entry results in [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md)).
+Ten were retired by the B1 audit (2026-11-28; per-entry results in [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md)). The `.swz`
+entry at the end was retired on 2026-11-29.
 
 ## ~~For-In Enumeration Order~~ (CORRECTED, B1)
 
@@ -239,3 +240,32 @@ SWFRecomp rendering bug (not a Ruffle-vs-Flash spec difference): e.g.
 `movieclip_setmask` (now fixed: drawing-API stroke closing + mask-fill-only + miter
 joins → 0px, beating Ruffle), and the still-open **gradient color-ramp/banding** gap
 on `movieclip_begin_gradient_fill` / `movieclip_line_gradient_style`.
+
+## ~~`avm2/swz`, `avm2/loader_applicationDomain`: FP32 refuses the signed `.swz` (#2046)~~ (CORRECTED, 2026-11-29)
+
+> **2026-11-29: CORRECTED: the claim was an artefact of the capture date.** The signed `framework_4.5.0.20967.swz`'s
+> Adobe Flex leaf certificate expired on 2026-02-25 20:42:57 UTC, and FP32 checks it against the wall clock. With
+> only the projector's clock faked (libfaketime) to any time inside the validity, FP32 loads the file, and both tests
+> print Ruffle's golden byte for byte. After the expiry, or at the corpus `MOCK_DATE_TIME` (2001), it refuses with
+> #2046 exactly as the s28 capture shows. Ruffle's goldens are FP32 output for the whole of Flash's supported life.
+> The two `flash_fixes` entries are retired, and the runtime's `URLRequest.digest` → #2046 path was removed (the
+> digest is ignored, as in Ruffle #8069). Evidence:
+> [`SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md).
+> Both rows now fail against Ruffle's (Flash) goldens: passing them needs the SWZ's inner Flex framework SWF loaded as a
+> child movie (ACCEPTED_DIFFS Category 13). The two original texts follow.
+
+From §"s28 trace-provenance: Ruffle trace goldens checked against Flash Player 32 (2026-11-25)", "Golden ≠ Flash,
+documented and not fixed":
+
+- `avm2/swz`, `avm2/loader_applicationDomain`: FP32 refuses an unsigned `.swz` with `Error #2044: Unhandled
+  securityError:. text=Error #2046: The loaded file did not have a valid signature.` plus a stack trace. The golden
+  instead lists the classes loaded from it (Ruffle loads unsigned SWZ). Our output is empty.
+
+From §"s29 w1-disposition-audit / w2-disposition-land: corrections and new Ruffle≠Flash entries (2026-11-26)":
+
+- **avm2/swz, avm2/loader_applicationDomain:** FP32 refuses a URLLoader fetch whose `URLRequest.digest` is set:
+  `Error #2044: Unhandled securityError:. text=Error #2046: The loaded file did not have a valid signature.` + stack
+  (Linux == Windows; `trace-provenance/avm2__{swz,loader_applicationDomain}.r1.txt`). Ruffle loads the SWZ and lists
+  its classes. flash_fixes swap for both. With the s29 patch (`URLRequest.digest` stored; `ul_start_load` /
+  `ul_deliver` dispatch `SecurityErrorEvent` #2046 and print the #2044 report when unhandled)
+  `loader_applicationDomain` passes 3/3; `swz` matches line 1 and misses FP's `[file:line]` stack suffixes (1/3).

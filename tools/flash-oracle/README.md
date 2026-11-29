@@ -69,8 +69,12 @@ python3 tools/flash-oracle/direct_shot.py <test_dir> -o out.png [--marker TEXT] 
 ```
 
 - **Timezone:** the projector uses the host TZ. Run Date tests with the corpus zone, `TZ=NPT-5:45 python3
-  tools/flash-oracle/run_trace.py …` (B1: `avm1/date` then matched its golden apart from the current-time lines; there
-  is no mocked clock).
+  tools/flash-oracle/run_trace.py …` (B1: `avm1/date` then matched its golden apart from the current-time lines). The
+  harness has no mocked clock of its own. To fake the projector's clock, point `FLASH_PLAYER` at a wrapper that preloads
+  libfaketime into the projector process only; the recipe is in
+  [`2026-11-swz-signature.md` §"How the clock was faked"](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md#how-the-clock-was-faked-projector-process-only).
+  Content that carries a certificate depends on the wall clock: FP32 refuses the signed Flex `.swz` in `avm2/swz` with
+  #2046 only because its certificate expired on 2026-02-25.
 
 - `run_image.py` reads `num_ticks`/`num_frames` and `player_options.with_renderer.quality` from `test.toml`. The default
   quality is `high`.

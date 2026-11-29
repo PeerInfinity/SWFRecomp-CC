@@ -39,12 +39,13 @@ tracking lives in `upstream/MERGE-ANALYSIS.md` (local-only, gitignored).
   `ruffle-tests/upstream-reports/` are already known at `ruffle-rs/ruffle`? (Of the four
   "strong" reports, `goto_rewind_movieclip_replace` is already fixed in open PR #25344, the two
   SWZ reports conflict with a deliberate Ruffle design choice, and only `movieclip_hittest_shapeflag`
-  is left to file.)
+  is left to file. The SWZ verdict is superseded: drop, the goldens are Flash; see the next entry.)
 
 - [`2026-11-swz-signature.md`](2026-11-swz-signature.md) — Why does FP32 reject the signed `.swz` load
   (Error #2046) in `avm2/swz` and `avm2/loader_applicationDomain`? (The capture date. The Adobe leaf certificate
   expired on 2026-02-25. Under a per-process faketime inside its validity, FP32 loads the file and matches Ruffle's
-  goldens byte for byte, so the two `flash_fixes` entries record certificate expiry, not Flash behaviour.)
+  goldens byte for byte, so the two `flash_fixes` entries record certificate expiry, not Flash behaviour. Landed 2026-11-29: both entries
+  retired, the runtime's #2046 path removed.)
 
 - [`2026-11-hittest-shapeflag.md`](2026-11-hittest-shapeflag.md) — What does FP32 do in the frame a clip moved,
   and what goes in the Ruffle report for `movieclip_hittest_shapeflag`? (#3244 confirmed, made precise: the shape arity

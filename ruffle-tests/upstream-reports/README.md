@@ -2,12 +2,12 @@
 
 One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be not reproducible in Flash. Each report names the upstream test in `ruffle-rs/ruffle`, links Ruffle's golden and the FP32 capture, shows the diff, and says how the capture was made, so it can be filed as-is. **Nothing has been filed upstream yet.** The reports are ready to file; they are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`. Most are not worth filing: the triage under "Strength" says which are.
 
-**110 reports:**
-- 89 tests with a `flash_fixes` correction (100 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**108 reports:**
+- 87 tests with a `flash_fixes` correction (98 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 19 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 20, image 70, nondeterministic 2, trace 18. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 20, image 70, nondeterministic 2, trace 16. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -18,7 +18,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 Each report is triaged so the strongest can be filed first, and the rest are not sent as a batch:
 - **strong** (1): a clear FP32 disproof of a deterministic golden, with nothing found upstream;
 - **known upstream** (1): a clear FP32 disproof that Ruffle already has, in an open issue or PR with the same finding; don't file;
-- **Ruffle design choice** (2): a clear FP32 disproof of behaviour Ruffle keeps on purpose; held, and not filed as a bug;
+- **Ruffle design choice** (0): a clear FP32 disproof of behaviour Ruffle keeps on purpose; held, and not filed as a bug;
 - **host-dependent or trivial** (36): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character;
 - **image** (70): pixel goldens, judged separately.
 
@@ -31,9 +31,7 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 - [`avm1/goto_rewind_movieclip_replace`](avm1/goto_rewind_movieclip_replace.md): FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` rewind; Linux and Windows agree, and FP32 equals Ruffle's own output. Upstream: known upstream ([PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344)): PR #25344 (open) swaps in a Flash-recorded golden with the same finding, tried in 12 Flash versions. Don't file; our `flash_fixes` entry becomes redundant when it merges.
 
 **Ruffle design choice** (held):
-- [`avm2/loader_applicationDomain`](avm2/loader_applicationDomain.md): FP32 refuses a `URLRequest.digest` (signed `.swz`) load with Error #2046; Ruffle loads it (Linux == Windows).
-- [`avm2/swz`](avm2/swz.md): the same #2046 refusal as `loader_applicationDomain`.
-- Upstream: Ruffle stubs `URLRequest.digest` on purpose (it is "just for caching purposes", #8069 review thread) and serves SWZs to real Flex content (#22168), so "Ruffle should refuse" is unlikely to be accepted. Held: if filed at all, as a golden-provenance note (these goldens are not FP32 output), not a behaviour request. Why FP32 rejects the signature (an aged-out Adobe certificate, the digest value, or local-file mode) is not yet explained; a separate session is testing that.
+- None. The two `.swz` rows that were here were retired on 2026-11-29: FP32's Error #2046 came from the file's expired Adobe certificate, and inside its validity FP32 prints Ruffle's goldens ([`2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md)).
 
 ## All reports
 
@@ -58,14 +56,12 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 | `avm2/displayobject_scrollrect` | image | image | flash_fixes ×1 | 428 ch over tol 0 (max Δ 255) |  | [report](avm2/displayobject_scrollrect.md) |
 | `avm2/graphics_bad_direct_commands` | image | image | flash_fixes ×1 | 588 ch over tol 1 (max Δ 255) |  | [report](avm2/graphics_bad_direct_commands.md) |
 | `avm2/graphics_draw_path` | image | image | flash_fixes ×1 | 56 ch over tol 0 (max Δ 255) |  | [report](avm2/graphics_draw_path.md) |
-| `avm2/loader_applicationDomain` | trace | Ruffle design choice | flash_fixes ×1 | +3 / −4 lines | Ruffle design choice: [PR #8069](https://github.com/ruffle-rs/ruffle/pull/8069), [PR #22168](https://github.com/ruffle-rs/ruffle/pull/22168) | [report](avm2/loader_applicationDomain.md) |
 | `avm2/loader_loadbytes_events` | image | image | flash_fixes ×1 | 188 ch over tol 0 (max Δ 255) |  | [report](avm2/loader_loadbytes_events.md) |
 | `avm2/mouse_pick_dobj_mask` | image | image | flash_fixes ×1 | 177 ch over tol 1 (max Δ 255) |  | [report](avm2/mouse_pick_dobj_mask.md) |
 | `avm2/mouse_pick_non_interactive_dobj_mask` | image | image | flash_fixes ×1 | 168 ch over tol 1 (max Δ 255) |  | [report](avm2/mouse_pick_non_interactive_dobj_mask.md) |
 | `avm2/slot_holes_fail` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +2 / −0 lines |  | [report](avm2/slot_holes_fail.md) |
 | `avm2/slot_id_exceeds_trait_count` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +4 / −0 lines |  | [report](avm2/slot_id_exceeds_trait_count.md) |
 | `avm2/swf_9_goto_in_construct_frame` | trace | host-dependent or trivial (the golden stops one line into a tick; the fix cuts at the tick boundary) | flash_fixes ×1 | +0 / −1 lines |  | [report](avm2/swf_9_goto_in_construct_frame.md) |
-| `avm2/swz` | trace | Ruffle design choice | flash_fixes ×1 | +3 / −2 lines | Ruffle design choice: [PR #8069](https://github.com/ruffle-rs/ruffle/pull/8069), [PR #22168](https://github.com/ruffle-rs/ruffle/pull/22168) | [report](avm2/swz.md) |
 | `avm2/try_catch_typed` | trace | host-dependent or trivial (debug-player-only `[file:line]` suffixes in stack traces) | flash_fixes ×1 | +2 / −2 lines |  | [report](avm2/try_catch_typed.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_10` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_10.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_10_1` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_10_1.md) |
@@ -152,7 +148,7 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## Every `flash_fixes` entry
 
-All 100 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 98 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -221,38 +217,36 @@ All 100 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 63 | `from_shumway/invalidClipDepth` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/invalidClipDepth.md) |
 | 64 | `from_shumway/acid/acid-filter` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/acid/acid-filter.md) |
 | 65 | `avm2/dependent_strings` | `output.txt` | trace | 2026-11-26 | [report](avm2/dependent_strings.md) |
-| 66 | `avm2/loader_applicationDomain` | `output.txt` | trace | 2026-11-26 | [report](avm2/loader_applicationDomain.md) |
-| 67 | `avm2/swz` | `output.txt` | trace | 2026-11-26 | [report](avm2/swz.md) |
-| 68 | `visual/simple_shapes/text_field_mask` | `output.expected.png` | image | 2026-11-26 | [report](visual/simple_shapes/text_field_mask.md) |
-| 69 | `from_shumway/gradientTransform` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/gradientTransform.md) |
-| 70 | `from_avmplus/ecma3/Date/e15_9_5_22_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_22_1.md) |
-| 71 | `from_avmplus/ecma3/Date/e15_9_5_28_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_28_1.md) |
-| 72 | `from_avmplus/ecma3/Date/e15_9_5_29_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_29_1.md) |
-| 73 | `from_avmplus/ecma3/Date/e15_9_5_35_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_35_1.md) |
-| 74 | `from_avmplus/ecma3/Date/e15_9_5_10_10` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_10.md) |
-| 75 | `from_avmplus/ecma3/Date/e15_9_5_10_11` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_11.md) |
-| 76 | `from_avmplus/ecma3/Date/e15_9_5_10` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10.md) |
-| 77 | `from_avmplus/ecma3/Date/e15_9_5_11` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_11.md) |
-| 78 | `from_avmplus/ecma3/Date/e15_9_5_12` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_12.md) |
-| 79 | `from_avmplus/ecma3/Date/e15_9_5_13` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_13.md) |
-| 80 | `from_avmplus/ecma3/Date/e15_9_5_15_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_15_1.md) |
-| 81 | `from_avmplus/ecma3/Date/e15_9_5_17_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_17_1.md) |
-| 82 | `from_avmplus/ecma3/Date/e15_9_5_10_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_1.md) |
-| 83 | `from_avmplus/ecma3/Date/e15_9_5_12_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_12_1.md) |
-| 84 | `from_avmplus/ecma3/Date/e15_9_5_4` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_4.md) |
-| 85 | `avm2/try_catch_typed` | `output.txt` | trace | 2026-11-26 | [report](avm2/try_catch_typed.md) |
-| 86 | `avm2/slot_holes_fail` | `output.txt` | trace | 2026-11-26 | [report](avm2/slot_holes_fail.md) |
-| 87 | `avm2/slot_id_exceeds_trait_count` | `output.txt` | trace | 2026-11-26 | [report](avm2/slot_id_exceeds_trait_count.md) |
-| 88 | `from_shumway/acid/acid-color` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-color.md) |
-| 89 | `from_shumway/acid/acid-color` | `frame1.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-color.md) |
-| 90 | `from_shumway/acid/acid-gc` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-gc.md) |
-| 91 | `from_shumway/acid/acid-gradient-1` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-gradient-1.md) |
-| 92 | `visual/drawing_api/drawing_order` | `output.expected.png` | image | 2026-11-27 | [report](visual/drawing_api/drawing_order.md) |
-| 93 | `visual/drawing_api/cursor` | `output.expected.png` | image | 2026-11-27 | [report](visual/drawing_api/cursor.md) |
-| 94 | `from_shumway/acid/acid-large` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-large.md) |
-| 95 | `from_shumway/timeline/nav/clipDepth` | `test.toml` | toml | 2026-11-27 | [report](from_shumway/timeline/nav/clipDepth.md) |
-| 96 | `avm2/swf_9_goto_in_construct_frame` | `output.txt` | trace | 2026-11-27 | [report](avm2/swf_9_goto_in_construct_frame.md) |
-| 97 | `from_shumway/acid/acid-scale` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-scale.md) |
-| 98 | `visual/simple_shapes/overlaps` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/overlaps.md) |
-| 99 | `visual/simple_shapes/heavy_tesselation` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/heavy_tesselation.md) |
-| 100 | `avm1/global_instance_decls` | `test.toml` | toml | 2026-11-27 | [report](avm1/global_instance_decls.md) |
+| 66 | `visual/simple_shapes/text_field_mask` | `output.expected.png` | image | 2026-11-26 | [report](visual/simple_shapes/text_field_mask.md) |
+| 67 | `from_shumway/gradientTransform` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/gradientTransform.md) |
+| 68 | `from_avmplus/ecma3/Date/e15_9_5_22_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_22_1.md) |
+| 69 | `from_avmplus/ecma3/Date/e15_9_5_28_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_28_1.md) |
+| 70 | `from_avmplus/ecma3/Date/e15_9_5_29_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_29_1.md) |
+| 71 | `from_avmplus/ecma3/Date/e15_9_5_35_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_35_1.md) |
+| 72 | `from_avmplus/ecma3/Date/e15_9_5_10_10` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_10.md) |
+| 73 | `from_avmplus/ecma3/Date/e15_9_5_10_11` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_11.md) |
+| 74 | `from_avmplus/ecma3/Date/e15_9_5_10` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10.md) |
+| 75 | `from_avmplus/ecma3/Date/e15_9_5_11` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_11.md) |
+| 76 | `from_avmplus/ecma3/Date/e15_9_5_12` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_12.md) |
+| 77 | `from_avmplus/ecma3/Date/e15_9_5_13` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_13.md) |
+| 78 | `from_avmplus/ecma3/Date/e15_9_5_15_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_15_1.md) |
+| 79 | `from_avmplus/ecma3/Date/e15_9_5_17_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_17_1.md) |
+| 80 | `from_avmplus/ecma3/Date/e15_9_5_10_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_1.md) |
+| 81 | `from_avmplus/ecma3/Date/e15_9_5_12_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_12_1.md) |
+| 82 | `from_avmplus/ecma3/Date/e15_9_5_4` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_4.md) |
+| 83 | `avm2/try_catch_typed` | `output.txt` | trace | 2026-11-26 | [report](avm2/try_catch_typed.md) |
+| 84 | `avm2/slot_holes_fail` | `output.txt` | trace | 2026-11-26 | [report](avm2/slot_holes_fail.md) |
+| 85 | `avm2/slot_id_exceeds_trait_count` | `output.txt` | trace | 2026-11-26 | [report](avm2/slot_id_exceeds_trait_count.md) |
+| 86 | `from_shumway/acid/acid-color` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-color.md) |
+| 87 | `from_shumway/acid/acid-color` | `frame1.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-color.md) |
+| 88 | `from_shumway/acid/acid-gc` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-gc.md) |
+| 89 | `from_shumway/acid/acid-gradient-1` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-gradient-1.md) |
+| 90 | `visual/drawing_api/drawing_order` | `output.expected.png` | image | 2026-11-27 | [report](visual/drawing_api/drawing_order.md) |
+| 91 | `visual/drawing_api/cursor` | `output.expected.png` | image | 2026-11-27 | [report](visual/drawing_api/cursor.md) |
+| 92 | `from_shumway/acid/acid-large` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-large.md) |
+| 93 | `from_shumway/timeline/nav/clipDepth` | `test.toml` | toml | 2026-11-27 | [report](from_shumway/timeline/nav/clipDepth.md) |
+| 94 | `avm2/swf_9_goto_in_construct_frame` | `output.txt` | trace | 2026-11-27 | [report](avm2/swf_9_goto_in_construct_frame.md) |
+| 95 | `from_shumway/acid/acid-scale` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-scale.md) |
+| 96 | `visual/simple_shapes/overlaps` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/overlaps.md) |
+| 97 | `visual/simple_shapes/heavy_tesselation` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/heavy_tesselation.md) |
+| 98 | `avm1/global_instance_decls` | `test.toml` | toml | 2026-11-27 | [report](avm1/global_instance_decls.md) |
