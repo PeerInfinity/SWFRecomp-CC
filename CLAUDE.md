@@ -66,7 +66,6 @@ Current per-suite numbers: `ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`.
 **Key docs to read at session start:**
 - `SWFRecompDocs/plans/PROJECT_STATE.md` — current overall state, what is still worth doing, every non-corpus track; companion `SWFRecompDocs/plans/NO_GO_REGISTER.md` (work ruled not worthwhile, with reopen criteria)
 - `ruffle-tests/tests/swfs/_investigation/SESSION_START_GUIDE.md` — architecture, how to run tests, infrastructure (all suites)
-- `ruffle-tests/tests/swfs/_investigation/OVERVIEW.md` — cross-suite summary (avm1, gnash, shumway)
 - Per-suite status: `ruffle-tests/tests/swfs/{suite}/_investigation/CURRENT_STATUS.md`
 - For debugging full games (flasharchive/glaiel): `SWFRecompDocs/guides/wasm-game-debugging-session-guide.md` — divergence-harness-first workflow, headless-vs-browser task triage, tools, session-prompt template
 
@@ -75,41 +74,33 @@ Current per-suite numbers: `ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`.
 # Run a single Ruffle test locally (default: NO_GRAPHICS / swf_core.c)
 python3 ruffle-tests/verify_output.py --test=TEST_NAME --diff --verbose
 
-# Run against the --mode=graphics native build (swf.c + offscreen Dawn).
-# Mode parity as of 2026-09-04 (session 18, commit 78ab05fda): per-test
-# results are identical to no-graphics across ALL suites. The one standing
-# gap — `from_gnash/misc-swfc.all/gotoFrameFromInterval2`, output_mismatch
-# under graphics only — was swf.c lacking swf_core.c's pre-advance orphaned-
-# action drain; ported, CI-confirmed in both modes. (The old "case-v6 CI
-# flake" was 3 real heap bugs, fixed 2026-05-28 in d905efdb1 — also closed.)
-# Graphics is also the per-change CI mode (see Git Workflow above). See
-# SWFRecompDocs/plans/graphics-native-test-mode-*.md for the plan,
-# playbook, and full-suite baseline.
+# Run against the --mode=graphics native build (swf.c + offscreen Dawn), the
+# per-change CI mode. Per-test results match no-graphics across all suites
+# (CI-confirmed 2026-09-04); see SWFRecompDocs/plans/graphics-native-test-mode-*.md.
 # Local Dawn install required at ~/CC/dawn-install (or set DAWN_INSTALL env var).
 python3 ruffle-tests/verify_output.py --test=TEST_NAME --mode=graphics --diff
 
 # CI dispatch (graphics modes auto-build Dawn on cache miss; ~30 min the
 # first time, ~6 min on subsequent runs):
 gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TEST_NAME
-# NOTE: `single_test` resolves the bare name against `tests/swfs/avm1` ONLY —
-# the workflow passes no `--tests-dir` and verify_output.py defaults there. A
-# name from any other suite "fails" on path lookup, which is NOT a verdict on
-# the test. Verified 2026-09-04 after a session nearly read one as confirmation.
+# A bare name (locally or as `single_test`) resolves to whichever suite owns it;
+# the single-test job downloads every suite. A name that exists in more than one
+# suite is ambiguous: pass `--tests-dir` locally, or check which row ran.
 ```
 
 **IMPORTANT: Do NOT run full test suites locally.** Never run `all_tests.sh`, `verify_output.py` without `--test`, or any command that runs all tests on this machine. Only run individual tests locally with `--test=TEST_NAME`. To run the full suite, commit and trigger CI yourself via the pipeline (`.claude/pipeline-handoff.md`) — autonomous CI is authorized (see Git Workflow above).
 
 ## Project Structure
 
-- `SWFRecomp/` — Recompiler: converts SWF bytecode to C (`src/action/action.cpp` is the main bytecode→C translator)
-- `SWFModernRuntime/` — Runtime: executes the generated C (`src/actionmodern/action.c` is ~90K lines, the core runtime)
+- `SWFRecomp/` — Recompiler: converts SWF bytecode to C. AVM1: `src/action/action.cpp` is the bytecode→C translator. AVM2: `src/abc/` (~106K lines: ABC parsing, verification, C emission)
+- `SWFModernRuntime/` — Runtime: executes the generated C. AVM1: `src/actionmodern/action.c` (~90K lines). AVM2: `src/avm2/` (~104K lines across 37 files)
 - `ruffle-tests/` — Ruffle test suites (since 2026-07-24 the FULL upstream corpus is mirrored, no AVM filtering; see `tests/swfs/_investigation/FULL_SUITE_IMPORT_AUDIT.md`):
   - `tests/swfs/avm1/` — ~795 AVM1 tests from Ruffle
   - `tests/swfs/avm2/` — ~1350 AVM2 tests from Ruffle
   - `tests/swfs/from_avmplus/` — 1574 AVM2 tests (Adobe Tamarin acceptance: ecma3/as3/e4x/regress)
   - `tests/swfs/from_gnash/` — 404 tests from Gnash (5 sub-suites)
   - `tests/swfs/from_shumway/` — 229 tests from Shumway (AVM1 + AVM2, unfiltered)
-  - nine small categories (`timeline`, `text`, `swf`, `import_assets`, `audio`, `fonts`, `visual`, `mixed_avm`, `stage3d`) — ~215 tests, CI `misc` group
+  - nine small categories (`timeline`, `text`, `swf`, `import_assets`, `audio`, `fonts`, `visual`, `mixed_avm`, `stage3d`) — ~228 tests, CI `misc` group
   - `tests/swfs/regression/` — hand-written by this project, never downloaded; fully git-tracked. Run with `--tests-dir=ruffle-tests/tests/swfs/regression`. New custom tests go here, NOT in the upstream mirrors above (see that suite's `README.md`).
 - `SWFRecomp/tests/` — Old hand-written test suite (~170 trace + ~65 graphics test dirs as of 2026-11-28)
 - `SWFRecomp/scripts/` — Build scripts (build_test.sh, deploy_example.sh, etc.)
@@ -117,7 +108,7 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 
 ## Two Test Systems
 
-1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): ~4,580 upstream tests across the suites above, plus ~350 in `regression/`. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via GitHub Actions workflow (manual dispatch).
+1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): ~4,580 upstream tests across the suites above, plus ~350 in `regression/`. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via the `ruffle-tests.yml` GitHub Actions workflow (manual dispatch per change), plus the weekly scheduled `weekly-no-graphics.yml` canary (full corpus, no-graphics, and the upstream-report drift check).
 
 2. **Old tests** (`SWFRecomp/tests/`): The hand-written suite above. Per-test `validate.py` validators. Runner is `all_tests.sh`. Results in `test_results.json`. Run locally only.
 
@@ -133,6 +124,12 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
   from WSL (`python3 -m http.server 8010` → `http://localhost:8010/`).
   Full recipe, driver scripts, and the three interop gotchas:
   `tools/divergence/perf/WINDOWS_PLAYWRIGHT_FROM_WSL.md`.
+- **SWFRecomp-vs-Ruffle speed comparisons** use the scoreboard drivers
+  `tools/divergence/perf/pb_ours_win.py` / `pb_ruffle_win.py` / `pb_analyze.py`
+  and a profiling Ruffle build (`ruffle-perf-shim.patch`; current numbers and
+  protocol: `tools/divergence/perf/RWK_AB_STATUS.md`). The Robot Wants
+  Fishy / Ice Cream SWFs site-lock to maxgames.com: serve Ruffle's page under
+  that host (`PB_SITE_HOST`) or it shows a blank stage.
 
 ## Critical Runtime Architecture Notes
 
@@ -148,7 +145,7 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 
 ## Documenting Accepted Diffs and Ruffle/Flash Differences
 
-Four policy docs in `ruffle-tests/policy/` (cross-suite; moved out of `avm1/_investigation/` in repo cleanup B1, 2026-11-28) track cases where test diffs are permanent or intentional:
+The policy docs in `ruffle-tests/policy/` (index: `ruffle-tests/policy/README.md`) track cases where test diffs are permanent or intentional:
 
 - `ruffle-tests/policy/ACCEPTED_DIFFS.md` — Tests where some output lines will **never match** due to platform UB, inconsistent expected output, Flash quirks we can't replicate, or Flash UB we intentionally don't replicate. Each entry documents the category, example diff, explanation, and decision.
 - `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` — Differences between Ruffle (its golden, or its own implementation) and Flash Player 32. Ruffle's `output.txt` is usually the Flash recording; only a Flash Player 32 capture (`tools/flash-oracle/`) can show that a golden is wrong. Entries an FP32 capture shows were wrong, or that no longer apply, move to `ruffle-tests/policy/RUFFLE_VS_FLASH_RETIRED.md`.
@@ -158,6 +155,7 @@ Four policy docs in `ruffle-tests/policy/` (cross-suite; moved out of `avm1/_inv
 **When to update these docs:**
 - If you discover a test diff that cannot be fixed because it depends on C undefined behavior, platform-specific results, or internally inconsistent expected output → add it to `ACCEPTED_DIFFS.md` under the appropriate category.
 - If a Flash Player 32 capture shows a Ruffle golden (or Ruffle's behaviour) differs from Flash → add it to `RUFFLE_VS_FLASH_DIFFERENCES.md` with the capture path (and a `ruffle-tests/flash_fixes/` entry if the golden is wrong). Never cite our own output or reasoning alone; a claim without a capture is marked "unverified".
+- After editing `ruffle-tests/flash_fixes/fixes.json`, re-run `python3 scripts/generate_upstream_reports.py` (needs the mirrors downloaded) and commit the changed `ruffle-tests/upstream-reports/`. `python3 ruffle-tests/apply_flash_fixes.py --check` fails if a fixes entry has no report.
 - If you make an arbitrary implementation choice (not clearly documented in Flash specs) specifically to match Ruffle's expected output → add it to `RUFFLE_COMPAT_TWEAKS.md`.
 - If you deliberately replicate a documented Flash Player bug to match both Flash and Ruffle behavior → add it to `FLASH_BUGS_REPLICATED.md`.
 - Always include: test name, example diff, explanation of why it's unfixable/intentional, and the decision.
