@@ -7,6 +7,7 @@ behaviour or golden differs from Flash Player 32. Read them before calling a dif
 |---|---|
 | [`ACCEPTED_DIFFS.md`](ACCEPTED_DIFFS.md) | Diffs that will never match: platform-dependent results, internally inconsistent goldens, Flash quirks that can't be reproduced. Each excluded test is also listed in [`../ignored_tests.txt`](../ignored_tests.txt). |
 | [`RUFFLE_VS_FLASH_DIFFERENCES.md`](RUFFLE_VS_FLASH_DIFFERENCES.md) | Where Ruffle's golden or Ruffle's own behaviour differs from Flash Player 32, each with the FP32 capture. Wrong goldens are replaced through [`../flash_fixes/`](../flash_fixes/README.md) and have a report in [`../upstream-reports/`](../upstream-reports/README.md). |
+| [`RUFFLE_VS_FLASH_RETIRED.md`](RUFFLE_VS_FLASH_RETIRED.md) | Former `RUFFLE_VS_FLASH_DIFFERENCES.md` entries that an FP32 capture showed were wrong (CORRECTED) or that no longer apply (REMOVED), kept for traceability. |
 | [`RUFFLE_COMPAT_TWEAKS.md`](RUFFLE_COMPAT_TWEAKS.md) | Implementation choices made to match Ruffle's expected output where the right behaviour was unclear. Entries that a later FP32 capture settled say so at the top. |
 | [`FLASH_BUGS_REPLICATED.md`](FLASH_BUGS_REPLICATED.md) | Flash Player bugs that we reproduce on purpose, because Flash and Ruffle both show them. |
 | [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md) | The 2026-11-28 re-check of every `RUFFLE_VS_FLASH_DIFFERENCES.md` entry against FP32. |

@@ -1,6 +1,6 @@
 # B1 audit: `RUFFLE_VS_FLASH_DIFFERENCES.md` against Flash Player 32 (2026-11-28)
 
-Repo cleanup slice B1 (plan §16, ruling D13a). Every entry of [`RUFFLE_VS_FLASH_DIFFERENCES.md`](RUFFLE_VS_FLASH_DIFFERENCES.md) was re-checked
+Repo cleanup slice B1 (plan §16, ruling D13a). Every entry of [`RUFFLE_VS_FLASH_DIFFERENCES.md`](RUFFLE_VS_FLASH_DIFFERENCES.md) (the CORRECTED and REMOVED ones now live in [`RUFFLE_VS_FLASH_RETIRED.md`](RUFFLE_VS_FLASH_RETIRED.md)) was re-checked
 with the local FP32 oracle (`tools/flash-oracle/`, LNX 32,0,0,465). Traces used direct pinned mode; images used the `draw()` wrapper at
 the test's quality, or `--screen` for the non-LAYER blends. The FP32 output was compared with the graded golden (Ruffle's `output.txt`, or the
 `flash_fixes` swap where one exists), with the upstream original in `~/CC/ruffle`, and with `output.ruffle.txt`. Our verdict is the
