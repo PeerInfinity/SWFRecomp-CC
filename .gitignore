@@ -49,7 +49,7 @@ docs/recompiler/host/
 !ruffle-tests/tests/swfs/_rando/**/*.swf
 # Allow the Flash oracle's capture wrappers and tick probes (built by
 # tools/flash-oracle/capture/build.sh and the probes' TickProbe.as; repo
-# cleanup S7, Robert 2026-11-28 — they were force-added before this rule).
+# cleanup S7, the maintainer's ruling 2026-11-28 — they were force-added before this rule).
 !tools/flash-oracle/capture/*.swf
 !tools/flash-oracle/probes/*/test.swf
 # SWF policy (repo cleanup D10/S7): never `git add -f` a SWF. A SWF is tracked

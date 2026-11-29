@@ -8,7 +8,8 @@
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, basename } from 'node:path';
-const AP = '/home/robert/CC/Archipelago-CC';
+import { homedir } from 'node:os';
+const AP = process.env.ARCHIPELAGO_DIR || join(homedir(), 'CC', 'Archipelago-CC');
 const { chromium } = await import(`${AP}/node_modules/playwright/index.mjs`);
 const { HEADLESS_LOGIC_ONLY_ARGS } = await import(`${AP}/scripts/procgen/headlessChromium.js`);
 const { takeBoxLock } = await import(`${AP}/scripts/procgen/boxLock.js`);

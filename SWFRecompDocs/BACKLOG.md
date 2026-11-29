@@ -703,7 +703,7 @@ first).
   comparison the harness has given up. (2026-09-22, session 20)
 - **`SWFRecomp/build/run-SWFRecomp.sh` hardcodes the LIVE tree's binary.** The
   wrapper is untracked (`build/` is gitignored) and its only line is
-  `exec /home/robert/CC/SWFRecomp-CC/SWFRecomp/build/SWFRecomp "$@"`, so any
+  `exec <live repo root>/SWFRecomp/build/SWFRecomp "$@"` (an absolute path), so any
   worktree-based build that goes through the wrapper silently runs the live
   tree's recompiler instead of its own. Harmless whenever the two binaries
   agree — which is how it has gone unnoticed — and silently wrong the moment a

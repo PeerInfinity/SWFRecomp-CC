@@ -8,7 +8,7 @@ import asyncio, http.server, socketserver, threading, os, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
 
-DOCS = Path("/home/robert/CC/SWFRecomp-CC/docs2")
+DOCS = Path(__file__).resolve().parents[3] / "docs2"
 PORT = 8546
 SETTLE = float(sys.argv[1]) if len(sys.argv) > 1 else 8.0
 CAPTURE = float(sys.argv[2]) if len(sys.argv) > 2 else 15.0

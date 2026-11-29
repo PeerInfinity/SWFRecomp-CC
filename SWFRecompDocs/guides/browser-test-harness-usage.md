@@ -148,7 +148,7 @@ tools/browser-test/runs/<demo-id>/
 
 ```
 demo_id              : glaiel/Pong
-docs_root            : /home/robert/CC/SWFRecomp-CC/docs2
+docs_root            : <repo root>/docs2
 out                  : /tmp/browser-test-smoke/pong
 wall_clock_seconds   : 6.0
 snapshot_interval_s  : 2.0

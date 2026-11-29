@@ -9,7 +9,7 @@ SwiftShader (software) and useless for perf; this drives the real Windows GPU.
 WSL interop is enabled (`/proc/sys/fs/binfmt_misc/WSLInterop` = enabled), so WSL
 can execute Windows `.exe`s. The Windows host already has **Python 3.12 +
 Playwright 1.61** (user site-packages) with browsers installed at
-`C:\Users\Robert\AppData\Local\ms-playwright`. Calling the Windows `python.exe`
+`%LOCALAPPDATA%\ms-playwright`. Calling the Windows `python.exe`
 launches the browser as a native Windows process on the real desktop/GPU — no X
 server / WSLg needed.
 
@@ -17,7 +17,7 @@ server / WSLg needed.
 1. **`python.exe`, never `python3`.** `python.exe` is the Windows interpreter (on
    the Windows PATH, appended to WSL's PATH); `python3` is Linux (no Playwright).
    Confirm: `python.exe -c "import playwright,sys;print(sys.version,playwright.__file__)"`
-   → `3.12.8 … C:\Users\Robert\AppData\Roaming\Python\...\playwright`.
+   → `3.12.8 … %APPDATA%\Python\...\playwright`.
 2. **Windows paths only.** Windows `python.exe` can't take `/home/...` or `/mnt/c/...`
    as a script arg. Put the script on a Windows-visible disk and convert with
    `wslpath -w`. **Scratch dir: `C:\playwright\`** (per the user) = `/mnt/c/playwright/`

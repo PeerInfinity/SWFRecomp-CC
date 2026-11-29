@@ -52,7 +52,7 @@ trace(ord("é"));
 
 ### Build the test:
 ```bash
-cd /home/user/SWFRecomp-CC/SWFRecomp
+cd SWFRecomp   # from the repo root
 ./scripts/build_test.sh char_to_ascii_swf_4 native
 ```
 

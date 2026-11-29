@@ -1,6 +1,6 @@
 # Repo cleanup plan: make SWFRecomp-CC presentable to the Ruffle team
 
-**Agreed:** 2026-11-28, discussion session with Robert (launched by `s30-coordinator`). Base commit `3e60edbaf`.
+**Agreed:** 2026-11-28, discussion session with the maintainer (launched by `s30-coordinator`). Base commit `3e60edbaf`.
 **Rules for every slice:** forward-only (no history rewrite, no force-push). Commit straight to `master`. Stage
 files by name. One slice per session. A slice that moves paths runs only while no fan-out or ladder session is using
 the shared tree. Never run full suites locally; CI is needed only for slices that touch CI or the runtime.
@@ -43,7 +43,7 @@ the shared tree. Never run full suites locally; CI is needed only for slices tha
   - 8 old worktrees beside the repo, plus 1 prunable one in the scratchpad.
 - No Flash binaries are tracked. `docs2/` holds only the OSS mp3 demo (the non-OSS games are untracked).
 
-## 2. Decisions (Robert, 2026-11-28)
+## 2. Decisions (the maintainer, 2026-11-28)
 
 | # | Decision | Ruling |
 |---|---|---|
@@ -52,14 +52,14 @@ the shared tree. Never run full suites locally; CI is needed only for slices tha
 | D3 | Future fan-out reports | **Written to the history repo.** The main repo gets code plus the durable state docs only (`PROJECT_STATE.md`, `NO_GO_REGISTER.md`, playbooks, arcs). |
 | D4 | Agent files (`CLAUDE.md`, `.claude/`) | **Keep them at the root and say so in the README:** the project is developed with Claude Code sessions, and `CLAUDE.md` is the agent manual. |
 | D5 | Dead files | **Delete them.** The plan lists each one (§3, S3). The slice re-checks references before each delete. Git history keeps them. |
-| D6 | Branches and worktrees | **Prune the merged local branches and the old worktrees** (check each worktree for uncommitted work first). Review the remote branches one at a time with Robert. |
+| D6 | Branches and worktrees | **Prune the merged local branches and the old worktrees** (check each worktree for uncommitted work first). Review the remote branches one at a time with the maintainer. |
 | D7 | Rename `master` → `main` | **No.** Ruffle itself uses `master` (`ruffle-rs/ruffle`, checked 2026-11-28). A rename touches 43 workflows and scripts, `CLAUDE.md`, the pipeline handoff, memories, every worktree and cloud env, and the Pages config, and gives the audience nothing. Recorded in `NO_GO_REGISTER.md` by S1. |
 | D8 | Side projects | **Decided in S2** (2026-11-28): per-path rulings D8a–D8l below. Finished-game one-offs, reports and provenance captures go to the history repo; the perf dumps are deleted; everything that tests or drives code still here stays. Executed by S2b. |
 | D9 | Order | Structural moves first, so the docs written later point at final paths. The prune is independent. |
-| D10 | SWF files in git (S2, 2026-11-28) | **The SWFs already tracked stay in both repos** (no history purge, and the history repo is not deleted and re-created). **No more `git add -f`:** a SWF is tracked only when a `.gitignore` allow rule covers it. Robert wants to review the tracked SWFs in detail first (slice S7). Until S7 rules, `tools/coord/COORDINATOR_BRIEF_TEMPLATE.md:80` ("`git add -f` the `.swf` fixtures") is left unchanged; no fan-out is planned before then. The history repo got a `.gitignore` (`*.swf`, build outputs, Flash binaries; `7879606`). |
-| D11 | Sibling repos `seedling-wasm` and `swfrecomp-browser` (Robert, 2026-11-28) | **Both join the cleanup.** Rulings and slices are in §10. In short: rebuild the vanilla Seedling now; swfrecomp-browser release 4 waits for Archipelago-CC's p4h; one docs discussion covers both repos; no history shed; protect p4h's worktrees and branches; leave the old `PeerInfinity/SWFRecomp` and `SWFModernRuntime` forks as they are. |
+| D10 | SWF files in git (S2, 2026-11-28) | **The SWFs already tracked stay in both repos** (no history purge, and the history repo is not deleted and re-created). **No more `git add -f`:** a SWF is tracked only when a `.gitignore` allow rule covers it. The maintainer wants to review the tracked SWFs in detail first (slice S7). Until S7 rules, `tools/coord/COORDINATOR_BRIEF_TEMPLATE.md:80` ("`git add -f` the `.swf` fixtures") is left unchanged; no fan-out is planned before then. The history repo got a `.gitignore` (`*.swf`, build outputs, Flash binaries; `7879606`). |
+| D11 | Sibling repos `seedling-wasm` and `swfrecomp-browser` (the maintainer, 2026-11-28) | **Both join the cleanup.** Rulings and slices are in §10. In short: rebuild the vanilla Seedling now; swfrecomp-browser release 4 waits for Archipelago-CC's p4h; one docs discussion covers both repos; no history shed; protect p4h's worktrees and branches; leave the old `PeerInfinity/SWFRecomp` and `SWFModernRuntime` forks as they are. |
 
-### D8 side-project rulings (S2, Robert, 2026-11-28)
+### D8 side-project rulings (S2, the maintainer, 2026-11-28)
 
 The inventory was taken at `d81f64081`. Counts are tracked files. "Refs" are other tracked files naming the path. Rule
 behind every ruling: **anything that tests or drives code still in this repo stays**; finished-game one-offs, reports
@@ -123,9 +123,9 @@ Arc docs for Seedling, EQ, Snailiad, Archipelago and DJ in `plans/` stay (S1 rul
   - the Archipelago randomizer: `ruffle-tests/tests/swfs/_rando`;
   - N game work: captures, fixtures, docs. The procgen arc is CANCELLED, so it is inventoried only, never resumed;
   - the Seedling and perf data and tooling: `tools/divergence/perf`;
-  - `_swfbridge`, `docs/injector`, `docs/examples.staging`, `SWFRecomp/wasm_recompiler_demo`, and anything else Robert
+  - `_swfbridge`, `docs/injector`, `docs/examples.staging`, `SWFRecomp/wasm_recompiler_demo`, and anything else the maintainer
     names.
-- For each, Robert chooses: stays, its own repo, or the history repo.
+- For each, the maintainer chooses: stays, its own repo, or the history repo.
 - Append the rulings to this plan as §2 D8a… and add an execution slice (S2b) if anything moves.
 - **Done:** the rulings and the S2b slice line are committed to this file.
 
@@ -197,15 +197,15 @@ citations; `du -sh tools/divergence/perf` is under 1 MB.
 - For each of the 8 worktrees, check `git -C <wt> status` and check for commits not reachable from master. Report
   anything unlanded before removing it, then `git worktree remove` and `git worktree prune`.
 - Delete the 290 merged local branches with `git branch -d`. `-d` refuses unmerged branches, so it is safe; the 3
-  unmerged ones (`seedling-wasm-leak` and the rest) are listed for Robert.
+  unmerged ones (`seedling-wasm-leak` and the rest) are listed for the maintainer.
 - **D11 exception:** leave `SWFRecomp-CC-p4h` and `SWFRecomp-CC-p4h-rc1` (Archipelago-CC's p4h build trees) and `seedling-wasm-leak` alone until an Archipelago-CC session says which ones it still needs.
-- Review the remote branches with Robert one at a time (`claude/*` cloud-worker branches, `lowq-fixes`, `t5-iso-v1`).
+- Review the remote branches with the maintainer one at a time (`claude/*` cloud-worker branches, `lowq-fixes`, `t5-iso-v1`).
   Keep `ruffle-test-results` and `ruffle-image-results`.
-- **Done:** `git worktree list` shows only the main tree, plus any worktree Archipelago-CC still needs (D11). `git branch` lists master plus the branches Robert chose to
+- **Done:** `git worktree list` shows only the main tree, plus any worktree Archipelago-CC still needs (D11). `git branch` lists master plus the branches the maintainer chose to
   keep. The remote branch list matches his rulings.
 
-**S7: SWF review and whitelist (discussion with Robert, then execution; ruled in D10).**
-- Robert reviews the tracked SWFs path by path. At S2 (2026-11-28) there were 586 in the main repo:
+**S7: SWF review and whitelist (discussion with the maintainer, then execution; ruled in D10).**
+- The maintainer reviews the tracked SWFs path by path. At S2 (2026-11-28) there were 586 in the main repo:
   - 389 in `regression/` (322 of 347 dirs have a generator);
   - the rest in `docs/examples`, `_rando`, the divergence gates and tracer, `demos/`, `docs/injector` and `docs/recompiler`.
   - 5 of them were force-added outside any allow rule: `tools/flash-oracle/capture/{PinStub,CaptureWrapper}.swf`,
@@ -217,7 +217,7 @@ citations; `du -sh tools/divergence/perf` is under 1 MB.
 - Origin, for the record: the 8 allow rules were each added by an agent session inside a feature commit, with a stated
   reason (2026-02-06 … 2026-09-02). The force-adds are a fan-out habit: seen in s27 worker reports, written into the s30
   coordinator brief (`638d02461`), and carried into `tools/coord/COORDINATOR_BRIEF_TEMPLATE.md:80` by S1.
-- Then: give every SWF that is kept an allow rule. Untrack (forward-only `git rm --cached`) any that Robert rules out.
+- Then: give every SWF that is kept an allow rule. Untrack (forward-only `git rm --cached`) any that the maintainer rules out.
   Replace the template's `git add -f` line with the ruled procedure.
 - **Done:** `git ls-files -ci --exclude-standard` is empty in both repos, and no brief, template or playbook tells a
   session to `git add -f` a SWF.
@@ -336,14 +336,14 @@ Ruffle migrated its SharedObject tests to the SWF runner on 2026-11-28 (`76660b1
 
 ### Next slice
 
-**S2: side-project inventory and decision** (a discussion session with Robert; see §3 S2). Nothing in S1 blocks it. The
+**S2: side-project inventory and decision** (a discussion session with the maintainer; see §3 S2). Nothing in S1 blocks it. The
 N capture/fixture dirs under `plans/`, `flash-oracle-captures` and `tools/divergence/perf/` are untouched and wait for
 S2. S6 (prune) is independent and can run any time no session is active. The 8 worktrees may hold untracked copies of
 moved paths; check them against the history checkout, not master (memory `fanout-worktree-residue-self-archives`).
 
 ## 7. S2 closeout (2026-11-28, discussion session `cleanup-s2-side-projects`)
 
-**Done:** Robert ruled on every candidate (§2 D8a–D8l) and on the SWF question (§2 D10). This session moved and deleted
+**Done:** the maintainer ruled on every candidate (§2 D8a–D8l) and on the SWF question (§2 D10). This session moved and deleted
 nothing in the main repo. It made one change in the history repo, the `.gitignore` (`7879606`).
 - **Brief deltas:**
   - The perf dumps are **deleted**, not moved (D8f). There are 13 of them, 19.5 MB; S2's first estimate was 17.9 MB.
@@ -351,7 +351,7 @@ nothing in the main repo. It made one change in the history repo, the `.gitignor
   - New slice S7.
   - The N procgen row in `NO_GO_REGISTER.md` ("docs stay in place") needs an edit in S2b.
 - **Next slice: S2b** (execution; run it only while the tree is quiet). S3–S6 are unchanged. S7 (SWF review) needs
-  Robert, and must run before the next fan-out or the template line in D10 must be changed first.
+  the maintainer, and must run before the next fan-out or the template line in D10 must be changed first.
 
 ## 8. S2b closeout (2026-11-28, session `cleanup-s2b-extraction`)
 
@@ -416,7 +416,7 @@ The 13 dumps in `tools/divergence/perf` (19.5 MB): 5 `seedling_profile_*.json`, 
 ### Next slice
 
 **S3: root declutter and dead files** (§3 S3; run it only while the tree is quiet; it needs a full CI run). S6 is
-independent. S7 (SWF review with Robert) still has to precede the next fan-out.
+independent. S7 (SWF review with the maintainer) still has to precede the next fan-out.
 
 ## 9. S3 closeout (2026-11-28, session `cleanup-s3-root-declutter`)
 
@@ -456,7 +456,7 @@ the deleted files), plus this closeout. History repo import `2d2f63f`. The tree 
 | Path | Grep result |
 |---|---|
 | `md-files.json`, `repository-data.json`, `CC/` (2025 prompt scripts + `CC/docs`) | Only read by `CC/scripts` |
-| `local_swf_batch/{README.md,.gitkeep}` | **Live dir, tracked files dead.** It is `build_swf_batch.sh`'s default input (also in `guides/building-docs2-demos.md`). The directory stays as an untracked local working dir: `.gitignore` now ignores all of `/local_swf_batch/`, and the README's two facts moved into the script header. Robert's local `Snake.swf` there is untouched. |
+| `local_swf_batch/{README.md,.gitkeep}` | **Live dir, tracked files dead.** It is `build_swf_batch.sh`'s default input (also in `guides/building-docs2-demos.md`). The directory stays as an untracked local working dir: `.gitignore` now ignores all of `/local_swf_batch/`, and the README's two facts moved into the script header. The maintainer's local `Snake.swf` there is untouched. |
 | `SWFModernRuntime/test_*.c` (5), `Makefile.test*` (4) | Only the component README (rewritten) |
 | `SWFRecomp/tests-wip/` (8) | none |
 | `docs/examples.staging/` (5, D8k) | none. Pages redeployed: see CI. |
@@ -510,7 +510,7 @@ were updated. No memory cited a moved or deleted doc.
 (it still lists 2025 content). S6 is independent. S7 (SWF review) must still precede the next fan-out, and
 `tools/coord/COORDINATOR_BRIEF_TEMPLATE.md:80` is untouched.
 
-## 10. Sibling repos: seedling-wasm and swfrecomp-browser (D11, Robert, 2026-11-28)
+## 10. Sibling repos: seedling-wasm and swfrecomp-browser (D11, the maintainer, 2026-11-28)
 
 Ruled in discussion session `repo-cleanup-discussion` while S3 ran. Recorded here after S3's closeout landed.
 
@@ -538,7 +538,7 @@ Ruled in discussion session `repo-cleanup-discussion` while S3 ran. Recorded her
 |---|---|
 | D11a | **Rebuild only the vanilla `seedling_original`** on the latest SWFRecomp-CC, from its own SWF bytes (`~/CC/seedling_original_build/Seedling_original_r1.swf`, md5 `a543c03a…`): no mxmlc, no inject. Commit to seedling-wasm only (the build dir, the `builds.json` entry and the README table row). Run Archipelago-CC's pins check and README generator READ-ONLY to produce and check them. An Archipelago-CC session gets a note asking it to bump the submodule under its own gates. The bot builds are not rebuilt here. |
 | D11b | **swfrecomp-browser release 4 waits** until Archipelago-CC makes p4h the default. Then it is built on the recompiler commit Archipelago ships (`746c39489`, or newer if p4h is rebuilt), so the pin holds. |
-| D11c | **Docs: discuss first.** Robert thinks the seedling-wasm docs might be fine as they are. One discussion covers seedling-wasm and swfrecomp-browser. Suggested so far: one line in the swfrecomp-browser README linking SWFRecomp-CC's live Pages copy. |
+| D11c | **Docs: discuss first.** The maintainer thinks the seedling-wasm docs might be fine as they are. One discussion covers seedling-wasm and swfrecomp-browser. Suggested so far: one line in the swfrecomp-browser README linking SWFRecomp-CC's live Pages copy. |
 | D11d | **No history shed for seedling-wasm.** Prune its stale branch `p4f-rebuild` (2026-10-04). Keep `p4h-main` and `p4h-rc1`. |
 | D11e | **Protect p4h's things:** the SWFRecomp-CC worktrees `SWFRecomp-CC-p4h` and `SWFRecomp-CC-p4h-rc1`, and the seedling-wasm branches `p4h-main` and `p4h-rc1`. S6 asks an Archipelago-CC session before touching any of them. |
 | D11f | **Leave the old forks `PeerInfinity/SWFRecomp` and `PeerInfinity/SWFModernRuntime` as they are.** No archive flag, no pointer README. |
@@ -557,11 +557,11 @@ Ruled in discussion session `repo-cleanup-discussion` while S3 ran. Recorded her
     pins check passes, run read-only against the updated submodule checkout. The smoke test is recorded. The handoff
     note is delivered.
 - **R2: swfrecomp-browser release 4 (D11b), gated on Archipelago-CC making p4h the default.**
-  - **Also (Robert, 2026-11-28):** refresh `release.json`'s `files[]` inventory, which went stale with R4's docs-only commit `16a80c7` (old README hashes, 3 new `licenses/` files missing). Nothing reads those rows, so the refresh waits for R2. The gate is P2, Archipelago's p4h default flip.
+  - **Also (the maintainer, 2026-11-28):** refresh `release.json`'s `files[]` inventory, which went stale with R4's docs-only commit `16a80c7` (old README hashes, 3 new `licenses/` files missing). Nothing reads those rows, so the refresh waits for R2. The gate is P2, Archipelago's p4h default flip.
   - `make_release.py --rebuild` at the shipped recompiler commit.
   - **Done:** release 4 is pushed, `release.json`'s `source.commit` equals the shipped Seedling build's recompiler,
     the Pages page loads and recompiles one example, and Archipelago-CC has been told.
-- **R3: docs discussion for seedling-wasm and swfrecomp-browser (D11c), after R1.** A discussion with Robert. Rulings
+- **R3: docs discussion for seedling-wasm and swfrecomp-browser (D11c), after R1.** A discussion with the maintainer. Rulings
   are appended here; an edit slice follows only if he rules one.
 
 ### R1 closeout (2026-11-28, session `cleanup-r1-vanilla-seedling`)
@@ -605,7 +605,7 @@ The other three builds are untouched.
   stay memory-only. `capabilities` stays `[]` because nothing drives a demo. Declaring `sosave` is Archipelago's call.
 - **NOT DONE: deleting `p4f-rebuild`.** The auto-mode classifier denied `git push origin --delete p4f-rebuild`.
   - The branch is fully merged into `main` (`2de3163`), and no tracked Archipelago-CC file names it.
-  - Robert can run that command, or approve it for a later session.
+  - The maintainer can run that command, or approve it for a later session.
   - `p4h-main` and `p4h-rc1` are untouched (D11e).
 - **Archipelago-CC handoff note:** seedling-wasm `main` moved `a335206` → `ecc5eaf`. Only `seedling_original` changed:
   - its `.wasm` and `.js`, its `builds.json` entry (md5s, bytes, `source.recompiler` = `8e6ef0c35…`, a new `builtFrom`
@@ -658,7 +658,7 @@ with Archipelago-CC `origin/main` `c0cf42327d` checked for the gates.
 | D11c3 | **Everything else in seedling-wasm stays as it is:** the table wording, the role legend, `pin-policy.md` and `history.md`, including the stale "History size" line. |
 
 **Edit slice R4 (D11c1, D11c2), after A1 (landed `ab18c4dff`):**
-- Robert's rulings above explicitly authorize these two commits in the sibling repos; no other file there is to be
+- The maintainer's rulings above explicitly authorize these two commits in the sibling repos; no other file there is to be
   touched.
 - **swfrecomp-browser:** README (the link line near the top; the licence section's sentence and new rows) plus
   `licenses/` copies of `SWFModernRuntime/third_party/ruffle/LICENSE-MIT*.txt`. Credit only what is in release 3
@@ -695,7 +695,7 @@ with Archipelago-CC `origin/main` `c0cf42327d` checked for the gates.
     still holds the old README md5/sha256 and omits the three new licence files. The precedent `6c5b422` re-ran
     `make_release.py` for its README edit, which rewrote only that inventory and `totalBytes`. Nothing reads these rows:
     Archipelago-CC pins `source.commit`, and `make_release.py` checks only `build.files`. A page-only
-    `make_release.py` run would refresh them, so either R2 does it, or Robert can rule a one-line follow-up.
+    `make_release.py` run would refresh them, so either R2 does it, or the maintainer can rule a one-line follow-up.
 - **seedling-wasm `main` `ecc5eaf` → `e9d8769`** (D11c2): one paragraph appended to `README.md` §Licence, outside the
   generated region, with no new file. The game is Unlicense, but each `.wasm` also contains SWFModernRuntime (MIT,
   including Ruffle-ported code used under MIT) and third-party pieces. It links SWFRecomp-CC `master`'s `LICENSE`,
@@ -744,7 +744,7 @@ repo `882fdf0` holds the three check reports at
   layout and statuses. `ruffle-tests/tests/swfs/_investigation/ENVIRONMENT_SETUP.md` (2026-02, stale paths) got a
   "superseded by GETTING_STARTED" banner.
 
-### Deviation: Ruffle attribution (a brief delta, flag for Robert)
+### Deviation: Ruffle attribution (a brief delta, flag for the maintainer)
 
 The README draft said "we copy no Ruffle code". That is **false**: about 30 runtime files (`avm2/` ×23,
 `actionmodern/` ×3, `libswf/` ×2, `rendering/` ×1, `SWFRecomp/src/abc/` ×1) carry functions marked as ports of
@@ -752,7 +752,7 @@ Ruffle source. Examples: `f64_to_string`, the avmplus qsort, ByteArray, BitmapDa
 `THIRD_PARTY_NOTICES.md` had no Ruffle row. S4 added one, plus Ruffle's MIT text at
 `SWFModernRuntime/third_party/ruffle/LICENSE-MIT.txt` (Ruffle is MIT OR Apache-2.0; we chose MIT to match `LICENSE`).
 The README now says plainly that behaviours were ported. This is docs only, but it is a licensing statement, so
-**Robert should confirm the MIT choice and the wording.** A per-file audit (which functions, which Ruffle commit) was
+**The maintainer should confirm the MIT choice and the wording.** A per-file audit (which functions, which Ruffle commit) was
 not done.
 
 ### The fresh-clone check (plan §3 S4 done-line)
@@ -788,10 +788,10 @@ Docs only. No code, CI or Pages path changed.
 ### Next slice
 
 **S5: docs entry point and ARCHITECTURE** (§3 S5). `README.md` links `SWFRecompDocs/README.md`, which still lists 2025
-content; S5 rewrites it and must add the ARCHITECTURE link to the README. Also open for Robert: confirm the Ruffle
+content; S5 rewrites it and must add the ARCHITECTURE link to the README. Also open for the maintainer: confirm the Ruffle
 attribution above. S6 is independent; S7 must still precede the next fan-out.
 
-## 12. Ruffle attribution and first-build fixes (D12, Robert, 2026-11-28)
+## 12. Ruffle attribution and first-build fixes (D12, the maintainer, 2026-11-28)
 
 Ruled after S4 found Ruffle ports that nobody had credited (§11).
 
@@ -873,7 +873,7 @@ Ruled after S4 found Ruffle ports that nobody had credited (§11).
 **Rule for new ports:** cite the Ruffle file path in the comment, and add a row to the table.
 
 ### Next slice
-S5 and S7 are done (§13, §14), so the next slice is **S6** (branch and worktree prune, §3 S6). Open for Robert: the
+S5 and S7 are done (§13, §14), so the next slice is **S6** (branch and worktree prune, §3 S6). Open for the maintainer: the
 seedling-wasm `p4f-rebuild` delete (§10 R1).
 
 ## 13. S5 closeout (2026-11-28, session `cleanup-s5-docs-index-architecture`)
@@ -925,7 +925,7 @@ $ python3 SWFRecompDocs/scripts/check_links.py ruffle-tests/tests/swfs/_investig
 
 The external links in the two new docs (history repo, `SWFRecomp/SWFRecompDocs`, Dawn) return HTTP 200.
 
-### Notes for Robert
+### Notes for the maintainer
 
 - The plan has **no "A1 closeout" section** yet, although A1 landed in `ab18c4dff` (§12 asks for one, with a
   per-change graphics CI run). S5 used the A1 table and commit message as the record and did not write A1's closeout.
@@ -937,7 +937,7 @@ The external links in the two new docs (history repo, `SWFRecomp/SWFRecompDocs`,
 
 **S6: branch and worktree prune** (§3 S6), protecting p4h's things per D11e (the `SWFRecomp-CC-p4h` and
 `SWFRecomp-CC-p4h-rc1` worktrees, seedling-wasm's `p4h-main` and `p4h-rc1`) and the `seedling-wasm-leak` branch (§3 S6)
-until an Archipelago-CC session says which it still needs. **S7: the SWF review with Robert**
+until an Archipelago-CC session says which it still needs. **S7: the SWF review with the maintainer**
 (§3 S7), which must still precede the next fan-out.
 
 ## 14. S7 closeout (2026-11-28, discussion + execution session `cleanup-s7-swf-whitelist`)
@@ -970,11 +970,11 @@ longer tells a session to `git add -f` a SWF. Nothing was untracked, so there wa
     (s29 `tab_edge_corpus.swf`), and Gnash `misc-ming.all/EmbeddedFontTest` twice (s30 `smalltext_on.swf`).
   - Embedded fonts are synthetic, or OSS fonts taken from corpus SWFs or the system: Bitstream Vera, Noto Sans, DejaVu Sans.
   - The exception is the history-repo s30 `ypen_scope_probe`, which embeds **Arial** outlines copied from Ruffle's
-    `text/style_changes_in_html` (Ruffle ships them). Robert kept it.
+    `text/style_changes_in_html` (Ruffle ships them). The maintainer kept it.
   - Outside the SWF scope, for the record: `SWFRecomp/tests/graphics/define_edit_text/04B_03__.TTF` (freeware pixel
     font, by way of Seedling) is tracked.
 
-### Rulings (Robert, 2026-11-28)
+### Rulings (the maintainer, 2026-11-28)
 1. Main-repo groups regression, docs/examples, demos, docs/injector, `_rando`, gates and tracer: **keep all**
    under their existing rules.
 2. The 4 Flash-oracle SWFs: **keep**, and add the allow rules `!tools/flash-oracle/capture/*.swf` and
@@ -1035,13 +1035,13 @@ S6 (branch and worktree prune, §3 S6) is unchanged. S7 no longer blocks the nex
 
 ### Local branches (291 deleted)
 - 288 deleted with `git branch -d`, which refuses unmerged branches.
-- 3 unmerged branches were deleted with `-D`, on Robert's explicit word for each:
+- 3 unmerged branches were deleted with `-D`, on the maintainer's explicit word for each:
   - `claude/explore-repository-files-011CUq1NmiHuuom4iGjkCrf1` (`77a8c8d2a`, 2025-11-05, repo-access notes);
   - `t5-iso-base` (`dce1e5bec`) and `t5-iso-v1` (`51a337d5d`), the July tranche-5 CI isolation arms.
 - **Brief delta:** §3 S6 counted `seedling-wasm-leak` among the unmerged branches, but it is 0 commits ahead of
   master, so it is merged. It is kept only because of the D11e hold, and `-d` would delete it at re-ask time.
 
-### Remote branches (11 deleted, Robert's rulings)
+### Remote branches (11 deleted, the maintainer's rulings)
 | Branch | Last commit | State | Why it could go |
 |---|---|---|---|
 | `claude/swfrecomp-loaded-shell-phase2-ay014w` | 2026-11-23 | 3 ahead | s26 worker; patch and report in the history repo `session26-fanout-reports/` |
@@ -1059,7 +1059,7 @@ The `git push origin --delete` was not blocked by the permission check.
 ### Next slice
 **R2, plus the P2 re-ask for the held worktrees and `seedling-wasm-leak`.** Both wait for Archipelago-CC's P2.
 
-## 16. Blind review and its fixes (D13, Robert, 2026-11-28)
+## 16. Blind review and its fixes (D13, the maintainer, 2026-11-28)
 
 **The review:**
 - The session `blind-review` was launched from the local Ruffle checkout (`~/CC/ruffle`), so it had no SWFRecomp-CC
@@ -1267,7 +1267,7 @@ follow-up captured it with the new direct-mode screenshot: 0 channels off the go
 **Unverified markers:** entries citing no FP32 capture are marked "unverified (pre-oracle)": 16 in
 `ACCEPTED_DIFFS.md`, 3 in `RUFFLE_COMPAT_TWEAKS.md` and 4 in `FLASH_BUGS_REPLICATED.md`. They were not re-audited.
 
-**Follow-up (Robert, same day): the other three docs' markers tested too.** All 23 were run through FP32; the
+**Follow-up (the maintainer, same day): the other three docs' markers tested too.** All 23 were run through FP32; the
 table is in `B1_RVF_AUDIT.md` §"Follow-up".
 - **Refuted:**
   - the four `date` ACCEPTED_DIFFS entries. With `TZ=NPT-5:45`, FP32 reproduces every golden line except the current
@@ -1435,10 +1435,10 @@ so no CI.
 
 **R2 and the p4h re-ask both wait for Archipelago P2.**
 
-### D14: second blind review and its rulings (Robert, 2026-11-28)
+### D14: second blind review and its rulings (the maintainer, 2026-11-28)
 
 The second blind review (launched from `~/CC/ruffle` with no project context, master at `644c4861f`):
-`SWFRecomp-CC-history:SWFRecompDocs/plans/repo-cleanup/blind-review-2-2026-11-28.md`. Robert's rulings, slice D2
+`SWFRecomp-CC-history:SWFRecompDocs/plans/repo-cleanup/blind-review-2-2026-11-28.md`. The maintainer's rulings, slice D2
 (docs only, like D1):
 
 1. README speed bullet: match `performance-optimizations-vs-ruffle.md` and the measured state; state only what's measured.
@@ -1453,7 +1453,7 @@ The second blind review (launched from `~/CC/ruffle` with no project context, ma
 7. Session shorthand in visitor docs and the quoted code comments → plain statements with a history-repo link.
 8. Unfiled reports: D13b stands (nothing filed); one sentence in README + the generated index saying they are ready
    and held for the maintainer to file.
-9. GitHub description and topics: DRAFT only, Robert approves before anything is set.
+9. GitHub description and topics: DRAFT only, the maintainer approves before anything is set.
 10. Out of scope: splitting `action.c` (review #10b), a future code-health idea only.
 
 ### D2 closeout (2026-11-28, session `cleanup-d2-docs-fixes`)
@@ -1520,13 +1520,13 @@ brief → "the maintainer … in person".
 ALREADY 100, upstream-reports coverage OK. Pages deployed for the gallery wording (see commit log). No CI (docs and
 comments only).
 
-**GitHub metadata (draft, awaiting Robert):**
+**GitHub metadata (draft, awaiting the maintainer):**
 - Description (111 chars): `Ahead-of-time recompiler for Flash: SWF bytecode (AVM1 and AVM2) to C, run natively or as WebAssembly on WebGPU`
 - Topics: `flash`, `swf`, `actionscript`, `static-recompilation`, `webassembly`, `webgpu`, `ruffle`, `emulation`
 
 ### Next slice
 
-**R2 and the p4h re-ask wait for Archipelago P2. GitHub description/topics await Robert's approval.**
+**R2 and the p4h re-ask wait for Archipelago P2. GitHub description/topics await the maintainer's approval.**
 
 ### U2 closeout (2026-11-28, session `cleanup-u2-report-staleness`)
 
@@ -1581,3 +1581,77 @@ canary `46200703211` (`weekly-no-graphics.yml` dispatch, no-graphics, `categorie
 ### Next slice
 
 **R2 and the p4h re-ask wait for Archipelago P2.** Read the 2026-11-29 canary's drift line from its Combine job log.
+
+## 17. Personal-info scrub (2026-11-28, session `personal-info-scrub`)
+
+The maintainer's ruling (2026-11-28): the maintainer's first name and absolute home paths must not appear in the
+repositories' current trees, except in unrelated upstream instances. History is not rewritten; old commits keep them.
+
+**Counts (current tree, before → after, vendored `lib/` excluded):**
+
+| Repo | Name lines | Absolute-path lines | Files changed | After |
+|---|---|---|---|---|
+| SWFRecomp-CC | 115 (incl. names inside paths) | 46 | 45 | clean |
+| SWFRecomp-CC-history | 401 | 251 | 257 | clean |
+| swfrecomp-browser | 0 | 0 (text) | 0 | clean (see binaries below) |
+| seedling-wasm | 2 | 0 (text) | 0, report only | 2 hits, not fixed |
+
+**Guard:** a local check script (outside every repo, since it contains the strings it searches for; location in
+memory `no-personal-info-in-tracked-files`). It takes a repo path, `git grep`s the tracked text files for the name
+(case-insensitive, letter-bounded, so "Roberts" / "Robertson" pass) and for `/home/<user>`, `C:\Users\<user>`,
+`/mnt/c/Users/<user>`, and exits 1 on any hit outside the allowlist.
+
+- **Path allowlist:** `**/lib/**` (stb, lzma, SDL3, glfw, toml++, earcut — all vendored), `node_modules`, and the
+  upstream test mirrors `ruffle-tests/tests/swfs/{avm1,avm2,from_*}/<test>/` (our `_investigation/` and `_results/`
+  dirs under them are still checked).
+- **String allowlist:** third-party credits (Jeff Roberts, Robert Elz, Robert Readman, "robertson"), and generic
+  non-personal homes: `/home/runner` (GitHub Actions), `/home/user` (the cloud sessions' clone path, used by
+  `scripts/cloud_env_setup.sh`), `/home/web_user` (Emscripten's virtual FS), `/home/...`, `/home/<user>`. Allowlisted
+  strings are stripped before re-testing, so a line with a real hit beside one still fails.
+
+**Wording:** the first name → "the maintainer" (sentence-initial "The maintainer"); dates and quotes kept. GLOSSARY row is now
+**maintainer**: the project's owner (GitHub `PeerInfinity`). One history-repo sentence that quoted the name as a term
+(`blind-review-2026-11-28.md`) was reworded by hand. No pronoun for the maintainer survives next to a former name.
+
+**Paths:** inside the repo → repo-relative; outside → placeholders, all defined once in `GETTING_STARTED.md`
+§"Paths outside this repo": `$DAWN_INSTALL`, `$RUFFLE_DIR` / `~/CC/ruffle`, `$ARCHIPELAGO_DIR` /
+`~/CC/Archipelago-CC`, `~/CC/SWFRecomp-CC-history`, `~/CC/mtasc`, `emsdk/`, `C:\playwright\`, `$RUFFLE_N_DIR`,
+`$SWFRECOMP_DIR`, `$SCRATCH` / `<scratchpad>`, and `~/CC/<other>` for local game files. Mid-token paths in shell
+snippets (`VAR=`, `-L`) became `$HOME/...` so they still expand; session scratchpads became `<scratchpad>`.
+Data files (`seedling_c4_2026-09-14/results.txt`, the history repo's oracle `.log`/`.txt` captures) had only the
+home prefix redacted to `~`.
+
+**Scripts changed** (none run in CI; all `py_compile` / `node --check` / `bash -n` clean, and the edited root
+assignments evaluated to the same paths as before on this machine):
+- Main: `tools/browser-test/baseline-probes/{dj_gameplay,dj_info,dj_menu,pong_gameplay,pong_loading,pong_paddle_keys,snake_gameplay,snake_keyboard,snake_title}.py`,
+  `tools/divergence/game_drive/{death_verify,ready_probe}.py`, `tools/divergence/perf/{cdp_profile,n_swfrecomp_perf}.py`
+  (repo root from `__file__`); `tools/divergence/perf/seedling_hotloop_2026-09-16/probe.mjs` (`$ARCHIPELAGO_DIR`,
+  default `~/CC/Archipelago-CC`); `ruffle-tests/tests/swfs/_swfbridge/livetest/dj_loader/gen_fixture.py` writes the
+  `// Source:` header of `regions.js` with `~` (header fixed by hand; the preset is not on this machine to
+  regenerate). `gen_fixture.py --help` runs.
+- History: `snap-pixel-audit/{grade,changed}.py` and `tools/divergence/game_drive/minesweeper_perf_probe{,2}.py`
+  (`$SWFRECOMP_DIR`, default `~/CC/SWFRecomp-CC`); `snap-pixel-audit/abatch.sh` and `ruffle-tests/_rwk_tas/rwk_{drive,track}.py`
+  (`$SCRATCH`).
+- Template and rules: `tools/coord/COORDINATOR_BRIEF_TEMPLATE.md` (directive: "the maintainer", relative paths,
+  run the check) and one `CLAUDE.md` Git Workflow line.
+
+**seedling-wasm findings (report only; a commit there costs an Archipelago pin bump):**
+- `builds.json:103` — `"builtFrom"` string, "⚖ <first name> 2026-11-22: …".
+- `docs/history.md:243` — "⚖ <first name> 2026-11-22: *"I approve the rebuild, …"*".
+- Fix both on the next commit that seedling-wasm needs anyway (R2).
+
+**Deviations and findings:**
+- **Binaries embed build paths.** The check covers text files only (`git grep -I`). With `-a`, the main and history
+  repos have 0 binary hits, but swfrecomp-browser's `recompiler/host/graphics_host{,_avm2}.wasm` and seedling-wasm's 4
+  `.wasm` builds embed `__FILE__` strings with the maintainer's absolute build dirs. Fixing them means a rebuild
+  (a release in each repo), so they are left for the next release: add `-ffile-prefix-map=$HOME=~` (or
+  `-fmacro-prefix-map`) to the wasm build flags first.
+- `cdp_profile.py ruffle`'s old default was a dead session scratchpad; it now reads `$RUFFLE_N_DIR` (default
+  `/tmp/ruffle_n`). The 3 `SWFRecomp/tests/*/README.md` and `reference/wasm-build-process.md` generic `/home/user`
+  paths were made relative too, though the check allows that string.
+- No Pages content had hits; no deploy.
+
+### Next slice
+
+Unchanged: **R2 and the p4h re-ask wait for Archipelago P2.** R2 should also carry the two seedling-wasm text fixes
+and the wasm path-prefix flag.

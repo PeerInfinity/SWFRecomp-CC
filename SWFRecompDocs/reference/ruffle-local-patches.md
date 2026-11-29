@@ -10,7 +10,8 @@ Ruffle.
   — the complete working-tree diff (incl. the two new files), covering every
   patch below. Re-apply after updating the Ruffle checkout:
   ```bash
-  cd ~/CC/ruffle && git apply /home/robert/CC/SWFRecomp-CC/SWFRecompDocs/reference/ruffle-local-patches.patch
+  # from this repo's root; the Ruffle checkout is $RUFFLE_DIR (default ~/CC/ruffle)
+  git -C "${RUFFLE_DIR:-$HOME/CC/ruffle}" apply "$PWD/SWFRecompDocs/reference/ruffle-local-patches.patch"
   ```
 - **Base commit:** captured against upstream Ruffle HEAD `be11d7e89`
   ("chore: Bump the cargo-minor group with 13 updates", 2026-07-22). Regenerate
@@ -158,11 +159,12 @@ After re-applying and/or extending the patches in `~/CC/ruffle`, refresh the
 vendored copy (includes the untracked new files via intent-to-add, then undoes
 it):
 ```bash
-cd ~/CC/ruffle
+PATCH="$PWD/SWFRecompDocs/reference/ruffle-local-patches.patch"   # run from this repo's root
+cd "${RUFFLE_DIR:-$HOME/CC/ruffle}"
 git add -N exporter/src/automation.rs exporter/src/local_navigator.rs
 { echo "# Ruffle local patches vs upstream HEAD $(git rev-parse --short HEAD)"; \
   echo "# Re-apply: git apply <this file>  (from ~/CC/ruffle)"; echo "#"; \
-  git diff HEAD; } > /home/robert/CC/SWFRecomp-CC/SWFRecompDocs/reference/ruffle-local-patches.patch
+  git diff HEAD; } > "$PATCH"
 git reset -q -- exporter/src/automation.rs exporter/src/local_navigator.rs
 ```
 Then update the base-commit hash and any new env var / flag in this doc.

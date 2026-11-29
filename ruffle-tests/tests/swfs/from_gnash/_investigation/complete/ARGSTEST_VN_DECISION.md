@@ -61,8 +61,8 @@ test.
 
 1. **Diff against `output.fpN.ruffle.txt`**. For each version:
    ```
-   diff /home/robert/CC/SWFRecomp-CC/ruffle-tests/tests/swfs/from_gnash/actionscript.all/argstest-v6/output.fp9.txt \
-        /home/robert/CC/SWFRecomp-CC/ruffle-tests/tests/swfs/from_gnash/actionscript.all/argstest-v6/output.fp9.ruffle.txt
+   diff ruffle-tests/tests/swfs/from_gnash/actionscript.all/argstest-v6/output.fp9.txt \
+        ruffle-tests/tests/swfs/from_gnash/actionscript.all/argstest-v6/output.fp9.ruffle.txt
    ```
    If Ruffle also diverges from Flash here (likely, given
    enumeration order is implementation-defined), and our diffs are

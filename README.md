@@ -174,7 +174,7 @@ That is why the root has a [`CLAUDE.md`](CLAUDE.md) and a `.claude/` directory: 
 (workflow rules, test commands, architecture traps). It is written for the agents, so much of it is session
 workflow rather than project documentation; this README, [`GETTING_STARTED.md`](GETTING_STARTED.md) and
 [`ARCHITECTURE.md`](SWFRecompDocs/ARCHITECTURE.md) are the docs for people. The shorthand that plans, commit messages
-and session notes use (fan-out, s30, rm, D13, "Robert's ruling") is decoded in
+and session notes use (fan-out, s30, rm, D13, "the maintainer's ruling") is decoded in
 [`SWFRecompDocs/GLOSSARY.md`](SWFRecompDocs/GLOSSARY.md). The
 session-by-session record (about 30 sessions of AI-agent working notes: fan-out reports, session briefs, dated
 status logs) lives in a separate public repository,

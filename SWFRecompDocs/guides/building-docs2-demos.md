@@ -12,7 +12,7 @@ former tracked shell (`index.html`, `demo.html`, `catalog.json`, `favicon.svg`, 
 To bootstrap a fresh clone, copy those files into `docs2/` and then run the build
 scripts below.
 
-All paths are relative to the repo root `/home/robert/CC/SWFRecomp-CC` unless
+All paths are relative to the repo root unless
 noted. All script paths are under `SWFRecomp/scripts/`.
 
 ## Prerequisites

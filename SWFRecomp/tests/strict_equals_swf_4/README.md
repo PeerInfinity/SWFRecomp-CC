@@ -95,7 +95,7 @@ void actionStrictEquals(char* stack, u32* sp)
 
 ```bash
 # From SWFRecomp directory
-cd /home/user/SWFRecomp-CC/SWFRecomp
+cd SWFRecomp   # from the repo root
 
 # Build the test (auto-generates test.swf from create_test_swf.py)
 ./scripts/build_test.sh strict_equals_swf_4 native

@@ -323,7 +323,7 @@ Not U1 input: the CORRECTED entries above, where Ruffle's golden was right.
 
 ## Follow-up: the other three policy docs (2026-11-28)
 
-Robert asked for the "unverified (pre-oracle)" markers in `ACCEPTED_DIFFS.md`, `RUFFLE_COMPAT_TWEAKS.md` and
+The maintainer asked for the "unverified (pre-oracle)" markers in `ACCEPTED_DIFFS.md`, `RUFFLE_COMPAT_TWEAKS.md` and
 `FLASH_BUGS_REPLICATED.md` to be tested as well. All 23 were run through FP32, and each marker is replaced by a
 `B1 follow-up` verdict line in its doc. Captures are in `captures/b1/`.
 

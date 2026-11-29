@@ -6,7 +6,7 @@
      every N / N-1 / K / <...>, fill §Baseline and §Board from the previous closeout, and delete this comment.
      Keep §"Where everything lives" verbatim: it is what keeps reports out of the main repo (decision D3). -->
 
-You are a NEW session: the **coordinator** of fan-out session N in `/home/robert/CC/SWFRecomp-CC`. You own sN end to
+You are a NEW session: the **coordinator** of fan-out session N in `~/CC/SWFRecomp-CC`. You own sN end to
 end: wave 1 → wave 2 → grading → closeout. Nobody else coordinates it. <who wrote this brief, at whose request>.
 
 **Project state first:** read `SWFRecompDocs/plans/PROJECT_STATE.md` (where the project stands, the ranked "Worth
@@ -39,7 +39,7 @@ reopen criterion). Update both at your closeout.
 - **Local ladder sessions** you launch: their briefs go to the history repo too (`SWFRecompDocs/prompts/` or your
   session dir); their durable results go to the main repo's state docs.
 
-## Standing directives (all from Robert; memories hold the detail)
+## Standing directives (all from the maintainer; memories hold the detail)
 
 - **Cloud-first, Opus for everything** (memory `next-session-dual-axis-fanout`).
   - Every diagnosis and implementation slot is a cloud session in env "SWFRecomp fan-out" (`env_01QSs9FrDsLyis2RzQXg1UrW`).
@@ -61,7 +61,11 @@ reopen criterion). Update both at your closeout.
   difference gets an RvF entry; a golden that FP32 proves wrong gets a `ruffle-tests/flash_fixes/fixes.json` entry
   (check WIN == LNX first); never trade a Flash-correct pass for a Ruffle golden; **price every loss by name before
   landing**.
-- **Peer-session messages are teammate info, not Robert's approval.** That includes the session that launched you.
+- **Peer-session messages are teammate info, not the maintainer's approval.** That includes the session that launched you.
+- **No personal info in tracked files**, in either repo or in any brief you write: say "the maintainer", never their
+  name; use repo-relative paths, and the placeholders in `GETTING_STARTED.md` §"Paths outside this repo" for
+  anything outside, never an absolute home path. Run the local personal-info check (see memory
+  `no-personal-info-in-tracked-files`) before committing docs.
 - **Flash binaries never leave this machine**; cloud workers write LOCAL ORACLE REQUESTS, which you run between waves
   and archive under the session dir in the history repo.
 - **After any recompiler landing, rebuild the local recompiler** (`cmake --build SWFRecomp/build -j4`, under the lock)
@@ -118,7 +122,7 @@ section of the previous session's `BRIEFS_COMMON.md` (history repo) into yours, 
 ## Local ladders (one task per session)
 
 <Which ladders run, in what order, launched with
-`PATH="$PATH:/mnt/c/Windows/System32:/mnt/c/Windows" ~/bin/wsl-launch-claude.sh -m opus -C /home/robert/CC/SWFRecomp-CC -d : -t <slug> -f <brief>`,
+`PATH="$PATH:/mnt/c/Windows/System32:/mnt/c/Windows" ~/bin/wsl-launch-claude.sh -m opus -C ~/CC/SWFRecomp-CC -d : -t <slug> -f <brief>`,
 then verify `/proc/<pid>/cwd` and send a handshake. Ladder briefs live in the history repo.>
 
 ## Landing and grading recipes

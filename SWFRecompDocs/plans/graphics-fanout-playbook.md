@@ -199,7 +199,7 @@ every other agent (silent false results), and two agents on the same test can
 rmtree each other mid-build. Instead:
 
 ```bash
-MAIN=/home/robert/CC/SWFRecomp-CC
+MAIN=~/CC/SWFRecomp-CC   # the live (non-worktree) checkout
 WT=$(git rev-parse --show-toplevel)
 mkdir -p "$WT/ruffle-tests/tests/swfs/visual/filters"
 cp -r "$MAIN/ruffle-tests/tests/swfs/visual/filters/blur_quality" \
@@ -1565,12 +1565,12 @@ Trace side: `polish-sweep-arc.md` §27.
 >   (exact) and `acid-color` frame1.
 > - **Windows:** of the 12 `known_failure` + `.ruffle.png` "Flash references" that Linux rejected, Windows reproduces
 >   none. The 6 text rows look like captures from a Windows host with ClearType off. Proving that needs a system-wide
->   Windows setting change, so it waits for Robert's OK.
+>   Windows setting change, so it waits for the maintainer's OK.
 
 **Re-priced board.** The table is in `golden-provenance.md` §"Re-priced pixel board". A row whose golden is not Flash is
 not a Flash target. Price it as headroom against Flash, not against the golden.
 
-**Goal-4 decision: DONE after closeout (Robert, 2026-11-24: "store a set of fixes, and apply the fixes after
+**Goal-4 decision: DONE after closeout (the maintainer, 2026-11-24: "store a set of fixes, and apply the fixes after
 redownloading").** The 5 swaps below are landed as `ruffle-tests/flash_fixes/` (re-applied by `download_tests.sh`;
 RvF "s27 golden swaps"). They were graded in run `45547012629` (results `e1425f417`): 0 status moves, 3 bands worse against Flash (`blend_scroll` +95, `strokes/scale` +4104, `graphics_draw_path` +40 channels) and `definefont4` −111. The rest of the table stands:
 - 5 per-row golden **swaps** to Flash captures: `visual/simple_shapes/strokes/scale`, `avm2/graphics_draw_path`,
@@ -1627,7 +1627,7 @@ mechanism in `image_triage.py` or the runner (S–M; design first).
 
 **Result: 545 pass / 140 fail** (+6 ignored, 3 skip; 694 comparisons). On the baseline intersection it is
 **528 / 668: 0 gains by name, 101 pass → fail, every one priced by name before or at its interim, all against Ruffle-made
-or exporter goldens** (Robert's ruling: match Flash, not Ruffle). 19 new comparisons, all passing.
+or exporter goldens** (the maintainer's ruling: match Flash, not Ruffle). 19 new comparisons, all passing.
 Bands: 11 better, 10 worse, all graded. Trace side: `polish-sweep-arc.md` §29.
 
 This is the first session where the pixel pass count fell on purpose. Three Flash models landed, and each lost

@@ -112,8 +112,8 @@ BitmapData-blit rendering model our AVM2 render path was built for.
 ## 1. Census (2026-07-16)
 
 **Copies found** (~716 KB each, differ by only a few bytes — sponsor variants):
-- `/home/robert/CC/newgrounds/529817_max_robotkitty.swf` ← start here
-- `/home/robert/CC/kongregate/robotkitty_kong.swf` (Kong API variant)
+- `~/CC/newgrounds/529817_max_robotkitty.swf` ← start here
+- `~/CC/kongregate/robotkitty_kong.swf` (Kong API variant)
 - JPEXS decompile: `~/CC/jpexs/output/robotkitty/scripts/` (full readable source)
 - Sequels for later: `robotpuppy`, `robotfishy` (same engine; robotfishy copy is
   named `locallock` — expect site-lock checks in the family).

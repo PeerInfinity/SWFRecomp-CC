@@ -138,7 +138,7 @@ Clean, post-Stage-0. `9a8c6dce3` made the type-1 arm push **forward order, clamp
 
 ## Coercion paths (objectCallValueOf / objectCallToString / toPrimitive / convertFloat) + call_function_with_this
 
-All line numbers are for `/home/robert/CC/SWFRecomp-CC/SWFModernRuntime/src/actionmodern/action.c` at `704a9cbbf` (they will drift; grep the symbol).
+All line numbers are for `SWFModernRuntime/src/actionmodern/action.c` at `704a9cbbf` (they will drift; grep the symbol).
 
 ### 1. Site inventory
 

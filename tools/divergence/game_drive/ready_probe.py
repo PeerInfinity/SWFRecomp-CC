@@ -1,7 +1,7 @@
 import asyncio, http.server, socketserver, threading, time, os, json
 from pathlib import Path
 from playwright.async_api import async_playwright
-ROOT=Path("/home/robert/CC/SWFRecomp-CC"); DOCS=ROOT/"docs2"
+ROOT=Path(__file__).resolve().parents[3]; DOCS=ROOT/"docs2"
 CHROME=os.environ.get("CHROME","/usr/bin/google-chrome")
 ARGS=["--enable-unsafe-webgpu","--ignore-gpu-blocklist","--no-sandbox"]
 PORT=8443

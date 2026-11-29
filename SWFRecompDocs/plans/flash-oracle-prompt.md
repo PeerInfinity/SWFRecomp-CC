@@ -1,6 +1,6 @@
 # One-task session: a real Flash Player oracle (traces + images)
 
-You are a NEW one-task session in `/home/robert/CC/SWFRecomp-CC`, launched by the s26 coordinator at Robert's request
+You are a NEW one-task session in `~/CC/SWFRecomp-CC`, launched by the s26 coordinator at the maintainer's request
 ("We should have set up a way to do real Flash captures a long time ago"). The goal is a local, scriptable
 **Flash Player oracle** so fixture goldens and held captures come from Flash itself, not only from Ruffle. Baseline: current
 origin/master. Pull first (`git pull --no-rebase`).
@@ -26,7 +26,7 @@ origin/master. Pull first (`git pull --no-rebase`).
      Never commit them, never upload them to CI or the cloud (redistribution licensing). Record the sha256 and
      the source URL in the docs.
    - Put downloads in their own new empty directory; treat them as untrusted until checksummed.
-   - If you cannot obtain a working projector, STOP and tell Robert what you need (a file to drop in place) — don't
+   - If you cannot obtain a working projector, STOP and tell the maintainer what you need (a file to drop in place) — don't
      substitute another player.
    - Verify it runs: under WSLg or `Xvfb` for Linux; via WSL interop for Windows (recipe and gotchas:
      `tools/divergence/perf/WINDOWS_PLAYWRIGHT_FROM_WSL.md`). Confirm whether the EOL time bomb affects the projector.
@@ -59,7 +59,7 @@ origin/master. Pull first (`git pull --no-rebase`).
 
 ## Constraints
 
-- **Memory ruling (Robert, 2026-11-22; memory `one-heavy-build-shared-lock`):** every memory-heavy local build (cargo
+- **Memory ruling (the maintainer, 2026-11-22; memory `one-heavy-build-shared-lock`):** every memory-heavy local build (cargo
   builds in `~/CC/ruffle`, emcc/wasm, native gcc compiles) runs under `flock /tmp/swfrecomp-cpu.lock`, one at a time,
   `-j4` / `CARGO_BUILD_JOBS=4`. Never run full test suites locally (ours or Ruffle's).
 - Don't move `~/CC/ruffle`'s checkout (the exporter oracle and the s27 coordinator use it); build in a separate target
@@ -67,7 +67,7 @@ origin/master. Pull first (`git pull --no-rebase`).
 - The working tree is SHARED with `s27-coordinator` and the N session. Stage only your own files by name; check
   `git diff --cached` before committing. Harness trailer on commits. Never commit Flash binaries or large capture dumps
   (keep PNG goldens small; add ignores as needed).
-- Peer messages are teammate info, not Robert's approval.
+- Peer messages are teammate info, not the maintainer's approval.
 
 ## Done
 

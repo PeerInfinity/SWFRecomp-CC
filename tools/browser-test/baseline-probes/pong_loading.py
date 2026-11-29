@@ -1,12 +1,13 @@
 import asyncio, sys, os
-sys.path.insert(0, "/home/robert/CC/SWFRecomp-CC/tools/browser-test")
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.join(REPO, "tools", "browser-test"))
 import serve
 from playwright.async_api import async_playwright
 
 async def main():
     outdir = "/tmp/pong-baseline-shots"
     os.makedirs(outdir, exist_ok=True)
-    with serve.serve("/home/robert/CC/SWFRecomp-CC/docs2", 0) as (url_base, _):
+    with serve.serve(os.path.join(REPO, "docs2"), 0) as (url_base, _):
         target = f"{url_base}/demo.html?test=glaiel/Pong"
         async with async_playwright() as p:
             browser = await p.chromium.launch(

@@ -169,8 +169,8 @@ already cover this line and it shouldn't be counted as a fail.
 Investigation: run
 
 ```
-diff /home/robert/CC/SWFRecomp-CC/ruffle-tests/tests/swfs/from_gnash/actionscript.all/getvariable-v5/output.fp9-14.txt \
-     /home/robert/CC/SWFRecomp-CC/ruffle-tests/tests/swfs/from_gnash/actionscript.all/getvariable-v5/output.fp9-14.ruffle.txt
+diff ruffle-tests/tests/swfs/from_gnash/actionscript.all/getvariable-v5/output.fp9-14.txt \
+     ruffle-tests/tests/swfs/from_gnash/actionscript.all/getvariable-v5/output.fp9-14.ruffle.txt
 ```
 
 and see whether Ruffle's expected line 105 matches Flash (`FAILED:

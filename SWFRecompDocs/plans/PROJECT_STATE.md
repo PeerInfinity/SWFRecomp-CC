@@ -9,7 +9,7 @@ This page replaces the stale headline numbers in `ruffle-tests/tests/swfs/_inves
 and `feature-priority-map.md` (2026-07). Per-session detail lives in `polish-sweep-arc.md` (trace, §31 = s30) and
 `graphics-fanout-playbook.md` (pixels, §29 = s30).
 
-**The goal** (Robert's ruling, 2026-11-24): match **Flash Player 32**, not Ruffle. Ruffle's test corpus is the
+**The goal** (the maintainer's ruling, 2026-11-24): match **Flash Player 32**, not Ruffle. Ruffle's test corpus is the
 instrument. A Ruffle golden that FP32 proves wrong gets corrected in `ruffle-tests/flash_fixes/`, never chased. The
 oracle is a real FP32 projector, scripted locally (`tools/flash-oracle/`).
 
@@ -144,11 +144,11 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 
 ### 2. N procgen substrate: level generator, portals, JS physics
 
-- **Status: CANCELLED (Robert, 2026-11-26).** The whole arc is cancelled: the level-load/detect substrate, the level
+- **Status: CANCELLED (the maintainer, 2026-11-26).** The whole arc is cancelled: the level-load/detect substrate, the level
   generator (P0–P2 had been done), portals, and the `nPhysics.js` reimplementation. Do not fund any part of it.
 - **What stays:** the existing code and docs remain in place; nothing was deleted. The N pixel-parity ladder (§1) is a
   separate track and is NOT affected.
-- **Reopen:** only by a new decision from Robert (`NO_GO_REGISTER.md` §1d).
+- **Reopen:** only by a new decision from the maintainer (`NO_GO_REGISTER.md` §1d).
 
 ### 3. Other AVM1 browser games (Doodle Jump, Pacman, Tetris, Minesweeper) and the DJ level loader
 
@@ -308,7 +308,7 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 | track | status | last evidence | next step |
 |---|---|---|---|
 | N: play + Flash pixel parity | PARKED (stroke floor) | 2026-11-26 (`faeaaba4b`) | none funded; reopens on the AA criterion (register §1b) |
-| N procgen substrate / portals / physics-js | **CANCELLED** (Robert, 2026-11-26) | 2026-06-30 | none |
+| N procgen substrate / portals / physics-js | **CANCELLED** (the maintainer, 2026-11-26) | 2026-06-30 | none |
 | Other AVM1 games (DJ, Pacman, Tetris, Minesweeper) | PARKED | 2026-11-26 (`3fd694def` DJ freeze fixed) | DJ brown-platform break anim UNCONFIRMED |
 | Browser/WASM parity ladder | ACTIVE (ladder, between sessions) | 2026-11-27 (`078350610`) | `browser-attach-child-early` (S), then nested swapDepths+remove (M), then self-goto port §5a (M) |
 | AVM1 perf | PARKED | 2026-11-21 (`10b5dff69`) | string-ID interning (planned, not started) |

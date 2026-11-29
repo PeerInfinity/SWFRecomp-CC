@@ -100,10 +100,10 @@ Copying generated files...
 Building WASM with SWFModernRuntime...
 
 ✅ WASM build complete!
-Output: /home/user/projects/SWFRecomp/tests/trace_swf_4/build/wasm/trace_swf_4.wasm
+Output: SWFRecomp/tests/trace_swf_4/build/wasm/trace_swf_4.wasm
 
 To test:
-  cd /home/user/projects/SWFRecomp/tests/trace_swf_4/build/wasm
+  cd SWFRecomp/tests/trace_swf_4/build/wasm
   python3 -m http.server 8000
   Open http://localhost:8000/index.html
 ```

@@ -16,12 +16,13 @@ CAPTURE = float(sys.argv[2]) if len(sys.argv) > 2 else 12.0
 STEP = 0.4
 
 if WHICH == "ruffle":
-    SDIR = Path("/tmp/claude-1000/-home-robert-CC-SWFRecomp-CC/92e86a23-5623-4f03-b243-4b1d200b57e1/scratchpad/ruffle_n")
+    # The Ruffle N page lives outside the repo (a scratch dir with n_ruffle.html).
+    SDIR = Path(os.environ.get("RUFFLE_N_DIR", "/tmp/ruffle_n"))
     URL_PATH = "n_ruffle.html"
     READY = "() => !!window.__nLoaded"
     PORT = 8551
 else:
-    SDIR = Path("/home/robert/CC/SWFRecomp-CC/docs2")
+    SDIR = Path(__file__).resolve().parents[3] / "docs2"
     URL_PATH = "demo.html?test=flasharchive/N&perfhud=1"
     READY = "() => true"
     PORT = 8552

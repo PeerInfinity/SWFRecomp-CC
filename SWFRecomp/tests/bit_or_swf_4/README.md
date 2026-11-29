@@ -73,7 +73,7 @@ trace(0xFF00 | 0x00FF);
 
 ```bash
 # Build the test
-cd /home/user/SWFRecomp-CC/SWFRecomp
+cd SWFRecomp   # from the repo root
 ./scripts/build_test.sh bit_or_swf_4 native
 
 # Run the test

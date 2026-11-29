@@ -144,5 +144,5 @@ neighbours: cpu[k-1]=339.2 cpu[k+1]=37.8; frames>1s: 1:1295
    1185.8 ms  91.7%  abc0_m85
    1172.7 ms  90.7%  abc0_m3
    1153.3 ms  89.1%  abc0_m590
-{"oel":"/home/robert/CC/seedling_original_src/assets/levels/OverWorld/region1.oel","tiles":2400,"iters":11723179,"ms":[114.25,107.33,86.54,78.83,89.9,93.67,88.96]}
-{"oel":"/home/robert/CC/seedling_original_src/assets/levels/OverWorld.oel","tiles":400,"iters":335816,"ms":[7.97,2.36,2.69,2.57,2.66,2.76,2.26]}
+{"oel":"~/CC/seedling_original_src/assets/levels/OverWorld/region1.oel","tiles":2400,"iters":11723179,"ms":[114.25,107.33,86.54,78.83,89.9,93.67,88.96]}
+{"oel":"~/CC/seedling_original_src/assets/levels/OverWorld.oel","tiles":400,"iters":335816,"ms":[7.97,2.36,2.69,2.57,2.66,2.76,2.26]}

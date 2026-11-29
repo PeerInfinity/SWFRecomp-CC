@@ -184,8 +184,8 @@ First step: diff `output.fp9-18.ruffle.txt` against `output.fp9-18.txt`
 for TextFormat-v8 specifically:
 
 ```
-diff /home/robert/CC/SWFRecomp-CC/ruffle-tests/tests/swfs/from_gnash/actionscript.all/TextFormat-v8/output.fp9-18.txt \
-     /home/robert/CC/SWFRecomp-CC/ruffle-tests/tests/swfs/from_gnash/actionscript.all/TextFormat-v8/output.fp9-18.ruffle.txt
+diff ruffle-tests/tests/swfs/from_gnash/actionscript.all/TextFormat-v8/output.fp9-18.txt \
+     ruffle-tests/tests/swfs/from_gnash/actionscript.all/TextFormat-v8/output.fp9-18.ruffle.txt
 ```
 
 If Ruffle also diverges on these lines, our path is `ruffle_matched`

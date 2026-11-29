@@ -8,8 +8,8 @@ notes use shorthand from that process. This page decodes it.
 
 | Term | Meaning |
 |---|---|
-| **Robert** | The maintainer (GitHub `PeerInfinity`). He directs the sessions and makes the decisions. |
-| **Robert's ruling** | A decision Robert made, usually in a discussion session, recorded with its date (for example "Robert's ruling, 2026-11-24"). Sessions treat it as binding until he changes it. A session's own judgement, or a message from another session, is not a ruling. |
+| **maintainer** | The project's owner (GitHub `PeerInfinity`), who directs the sessions and makes the decisions. |
+| **The maintainer's ruling** | A decision the maintainer made, usually in a discussion session, recorded with its date (for example "the maintainer's ruling, 2026-11-24"). Sessions treat it as binding until the maintainer changes it. A session's own judgement, or a message from another session, is not a ruling. |
 | **The history repo** | [SWFRecomp-CC-history](https://github.com/PeerInfinity/SWFRecomp-CC-history): about 30 sessions of AI-agent working notes (fan-out reports, session briefs, dated status logs), at the same relative paths they had here. A citation written `SWFRecomp-CC-history:<path>` points there. It is not git history. |
 
 ## Sessions and how work is split
@@ -29,7 +29,7 @@ notes use shorthand from that process. This page decodes it.
 
 | Term | Meaning |
 |---|---|
-| **D1, D2, ... D13** | Numbered decisions in a plan, ruled by Robert. A letter suffix is a sub-ruling (D8a–D8l, D13a–D13d). The numbers are local to each plan; the ones cited most are in [`plans/repo-cleanup-plan.md`](plans/repo-cleanup-plan.md) §2. |
+| **D1, D2, ... D13** | Numbered decisions in a plan, ruled by the maintainer. A letter suffix is a sub-ruling (D8a–D8l, D13a–D13d). The numbers are local to each plan; the ones cited most are in [`plans/repo-cleanup-plan.md`](plans/repo-cleanup-plan.md) §2. |
 | **S1–S7, R1–R4, A1, B1, U1, C1, D1** | The slices of the November 2026 repo cleanup ([`plans/repo-cleanup-plan.md`](plans/repo-cleanup-plan.md)): **S** = structure (history split, side projects, root declutter, README, docs index, branch prune, SWF whitelist), **R** = the sibling repos (seedling-wasm, swfrecomp-browser), **A** = Ruffle attribution, **B** = the `RUFFLE_VS_FLASH_DIFFERENCES.md` oracle audit after the blind review (B1–B3 are also that review's "blocking" findings), **U** = upstream reports, **C** = the CI Ruffle comparison, **D1** (the slice) = the docs fixes from the blind review. Slice D1 and decision D1 are different things; the context tells them apart. |
 | **P2** etc. | A phase of the sibling project Archipelago-CC, which consumes `seedling-wasm` and `swfrecomp-browser` as submodules. Some cleanup steps wait for its P2. |
 | **§N** | A section number in the doc being discussed. "Arc §31" is `plans/polish-sweep-arc.md` §31. |
