@@ -1845,3 +1845,80 @@ match it); nothing else CI runs was touched.
 
 **The plans/ and `_investigation/` inventory is a separate slice** (read-only first; review #8/#12, top-10 item 6).
 **R2 and the seedling-wasm rebuild list wait for Archipelago P2.**
+
+## 20. Plans and `_investigation/` to the history repo (D17, the maintainer, 2026-11-28)
+
+The fourth review's top-10 item 6 (findings #8, #12): move most of `SWFRecompDocs/plans/` and the `_investigation/`
+trees to the history repo. The maintainer ruled after a read-only inventory at `60072dd7b`, in the discussion session
+`cleanup-plans-investigation-inventory`. Counts are tracked files. "Last edit" ignores cleanup, scrub and re-cite commits.
+
+**Inventory facts the rulings rest on:**
+- **No CI step or script reads a plan file.** Every hit in `.github/`, `scripts/` and `tools/` is a comment. The one
+  published link is `scripts/generate_image_dashboard.py` → `graphics-image-baseline.md`.
+- **Two `_investigation/` consumers are live:**
+  - `scripts/image_triage.py` (`DISPOSITION_DOCS`) reads `from_gnash/_investigation/ACCEPTED_DIFFS.md`.
+  - `scripts/ci/publish_results.sh` runs `generate_ruffle_results_markdown.py --scan`. The scan reads the
+    `<!-- TESTS: … -->` markers in each suite's `_investigation/` docs and fills the notes column of
+    `_results/results*.md`. There are 198 marked docs: avm1 115, gnash 79 markers in 76 files, shumway 4. The avm1
+    `results.md` has 608 such links. A missing directory is skipped quietly, so the column would just vanish.
+- `.gitignore` allow rules and 5 runners name `_investigation`. The directory name stays.
+
+| # | Group | Files / size | Ruling |
+|---|---|---|---|
+| D17a | **Rule for `plans/`.** A plan stays only if a script reads it, published output links to it, or `PROJECT_STATE.md` names it as open work. | | **Adopted.** It replaces D3's "playbooks, arcs" and D8's closing line ("Arc docs for Seedling, EQ, Snailiad, Archipelago and DJ … stay") for closed arcs. |
+| D17b | **P1, live state and procedure:** `PROJECT_STATE`, `NO_GO_REGISTER`, `README` (index), `repo-cleanup-plan`, `graphics-fanout-playbook`, `polish-sweep-arc`, `feature-priority-map`, `graphics-image-baseline` | 8 / 748 KB | **Stay.** `polish-sweep-arc.md` (314 KB) stays whole; no split. |
+| D17c | **P3, open plans:** `archipelago-phase3-substrate-and-item-application`, `archipelago-randomizer-integration`, `abc-verifier-type-lattice-arc`, `fte-arc`, `loader-arc-tranche6-design`, `video-display-flash-parity-plan`, `video-codec-support-plan`, `string-id-interning-plan`, `in-browser-recompiler-refresh-assessment`, `avm2-native-text-render-plan` | 10 / 192 KB | **Stay.** |
+| D17d | **P5, pointer stubs:** `n-work.md`, `fanout-reports.md`, `completed/README.md`, `flash-oracle-captures/README.md` | 4 / 3 KB | **Stay.** |
+| D17e | **P2, closed arcs:** `alchemy-domain-memory-arc`, `as3-vector-arc`, `avm2-browser-footprint`, `avm2-elephant-quest`, `avm2-robot-wants-kitty`, `avm2-robot-wants-sequels`, `avm2-seedling-ap-integration`, `avm2-seedling-frame-leak-fix`, `avm2-seedling-leak-fix`, `avm2-seedling-plan`, `avm2-snailiad`, `avm2-stage13-browser`, `avm2-support-plan`, `avm2-vector-rendering-plan`, `builtin-container-subclass-arc`, `bytearray-pcre-compat-arc`, `dispatch-stage4-dossiers`, `filters-arc`, `function-dispatch-consolidation-plan`, `graphics-native-test-mode-{plan,playbook,baseline-2026-05-09,fullsuite-baseline-2026-05-09,phase2-results-2026-05-09}`, `input-arc`, `loader-arc`, `memory-reclamation-{plan,results-2026-07-04}`, `net-socket-arc`, `seedling-perf-compile-time-specialization`, `seedling-perf-instance-slot-lever`, `shader3d-arc`, `typed-builtin-prototypes-arc`, `uncaught-error-worklist` | 34 / 1.11 MB | **History repo.** |
+| D17f | **P4, early research and stale plans:** `BROWSER_COMPILATION_RESEARCH`, `IN_BROWSER_RECOMPILATION_FEASIBILITY`, `PHASE1_RECOMPILER_TO_WASM`, `PHASE2_IN_BROWSER_COMPILATION`, `test-suite-unification`, `split-action-c-math-first`, `shape-test-remaining-plan`, `text-bind-runtime-followup-plan`, `wasm-game-performance-profiling-results-2026-06-01`, `wasm-game-performance-step3-string-interning`, `wasm-probe-suite`, `dj-platform-followups`, `browser-wasm-testing-plan`, `mode-consolidation-plan`, `flash-oracle-prompt`, `flash-oracle-report`, `avm2-in-browser-assessment` | 17 / 286 KB | **History repo.** |
+| D17g | **I1, named in `CLAUDE.md`:** `_investigation/SESSION_START_GUIDE.md`, `_investigation/FULL_SUITE_IMPORT_AUDIT.md`, the 6 per-suite `CURRENT_STATUS.md` | 8 / ~420 KB | **Stay in place.** |
+| D17h | **I2, setup guides:** `_investigation/HEADLESS_SETUP.md`, `_investigation/ENVIRONMENT_SETUP.md` | 2 / 13 KB | **Move to `SWFRecompDocs/guides/`** (review #8). Re-point `GETTING_STARTED.md`'s `--images` link. |
+| D17i | **I3, live policy data:** `from_gnash/_investigation/ACCEPTED_DIFFS.md` | 1 / 49 KB | **Move to `ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md`** (as B1 did for avm1), and update `image_triage.py`'s `DISPOSITION_DOCS` path, the 3 gnash `ignored_tests.txt` comments, `policy/README.md` and `CLAUDE.md`'s policy list. |
+| D17j | **I4, per-test plan docs:** `avm1/_investigation/{complete,blocked}/` (137), `from_gnash/_investigation/{complete,incomplete,blocked,superseded}/` (76), `from_shumway/_investigation/complete/` (4) | 217 / 2.95 MB | **History repo, plus a committed index**, so the notes column survives. `ruffle-tests/tests/swfs/_investigation/investigation_index.json` maps each test named in a moved doc's `TESTS:` marker to that doc's title and history-repo URL. Build it once, at move time, from every moved doc that has a marker (I4 and I6). `generate_ruffle_results_markdown.py` merges it with the scan of whatever stays. |
+| D17k | **I5, stale generated output:** the 7 `FAILING_TESTS_BY_FEATURE{,_FILTERED}.md` (avm1, gnash, avmplus, shumway) | 7 / 73 KB | **Delete.** They were last regenerated on 2026-07-24, and CI never runs the generator. `scripts/generate_failing_by_feature.py` and `avm1/_investigation/feature_categories.json` stay. |
+| D17l | **I6, dated logs and triage** (34): `_investigation/{FEATURE_SCOPE,NEAR_PASS_TRIAGE_2026-07-30,NEW_UPSTREAM_TESTS_TRIAGE,OVERVIEW}.md` + `near_pass_candidates_2026-07-30.json`; avm1 `{BLOCKER_SUMMARY,IMAGE_COMPARISON_TESTS,NEW_UPSTREAM_AVM1_TRIAGE,REMAINING_FAILURES_ANALYSIS,RENDERING_PIPELINE_COMPARISON,SESSION_NOTES,TEST_HARNESS_COMPARISON}.md`; the 14 avm2 `{STAGE*,TRANCHE*,E4X_*}.txt`; avmplus `BASELINE_SEED_2026-07-24.md`; gnash `{BLOCKER_SUMMARY,DOINITACTION_TIMING_FINDINGS,FLAKY_TESTS,PLAN_DEPENDENCIES,REMAINING_FAILURES_ANALYSIS}.md`; shumway `{FILTERS_PROMPT,REMAINING_FAILURES_ANALYSIS}.md` | 34 / 387 KB | **History repo.** |
+| D17m | **I7, avm1 pointer stubs from B1:** `avm1/_investigation/{ACCEPTED_DIFFS,RUFFLE_VS_FLASH_DIFFERENCES,RUFFLE_COMPAT_TWEAKS,FLASH_BUGS_REPLICATED,SESSION_START_GUIDE,ENVIRONMENT_SETUP}.md` | 6 / 1 KB | **Stay** as pointers. `ENVIRONMENT_SETUP.md` points at the D17h location. |
+
+**What it costs, measured at `60072dd7b`:**
+- About 45 code and CI comment lines to re-cite. P2 accounts for about 17 lines in about 10 runtime and recompiler
+  files, plus 2 workflow comments. `split-action-c-math-first` has 9 header comments. I4 has about 20 comments in
+  `action.c`, `tag_stubs.c` and `swf.hpp`.
+- About 70 memory citations.
+- About 4 links in `PROJECT_STATE.md` (EQ, Snailiad, footprint, `OVERVIEW.md`).
+- `plans/README.md`'s index and `SWFRecompDocs/README.md`'s plan links (`avm2-support-plan`, `flash-oracle-report`).
+- The brief template is untouched, because it cites only D17b files.
+- About 4.8 MB leaves the main repo.
+
+### Slice S8 (execution; S2b mechanics; run while the tree is quiet; needs one graphics CI run)
+
+1. **Copy** the D17e/f/j/l sets with `git ls-files … | tar` to the same paths in `SWFRecomp-CC-history`. Commit and
+   push there. Check that `git ls-files -s` (mode + blob + path) matches in both repos and `cmp` every file, then
+   `git rm` the files here. Untracked residue goes to `~/CC/SWFRecomp-CC-local-residue/s8-moved-untracked/`.
+2. **Build `investigation_index.json`** (D17j) from the moved docs *before* the `git rm`. Teach
+   `generate_ruffle_results_markdown.py` to merge it. Check locally that the avm1, gnash and shumway `results*.md`
+   produce the same notes column (same tests, history URLs instead of relative paths). The column can't link to a
+   local file any more; that is expected.
+3. **Moves inside this repo:** D17h to `guides/`, D17i to `policy/` (with `image_triage.py` and the re-cites). Use
+   `git mv` and leave a one-line stub at each old path.
+4. **Delete** the D17k files. Citations: "deleted in `<sha>`; recover with `git checkout <sha>^ -- <path>`".
+5. **Stubs:** one `plans/moved-to-history.md` listing the D17e/f files with history URLs (`plans/README.md` links it
+   and drops their rows). Each emptied `_investigation/{complete,incomplete,blocked,superseded}/` gets a `README.md`
+   pointer. A `MOVED.md` in each suite's `_investigation/` lists its D17l files.
+6. **Re-cite** every tracked hit outside the moved set as `SWFRecomp-CC-history:<path>`. Code files change comment
+   lines only. Use links in docs written for people. Memories: back them up, then use the same script.
+   `PROJECT_STATE.md`: update the 4 links.
+7. **Checks:**
+   - `check_links.py` over the edited docs: 0 broken.
+   - `apply_flash_fixes.py --check` passes.
+   - `image_triage.py` runs and finds the gnash dispositions.
+   - Personal-info check is clean in both repos.
+   - One `ruffle-tests.yml` graphics `categories=all` run, then read the published avm1 `results_graphics.md` notes
+     column.
+
+**Done-line:** `git ls-files` shows none of the D17e/f/j/k/l paths except stubs. Every hit for their basenames is a
+stub, a `SWFRecomp-CC-history:` citation, a history URL or this §20. The CI-published notes column links history URLs.
+`du -sh SWFRecompDocs/plans` is about 0.95 MB.
+
+### Next slice
+
+**S8** (above), while the tree is quiet. **R2 and the seedling-wasm rebuild list wait for Archipelago P2.**
