@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-11-28T08:08:56.352495+00:00",
-    "git_sha": "3dfab12779f578444ee527167da7ee8e759fe388",
-    "duration_seconds": 193.58,
+    "timestamp": "2026-11-28T23:58:17.403156+00:00",
+    "git_sha": "644c4861f07afb0068882a853912dc52dc6ba4ed",
+    "duration_seconds": 206.43,
     "total_available": 12,
     "shards": 30,
     "expected_shards": 30,
@@ -21,8 +21,8 @@
     {
       "test": "auto_size/height",
       "phases": {
-        "recomp": 0.055,
-        "compile": 25.42,
+        "recomp": 0.056,
+        "compile": 25.589,
         "run": 0.005
       },
       "num_frames": 1,
@@ -31,15 +31,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 25.49,
+      "duration": 25.66,
       "status": "pass"
     },
     {
       "test": "auto_size/return",
       "phases": {
-        "recomp": 0.045,
-        "compile": 24.643,
-        "run": 0.004
+        "recomp": 0.072,
+        "compile": 31.943,
+        "run": 0.006
       },
       "num_frames": 1,
       "lines": {
@@ -47,15 +47,15 @@
         "expected_lines": 12,
         "matching_lines": 12
       },
-      "duration": 24.7,
+      "duration": 32.03,
       "status": "pass"
     },
     {
       "test": "auto_size/width",
       "phases": {
-        "recomp": 0.043,
-        "compile": 24.999,
-        "run": 0.004
+        "recomp": 0.045,
+        "compile": 24.079,
+        "run": 0.005
       },
       "num_frames": 1,
       "lines": {
@@ -63,15 +63,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 25.05,
+      "duration": 24.14,
       "status": "pass"
     },
     {
       "test": "br_at_start",
       "phases": {
-        "recomp": 0.02,
-        "compile": 1.068,
-        "run": 0.002
+        "recomp": 0.03,
+        "compile": 1.737,
+        "run": 0.003
       },
       "num_frames": 1,
       "lines": {
@@ -79,14 +79,14 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 1.09,
+      "duration": 1.78,
       "status": "pass"
     },
     {
       "test": "html_entity_parsing",
       "phases": {
-        "recomp": 0.004,
-        "compile": 6.029,
+        "recomp": 0.005,
+        "compile": 5.964,
         "run": 0.004
       },
       "num_frames": 1,
@@ -95,15 +95,15 @@
         "expected_lines": 213,
         "matching_lines": 213
       },
-      "duration": 6.04,
+      "duration": 5.98,
       "status": "pass"
     },
     {
       "test": "html_entity_whitespace",
       "phases": {
-        "recomp": 0.003,
-        "compile": 0.909,
-        "run": 0.002
+        "recomp": 0.006,
+        "compile": 1.291,
+        "run": 0.003
       },
       "num_frames": 1,
       "lines": {
@@ -111,15 +111,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 0.92,
+      "duration": 1.3,
       "status": "pass"
     },
     {
       "test": "links_in_scrolled_text",
       "phases": {
-        "recomp": 0.051,
-        "compile": 1.529,
-        "run": 0.003
+        "recomp": 0.033,
+        "compile": 1.101,
+        "run": 0.002
       },
       "num_frames": 2,
       "lines": {
@@ -127,14 +127,14 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 1.59,
+      "duration": 1.14,
       "status": "pass"
     },
     {
       "test": "style_changes_in_html",
       "phases": {
-        "recomp": 0.013,
-        "compile": 19.187,
+        "recomp": 0.014,
+        "compile": 19.456,
         "run": 0.002
       },
       "num_frames": 1,
@@ -143,14 +143,14 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 19.2,
+      "duration": 19.47,
       "status": "pass"
     },
     {
       "test": "text_caret_placement_align",
       "phases": {
         "recomp": 0.035,
-        "compile": 20.716,
+        "compile": 20.141,
         "run": 0.005
       },
       "num_frames": 2,
@@ -159,14 +159,14 @@
         "expected_lines": 248,
         "matching_lines": 248
       },
-      "duration": 20.77,
+      "duration": 20.19,
       "status": "pass"
     },
     {
       "test": "text_caret_placement_leading",
       "phases": {
         "recomp": 0.036,
-        "compile": 24.921,
+        "compile": 24.666,
         "run": 0.004
       },
       "num_frames": 2,
@@ -175,15 +175,15 @@
         "expected_lines": 244,
         "matching_lines": 244
       },
-      "duration": 24.97,
+      "duration": 24.71,
       "status": "pass"
     },
     {
       "test": "text_caret_placement_scroll",
       "phases": {
-        "recomp": 0.036,
-        "compile": 24.528,
-        "run": 0.004
+        "recomp": 0.063,
+        "compile": 33.325,
+        "run": 0.006
       },
       "num_frames": 2,
       "lines": {
@@ -191,14 +191,14 @@
         "expected_lines": 108,
         "matching_lines": 108
       },
-      "duration": 24.57,
+      "duration": 33.41,
       "status": "pass"
     },
     {
       "test": "text_caret_placement_translated_bounds",
       "phases": {
-        "recomp": 0.031,
-        "compile": 18.797,
+        "recomp": 0.03,
+        "compile": 16.18,
         "run": 0.003
       },
       "num_frames": 2,
@@ -207,7 +207,7 @@
         "expected_lines": 140,
         "matching_lines": 140
       },
-      "duration": 18.83,
+      "duration": 16.22,
       "status": "pass"
     }
   ]
