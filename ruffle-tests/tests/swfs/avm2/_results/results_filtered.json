@@ -6,15 +6,15 @@
     "total_available": 1354,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 29,
+    "ignored_count": 30,
     "filtered": true
   },
-  "total": 1325,
-  "pass": 1312,
+  "total": 1324,
+  "pass": 1311,
   "ruffle_matched": 11,
   "fail": 2,
   "pass_rate": 99.0,
-  "effective_pass": 1323,
+  "effective_pass": 1322,
   "effective_pass_rate": 99.8,
   "breakdown": {
     "output_mismatch": 2,
@@ -10908,22 +10908,6 @@
         "matching_lines": 512
       },
       "duration": 12.75,
-      "status": "pass"
-    },
-    {
-      "test": "loader_applicationDomain",
-      "phases": {
-        "recomp": 0.008,
-        "compile": 8.755,
-        "run": 0.006
-      },
-      "num_frames": 4,
-      "lines": {
-        "actual_lines": 3,
-        "expected_lines": 3,
-        "matching_lines": 3
-      },
-      "duration": 8.78,
       "status": "pass"
     },
     {
