@@ -225,3 +225,49 @@ Ruffle. I have checked the captures above myself._
   FP32's rule; the Drawing-API path (`drawingCmdWindingHitTest` and the fill-triangle test in `action.c`) does not.
 - `RUFFLE_VS_FLASH_DIFFERENCES.md` §s28 points here.
 
+## 7. Closeout: the runtime slice (2026-11-29)
+
+**What landed** (`a3f7afda8`):
+
+- `action.c`: `actionHitTestStaleBounds` and its registry are gone. At every tick boundary
+  (`actionDrainDpropsReleases`, which runs right after the previous tick's render in no-graphics, graphics and the
+  browser loop), `actionRefreshHitTestSnapshots` copies the raw AS transform fields (`_x`, `_y`, scale, rotation, skew,
+  `as_set_flags`, the exact `transform.matrix`) of `_root`, the `_levelN` roots and every AVM1 clip in
+  `child_mc_cache` that is on stage and visible all the way up. A shape `hitTest` gates on the current bounds, then
+  `htPrevWorldMatrix` builds the old world matrix by swapping the saved fields in around `getConcatMatrixForMC`. A clip
+  not drawn at the last boundary (created this frame, invisible, off stage) caches its world matrix at its first shape
+  query instead, which is p3's rule. The bounds arity, the mask test and `localToGlobal` stay live.
+- **Not covered:** timeline (`PlaceObject`) matrices are read live. No capture shows a timeline move followed by a
+  same-frame shape query, and snapshotting them would need a display-entry name lookup per clip per tick.
+- `shape_hit_test.c` (edge rule, found by this slice): under the old matrix, the upstream line 41 point `(300, 400)`
+  lands exactly on the donut's rightmost outer point. Our winding test, ported from Ruffle, counted that as outside, so
+  the new model turned a passing line false. Probe **p4** (`2026-11-hittest-shapeflag-probes/p4/`, FP32 + Ruffle
+  captured) shows FP32 counts a point on a right or top edge as inside and one on a left or bottom edge as outside,
+  for lines and curves alike. Ruffle agrees on the square and differs on the circle (left in, right and top out).
+  Static-shape crossings now use `<=` / `>= 0`, which is Flash's x rule; y was already `[y0, y1)`. The Drawing-API
+  path still counts every edge in (9 p4 rows differ). That is open in §6. New `RUFFLE_VS_FLASH_DIFFERENCES.md` entry
+  "Shape `hitTest(x, y, true)` on an exact edge".
+
+**Cost** (callgrind, `profile_game_native.sh flasharchive/N 300 no-graphics`, inclusive Ir of
+`actionRefreshHitTestSnapshots`): the first version cost 20.4M of 7.16B (0.28%), with 12.8M of that in the per-clip
+ancestor walk. Stopping the walk at an ancestor already saved this boundary brought it to **14.0M of 7.33B (0.19%,
+about 47K Ir per tick)**. That is far below N's ~13% run-to-run noise, so I kept the per-tick snapshot rather than a
+writer-hook design. A cost that lands only on hit-tested clips cannot pass the regression row: its clip is first
+queried after the move, so its old matrix has to exist before anyone asked. **Seedling: not measured.** It is AVM2,
+which never registers clips in `child_mc_cache`, so its refresh saves `_root` only (tens of Ir per tick). That
+conclusion comes from reading the code, not from a run.
+
+**Local, both modes** (`--diff`): `regression/avm1_hittest_shapeflag_stale_matrix` passes (it failed before).
+`avm1_hittest_shape_stale_matrix` passes. `avm1/movieclip_hittest_shapeflag` differs on the same 4 lines as the
+baseline (171/173/175/177, accepted Cat 8), and lines 35/37/39/41 match. gnash `HitTest-v6`/`v7` pass and `v8` is
+`ruffle_matched`, all as in the baseline. Probes p1, p2 and p3 now match their FP32 captures exactly.
+
+**CI:** graphics `categories=all` run `46295731366` on `a3f7afda8`, `completed success`, all 30 shards. The results
+were merged (`11c6680a7`). `corpus_status_diff.py a3f7afda8 WORKTREE --per-suite` over 5 073 rows: effective 4973 →
+4971. There are no gains in the intersection; the new row is outside it because the baseline results (`d3415956c`)
+predate the row, and it passes in this run. The two pass → output_mismatch moves are `avm2/swz` and
+`avm2/loader_applicationDomain`. Both are the moves `6547eb091` booked when it retired their `flash_fixes`
+([`2026-11-swz-signature.md`](2026-11-swz-signature.md) §"Runs"), and neither touches AVM1 hit testing. **No other
+regressions, and no new crash statuses.** No no-graphics leg was run, because nothing changed in no-graphics-only code;
+the weekly canary covers it.
+
