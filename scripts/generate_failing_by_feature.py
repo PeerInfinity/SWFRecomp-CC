@@ -99,9 +99,12 @@ def load_results(path: Path) -> dict:
 
 
 def load_ignored_tests() -> set[str]:
+    # IgnoreSet: a bare-test entry also covers its `<test>__<variant>` rows.
+    sys.path.insert(0, str(RUFFLE_DIR))
+    from filter_results import IgnoreSet
     if not IGNORED_TESTS_PATH.exists():
-        return set()
-    ignored = set()
+        return IgnoreSet()
+    ignored = IgnoreSet()
     with open(IGNORED_TESTS_PATH) as f:
         for line in f:
             line = line.strip()

@@ -19,9 +19,31 @@ import sys
 from pathlib import Path
 
 
+class IgnoreSet(set):
+    """A set of ignore-list names whose membership test also covers variant
+    rows: an entry naming a bare test applies to all its `<test>__<variant>`
+    rows (variant grading, SWFRecompDocs/plans/variant-grading.md); an entry
+    naming `<test>__<variant>` applies to that row only."""
+
+    def __contains__(self, name):
+        if set.__contains__(self, name):
+            return True
+        if isinstance(name, str) and "__" in name:
+            base = name.rsplit("__", 1)[0]
+            return bool(base) and set.__contains__(self, base)
+        return False
+
+    def __or__(self, other):
+        return IgnoreSet(set.__or__(self, other))
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
+
 def load_ignored_tests(path):
     """Load test names from ignored_tests.txt (# comments, blank lines skipped)."""
-    ignored = set()
+    ignored = IgnoreSet()
     if not path.exists():
         return ignored
     for line in path.read_text().splitlines():
@@ -109,7 +131,7 @@ def main():
     # and entries are bare names, so applying it to every suite silently
     # ignored same-named rows elsewhere (avm2/date, a pass, was hidden by the
     # AVM1 `date` entry). Other suites use their own per-suite list.
-    ignored = set()
+    ignored = IgnoreSet()
     if input_path.parent.parent.name == "avm1":
         ignored = load_ignored_tests(global_ignore_path)
     ignored |= load_ignored_tests(suite_ignore_path)

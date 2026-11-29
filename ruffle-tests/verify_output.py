@@ -330,6 +330,10 @@ def _parse_subtest_image_comparisons(data, subtests, ignored_upstream):
     if len(set(versions.values())) > 1:
         best = max(versions.values())
         canonical = next(n for n, v in versions.items() if v == best)
+        # A `<test>__<variant>` row (variant grading) grades its own variant.
+        if (SUBTEST_VARIANT is not None
+                and SUBTEST_VARIANT.get("name") in versions):
+            canonical = SUBTEST_VARIANT["name"]
 
     result = {}
     for sub_name, sub in subtests.items():
@@ -362,7 +366,7 @@ def _parse_subtest_image_comparisons(data, subtests, ignored_upstream):
             elif canonical is not None and sub_name != canonical:
                 cfg["ignored_upstream"] = (
                     f"player version {versions[sub_name]} variant not emulated "
-                    f"(canonical-variant mode grades {canonical})")
+                    f"(this row grades {canonical})")
             result[key] = cfg
     return result
 
@@ -511,22 +515,43 @@ def resolve_expected_filename(test_dir, suffix_override=None):
     return best_output_path
 
 
-# --- allowNetworking subtest rows (s27 w2-allow-networking-subtests) -------
-# A `[subtests.X]` set keyed on `player_options.allow_networking` (avm2
-# allow_networking / local_connection_allow_networking, avm1
-# allow_networking_import_assets{,2}) is graded ONE ROW PER VARIANT. The
-# variant resolve_expected_filename() picks (the first, `all`) keeps the bare
-# test name, so every existing results key is unchanged; each further variant
-# is its own row `<test>__<variant>` (the `__` join the image axis already
-# uses for its `<subtest>__<cmp>` split), graded against that variant's
-# `output_path` and built with -DALLOW_NETWORKING=<0 all|1 internal|2 none>.
+# --- Subtest variant rows -------------------------------------------------
+# (s27 w2-allow-networking-subtests; generalized to player-version sets by
+# slice V1 "true variant grading", 2026-11-28, SWFRecompDocs/plans/variant-grading.md)
+# Two kinds of `[subtests.X]` set are graded ONE ROW PER VARIANT:
+#   * allow_networking sets (avm2 allow_networking /
+#     local_connection_allow_networking, avm1 allow_networking_import_assets{,2}),
+#     built with -DALLOW_NETWORKING=<0 all|1 internal|2 none>;
+#   * player-version sets (every variant sets `player_options.version` and
+#     nothing else in player_options; ~66 from_gnash tests), built with
+#     -DPLAYER_VERSION=<n>. The runtime ignores PLAYER_VERSION for now (step 2
+#     of variant grading is a separate decision), so lower-version rows whose
+#     golden differs from the modern player's measure real gaps.
+# The variant resolve_expected_filename() picks (the highest version, ties:
+# first; for networking sets the first, `all`) keeps the BARE test name as an
+# alias, so every existing results key, ignore entry and history diff keeps
+# meaning the same thing; each further variant is its own row
+# `<test>__<variant>` (the `__` join the image axis already uses for its
+# `<subtest>__<cmp>` split), graded against that variant's `output_path`.
+# Two variants may share an output_path (gnash `output.fp9-14.txt`): they are
+# still separate rows, as Ruffle runs them separately.
 ALLOW_NETWORKING_LEVELS = {"all": 0, "internal": 1, "none": 2}
 SUBTEST_VARIANT = None  # set while running a `<test>__<variant>` row
 
 
-def networking_variants(test_dir):
-    """[(variant_name, output_path, level)] for a test's allow_networking
-    subtests, in test.toml order; [] when it has none."""
+def _subtest_version(v):
+    po = v.get("player_options")
+    ver = po.get("version") if isinstance(po, dict) else None
+    if ver is None:
+        ver = v.get("player_options.version")
+    return int(ver) if isinstance(ver, (int, float)) else None
+
+
+def graded_variants(test_dir):
+    """[{name, output_path, level, version}] for a test whose `[subtests]` set
+    is graded per variant (allow_networking or player-version sets, see
+    above), in test.toml order; [] otherwise. `level` is the ALLOW_NETWORKING
+    level or None; `version` the player version or None."""
     toml_path = test_dir / "test.toml"
     if not toml_path.is_file():
         return []
@@ -535,51 +560,97 @@ def networking_variants(test_dir):
             subtests = tomllib.load(f).get("subtests")
     except Exception:
         return []
-    out = []
     if not isinstance(subtests, dict):
-        return out
-    for vname, v in subtests.items():
-        if not isinstance(v, dict) or not v.get("output_path"):
-            continue
+        return []
+    net, ver = [], []
+    subs = [(n, v) for n, v in subtests.items()
+            if isinstance(v, dict) and v.get("output_path")]
+    for vname, v in subs:
         po = v.get("player_options")
-        lvl = po.get("allow_networking") if isinstance(po, dict) else None
+        po = po if isinstance(po, dict) else {}
+        lvl = po.get("allow_networking")
         if isinstance(lvl, str) and lvl.lower() in ALLOW_NETWORKING_LEVELS:
-            out.append((vname, v["output_path"],
-                        ALLOW_NETWORKING_LEVELS[lvl.lower()]))
-    return out
+            net.append({"name": vname, "output_path": v["output_path"],
+                        "level": ALLOW_NETWORKING_LEVELS[lvl.lower()],
+                        "version": None})
+        version = _subtest_version(v)
+        if version is not None and set(po) <= {"version"}:
+            ver.append({"name": vname, "output_path": v["output_path"],
+                        "level": None, "version": version})
+    if net:
+        return net
+    if len(subs) >= 2 and len(ver) == len(subs):
+        return ver
+    return []
+
+
+def canonical_variant(test_dir):
+    """Name of the graded variant the BARE row aliases (the one
+    resolve_expected_filename picks), or None when the bare row grades
+    output.txt or the test has no per-variant rows."""
+    variants = graded_variants(test_dir)
+    if not variants or (test_dir / "output.txt").exists():
+        return None
+    best = max(-1 if v["version"] is None else v["version"] for v in variants)
+    return next(v["name"] for v in variants
+                if (-1 if v["version"] is None else v["version"]) == best)
 
 
 def extra_variant_rows(tests_dir, name):
-    """The `<name>__<variant>` rows a discovered test adds (all but the
-    variant its bare row grades), whose expected file exists."""
+    """The `<name>__<variant>` rows a discovered test adds (every graded
+    variant but the one its bare row aliases), whose expected file exists."""
     test_dir = tests_dir / name
-    base_out = resolve_expected_filename(test_dir)
-    return [f"{name}__{vn}" for vn, out, _ in networking_variants(test_dir)
-            if out != base_out and (test_dir / out).exists()]
+    canon = canonical_variant(test_dir)
+    return [f"{name}__{v['name']}" for v in graded_variants(test_dir)
+            if v["name"] != canon and (test_dir / v["output_path"]).exists()]
 
 
 def split_variant_row(tests_dir, name):
     """(dir_name, variant) for a results-row name: a `<test>__<variant>` row
-    maps to its test dir plus {name, output_path, level}; anything else
-    (including a real directory such as avm1/__framework__) is (name, None)."""
+    maps to its test dir plus {name, output_path, level, version}; anything
+    else (including a real directory such as avm1/__framework__) is
+    (name, None)."""
     if (tests_dir / name).is_dir() or "__" not in name:
         return name, None
     base, vname = name.rsplit("__", 1)
     if not base or not (tests_dir / base).is_dir():
         return name, None
-    for vn, out, lvl in networking_variants(tests_dir / base):
-        if vn == vname:
-            return base, {"name": vn, "output_path": out, "level": lvl}
+    for v in graded_variants(tests_dir / base):
+        if v["name"] == vname:
+            return base, dict(v)
     return name, None
 
 
-def bare_row_networking_level(test_dir):
-    """The allow_networking level the BARE row's graded variant asks for."""
-    base_out = resolve_expected_filename(test_dir)
-    for _vn, out, lvl in networking_variants(test_dir):
-        if out == base_out:
-            return lvl
+def bare_row_variant(test_dir):
+    """The graded variant dict the BARE row aliases, or None."""
+    canon = canonical_variant(test_dir)
+    for v in graded_variants(test_dir):
+        if v["name"] == canon:
+            return v
     return None
+
+
+def current_row_variant(test_dir):
+    """The variant the row now running grades: its own for a
+    `<test>__<variant>` row, else the one the bare row aliases."""
+    if (SUBTEST_VARIANT is not None
+            and Path(test_dir).resolve() == SUBTEST_VARIANT.get("dir")):
+        return SUBTEST_VARIANT
+    return bare_row_variant(test_dir)
+
+
+def variant_defines(test_dir):
+    """-D flags for the graded variant's player_options (networking level,
+    player version)."""
+    v = current_row_variant(test_dir)
+    out = []
+    if v is None:
+        return out
+    if v.get("level"):  # 0 = all = the runtime default; emit only a restriction
+        out.append(f"-DALLOW_NETWORKING={v['level']}")
+    if v.get("version") is not None:
+        out.append(f"-DPLAYER_VERSION={v['version']}")
+    return out
 
 
 # Platform the per-check `filter` expressions are evaluated against. Ruffle
@@ -3198,10 +3269,7 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
     if mock_platform is None:
         mock_platform = 1  # Linux -- Ruffle's universal default, see the helper
     extra_defines.append(f"-DMOCK_PLATFORM={mock_platform}")
-    _net_level = (SUBTEST_VARIANT["level"] if SUBTEST_VARIANT is not None
-                  else bare_row_networking_level(test_dir))
-    if _net_level:  # 0 = all = the runtime default; emit only a restriction
-        extra_defines.append(f"-DALLOW_NETWORKING={_net_level}")
+    extra_defines.extend(variant_defines(test_dir))
     if get_log_fetch(test_dir):
         extra_defines.append("-DLOG_FETCH=1")
     if get_runtime_is_air(test_dir):
@@ -3727,6 +3795,10 @@ def compile_wasm(test_dir, num_frames, build_dir):
     if mock_platform is None:
         mock_platform = 1  # Linux -- Ruffle's universal default, see the helper
     extra_defines.append(f"-DMOCK_PLATFORM={mock_platform}")
+    # Player version only (the native build also passes ALLOW_NETWORKING;
+    # the wasm build never has, and V1 does not change that).
+    extra_defines.extend(d for d in variant_defines(test_dir)
+                         if d.startswith("-DPLAYER_VERSION="))
     if get_log_fetch(test_dir):
         extra_defines.append("-DLOG_FETCH=1")
     if get_runtime_is_air(test_dir):

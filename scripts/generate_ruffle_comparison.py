@@ -232,8 +232,19 @@ def classify(rows):
                 row["variants"], row["graded_variant"] = mv
             fp = None
             entry = (state_tests or {}).get(t["test"]) or {}
+            fix_key, fix_files = full, trace_fixes.get(full)
+            if t.get("subtest") and not entry:
+                # A `<test>__<variant>` row: a fix on the bare test applies
+                # when it corrects this variant's golden (or test.toml).
+                base = t["test"].rsplit("__", 1)[0]
+                entry = (state_tests or {}).get(base) or {}
+                out = ((entry.get("subtests") or {}).get(t["subtest"]) or {}).get("output_path")
+                fix_key = f"{r['cat']}/{base}"
+                fix_files = {f for f in trace_fixes.get(fix_key, set())
+                             if f in (out, "test.toml")}
+                row["variant_row"] = True
             applied = set(entry.get("flash_fixed") or [])
-            if trace_fixes.get(full) and (applied & trace_fixes[full] or not state_tests):
+            if fix_files and (applied & fix_files or not state_tests):
                 fp = "fixed"
             elif full in prov:
                 fp = prov[full]["verdict"]
@@ -334,6 +345,18 @@ def generate(rows, classified, run_url):
              f"**{tot['ruffle_pass_we_fail']:,}** that Ruffle passes. **{kf_fixed:,}** of those "
              f"{tot['we_pass_ruffle_kf']:,} are graded against a `flash_fixes` golden (Ruffle's trace golden "
              "or `test.toml` corrected from an FP32 capture); the rest pass Ruffle's own golden.")
+    vr = [c for c in up if c.get("variant_row")]
+    if vr:
+        vrb = Counter(c["bucket"] for c in vr)
+        L.append(f"- **{len(vr):,} rows are per-variant rows** `<test>__<variant>`: every further variant of a "
+                 "test whose `[subtests]` differ only by `player_options.version` or `allow_networking` is graded "
+                 "against its own golden, and the bare `<test>` row is the canonical variant (highest version; "
+                 "`SWFRecompDocs/plans/variant-grading.md`). Ruffle's test-level `known_failure` covers every "
+                 "variant row (a subtest's own flag applies to its row). The runtime has no player-version knob "
+                 "yet, so lower-version rows measure real gaps. "
+                 f"{sum(1 for c in vr if c['ours'] == 'pass'):,} pass; {vrb['we_pass_ruffle_kf']:,} are in "
+                 f"\"We pass, Ruffle KF\", {vrb['both_fail']:,} both fail, {vrb['rm']:,} `rm`, "
+                 f"{vrb['ruffle_pass_we_fail']:,} Ruffle passes and we fail.")
     mv = [c for c in up if c.get("variants")]
     if mv:
         sv = [c for c in up if not c.get("variants")]
@@ -342,9 +365,10 @@ def generate(rows, classified, run_url):
         sv_ours = sum(1 for c in sv if c["ours"] == "pass")
         sv_ruffle = sum(1 for c in sv if c["ruffle"] == "passes")
         L.append(f"- **{len(mv):,} rows are graded on one variant of several.** These tests have two or more "
-                 "`[subtests]` (usually one per `player_options.version`). Ruffle runs every variant, and its "
+                 "`[subtests]` that are not player-version or allow_networking sets (device-font renderer, "
+                 "platform filter or shared-object splits). Ruffle runs every variant, and its "
                  "test-level `known_failure` covers all of them; our trace side grades only one golden "
-                 "(`output.txt` if present, else the highest-version variant: `verify_output.py` "
+                 "(`output.txt` if present, else the first variant: `verify_output.py` "
                  "`resolve_expected_filename`). So for these rows our verdict and Ruffle's flag are not the same "
                  "measurement. They are marked *graded on one variant of N* in the rows below. "
                  f"{mvb['we_pass_ruffle_kf']:,} of them are in \"We pass, Ruffle KF\", "
