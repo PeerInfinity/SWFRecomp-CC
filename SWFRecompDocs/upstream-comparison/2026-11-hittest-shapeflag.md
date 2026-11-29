@@ -272,3 +272,64 @@ predate the row, and it passes in this run. The two pass → output_mismatch mov
 regressions, and no new crash statuses.** No no-graphics leg was run, because nothing changed in no-graphics-only code;
 the weekly canary covers it.
 
+
+## 8. Closeout: the Drawing-API edge rule (2026-11-29)
+
+**What the brief assumed, and what the captures showed.** §6 framed this as "apply the static-shape tie-break to the
+Drawing-API path". Two things were wrong with that. First, the pending-fill winding test (`drawingWindingLine`) already
+gave the p4 tie answer; only the committed fill-triangle test (closed on every edge) differed. Second, a pure tie-break
+cannot match p4: with the circle flattened to a polygon, no single nudge puts both its top point and its right point
+inside. Four new FP32 probes (`2026-11-hittest-shapeflag-probes/p5`–`p8`, plus `p7v6`/`p7v7`, the p7 source built as
+SWF 6 and 7) show a stage-space pixel model:
+
+1. **Point snap.** The point is floored to stage twips, then rounded to a whole stage pixel: half-to-even at SWF 8
+   (`20.5` → 20, `131.5` → 132), half-up at SWF 6 and 7 (every switch at `.5`). So `100.54` misses a fill whose left
+   edge is at 100, and `200.04` hits one whose right edge is at 200.
+2. **Fill quantization.** The vertices are quantized to 1/4 stage px (edges at 20.1 and 20.125 act as 20, 20.15 does
+   not, 20.875 does not act as 21, 20.9 does). This is why the circle's top point is inside: its apex row becomes a short
+   horizontal edge.
+3. **Tie rule in stage space.** A point exactly on an edge takes the answer at the point nudged down, then left. Top and
+   right edges are in, bottom and left out, in world coordinates (a 90°-rotated square is in on its world right and
+   top edges). A slanted left edge running down-left is in.
+
+A brute-force search over rounding modes (`model.py`, scratch) fitted rules 1–2 to all 44 p6/p7 switch points;
+p8 then pinned the edge grid.
+
+**What landed** (`a15ab994e`, `action.c`): `htSnapStagePx` (rule 1), `htQuarterPx` + `drawingTriHitStage`
+(committed fill triangles in stage space), and `drawingWindingLineFP` + `drawingCmdWindingHitTestStage` (the pending fill).
+`drawingCmdWindingHitTest` keeps its local form for the drop-target pick (`ng_drawing_art_contains_local`, not
+probed). The shape arity's bounds gate also accepts the snapped point, with 3 twips of slack for the quantized edge.
+All three changed sites are shared by every build (no `#ifdef` arm).
+
+**Probes (native):** p4, p7, p7v6 and p7v7 match FP32 byte-for-byte. p5, p6 and p8 differ only on the rows FP32
+misses on a 45° left edge (rows `floor(12.5k)` px below its top, apex included). That looks like FP32's edge-stepping
+rounding and is not modelled.
+
+**Local, both modes:** unchanged: `avm1/movieclip_hittest_shapeflag` (the same 4 lines, 171/173/175/177),
+`hittest_lockroot`, `hittest_morph`, `hittest_morph_input`, `hittest_winding_rule`, `movieclip_hittest`, gnash
+`HitTest-v6`/`v7`, `DrawingApiTest`, `masks_test`, `masks_test2`, `RollOverOutTest`, `MovieClip-v6`/`v7`/`v8`, and
+regression `avm1_hittest_shape_stale_matrix` and `avm1_hittest_shapeflag_stale_matrix`. `HitTest-v6` line 75 (stage x 20.5
+after `_root._xscale = 50`, FP32 `true`) is what exposed the version split in rule 1. A half-to-even-only first build
+broke it.
+
+**Goldens:**
+- New `regression/avm1_hittest_drawing_edge_rule` (FP32 golden, 140 lines).
+- `regression/avm1_hittest_hairline` had a Ruffle golden. FP32 differs on two lines, so it now carries the FP32
+  capture. Line 5 `(150, 99.6)` is now `true` in ours too, through the snapped bounds gate. Line 23 `sq.hitTest(300, 350)` is `false` in FP32
+  and `true` in ours. It is a point on a hairline over a fill's left edge, and the stroke test has no FP32 model. The row
+  therefore fails, deliberately.
+
+**CI:** graphics `categories=all` run `46306166856` on `a15ab994e`, `completed success`, merged `a07851ea5`.
+`corpus_status_diff.py a15ab994e WORKTREE --per-suite` over 5074 rows: effective 4972 → 4971. The one pass →
+output_mismatch is `regression/avm1_hittest_hairline`, the golden correction above (27/28). `from_gnash/.../HitTest-v8`
+moved ruffle_matched → pass, and the new row passes outside the intersection. **No other moves, and no new crash
+statuses.** No no-graphics leg was run: nothing changed in no-graphics-only code, and local no-graphics matched graphics row
+for row.
+
+**Left open:**
+- Strokes under the same model (hairline line 23; `drawingCmdStrokeHitTest` and the committed hairline and line-triangle
+  tests still use the raw point). A stroke probe comes first.
+- Static shapes: whether `shape_hit_test.c` should snap the point and quantize too (rules 1–2). It needs a DefineShape
+  probe, which MTASC cannot build directly.
+- The 45° left-edge misses (rule 4 in the RvF entry).
+- Scaled windows. Every capture ran at stage scale 1, so "stage px" and "device px" could not be told apart.
