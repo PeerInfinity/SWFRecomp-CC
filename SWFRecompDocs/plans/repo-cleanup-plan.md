@@ -1592,7 +1592,7 @@ repositories' current trees, except in unrelated upstream instances. History is 
 | Repo | Name lines | Absolute-path lines | Files changed | After |
 |---|---|---|---|---|
 | SWFRecomp-CC | 115 (incl. names inside paths) | 46 | 45 | clean |
-| SWFRecomp-CC-history | 401 | 251 | 257 | clean |
+| SWFRecomp-CC-history | 401 | 251 | 256 | clean |
 | swfrecomp-browser | 0 | 0 (text) | 0 | clean (see binaries below) |
 | seedling-wasm | 2 | 0 (text) | 0, report only | 2 hits, not fixed |
 
