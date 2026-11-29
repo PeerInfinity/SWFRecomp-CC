@@ -1,0 +1,36 @@
+-- edge offset 20: x[20,100] y[20,120]
+top x=60 18:F 19.5:T
+bottom x=60 118:T 119.5:F
+left y=70 18:F 20.5:T
+right y=70 98:T 100.5:F
+-- edge offset 21: x[131,211] y[21,121]
+top x=171 19:F 20.5:T
+bottom x=171 119:T 120.5:F
+left y=71 129:F 131.5:T
+right y=71 209:T 211.5:F
+-- edge offset 20.5: x[240.5,320.5] y[20.5,120.5]
+top x=280.5 18:F 20.5:T
+bottom x=280.5 118:T 120.5:F
+left y=70.5 238:F 240.5:T
+right y=70.5 318:T 320.5:F
+-- edge offset 20.25: x[350.25,430.25] y[20.25,120.25]
+top x=390.25 18:F 20.5:T
+bottom x=390.25 118:T 120.5:F
+left y=70.25 348:F 350.5:T
+right y=70.25 428:T 430.5:F
+-- edge offset 20.75: x[460.75,540.75] y[20.75,120.75]
+top x=500.75 18:F 20.5:T
+bottom x=500.75 118:T 120.5:F
+left y=70.75 458:F 460.5:T
+right y=70.75 538:T 540.5:F
+-- edge offset 20.05: x[570.05,650.05] y[20.05,120.05]
+top x=610.05 18:F 19.5:T
+bottom x=610.05 118:T 119.5:F
+left y=70.05 568:F 570.5:T
+right y=70.05 648:T 650.5:F
+-- edge offset 20.95: x[680.95,760.95] y[20.95,120.95]
+top x=720.95 18:F 20.5:T
+bottom x=720.95 118:T 120.5:F
+left y=70.95 678:F 681.5:T
+right y=70.95 758:T 761.5:F
+-- stage 800x300 scaleMode=showAll align=

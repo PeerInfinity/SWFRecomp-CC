@@ -34657,6 +34657,111 @@ static int drawingWindingLine(double tx, double ty,
 	return 0;
 }
 
+// ---------------------------------------------------------------------------
+// FP32's Drawing-API `hitTest(x, y, true)` fill model (2026-11-29, FP32 probes
+// p4-p8 in SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag-probes/).
+// Flash tests in STAGE space, not the clip's (a 90-degree-rotated square is in
+// on its world right/top edges and out on its world left/bottom ones):
+//  1. The point is floored to stage twips, then rounded to a whole stage
+//     pixel (htSnapStagePx): half-to-even at SWF >= 8 (x = 100.54 tests as
+//     100, 100.55 as 101; 20.5 as 20 and 131.5 as 132), half-up below SWF 8
+//     (20.5 as 21; p7 recaptured as SWF 6 and 7, and gnash HitTest-v6 line
+//     75, whose stage x is 20.5).
+//  2. The shape's vertices (local twips, under the clip's world matrix) are
+//     quantized to 1/4 stage pixel (htQuarterPx): an edge at 20.1 px (2 twips)
+//     acts as 20, one at 20.15 (3 twips) does not, 20.9 (18 twips) acts as 21.
+//     This is why a circle's top point is inside: its apex row becomes a short
+//     horizontal edge.
+//  3. A point exactly on an edge takes the answer at the point nudged by
+//     (-e, +d) with d >> e: down first, then left. So top and right edges are
+//     in, bottom and left edges out, and a slanted edge is decided by the
+//     nudge down: on a left edge that runs down-left the point is in. One
+//     nudge for every triangle means a point on a seam shared by two triangles
+//     of one tessellation lands in exactly one of them.
+// Not replicated: on a 45-degree left edge FP32 also misses about one on-edge
+// row in 12 (p8 `u`, every ~12.5 px), which looks like its edge stepping's
+// rounding; and the stroke tests here still use the raw point (no capture).
+static double htSnapStagePx(double stage_twips)
+{
+	double px = floor(stage_twips) / 20.0;
+	if (g_swf_version < 8) return floor(px + 0.5);
+	return nearbyint(px);   // default rounding mode = half-to-even
+}
+
+static double htQuarterPx(double v) { return floor(v * 4.0 + 0.5) / 4.0; }
+
+// Edge function sign of (px, py) against edge a->b, with the tie broken by
+// the (-e, +d) nudge of rule 3.
+static double drawingEdgeRuleSide(double px, double py,
+	double ax, double ay, double bx, double by)
+{
+	double d = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+	if (d != 0.0) return d;
+	double gy = bx - ax;             // dd/dpy
+	if (gy != 0.0) return gy;        // nudge +y
+	return -(ay - by);               // vertical edge: dd/dpx, nudge -x
+}
+
+// One tessellated fill triangle `fv` (local twips) under the world matrix
+// (a, b, c, d, tx, ty in stage px), against the snapped stage point.
+static int drawingTriHitStage(const float* fv,
+	double a, double b, double c, double d, double tx, double ty,
+	double spx, double spy)
+{
+	double q[6];
+	for (int k = 0; k < 3; k++) {
+		double lx = (double)fv[k*2] / 20.0, ly = (double)fv[k*2+1] / 20.0;
+		q[k*2]   = htQuarterPx(a * lx + c * ly + tx);
+		q[k*2+1] = htQuarterPx(b * lx + d * ly + ty);
+	}
+	if ((q[2] - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (q[3] - q[1]) == 0.0)
+		return 0;   // zero area (a hairline's width-0 quad, or quantized flat)
+	double d1 = drawingEdgeRuleSide(spx, spy, q[0], q[1], q[2], q[3]);
+	double d2 = drawingEdgeRuleSide(spx, spy, q[2], q[3], q[4], q[5]);
+	double d3 = drawingEdgeRuleSide(spx, spy, q[4], q[5], q[0], q[1]);
+	return (d1 > 0 && d2 > 0 && d3 > 0) || (d1 < 0 && d2 < 0 && d3 < 0);
+}
+
+// drawingWindingLine with rule 3's tie: the y range is already [y0, y1)
+// (nudge +y); a point exactly on the segment counts as left of it only when
+// the segment runs down-right or straight down (dx/dy >= 0), since the nudge
+// down moves such an edge right of the point.
+static int drawingWindingLineFP(double tx, double ty,
+	double bx, double by, double ex, double ey)
+{
+	double d0x = tx - bx, d0y = ty - by;
+	double d1x = ex - bx, d1y = ey - by;
+	double cr = d1x * d0y - d1y * d0x;
+	int tie_in = (d1x * d1y >= 0.0);
+	if (by <= ty && ty < ey) {
+		if (cr > 0.0 || (cr == 0.0 && tie_in)) return 1;
+	}
+	if (ey <= ty && ty < by) {
+		if (cr < 0.0 || (cr == 0.0 && tie_in)) return -1;
+	}
+	return 0;
+}
+
+typedef struct {
+	const double* m;   // NULL: local px, drawingWindingLine; else stage, rule 1-3
+	double tx, ty;     // test point (local px, or the snapped stage px)
+	int winding;
+} DrawingWindCtx;
+
+static void drawingWindSeg(DrawingWindCtx* w, double x0, double y0, double x1, double y1)
+{
+	if (w->m == NULL) {
+		w->winding += drawingWindingLine(w->tx, w->ty, x0, y0, x1, y1);
+		return;
+	}
+	const double* m = w->m;
+	double qx0 = htQuarterPx(m[0] * x0 + m[2] * y0 + m[4]);
+	double qy0 = htQuarterPx(m[1] * x0 + m[3] * y0 + m[5]);
+	double qx1 = htQuarterPx(m[0] * x1 + m[2] * y1 + m[4]);
+	double qy1 = htQuarterPx(m[1] * x1 + m[3] * y1 + m[5]);
+	w->winding += drawingWindingLineFP(w->tx, w->ty, qx0, qy0, qx1, qy1);
+}
+
 // s30 w2-stroke-geometry-land: AVM1 drawing-API curve flattening tolerance,
 // the twin of avm2_display.c gfx_curve_tol_scale. Flash rasterises quadratic
 // edges natively (no chords); lyon's 0.1 px chords pull a curved fill and a
@@ -34684,27 +34789,25 @@ static float drawingCurveFlattenTol(void)
 // pixels (matches DrawCmd coords). Bezier curves are flattened with the
 // same adaptive segment count used by drawingFinalizePath. Returns true if
 // winding is non-zero (NonZero fill rule, Flash's drawing-API default).
-static int drawingCmdWindingHitTest(const DrawingState* ds,
-	double tx_px, double ty_px)
+static int drawingCmdWindingHitTestCtx(const DrawingState* ds, DrawingWindCtx* w)
 {
 	if (ds == NULL || ds->cmd_count == 0) return 0;
 	double cx = 0.0, cy = 0.0;
 	double fsx = 0.0, fsy = 0.0;
 	int has_start = 0;
-	int winding = 0;
 	for (u32 i = 0; i < ds->cmd_count; i++) {
 		const DrawCmd* c = &ds->cmds[i];
 		if (c->type == 0) {
 			// s25 PROTOTYPE: every sub-path of the pending fill auto-closes,
 			// not just the last one (gnash DrawingApiTest inv3).
 			if (has_start && (cx != fsx || cy != fsy))
-				winding += drawingWindingLine(tx_px, ty_px, cx, cy, fsx, fsy);
+				drawingWindSeg(w, cx, cy, fsx, fsy);
 			cx = c->x; cy = c->y;
 			fsx = cx; fsy = cy;
 			has_start = 1;
 		} else if (c->type == 1) {
 			if (!has_start) { fsx = cx; fsy = cy; has_start = 1; }
-			winding += drawingWindingLine(tx_px, ty_px, cx, cy, c->x, c->y);
+			drawingWindSeg(w, cx, cy, c->x, c->y);
 			cx = c->x; cy = c->y;
 		} else if (c->type == 2) {
 			if (!has_start) { fsx = cx; fsy = cy; has_start = 1; }
@@ -34721,20 +34824,37 @@ static int drawingCmdWindingHitTest(const DrawingState* ds,
 				double u = 1.0 - t;
 				double px = u*u*sx + 2*u*t*(double)c->cx + t*t*(double)c->x;
 				double py = u*u*sy + 2*u*t*(double)c->cy + t*t*(double)c->y;
-				winding += drawingWindingLine(tx_px, ty_px, prev_x, prev_y, px, py);
+				drawingWindSeg(w, prev_x, prev_y, px, py);
 				prev_x = px; prev_y = py;
 			}
 			if (cf_.count < 1) {
-				winding += drawingWindingLine(tx_px, ty_px, prev_x, prev_y,
+				drawingWindSeg(w, prev_x, prev_y,
 					(double)c->x, (double)c->y);
 			}
 			cx = c->x; cy = c->y;
 		}
 	}
 	if (has_start && (cx != fsx || cy != fsy)) {
-		winding += drawingWindingLine(tx_px, ty_px, cx, cy, fsx, fsy);
+		drawingWindSeg(w, cx, cy, fsx, fsy);
 	}
-	return (winding & 1) != 0;  // s25 PROTOTYPE: EvenOdd (Ruffle drawing default)
+	return (w->winding & 1) != 0;  // s25 PROTOTYPE: EvenOdd (Ruffle drawing default)
+}
+
+static int drawingCmdWindingHitTest(const DrawingState* ds,
+	double tx_px, double ty_px)
+{
+	DrawingWindCtx w = { NULL, tx_px, ty_px, 0 };
+	return drawingCmdWindingHitTestCtx(ds, &w);
+}
+
+// The pending fill under FP32's stage-space model (see htSnapStagePx): `m` is
+// the clip's world matrix in stage px (a, b, c, d, tx, ty), (spx, spy) the
+// snapped stage point.
+static int drawingCmdWindingHitTestStage(const DrawingState* ds,
+	const double* m, double spx, double spy)
+{
+	DrawingWindCtx w = { m, spx, spy, 0 };
+	return drawingCmdWindingHitTestCtx(ds, &w);
 }
 
 // s25 w1-pixel-drawing PROTOTYPE: port of Ruffle render/src/shape_utils.rs
@@ -83667,11 +83787,24 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					double rrc = -rsin * rys, rrd = rcos * rys;
 					double rrtx = (double)root_movieclip.x * 20.0;
 					double rrty = (double)root_movieclip.y * 20.0;
-					double ptx = round(rra * ptx_local + rrc * pty_local + rrtx);
-					double pty = round(rrb * ptx_local + rrd * pty_local + rrty);
+					double ptx_raw = rra * ptx_local + rrc * pty_local + rrtx;
+					double pty_raw = rrb * ptx_local + rrd * pty_local + rrty;
+					double ptx = round(ptx_raw);
+					double pty = round(pty_raw);
+					// FP32 tests a Drawing-API fill at the point snapped to a whole
+					// stage pixel (htSnapStagePx), so 200.04 hits a fill whose right
+					// edge is 200: gate a drawn clip's shape arity on either point.
+					double snap_px = htSnapStagePx(ptx_raw), snap_py = htSnapStagePx(pty_raw);
 
 					// Check bounding box first (fast reject)
 					int hit = (ptx >= gxmin && ptx <= gxmax && pty >= gymin && pty <= gymax);
+					if (!hit && shape_flag && mc != NULL && mc->drawing_state != NULL) {
+						// 3 twips of slack: the fill is quantized to 1/4 stage px
+						// (5 twips), so an edge at 20.05 px acts as 20.
+						double sptw = snap_px * 20.0, sptwy = snap_py * 20.0;
+						hit = (sptw >= gxmin - 3.0 && sptw <= gxmax + 3.0 &&
+						       sptwy >= gymin - 3.0 && sptwy <= gymax + 3.0);
+					}
 					// FP32: both arities gate on the CURRENT bounds; the shape
 					// test below then runs under the previous world matrix
 					// (htPrevWorldMatrix, see the comment above it).
@@ -83752,9 +83885,19 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 								double dsx = dpx - _hwtx, dsy = dpy - _hwty;
 								double dlx = (_hwd*dsx - _hwc*dsy) * dinv;
 								double dly = (-_hwb*dsx + _hwa*dsy) * dinv;
-								// Bounds fast reject (pixels)
-								if (dlx >= mc->draw_xmin && dlx <= mc->draw_xmax &&
-								    dly >= mc->draw_ymin && dly <= mc->draw_ymax) {
+								// The snapped stage point in local px (fills; strokes keep
+								// the raw point, FP32 unprobed there).
+								double sdx = snap_px - _hwtx, sdy = snap_py - _hwty;
+								double slx = (_hwd*sdx - _hwc*sdy) * dinv;
+								double sly = (-_hwb*sdx + _hwa*sdy) * dinv;
+								double _hm[6] = { _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty };
+								// Bounds fast reject (pixels), on either point; quantizing
+								// the fill to 1/4 stage px can move an edge 1/8 px out.
+								double _bslack = 0.125 * sqrt(fabs(dinv));
+								if ((dlx >= mc->draw_xmin && dlx <= mc->draw_xmax &&
+								     dly >= mc->draw_ymin && dly <= mc->draw_ymax) ||
+								    (slx >= mc->draw_xmin - _bslack && slx <= mc->draw_xmax + _bslack &&
+								     sly >= mc->draw_ymin - _bslack && sly <= mc->draw_ymax + _bslack)) {
 									// Test against actual drawing path triangles (in twips)
 									double ltx = dlx * 20.0, lty = dly * 20.0;
 									DrawingState* _hds = (DrawingState*)mc->drawing_state;
@@ -83770,7 +83913,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 									// style is live, then the pending stroke by distance.
 									if (_hds->cmd_count > 0) {
 										int _pf = _hds->has_fill || _hds->has_gradient || _hds->has_bitmap_fill;
-										if (_pf && drawingCmdWindingHitTest(_hds, dlx, dly))
+										if (_pf && drawingCmdWindingHitTestStage(_hds, _hm, snap_px, snap_py))
 											hit = 1;
 										if (!hit && _hds->has_line) {
 											double _sx = sqrt(_hwa*_hwa + _hwb*_hwb), _sy = sqrt(_hwc*_hwc + _hwd*_hwd);
@@ -83786,17 +83929,14 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 										// Test fill triangles
 										for (u32 _hdv = 0; _hdv + 5 < _hdpath->fill_vert_count * 2 && !hit; _hdv += 6) {
 											float* fv = &_hdpath->fill_verts[_hdv];
-											// s25 w2-avm1-with-scope: a zero-area triangle (a hairline's
-											// width-0 stroke quad, a collapsed cap) has d1=d2=d3=0 for
-											// every point on its supporting line, which the sign test
-											// below reads as inside: `a.hitTest(376, 180, true)` hit the
-											// 220..280 hairline at y=180 (gnash DrawingApiTest.as:125).
-											if (fabs(((double)fv[2] - fv[0]) * ((double)fv[5] - fv[1]) -
-											         ((double)fv[4] - fv[0]) * ((double)fv[3] - fv[1])) < 1e-9) continue;
-											double d1 = (ltx - (double)fv[2]) * ((double)fv[1] - (double)fv[3]) - ((double)fv[0] - (double)fv[2]) * (lty - (double)fv[3]);
-											double d2 = (ltx - (double)fv[4]) * ((double)fv[3] - (double)fv[5]) - ((double)fv[2] - (double)fv[4]) * (lty - (double)fv[5]);
-											double d3 = (ltx - (double)fv[0]) * ((double)fv[5] - (double)fv[1]) - ((double)fv[4] - (double)fv[0]) * (lty - (double)fv[1]);
-											if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0)))
+											// FP32 stage-space model (htSnapStagePx): the snapped point,
+											// the triangle quantized to 1/4 stage px, edge ties nudged
+											// down then left. Was local, closed (every edge in). A
+											// zero-area triangle (a hairline's width-0 stroke quad, a
+											// collapsed cap) never hits (s25 w2-avm1-with-scope: gnash
+											// DrawingApiTest.as:125).
+											if (drawingTriHitStage(fv, _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty,
+											                       snap_px, snap_py))
 												hit = 1;
 										}
 										// s26 w1-avm1-dispatch-scope PROTOTYPE (item 3): a committed

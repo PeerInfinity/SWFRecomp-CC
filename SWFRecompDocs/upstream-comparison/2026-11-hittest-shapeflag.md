@@ -220,9 +220,10 @@ Ruffle. I have checked the captures above myself._
 
 - Runtime: DONE in the follow-up slice (§7). `regression/avm1_hittest_shapeflag_stale_matrix` passes, and the other
   rows named here are unchanged.
-- Drawing-API edge rule (open, S): probe p4 (§7) shows that our Drawing-API shape hit test counts a point exactly on
-  any edge as inside. FP32 counts the right and top edges in and the left and bottom edges out. Static shapes now follow
-  FP32's rule; the Drawing-API path (`drawingCmdWindingHitTest` and the fill-triangle test in `action.c`) does not.
+- Drawing-API edge rule: DONE (§8). It turned out to be part of a stage-space pixel model: the point snaps to a whole
+  stage pixel and the fill to 1/4 px before the edge rule applies.
+- Open (§8 "Left open"): stroke hit tests under the same model (`regression/avm1_hittest_hairline` line 23); whether
+  static shapes snap the point too (needs a DefineShape probe); the 1-in-12.5 rows FP32 misses on a 45° left edge.
 - `RUFFLE_VS_FLASH_DIFFERENCES.md` §s28 points here.
 
 ## 7. Closeout: the runtime slice (2026-11-29)

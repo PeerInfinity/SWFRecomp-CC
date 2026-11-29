@@ -847,8 +847,28 @@ bottom ones, for straight edges (a square) and curved ones (an 8-curve circle) a
 y as `[y0, y1)`.
 **Ruffle:** the same on the square. On the circle it counts the left point in and the right and top points out.
 **Ours:** static shapes (`shape_hit_test.c` `winding_number_line` / `_curve`) followed Ruffle's port with x mirrored
-(`[x0, x1)`). Since 2026-11-29 they use Flash's rule. The Drawing-API path still counts every edge in (p4
-`swfrecomp.txt`: 9 rows differ); that is open (doc §6).
+(`[x0, x1)`). Since `a3f7afda8` they use Flash's exact-edge rule.
+
+**Follow-up probes p5–p8 (2026-11-29, same projector; `2026-11-hittest-shapeflag-probes/p5`–`p8`):** the exact-edge
+rule is the visible part of a stage-space pixel model for Drawing-API fills:
+
+1. The point is floored to stage twips and rounded to a whole stage pixel: half-to-even at SWF 8 (`100.54` tests as
+   100, `100.55` as 101, `20.5` as 20, `131.5` as 132), half-up at SWF 6 and 7 (`p7v6`, `p7v7`: every switch at `.5`).
+   gnash `HitTest-v6` line 75 (stage x 20.5, FP32 `true`) and `HitTest-v8` (the same point `false`) are this rule.
+2. The fill's vertices are quantized to 1/4 stage pixel: an edge at 20.1 px (2 twips) acts as 20, one at 20.15 does
+   not, and 20.9 acts as 21. That is why a circle's top point is inside: its apex becomes a short horizontal edge.
+3. A point exactly on an edge takes the answer at the point nudged down and then left. Top and right edges are in,
+   bottom and left out, and that holds in STAGE space: a clip rotated 90° is in on its world right and top edges.
+   A slanted left edge running down-left is in.
+4. Not modelled: on a 45° left edge FP32 misses the on-edge point on rows `floor(12.5k)` px below the edge's top,
+   the apex included (p8 `u`, p5 `(500,70)`, p6 `u`); this looks like edge-stepping rounding.
+
+**Ours (Drawing API, since this entry's follow-up):** `action.c` `htSnapStagePx` / `drawingTriHitStage` /
+`drawingCmdWindingHitTestStage` implement rules 1–3 for committed and pending fills. p4 and p7 match FP32
+byte-for-byte; p5, p6 and p8 differ only on rule 4's rows. Strokes still use the raw point and Ruffle's distance
+test (FP32 differs: `regression/avm1_hittest_hairline` line 23, a point on a hairline over a fill's left edge, is
+`false`). Static shapes have rule 3 only; whether they snap the point (rules 1–2) is unprobed. Ruffle was not run on
+p5–p8.
 **Decision:** match Flash.
 
 ## Display DropShadow at a fractional offset: Flash interpolates, Ruffle snaps to the nearest pixel (s28 w2-filter-residuals-land)
