@@ -1303,19 +1303,41 @@ jobs:
       # state (this run's results + previous runs' inherited results)
       # rather than master's potentially-stale snapshot.
 
+      # Summarise only what THIS run produced: this mode's stem, and only the
+      # suites the combine step wrote (image_suites.txt). The filtered numbers
+      # are computed fresh into $RUNNER_TEMP: the checkout's
+      # results*_filtered.json are only as fresh as the last results merge
+      # (filtering proper runs later, in publish_results.sh), so reading them
+      # showed stale counts (e.g. timeline 17/17 with 21 raw, 0 ignored).
+      # A summary problem must never block the publish steps below.
       - name: Generate step summary
         if: always()
+        continue-on-error: true
+        env:
+          STEM: ${{ inputs.mode == 'graphics' && 'results_graphics' || 'results' }}
         run: |
           python3 << 'PYEOF' >> "$GITHUB_STEP_SUMMARY"
-          import json, glob, os
+          import json, glob, os, subprocess
+          stem = os.environ.get("STEM", "results")
+          tmp = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "summary_filtered")
+          os.makedirs(tmp, exist_ok=True)
           print("## Ruffle Test Results\n")
-          for rj in sorted(glob.glob("ruffle-tests/tests/swfs/**/_results/results.json", recursive=True)):
+          if os.path.exists("image_suites.txt"):
+              with open("image_suites.txt") as f:
+                  suites = sorted(l.strip() for l in f if l.strip())
+              files = [f"ruffle-tests/tests/swfs/{c}/_results/{stem}.json" for c in suites]
+              files = [p for p in files if os.path.exists(p)]
+          else:
+              files = sorted(glob.glob(f"ruffle-tests/tests/swfs/**/_results/{stem}.json", recursive=True))
+          for rj in files:
               with open(rj) as f:
                   r = json.load(f)
               cat = os.path.dirname(rj).replace("ruffle-tests/tests/swfs/", "").replace("/_results", "")
               m = r.get("metadata", {})
-              fj = os.path.join(os.path.dirname(rj), "results_filtered.json")
+              fj = os.path.join(tmp, cat.replace("/", "__") + ".json")
               try:
+                  subprocess.run(["python3", "ruffle-tests/filter_results.py", rj, fj],
+                                 check=True, stdout=subprocess.DEVNULL)
                   with open(fj) as f:
                       rf = json.load(f)
                   ignored = rf["metadata"].get("ignored_count", 0)
@@ -1333,7 +1355,7 @@ jobs:
                       print(f"({r['pass']}+{r_rm} rm / {r['total']} raw, {ignored} ignored)\n")
                   else:
                       print(f"({r['pass']}/{r['total']} raw, {ignored} ignored)\n")
-              except FileNotFoundError:
+              except (FileNotFoundError, subprocess.CalledProcessError):
                   r_rm = r.get("ruffle_matched", 0)
                   print(f"### {cat}")
                   if r_rm:
