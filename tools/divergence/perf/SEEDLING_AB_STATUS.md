@@ -1,5 +1,26 @@
 # Seedling perf A/B — status
 
+**This is the historical log of the Seedling (AVM2, FlashPunk) browser performance arc, July–September 2026, newest
+session first, as written at the time.** For current numbers, read [`RWK_AB_STATUS.md`](RWK_AB_STATUS.md): its
+2026-11-28 scoreboard measures Seedling at 12.9 ms per frame against Ruffle's 29.3 (2.2x), with both engines at
+current builds. The absolute numbers below come from an earlier machine (an Intel gen-9 rig) and do not compare with
+that scoreboard. Headings such as "PARITY WITH RUFFLE" and "~6x SLOWER" describe the state at their date only.
+
+| date | session | lever or finding | outcome |
+|---|---|---|---|
+| 2026-09-16 | `swfrecomp-seedling-hotloop-1` | Inline-cache slot hits as a bare inline load | Shipped: the 10 s level-load collide frame 1.41x faster, byte-identical. |
+| 2026-07-15 | session 10 | Rectangle field-slot fast path in the blit | Shipped: about +1.1 ms (~5%), 5 of 6 rounds. |
+| 2026-07-15 | session 9 | Non-`this` instance-slot GET specialisation | Gated out at Step 0: not built, below noise. |
+| 2026-07-15 | session 8 | WASM-SIMD 4-pixel blend in the blit | Shipped: about +1.4 ms (~6%), 11 of 11 rounds, render byte-identical. |
+| 2026-07-14 | session 7 | Coerce-class resolution memo | Shipped: about 6 ms (~12%), clearly above noise. |
+| 2026-07-14 | session 6 | Coercion elision | Sound, but about 1 ms, below noise: the hot path was already coerce-clean. |
+| 2026-07-14 | session 5 | Compile-time slot specialisation | Shipped: about 3–4 ms (~7–9%). |
+| 2026-07-14 | session 4 | Inline cache extended to `callproperty` and `setproperty` | Shipped: about 1 ms (~2%). |
+| 2026-07-14 | session 3 | `writeTexture` GPU traffic cut 110x | Shipped, byte-identical, but frame time did not move: the frame is AVM-bound. |
+| 2026-07-14 | session 2 | (several levers) | 62 → 47 ms per frame, level with Ruffle on that rig at that date. |
+| 2026-07-14 | profile | CDP self-time profile | The hot path is property lookup, not the blit. |
+| 2026-07-13/14 | setup | Rig built; first same-harness A/B | About 6x slower than Ruffle at the start of the arc. |
+
 ## ★★★ UPDATE 2026-09-16 (`swfrecomp-seedling-hotloop-1`) — IC SLOT-HIT INLINE: the 10 s level-load collide frame 1.41x (12,235.5 → 8,689.0 ms), 5/5 rounds, byte-identical
 The brief (Archipelago-CC's C4 profile) read `resolved_get` as the IC slow path.
 **Counters said otherwise** (`-DAVM2_HOTLOOP_PROF`, frame 544 of the pinned
