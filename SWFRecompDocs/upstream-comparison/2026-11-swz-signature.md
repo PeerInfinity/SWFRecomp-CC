@@ -121,3 +121,50 @@ pinned, with `pin=settled`.
 
 Run outputs, wrappers and snapshots are in the session scratchpad only. The Flash binaries and captures stay on this
 machine.
+
+## Closeout (2026-11-29): landed
+
+Proposals 1–4 are applied in `6547eb091`, which the maintainer approved:
+
+- **Runtime:** `avm2_display.c` no longer raises #2046. The `sig_error` arm, the `URLRequest.digest` read and the
+  per-`new URLLoader()` stack capture are removed (that capture's only reader was the #2046 report). A digest load
+  now delivers the file, as Ruffle does. The check is not keyed to `MOCK_DATE_TIME`.
+- **Data:** the two `fixes.json` entries and their files are retired, leaving 98 entries, and
+  `flash_fixes/README.md` §"Retired entries" says why. The generator's design-choice tier is now empty and
+  `_SWZ_NOTE` is gone. Regenerating gives 108 reports. The two orphaned reports and their `history_map.json` rows
+  were removed by hand, because the generator does not delete stale files. `apply_flash_fixes.py --check` passes.
+- **Docs:** both RvF bullets (s28 trace-provenance and s29) are moved verbatim to `RUFFLE_VS_FLASH_RETIRED.md`.
+  `ACCEPTED_DIFFS.md` Category 13 and its summary row are rewritten. The issue search is marked "drop: nothing to
+  file". `NO_GO_REGISTER.md` and `upstream-comparison/README.md` are updated. The oracle README now points to the
+  faketime recipe.
+- **Both rows still fail, against Flash goldens.** Our output is empty. `Loader.loadBytes` of the CMS-wrapped `.swz`
+  does nothing. Ruffle unwraps it (`swf::read::extract_swz`), but for us the inner Flex SWF would also have to be
+  recompiled as a child movie. Both are listed in `avm2/ignored_tests.txt` (suite-local), with a prune criterion.
+
+**Reach proof (why two single-test runs stand in for a full run):**
+1. The removed code ran only when `URLRequest.digest` was a string, with one exception: the ctor stack capture ran
+   for every `URLLoader`, but it had no reader except the #2046 arm.
+2. A grep of every suite's `*.as` and `test.toml` for `digest` hits only these two tests. Two other hits are not
+   `URLRequest.digest`: `av_classes` has the `CRYPTO_ERROR_DIGEST_*` constant names, and `md5_t` has an md5 local.
+   Neither SWF contains `URLRequest`.
+3. A scan of all 5 485 decompressed SWFs/SWZs under `ruffle-tests/tests/swfs/` finds `digest` in the same four only.
+   The 2 604 local `RecompiledABC/` trees contain `digest` only in these two tests.
+4. The 12 other corpus tests that construct a `URLLoader` were run locally in graphics mode: `allow_networking`,
+   `blend_shader_luma_lighten`, `bom`, `bytearray_bad_symbol_class_other_movie`, `json_errors`,
+   `loader_error_in_root_ctor`, `loader_loadbytes_url`, `pixelbender_ordered_dither`, `sandbox_type_inherited`,
+   `url_loader`, `from_shumway/flash_net_URLLoader` and `flash_net_URLRequest`. All 12 match the graphics baseline
+   at `d3415956c`: 11 pass, and `bom` stays an accepted, Flash-nondeterministic `output_mismatch`.
+
+**Runs:**
+- Local, both modes: `swz` and `loader_applicationDomain` are `output_mismatch`, with identical empty output in each
+  mode.
+- CI graphics single-test: `swz` run `46291526587` and `loader_applicationDomain` run `46291856293`. Both jobs
+  succeeded, with `flash-fixes: APPLIED 98`. Both rows are `output_mismatch` with empty output, as they are locally
+  (the expected state, graded against Ruffle's goldens).
+- `WASM link-smoke` passed in run `46291526587`. A local `emcc -c` of `avm2_display.c` with the
+  `build_wasm_avm2.sh` defines (`USE_WEBGPU`, `SWF_AVM2`) compiles. Its one warning (`doc_get_child_index`) is
+  pre-existing.
+
+**The published results still show the old status.** `results_graphics.json` and `results.json` list both rows as
+`pass` until the next normal full run. That run will show them as **pass → output_mismatch**, an expected booked
+move (graded against Flash goldens again, and ignored), not a regression.
