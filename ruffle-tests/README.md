@@ -45,9 +45,22 @@ python3 ruffle-tests/verify_output.py --tests-dir=ruffle-tests/tests/swfs/avm2 -
 python3 ruffle-tests/verify_output.py --test=add --mode=graphics --diff
 ```
 
-Run single tests locally. The full corpus (4,584 upstream + 347 regression = 4,931 tests, as of 2026-11-28) is run by CI: the `Ruffle Tests` workflow
+Run single tests locally. The full corpus (4,726 upstream + 347 regression = 5,073 rows, as of 2026-11-28) is run by CI: the `Ruffle Tests` workflow
 (`.github/workflows/ruffle-tests.yml`, manual dispatch) shards it across 30 runners and publishes the results to the
 `ruffle-test-results` branch, which is merged into `master`.
+
+## Variant rows
+
+A test with two or more `[subtests]` that differ only by `player_options.version` (66 from_gnash tests, 208 variants) or
+`player_options.allow_networking` (4 tests) is graded once per variant. The bare `<test>` row grades the canonical
+variant (the highest version; for allow_networking sets, the first). Each other variant is its own row
+`<test>__<variant>`, graded against that variant's `output_path` and built with `-DPLAYER_VERSION=<n>` (or
+`-DALLOW_NETWORKING=<level>`). Run one with `--test=<test>__<variant>`. The runtime does not yet honour
+`PLAYER_VERSION`, so lower-version rows whose golden differs from the modern player's fail; that is a real gap, not
+noise. A subtest's own `known_failure` governs its row. An `ignored_tests.txt` entry naming the bare test covers all
+of its variant rows, and an entry naming `<test>__<variant>` covers only that row. Other subtest sets (device-font
+renderer, platform filter, shared-object splits) still grade one variant. Design and results:
+`SWFRecompDocs/plans/variant-grading.md`.
 
 ## Statuses
 

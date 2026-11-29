@@ -214,6 +214,8 @@ def classify(rows):
         st = r["state"]
         state_tests = None if own or not st else st.get("tests", {})
         names = {t["test"] for t in r["data"].get("tests", [])}
+        variant_bases = {t["test"].rsplit("__", 1)[0]
+                         for t in r["data"].get("tests", []) if t.get("subtest")}
         for t in r["data"].get("tests", []):
             full = f"{r['cat']}/{t['test']}"
             ours = our_verdict(t.get("status"))
@@ -227,6 +229,8 @@ def classify(rows):
             row["bucket"] = bucket_for(ours, ruffle)
             if note:
                 row["ruffle_note"] = note
+            if t["test"] in variant_bases:
+                row["variant_base"] = True  # bare row aliasing its canonical variant
             mv = multi_variant(state_tests, t["test"], names)
             if mv:
                 row["variants"], row["graded_variant"] = mv
@@ -238,10 +242,10 @@ def classify(rows):
                 # when it corrects this variant's golden (or test.toml).
                 base = t["test"].rsplit("__", 1)[0]
                 entry = (state_tests or {}).get(base) or {}
-                out = ((entry.get("subtests") or {}).get(t["subtest"]) or {}).get("output_path")
+                golden = ((entry.get("subtests") or {}).get(t["subtest"]) or {}).get("output_path")
                 fix_key = f"{r['cat']}/{base}"
                 fix_files = {f for f in trace_fixes.get(fix_key, set())
-                             if f in (out, "test.toml")}
+                             if f in (golden, "test.toml")}
                 row["variant_row"] = True
             applied = set(entry.get("flash_fixed") or [])
             if fix_files and (applied & fix_files or not state_tests):
@@ -359,7 +363,8 @@ def generate(rows, classified, run_url):
                  f"{vrb['ruffle_pass_we_fail']:,} Ruffle passes and we fail.")
     mv = [c for c in up if c.get("variants")]
     if mv:
-        sv = [c for c in up if not c.get("variants")]
+        sv = [c for c in up if not (c.get("variants") or c.get("variant_row")
+                                    or c.get("variant_base"))]
         mvb = Counter(c["bucket"] for c in mv)
         svb = Counter(c["bucket"] for c in sv)
         sv_ours = sum(1 for c in sv if c["ours"] == "pass")
@@ -374,7 +379,7 @@ def generate(rows, classified, run_url):
                  f"{mvb['we_pass_ruffle_kf']:,} of them are in \"We pass, Ruffle KF\", "
                  f"{mvb['both_pass']:,} both pass, {mvb['rm']:,} `rm`, {mvb['both_fail']:,} both fail, "
                  f"{mvb['ruffle_pass_we_fail']:,} Ruffle passes and we fail.")
-        L.append(f"- **Single-variant rows only ({len(sv):,} tests):** we pass {sv_ours:,} "
+        L.append(f"- **Single-variant tests only ({len(sv):,} rows; no `[subtests]` set, or one subtest):** we pass {sv_ours:,} "
                  f"({pct(sv_ours, len(sv))}); Ruffle {sv_ruffle:,} ({pct(sv_ruffle, len(sv))}) by its flags; we "
                  f"pass **{svb['we_pass_ruffle_kf']:,}** that Ruffle marks known_failure and fail "
                  f"**{svb['ruffle_pass_we_fail']:,}** that Ruffle passes.")

@@ -16,6 +16,11 @@ mirrors that leak into the totals. `ruffle_state.json` (per suite, next to the r
 from_avmplus' and the misc suites' last snapshot. The comparison replaced a hand-run, AVM1-only 2026-05-09 snapshot
 (`RUFFLE_COMPARISON{,_FILTERED}.md`, retired in repo-cleanup slice C1; in git history before that commit).
 
-`_FILTERED` excludes the tests on `ruffle-tests/ignored_tests.txt` and the per-suite ignore lists. Per-suite detail is
+Rows are results rows, not test directories: each per-version subtest variant other than the canonical one is its own
+`<test>__<variant>` row (`SWFRecompDocs/plans/variant-grading.md`). That raised the total from 4,931 to 5,073 on
+2026-11-28. The comparison applies Ruffle's test-level `known_failure` to every variant row of a test.
+
+`_FILTERED` excludes the tests on `ruffle-tests/ignored_tests.txt` and the per-suite ignore lists (an entry naming a
+bare test also excludes its variant rows). Per-suite detail is
 in each suite's `ruffle-tests/tests/swfs/<suite>/_results/`. These files lived at the repo root until repo-cleanup
 slice S3 (2026-11-28).

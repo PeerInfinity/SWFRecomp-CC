@@ -8,9 +8,12 @@ of Flash Player 32. Ruffle's test corpus is the measuring instrument, and a real
 where Ruffle's expected output is wrong. See the [README](../../README.md) and
 [`ARCHITECTURE.md`](../ARCHITECTURE.md) for the full picture.
 
-**Where it stands (the 2026-11-28 results).** The graded corpus is 4,584 upstream tests + 347 of this project's own
-`regression` tests = 4,931. Of the 4,584 upstream tests, 4,420 (96.4%) pass, 130 fail only where Ruffle fails too
-(`ruffle_matched`, not a Flash pass), and 34 fail; all 347 regression tests pass. The live per-suite tables, which CI
+**Where it stands (the 2026-11-28 results).** The graded corpus is 4,726 upstream rows + 347 of this project's own
+`regression` tests = 5,073. Of the 4,726 upstream rows, 4,426 (93.7%) pass, 200 fail only where Ruffle fails too
+(`ruffle_matched`, not a Flash pass), and 100 fail; all 347 regression tests pass. The denominator moved once, on
+2026-11-28, from 4,931 (4,584 upstream): every per-version subtest variant is now its own `<test>__<variant>` row
+(142 new rows, 76 effective, 66 failing because the runtime has no player-version knob;
+[`variant-grading.md`](variant-grading.md)). On the 4,931 old rows nothing changed status. The live per-suite tables, which CI
 regenerates on every run, are [`RUFFLE_RESULTS_GRAPHICS.md`](../../ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md);
 the per-test comparison with Ruffle's own flags is [`RUFFLE_COMPARISON.md`](../../ruffle-tests/results/RUFFLE_COMPARISON.md).
 The figures in the sections below were recorded at an earlier closeout and are older than those tables.

@@ -31,7 +31,8 @@ to make the pipeline resumable across sessions.
   when the change touches AVM2 runtime/recompiler emission. Weekly canary
   runs `full`.
   Policy: `ruffle-tests/tests/swfs/_investigation/FULL_SUITE_IMPORT_AUDIT.md`
-  §"Which tests run when".
+  §"Which tests run when". Per-version subtest variants are always graded as
+  `<test>__<variant>` rows (no input; `SWFRecompDocs/plans/variant-grading.md`).
 - **CI images** (`.claude/pipeline-handoff.md` §"`images`"): `images=false`
   is the per-change default and must stay that way — `images=true` is a
   deliberate render-baseline run (publishes `image_results_graphics.json`
@@ -108,7 +109,7 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 
 ## Two Test Systems
 
-1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): 4,584 upstream tests across the suites above, plus 347 in `regression/` (4,931 in all, as of the 2026-11-28 results). Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via the `ruffle-tests.yml` GitHub Actions workflow (manual dispatch per change), plus the weekly scheduled `weekly-no-graphics.yml` canary (full corpus, no-graphics, and the upstream-report drift check).
+1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): 4,726 upstream rows across the suites above, plus 347 in `regression/` (5,073 in all, as of the 2026-11-28 variant-grading run; 4,931 before it). A test whose `[subtests]` differ only by `player_options.version` (66 from_gnash tests) or `allow_networking` (4) is graded once per variant: the bare `<test>` row is the canonical (highest-version) variant, each other variant is a `<test>__<variant>` row, always on (no input; +1.4% row time). An ignore entry naming the bare test covers its variant rows. See `SWFRecompDocs/plans/variant-grading.md`. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via the `ruffle-tests.yml` GitHub Actions workflow (manual dispatch per change), plus the weekly scheduled `weekly-no-graphics.yml` canary (full corpus, no-graphics, and the upstream-report drift check).
 
 2. **Old tests** (`SWFRecomp/tests/`): The hand-written suite above. Per-test `validate.py` validators. Runner is `all_tests.sh`. Results in `test_results.json`. Run locally only.
 

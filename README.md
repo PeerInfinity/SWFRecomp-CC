@@ -54,9 +54,10 @@ regenerates on every run. The rounded figures below are from the full graphics-m
 [`46193817906`](https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46193817906) (2026-11-28) and are not
 updated by hand after every run, so expect the table to differ from them by a few tests.
 
-**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): 4,584 graded trace
-tests. With this project's own `regression` suite the total is 4,584 upstream + 347 regression = 4,931 tests, as of the latest results
-(2026-11-28).
+**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): 4,726 graded trace
+rows. With this project's own `regression` suite the total is 4,726 upstream + 347 regression = 5,073 rows, as of the latest results
+(2026-11-28). A row is a test, or one per-version variant of a test with `[subtests]` (`<test>__<variant>`; 142 such
+rows were added on 2026-11-28, which moved the total from 4,931).
 
 | | Share |
 |---|---:|

@@ -42,6 +42,15 @@ interpretation: `SWFRecompDocs/plans/graphics-image-baseline.md`.
 
 Every `ruffle-tests.yml` dispatch (any mode / any `parallel` / with or without `single_test`) also runs a **`wasm-link-smoke`** job that compiles+links one trace-WASM demo (`swf_core.c` path) and one browser-WASM graphics demo (`swf.c` path). A runtime change that breaks either WASM link turns the run red as its own named job. So the old manual smoke ritual (from the `wasm-build-modes-rot-without-ci` memory) is **no longer needed to catch link/compile breakage** — CI catches it. Still run a manual browser smoke for **behavioural** checks (rendering, interactivity), which this job deliberately does NOT do (compile+link only, no execution).
 
+### Variant rows are always graded (2026-11-28)
+Every per-version `[subtests]` variant other than the canonical (highest-version) one is its own results row
+`<test>__<variant>` (66 from_gnash tests, 142 rows; the 4 allow_networking tests had 8 such rows already). There is no
+input for it: the measured cost is +1.4% of summed row time (12.2 of 843 row-minutes on run `46227243519`), so the
+ruling's off-by-default input was not needed. When reading a run, `corpus_status_diff.py` treats those rows like any
+other; the first run after this landed showed them as new rows (no baseline), not as yield. A failing lower-version row
+is usually a player-version gap (the runtime ignores `-DPLAYER_VERSION`), not a regression. Grouped causes:
+`SWFRecompDocs/plans/variant-grading.md`.
+
 ### `single_test` runs no longer publish (2026-07-26)
 
 `-f single_test=NAME` now runs in its own lean **`Single test`** job that builds, runs the one test, and uploads the result JSON as an artifact — it does **not** touch `ruffle-test-results`. Previously it satisfied the publish guard and force-pushed a whole results tree rebuilt from the *master checkout*, so dispatching one before pushing a results merge reverted the branch to its pre-merge state (run `30186909756`). The old "push the merge before dispatching a single-test verify" ordering rule is therefore obsolete. Read the verdict from the `Verify single test` log step.
@@ -163,7 +172,7 @@ The workflow force-pushes results to `origin/ruffle-test-results`. Merge that br
 
    **Compare on the INTERSECTION of tests present in both runs.** If either endpoint lost a shard to the apt/Vulkan flake, the missing tests reappear in the other run and a naive diff scores every one of them as "newly passing". Bucket keys missing from the baseline separately as *shard recovery* — never as yield — and say how many tests went ungraded. A per-suite `total` that moved between runs (e.g. 1522 vs 1574) is the tell.
 
-   **The corpus denominator is 4414, not 4463.** Three nested `_results` dirs are already inside their parents and must not be added again: `from_shumway/avm1`, `from_shumway/timeline`, `from_gnash/misc-ming.all/displaylist_depths`. Sum top-level leaf suites only.
+   **Sum top-level leaf suites only** (the 4414-not-4463 lesson; the denominator is now 5,073 rows with variant rows). Three nested `_results` dirs are already inside their parents and must not be added again: `from_shumway/avm1`, `from_shumway/timeline`, `from_gnash/misc-ming.all/displaylist_depths`. Sum top-level leaf suites only.
 
 3. **Cover every suite the dispatch actually ran** — 19 top-level leaf suites exist, not the three this doc used to list. For `categories=full` that is: `avm1`, `avm2`, `from_avmplus`, `from_shumway`, the five `from_gnash/*`, `regression`, and the nine misc categories (`timeline`, `text`, `swf`, `import_assets`, `audio`, `fonts`, `visual`, `mixed_avm`, `stage3d`). Summarize each; call out **regressions** by name — those are the load-bearing signal. Omitting `avm2` / `from_avmplus` would have hidden the entire yield of the AVM2 arcs. **Before blaming your change for any single-test regression, rule out upstream drift** (you synced the tests in the trigger stage): if the reported delta is a line-total shift (`N/N → M/K` with a changed denominator) or an added/removed test, re-run that test locally (`verify_output.py --test=<name> --diff`) against the now-synced tree. If it passes locally, the CI "regression" is upstream having changed that test's `output.txt`, not your code — note it as drift and don't chase it.
 4. If any suite's `_investigation/CURRENT_STATUS.md` is affected, skim it for context and update it with the confirmed numbers.
