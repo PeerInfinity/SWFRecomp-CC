@@ -55,7 +55,7 @@ python.exe "$(wslpath -w /mnt/c/playwright/smoke.py)"
 commands. **First real-GPU A/B via this rig (2026-07-14, Intel Gen9):**
 - Ours:   ~280 ms/frame (~3.6 fps), avm+submit ~264, present ~17.
 - Ruffle: ~46 ms/frame (~22 fps), tick ~45, render ~0.7.
-→ **Ruffle ~6x faster** (steady-state, same harness). Both AVM/CPU-bound.
+→ **Ruffle ~6x faster** (steady-state, same harness). Both AVM/CPU-bound. *(Superseded: the current same-rig figures are in [`RWK_AB_STATUS.md`](RWK_AB_STATUS.md), the 2026-11-28 scoreboard.)*
 
 ## Next: CDP profiling to find our hot path
 Same rig + `page` CDP session (`Profiler.start`) → self-time profile of our tick.

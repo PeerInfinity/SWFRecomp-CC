@@ -192,8 +192,8 @@ emission options in §2 exist.
   else (`output_mismatch`, `runtime_error`, `segfault`, `timeout`, `compile_fail`) is a failure. Tests excluded with a
   reason are in `ignored_tests.txt`, and the reasons are written up in [`ruffle-tests/policy/`](../ruffle-tests/policy/)
   (`ACCEPTED_DIFFS.md`, `RUFFLE_VS_FLASH_DIFFERENCES.md`, `RUFFLE_COMPAT_TWEAKS.md`, `FLASH_BUGS_REPLICATED.md`).
-- **CI.** [`ruffle-tests.yml`](../.github/workflows/ruffle-tests.yml) (manual dispatch) shards the corpus over 30
-  runners by default.
+- **CI.** [`ruffle-tests.yml`](../.github/workflows/ruffle-tests.yml) (manual dispatch) shards the corpus (4,584 upstream + 347 regression = 4,931 tests
+  as of 2026-11-28) over 30 runners by default.
   - `categories=all` runs the five classic suites; `full` adds `from_avmplus` and the nine small categories.
   - `mode=graphics` is the default; `images=true` is a separate render-baseline run.
   - Results are published to the `ruffle-test-results` branch, then merged into `master` as each suite's `_results/`

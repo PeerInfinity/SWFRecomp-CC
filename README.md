@@ -26,8 +26,12 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
   [`RUFFLE_VS_FLASH_DIFFERENCES.md`](ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md). Each such golden has a
   ready-to-file report in [`ruffle-tests/upstream-reports/`](ruffle-tests/upstream-reports/README.md).
   The Flash binaries themselves are never committed or uploaded anywhere.
-- **Speed in the browser is a secondary aim. On one machine, five AVM2 games ran 1.1–2.8x faster than in Ruffle.** Only
-  one of them, Seedling, is public; the four Robot Wants games are commercial SWFs that are never published. Recompiled code skips the
+- **Speed in the browser is a secondary aim. On one machine, five AVM2 games ran 1.1–2.8x faster than in Ruffle.** The
+  two engines were timed with different instruments: ours with its own in-wasm frame timer (`__swfPerf.cpu`), Ruffle
+  with a profiling build carrying this project's timing patch
+  ([`ruffle-perf-shim.patch`](tools/divergence/perf/ruffle-perf-shim.patch)), both as tick + render time per frame.
+  Only the Seedling result can be reproduced by anyone else: the four Robot Wants games are commercial SWFs that are
+  never published. Recompiled code skips the
   interpreter's per-instruction dispatch, but almost every optimization in the runtime is one Ruffle's own AVM2
   optimizer already performs (30 of 36 catalogued:
   [`performance-optimizations-vs-ruffle.md`](SWFRecompDocs/reference/performance-optimizations-vs-ruffle.md)). On one
@@ -50,8 +54,9 @@ regenerates on every run. The rounded figures below are from the full graphics-m
 [`46193817906`](https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46193817906) (2026-11-28) and are not
 updated by hand after every run, so expect the table to differ from them by a few tests.
 
-**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): about 4,580 graded
-trace tests.
+**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): 4,584 graded trace
+tests. With this project's own `regression` suite the total is 4,584 upstream + 347 regression = 4,931 tests, as of the latest results
+(2026-11-28).
 
 | | Share |
 |---|---:|
@@ -65,7 +70,7 @@ normalizes line endings. Tests whose `test.toml` has an `[approximations]` secti
 numbers within that section's epsilon and `number_patterns`, as Ruffle's own runner does.
 
 **This project's own [`regression`](ruffle-tests/tests/swfs/regression/README.md) suite**, kept apart because we
-wrote it: all of its ~350 fixtures pass.
+wrote it: all of its 347 fixtures pass.
 
 - `ruffle_matched` is **not** a Flash pass. Most of those rows have Flash-captured goldens and are real gaps.
 - Rendered-pixel comparisons (a separate `images=true` run, 2026-11-27): about 80% of ~700 comparisons pass. Many
@@ -104,7 +109,7 @@ need a browser with WebGPU (current Chrome or Edge).
 
 | Page | What it is |
 |---|---|
-| [Demo gallery](https://peerinfinity.github.io/SWFRecomp-CC/) | Small recompiled SWFs running as WebAssembly, with a side-by-side Ruffle view |
+| [Legacy demo gallery](https://peerinfinity.github.io/SWFRecomp-CC/#legacy) | Small recompiled SWFs from the project's early hand-written test suite (`SWFRecomp/tests/`), running as WebAssembly beside Ruffle. Frozen at their last build and not graded against Flash Player 32 |
 | [In-browser recompiler](https://peerinfinity.github.io/SWFRecomp-CC/recompiler/) | Drop in a `.swf`; the recompiler (itself compiled to WebAssembly) turns it into C in the page. Download the C with a build script, or compile and run it there with no toolchain installed |
 | [Seedling](https://peerinfinity.github.io/seedling-wasm/seedling_original/game.html) | A complete AS3 Flash game ([Seedling](https://github.com/ConnorUllmann/Seedling)), recompiled. Builds and notes: [seedling-wasm](https://github.com/PeerInfinity/seedling-wasm) |
 

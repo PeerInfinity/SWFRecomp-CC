@@ -1,5 +1,25 @@
 # Project state: SWFRecomp-CC
 
+## In brief
+
+SWFRecomp-CC is an ahead-of-time recompiler for Flash: it turns a SWF's ActionScript bytecode (AVM1 and AVM2) into C,
+which is compiled with a C runtime into a native program or a WebAssembly + WebGPU page. The target is the behaviour
+of Flash Player 32. Ruffle's test corpus is the measuring instrument, and a real Flash Player 32 settles any case
+where Ruffle's expected output is wrong. See the [README](../../README.md) and
+[`ARCHITECTURE.md`](../ARCHITECTURE.md) for the full picture.
+
+**Where it stands (the 2026-11-28 results).** The graded corpus is 4,584 upstream tests + 347 of this project's own
+`regression` tests = 4,931. Of the 4,584 upstream tests, 4,420 (96.4%) pass, 130 fail only where Ruffle fails too
+(`ruffle_matched`, not a Flash pass), and 34 fail; all 347 regression tests pass. The live per-suite tables, which CI
+regenerates on every run, are [`RUFFLE_RESULTS_GRAPHICS.md`](../../ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md);
+the per-test comparison with Ruffle's own flags is [`RUFFLE_COMPARISON.md`](../../ruffle-tests/results/RUFFLE_COMPARISON.md).
+The figures in the sections below were recorded at an earlier closeout and are older than those tables.
+
+The rest of this page is the working state kept by and for the agent sessions that develop the project: dense, full
+of session numbers and internal terms ([`GLOSSARY.md`](../GLOSSARY.md) decodes them).
+
+---
+
 **As of:** 2026-11-27, after fan-out session 30 (code `6441e7d5d`). **Maintained by:** each fan-out coordinator at
 closeout (update §1–§3), plus any one-task session that changes a track's status (update §4).
 **Companion:** [`NO_GO_REGISTER.md`](NO_GO_REGISTER.md) lists everything ruled not worth doing, each entry with a

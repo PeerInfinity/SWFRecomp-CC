@@ -108,7 +108,7 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 
 ## Two Test Systems
 
-1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): ~4,580 upstream tests across the suites above, plus ~350 in `regression/`. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via the `ruffle-tests.yml` GitHub Actions workflow (manual dispatch per change), plus the weekly scheduled `weekly-no-graphics.yml` canary (full corpus, no-graphics, and the upstream-report drift check).
+1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): 4,584 upstream tests across the suites above, plus 347 in `regression/` (4,931 in all, as of the 2026-11-28 results). Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via the `ruffle-tests.yml` GitHub Actions workflow (manual dispatch per change), plus the weekly scheduled `weekly-no-graphics.yml` canary (full corpus, no-graphics, and the upstream-report drift check).
 
 2. **Old tests** (`SWFRecomp/tests/`): The hand-written suite above. Per-test `validate.py` validators. Runner is `all_tests.sh`. Results in `test_results.json`. Run locally only.
 

@@ -105,7 +105,7 @@ about a second.
   Nested suites are directories too, for example `--tests-dir=ruffle-tests/tests/swfs/from_gnash/actionscript.all`.
 - `--diff` prints expected vs actual lines when they differ, and `--verbose` prints each test's status and phase
   timings as it runs. The generated C stays in the test directory (`RecompiledScripts/`, `RecompiledTags/`, and `RecompiledABC/` for AVM2), so you can read what the recompiler made.
-- **Run single tests only.** The full corpus is more than 4,900 tests and takes hours on one machine; CI runs it
+- **Run single tests only.** The full corpus is 4,584 upstream + 347 regression = 4,931 tests (as of 2026-11-28) and takes hours on one machine; CI runs it
   sharded (see section 7).
 
 These runs use the default **no-graphics** build: the headless player loop (`SWFModernRuntime/src/libswf/swf_core.c`)

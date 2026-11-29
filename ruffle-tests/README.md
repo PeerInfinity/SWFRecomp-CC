@@ -45,7 +45,7 @@ python3 ruffle-tests/verify_output.py --tests-dir=ruffle-tests/tests/swfs/avm2 -
 python3 ruffle-tests/verify_output.py --test=add --mode=graphics --diff
 ```
 
-Run single tests locally. The full corpus (more than 4,900 tests) is run by CI: the `Ruffle Tests` workflow
+Run single tests locally. The full corpus (4,584 upstream + 347 regression = 4,931 tests, as of 2026-11-28) is run by CI: the `Ruffle Tests` workflow
 (`.github/workflows/ruffle-tests.yml`, manual dispatch) shards it across 30 runners and publishes the results to the
 `ruffle-test-results` branch, which is merged into `master`.
 

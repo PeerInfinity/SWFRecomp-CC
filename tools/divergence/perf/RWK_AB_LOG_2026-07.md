@@ -662,7 +662,7 @@ reproduce: Ruffle's Seedling side reproduces exactly (46.2 today vs ~46 on
 record), while ours measures 30.5 — and the older build measures *worse*, so it
 is not a regression. The 16.5 ms figure was a lighter scene or a different
 filter, and "2.8x faster than Ruffle" should be read as **1.51x** until someone
-re-derives it. `swfrecomp-purpose-beat-ruffle-perf` needs both numbers fixed.
+re-derives it. *(Superseded: the current same-rig figures are in [`RWK_AB_STATUS.md`](RWK_AB_STATUS.md), the 2026-11-28 scoreboard.)* `swfrecomp-purpose-beat-ruffle-perf` needs both numbers fixed.
 
 ### Step 1 — object birth/death is NOT the next arc (falsified)
 

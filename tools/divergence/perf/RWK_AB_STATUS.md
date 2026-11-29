@@ -16,6 +16,12 @@ Raw data (per-arm JSON, `analysis.txt`, `rounds.log`, `round.sh`; no screenshots
 [`SWFRecomp-CC-history:SWFRecompDocs/perf/scoreboard-2026-11-28/`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/perf/scoreboard-2026-11-28/README.md).
 Only Seedling is public; the four Robot Wants games are commercial SWFs and are never published.
 
+**Read this first.** The two engines are timed with **different instruments**: SWFRecomp with its own in-wasm frame
+timer, `__swfPerf.cpu`; Ruffle with a profiling build (`CARGO_FEATURES=profiling`) carrying this project's
+[`ruffle-perf-shim.patch`](ruffle-perf-shim.patch), which times Ruffle's tick + render. Both measure per-frame tick +
+render time, but they are not the same code path, and the FPS columns differ further (see below). **Only the Seedling
+result can be reproduced publicly**; the other four titles are commercial SWFs.
+
 **Versions.**
 - **SWFRecomp:** code at `d3b142927` (later commits up to `5581e84a9` touch only
   CI, docs and results). Recompiler rebuilt from that source, all five titles

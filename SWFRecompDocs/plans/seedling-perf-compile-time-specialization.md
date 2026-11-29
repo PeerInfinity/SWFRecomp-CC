@@ -2,7 +2,7 @@
 
 **Status (2026-07-14): ARC COMPLETE + CLOSED, PAST TARGET.** Steps 0–5 done.
 Cumulative ~47 → Step-2 ~43.6 → lever A ~34.4 → lever B **~32.6 ms ≈ 30–31 fps,
-past the 30 fps / 33.3 ms target, ~1.4× faster than Ruffle**. Step 4 (coercion
+past the 30 fps / 33.3 ms target, ~1.4× faster than Ruffle** *(Superseded: the current same-rig figures are in [`RWK_AB_STATUS.md`](../../tools/divergence/perf/RWK_AB_STATUS.md), the 2026-11-28 scoreboard)*. Step 4 (coercion
 elision) shipped sound + byte-identical but ~1 ms below noise. **Step 5 GATE
 (call devirtualization) — NOT BUILT: gate closed the arc.** The last lever's
 prize ceiling is < 1 ms (the callproperty IC already caches every static-multiname
@@ -16,7 +16,7 @@ slot specialization shipped: ~3-4 ms / 7-9% real-GPU win, the first gain past th
 IC plateau; full-suite verify-mode CI proves it byte-identical + slot-correct.**
 **Step 3 is the next launch point** (the two LARGER get levers — see below). The
 prior arc (runtime resolver hashing + inline caches) reached parity with Ruffle
-(~47 ms) and plateaued; Step 2 took Seedling to **~43.6 ms**. See
+(~47 ms; superseded: the current same-rig figures are in [`RWK_AB_STATUS.md`](../../tools/divergence/perf/RWK_AB_STATUS.md), the 2026-11-28 scoreboard) and plateaued; Step 2 took Seedling to **~43.6 ms**. See
 [[seedling-perf-hotpath-is-property-lookup]] for the IC arc,
 [[seedling-perf-compile-time-specialization]] for this one.
 

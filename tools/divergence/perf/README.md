@@ -82,7 +82,7 @@ idle**, so that ~150 ms is *not* CPU: it's async GPU work **inside the render-su
 mid-frame so the main thread parks while SwiftShader rasterizes on worker threads.
 
 **Conclusion:** our *true* CPU per frame is only the busy ~18 % (~30 ms) — roughly
-Ruffle's ballpark. The headline 6.7× wall gap is dominated by SwiftShader emulating
+Ruffle's ballpark. The headline 6.7× wall gap *(Superseded: the current same-rig figures are in [`RWK_AB_STATUS.md`](RWK_AB_STATUS.md), the 2026-11-28 scoreboard; this one was measured on SwiftShader)* is dominated by SwiftShader emulating
 **our render workload** (more `writeBuffer`/draw-calls/overdraw than Ruffle batches).
 WSL2 can't separate true CPU from GPU-wait. **Real levers:** instrument
 `render_webgpu.c` (writeBuffer bytes, draw-call count, queue-submit time — cross-backend

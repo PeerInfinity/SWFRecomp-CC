@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ruffle Display Editor</title>
+<title>Display-list editor (runs in Ruffle)</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { font-family: monospace; background: #1a1a1a; color: #e0e0e0; padding: 20px; }
@@ -46,8 +46,8 @@ button:disabled { background: #555; cursor: default; }
 </style>
 </head>
 <body>
-<h1>Ruffle Display Editor</h1>
-<p class="info">AS2 SWF running in Ruffle — edit display list via ExternalInterface</p>
+<h1>Display-list editor (runs in Ruffle)</h1>
+<p class="info">AS2 SWF running in Ruffle — edit display list via ExternalInterface. <br>An SWFRecomp-CC demo, not a Ruffle product: it loads the published Ruffle web player, unmodified, from unpkg.</p>
 <div class="controls">
   <button id="btn-refresh" disabled onclick="refreshData()">Refresh</button>
   <button id="btn-apply" disabled onclick="applyData()">Apply</button>

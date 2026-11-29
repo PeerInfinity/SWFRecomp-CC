@@ -127,7 +127,7 @@ instance fields. Do this first:
   `seedling_cdp_profile_win.py` to confirm `getproperty_static_ic`/`resolved_get` dropped.
 
 ### HONEST FRAMING
-The north-star (beat Ruffle's browser perf) is already met (~1.4× faster). This is the
+The north-star (beat Ruffle's browser perf) is already met (~1.4× faster) *(Superseded: the current same-rig figures are in [`RWK_AB_STATUS.md`](../../tools/divergence/perf/RWK_AB_STATUS.md), the 2026-11-28 scoreboard)*. This is the
 one remaining lever big enough (~6.7% + ~8.3% cluster) to *plausibly* clear the
 ±0.5–1 ms noise — but the nullability guard shrinks the per-site win, and if Step-0 shows
 the hot drivers aren't typed-ABC-receiver-heavy, expect a below-noise result (Steps 4/5

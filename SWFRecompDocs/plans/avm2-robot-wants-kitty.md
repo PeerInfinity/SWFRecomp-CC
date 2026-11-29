@@ -259,7 +259,7 @@ deployed on the Ruffle/Flash side, in Archipelago-CC:
   verification the Seedling EI session already ran — replicate it for RWK.
 - Historical note: the injection work targeted Basilisk+Flash because Seedling
   was unplayably slow under Ruffle — the exact performance gap our runtime was
-  built to close (we now beat Ruffle ~1.4x). Our runtime is the intended
+  built to close (we now beat Ruffle ~1.4x; superseded: the current same-rig figures are in [`RWK_AB_STATUS.md`](../../tools/divergence/perf/RWK_AB_STATUS.md), the 2026-11-28 scoreboard). Our runtime is the intended
   consumer of these artifacts.
 
 ## 5. Rules carried over
