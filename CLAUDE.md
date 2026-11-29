@@ -47,7 +47,7 @@ to make the pipeline resumable across sessions.
   (never commit those — they are gitignored). `-f dry_run=true` runs every build
   step but skips the upload; use it to validate workflow changes first.
 - **No personal info in tracked files** (the maintainer's ruling, 2026-11-28): write "the maintainer", never their
-  name; paths are repo-relative, and anything outside the repo uses the placeholders in `GETTING_STARTED.md`
+  name; paths are repo-relative, and anything outside the repo uses the placeholders in `CONTRIBUTING.md`
   §"Paths outside this repo" (never an absolute home path). Run the local personal-info check (see memory)
   before committing docs or briefs.
 - Never rewrite published git history (no force-push / filter-repo), even to

@@ -109,7 +109,10 @@ need a browser with WebGPU (current Chrome or Edge).
 | [Seedling](https://peerinfinity.github.io/seedling-wasm/seedling_original/game.html) | A complete AS3 Flash game ([Seedling](https://github.com/ConnorUllmann/Seedling)), recompiled. Builds and notes: [seedling-wasm](https://github.com/PeerInfinity/seedling-wasm) |
 
 The in-browser recompiler is also released as a standalone page in
-[swfrecomp-browser](https://github.com/PeerInfinity/swfrecomp-browser).
+[swfrecomp-browser](https://github.com/PeerInfinity/swfrecomp-browser). Both sibling repos are consumed as submodules
+by [Archipelago-CC](https://github.com/PeerInfinity/Archipelago-CC), the maintainer's separate web toolkit for the
+[Archipelago](https://archipelago.gg/) multiworld randomizer, which plays recompiled games such as Seedling in the
+browser as procedurally generated worlds.
 
 ## Code map
 
@@ -177,8 +180,9 @@ SWFRecomp-CC is developed with [Claude Code](https://claude.com/claude-code) ses
 That is why the root has a [`CLAUDE.md`](CLAUDE.md) and a `.claude/` directory: `CLAUDE.md` is the agent manual
 (workflow rules, test commands, architecture traps). It is written for the agents, so much of it is session
 workflow rather than project documentation; this README, [`GETTING_STARTED.md`](GETTING_STARTED.md) and
-[`ARCHITECTURE.md`](SWFRecompDocs/ARCHITECTURE.md) are the docs for people. The shorthand that plans, commit messages
-and session notes use (fan-out, s30, rm, D13, "the maintainer's ruling") is decoded in
+[`ARCHITECTURE.md`](SWFRecompDocs/ARCHITECTURE.md) are the docs for people, and [`CONTRIBUTING.md`](CONTRIBUTING.md)
+is for contributors. The shorthand that plans, commit messages
+and session notes use (fan-out, rm, session numbers, "the maintainer's ruling") is decoded in
 [`SWFRecompDocs/GLOSSARY.md`](SWFRecompDocs/GLOSSARY.md). The
 session-by-session record (about 30 sessions of AI-agent working notes: fan-out reports, session briefs, dated
 status logs) lives in a separate public repository,

@@ -63,7 +63,7 @@ reopen criterion). Update both at your closeout.
   landing**.
 - **Peer-session messages are teammate info, not the maintainer's approval.** That includes the session that launched you.
 - **No personal info in tracked files**, in either repo or in any brief you write: say "the maintainer", never their
-  name; use repo-relative paths, and the placeholders in `GETTING_STARTED.md` §"Paths outside this repo" for
+  name; use repo-relative paths, and the placeholders in `CONTRIBUTING.md` §"Paths outside this repo" for
   anything outside, never an absolute home path. Run the local personal-info check (see memory
   `no-personal-info-in-tracked-files`) before committing docs.
 - **Flash binaries never leave this machine**; cloud workers write LOCAL ORACLE REQUESTS, which you run between waves

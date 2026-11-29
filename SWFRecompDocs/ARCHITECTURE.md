@@ -238,12 +238,12 @@ Performance work and how it compares with Ruffle's own optimisations:
 
 ## 6. Ruffle-derived code
 
-Ruffle's source is the first reference for how a Flash API behaves, and some of it was ported. Under decision D12
+Ruffle's source is the first reference for how a Flash API behaves, and some of it was ported. By the maintainer's ruling
 ([`plans/repo-cleanup-plan.md`](plans/repo-cleanup-plan.md) §12), that code is used **under Ruffle's MIT licence**
 ([`../SWFModernRuntime/third_party/ruffle/LICENSE-MIT.txt`](../SWFModernRuntime/third_party/ruffle/LICENSE-MIT.txt),
 listed in [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)).
 
-The A1 audit (2026-11-28, against Ruffle `0ddd12b6a`) found **165 ported functions, tables and shaders in 63 of our
+The Ruffle attribution audit (2026-11-28, against Ruffle `0ddd12b6a`) found **165 ported functions, tables and shaders in 63 of our
 files**. Each one names its Ruffle source file in a comment, and they are all listed, with their kind (port, close
 model, table/constants, shader, generated) and the Ruffle commit where known, in
 [`../SWFModernRuntime/third_party/ruffle/README.md`](../SWFModernRuntime/third_party/ruffle/README.md). Where most of

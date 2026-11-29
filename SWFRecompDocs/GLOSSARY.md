@@ -22,16 +22,15 @@ notes use shorthand from that process. This page decodes it.
 | **Coordinator** | The session that runs a fan-out: it writes the worker briefs, merges, runs the grading CI, and updates `plans/PROJECT_STATE.md` at closeout. Tooling: [`tools/coord/`](../tools/coord/README.md). |
 | **Wave** | One round of workers inside a fan-out. Typically wave 1 audits or triages (read-only) and wave 2 implements, each worker in its own git worktree. Worker names look like `w1-trace-tail`. |
 | **Ladder session** | One rung of a chain of single-task sessions on one target (the "N ladder" on the game N, the "browser ladder" on browser-build parity). Each rung fixes one thing and launches the next with a brief. |
-| **Slice** | One session-sized piece of a plan, named by a letter and a number (see below). |
+| **Slice** | One session-sized piece of a plan. |
 | **Closeout** | The durable record a session writes when it finishes: what changed, what it overturned, and the next step. |
 
 ## Plan labels
 
 | Term | Meaning |
 |---|---|
-| **D1, D2, ... D13** | Numbered decisions in a plan, ruled by the maintainer. A letter suffix is a sub-ruling (D8a–D8l, D13a–D13d). The numbers are local to each plan; the ones cited most are in [`plans/repo-cleanup-plan.md`](plans/repo-cleanup-plan.md) §2. |
-| **S1–S7, R1–R4, A1, B1, U1, C1, D1** | The slices of the November 2026 repo cleanup ([`plans/repo-cleanup-plan.md`](plans/repo-cleanup-plan.md)): **S** = structure (history split, side projects, root declutter, README, docs index, branch prune, SWF whitelist), **R** = the sibling repos (seedling-wasm, swfrecomp-browser), **A** = Ruffle attribution, **B** = the `RUFFLE_VS_FLASH_DIFFERENCES.md` oracle audit after the blind review (B1–B3 are also that review's "blocking" findings), **U** = upstream reports, **C** = the CI Ruffle comparison, **D1** (the slice) = the docs fixes from the blind review. Slice D1 and decision D1 are different things; the context tells them apart. |
-| **P2** etc. | A phase of the sibling project Archipelago-CC, which consumes `seedling-wasm` and `swfrecomp-browser` as submodules. Some cleanup steps wait for its P2. |
+| **Letter-number codes in plans** | Inside `SWFRecompDocs/plans/` documents, short codes number the maintainer's decisions (a `D` and a number) and a plan's work items (a letter and a number). They are local to the plan that defines them, and the docs for people don't use them; [`plans/repo-cleanup-plan.md`](plans/repo-cleanup-plan.md) defines the ones from the November 2026 repo cleanup. |
+| **Archipelago phases** | Archipelago-CC, a sibling project that consumes `seedling-wasm` and `swfrecomp-browser` as submodules, is built in numbered phases. Some cleanup steps wait for one of them. |
 | **§N** | A section number in the doc being discussed. "Arc §31" is `plans/polish-sweep-arc.md` §31. |
 
 ## Test results
@@ -43,7 +42,7 @@ notes use shorthand from that process. This page decodes it.
 | **rm** (`ruffle_matched`) | Not a pass. Every line where we differ from the golden is a line where Ruffle also differs (its `known_failure` output). It says nothing about whether we match Flash. |
 | **eff** (effective) | (pass + rm) / rows. Quoted in `PROJECT_STATE.md` because it tracks regressions well, but it overstates Flash correctness by the rm rows. |
 | **KF** | `known_failure = true` in a Ruffle test's `test.toml`: Ruffle itself fails it. |
-| **TP** | "Trace provenance", s28's audit of which goldens are Flash recordings and which are Ruffle output (`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance.md`). "Golden = Flash (TP)" cites it. |
+| **TP** | "Trace provenance", the November 2026 audit of which goldens are Flash recordings and which are Ruffle output (`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance.md`). "Golden = Flash (TP)" cites it. |
 | **FP32**, **the oracle** | Adobe Flash Player 32 (the last release), as the debug projectors (Linux and Windows) scripted locally by [`tools/flash-oracle/`](../tools/flash-oracle/README.md). It is the project's reference for correct behaviour. The binaries are never committed. |
 | **`flash_fixes`** | [`ruffle-tests/flash_fixes/`](../ruffle-tests/flash_fixes/README.md): Ruffle goldens that an FP32 capture showed to be wrong, replaced with the FP32 output and re-applied after every corpus download. The original is kept beside each one as `.upstream`. |
 | **graphics / no-graphics mode** | The two native test builds. **graphics** (the CI per-change default) runs the real player loop (`swf.c`) and renders offscreen through Dawn (WebGPU). **no-graphics** (the default of a local `verify_output.py` run without `--mode`) runs the headless loop (`swf_core.c`). Their results are identical except for a few audio rows. |

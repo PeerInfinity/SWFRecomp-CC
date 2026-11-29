@@ -126,8 +126,8 @@ in. Trace results are the same as no-graphics apart from a few audio rows.
    `curl` is for the Dawn download below. The codec libraries are optional; without them, the few tests that decode AAC audio or JPEG-XR images fail.
 
 2. Get a Dawn build. The harness looks for it in `dawn-install/` **next to** the repository (`../dawn-install`), or
-   wherever the `DAWN_INSTALL` environment variable points. (The tarball's own `MANIFEST.txt` suggests `~/CC`; that
-   matches only if you cloned into `~/CC`, so follow the command here or set `DAWN_INSTALL`.) Either:
+   wherever the `DAWN_INSTALL` environment variable points. (Follow the command here rather than the path the
+   tarball's own `MANIFEST.txt` suggests.) Either:
    - download the prebuilt one that CI uses (Ubuntu 24.04 x86_64, 29 MB, built from the commit pinned in
      `scripts/build_dawn.sh`):
 
@@ -181,26 +181,8 @@ a test's pass or fail. More detail:
 - How the recompiler, runtime and test harness work, and how they differ from Ruffle:
   [`SWFRecompDocs/ARCHITECTURE.md`](SWFRecompDocs/ARCHITECTURE.md). The current state of every track:
   [`SWFRecompDocs/plans/PROJECT_STATE.md`](SWFRecompDocs/plans/PROJECT_STATE.md).
-
-## Paths outside this repo
-
-Tracked files name paths inside the repository relative to its root, and never an absolute home path. Paths
-outside it use one of these placeholders; scripts read the environment variable where there is one and fall back to
-the default.
-
-| Placeholder | Default | What it is |
-|---|---|---|
-| `$DAWN_INSTALL` | `../dawn-install` (next to the repo); some docs write `~/CC/dawn-install` | Dawn build for graphics mode (§6) |
-| `$RUFFLE_DIR`, or `~/CC/ruffle` | `~/CC/ruffle` | A local Ruffle checkout (source reading, the exporter oracle, `SWFRecompDocs/reference/ruffle-local-patches.md`) |
-| `$ARCHIPELAGO_DIR`, or `~/CC/Archipelago-CC` | `~/CC/Archipelago-CC` | The Archipelago-CC checkout (its Playwright install and presets; `_swfbridge` and Seedling perf tools) |
-| `~/CC/SWFRecomp-CC-history` | — | The history repo ([`PeerInfinity/SWFRecomp-CC-history`](https://github.com/PeerInfinity/SWFRecomp-CC-history)) |
-| `~/CC/mtasc` | — | The MTASC ActionScript 2 compiler (`~/CC/mtasc/bin/mtasc`) |
-| `emsdk/` | in the repo root | Emscripten SDK (`emsdk/emsdk_env.sh`), installed by `scripts/setup_build_env.sh` |
-| `C:\playwright\` (`/mnt/c/playwright/` from WSL) | — | Windows-side scratch dir for real-GPU browser runs (`tools/divergence/perf/WINDOWS_PLAYWRIGHT_FROM_WSL.md`) |
-| `$SWFRECOMP_DIR` | `~/CC/SWFRecomp-CC` | This repo's checkout, as seen by archived scripts in the history repo that read or write it |
-| `$SCRATCH`, `<scratchpad>` | (none, or a `/tmp/...` default) | A session's scratch dir; history-repo notes write `<scratchpad>` for the original session's one |
-| `$RUFFLE_N_DIR` | `/tmp/ruffle_n` | Scratch dir with the Ruffle N page for `tools/divergence/perf/cdp_profile.py ruffle` |
-| `~/CC/<other>` (for example `~/CC/newgrounds`, `~/CC/seedling_original_src`) | — | Local, untracked game files that some plans and data files name; not needed to build or test |
+- Contributing, and the paths outside this repo that some docs and scripts name (a Ruffle checkout, MTASC, the
+  real-GPU browser rig): [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Last fresh-clone check
 

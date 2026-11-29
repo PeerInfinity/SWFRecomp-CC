@@ -1,10 +1,11 @@
 # Ruffle-derived code in this repository
 
 [Ruffle](https://github.com/ruffle-rs/ruffle) is licensed MIT OR Apache-2.0. The code here that is ported from it,
-or closely modelled on it, is used **under the MIT licence** (decision D12a, 2026-11-28). The licence text is in
+or closely modelled on it, is used **under the MIT licence** (the maintainer's ruling of 2026-11-28, recorded in
+[`SWFRecompDocs/plans/repo-cleanup-plan.md`](../../../SWFRecompDocs/plans/repo-cleanup-plan.md) §12). The licence text is in
 [`LICENSE-MIT.txt`](LICENSE-MIT.txt), and `THIRD_PARTY_NOTICES.md` at the repository root lists it.
 
-This page is the per-function attribution table from the A1 audit (2026-11-28, against a Ruffle checkout at
+This page is the per-function attribution table from the Ruffle attribution audit (2026-11-28, against a Ruffle checkout at
 `0ddd12b6a`, 2026-11-20). Every function or block listed carries a comment in our source that names the Ruffle
 file it came from. Paths in the "Ruffle source" column are relative to the root of `ruffle-rs/ruffle` unless they
 name another repository.
@@ -26,7 +27,7 @@ name another repository.
   - `table/constants`: copied literal tables;
   - `shader`: WGSL ported from `render/wgpu/shaders/`;
   - `generated`: produced by a script from Ruffle's test goldens or data files.
-- **Flag column:** "unattributed before A1" marks code that had no Ruffle credit until this audit. "near-verbatim"
+- **Flag column:** "unattributed before the audit" marks code that had no Ruffle credit until this audit. "near-verbatim"
   marks a close copy. The code was not rewritten; the attribution was added.
 - **Commit column:** the Ruffle commit, where our comment recorded one. All of these hashes resolve in
   `ruffle-rs/ruffle`. Rows without one were read against Ruffle `master` at the time; the file path is the durable
@@ -63,7 +64,7 @@ Generated tables (`unicode_case_tables.h`, `avm1_native_table.inc`) come from Ru
 | SWFModernRuntime/src/actionmodern/action.c | FLASH_PREMUL_FACTOR[256] + unpremultiplyAlpha | core/src/bitmap/bitmap_data.rs (Color::to_un_multiplied_alpha) | table/constants |  |  |
 | SWFModernRuntime/src/actionmodern/action.c | avm1FkFixed16 etc. (AVM1 filter quantization for applyFilter) | core/src/avm1/globals/bitmap_filter.rs (avm1_to_filter) | close model |  |  |
 | SWFModernRuntime/src/actionmodern/action.c | bitmapDataCopyPixels self-copy direction rule | core/src/bitmap/operations/copy_on_cpu.rs (copy_on_cpu_self) | close model | ea3956e89 |  |
-| SWFModernRuntime/src/actionmodern/action.c | bitmapDataNoise (seed transform, Lehmer range RNG) | core/src/bitmap/operations.rs (noise); LehmerRng in core/src/bitmap/bitmap_data.rs | close model |  | unattributed before A1 |
+| SWFModernRuntime/src/actionmodern/action.c | bitmapDataNoise (seed transform, Lehmer range RNG) | core/src/bitmap/operations.rs (noise); LehmerRng in core/src/bitmap/bitmap_data.rs | close model |  | unattributed before the audit |
 | SWFModernRuntime/src/actionmodern/action.c | builtin_as_setup_error (AsSetupError) | core/src/avm1/globals/Error.as | port | 31223a80a |  |
 | SWFModernRuntime/src/actionmodern/action.c | builtin_broadcaster_addListener / removeListener, builtin_asbroadcaster_initialize | core/src/avm1/globals/AsBroadcaster.as | port | c2a878a68 |  |
 | SWFModernRuntime/src/actionmodern/action.c | builtin_sound_getPan / builtin_sound_setPan formulas | core/src/display_object.rs (SoundTransform::pan / with_pan) | close model |  |  |
@@ -76,11 +77,11 @@ Generated tables (`unicode_case_tables.h`, `avm1_native_table.inc`) come from Ru
 | SWFModernRuntime/src/actionmodern/action.c | flash.geom Point / Matrix / Rectangle methods (pointClone..rectUnion, section header ~11298) | core/src/avm1/globals/flash/geom/Point.as, Rectangle.as, Matrix.as | port | 82b84d3e5 / c717e9dc8 / ee9791463 |  |
 | SWFModernRuntime/src/actionmodern/action.c | flash_format_double | core/src/avm1/value.rs (f64_to_string, :627-809) | port |  |  |
 | SWFModernRuntime/src/actionmodern/action.c | mc_get_local_mouse | core/src/display_object.rs (local_mouse_position) | close model |  |  |
-| SWFModernRuntime/src/actionmodern/action.c | perlin_* / perlin_turbulence (Perlin noise) | core/src/bitmap/turbulence.rs (Turbulence::turbulence, incl. octave_offsets); originally W3C SVG feTurbulence reference | port |  | unattributed before A1 (credited W3C only); near-verbatim |
+| SWFModernRuntime/src/actionmodern/action.c | perlin_* / perlin_turbulence (Perlin noise) | core/src/bitmap/turbulence.rs (Turbulence::turbulence, incl. octave_offsets); originally W3C SVG feTurbulence reference | port |  | unattributed before the audit (credited W3C only); near-verbatim |
 | SWFModernRuntime/src/actionmodern/action.c | stageQualityToHighqualityInt / setStageQualityFromHighquality | core/src/avm1/object/stage_object.rs (high_quality / set_high_quality) | close model |  |  |
 | SWFModernRuntime/src/actionmodern/action.c | tab-order automatic sort key 6*min_y + min_x | core/src/focus_tracker.rs | table/constants |  |  |
 | SWFModernRuntime/src/actionmodern/date.c + include/actionmodern/actiondate.h | `actionDateGetASnativeMethod` ASnative(103,N) index scheme | core/src/avm1/globals/date.rs (method table) | table/constants |  |  |
-| SWFModernRuntime/src/actionmodern/object.c | `flash_hide_masks` (SWF 5-9 ASSetPropFlags version masks) | core/src/avm1/property.rs (`VERSION_MASKS`, `allow_swf_version`) | table/constants |  | unattributed before A1 |
+| SWFModernRuntime/src/actionmodern/object.c | `flash_hide_masks` (SWF 5-9 ASSetPropFlags version masks) | core/src/avm1/property.rs (`VERSION_MASKS`, `allow_swf_version`) | table/constants |  | unattributed before the audit |
 | SWFModernRuntime/src/actionmodern/timer.c | Timers clock model (add/update, MIN_INTERVAL, TIMER_SCALE, clock pull-back) | core/src/timer.rs (`Timers::update_timers`, `add_timer`) | port |  |  |
 | SWFModernRuntime/src/actionmodern/unicode_case_tables.h | case-map tables | tests/tests/swfs/avm1/string_methods/output.txt (via scripts/generate_case_tables.py) | generated (from Ruffle data) |  |  |
 | SWFModernRuntime/src/actionmodern/video_codec.c | `deblock_*` (floor_shr, up_down_ramp, clipd1, process_div/shr, horiz/vert/plane) + `VIDEO_QUANT_TO_STRENGTH` | ruffle-rs/h263-rs `deblock/src/deblock.rs` (crate h263-rs-deblock 0.1.0, rev 8215bc7; `scalar_impl::process`, `simd_impl::process_simd`, `QUANT_TO_STRENGTH`) | port (line-for-line) + table |  |  |
@@ -188,7 +189,7 @@ Generated tables (`unicode_case_tables.h`, `avm1_native_table.inc`) come from Ru
 | SWFModernRuntime/src/libswf/ng_shared.c | `ng_device_font_list` (comma split + trim-only-for-lists) | core/src/html/layout.rs:561-596 | close model |  |  |
 | SWFModernRuntime/src/libswf/shape_hit_test.c | `ht_set_min_stroke` | render/src/shape_utils.rs (`stroke_minimum_width`) | close model |  |  |
 | SWFModernRuntime/src/libswf/shape_hit_test.c | `winding_number_curve` (inlined solve_quadratic) | render/src/shape_utils.rs (`winding_number_curve`, `solve_quadratic`) | port |  | near-verbatim (already attributed) |
-| SWFModernRuntime/src/libswf/tag.c | `pass_scales[15]` in `filter_draw_offset_px` and `filter_chain_reach_px` | swf/src/types/blur_filter.rs (`PASS_SCALES`, `calculate_dest_rect`) | table/constants |  | unattributed before A1; near-verbatim |
+| SWFModernRuntime/src/libswf/tag.c | `pass_scales[15]` in `filter_draw_offset_px` and `filter_chain_reach_px` | swf/src/types/blur_filter.rs (`PASS_SCALES`, `calculate_dest_rect`) | table/constants |  | unattributed before the audit; near-verbatim |
 | SWFModernRuntime/src/libswf/tag.c | `tf_border_skewed_line_rect`, embedded/device text-box pixel snapping, caret geometry | core/src/display_object/edit_text.rs (`EditTextPixelSnapping::apply`, `draw_text_box`, `draw_device_text_box`, `render_caret`) | close model |  |  |
 | SWFModernRuntime/src/libswf/tag.c | `tf_glyph_advance_twips`, `tf_kern_units`, `TF_FIXED8_MULT` | core/src/font/font_like.rs (`FontLike::evaluate`; comments said `font_like.rs`) | close model |  |  |
 | SWFModernRuntime/src/libswf/tag.c | `tf_line_pitch_twips` | core/src/html/layout.rs (`newline`); core/src/font.rs (`FontMetrics`) | close model |  |  |

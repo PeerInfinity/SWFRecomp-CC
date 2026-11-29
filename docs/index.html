@@ -295,6 +295,22 @@
         </header>
 
         <main>
+            <section class="demo-section" style="border-left-color: #e94560;">
+                <h2 style="color: #e94560; border-bottom-color: #e94560;">Try It In Your Browser</h2>
+                <p>The recompiler runs in your browser &mdash; no server needed. Drop a .swf file and it is recompiled to C in the page. Download the C with a build script, or compile and run it there with no toolchain installed. The in-page compile needs Chrome or Chromium 137+ (JSPI) and downloads a 110.7 MB clang package once; every page here needs WebGPU.</p>
+                <div style="margin-top: 15px; display: flex; gap: 12px; flex-wrap: wrap;">
+                    <a href="recompiler/" class="card-link primary" style="background: #e94560; font-size: 1em; padding: 10px 24px;">Open In-Browser Recompiler</a>
+                    <a href="demo.html" class="card-link compare" style="font-size: 1em; padding: 10px 24px;">View SWF in Ruffle</a>
+                </div>
+            </section>
+            <section class="demo-section" style="border-left-color: #e94560; margin-top: 15px;">
+                <h2 style="color: #e94560; border-bottom-color: #e94560;">Play a Recompiled Game: Seedling</h2>
+                <p>A complete AS3 Flash game, <a href="https://github.com/ConnorUllmann/Seedling" target="_blank" style="color: #4CAF50;">Seedling</a> by Connor Ullmann, recompiled to WebAssembly by this project and running on WebGPU. This is the project's current state on a real game; builds and notes are in the <a href="https://github.com/PeerInfinity/seedling-wasm" target="_blank" style="color: #4CAF50;">seedling-wasm</a> repository.</p>
+                <div style="margin-top: 15px;">
+                    <a href="https://peerinfinity.github.io/seedling-wasm/seedling_original/game.html" class="card-link primary" style="background: #e94560; font-size: 1em; padding: 10px 24px;">Play Seedling</a>
+                </div>
+            </section>
+
             <section>
                 <h2>What is SWFRecomp-CC?</h2>
                 <p>
@@ -308,7 +324,6 @@
                     <a href="https://github.com/SWFRecomp/SWFRecomp" target="_blank">SWFRecomp</a>.
                 </p>
             </section>
-
             <section class="features">
                 <div class="feature">
                     <h3>Static Recompilation</h3>
@@ -323,24 +338,6 @@
                     <p>Also compiles to native executables</p>
                 </div>
             </section>
-
-            <section class="demo-section" style="border-left-color: #e94560;">
-                <h2 style="color: #e94560; border-bottom-color: #e94560;">Try It In Your Browser</h2>
-                <p>The recompiler runs in your browser &mdash; no server needed. Drop a .swf file and it is recompiled to C in the page. Download the C with a build script, or compile and run it there with no toolchain installed. The in-page compile needs Chrome or Chromium 137+ (JSPI) and downloads a 110.7 MB clang package once; every page here needs WebGPU.</p>
-                <div style="margin-top: 15px; display: flex; gap: 12px; flex-wrap: wrap;">
-                    <a href="recompiler/" class="card-link primary" style="background: #e94560; font-size: 1em; padding: 10px 24px;">Open In-Browser Recompiler</a>
-                    <a href="demo.html" class="card-link compare" style="font-size: 1em; padding: 10px 24px;">View SWF in Ruffle</a>
-                </div>
-            </section>
-
-            <section class="demo-section" style="border-left-color: #e94560; margin-top: 15px;">
-                <h2 style="color: #e94560; border-bottom-color: #e94560;">Runtime SWF Injection</h2>
-                <p>Experimental demos exploring how runtime APIs can be written in ActionScript and injected into recompiled SWFs at build time.</p>
-                <div style="margin-top: 15px;">
-                    <a href="injector/" class="card-link primary" style="background: #e94560; font-size: 1em; padding: 10px 24px;">View Injection Demos</a>
-                </div>
-            </section>
-
             <section class="demo-section" style="border-left-color: #e94560; margin-top: 15px;">
                 <h2 style="color: #e94560; border-bottom-color: #e94560;">Graphics Image-Comparison Dashboard</h2>
                 <p>Every frame we render on CI, graded pixel-by-pixel against each test&rsquo;s reference image from Ruffle&rsquo;s corpus (many are Ruffle&rsquo;s own renders rather than Flash captures; a few have been replaced by Flash Player 32 captures): corpus and per-suite pass counts, the outlier-magnitude histogram, failure families, and expected-vs-actual images for each failing comparison. <strong>These comparisons never gate the test-suite pass/fail numbers</strong> &mdash; render correctness is measured only here.</p>
@@ -348,6 +345,19 @@
                     <a href="image-dashboard/" class="card-link primary" style="background: #e94560; font-size: 1em; padding: 10px 24px;">View Render Results</a>
                 </div>
             </section>
+            <section>
+                <h2>How It Works</h2>
+                <p><strong>1. SWF Parsing:</strong> Reads and decompresses the Flash SWF file</p>
+                <p><strong>2. Code Generation:</strong> Translates ActionScript bytecode to portable C17 code</p>
+                <p><strong>3. Compilation:</strong> Compiles C code to native executables or WebAssembly</p>
+                <p><strong>4. Execution:</strong> Runs in browsers or as standalone applications</p>
+            </section>
+
+
+
+
+
+            <h2 id="legacy" style="margin-top: 40px;">Legacy demo gallery</h2>
 
             <!-- Stats bar - populated by JS -->
             <div class="stats-bar" id="stats-bar" style="display:none;"></div>
@@ -360,6 +370,14 @@
                 evidence is the Ruffle test corpus:
                 <a href="https://github.com/PeerInfinity/SWFRecomp-CC/blob/master/ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md" style="color: #4CAF50;">per-suite results</a>.
             </p>
+
+            <section class="demo-section" style="border-left-color: #e94560; margin-top: 15px;">
+                <h2 style="color: #e94560; border-bottom-color: #e94560;">Runtime SWF Injection (legacy)</h2>
+                <p>An early experiment, also frozen, testing a proposal by LittleCube (the original SWFRecomp author): parts of the runtime's API could be written in ActionScript instead of C, compiled into a &ldquo;prelude&rdquo; SWF and linked with the game&rsquo;s SWF at build time, sharing its globals and prototypes. The demos compare that with loading a child SWF and with inspecting it from C.</p>
+                <div style="margin-top: 15px;">
+                    <a href="injector/" class="card-link primary" style="background: #e94560; font-size: 1em; padding: 10px 24px;">View Injection Demos</a>
+                </div>
+            </section>
 
             <!-- Search/filter bar -->
             <div class="filter-bar" id="filter-bar" style="display:none;">
@@ -404,13 +422,6 @@
             <!-- Loading placeholder -->
             <div class="loading-placeholder" id="loading">Loading demo catalog...</div>
 
-            <section>
-                <h2>How It Works</h2>
-                <p><strong>1. SWF Parsing:</strong> Reads and decompresses the Flash SWF file</p>
-                <p><strong>2. Code Generation:</strong> Translates ActionScript bytecode to portable C17 code</p>
-                <p><strong>3. Compilation:</strong> Compiles C code to native executables or WebAssembly</p>
-                <p><strong>4. Execution:</strong> Runs in browsers or as standalone applications</p>
-            </section>
 
             <section class="links">
                 <h2>Links</h2>
