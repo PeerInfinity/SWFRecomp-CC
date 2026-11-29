@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-28T21:46:06.048165+00:00",
-    "old_git_sha": "c0386d0b3627e2af2027fc3c35b467d5b525632a",
-    "new_timestamp": "2026-11-28T22:42:08.700389+00:00",
-    "new_git_sha": "0ffde6a2e2870d9332af4cb971bd19c999e7373e",
+    "old_timestamp": "2026-11-28T22:42:08.700389+00:00",
+    "old_git_sha": "0ffde6a2e2870d9332af4cb971bd19c999e7373e",
+    "new_timestamp": "2026-11-29T06:02:45.715884+00:00",
+    "new_git_sha": "e67d069f4504aa9f01c40cdbdcb5c8aa706cc0d6",
     "partial": false,
     "same_commit": false
   },
@@ -13,21 +13,1558 @@
     "old_effective_pass": 240,
     "old_total": 243,
     "old_pass_rate": 79.4,
-    "new_pass": 193,
-    "new_ruffle_matched": 47,
-    "new_effective_pass": 240,
-    "new_total": 243,
-    "new_pass_rate": 79.4,
+    "new_pass": 197,
+    "new_ruffle_matched": 112,
+    "new_effective_pass": 309,
+    "new_total": 371,
+    "new_pass_rate": 53.1,
     "old_mismatched_lines": 7424,
-    "new_mismatched_lines": 7424,
+    "new_mismatched_lines": 44436,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
     "unchanged": 243,
-    "added": 0,
+    "added": 128,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "Date-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 315,
+        "expected_lines": 315,
+        "matching_lines": 304
+      }
+    },
+    {
+      "test": "Date-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 357,
+        "expected_lines": 357,
+        "matching_lines": 346
+      }
+    },
+    {
+      "test": "Date-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 357,
+        "expected_lines": 357,
+        "matching_lines": 346
+      }
+    },
+    {
+      "test": "Date-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 357,
+        "expected_lines": 357,
+        "matching_lines": 346
+      }
+    },
+    {
+      "test": "Function-v5__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 158,
+        "expected_lines": 158,
+        "matching_lines": 154
+      }
+    },
+    {
+      "test": "Function-v5__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 158,
+        "expected_lines": 158,
+        "matching_lines": 148
+      }
+    },
+    {
+      "test": "Function-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 158,
+        "expected_lines": 158,
+        "matching_lines": 148
+      }
+    },
+    {
+      "test": "Function-v6__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 271,
+        "expected_lines": 271,
+        "matching_lines": 268
+      }
+    },
+    {
+      "test": "Function-v6__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 271,
+        "expected_lines": 271,
+        "matching_lines": 262
+      }
+    },
+    {
+      "test": "Function-v6__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 271,
+        "expected_lines": 271,
+        "matching_lines": 268
+      }
+    },
+    {
+      "test": "Function-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 271,
+        "expected_lines": 271,
+        "matching_lines": 262
+      }
+    },
+    {
+      "test": "Function-v7__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 272,
+        "expected_lines": 272,
+        "matching_lines": 269
+      }
+    },
+    {
+      "test": "Function-v7__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 272,
+        "expected_lines": 272,
+        "matching_lines": 263
+      }
+    },
+    {
+      "test": "Function-v7__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 272,
+        "expected_lines": 272,
+        "matching_lines": 269
+      }
+    },
+    {
+      "test": "Function-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 272,
+        "expected_lines": 272,
+        "matching_lines": 263
+      }
+    },
+    {
+      "test": "Function-v8__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 272,
+        "expected_lines": 272,
+        "matching_lines": 269
+      }
+    },
+    {
+      "test": "Function-v8__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 272,
+        "expected_lines": 272,
+        "matching_lines": 263
+      }
+    },
+    {
+      "test": "Function-v8__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 272,
+        "expected_lines": 272,
+        "matching_lines": 269
+      }
+    },
+    {
+      "test": "Function-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 272,
+        "expected_lines": 272,
+        "matching_lines": 263
+      }
+    },
+    {
+      "test": "Global-v5__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 172,
+        "expected_lines": 172,
+        "matching_lines": 171
+      }
+    },
+    {
+      "test": "Global-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 172,
+        "expected_lines": 172,
+        "matching_lines": 170
+      }
+    },
+    {
+      "test": "MovieClip-v6__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 936,
+        "expected_lines": 936,
+        "matching_lines": 933
+      }
+    },
+    {
+      "test": "MovieClip-v6__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 936,
+        "expected_lines": 936,
+        "matching_lines": 931
+      }
+    },
+    {
+      "test": "MovieClip-v6__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 936,
+        "expected_lines": 936,
+        "matching_lines": 933
+      }
+    },
+    {
+      "test": "MovieClip-v6__fp16",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 936,
+        "expected_lines": 936,
+        "matching_lines": 931
+      }
+    },
+    {
+      "test": "MovieClip-v6__fp19",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 936,
+        "expected_lines": 939,
+        "matching_lines": 303
+      }
+    },
+    {
+      "test": "MovieClip-v6__fp21",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 936,
+        "expected_lines": 936,
+        "matching_lines": 931
+      }
+    },
+    {
+      "test": "MovieClip-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 936,
+        "expected_lines": 936,
+        "matching_lines": 934
+      }
+    },
+    {
+      "test": "MovieClip-v7__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 969,
+        "expected_lines": 969,
+        "matching_lines": 966
+      }
+    },
+    {
+      "test": "MovieClip-v7__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 969,
+        "expected_lines": 969,
+        "matching_lines": 964
+      }
+    },
+    {
+      "test": "MovieClip-v7__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 969,
+        "expected_lines": 969,
+        "matching_lines": 966
+      }
+    },
+    {
+      "test": "MovieClip-v7__fp16",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 969,
+        "expected_lines": 969,
+        "matching_lines": 964
+      }
+    },
+    {
+      "test": "MovieClip-v7__fp19",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 969,
+        "expected_lines": 972,
+        "matching_lines": 309
+      }
+    },
+    {
+      "test": "MovieClip-v7__fp21",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 969,
+        "expected_lines": 969,
+        "matching_lines": 964
+      }
+    },
+    {
+      "test": "MovieClip-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 969,
+        "expected_lines": 969,
+        "matching_lines": 967
+      }
+    },
+    {
+      "test": "MovieClip-v8__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1087,
+        "expected_lines": 1087,
+        "matching_lines": 1084
+      }
+    },
+    {
+      "test": "MovieClip-v8__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1087,
+        "expected_lines": 1087,
+        "matching_lines": 1082
+      }
+    },
+    {
+      "test": "MovieClip-v8__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1087,
+        "expected_lines": 1087,
+        "matching_lines": 1084
+      }
+    },
+    {
+      "test": "MovieClip-v8__fp16",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1087,
+        "expected_lines": 1087,
+        "matching_lines": 1082
+      }
+    },
+    {
+      "test": "MovieClip-v8__fp19",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1087,
+        "expected_lines": 1090,
+        "matching_lines": 309
+      }
+    },
+    {
+      "test": "MovieClip-v8__fp21",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1087,
+        "expected_lines": 1087,
+        "matching_lines": 1082
+      }
+    },
+    {
+      "test": "MovieClip-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1087,
+        "expected_lines": 1087,
+        "matching_lines": 1077
+      }
+    },
+    {
+      "test": "NetConnection-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 119
+      }
+    },
+    {
+      "test": "NetConnection-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 119
+      }
+    },
+    {
+      "test": "NetConnection-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 119
+      }
+    },
+    {
+      "test": "Object-v5__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 145,
+        "expected_lines": 145,
+        "matching_lines": 145
+      }
+    },
+    {
+      "test": "Object-v5__fp19",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 145,
+        "expected_lines": 145,
+        "matching_lines": 140
+      }
+    },
+    {
+      "test": "Object-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 145,
+        "expected_lines": 145,
+        "matching_lines": 140
+      }
+    },
+    {
+      "test": "Object-v6__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 333
+      }
+    },
+    {
+      "test": "Object-v6__fp19",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 328
+      }
+    },
+    {
+      "test": "Object-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 328
+      }
+    },
+    {
+      "test": "Object-v7__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 333
+      }
+    },
+    {
+      "test": "Object-v7__fp19",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 328
+      }
+    },
+    {
+      "test": "Object-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 328
+      }
+    },
+    {
+      "test": "Object-v8__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 333
+      }
+    },
+    {
+      "test": "Object-v8__fp19",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 328
+      }
+    },
+    {
+      "test": "Object-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 328
+      }
+    },
+    {
+      "test": "Stage-v6__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 60,
+        "expected_lines": 63,
+        "matching_lines": 50
+      }
+    },
+    {
+      "test": "Stage-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 60,
+        "expected_lines": 62,
+        "matching_lines": 50
+      }
+    },
+    {
+      "test": "Stage-v7__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 60,
+        "expected_lines": 63,
+        "matching_lines": 50
+      }
+    },
+    {
+      "test": "Stage-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 60,
+        "expected_lines": 62,
+        "matching_lines": 50
+      }
+    },
+    {
+      "test": "Stage-v8__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 60,
+        "expected_lines": 63,
+        "matching_lines": 50
+      }
+    },
+    {
+      "test": "Stage-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 60,
+        "expected_lines": 62,
+        "matching_lines": 50
+      }
+    },
+    {
+      "test": "TextField-v6__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 545,
+        "expected_lines": 545,
+        "matching_lines": 530
+      }
+    },
+    {
+      "test": "TextField-v6__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 545,
+        "expected_lines": 545,
+        "matching_lines": 528
+      }
+    },
+    {
+      "test": "TextField-v6__fp16",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 545,
+        "expected_lines": 545,
+        "matching_lines": 528
+      }
+    },
+    {
+      "test": "TextField-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 545,
+        "expected_lines": 545,
+        "matching_lines": 528
+      }
+    },
+    {
+      "test": "TextField-v7__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 570,
+        "expected_lines": 570,
+        "matching_lines": 555
+      }
+    },
+    {
+      "test": "TextField-v7__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 570,
+        "expected_lines": 570,
+        "matching_lines": 553
+      }
+    },
+    {
+      "test": "TextField-v7__fp16",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 570,
+        "expected_lines": 570,
+        "matching_lines": 553
+      }
+    },
+    {
+      "test": "TextField-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 570,
+        "expected_lines": 570,
+        "matching_lines": 553
+      }
+    },
+    {
+      "test": "TextField-v8__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 571,
+        "expected_lines": 571,
+        "matching_lines": 557
+      }
+    },
+    {
+      "test": "TextField-v8__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 571,
+        "expected_lines": 571,
+        "matching_lines": 555
+      }
+    },
+    {
+      "test": "TextField-v8__fp16",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 571,
+        "expected_lines": 571,
+        "matching_lines": 555
+      }
+    },
+    {
+      "test": "TextField-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 571,
+        "expected_lines": 571,
+        "matching_lines": 555
+      }
+    },
+    {
+      "test": "TextFormat-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 172,
+        "expected_lines": 172,
+        "matching_lines": 136
+      }
+    },
+    {
+      "test": "Transform-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 101,
+        "expected_lines": 101,
+        "matching_lines": 94
+      }
+    },
+    {
+      "test": "XML-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 449,
+        "expected_lines": 449,
+        "matching_lines": 434
+      }
+    },
+    {
+      "test": "XML-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 486,
+        "expected_lines": 486,
+        "matching_lines": 478
+      }
+    },
+    {
+      "test": "XML-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 486,
+        "expected_lines": 486,
+        "matching_lines": 478
+      }
+    },
+    {
+      "test": "XML-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 486,
+        "expected_lines": 465,
+        "matching_lines": 458
+      }
+    },
+    {
+      "test": "XMLNode-v5__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 207,
+        "expected_lines": 186,
+        "matching_lines": 186
+      }
+    },
+    {
+      "test": "XMLNode-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 207,
+        "expected_lines": 186,
+        "matching_lines": 185
+      }
+    },
+    {
+      "test": "XMLNode-v6__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 207,
+        "expected_lines": 186,
+        "matching_lines": 186
+      }
+    },
+    {
+      "test": "XMLNode-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 207,
+        "expected_lines": 186,
+        "matching_lines": 185
+      }
+    },
+    {
+      "test": "XMLNode-v7__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 207,
+        "expected_lines": 186,
+        "matching_lines": 186
+      }
+    },
+    {
+      "test": "XMLNode-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 207,
+        "expected_lines": 186,
+        "matching_lines": 185
+      }
+    },
+    {
+      "test": "XMLNode-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 207,
+        "expected_lines": 207,
+        "matching_lines": 204
+      }
+    },
+    {
+      "test": "argstest-v6__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2184,
+        "matching_lines": 89
+      }
+    },
+    {
+      "test": "argstest-v6__fp11",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2231,
+        "matching_lines": 94
+      }
+    },
+    {
+      "test": "argstest-v6__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2191,
+        "matching_lines": 77
+      }
+    },
+    {
+      "test": "argstest-v6__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2231,
+        "matching_lines": 94
+      }
+    },
+    {
+      "test": "argstest-v6__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2191,
+        "matching_lines": 77
+      }
+    },
+    {
+      "test": "argstest-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2114,
+        "matching_lines": 100
+      }
+    },
+    {
+      "test": "argstest-v7__fp10",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2058,
+        "matching_lines": 95
+      }
+    },
+    {
+      "test": "argstest-v7__fp11",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2102,
+        "matching_lines": 83
+      }
+    },
+    {
+      "test": "argstest-v7__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2060,
+        "matching_lines": 101
+      }
+    },
+    {
+      "test": "argstest-v7__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2102,
+        "matching_lines": 83
+      }
+    },
+    {
+      "test": "argstest-v7__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2060,
+        "matching_lines": 101
+      }
+    },
+    {
+      "test": "argstest-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 1996,
+        "matching_lines": 51
+      }
+    },
+    {
+      "test": "argstest-v8__fp11",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3659,
+        "expected_lines": 2479,
+        "matching_lines": 42
+      }
+    },
+    {
+      "test": "argstest-v8__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3659,
+        "expected_lines": 2433,
+        "matching_lines": 60
+      }
+    },
+    {
+      "test": "argstest-v8__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3659,
+        "expected_lines": 2479,
+        "matching_lines": 42
+      }
+    },
+    {
+      "test": "argstest-v8__fp18",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3659,
+        "expected_lines": 2433,
+        "matching_lines": 60
+      }
+    },
+    {
+      "test": "array-v6__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 644,
+        "expected_lines": 644,
+        "matching_lines": 637
+      }
+    },
+    {
+      "test": "array-v6__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 644,
+        "expected_lines": 644,
+        "matching_lines": 629
+      }
+    },
+    {
+      "test": "array-v6__fp17",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 644,
+        "expected_lines": 644,
+        "matching_lines": 637
+      }
+    },
+    {
+      "test": "array-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 644,
+        "expected_lines": 644,
+        "matching_lines": 629
+      }
+    },
+    {
+      "test": "array-v7__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 654,
+        "expected_lines": 654,
+        "matching_lines": 648
+      }
+    },
+    {
+      "test": "array-v7__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 654,
+        "expected_lines": 654,
+        "matching_lines": 640
+      }
+    },
+    {
+      "test": "array-v7__fp17",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 654,
+        "expected_lines": 654,
+        "matching_lines": 648
+      }
+    },
+    {
+      "test": "array-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 654,
+        "expected_lines": 654,
+        "matching_lines": 640
+      }
+    },
+    {
+      "test": "array-v8__fp13",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 654,
+        "expected_lines": 654,
+        "matching_lines": 648
+      }
+    },
+    {
+      "test": "array-v8__fp14",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 654,
+        "expected_lines": 654,
+        "matching_lines": 640
+      }
+    },
+    {
+      "test": "array-v8__fp17",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 654,
+        "expected_lines": 654,
+        "matching_lines": 648
+      }
+    },
+    {
+      "test": "array-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 654,
+        "expected_lines": 654,
+        "matching_lines": 640
+      }
+    },
+    {
+      "test": "flash-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 41,
+        "expected_lines": 41,
+        "matching_lines": 37
+      }
+    },
+    {
+      "test": "getvariable-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 58,
+        "expected_lines": 58,
+        "matching_lines": 55
+      }
+    },
+    {
+      "test": "getvariable-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 64,
+        "expected_lines": 64,
+        "matching_lines": 61
+      }
+    },
+    {
+      "test": "getvariable-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 64,
+        "expected_lines": 64,
+        "matching_lines": 61
+      }
+    },
+    {
+      "test": "getvariable-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 64,
+        "expected_lines": 64,
+        "matching_lines": 61
+      }
+    },
+    {
+      "test": "ops-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 260,
+        "expected_lines": 260,
+        "matching_lines": 248
+      }
+    },
+    {
+      "test": "ops-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 260,
+        "expected_lines": 260,
+        "matching_lines": 248
+      }
+    },
+    {
+      "test": "ops-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 262,
+        "expected_lines": 262,
+        "matching_lines": 250
+      }
+    },
+    {
+      "test": "setProperty-v5__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 52,
+        "expected_lines": 52,
+        "matching_lines": 46
+      }
+    },
+    {
+      "test": "setProperty-v6__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 52,
+        "expected_lines": 52,
+        "matching_lines": 46
+      }
+    },
+    {
+      "test": "setProperty-v7__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 52,
+        "expected_lines": 52,
+        "matching_lines": 46
+      }
+    },
+    {
+      "test": "setProperty-v8__fp9",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 52,
+        "expected_lines": 52,
+        "matching_lines": 46
+      }
+    }
+  ]
 }

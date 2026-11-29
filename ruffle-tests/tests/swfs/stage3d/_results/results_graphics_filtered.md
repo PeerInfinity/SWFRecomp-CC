@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-11-28 22:42 UTC
+**Date**: 2026-11-29 06:02 UTC
 
-**Git SHA**: `0ffde6a2e2`
+**Git SHA**: `e67d069f45`
 
-**Run Duration**: 1m 57s
+**Run Duration**: 1m 60s
 
 **Filtered**: 0 tests ignored out of 8 available
 
@@ -25,14 +25,14 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `draw_to_bitmap_data_unconfigured` | 8 | 26.4s |  |
-| 2 | `request_matching_profiles` | 190 | 29.8s |  |
-| 3 | `request_profiles` | 16 | 9.4s |  |
-| 4 | `sampler_odd_size` | 1 | 13.2s |  |
-| 5 | `scissor_rectangle` | 0 | 9.7s |  |
-| 6 | `scissor_rectangle_invalid` | 1 | 9.5s |  |
-| 7 | `unbound_texture` | 0 | 9.5s |  |
-| 8 | `unbound_texture_multiple` | 0 | 9.6s |  |
+| 1 | `draw_to_bitmap_data_unconfigured` | 8 | 25.6s |  |
+| 2 | `request_matching_profiles` | 190 | 37.1s |  |
+| 3 | `request_profiles` | 16 | 8.9s |  |
+| 4 | `sampler_odd_size` | 1 | 9.8s |  |
+| 5 | `scissor_rectangle` | 0 | 9.8s |  |
+| 6 | `scissor_rectangle_invalid` | 1 | 9.7s |  |
+| 7 | `unbound_texture` | 0 | 9.4s |  |
+| 8 | `unbound_texture_multiple` | 0 | 9.4s |  |
 
 ## Near-Passing Tests
 

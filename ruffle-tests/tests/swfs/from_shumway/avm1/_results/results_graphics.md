@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-11-28 22:42 UTC
+**Date**: 2026-11-29 06:02 UTC
 
-**Git SHA**: `0ffde6a2e2`
+**Git SHA**: `e67d069f45`
 
-**Run Duration**: 2m 47s
+**Run Duration**: 2m 37s
 
 ## Summary
 
@@ -24,52 +24,52 @@
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
 | 1 | `array` | 7 | 1.7s |  |
-| 2 | `bitmapdata/getPixel` | 2 | 1.7s |  |
-| 3 | `bitmapdata/loadBitmap` | 3 | 2.0s |  |
-| 4 | `callee` | 2 | 2.0s |  |
-| 5 | `depth` | 6 | 2.2s |  |
-| 6 | `doactionorder/doactionorder` | 7 | 2.3s |  |
-| 7 | `doactionorder/symbolclass` | 4 | 2.6s |  |
-| 8 | `duplicateMovieClip/dontremove` | 6 | 2.6s |  |
-| 9 | `duplicateMovieClip/duplicateMovieClip` | 4 | 1.7s |  |
+| 2 | `bitmapdata/getPixel` | 2 | 1.6s |  |
+| 3 | `bitmapdata/loadBitmap` | 3 | 2.5s |  |
+| 4 | `callee` | 2 | 2.4s |  |
+| 5 | `depth` | 6 | 2.3s |  |
+| 6 | `doactionorder/doactionorder` | 7 | 2.4s |  |
+| 7 | `doactionorder/symbolclass` | 4 | 1.8s |  |
+| 8 | `duplicateMovieClip/dontremove` | 6 | 1.8s |  |
+| 9 | `duplicateMovieClip/duplicateMovieClip` | 4 | 1.8s |  |
 | 10 | `duplicateMovieClip/name-coercion` | 3 | 1.6s |  |
-| 11 | `duplicateMovieClip/samedepth` | 6 | 1.7s |  |
+| 11 | `duplicateMovieClip/samedepth` | 6 | 1.8s |  |
 | 12 | `externalinterface` | 4 | 1.6s |  |
-| 13 | `filters` | 149 | 2.1s |  |
+| 13 | `filters` | 149 | 2.0s |  |
 | 14 | `haxe/flocons1` | 2 | 1.6s |  |
 | 15 | `haxe/flocons2` | 3 | 1.6s |  |
-| 16 | `hitarea` | 4 | 20.8s |  |
-| 17 | `label` | 4 | 25.9s |  |
-| 18 | `levels` | 9 | 2.5s |  |
-| 19 | `loadevent` | 9 | 1.7s |  |
-| 20 | `loadvariables/loadvariables` | 7 | 1.6s |  |
+| 16 | `hitarea` | 4 | 19.6s |  |
+| 17 | `label` | 4 | 19.9s |  |
+| 18 | `levels` | 9 | 1.7s |  |
+| 19 | `loadevent` | 9 | 1.9s |  |
+| 20 | `loadvariables/loadvariables` | 7 | 1.7s |  |
 | 21 | `loadvariables/loadvars` | 2 | 1.7s |  |
 | 22 | `lookup` | 3 | 1.8s |  |
-| 23 | `mouse-transparency` | 1 | 1.7s |  |
-| 24 | `moviecliploader` | 7 | 1.8s |  |
+| 23 | `mouse-transparency` | 1 | 1.9s |  |
+| 24 | `moviecliploader` | 7 | 1.9s |  |
 | 25 | `nativeinheritance` | 6 | 1.6s |  |
 | 26 | `nested-button` | 1 | 1.6s |  |
-| 27 | `operations` | 13 | 1.7s |  |
-| 28 | `property-paths/property-paths-6` | 6 | 1.7s |  |
-| 29 | `property-paths/property-paths-7` | 7 | 1.6s |  |
-| 30 | `propertycase/propertycase` | 7 | 1.6s |  |
-| 31 | `propertycase/propertycase-preserving-6` | 2 | 1.6s |  |
-| 32 | `propertycase/propertycase-preserving-7` | 5 | 1.4s |  |
-| 33 | `rollover` | 4 | 19.8s |  |
+| 27 | `operations` | 13 | 2.2s |  |
+| 28 | `property-paths/property-paths-6` | 6 | 2.2s |  |
+| 29 | `property-paths/property-paths-7` | 7 | 2.6s |  |
+| 30 | `propertycase/propertycase` | 7 | 2.3s |  |
+| 31 | `propertycase/propertycase-preserving-6` | 2 | 2.3s |  |
+| 32 | `propertycase/propertycase-preserving-7` | 5 | 2.0s |  |
+| 33 | `rollover` | 4 | 19.6s |  |
 | 34 | `scope` | 14 | 1.6s |  |
 | 35 | `setinterval` | 20 | 1.7s |  |
-| 36 | `settimeout` | 17 | 2.5s |  |
-| 37 | `super` | 11 | 2.2s |  |
-| 38 | `target` | 18 | 2.5s |  |
-| 39 | `text-bind` | 0 | 20.5s |  |
+| 36 | `settimeout` | 17 | 1.7s |  |
+| 37 | `super` | 11 | 1.6s |  |
+| 38 | `target` | 18 | 1.7s |  |
+| 39 | `text-bind` | 0 | 16.4s |  |
 | 40 | `textfield/textfield-html` | 4 | 1.7s |  |
-| 41 | `textfield/textfield-text-setters` | 8 | 1.9s |  |
-| 42 | `undefined/undefined-swf6` | 39 | 1.6s |  |
-| 43 | `undefined/undefined-swf7` | 39 | 1.8s |  |
-| 44 | `watch` | 2 | 1.9s |  |
-| 45 | `xml/xmlbuild` | 1 | 1.5s |  |
-| 46 | `xml/xmlload` | 4 | 2.2s |  |
-| 47 | `xml/xmlstring` | 9 | 1.0s |  |
+| 41 | `textfield/textfield-text-setters` | 8 | 1.8s |  |
+| 42 | `undefined/undefined-swf6` | 39 | 1.9s |  |
+| 43 | `undefined/undefined-swf7` | 39 | 1.6s |  |
+| 44 | `watch` | 2 | 1.2s |  |
+| 45 | `xml/xmlbuild` | 1 | 2.0s |  |
+| 46 | `xml/xmlload` | 4 | 2.7s |  |
+| 47 | `xml/xmlstring` | 9 | 0.9s |  |
 
 ## Near-Passing Tests
 
