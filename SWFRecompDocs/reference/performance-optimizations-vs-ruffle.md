@@ -48,8 +48,10 @@ retracted 11x gap resolved to 1.30x (the 11x figure was a Ruffle run captured on
 RWK title screen; the same-rig, interleaved re-measure is the "VERDICT 2026-07-20"
 section of `tools/divergence/perf/RWK_AB_STATUS.md`). Those
 levers were **catching up to Ruffle's baseline, not passing it**. (Later levers did
-put Seedling ahead on the same rig, 18.4 ms against Ruffle's 36.9 ms on 2026-07-20,
-"The scoreboard" in the same file; on RWK and RWP Ruffle stayed slightly ahead.)
+put Seedling ahead. The 2026-11-28 scoreboard at the top of the same file measured
+Seedling at 12.9 ms against current Ruffle master's 29.3, 2.2x on one rig. RWK and
+RWP are now 2.1–2.8x ahead too, but mostly through the native Flixel collision
+intrinsic, a library substitution that is not in this table.)
 
 **Column C is empty, and that is the load-bearing finding.** The easy mistake in
 this kind of audit is to file something as impossible when it is merely

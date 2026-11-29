@@ -176,6 +176,7 @@ with sync_playwright() as p:
 
     # ---- gameplay phase
     drain(pg, st, {"cpu":[],"iv":[],"bad":[]})   # discard click-transition frames
+    t_open=time.time()   # window opens at the discarding drain
     st["dropped"]=0                               # count drops for gameplay only
     play={"cpu":[],"iv":[],"bad":[]}
     t0=time.time(); seq=["ArrowRight","x","ArrowLeft","ArrowUp","z","ArrowRight"]; i=0
@@ -185,6 +186,9 @@ with sync_playwright() as p:
         # under the 120-slot ring, so no gameplay frame is ever lost to a wrap.
         pg.keyboard.down(k); time.sleep(0.35); drain(pg, st, play)
         pg.keyboard.up(k);   time.sleep(0.3);  drain(pg, st, play)
+    # Wall seconds the gameplay window covered (discarding drain -> last drain),
+    # so delivered fps = frames / play_wall_s is measured, not assumed.
+    result["play_wall_s"]=time.time()-t_open
     result["gameplay"]=play; result["frames_gameplay"]=len(play["cpu"])
     result["dropped"]=st["dropped"]
     print("GAMEPLAY frames:", len(play["cpu"]), "dropped:", st["dropped"], flush=True)

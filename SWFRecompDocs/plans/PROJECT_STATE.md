@@ -197,7 +197,12 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 ### 6. AVM2 performance (Flixel / FlashPunk titles)
 
 - **State:**
-  - All 5 AVM2 demos clear 30 fps in real-GPU Chrome: Seedling 18.4 ms mean, RWIC 14.7, RWF 21.6 p50, RWK 21.6, RWP 22.5. RWK and RWP got there through the fingerprint-gated native Flixel collision intrinsic. Ruffle misses 30 fps on every title it renders, and renders nothing on RWF/RWIC (scoreboard, 2026-07-20d).
+  - All 5 AVM2 demos clear 30 fps in real-GPU Chromium (2026-11-28 scoreboard, `RWK_AB_STATUS.md` top section).
+    - Mean frame, ours vs current Ruffle master: Seedling 12.9 vs 29.3 ms, RWK 14.1 vs 39.2, RWP 14.5 vs 30.0, RWF 15.8 vs 17.6, RWIC 11.2 vs 14.4.
+    - Ours was faster in all 25 paired rounds.
+    - RWK and RWP owe most of their margin to the fingerprint-gated native Flixel collision intrinsic.
+    - Ruffle misses 30 fps only on RWK.
+    - It does render RWF/RWIC. July's "renders nothing" was a localhost site-lock in our harness.
   - Later work: the Seedling level-load collide frame got 1.41x from inlining the IC slot hit (`2973513c4`, 2026-09-16), and `s += x` became amortised O(n) (`5367e2b33`, 2026-10-16).
 - **Status:** DONE for the 30 fps objective. Further levers are PARKED.
 - **Next step (optional):** Two levers are counted but not built: `add` Number+int (the int+int arm must stay first) and `coerce Entity`. Each is about 2.2 s of Seedling's remaining ~9.5 s level-load frame (memory `seedling-collide-ic-hit-inline`). Compare→branch fusion is the highest-value item on the upstream-contribution list (`SWFRecompDocs/reference/performance-optimizations-vs-ruffle.md`). No sizes are given.
@@ -228,7 +233,7 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 ### 8. Seedling (FlashPunk, the headline AVM2 title)
 
 - **State:**
-  - It plays in the browser (keyboard, real audio, render), beats Ruffle at 18.4 vs 36.9 ms (2026-07-20), and its AP bridge (generic ExternalInterface subset + `__swfBridge` page) has been DONE since 2026-07-16.
+  - It plays in the browser (keyboard, real audio, render), beats current Ruffle at 12.9 vs 29.3 ms mean (2026-11-28 scoreboard), and its AP bridge (generic ExternalInterface subset + `__swfBridge` page) has been DONE since 2026-07-16.
   - The newest evidence is the browser SharedObject persistence host hook (`746c39489`, 2026-11-22).
   - Archipelago-CC is actively building on Seedling (its commits from 2026-11-14/15 include region-map hooks and the Seedling lab).
 - **Status:** DONE (bring-up). It is maintained on demand for Archipelago-CC.
@@ -240,7 +245,7 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 - **State:** All four are DONE, with live browser demos on docs2. RWK-1/2/3 run 2026-07-16..18, and the sequels came up on one runtime fix (LocalConnection) on 2026-07-18. The RWK Archipelago handoff page passes 13/13 livetests (2026-07-18). All titles are at 30 fps via the collision intrinsic (2026-07-20/21).
 - **Status:** DONE.
 - **Next step:** None recorded. The RWK kitty TAS WinState was "handed to RWK-4" (memory `avm2-rwk3-browser-demo`); whether RWK-4 ran is UNCONFIRMED.
-- **Ruled out:** See §6. Also, `rwf_ruffle` / `rwic_ruffle` are dead arms for A/Bs, because Ruffle renders nothing on them (scoreboard note).
+- **Ruled out:** See §6. ~~`rwf_ruffle` / `rwic_ruffle` are dead arms~~. Withdrawn 2026-11-28: Ruffle plays both when the page is served as `www.maxgames.com` (`PB_SITE_HOST` in `pb_ruffle_win.py`); the blank stage was the games' localhost site-lock.
 
 ### 10. Other AVM2 bring-ups: Elephant Quest, Snailiad
 

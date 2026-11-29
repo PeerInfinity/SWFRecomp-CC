@@ -8,7 +8,7 @@
 #   We DRAIN-POLL instead: every POLL_S, read all three arrays atomically in one
 #   evaluate() and truncate them to length 0. Complete coverage, no mixing.
 #
-# Usage: pb_ruffle.py <name> <out.json> <menu_s> <play_s> <spots>
+# Usage: pb_ruffle.py <name> <out.json> <menu_s> <play_s> <spots> [wait_rise=1]
 import sys, time, json, os
 from playwright.sync_api import sync_playwright
 
@@ -17,10 +17,27 @@ OUT    = sys.argv[2]
 MENU_S = float(sys.argv[3])
 PLAY_S = float(sys.argv[4])
 SPOTS  = [tuple(float(v) for v in s.split(",")) for s in sys.argv[5].split(";") if s.strip()]
+# 6th arg "0" = no transition expected (Seedling boots straight into the
+# overworld), same as pb_ours_win.py's 7th arg. Without it the draws-rise wait
+# idles 90 s first and moves Ruffle's window ~80 s later in GAME time than
+# ours - into Seedling's night lighting, a different workload.
+WAIT_RISE = (len(sys.argv) < 7) or (sys.argv[6] != "0")
 POLL_S = 2.0
 
-URL   = "http://localhost:8010/examples/avm2/%s/" % NAME
+# PB_SITE_HOST=www.maxgames.com serves the page under that hostname (Chromium
+# resolves it to the local server), so the movie URL Ruffle derives from the
+# page - and with it LocalConnection.domain - names the game's sponsor site.
+# Robot Wants Fishy / Ice Cream blank the stage when the domain is "localhost";
+# our builds get the same treatment from SWF_URL at build time.
+SITE  = os.environ.get("PB_SITE_HOST", "")
+HOST  = SITE if SITE else "localhost:8010"
+URL   = "http://%s/examples/avm2/%s/" % (HOST, NAME)
 FLAGS = ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"]
+if SITE:
+    FLAGS.append("--host-resolver-rules=MAP %s 127.0.0.1:8010" % SITE)
+    # Plain http on a non-localhost host is not a secure context, so WebGPU
+    # would vanish and Ruffle would silently fall back to WebGL.
+    FLAGS.append("--unsafely-treat-insecure-origin-as-secure=http://%s" % SITE)
 SHOT  = os.path.dirname(OUT)
 os.makedirs(SHOT, exist_ok=True)
 STEM = os.path.splitext(os.path.basename(OUT))[0]
@@ -104,6 +121,27 @@ with sync_playwright() as p:
             result["click"]={"frac":[fx,fy],"css":[px,py],"draws_before":base,"draws_after":now}
             result["state_proven"]=True
             break
+    if not WAIT_RISE:
+        result["notes"].append("no-transition-expected (boots straight to gameplay)")
+    elif not result["state_proven"]:
+        # Some titles dip on the click (the transition renders less than the
+        # menu) and only rise once the level is live - RWF's level generation
+        # takes seconds. Wait for the rise, like pb_ours_win.py's WAIT_RISE, so
+        # the window never opens on transition frames.
+        floor=max(3.0, base*3.0); t0=time.time()
+        while time.time()-t0 < 90:
+            pg.wait_for_timeout(1000)
+            now=pg.evaluate(DRAWS_NOW) or 0
+            if now > floor:
+                result["state_proven"]=True
+                result["click"]={"marker":"late-draws-rise","draws_before":base,
+                                 "draws_after":now,"rise_after_s":round(time.time()-t0,1)}
+                print("  STATE CHANGED: draws %.1f -> %.1f after %.1fs"
+                      % (base, now, time.time()-t0), flush=True)
+                break
+        if not result["state_proven"]:
+            print("  WARNING: no draws rise in 90s", flush=True)
+            result["notes"].append("no-state-change")
     result["draws_after_click"]=pg.evaluate(DRAWS_NOW)
     try: pg.locator("#c").screenshot(path=os.path.join(SHOT, STEM+"_postclick.png"))
     except Exception: pass
@@ -111,6 +149,7 @@ with sync_playwright() as p:
 
     # ---- gameplay phase
     drain(pg, {"tick":[],"render":[],"draws":[]})
+    t_open=time.time()   # window opens at the discarding drain
     play={"tick":[],"render":[],"draws":[]}
     t0=time.time(); seq=["ArrowRight","x","ArrowLeft","ArrowUp","ArrowRight","x"]; i=0
     last=time.time()
@@ -120,6 +159,9 @@ with sync_playwright() as p:
         if time.time()-last >= POLL_S:
             drain(pg, play); last=time.time()
     drain(pg, play)
+    # Wall seconds the gameplay window covered (discarding drain -> final drain),
+    # so delivered fps = frames / play_wall_s is measured, not assumed.
+    result["play_wall_s"]=time.time()-t_open
     result["gameplay"]=play
     print("GAMEPLAY frames:", len(play["tick"]),
           "draws mean:", (sum(play["draws"])/len(play["draws"]) if play["draws"] else None), flush=True)

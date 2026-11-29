@@ -15,16 +15,24 @@ same SWF, in the same browser — to track down why Ruffle outperforms us in WAS
 | `cdp_profile.py` | Chrome DevTools-Protocol sampling profile of either runtime, self-time by function. |
 | `n_ab_win.py` | **Real-GPU** (Windows `python.exe` via WSL interop) A/B sampler for N: drains every `__swfPerf` / `__rufflePerf*` sample, cuts the run into scene windows, and prints frame-CPU mean/median/p95, delivered fps and CPU duty (ms/s), with screenshots per window. Used for the s24 attached-pump A/B (`SWFRecomp-CC-history:SWFRecompDocs/plans/session23-fanout-reports/browser-attached-timeline-report.md` §6). |
 | `n_cdp_win.py` | Real-GPU CDP sampling profile of our N build, **self + inclusive** per function (inclusive attributes pumps whose cost sits in callees). Note: binaryen inlines single-call-site functions, so their cost may show as the caller's self time (e.g. `runSWF`). |
+| `pb_ours_win.py` / `pb_ruffle_win.py` / `pb_analyze.py` | **Real-GPU playability scoreboard** (5 AVM2 titles, interleaved rounds). The drivers are drain-polled and state-proven (transition stall / cost rise for ours; draws rise for Ruffle). Set `PB_SITE_HOST=www.maxgames.com` for RWF/RWIC on Ruffle, whose localhost site-lock blanks the stage. The analyzer gives mean/p50/%>33 ms, delivered fps and per-round paired ratios, and keeps only Ruffle's RAF callbacks that rendered a frame. Protocol and results: `RWK_AB_STATUS.md` top section (2026-11-28). |
 
 ## Build the profiling Ruffle bundle
 
 Ruffle builds on the **latest stable** Rust (it uses now-stable `if_let_guard` /
 `as_array_of_cells`; `rustup update stable` if you get "experimental" errors — do NOT
-use nightly). You also need `wasm-bindgen-cli` matching `Cargo.lock` (0.2.120 as of
-2026-06) and `wasm-opt` (binaryen) on PATH.
+use nightly). You also need `wasm-bindgen-cli` matching `Cargo.lock` and `wasm-opt`
+(binaryen) on PATH. As of 2026-11-28 that was 0.2.127. Installing it with
+`cargo install --root ~/CC/ruffle-perf-tools` keeps it out of the global
+`~/.cargo/bin`, and emsdk's `upstream/bin/wasm-opt` works.
+
+Build in a **separate fresh clone** (`~/CC/ruffle-perf`), never in `~/CC/ruffle`. That
+checkout can hold someone's uncommitted work. The patch was last rebased onto master
+`579a2cbbd` (2026-11-28); the draw counter now lives in `surface/chunk.rs`. Building only
+`ruffle-core` + `ruffle-selfhosted` is enough.
 
 ```bash
-cd ~/CC/ruffle && git apply <this-dir>/ruffle-perf-shim.patch   # if not already applied
+cd ~/CC/ruffle-perf && git apply <this-dir>/ruffle-perf-shim.patch   # if not already applied
 cd ~/CC/ruffle/web && npm install
 CARGO_FEATURES=profiling npm run build       # build_wasm.ts reads CARGO_FEATURES
 # self-hosted bundle lands in web/packages/selfhosted/dist/ ; copy dist/* + N.swf

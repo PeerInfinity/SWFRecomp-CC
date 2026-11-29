@@ -1,11 +1,11 @@
 diff --git a/render/wgpu/Cargo.toml b/render/wgpu/Cargo.toml
-index 3cef4bc95..a7097c50c 100644
+index 6615fc36b..589774e52 100644
 --- a/render/wgpu/Cargo.toml
 +++ b/render/wgpu/Cargo.toml
-@@ -41,6 +41,10 @@ features = ["HtmlCanvasElement"]
- render_debug_labels = []
+@@ -43,6 +43,10 @@ render_debug_labels = []
  webgl = ["wgpu/webgl"]
- profile-with-tracy = ["profiling", "profiling/profile-with-tracy"]
+ profile-with-tracy = ["profiling", "profiling/profile-with-tracy", "wgpu-profiler/tracy"]
+ tracy_images = ["profile-with-tracy"]
 +# Local perf instrumentation: count per-frame shape draw_indexed calls into a
 +# global atomic, read+reset via take_draw_calls(). Off by default; enabled by the
 +# web crate's `profiling` feature for the Ruffle-vs-SWFRecomp perf harness.
@@ -14,7 +14,7 @@ index 3cef4bc95..a7097c50c 100644
  [package.metadata.cargo-machete]
  ignored = [
 diff --git a/render/wgpu/src/lib.rs b/render/wgpu/src/lib.rs
-index bcc8d5dbd..2b4165aa8 100644
+index b6fc744b7..1d2ffcb55 100644
 --- a/render/wgpu/src/lib.rs
 +++ b/render/wgpu/src/lib.rs
 @@ -1,6 +1,19 @@
@@ -22,7 +22,7 @@ index bcc8d5dbd..2b4165aa8 100644
  #![allow(clippy::arc_with_non_send_sync)]
  
 +// Local perf instrumentation (feature `draw_counter`): a global count of shape
-+// draw_indexed calls, incremented in surface::commands and read+reset per frame
++// draw_indexed calls, incremented in surface::chunk and read+reset per frame
 +// by the web crate's profiling shim. Relaxed ordering — an approximate per-frame
 +// tally, not a synchronisation point.
 +#[cfg(feature = "draw_counter")]
@@ -37,22 +37,22 @@ index bcc8d5dbd..2b4165aa8 100644
  use crate::backend::ActiveFrame;
  use crate::bitmaps::BitmapSamplers;
  use crate::buffer_pool::{BufferPool, PoolEntry};
-diff --git a/render/wgpu/src/surface/commands.rs b/render/wgpu/src/surface/commands.rs
-index 18706ef44..20632b87e 100644
---- a/render/wgpu/src/surface/commands.rs
-+++ b/render/wgpu/src/surface/commands.rs
-@@ -194,6 +194,9 @@ impl<'pass, 'frame: 'pass, 'global: 'frame> CommandRenderer<'pass, 'frame, 'glob
-         self.render_pass
-             .set_index_buffer(indices, wgpu::IndexFormat::Uint32);
+diff --git a/render/wgpu/src/surface/chunk.rs b/render/wgpu/src/surface/chunk.rs
+index 09d45c608..9374284aa 100644
+--- a/render/wgpu/src/surface/chunk.rs
++++ b/render/wgpu/src/surface/chunk.rs
+@@ -242,6 +242,9 @@ impl<'encoder> CommandRenderer<'encoder> {
+             self.current_index_buffer = Some(&draw_offsets.index_buffer);
+         }
  
 +        #[cfg(feature = "draw_counter")]
 +        crate::DRAW_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 +
-         self.render_pass.draw_indexed(0..num_indices, 0, 0..1);
-     }
- 
+         render_pass.draw_indexed(
+             draw_offsets.indices.clone(),
+             0,
 diff --git a/web/Cargo.toml b/web/Cargo.toml
-index 2d2b18592..1bdd4bf4c 100644
+index 9edb15f98..32e3dbc79 100644
 --- a/web/Cargo.toml
 +++ b/web/Cargo.toml
 @@ -28,7 +28,7 @@ canvas = ["ruffle_render_canvas"]
@@ -72,9 +72,9 @@ index 2d2b18592..1bdd4bf4c 100644
 +    "TextMetrics", "OffscreenCanvasRenderingContext2d", "Performance"
  ]
  
- [target.'cfg(target_family = "wasm")'.dependencies.getrandom]
+ [target.'cfg(target_family = "wasm")'.dependencies]
 diff --git a/web/src/lib.rs b/web/src/lib.rs
-index 9e8f051a2..17fe684a4 100644
+index b2e5d0370..a72584b47 100644
 --- a/web/src/lib.rs
 +++ b/web/src/lib.rs
 @@ -1243,12 +1243,34 @@ impl RuffleHandle {

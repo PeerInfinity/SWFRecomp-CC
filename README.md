@@ -30,11 +30,13 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
   interpreter's per-instruction dispatch, but almost every optimization in the runtime is one Ruffle's own AVM2
   optimizer already performs (30 of 36 catalogued:
   [`performance-optimizations-vs-ruffle.md`](SWFRecompDocs/reference/performance-optimizations-vs-ruffle.md)). On one
-  real-GPU rig (Windows Chrome, 2026-07-20, five interleaved rounds;
-  [`RWK_AB_STATUS.md`](tools/divergence/perf/RWK_AB_STATUS.md), "The scoreboard"), Seedling averaged 18.4 ms per
-  frame against Ruffle's 36.9 ms, while on Robot Wants Kitty and Robot Wants Puppy Ruffle was slightly ahead and
-  neither reached 30 fps. An earlier "11x slower than Ruffle" figure was measured on a title screen and is retracted
-  (the same-rig gap on Robot Wants Kitty's own compiled code was 1.3x). See [Live demos](#live-demos).
+  real-GPU rig (Windows Chromium, 2026-11-28, current Ruffle master, five interleaved rounds;
+  [`RWK_AB_STATUS.md`](tools/divergence/perf/RWK_AB_STATUS.md), "SCOREBOARD 2026-11-28"), Seedling's mean frame
+  took 12.9 ms against Ruffle's 29.3 ms (2.2x). On Robot Wants Kitty and Puppy the gap is 2.1–2.8x, but most of it
+  comes from a fingerprint-gated native replacement of the Flixel collision quadtree, not from compiling the game's
+  own code. On Robot Wants Fishy and Ice Cream, where Ruffle already runs near full speed, it is 1.1–1.3x. All five
+  titles clear 30 fps here. Ruffle misses it only on Robot Wants Kitty. These are one machine's numbers. An earlier
+  "11x slower than Ruffle" figure was measured on a title screen and is retracted. See [Live demos](#live-demos).
 
 ## Headline results
 

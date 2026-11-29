@@ -19,11 +19,36 @@ adopt, which its architecture forecloses, and which are AOT-only — see
 work is in dated docs under `SWFRecomp-CC-history:SWFRecompDocs/status/`. This file is the index
 and summary; the logs are the evidence.
 
-**Bottom line (2026-07-20):** all five AVM2 demo titles clear 30 fps
-(gameplay p50, real-GPU rig): Seedling 18.4 ms, RWIC 14.7, RWF 21.6,
-RWK 21.6, RWP 22.5. Ruffle clears 30 fps on none of the titles it can
-render. Seedling's arc alone went ~280 ms/frame → ~20 ms (~14x); RWK's went
-~220 ms → 21.6 ms across seven levers plus the GC arc.
+**Bottom line (2026-11-28 scoreboard,
+[`RWK_AB_STATUS.md`](../../tools/divergence/perf/RWK_AB_STATUS.md) top
+section).**
+- **Rig and versions:** one real-GPU rig (Windows Chromium 149, Intel
+  xe-3lpg); SWFRecomp at `d3b142927` against Ruffle master `579a2cbbd`; 5
+  interleaved rounds per title.
+- **All figures are the MEAN gameplay frame time** (tick + render per SWF
+  frame).
+
+| title | ours | Ruffle | % of our frames >33 ms | Ruffle's |
+|---|---|---|---|---|
+| Seedling | 12.9 ms | 29.3 ms | 0.4% | 7.0% |
+| RWK | 14.1 ms | 39.2 ms | 0.7% | 98.0% |
+| RWP | 14.5 ms | 30.0 ms | 0.6% | 10.6% |
+| RWF | 15.8 ms | 17.6 ms | 0.3% | 0.2% |
+| RWIC | 11.2 ms | 14.4 ms | 0.4% | 0.1% |
+
+- **30 fps:** all five clear it for us. Ruffle clears it on RWF and RWIC, is
+  borderline on Seedling and RWP, and misses on RWK.
+- **Paired same-round ratios:** Seedling 2.24x, RWK 2.78x, RWP 2.07x, RWF
+  1.12x, RWIC 1.28x. Ours was faster in every one of the 25 rounds.
+- **RWK and RWP owe most of their margin to the native Flixel collision
+  intrinsic** (a fingerprint-gated library substitution). Seedling's 2.24x is
+  the plain compiled-vs-interpreted figure.
+- **Arc history:** Seedling's arc went ~280 ms/frame → ~20 ms (~14x), and
+  RWK's ~220 ms → 21.6 ms across seven levers plus the GC arc. Those are
+  July-rig figures, and rig absolutes do not carry across sessions.
+- **Superseded:** the earlier "all five clear 30 fps" line (2026-07-20)
+  mixed means and p50s. The same day's scoreboard, taken before the
+  intrinsic, had only two of five clearing on the mean.
 
 > **Reading impact numbers:** rig (browser) absolutes are only comparable
 > within one session — every ratio below is a same-session interleaved A/B.

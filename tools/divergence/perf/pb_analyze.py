@@ -3,7 +3,7 @@
 # Objective is 30 fps = 33 ms/frame, so the headline metric is the SHARE of
 # gameplay frames over 33 ms, not the mean.
 import json, glob, os, sys
-D = "/mnt/c/playwright/pb_2026-07-20"
+D = sys.argv[1] if len(sys.argv) > 1 else "/mnt/c/playwright/pb_2026-07-20"
 TITLES = ["seedling","rwk","rwp","rwf","rwic"]
 
 def stats(v):
@@ -52,7 +52,19 @@ def frames_of(path):
         d["_cut"]=cut
         return [c for c,_ in pairs],d
     n=min(len(g["tick"]),len(g["render"])) if g["render"] else len(g["tick"])
-    return [g["tick"][i]+(g["render"][i] if g["render"] else 0) for i in range(n)],d
+    v=[g["tick"][i]+(g["render"][i] if g["render"] else 0) for i in range(n)]
+    # Ruffle's shim samples every requestAnimationFrame callback, ours samples
+    # every SWF frame. When Ruffle keeps up with the SWF rate, RAF (60 Hz)
+    # outpaces it and the callbacks between frames run no frame and render
+    # nothing (~0 ms, 0 draws) - on a 30 fps SWF that is every other sample,
+    # which would halve Ruffle's mean/p50. Keep only callbacks that rendered.
+    # (Over budget Ruffle runs exactly 1 frame per callback, so nothing is
+    # dropped - the 2026-07-20 Ruffle arms lose 0-6 samples of ~800.)
+    dr=g.get("draws") or []
+    if len(dr)>=n and any(dr[:n]):
+        d["_idle_dropped"]=sum(1 for i in range(n) if not dr[i])
+        v=[v[i] for i in range(n) if dr[i]]
+    return v,d
 
 out={}
 for t in TITLES:
@@ -61,7 +73,15 @@ for t in TITLES:
         for p in sorted(glob.glob(os.path.join(D,"%s_%s_r*.json"%(eng,t)))):
             f,d=frames_of(p)
             if not f: continue
-            rounds.append(stats(f)); allf+=f
+            rs=stats(f)
+            # Delivered fps: every frame the engine produced in the window
+            # (before the bad/transition filters) over the window's measured
+            # wall seconds. Runs before 2026-11-28 have no play_wall_s.
+            g=d["gameplay"]
+            raw=len(g["cpu"]) if d["engine"]=="ours" else len(f)  # Ruffle: frames that ran
+            rs["fps"]=(raw/d["play_wall_s"]) if d.get("play_wall_s") else None
+            rs["round"]=os.path.basename(p).rsplit("_r",1)[1].split(".")[0]
+            rounds.append(rs); allf+=f
             proven.append(d.get("state_proven"))
         if allf:
             s=stats(allf); s["rounds"]=len(rounds)
@@ -69,6 +89,9 @@ for t in TITLES:
             s["p50_spread"] =(min(r["p50"]  for r in rounds),max(r["p50"]  for r in rounds))
             s["over33_spread"]=(min(r["over33"] for r in rounds),max(r["over33"] for r in rounds))
             s["proven"]=proven
+            s["per_round"]=rounds
+            fps=[r["fps"] for r in rounds if r["fps"]]
+            s["fps"]=(sum(fps)/len(fps)) if fps else None
             out["%s_%s"%(eng,t)]=s
 
 for t in TITLES:
@@ -80,6 +103,19 @@ for t in TITLES:
               % (eng,s["n"],s["rounds"],s["mean"],s["p50"],s["p95"],s["max"],s["over33"],s["stalls"]))
         print("         spread: mean %.1f-%.1f  p50 %.1f-%.1f  >33%% %.1f-%.1f"
               % (s["mean_spread"]+s["p50_spread"]+s["over33_spread"]))
+        if s["fps"]: print("         delivered fps (mean of rounds) %.1f" % s["fps"])
+    o=out.get("ours_%s"%t); r=out.get("ruffle_%s"%t)
+    if o and r:
+        rr={x["round"]:x for x in r["per_round"]}
+        pairs=[(x["round"],rr[x["round"]]["mean"]/x["mean"],rr[x["round"]]["p50"]/x["p50"])
+               for x in o["per_round"] if x["round"] in rr]
+        # ratio > 1 = ours faster (Ruffle's frame cost / ours), same round.
+        print("  paired Ruffle/ours (mean, p50) by round: " +
+              "  ".join("r%s %.2f/%.2f" % p for p in pairs))
+        if pairs:
+            m=sorted(p[1] for p in pairs); q=sorted(p[2] for p in pairs)
+            print("  paired ratio median: mean %.2f  p50 %.2f  (ours faster in %d/%d rounds on mean)"
+                  % (m[len(m)//2], q[len(q)//2], sum(1 for p in pairs if p[1]>1), len(pairs)))
 
 print("\n\n| title | ours mean | ours p50 | ours %>33ms | ours stalls | Ruffle mean | Ruffle p50 | Ruffle %>33ms | playable at 30fps? |")
 print("|---|---|---|---|---|---|---|---|---|")
