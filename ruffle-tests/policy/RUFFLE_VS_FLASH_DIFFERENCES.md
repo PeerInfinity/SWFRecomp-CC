@@ -720,7 +720,7 @@ differences it confirmed are below. FP32 captures are in `SWFRecomp-CC-history:S
 | test | golden vs FP32 | ours vs FP32 | note |
 |---|---|---|---|
 | `avm1/goto_rewind_movieclip_replace` | golden has 1 extra last line, `Child A frame 1` | **0** (byte-identical) | After the frame-3 `gotoAndStop(1)` rewind re-places Child A at the same depth, FP32 does not run Child A's frame-1 script again. FP32 == `output.ruffle.txt`, so Ruffle is right and the golden is wrong. Expected move: `ruffle_matched` → pass. |
-| `avm1/movieclip_hittest_shapeflag` | 3 lines: `hitTest(400,500,true)`, `(500,400,true)`, `(400,300,true)` are `false` in FP32, `true` in the golden | 9 lines (difflib) | The stage is 800 px and the points are on-stage. The cloud slot `w2-hittest-shape-stale` is implementing the same-frame stale shape-hitTest matrix behind it. The row stays `output_mismatch`, now graded against Flash. |
+| `avm1/movieclip_hittest_shapeflag` | 3 lines: `hitTest(400,500,true)`, `(500,400,true)`, `(400,300,true)` are `false` in FP32, `true` in the golden | 9 lines (difflib) | The stage is 800 px and the points are on-stage. The same-frame stale shape-hitTest matrix behind it is implemented (s28 `w2-hittest-shape-stale`, refined 2026-11-29: see the §s28 entry). The row stays `output_mismatch` on its accepted Cat 8 lines, graded against Flash. |
 
 **Golden ≠ Flash, documented and not fixed.** These depend on the uncaught-error log convention, which is a harness
 decision for the coordinator:
@@ -813,7 +813,7 @@ Flash also runs a clip's onClipEvent(enterFrame) in the same exec-list walk as t
 
 ## s28: `hitTest(x, y, true)` uses the clip's last-RENDERED bounds in the frame its transform changes
 
-> **Refined 2026-11-29 (FP32 capture):** the stale part is the clip's MATRIX for the shape test, not the bounds. Flash rejects against the CURRENT bounds, then tests the shape with the pre-change matrix. A two-square probe separates the two models: the point in the new gap that was inside the old right square is `true`. The two models agree on every single-square line below. Tests and probes: `regression/avm1_hittest_shapeflag_stale_matrix` (FP32 golden; ours fails), `SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag.md`.
+> **Refined 2026-11-29 (FP32 capture):** the stale part is the clip's MATRIX for the shape test, not the bounds. Flash rejects against the CURRENT bounds, then tests the shape with the pre-change matrix. A two-square probe separates the two models: the point in the new gap that was inside the old right square is `true`. The two models agree on every single-square line below. Tests and probes: `regression/avm1_hittest_shapeflag_stale_matrix` (FP32 golden), `SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag.md`. **Implemented 2026-11-29** (doc §7): `action.c` `htPrevWorldMatrix` / `actionRefreshHitTestSnapshots` replace `actionHitTestStaleBounds`. The bounds gate is now the current one. The shape test uses the world matrix from the last tick boundary (the render) for a clip that was drawn, or the one at its first shape query this frame for a clip that was not. The Flash paragraph below describes the s28 model and is kept for the record.
 
 > **B1 audit, 2026-11-28: CAPTURE-BACKED.** FP32 re-run: traces 2/2 byte-identical to the graded golden. Per-test table: [`B1_RVF_AUDIT.md`](B1_RVF_AUDIT.md).
 
@@ -832,9 +832,24 @@ matrix. The next frame is consistent again. Probe phase B (`_root._x = 100`, squ
 **Ruffle:** `movie_clip.rs` `hit_test` maps the point through `_root`'s live matrix and calls `hit_test_shape` with
 the live world matrix and live bounds: `shape=true` in phase B, `true` on the golden's lines 35/37/39.
 
-**Decision:** match Flash (`action.c` `actionHitTestStaleBounds`, s28 w2-hittest-shape-stale). The golden is replaced
+**Decision:** match Flash (s28 w2-hittest-shape-stale `actionHitTestStaleBounds`; since 2026-11-29 the stale-matrix
+model, `action.c` `htPrevWorldMatrix`). The golden is replaced
 by the FP32 capture via `flash_fixes`. The row keeps its 6 ACCEPTED Cat 8 lines (our glyph/morph precision, = FP32 ≠
 ours).
+
+## Shape `hitTest(x, y, true)` on an exact edge: Flash counts the right and top edges in (2026-11-29)
+
+**Tests:** `avm1/movieclip_hittest_shapeflag` line 41 (`(300, 400)` after the `_root` transform maps onto the old
+donut's rightmost outer point; FP32 `true`). Probe: `SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag-probes/p4/`
+(`fp32.txt` = FP32 LNX debug projector, pinned direct; `ruffle.txt` = local exporter `0ddd12b6a`).
+**Flash:** a point exactly on a Drawing-API fill's edge is inside on the right and top edges and outside on the left and
+bottom ones, for straight edges (a square) and curved ones (an 8-curve circle) alike. x is half-open as `(x0, x1]`,
+y as `[y0, y1)`.
+**Ruffle:** the same on the square. On the circle it counts the left point in and the right and top points out.
+**Ours:** static shapes (`shape_hit_test.c` `winding_number_line` / `_curve`) followed Ruffle's port with x mirrored
+(`[x0, x1)`). Since 2026-11-29 they use Flash's rule. The Drawing-API path still counts every edge in (p4
+`swfrecomp.txt`: 9 rows differ); that is open (doc §6).
+**Decision:** match Flash.
 
 ## Display DropShadow at a fractional offset: Flash interpolates, Ruffle snaps to the nearest pixel (s28 w2-filter-residuals-land)
 

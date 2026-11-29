@@ -190,19 +190,24 @@ struct MovieClip {
 	// s27 w1-exec-order: g_tick_count of this clip's last onEnterFrame
 	// dispatch (Flash/Ruffle run exactly one per clip per frame).
 	size_t ef_fired_tick;
-	// s28 w2-hittest-shape-stale: Flash's `hitTest(x, y, true)` prefilters the
-	// point against the clip's world bounds as of the LAST RENDER (a cache
-	// that a same-frame _x/_xscale/... change on the clip or any ancestor does
-	// not refresh); the exact shape test then uses the live matrix. Snapshot
-	// (global twips, same space as the live AABB) owned by action.c's
-	// actionHitTestStaleBounds / actionRefreshHitTestSnapshots. ht_snap_has:
-	// 0 = none (first shape query uses + caches the live box), 1 = valid box,
-	// 2 = valid "no bounds". ht_snap_query_tick: g_tick_count of the last
-	// shape query (the refresh drops clips idle for HT_SNAP_IDLE_TICKS).
-	u8 ht_snap_has;
-	u8 ht_snap_registered;
-	size_t ht_snap_query_tick;
-	double ht_snap_box[4];
+	// FP32 stale-matrix shape hitTest (2026-11-29; supersedes the s28 stale-bounds
+	// model, SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag.md §3):
+	// in the frame a clip's (or an ancestor's) matrix changes, `hitTest(x, y,
+	// true)` gates on the CURRENT bounds, then tests the shape under the
+	// PREVIOUS world matrix. Owned by action.c's actionRefreshHitTestSnapshots /
+	// htPrevWorldMatrix. ht_render_*: this clip's raw AS transform fields as of
+	// the last tick boundary (= the last render), valid while ht_render_epoch ==
+	// g_ht_epoch (the clip was on stage and visible then). ht_query_*: for a clip
+	// not drawn at the last render, the world matrix at its first shape query
+	// this tick (pixels, like getConcatMatrixForMC).
+	u32 ht_render_epoch;
+	u32 ht_query_epoch;
+	double ht_r_xscale, ht_r_yscale;
+	double ht_r_exact[6];          // exact_m_a, _b, _c, _d, _xs, _ys
+	float ht_r_x, ht_r_y, ht_r_rotation, ht_r_skew;
+	float ht_r_exact_rot, ht_r_exact_skew;
+	u8 ht_r_as_set_flags, ht_r_has_exact;
+	double ht_query_world[6];
 };
 
 // s21 w2-px-b: 1 while a `transform.matrix =` assignment's exact f32 a/b/c/d

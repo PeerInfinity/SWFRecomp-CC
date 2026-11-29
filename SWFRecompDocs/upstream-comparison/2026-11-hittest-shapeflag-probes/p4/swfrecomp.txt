@@ -1,0 +1,28 @@
+-- square x[100,200] y[20,120]
+left (100,70) shape=true
+right (200,70) shape=true
+top (150,20) shape=true
+bottom (150,120) shape=true
+tl (100,20) shape=true
+tr (200,20) shape=true
+bl (100,120) shape=true
+br (200,120) shape=true
+-- circle r=50 at (400,70)
+left (350,70) shape=true
+right (450,70) shape=true
+top (400,20) shape=true
+bottom (400,120) shape=true
+-- circle _xscale=300 (radius 150 in x), same frame
+old right (450,70) shape=true
+new right (550,70) shape=false
+-- next frame (x radius 150)
+right (550,70) shape=true
+left (250,70) shape=true
+inside (540,70) shape=true
+-- _root._x = 100, _root._xscale = 50, same frame
+old right (900,70) shape=false
+old left (300,70) shape=true
+old inside (880,70) shape=false
+-- next frame
+right (900,70) shape=false
+left (300,70) shape=true

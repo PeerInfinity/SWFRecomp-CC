@@ -108,10 +108,15 @@ static int winding_number_line(double px, double py,
 	double y_max = downward ? by : ay;
 	// Point must be in [y_min, y_max) range (half-open for consistent endpoints)
 	if (py < y_min || py >= y_max) return 0;
-	// Check if point is to the left of the segment (ray crosses it)
+	// Check if point is to the left of the segment (ray crosses it).
+	// `<=`, not Ruffle's `<` (2026-11-29, FP32 probe
+	// SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag-probes/p4):
+	// Flash counts a point ON a right edge as inside and ON a left edge as
+	// outside (x half-open as (x0, x1], y as [y0, y1) from the range test
+	// above). Ruffle's strict test has x mirrored ([x0, x1)).
 	double t = (py - ay) / (by - ay);
 	double x_at_t = ax + t * (bx - ax);
-	if (px < x_at_t) return downward ? 1 : -1;
+	if (px <= x_at_t) return downward ? 1 : -1;
 	return 0;
 }
 
@@ -130,7 +135,7 @@ static int winding_number_curve(double px, double py,
 	// Quick reject: all control points on same side of ray, or all to the left
 	if ((y0 < 0.0 && y1 < 0.0 && y2 < 0.0) ||
 	    (y0 > 0.0 && y1 > 0.0 && y2 > 0.0) ||
-	    (x0 <= 0.0 && x1 <= 0.0 && x2 <= 0.0))
+	    (x0 < 0.0 && x1 < 0.0 && x2 < 0.0))   // `<`: x == 0 counts (FP32 edge rule, see winding_number_line)
 		return 0;
 
 	// Quadratic y(t) = a*t² + b*t + c, solve y(t) = 0
@@ -176,12 +181,12 @@ static int winding_number_curve(double px, double py,
 		// First subcurve: upward (ascending root t0). Ray must be in [y_min, y0)
 		if (t0_ok && 0.0 >= y_min && 0.0 < y0) {
 			double x = x0 + qbx*t0 + qax*t0*t0;
-			if (x > 0.0) winding += 1;
+			if (x >= 0.0) winding += 1;
 		}
 		// Second subcurve: downward (descending root t1). Ray must be in [y_min, y2)
 		if (t1_ok && 0.0 >= y_min && 0.0 < y2) {
 			double x = x0 + qbx*t1 + qax*t1*t1;
-			if (x > 0.0) winding -= 1;
+			if (x >= 0.0) winding -= 1;
 		}
 	} else {
 		// Upward-opening parabola: y has a MAXIMUM at t_ext
@@ -190,12 +195,12 @@ static int winding_number_curve(double px, double py,
 		// First subcurve: downward (descending root t1). Ray must be in [y0, y_max)
 		if (t1_ok && 0.0 >= y0 && 0.0 < y_max) {
 			double x = x0 + qbx*t1 + qax*t1*t1;
-			if (x > 0.0) winding -= 1;
+			if (x >= 0.0) winding -= 1;
 		}
 		// Second subcurve: upward (ascending root t0). Ray must be in [y2, y_max)
 		if (t0_ok && 0.0 >= y2 && 0.0 < y_max) {
 			double x = x0 + qbx*t0 + qax*t0*t0;
-			if (x > 0.0) winding += 1;
+			if (x >= 0.0) winding += 1;
 		}
 	}
 

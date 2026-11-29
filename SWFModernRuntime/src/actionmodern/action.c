@@ -77623,8 +77623,8 @@ static int mcArmVersionHidden(SWFAppContext* app_context, MovieClip* mc, const c
 }
 
 // s28 w2-hittest-shape-stale: COMPUTE_GLOBAL_AABB moved to file scope (was
-// local to actionCallMethod's hitTest arm, unchanged) so the render-time
-// hitTest bounds snapshot (actionHitTestStaleBounds) can reuse it.
+// local to actionCallMethod's hitTest arm, unchanged). The s28 render-time
+// bounds snapshot that shared it is gone (2026-11-29 stale-matrix model below).
 extern DisplayObject* display_list;
 extern size_t max_depth;
 extern int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
@@ -77706,86 +77706,128 @@ extern int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
 	} \
 } while(0)
 
-// s28 w2-hittest-shape-stale: Flash's render-time hitTest bounds cache.
+// FP32 stale-matrix shape hitTest (2026-11-29; supersedes the s28
+// "stale bounds + live shape" model of 2c639b2a0).
 //
-// FP32 (session28 w1-local-oracles/w1-leads, probe
-// regression/avm1_hittest_shape_stale_matrix): in the frame where `_root._x`,
-// `c._x` or `_root._xscale` changes, `c.hitTest(x, y, true)` first rejects the
-// point against c's world bounds AS OF THE LAST RENDER (stale), then runs the
-// exact shape test with the LIVE matrix; `hitTest(x, y, false)` and
-// localToGlobal read the live matrix. The next frame is consistent again.
-// This one model reproduces all 7 probe phases (A-G) and the 3 FP32-false
-// lines (35/37/39) of avm1/movieclip_hittest_shapeflag; "stale clip matrix"
-// and "stage-global point" each miss phases B/D/F.
+// FP32 (probes SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag-
+// probes/, model in 2026-11-hittest-shapeflag.md §3; tests
+// regression/avm1_hittest_shapeflag_stale_matrix and
+// regression/avm1_hittest_shape_stale_matrix): in the frame where a clip's
+// world matrix changed (its own _x/_xscale/... or an ancestor's, `_root`
+// included), `c.hitTest(x, y, true)` maps the point through `_root`'s CURRENT
+// matrix, rejects it against c's CURRENT world bounds, and then tests the
+// shape under c's PREVIOUS world matrix: the one from the last render, or,
+// for a clip that was not drawn then (created this frame, invisible, off
+// stage), the one at its first shape query this frame. `hitTest(x, y, false)`
+// and localToGlobal read the live matrix. A frame later it is consistent.
+// (The s28 model, old bounds + live shape, agrees on any single convex fill
+// and was refuted by the two-square probe p2: a point in the gap that the
+// OLD right square covered reads true.)
 //
-// Snapshot lifetime: a clip gets a snapshot on its first shape query (= the
-// live box at that moment: a clip created / first queried this frame has no
-// older render to be stale against; probe phase A) and joins
-// g_ht_snap_clips; actionRefreshHitTestSnapshots, run at every tick boundary
-// (actionDrainDpropsReleases, i.e. right after the previous tick's render in
-// both modes), recomputes the box of every clip queried in the last
-// HT_SNAP_IDLE_TICKS ticks and drops the rest (bounding the per-tick cost).
-// MovieClip structs are never freed, so the registry's pointers stay valid.
-#define HT_SNAP_IDLE_TICKS 256
-static MovieClip** g_ht_snap_clips = NULL;
-static int g_ht_snap_count = 0;
-static int g_ht_snap_capacity = 0;
+// Cost: the render-time snapshot is a copy of each on-stage visible AVM1
+// clip's raw AS transform fields at every tick boundary
+// (actionDrainDpropsReleases, right after the previous tick's render, both
+// modes): no matrix math and no display-list lookups there. The matrix is
+// composed only at a shape query (htPrevWorldMatrix), by swapping the saved
+// fields in around getConcatMatrixForMC. Timeline (PlaceObject) matrices are
+// read live: no FP32 capture covers a timeline move before a same-frame shape
+// query, and snapshotting them would need a display-entry lookup per clip per
+// tick. Priced on N in the closeout section of the doc above.
+static u32 g_ht_epoch = 1;
 
-static void htSnapCompute(MovieClip* mc)
+static inline void htSaveFields(MovieClip* mc)
 {
-	int has = 0;
-	double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-	COMPUTE_GLOBAL_AABB(mc, has, x0, y0, x1, y1);
-	mc->ht_snap_has = has ? 1 : 2;
-	mc->ht_snap_box[0] = x0; mc->ht_snap_box[1] = y0;
-	mc->ht_snap_box[2] = x1; mc->ht_snap_box[3] = y1;
+	mc->ht_r_x = mc->x; mc->ht_r_y = mc->y;
+	mc->ht_r_xscale = mc->xscale; mc->ht_r_yscale = mc->yscale;
+	mc->ht_r_rotation = mc->rotation; mc->ht_r_skew = mc->skew;
+	mc->ht_r_as_set_flags = mc->as_set_flags;
+	mc->ht_r_has_exact = mc->has_exact_matrix;
+	if (mc->has_exact_matrix) {
+		mc->ht_r_exact[0] = mc->exact_m_a; mc->ht_r_exact[1] = mc->exact_m_b;
+		mc->ht_r_exact[2] = mc->exact_m_c; mc->ht_r_exact[3] = mc->exact_m_d;
+		mc->ht_r_exact[4] = mc->exact_m_xs; mc->ht_r_exact[5] = mc->exact_m_ys;
+		mc->ht_r_exact_rot = mc->exact_m_rot; mc->ht_r_exact_skew = mc->exact_m_skew;
+	}
+	mc->ht_render_epoch = g_ht_epoch;
+}
+
+// Exchange the live transform fields with the render-time ones (an involution:
+// a second call restores the live state).
+static void htSwapFields(MovieClip* mc)
+{
+#define HT_SWAP(T, A, B) do { T _t = (A); (A) = (B); (B) = _t; } while (0)
+	HT_SWAP(float, mc->x, mc->ht_r_x);
+	HT_SWAP(float, mc->y, mc->ht_r_y);
+	HT_SWAP(double, mc->xscale, mc->ht_r_xscale);
+	HT_SWAP(double, mc->yscale, mc->ht_r_yscale);
+	HT_SWAP(float, mc->rotation, mc->ht_r_rotation);
+	HT_SWAP(float, mc->skew, mc->ht_r_skew);
+	HT_SWAP(u8, mc->as_set_flags, mc->ht_r_as_set_flags);
+	HT_SWAP(u8, mc->has_exact_matrix, mc->ht_r_has_exact);
+	HT_SWAP(double, mc->exact_m_a, mc->ht_r_exact[0]);
+	HT_SWAP(double, mc->exact_m_b, mc->ht_r_exact[1]);
+	HT_SWAP(double, mc->exact_m_c, mc->ht_r_exact[2]);
+	HT_SWAP(double, mc->exact_m_d, mc->ht_r_exact[3]);
+	HT_SWAP(double, mc->exact_m_xs, mc->ht_r_exact[4]);
+	HT_SWAP(double, mc->exact_m_ys, mc->ht_r_exact[5]);
+	HT_SWAP(float, mc->exact_m_rot, mc->ht_r_exact_rot);
+	HT_SWAP(float, mc->exact_m_skew, mc->ht_r_exact_skew);
+#undef HT_SWAP
+}
+
+// Drawn at the last render: on stage (the parent chain reaches a root) and
+// visible all the way up. An ancestor already snapshotted at this boundary
+// passed the same test, so the walk stops there (roots go first; this halves
+// the refresh cost on N).
+static int htClipDrawn(MovieClip* mc)
+{
+	int hops = 0;
+	for (MovieClip* cur = mc; cur != NULL; cur = cur->parent) {
+		if (cur != mc && cur->ht_render_epoch == g_ht_epoch) return 1;
+		if (!cur->visible || cur->avm1_removed || cur->unloaded) return 0;
+		if (++hops > 64) return 0;
+		if (cur->parent == NULL)
+			return cur == &root_movieclip || actionIsLoadedLevelRootMC(cur);
+	}
+	return 0;
 }
 
 void actionRefreshHitTestSnapshots(void)
 {
-	extern size_t g_tick_count;
-	int w = 0;
-	for (int i = 0; i < g_ht_snap_count; i++) {
-		MovieClip* mc = g_ht_snap_clips[i];
-		if (g_tick_count - mc->ht_snap_query_tick > HT_SNAP_IDLE_TICKS) {
-			mc->ht_snap_has = 0;
-			mc->ht_snap_registered = 0;
-			continue;
-		}
-		htSnapCompute(mc);
-		g_ht_snap_clips[w++] = mc;
+	g_ht_epoch++;
+	if (htClipDrawn(&root_movieclip)) htSaveFields(&root_movieclip);
+	for (int lv = 1; lv <= g_levels_high_water; lv++)
+		if (g_levels[lv] != NULL && htClipDrawn(g_levels[lv])) htSaveFields(g_levels[lv]);
+	for (int i = 0; i < child_mc_count; i++) {
+		MovieClip* mc = child_mc_cache[i];
+		if (mc != NULL && htClipDrawn(mc)) htSaveFields(mc);
 	}
-	g_ht_snap_count = w;
 }
 
-// The prefilter box for a shape hitTest on `mc` (global twips). Returns 0 when
-// the snapshot holds no bounds (the caller then keeps the live box: a clip that
-// was empty at the last render and drew this frame). First query: caches the
-// live box passed in and registers the clip.
-static int actionHitTestStaleBounds(MovieClip* mc, int live_has,
-	double lx0, double ly0, double lx1, double ly1, double out[4])
+// The world matrix (a..d units, tx/ty PIXELS, as getConcatMatrixForMC) a shape
+// hitTest on `mc` tests under: the render-time one when mc was drawn at the
+// last render, else the one cached at its first shape query this tick.
+static void htPrevWorldMatrix(MovieClip* mc,
+	double* a, double* b, double* c, double* d, double* tx, double* ty)
 {
-	extern size_t g_tick_count;
-	if (mc == NULL) return 0;
-	mc->ht_snap_query_tick = g_tick_count;
-	if (!mc->ht_snap_registered) {
-		if (g_ht_snap_count >= g_ht_snap_capacity) {
-			int ncap = g_ht_snap_capacity ? g_ht_snap_capacity * 2 : 32;
-			MovieClip** nv = (MovieClip**) realloc(g_ht_snap_clips, (size_t)ncap * sizeof(MovieClip*));
-			if (nv == NULL) return 0;   // OOM: live box (pre-s28 behaviour)
-			g_ht_snap_clips = nv;
-			g_ht_snap_capacity = ncap;
-		}
-		g_ht_snap_clips[g_ht_snap_count++] = mc;
-		mc->ht_snap_registered = 1;
-		mc->ht_snap_has = live_has ? 1 : 2;
-		mc->ht_snap_box[0] = lx0; mc->ht_snap_box[1] = ly0;
-		mc->ht_snap_box[2] = lx1; mc->ht_snap_box[3] = ly1;
+	if (mc->ht_render_epoch == g_ht_epoch) {
+		MovieClip* swapped[33];
+		int n = 0;
+		for (MovieClip* cur = mc; cur != NULL && n < 32; cur = cur->parent)
+			if (cur->ht_render_epoch == g_ht_epoch) { htSwapFields(cur); swapped[n++] = cur; }
+		getConcatMatrixForMC(mc, a, b, c, d, tx, ty);
+		for (int i = 0; i < n; i++) htSwapFields(swapped[i]);
+		return;
 	}
-	if (mc->ht_snap_has != 1) return 0;
-	out[0] = mc->ht_snap_box[0]; out[1] = mc->ht_snap_box[1];
-	out[2] = mc->ht_snap_box[2]; out[3] = mc->ht_snap_box[3];
-	return 1;
+	if (mc->ht_query_epoch != g_ht_epoch) {
+		getConcatMatrixForMC(mc, &mc->ht_query_world[0], &mc->ht_query_world[1],
+			&mc->ht_query_world[2], &mc->ht_query_world[3],
+			&mc->ht_query_world[4], &mc->ht_query_world[5]);
+		mc->ht_query_epoch = g_ht_epoch;
+	}
+	*a = mc->ht_query_world[0]; *b = mc->ht_query_world[1];
+	*c = mc->ht_query_world[2]; *d = mc->ht_query_world[3];
+	*tx = mc->ht_query_world[4]; *ty = mc->ht_query_world[5];
 }
 
 void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
@@ -83630,14 +83672,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 
 					// Check bounding box first (fast reject)
 					int hit = (ptx >= gxmin && ptx <= gxmax && pty >= gymin && pty <= gymax);
-					// s28 w2-hittest-shape-stale: the SHAPE arity rejects against
-					// the render-time bounds (see actionHitTestStaleBounds); the
-					// bounds arity keeps the live box.
-					if (shape_flag) {
-						double _hsb[4];
-						if (actionHitTestStaleBounds(mc, has_bounds, gxmin, gymin, gxmax, gymax, _hsb))
-							hit = (ptx >= _hsb[0] && ptx <= _hsb[2] && pty >= _hsb[1] && pty <= _hsb[3]);
-					}
+					// FP32: both arities gate on the CURRENT bounds; the shape
+					// test below then runs under the previous world matrix
+					// (htPrevWorldMatrix, see the comment above it).
 
 					// AVM hitTest skips masks — but ONLY on the SHAPE arity.
 					// Ruffle's `hit_test` (core/src/avm1/globals/movie_clip.rs:246-251)
@@ -83698,7 +83735,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						if (_htdl != NULL) {
 							// Get MC's world matrix in twips for shape testing
 							double _hwa=1, _hwb=0, _hwc=0, _hwd=1, _hwtx=0, _hwty=0;
-							getConcatMatrixForMC(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
+							htPrevWorldMatrix(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
 							_hwtx *= 20.0; _hwty *= 20.0; // pixels→twips
 							hit = ng_hitTestShapeFromDL(_htdl, _htm,
 								_hwa, _hwb, _hwc, _hwd, _hwtx, _hwty, ptx, pty);
@@ -83707,7 +83744,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						if (!hit && mc != NULL && mc->draw_has_bounds && mc->drawing_state != NULL) {
 							// Inverse-transform test point to MC's local space (twips)
 							double _hwa=1, _hwb=0, _hwc=0, _hwd=1, _hwtx=0, _hwty=0;
-							getConcatMatrixForMC(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
+							htPrevWorldMatrix(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
 							double ddet = _hwa*_hwd - _hwb*_hwc;
 							if (ddet != 0.0) {
 								double dinv = 1.0 / ddet;
@@ -83805,7 +83842,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						} else if (!hit && mc != NULL && mc->draw_has_bounds) {
 							// Fallback: bounds check if no drawing_state (shouldn't happen normally)
 							double _hwa=1, _hwb=0, _hwc=0, _hwd=1, _hwtx=0, _hwty=0;
-							getConcatMatrixForMC(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
+							htPrevWorldMatrix(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
 							double ddet = _hwa*_hwd - _hwb*_hwc;
 							if (ddet != 0.0) {
 								double dinv = 1.0 / ddet;

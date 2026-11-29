@@ -114,18 +114,10 @@ hitTest(275, 50, true)  = false
 
 Ruffle prints `true` / `false` on the two "moved" shape rows.
 
-**SWFRecomp fails it** (`verify_output.py --test=avm1_hittest_shapeflag_stale_matrix`, no-graphics, 2026-11-29): it
-prints what Ruffle prints on those two rows. There are two reasons:
-
-1. **Wrong model** (§3): the old bounds gate the live shape.
-2. **Snapshot timing:** a clip gets a snapshot at its first shape query, and is refreshed at tick boundaries only after
-   that. Here the clip is first queried after the move, so the "old" box is the new one. Flash takes the old matrix from
-   the render.
-
-I did not change the runtime. Fixing (1) alone means storing a matrix instead of a box (about 30 lines in
-`action.c`), but it flips no graded row. Fixing (2) needs the render-time world matrix of every drawn clip, or a hook on
-every matrix writer, and that is not small. The upstream test's lines 35/37/39 already pass under the s28 code. No CI run
-was needed for this commit; the new row is graded on the next normal run, as an honest failure.
+**SWFRecomp passed it from the follow-up slice on** (§7). At landing (this slice) it failed, printing what Ruffle
+prints on those two rows, for two reasons: the s28 emulation had the wrong model (the old bounds gated the live shape),
+and its snapshot was taken at a clip's first shape query, so a clip first queried after the move got the new box as its
+"old" one. Flash takes the old matrix from the render.
 
 ## 5. Issue draft (for the maintainer to post)
 
@@ -226,9 +218,10 @@ Ruffle. I have checked the captures above myself._
 
 ## 6. Next
 
-- Runtime (optional, an M-sized slice): switch `actionHitTestStaleBounds` to a stale-matrix shape test with the
-  current-bounds gate, and take the snapshot at render time for drawn clips. The success criterion is that
-  `regression/avm1_hittest_shapeflag_stale_matrix` passes with `avm1_hittest_shape_stale_matrix`,
-  `avm1/movieclip_hittest_shapeflag` lines 35/37/39 and the gnash `HitTest-v6/v7/v8` rows unchanged. Price the per-tick
-  cost on N/Seedling before landing it.
-- `RUFFLE_VS_FLASH_DIFFERENCES.md` §s28 now carries a note that points here (2026-11-29).
+- Runtime: DONE in the follow-up slice (§7). `regression/avm1_hittest_shapeflag_stale_matrix` passes, and the other
+  rows named here are unchanged.
+- Drawing-API edge rule (open, S): probe p4 (§7) shows that our Drawing-API shape hit test counts a point exactly on
+  any edge as inside. FP32 counts the right and top edges in and the left and bottom edges out. Static shapes now follow
+  FP32's rule; the Drawing-API path (`drawingCmdWindingHitTest` and the fill-triangle test in `action.c`) does not.
+- `RUFFLE_VS_FLASH_DIFFERENCES.md` §s28 points here.
+
