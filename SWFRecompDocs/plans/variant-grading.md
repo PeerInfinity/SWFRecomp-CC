@@ -137,5 +137,6 @@ checked against Ruffle or gnash.
 The first version of the comparison change shadowed `classify()`'s output list with a variant's `output_path`, so it
 raised an `AttributeError` under the publish script's `|| true`, and that run published no new `RUFFLE_COMPARISON.md`.
 A bare-name prefix match also mislabelled a from_avmplus test whose directory name contains `__`
-(`ecma3/Boolean/e15_6_4`). Both are fixed. The comparison now regenerates on the next publishing run; a local run of
-the generator against the merged JSONs, written to scratch, matches the counts above.
+(`ecma3/Boolean/e15_6_4`). Both are fixed. `RUFFLE_COMPARISON.md` was then regenerated from the merged JSONs in a clean `git worktree` at
+HEAD, which has no untracked `_results` dirs or stale mirrors, and committed (`6b6cd147b`). That makes a CI re-run
+unnecessary when only a generator failed; a republish run that had been started was cancelled.
