@@ -84,22 +84,64 @@ NONDET = {
 FORIN_EVIDENCE = "SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w1-disposition-audit/forin_order/"
 
 
-# Strength triage for the index (D15, 2026-11-28), kept here so it survives regeneration.
-#   strong  = a clear FP32 disproof of a deterministic golden (behaviour Ruffle could act on);
-#   weak    = host-dependent or trivial (capture-host time zone, host I/O, debug-player-only text, a test-harness
-#             convention, a trailing space, a Ruffle-only hook);
-#   image   = every image row (pixel goldens; judged separately).
-# A trace/config/nondeterministic row must be listed in STRONG or WEAK, or the generator exits.
-STRENGTH_LABEL = {"strong": "strong", "weak": "host-dependent or trivial", "image": "image"}
+# Strength triage for the index (D15, 2026-11-28; re-tiered 2026-11-29 after the Ruffle issue search,
+# SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md, Ruffle checked at `ebaaae867`), kept here so it
+# survives regeneration.
+#   strong   = a clear FP32 disproof of a deterministic golden that has no upstream home yet: file these first;
+#   known    = a clear FP32 disproof that Ruffle already has (an open issue or PR with the same finding): don't file;
+#   design   = a clear FP32 disproof of behaviour Ruffle keeps on purpose: held, not filed as a bug;
+#   weak     = host-dependent or trivial (capture-host time zone, host I/O, debug-player-only text, a test-harness
+#              convention, a trailing space, a Ruffle-only hook);
+#   image    = every image row (pixel goldens; judged separately).
+# A trace/config/nondeterministic row must be listed in STRONG, KNOWN, DESIGN or WEAK, or the generator exits.
+STRENGTH_LABEL = {"strong": "strong", "known": "known upstream", "design": "Ruffle design choice",
+                  "weak": "host-dependent or trivial", "image": "image"}
 STRONG = {
     "avm1/movieclip_hittest_shapeflag": "three `hitTest(x, y, true)` calls are false in FP32 and true in the golden; "
                                         "Linux (pinned twice, unpinned) and Windows agree",
+}
+KNOWN = {
     "avm1/goto_rewind_movieclip_replace": "FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` "
                                           "rewind; Linux and Windows agree, and FP32 equals Ruffle's own output",
+}
+DESIGN = {
     "avm2/loader_applicationDomain": "FP32 refuses a `URLRequest.digest` (signed `.swz`) load with Error #2046; Ruffle "
                                      "loads it (Linux == Windows)",
-    "avm2/swz": "the same #2046 refusal as `loader_applicationDomain`; file the two together",
+    "avm2/swz": "the same #2046 refusal as `loader_applicationDomain`",
 }
+# Upstream status (hand-kept, from the 2026-11-29 issue search): test -> (status, [(label, url)], note).
+# Printed in each affected report and in the index. "Possibly related" links are unverified leads.
+_RI = "https://github.com/ruffle-rs/ruffle/issues/"
+_RP = "https://github.com/ruffle-rs/ruffle/pull/"
+_SWZ_NOTE = ("Ruffle stubs `URLRequest.digest` on purpose (it is \"just for caching purposes\", #8069 review thread) and "
+             "serves SWZs to real Flex content (#22168), so \"Ruffle should refuse\" is unlikely to be accepted. Held: if "
+             "filed at all, as a golden-provenance note (these goldens are not FP32 output), not a behaviour request. "
+             "Why FP32 rejects the signature (an aged-out Adobe certificate, the digest value, or local-file mode) is not "
+             "yet explained; a separate session is testing that")
+UPSTREAM = {
+    "avm1/goto_rewind_movieclip_replace": (
+        "known upstream", [("PR #25344", _RP + "25344")],
+        "PR #25344 (open) swaps in a Flash-recorded golden with the same finding, tried in 12 Flash versions. Don't "
+        "file; our `flash_fixes` entry becomes redundant when it merges"),
+    "avm1/movieclip_hittest_shapeflag": (
+        "none found; possibly related", [("#3244", _RI + "3244")],
+        "nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the "
+        "current and the previous frame, which could explain the three false results; unverified"),
+    "avm2/loader_applicationDomain": (
+        "Ruffle design choice", [("PR #8069", _RP + "8069"), ("PR #22168", _RP + "22168")], _SWZ_NOTE),
+    "avm2/swz": ("Ruffle design choice", [("PR #8069", _RP + "8069"), ("PR #22168", _RP + "22168")], _SWZ_NOTE),
+    "from_shumway/timeline/nav/clipDepth": (
+        "already tracked", [("#12142", _RI + "12142")],
+        "its upstream `test.toml` cites #12142 (open, \"Test failure: shumway's timeline/nav/clip_depth\"); nothing "
+        "to file"),
+}
+
+
+def upstream_text(test):
+    status, links, note = UPSTREAM[test]
+    return f"{status} ({', '.join(f'[{l}]({u})' for l, u in links)}): {note}"
+
+
 _MCL = "host I/O: Windows fires `onLoadProgress` twice, Linux once more per 4096-byte read"
 _TZ = "capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference"
 _LOGW = "harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)"
@@ -128,11 +170,10 @@ WEAK = {
 def strength(test, kind):
     if kind == "image":
         return "image"
-    if test in STRONG:
-        return "strong"
-    if test in WEAK:
-        return "weak"
-    sys.exit(f"{test} ({kind}): add it to STRONG or WEAK in scripts/generate_upstream_reports.py")
+    for tier, table in (("strong", STRONG), ("known", KNOWN), ("design", DESIGN), ("weak", WEAK)):
+        if test in table:
+            return tier
+    sys.exit(f"{test} ({kind}): add it to STRONG, KNOWN, DESIGN or WEAK in scripts/generate_upstream_reports.py")
 
 
 def sha(p):
@@ -287,6 +328,7 @@ def report_header(test, kind, toml):
         f"- **Kind:** {kind}",
         f"- **Marked known_failure by Ruffle:** {known_failure(toml)}",
         f"- **Player:** {PLAYER}",
+        *([f"- **Upstream status (checked 2026-11-29):** {upstream_text(test)}."] if test in UPSTREAM else []),
     ]
 
 
@@ -466,16 +508,20 @@ def main():
     for r in rows:
         kinds[r[1]] += 1
         n_str[strength(r[0], r[1])] += 1
-    for t in list(STRONG) + list(WEAK):
+    tiers = [*STRONG, *KNOWN, *DESIGN, *WEAK]
+    if len(tiers) != len(set(tiers)):
+        sys.exit("a test is in more than one of STRONG/KNOWN/DESIGN/WEAK")
+    for t in tiers + list(UPSTREAM):
         if t not in {r[0] for r in rows}:
-            sys.exit(f"{t} is triaged in STRONG/WEAK but has no report")
+            sys.exit(f"{t} is triaged or has an upstream status but has no report")
     I = ["# Upstream reports: Ruffle goldens checked against Flash Player 32",
          "",
          "One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be "
          "not reproducible in Flash. Each report names the upstream test in `ruffle-rs/ruffle`, links Ruffle's golden and "
          "the FP32 capture, shows the diff, and says how the capture was made, so it can be filed as-is. "
          "**Nothing has been filed upstream yet.** The reports are ready to file; they are held for the maintainer "
-         "to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.",
+         "to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`. Most are not "
+         "worth filing: the triage under \"Strength\" says which are.",
          "",
          f"**{len(rows)} reports:**",
          f"- {n_fix_tests} tests with a `flash_fixes` correction ({len(fixes)} `fixes.json` entries; a test with several "
@@ -501,24 +547,43 @@ def main():
          "## Strength",
          "",
          "Each report is triaged so the strongest can be filed first, and the rest are not sent as a batch:",
-         f"- **strong** ({n_str['strong']}): a clear FP32 disproof of a deterministic golden;",
+         f"- **strong** ({n_str['strong']}): a clear FP32 disproof of a deterministic golden, with nothing found upstream;",
+         f"- **known upstream** ({n_str['known']}): a clear FP32 disproof that Ruffle already has, in an open issue or "
+         "PR with the same finding; don't file;",
+         f"- **Ruffle design choice** ({n_str['design']}): a clear FP32 disproof of behaviour Ruffle keeps on purpose; "
+         "held, and not filed as a bug;",
          f"- **host-dependent or trivial** ({n_str['weak']}): the difference comes from the capture host (time zone, "
          "file I/O, the debug player), a test-harness convention, or is one character;",
          f"- **image** ({n_str['image']}): pixel goldens, judged separately.",
          "",
+         "Upstream status comes from a keyword search of Ruffle's issues and PRs and a scan of its open PRs on 2026-11-29 "
+         "(Ruffle `ebaaae867`; [`SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md`]"
+         "(../../SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md)). \"None found\" means none of the "
+         "searched phrasings hit, not that no discussion exists.",
+         "",
          "**File these first** (trace, strong):",
-         *[f"- [`{t}`]({t}.md): {why}." for t, why in STRONG.items()],
+         *[f"- [`{t}`]({t}.md): {why}." + (f" Upstream: {upstream_text(t)}." if t in UPSTREAM else "")
+           for t, why in STRONG.items()],
+         "",
+         "**Known upstream** (don't file):",
+         *[f"- [`{t}`]({t}.md): {why}. Upstream: {upstream_text(t)}." for t, why in KNOWN.items()],
+         "",
+         "**Ruffle design choice** (held):",
+         *[f"- [`{t}`]({t}.md): {why}." for t, why in DESIGN.items()],
+         f"- Upstream: {_SWZ_NOTE}.",
          "",
          "## All reports",
          "",
-         "| test | kind | strength | source | finding (golden vs FP32) | report |",
-         "|---|---|---|---|---|---|"]
+         "| test | kind | strength | source | finding (golden vs FP32) | upstream | report |",
+         "|---|---|---|---|---|---|---|"]
     for test, kind, finding, path, n, src in rows:
         src_txt = f"flash_fixes ×{n}" if src == "flash_fixes" else src
         st = strength(test, kind)
         why = WEAK.get(test) if st == "weak" else None
         st_txt = STRENGTH_LABEL[st] + (f" ({why})" if why else "")
-        I.append(f"| `{test}` | {kind} | {st_txt} | {src_txt} | {finding.replace('|', '/')} | [report]({path}) |")
+        up = UPSTREAM.get(test)
+        up_txt = f"{up[0]}: " + ", ".join(f"[{l}]({u})" for l, u in up[1]) if up else ""
+        I.append(f"| `{test}` | {kind} | {st_txt} | {src_txt} | {finding.replace('|', '/')} | {up_txt} | [report]({path}) |")
     I += ["", "## Every `flash_fixes` entry", "",
           f"All {len(fixes)} [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.", "",
           "| # | test | file | kind | added | report |", "|---:|---|---|---|---|---|"]

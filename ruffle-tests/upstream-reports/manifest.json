@@ -14,7 +14,7 @@
    "test": "avm1/goto_rewind_movieclip_replace",
    "source": "flash_fixes",
    "kind": "trace",
-   "strength": "strong",
+   "strength": "known upstream",
    "report": "avm1/goto_rewind_movieclip_replace.md",
    "fixes_entries": 1
   },
@@ -158,7 +158,7 @@
    "test": "avm2/loader_applicationDomain",
    "source": "flash_fixes",
    "kind": "trace",
-   "strength": "strong",
+   "strength": "Ruffle design choice",
    "report": "avm2/loader_applicationDomain.md",
    "fixes_entries": 1
   },
@@ -214,7 +214,7 @@
    "test": "avm2/swz",
    "source": "flash_fixes",
    "kind": "trace",
-   "strength": "strong",
+   "strength": "Ruffle design choice",
    "report": "avm2/swz.md",
    "fixes_entries": 1
   },

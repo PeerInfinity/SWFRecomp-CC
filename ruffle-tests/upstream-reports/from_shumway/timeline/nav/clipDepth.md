@@ -4,6 +4,7 @@
 - **Kind:** config
 - **Marked known_failure by Ruffle:** yes (`known_failure` in upstream `test.toml`)
 - **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
+- **Upstream status (checked 2026-11-29):** already tracked ([#12142](https://github.com/ruffle-rs/ruffle/issues/12142)): its upstream `test.toml` cites #12142 (open, "Test failure: shumway's timeline/nav/clip_depth"); nothing to file.
 - **Date added:** 2026-11-27
 - **SWFRecomp-CC handling:** the FP32 file is stored in `ruffle-tests/flash_fixes/` and replaces the downloaded golden on every run ([`fixes.json`](../../../../flash_fixes/fixes.json)).
 

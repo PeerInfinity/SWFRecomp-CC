@@ -4,6 +4,7 @@
 - **Kind:** trace
 - **Marked known_failure by Ruffle:** no
 - **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
+- **Upstream status (checked 2026-11-29):** none found; possibly related ([#3244](https://github.com/ruffle-rs/ruffle/issues/3244)): nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the current and the previous frame, which could explain the three false results; unverified.
 - **Date added:** 2026-11-25
 - **SWFRecomp-CC handling:** the FP32 file is stored in `ruffle-tests/flash_fixes/` and replaces the downloaded golden on every run ([`fixes.json`](../../flash_fixes/fixes.json)).
 

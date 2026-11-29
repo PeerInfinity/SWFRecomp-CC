@@ -142,7 +142,12 @@ file scan, not by a name search (both names are too generic to search).
 4. **The 36 host-dependent rows:** nothing to file. `clipDepth` is already tracked as #12142. The 16 Date rows propose
    a `test.toml` key Ruffle does not have.
 
-## Follow-ups (proposals, not done here)
+## Follow-ups
+
+**Done 2026-11-29 (the first two, approved by the maintainer):** `generate_upstream_reports.py` now has an
+`UPSTREAM` status map and the tiers strong / known upstream / Ruffle design choice / host-dependent / image; the
+regenerated index lists only `movieclip_hittest_shapeflag` under "file these first". The third item is still open.
+
 
 - **Generator field.** `scripts/generate_upstream_reports.py` could add an `upstream:` annotation to the STRONG/WEAK
   triage (for example `known upstream: PR #25344 (open)`, `tracked: #12142`, `design choice: #8069`), read from a small

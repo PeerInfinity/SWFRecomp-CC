@@ -4,6 +4,7 @@
 - **Kind:** trace
 - **Marked known_failure by Ruffle:** no
 - **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
+- **Upstream status (checked 2026-11-29):** Ruffle design choice ([PR #8069](https://github.com/ruffle-rs/ruffle/pull/8069), [PR #22168](https://github.com/ruffle-rs/ruffle/pull/22168)): Ruffle stubs `URLRequest.digest` on purpose (it is "just for caching purposes", #8069 review thread) and serves SWZs to real Flex content (#22168), so "Ruffle should refuse" is unlikely to be accepted. Held: if filed at all, as a golden-provenance note (these goldens are not FP32 output), not a behaviour request. Why FP32 rejects the signature (an aged-out Adobe certificate, the digest value, or local-file mode) is not yet explained; a separate session is testing that.
 - **Date added:** 2026-11-26
 - **SWFRecomp-CC handling:** the FP32 file is stored in `ruffle-tests/flash_fixes/` and replaces the downloaded golden on every run ([`fixes.json`](../../flash_fixes/fixes.json)).
 

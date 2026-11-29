@@ -4,6 +4,7 @@
 - **Kind:** trace
 - **Marked known_failure by Ruffle:** yes (`known_failure` in upstream `test.toml`)
 - **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
+- **Upstream status (checked 2026-11-29):** known upstream ([PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344)): PR #25344 (open) swaps in a Flash-recorded golden with the same finding, tried in 12 Flash versions. Don't file; our `flash_fixes` entry becomes redundant when it merges.
 - **Date added:** 2026-11-25
 - **SWFRecomp-CC handling:** the FP32 file is stored in `ruffle-tests/flash_fixes/` and replaces the downloaded golden on every run ([`fixes.json`](../../flash_fixes/fixes.json)).
 
