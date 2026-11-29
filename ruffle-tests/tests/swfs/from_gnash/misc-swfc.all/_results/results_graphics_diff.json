@@ -1,70 +1,33 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-28T22:42:08.711404+00:00",
-    "old_git_sha": "0ffde6a2e2870d9332af4cb971bd19c999e7373e",
-    "new_timestamp": "2026-11-29T06:02:45.729807+00:00",
-    "new_git_sha": "e67d069f4504aa9f01c40cdbdcb5c8aa706cc0d6",
+    "old_timestamp": "2026-11-29T06:02:45.729807+00:00",
+    "old_git_sha": "e67d069f4504aa9f01c40cdbdcb5c8aa706cc0d6",
+    "new_timestamp": "2026-11-29T07:06:55.944963+00:00",
+    "new_git_sha": "d3415956ccb11ef27b80f7a3267074985ab5c920",
     "partial": false,
     "same_commit": false
   },
   "summary": {
     "old_pass": 17,
-    "old_ruffle_matched": 3,
-    "old_effective_pass": 20,
-    "old_total": 21,
-    "old_pass_rate": 81.0,
+    "old_ruffle_matched": 4,
+    "old_effective_pass": 21,
+    "old_total": 24,
+    "old_pass_rate": 70.8,
     "new_pass": 17,
     "new_ruffle_matched": 4,
     "new_effective_pass": 21,
     "new_total": 24,
     "new_pass_rate": 70.8,
-    "old_mismatched_lines": 38,
+    "old_mismatched_lines": 59,
     "new_mismatched_lines": 59,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 21,
-    "added": 3,
+    "unchanged": 24,
+    "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "action_execution_order_test12__fp9",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "output_mismatch",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 22,
-        "expected_lines": 22,
-        "matching_lines": 19
-      }
-    },
-    {
-      "test": "matrix_accuracy_test1__fp9",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "output_mismatch",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 18,
-        "expected_lines": 18,
-        "matching_lines": 11
-      }
-    },
-    {
-      "test": "movieclip_destruction_test3__fp9",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "ruffle_matched",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 18,
-        "expected_lines": 17,
-        "matching_lines": 6
-      }
-    }
-  ]
+  "changes": []
 }
