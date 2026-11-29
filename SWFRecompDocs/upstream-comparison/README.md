@@ -41,6 +41,11 @@ tracking lives in `upstream/MERGE-ANALYSIS.md` (local-only, gitignored).
   SWZ reports conflict with a deliberate Ruffle design choice, and only `movieclip_hittest_shapeflag`
   is left to file.)
 
+- [`2026-11-swz-signature.md`](2026-11-swz-signature.md) — Why does FP32 reject the signed `.swz` load
+  (Error #2046) in `avm2/swz` and `avm2/loader_applicationDomain`? (The capture date. The Adobe leaf certificate
+  expired on 2026-02-25. Under a per-process faketime inside its validity, FP32 loads the file and matches Ruffle's
+  goldens byte for byte, so the two `flash_fixes` entries record certificate expiry, not Flash behaviour.)
+
 ### Living references
 
 - [`upstream-architecture-advantages.md`](upstream-architecture-advantages.md) —
