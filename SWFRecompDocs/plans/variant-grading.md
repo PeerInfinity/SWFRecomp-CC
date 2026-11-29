@@ -1,7 +1,7 @@
 # Variant grading (slice V1): every per-version subtest variant is a row
 
 **Status:** DONE 2026-11-28. Harness `e67d069f4`, comparison-generator fix in the closeout commit. Proving run
-`46227243519` (graphics, `categories=full`), merged. Step 2 (honouring the player version in the runtime) was DECLINED by
+`46227243519` (graphics, `categories=full`), merged. Step 2 (honouring the player version in the runtime) was DEFERRED (not a priority; it may still be added) by
 the maintainer on 2026-11-28 (`NO_GO_REGISTER.md` §1c, with its reopen criterion); this doc's last section was its input.
 
 ## Problem
