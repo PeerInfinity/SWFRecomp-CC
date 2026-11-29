@@ -46,7 +46,7 @@ The catalog's own numbers corroborate this rather than contradict it: the
 Seedling IC arc is recorded as landing at "**Ruffle parity**" (~47 ms), and the
 retracted 11x gap resolved to 1.30x (the 11x figure was a Ruffle run captured on the
 RWK title screen; the same-rig, interleaved re-measure is the "VERDICT 2026-07-20"
-section of `tools/divergence/perf/RWK_AB_STATUS.md`). Those
+section of `tools/divergence/perf/RWK_AB_LOG_2026-07.md`). Those
 levers were **catching up to Ruffle's baseline, not passing it**. (Later levers did
 put Seedling ahead. The 2026-11-28 scoreboard at the top of the same file measured
 Seedling at 12.9 ms against current Ruffle master's 29.3, 2.2x on one rig. RWK and
@@ -824,10 +824,10 @@ Marked uncertain: an unsettled verdict is recorded as such rather than guessed.
 ## Cross-references
 
 - Catalog being annotated: [`performance-optimizations.md`](performance-optimizations.md)
-- Per-lever A/B evidence: `tools/divergence/perf/RWK_AB_STATUS.md`,
+- Per-lever A/B evidence: `tools/divergence/perf/RWK_AB_LOG_2026-07.md`,
   `tools/divergence/perf/SEEDLING_AB_STATUS.md`
 - Session prompt: [`SWFRecomp-CC-history:SWFRecompDocs/prompts/perf-optimizations-ruffle-applicability.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/prompts/perf-optimizations-ruffle-applicability.md)
 - Ruffle checkout recovery: [`ruffle-local-patches.md`](ruffle-local-patches.md)
 - Same-rig Ruffle comparisons (the 1.30x RWK re-measure and the five-title
-  scoreboard): `tools/divergence/perf/RWK_AB_STATUS.md`, sections "VERDICT
-  2026-07-20" and "The scoreboard"
+  scoreboard): `tools/divergence/perf/RWK_AB_LOG_2026-07.md`, sections "VERDICT
+  2026-07-20" and "The scoreboard" (the current scoreboard is `RWK_AB_STATUS.md`)

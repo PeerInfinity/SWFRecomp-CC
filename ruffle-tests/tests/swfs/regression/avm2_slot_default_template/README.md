@@ -56,4 +56,4 @@ clean over 1200 ticks default-GC and 400 ticks GC-stress of the RWK plan_k TAS
 
 Note that inline slots (allocating object + slots in one o1heap block) were
 tried in the same session and **ruled out** — see the comment on
-`avm2_object_alloc` and `tools/divergence/perf/RWK_AB_STATUS.md`.
+`avm2_object_alloc` and `tools/divergence/perf/RWK_AB_LOG_2026-07.md` (lever 6).

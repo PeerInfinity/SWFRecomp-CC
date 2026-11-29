@@ -714,7 +714,7 @@ namespace abc
 		// normalizer that cancels control flow would match wrong code); instead
 		// every method was verified semantically equivalent to clean upstream
 		// Flixel 2.35 by opaque-predicate folding on the raw AVM2 p-code (see
-		// tools/divergence/perf/RWK_AB_STATUS.md, the 2.35-extension §1 table).
+		// tools/divergence/perf/RWK_AB_LOG_2026-07.md, the 2.35-extension §1 table).
 		//
 		// FlxList source is BYTE-IDENTICAL between upstream 2.21 and 2.35, so id
 		// 2 (native FlxList C struct) serves all four titles; only the

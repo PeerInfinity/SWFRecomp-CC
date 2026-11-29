@@ -14,7 +14,7 @@ adopt, which its architecture forecloses, and which are AOT-only — see
 [`SWFRecomp-CC-history:SWFRecompDocs/prompts/perf-optimizations-ruffle-applicability.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/prompts/perf-optimizations-ruffle-applicability.md)).
 
 **Where the detailed records live:** per-lever A/B logs with full method are
-`tools/divergence/perf/RWK_AB_STATUS.md` (RWK/AVM2 base-compute arc) and
+`tools/divergence/perf/RWK_AB_LOG_2026-07.md` (RWK/AVM2 base-compute arc; current scoreboard in `RWK_AB_STATUS.md`) and
 `tools/divergence/perf/SEEDLING_AB_STATUS.md` (Seedling/AVM2 arc); AVM1-era
 work is in dated docs under `SWFRecomp-CC-history:SWFRecompDocs/status/`. This file is the index
 and summary; the logs are the evidence.
@@ -89,7 +89,7 @@ than the game's own arithmetic. Layer legend: **[RT]** runtime
 | Rectangle slot fast path | `88f6f4ad6` | [RT] `rect_to_xywh` reads `slots[1..4]` directly when `cls == g_rectangle_class` (was 4 multiname resolves per copyPixels, ~279/frame) | ~1.1 ms (~5%) |
 | IC slot-hit inline (2026-09-16) | `2973513c4` | [RT] a GetPropertyStatic IC hit on a SLOT entry is a bare `slots[i]` load inlined into the generated code (`Avm2InlineCache.slot_plus1`); was out of line through `avm2_value_vtable` + `avm2_mn_name` + a zeroed `Resolved` + `resolved_get`'s branch chain. Diagnosed by counters: FlashPunk's one-shot `Tile.check` collide pass did 53.9 M IC gets in one frame at **99.97 % hits** — the IC was applying, the hit was the cost. Toggle `-DAVM2_NO_IC_SLOT_INLINE` (= the pinned bytes), verify `-DAVM2_IC_SLOT_VERIFY`. Record: `SWFRecomp-CC-history:SWFRecompDocs/status/seedling-collide-hotloop.md` | level-load frame (k=544) **12.2 → 8.7 s (1.41x)**, p4d boot 1.17 → 1.07 s (1.09x); steady frames unchanged; headless logic-only, 5 interleaved rounds, byte-identical frame digests |
 
-### RWK arc — levers 1-7 (2026-07-18/20, `RWK_AB_STATUS.md`)
+### RWK arc — levers 1-7 (2026-07-18/20, `RWK_AB_LOG_2026-07.md`)
 
 | Lever | Commit | Mechanism | Impact (authoritative measure) |
 |---|---|---|---|
@@ -101,7 +101,7 @@ than the game's own arithmetic. Layer legend: **[RT]** runtime
 | 7 — native Flixel collision intrinsic | `2dc6e4fac` (2.21), `189285168` (2.35), gate hardening `ad4ee3754`, wasm kill switch `6a67062e5` | [RC+RT] pool-normalized FNV-1a fingerprint of ABC method bodies matches `org.flixel::FlxQuadTree`+`FlxList`; on exact match, class-link installs `avm2_flixel.c` (~950 lines, order-identical to source; only the root tree is an `Avm2Object` — children and list nodes are pure C structs). Any mismatch → game's own code (fail-safe). Per-title constants for the obfuscated 2.35 pair; id 3 variant for 2.35's dynamic `_min` | native wall-clock **2.59x**; rig RWK 60.8→21.6 ms (2.82x), RWP →22.5, RWF 29.0→21.6, RWIC 16.1→14.7. The arc's first Ir→wall prediction that converted (removed work was high-CPI pointer-chasing) |
 
 Fingerprint gate details (constants, normalization rules, probe evidence,
-closed holes): see the gate section of `RWK_AB_STATUS.md` and
+closed holes): see the gate section of `RWK_AB_LOG_2026-07.md` and
 `SWFRecomp/src/abc/abc_emit.cpp` comments. Both originally-documented gate
 holes (same-kind opaque-namespace collision; closure refs hashed by debug
 name) were **closed** in `ad4ee3754` (opaque-ns first-seen ordinals;

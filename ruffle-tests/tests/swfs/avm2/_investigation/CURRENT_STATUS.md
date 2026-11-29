@@ -237,7 +237,7 @@ GC=0 TAS 1.54x, 98.7% of findpropstrict volume now replays from the IC.
 Suite impact: **zero** — 823/1215 unchanged, "No changes detected" in every
 suite diff, both CI modes. Arc log + next-lever map (GET residue ~23%,
 coerce ~11%, IC guard inlining ~9%):
-`tools/divergence/perf/RWK_AB_STATUS.md`. Ruffle gameplay anchor is
+`tools/divergence/perf/RWK_AB_LOG_2026-07.md` (current numbers: `RWK_AB_STATUS.md`). Ruffle gameplay anchor is
 6.4 ms/frame — the road to 30 fps continues next session.
 Prior: **Robot Wants SEQUELS (Puppy, Fishy, Ice Cream)
 ALL STAGES DONE**: all three are playable headless with zero uncaught

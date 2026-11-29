@@ -5,7 +5,7 @@
 # 30 s window - so a single end-of-window read silently mixes in menu frames and
 # under-reports gameplay cost. Use pb_ours_win.py / pb_ruffle_win.py, which
 # DRAIN-POLL and reconstruct chronologically. See the 2026-07-20b session
-# section of RWK_AB_STATUS.md.
+# section of RWK_AB_LOG_2026-07.md.
 # ti_perf.py - title-inversion diagnosis driver (2026-07-20).
 # Same rig as seedling_perf.py but ALWAYS saves a screenshot + JSON so every
 # phase label is backed by evidence (Step 0 rule: "prove the state").
