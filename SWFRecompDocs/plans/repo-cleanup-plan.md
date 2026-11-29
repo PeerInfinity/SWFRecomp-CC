@@ -1655,3 +1655,112 @@ assignments evaluated to the same paths as before on this machine):
 
 Unchanged: **R2 and the p4h re-ask wait for Archipelago P2.** R2 should also carry the two seedling-wasm text fixes
 and the wasm path-prefix flag.
+
+## 18. Third blind review and its fixes (D15, the maintainer, 2026-11-28)
+
+The third blind review (launched from `~/CC/ruffle` with no project context, master at `9fb4b4ea3`):
+`SWFRecomp-CC-history:SWFRecompDocs/plans/repo-cleanup/blind-review-3-2026-11-28.md`. The maintainer's rulings, slice D3:
+
+1. Speed claim (review #2): the README bullet stops pointing at "Live demos", says which titles are public, and links
+   the raw scoreboard data, published to the history repo (JSON, `analysis.txt`, `rounds.log`, `round.sh`; no
+   screenshots, SWFs or wasm; scrubbed).
+2. Results table (review #5): `ruffle_matched` and effective-pass columns in the CI-generated `RUFFLE_RESULTS*.md`,
+   via the generator; proven locally, published by the next normal CI run.
+3. Captures beside the reports (review #6): copy every cited FP32 capture into the main repo, repoint the generator.
+4. Report triage (review #1): strong / host-dependent or trivial / image, plus a "file these first" list, kept in the
+   generator. Nothing filed upstream (D13b stands).
+5. Comparison note (review #7): Ruffle's figure counts flags, not a run; the corpus is the development target.
+6. Internal codes (review #4) out of the docs for people; ledger provenance labels stay.
+7. Pages front page (review #8/#9): recompiler and Seedling first, legacy gallery below. Deploy.
+8. Machine paths (review #10a in the brief; the review's #8): out of `GETTING_STARTED.md` into a contributor doc.
+9. Archipelago-CC explained in one README sentence (review #3, main-repo half).
+10. Out of scope: the seedling-wasm landing page and licences (wait for the seedling-wasm rebuild), splitting
+    `action.c`, filing upstream.
+
+### D3 closeout (2026-11-28, session `cleanup-d3-docs-fixes`)
+
+Commits: main `2c22ae3d1` (rulings 1–5), `600815bec` (rulings 6–9), and this closeout; history `d83c108` (the
+scoreboard data). Pages: `deploy-pages.yml` run `46224327688` at `600815bec`, Upload and **Deploy steps both success**;
+the live page shows the new sections.
+
+**Fixed:**
+1. **Speed evidence.** `SWFRecomp-CC-history:SWFRecompDocs/perf/scoreboard-2026-11-28/` holds the 50 per-arm JSON
+   files, `analysis.txt`, `rounds.log`, `round.sh` and a README (what was measured, which titles are public, what is
+   left out and why, every edit). 54 files, 3.8 MB. The drivers in it are byte-identical to
+   `tools/divergence/perf/pb_*.py`, so they were not copied. Scrub: no home paths or names were present; the five
+   `ruffle_rwf_r*.json` console tails had a third-party game-analytics beacon URL (with a game GUID), now
+   `<redacted: …>`; `C:\playwright\…` and `localhost:8010` are the documented rig placeholders. README bullet: "five
+   AVM2 games … Only one of them, Seedling, is public; the four Robot Wants games are commercial SWFs that are never
+   published", with the raw-data link instead of "See Live demos". `RWK_AB_STATUS.md` links the same README.
+2. **Results table.** `scripts/generate_results_index.py`: columns Pass | ruffle_matched | Fail | Total | Rate |
+   Effective, with a one-line definition above the table. In a clean worktree on the committed `_results` JSON, the
+   unchanged generator reproduced the committed files byte for byte; the new one gives upstream **4,420 + 130 + 34 =
+   4,584**, effective 99.3%. Not committed to `ruffle-tests/results/`; the next publish carries it.
+3. **Captures.** Of the 90 distinct history links in the reports, **80 were already in this repo**: byte-identical to
+   the `flash_fixes/` swap source (picked per test where several files share content). The rest became **14 new
+   files, 204 KB**, in `ruffle-tests/policy/captures/reports/`: 8 single captures, the one non-identical brace-glob
+   member (`movieclip_hittest_shapeflag.np1`), the two native-table captures behind the cited
+   `pre-launch-oracles/README.md` §6, and the for-in fixture (`forin_order/`: `Test.as`, `test.toml` and two FP32
+   runs; no SWF). `history_map.json` maps each cited history path (including the two brace globs) to its copy, and the
+   generator links the copy with the history path as an "original" link; an unmapped citation falls back with a
+   warning. 76 reports changed links. Far below the ~25 MB stop line.
+4. **Triage.** `STRONG` / `WEAK` dicts in `scripts/generate_upstream_reports.py` (a non-image row missing from both
+   stops the generator); a strength column in the index and `strength` in `manifest.json`. **Strong 4**
+   (`movieclip_hittest_shapeflag`, `goto_rewind_movieclip_replace`, `loader_applicationDomain`, `swz`); these are the
+   "file these first" list. **Host-dependent or trivial 36**: 16 time-zone configs (15 avmplus Date and
+   `global_instance_decls`), 7 MCL `onLoadProgress` host I/O rows, 3 gnash `log_warnings` conventions, 2 trailing-space
+   rows, 2 empty-golden-by-convention VerifyError rows, `try_catch_typed` (debug-player suffixes), `dependent_strings`
+   (a Ruffle-only hook), `swf_9_goto_in_construct_frame` (a tick-boundary cut), `clipDepth` (`num_ticks`), and the 2
+   nondeterministic rows. **Image 70.** `apply_flash_fixes.py --check`: ALREADY 100, coverage OK.
+5. **Comparison note.** A "This is not a head-to-head run" block at the top of `RUFFLE_COMPARISON.md` (flags are
+   Ruffle's own list of open bugs, Ruffle was not run, a flag can be stale; the corpus is the development target, not
+   a held-out benchmark). The "s28 trace sweep" label became "the 2026-11-25 FP32 trace sweep". Proven in a clean
+   worktree (4,420 / 4,584, the same buckets as C1); published by the next CI run.
+6. **Codes.** `third_party/ruffle/README.md`: "decision D12a" → the maintainer's ruling with a plan §12 link; "the A1
+   audit" → "the Ruffle attribution audit"; the flag value "unattributed before A1" (5 rows) → "unattributed before
+   the audit". ARCHITECTURE §6: the same two. GLOSSARY: the D-number and S/R/A/B/U/C/D slice rows became one "letter-
+   number codes in plans" row, "P2" became "Archipelago phases", the TP row lost "s28's", "Slice" lost "(see below)".
+   README: "(fan-out, s30, rm, D13, …)" → "(fan-out, rm, session numbers, …)". The upstream-reports index lost "B1"
+   (generator; also in the no-swap and nondet report dates). GETTING_STARTED, `ruffle-tests/README.md` and
+   `ruffle-tests/policy/README.md` had none outside the policy README's label decoder, which stays.
+7. **Pages.** `docs/index.html`: "Try It In Your Browser" first, then a new "Play a Recompiled Game: Seedling" section,
+   then What is / features / image dashboard / How it works, then a "Legacy demo gallery" heading with the stats bar,
+   the frozen-suite note, "Runtime SWF Injection (legacy)" (now explained: LittleCube's prelude-SWF proposal), the
+   filter bar, opcode table and demo cards.
+8. **Machine paths.** New root `CONTRIBUTING.md`: how changes land, who `CLAUDE.md` is for (also covers review #14),
+   and the "Paths outside this repo" table moved verbatim (one cross-link fixed). GETTING_STARTED keeps a one-line
+   pointer under "Going further", and §6's `MANIFEST.txt`/`~/CC` aside is shortened to "follow the command here".
+   `CLAUDE.md`, `tools/coord/COORDINATOR_BRIEF_TEMPLATE.md` and the `no-personal-info-in-tracked-files` memory now
+   point at CONTRIBUTING. README "How this project is developed" links it.
+9. **Archipelago.** README "Live demos": both sibling repos are submodules of Archipelago-CC, "the maintainer's
+   separate web toolkit for the Archipelago multiworld randomizer, which plays recompiled games such as Seedling in
+   the browser as procedurally generated worlds" (Archipelago-CC is public).
+
+**Left, and why:**
+- The `s28 w2-…` labels and "(s28 coordinator)" inside individual reports come from `fixes.json` `evidence` text,
+  which is ledger provenance (ruling 6 covers the index, not each report).
+- Review #11 (110.7 vs ~100 MB clang), #12 (harness clutter), #13 (seedling-wasm licences), #15 (stale-data
+  disclaimers): no ruling. #13 waits for the seedling-wasm rebuild with R2.
+
+**Wrong in the review or the brief:**
+- Brief §3 "about 90" captures to copy: 90 links, but only 14 files were new; the other 80 were already here as swap
+  sources.
+- Brief §9 "where it is first mentioned": the main README never mentioned Archipelago-CC, so the sentence went where
+  the sibling repos are introduced.
+- Brief §5: D2 had already put "not a run of Ruffle" and "development target" into the generator. It never published
+  because no graphics CI publish has run since D2. D3 makes it a prominent block.
+- Brief §8 cites "review #10a"; the machine-paths finding is the review's #8 (top-10 item 10).
+
+**Deviation (Pages):** the first deploy run `46223867857` failed in "Deploy to GitHub Pages" (`No artifacts named
+"github-pages"` right after a successful upload). `gh run rerun --failed` then failed with "Multiple artifacts named
+github-pages", because the re-run uploads a second one. A fresh dispatch is the fix.
+
+**Checks:** `check_links.py` 578 links (reports, README, RWK_AB_STATUS, the captures README) + 106 (the edited docs
+for people), 0 broken. `apply_flash_fixes.py --check` passes. Personal-info check clean on both repos before each
+commit. No CI: the three generator changes ride the next normal publish; nothing else CI runs was changed (the
+upstream-report drift step runs the same generator and reads the committed `history_map.json`).
+
+### Next slice
+
+**R2 and the seedling-wasm rebuild list wait for Archipelago P2.** R2 carries the two seedling-wasm text fixes, the
+wasm path-prefix flag, the landing page's build table in plain language, and the `licenses/` folder (review #4, #13).
