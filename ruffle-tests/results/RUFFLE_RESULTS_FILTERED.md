@@ -9,30 +9,32 @@
 
 ## Results by Suite
 
-| Suite | Pass | Total | Rate | Report |
-|-------|-----:|------:|-----:|--------|
-| audio | 4 | 5 | 80.0% | [details](../tests/swfs/audio/_results/results_filtered.md) |
-| avm1 | 776 | 786 | 98.7% | [details](../tests/swfs/avm1/_results/results_filtered.md) |
-| avm2 | 1312 | 1325 | 99.0% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
-| fonts | 8 | 9 | 88.9% | [details](../tests/swfs/fonts/_results/results_filtered.md) |
-| from_avmplus | 1567 | 1572 | 99.7% | [details](../tests/swfs/from_avmplus/_results/results_filtered.md) |
-| from_gnash/actionscript.all | 193 | 240 | 80.4% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_filtered.md) |
-| from_gnash/misc-ming.all | 77 | 110 | 70.0% | [details](../tests/swfs/from_gnash/misc-ming.all/_results/results_filtered.md) |
-| from_gnash/misc-mtasc.all | 7 | 9 | 77.8% | [details](../tests/swfs/from_gnash/misc-mtasc.all/_results/results_filtered.md) |
-| from_gnash/misc-swfc.all | 17 | 20 | 85.0% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results_filtered.md) |
-| from_gnash/misc-swfmill.all | 20 | 20 | 100% | [details](../tests/swfs/from_gnash/misc-swfmill.all/_results/results_filtered.md) |
-| from_shumway | 217 | 223 | 97.3% | [details](../tests/swfs/from_shumway/_results/results_filtered.md) |
-| from_shumway/avm1 *(inside from_shumway; not added to Total)* | 47 | 47 | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results_filtered.md) |
-| import_assets | 3 | 3 | 100% | [details](../tests/swfs/import_assets/_results/results_filtered.md) |
-| mixed_avm | 10 | 12 | 83.3% | [details](../tests/swfs/mixed_avm/_results/results_filtered.md) |
-| regression | 347 | 347 | 100% | [details](../tests/swfs/regression/_results/results_filtered.md) |
-| stage3d | 8 | 8 | 100% | [details](../tests/swfs/stage3d/_results/results_filtered.md) |
-| swf | 7 | 7 | 100% | [details](../tests/swfs/swf/_results/results_filtered.md) |
-| text | 12 | 12 | 100% | [details](../tests/swfs/text/_results/results_filtered.md) |
-| timeline | 19 | 21 | 90.5% | [details](../tests/swfs/timeline/_results/results_filtered.md) |
-| visual | 149 | 151 | 98.7% | [details](../tests/swfs/visual/_results/results_filtered.md) |
-| **Upstream corpus** (all but regression) | **4406** | **4533** | **97.2%** | |
-| **Total** (upstream + this project's own suite) | **4753** | **4880** | **97.4%** | |
+Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the golden only on lines where Ruffle's own output also differs, so it is **not** a Flash pass; *Effective* counts it anyway. See [GLOSSARY](../../SWFRecompDocs/GLOSSARY.md).
+
+| Suite | Pass | ruffle_matched | Fail | Total | Rate | Effective | Report |
+|-------|-----:|-----:|-----:|------:|-----:|-----:|--------|
+| audio | 4 | 0 | 1 | 5 | 80.0% | 80.0% | [details](../tests/swfs/audio/_results/results_filtered.md) |
+| avm1 | 776 | 4 | 6 | 786 | 98.7% | 99.2% | [details](../tests/swfs/avm1/_results/results_filtered.md) |
+| avm2 | 1312 | 11 | 2 | 1325 | 99.0% | 99.8% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
+| fonts | 8 | 1 | 0 | 9 | 88.9% | 100% | [details](../tests/swfs/fonts/_results/results_filtered.md) |
+| from_avmplus | 1567 | 5 | 0 | 1572 | 99.7% | 100% | [details](../tests/swfs/from_avmplus/_results/results_filtered.md) |
+| from_gnash/actionscript.all | 193 | 47 | 0 | 240 | 80.4% | 100% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_filtered.md) |
+| from_gnash/misc-ming.all | 77 | 27 | 6 | 110 | 70.0% | 94.5% | [details](../tests/swfs/from_gnash/misc-ming.all/_results/results_filtered.md) |
+| from_gnash/misc-mtasc.all | 7 | 2 | 0 | 9 | 77.8% | 100% | [details](../tests/swfs/from_gnash/misc-mtasc.all/_results/results_filtered.md) |
+| from_gnash/misc-swfc.all | 17 | 3 | 0 | 20 | 85.0% | 100% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results_filtered.md) |
+| from_gnash/misc-swfmill.all | 20 | 0 | 0 | 20 | 100% | 100% | [details](../tests/swfs/from_gnash/misc-swfmill.all/_results/results_filtered.md) |
+| from_shumway | 217 | 6 | 0 | 223 | 97.3% | 100% | [details](../tests/swfs/from_shumway/_results/results_filtered.md) |
+| from_shumway/avm1 *(inside from_shumway; not added to Total)* | 47 | 0 | 0 | 47 | 100% | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results_filtered.md) |
+| import_assets | 3 | 0 | 0 | 3 | 100% | 100% | [details](../tests/swfs/import_assets/_results/results_filtered.md) |
+| mixed_avm | 10 | 1 | 1 | 12 | 83.3% | 91.7% | [details](../tests/swfs/mixed_avm/_results/results_filtered.md) |
+| regression | 347 | 0 | 0 | 347 | 100% | 100% | [details](../tests/swfs/regression/_results/results_filtered.md) |
+| stage3d | 8 | 0 | 0 | 8 | 100% | 100% | [details](../tests/swfs/stage3d/_results/results_filtered.md) |
+| swf | 7 | 0 | 0 | 7 | 100% | 100% | [details](../tests/swfs/swf/_results/results_filtered.md) |
+| text | 12 | 0 | 0 | 12 | 100% | 100% | [details](../tests/swfs/text/_results/results_filtered.md) |
+| timeline | 19 | 1 | 1 | 21 | 90.5% | 95.2% | [details](../tests/swfs/timeline/_results/results_filtered.md) |
+| visual | 149 | 2 | 0 | 151 | 98.7% | 100% | [details](../tests/swfs/visual/_results/results_filtered.md) |
+| **Upstream corpus** (all but regression) | **4406** | **110** | **17** | **4533** | **97.2%** | **99.6%** | |
+| **Total** (upstream + this project's own suite) | **4753** | **110** | **17** | **4880** | **97.4%** | **99.7%** | |
 
 *Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
