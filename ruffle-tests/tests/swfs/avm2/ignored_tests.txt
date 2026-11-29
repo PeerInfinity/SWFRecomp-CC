@@ -1,5 +1,5 @@
 # avm2 suite ignore list — seeded 2026-07-10 from the upstream corpus, before
-# any AVM2 implementation exists (see SWFRecompDocs/plans/avm2-support-plan.md).
+# any AVM2 implementation exists (see SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-support-plan.md).
 # Buckets below are mechanical classifications of ~/CC/ruffle avm2 test.tomls
 # + directory-name prefixes; re-triage each bucket as support grows.
 #

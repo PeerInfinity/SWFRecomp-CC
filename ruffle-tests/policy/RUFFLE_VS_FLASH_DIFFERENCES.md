@@ -101,7 +101,7 @@ non-terminating output is not a worthwhile target (working rule: reach
 as `known_failure`. The runtime timeout (making us terminate the runaway like a
 frame-capped player instead of hanging) is a separate, lower-priority follow-up
 that would not change the pass rate (the test fails against Flash regardless).
-See `_investigation/NEW_UPSTREAM_TESTS_TRIAGE.md` for the discovery context and
+See `SWFRecomp-CC-history:ruffle-tests/tests/swfs/_investigation/NEW_UPSTREAM_TESTS_TRIAGE.md` for the discovery context and
 the sibling `gotoFrameFromInterval2` fix (timer-callback `gotoAndPlay` over-advance
 → `ruffle_matched`).
 

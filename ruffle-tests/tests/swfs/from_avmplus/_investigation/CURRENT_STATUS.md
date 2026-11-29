@@ -8,7 +8,7 @@ neither: ByteArray's `IDataInput`/`IDataOutput` methods were keyed public only,
 and ASC compiles a call on an interface-TYPED reference to the interface
 namespace alone, so `output.writeObject(...)` inside `writeExternal` raised
 `#1069`. Builtin classes never run `avm2_class.c`'s interface-alias pass. Suite
-**1510 / 1574**. See `SWFRecompDocs/plans/net-socket-arc.md` §6.
+**1510 / 1574**. See `SWFRecomp-CC-history:SWFRecompDocs/plans/net-socket-arc.md` §6.
 
 Previously: 2026-07-26 — **eight arcs landed, all CI-confirmed: `static
 const` is read-only, the `ecma3/FunctionObjects` arc, typed builtin
@@ -202,7 +202,7 @@ At import, 263 of the 703 failures were missing **exactly one** output
 line — 155 of them the e4x root-link line, now fixed.
 
 Top feature areas by failing count (auto-generated in
-`FAILING_TESTS_BY_FEATURE.md`; `x/y` = failing of tests run):
+`FAILING_TESTS_BY_FEATURE.md`, since deleted in `bf16f4c26` (repo-cleanup S8); recover with `git checkout bf16f4c26^ -- ruffle-tests/tests/swfs/from_avmplus/_investigation/FAILING_TESTS_BY_FEATURE.md`; `x/y` = failing of tests run):
 
 At `e618f62ab`:
 
@@ -261,7 +261,7 @@ down to 12 tests. The blanking mechanism described above still applies to any
 *future* missing builtin — it is why a single gap costs a whole directory —
 but it no longer describes the current failure set.
 
-**Caveat on the seed list.** `BASELINE_SEED_2026-07-24.md` classified
+**Caveat on the seed list.** `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_avmplus/_investigation/BASELINE_SEED_2026-07-24.md` classified
 "empty actual" as `actual_lines <= 1`, which also swept up genuine
 single-assertion tests that ran fine and printed one `FAILED!` line
 (`ecma3/Boolean/e15_6_3_1_2`, `ecma3/Statements/e12_10`, …). Those are

@@ -1,7 +1,7 @@
 // registered_class.c — Object.registerClass registry + invocation.
 //
 // Carved out of action.c per
-// SWFRecompDocs/plans/split-action-c-math-first.md (third subsystem,
+// SWFRecomp-CC-history:SWFRecompDocs/plans/split-action-c-math-first.md (third subsystem,
 // after Math and Date). Holds the dual case-sensitive / case-insensitive
 // registry Ruffle uses, the `lookupRegisteredClassByCharId` iterator,
 // and the `actionSetupRegisteredClassPrototype` /

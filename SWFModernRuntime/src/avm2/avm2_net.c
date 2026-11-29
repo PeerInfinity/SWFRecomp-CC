@@ -5,7 +5,7 @@
 // lives in avm2_globals.c::register_net and avm2_display.c; this file owns the
 // classes that model a *connection*.
 //
-// Tranche 1 of the net/socket arc (SWFRecompDocs/plans/net-socket-arc.md)
+// Tranche 1 of the net/socket arc (SWFRecomp-CC-history:SWFRecompDocs/plans/net-socket-arc.md)
 // deliberately implements the surface with NO transport behind it, because
 // that is what the corpus grades:
 //
@@ -1911,7 +1911,7 @@ static void register_local_connection(Avm2Context* ctx)
 // ---------------------------------------------------------------------------
 //
 // No media pipeline (no demuxer, no A/V decoder): the corpus tests that need
-// one are dispositioned out of this arc (net-socket-arc.md bucket M). What IS
+// one are dispositioned out of this arc (SWFRecomp-CC-history:SWFRecompDocs/plans/net-socket-arc.md bucket M). What IS
 // graded is the `client` property, whose setter rejects every non-object with
 // TypeError #2004 — including null and undefined, which is why it cannot be a
 // plain slot — plus the SCRIPT-DATA half of playback, below.

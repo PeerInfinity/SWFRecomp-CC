@@ -633,7 +633,7 @@ jobs:
         uses: ./.github/actions/graphics-apt-deps
 
       # The shard job is the ONLY instrument that has ever reproduced
-      # avm2/edittext_align's intermittent segfault (loader-arc.md §7), and it
+      # avm2/edittext_align's intermittent segfault (SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md §7), and it
       # used to discard the evidence. Arm cores here, collect at the end.
       - name: Arm core dumps
         uses: ./.github/actions/crash-capture-setup
@@ -1471,7 +1471,7 @@ jobs:
   # each mode on every dispatch, so a runtime change that breaks either WASM
   # link turns the run red. It is COMPILE+LINK ONLY — no browser, no execution
   # (headless browser testing is a separate, rejected-for-now project; see
-  # SWFRecompDocs/plans/browser-wasm-testing-plan.md). Mode-independent: runs
+  # SWFRecomp-CC-history:SWFRecompDocs/plans/browser-wasm-testing-plan.md). Mode-independent: runs
   # regardless of the mode / parallel / single_test inputs, as its own named
   # job so a smoke failure is visible on its own, not buried in a shard.
   wasm-link-smoke:

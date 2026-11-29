@@ -976,7 +976,7 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 // (morph_end_shape_data[morph_end_offset + n]); position = lerp(start, end,
 // ratio). SOLID fills lerp colour too: color_data[low16] (start) ->
 // morph_end_color_data[high16] (end). Gradient / stroke morph is deferred (see
-// avm2-vector-rendering-plan.md T6 RESULT) — those triangles are skipped.
+// SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-vector-rendering-plan.md T6 RESULT) — those triangles are skipped.
 // Mirrors avm2_cpu_raster_shape's coverage + store path (the CPU twin of the
 // GPU avm2_render_morph).
 void avm2_cpu_raster_morph(uint32_t* buf, int W, int H, int transparent,

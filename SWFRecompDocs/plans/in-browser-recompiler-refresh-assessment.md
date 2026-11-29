@@ -2,8 +2,8 @@
 
 **Date:** 2026-09-02
 **Status:** Assessment; stage 1 shipped 2026-09-02 (see §6)
-**Parent docs:** `IN_BROWSER_RECOMPILATION_FEASIBILITY.md`, `PHASE1_RECOMPILER_TO_WASM.md`,
-`PHASE2_IN_BROWSER_COMPILATION.md`
+**Parent docs:** `SWFRecomp-CC-history:SWFRecompDocs/plans/IN_BROWSER_RECOMPILATION_FEASIBILITY.md`, `SWFRecomp-CC-history:SWFRecompDocs/plans/PHASE1_RECOMPILER_TO_WASM.md`,
+`SWFRecomp-CC-history:SWFRecompDocs/plans/PHASE2_IN_BROWSER_COMPILATION.md`
 
 ## 1. Where the tool lives
 
@@ -266,7 +266,7 @@ at a host-chosen address (`--global-base` = a static 96 MB arena in the host).
 
 ### 7.3 Known limitations
 - ~~**AVM1 try/catch:**~~ **FIXED 2026-09-02** by the try-helper emission mode
-  (`avm2-in-browser-assessment.md` §4.1, status doc
+  (`SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-in-browser-assessment.md` §4.1, status doc
   `SWFRecomp-CC-history:SWFRecompDocs/status/avm2-try-helper-emission.md`). The page recompiles with
   `try_helper = true`, so each try body is a lifted function the runtime calls
   through ITS setjmp and generated code performs none. `avm1/try_catch_finally`

@@ -4,7 +4,7 @@
 line (T1–T6). Renders native timeline text on both the GPU/Dawn and headless-CPU
 sinks, wired into the AVM2 display walks the way shapes now are. **EQ's single
 remaining rendering blocker** (gap #10 — the HUD numbers/labels). Pattern mirrors
-`avm2-vector-rendering-plan.md` (census-driven, test-first, `getPixel`-gated).
+`SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-vector-rendering-plan.md` (census-driven, test-first, `getPixel`-gated).
 
 ## Scope ruling (fixed — do not expand)
 
@@ -200,4 +200,4 @@ static-text characters / 2427 glyph placements** — matching the census (72 tag
 one difference is a DefineText with zero glyph runs, correctly skipped) with no crash.
 The exact-by-construction probe (CPU == GPU) carries pixel correctness; EQ's title/menu
 static text uses the identical path. **Next EQ step:** EQ-2 click-injection past the
-Play-gated preloader (`avm2-elephant-quest.md §6`).
+Play-gated preloader (`SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-elephant-quest.md §6`).

@@ -1,7 +1,7 @@
 # Native Windowed Graphics Capability Assessment (Phase 4)
 
 **Created:** 2026-07-23
-**Scope:** Phase 4 of `SWFRecompDocs/plans/mode-consolidation-plan.md`.
+**Scope:** Phase 4 of `SWFRecomp-CC-history:SWFRecompDocs/plans/mode-consolidation-plan.md`.
 **Type:** Assessment only — no committed code changes. Probe builds live in the
 session scratchpad. Every claim below is tied to a `file:line` or a build log
 this session actually produced.

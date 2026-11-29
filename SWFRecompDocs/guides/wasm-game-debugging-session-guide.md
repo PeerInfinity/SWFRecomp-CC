@@ -89,7 +89,7 @@ is easier to localize. Sizes (run `ls -laS ~/CC/flasharchive/*.swf` to refresh):
    game-relevant clusters: MovieClip timeline control, graphics/tag
    implementation, browser-WASM frame-func re-run, getBounds, clone/depth.
 6. **`SWFRecompDocs/plans/<game-or-feature>*.md`** — open plans (e.g.
-   `dj-platform-followups.md`).
+   `SWFRecomp-CC-history:SWFRecompDocs/plans/dj-platform-followups.md`).
 
 ---
 
@@ -104,7 +104,7 @@ fuller doc — this table is the "which one and why."
 | **verify_output.py** (`ruffle-tests/`) | Single-test recompile+run, NO_GRAPHICS (trace) or `--mode=graphics` (headless PNGs) | No | `ruffle-tests/.../SESSION_START_GUIDE.md` |
 | **SWF analysis** (`tools/swf-analysis/`) | Static SWF inspection (DefineText flags, glyphs, tag bytes) — compare what the SWF *contains* vs what the runtime emits | No | `tools/swf-analysis/README.md` |
 | **Injected-AS probe** (`ruffle-tests/.../_swfbridge/livetest/dj_probe/`) | Splices a custom AS class into a game's SWF (before recompiling) to **read/write/control its live AS object graph** and report via `trace()`; runs the same injected SWF under Ruffle, native, and WASM | Native headless + Ruffle/WASM headed | `…/dj_probe/README.md` |
-| **WASM probe suite** (`SWFRecomp/tests/wasm_probes/`, `tools/wasm_probe_runner.py`) | Minimal hand-built SWFs, golden-image regression for isolated browser-WASM behaviors | Headed Chrome (automated) | `SWFRecompDocs/plans/wasm-probe-suite.md`, `wasm_probes/README.md` |
+| **WASM probe suite** (`SWFRecomp/tests/wasm_probes/`, `tools/wasm_probe_runner.py`) | Minimal hand-built SWFs, golden-image regression for isolated browser-WASM behaviors | Headed Chrome (automated) | `SWFRecomp-CC-history:SWFRecompDocs/plans/wasm-probe-suite.md`, `wasm_probes/README.md` |
 | **Browser-WASM probe** (`tools/browser-test/probe.py`) | Drives a deployed demo in headed Chrome; captures console, display-list JSON, canvas PNG. Diagnostic only | Headed Chrome | `SWFRecompDocs/guides/browser-test-harness-usage.md` |
 
 ### 3a. Divergence harness — the primary tool

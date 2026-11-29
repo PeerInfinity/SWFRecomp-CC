@@ -847,7 +847,7 @@ static void w3_value(Amf3Wr* w, Avm2Value v)
 // AMF0 writer — Flash Player's behaviour, not flash-lso's
 // ---------------------------------------------------------------------------
 //
-// Ported from the AVM1 implementation (avm1_amf.c, net-socket-arc.md §7.2,
+// Ported from the AVM1 implementation (avm1_amf.c, SWFRecomp-CC-history:SWFRecompDocs/plans/net-socket-arc.md §7.2,
 // pinned against Flash-recorded bytes). It differs from flash-lso/Ruffle in
 // four ways, each of which some `known_failure` test in the corpus grades:
 //

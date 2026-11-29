@@ -1,7 +1,7 @@
 // math.c — Math object, isNaN/isFinite, and avmplus-compatible RNG.
 //
 // Carved out of action.c per
-// SWFRecompDocs/plans/split-action-c-math-first.md. The public surface
+// SWFRecomp-CC-history:SWFRecompDocs/plans/split-action-c-math-first.md. The public surface
 // is in actionmodern/actionmath.h; everything else here is file-static.
 
 #include <math.h>

@@ -23,7 +23,7 @@
 #   AVM2=1  build the AVM2 host variant (graphics_host_avm2.{js,wasm}): the
 #           AVM2 runtime source set (src/avm2, quickjs-libregexp, lzma, zlib)
 #           with -DSWF_AVM2; runSWF drives runSWF_avm2. Assessment:
-#           SWFRecompDocs/plans/avm2-in-browser-assessment.md
+#           SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-in-browser-assessment.md
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -52,7 +52,7 @@ design (resolved multinames, slot/vtable lowering), interned names, a
 class/trait/vtable object model, E4X, Vector, ByteArray with LZMA, JSON, RegExp
 via PCRE, AMF3, the display list and event model, Flash Text Engine, Loader,
 Stage3D stubs, and enough of `flash.*` to run Flixel/FlashPunk games. Built
-from a plan shared with upstream on July 10 (`plans/avm2-support-plan.md`);
+from a plan shared with upstream on July 10 (`SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-support-plan.md`);
 crossed half the avm2 corpus within a day of starting and sits at 1255/1278 +
 1570/1574 now. Upstream has no AVM2 work. Playable: Seedling, Robot Wants Kitty
 and its sequels, Elephant Quest, Snailiad, and a 235-title Flixel survey.

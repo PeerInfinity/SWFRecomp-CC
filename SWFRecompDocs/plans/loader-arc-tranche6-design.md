@@ -1,7 +1,7 @@
 # Loader arc tranche 6 — AVM2 child-SWF execution: design
 
 **Created**: 2026-07-27 (Fable planning pass; two very-thorough code scouts over
-harness, recompiler, and runtime). **Parent plan**: `loader-arc.md` §2 gap 1,
+harness, recompiler, and runtime). **Parent plan**: `SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md` §2 gap 1,
 §3 bucket F, §4 tranche 6. **Status**: DESIGN — nothing implemented.
 
 Targets (unblocked bucket F): `loader_events`, `loader_loadbytes_events`,
@@ -252,5 +252,5 @@ clean (incl. one AVM1 child-movie test, e.g. any avm1 loadMovie test, to
 confirm `MovieEntry` layout change is inert). CI graphics `categories=full`;
 `corpus_status_diff` vs the pre-stage sha; histogram flat (zero
 segfault/timeout/compile_fail stays zero — a recompiler change makes
-`compile_fail` the bucket to watch). Postmortem into `loader-arc.md`
+`compile_fail` the bucket to watch). Postmortem into `SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md`
 (§8+), tranche table updated, feature-priority-map DONE/NEXT updated.

@@ -8,8 +8,8 @@ This is analogous to `ruffle-tests/policy/ACCEPTED_DIFFS.md` and
 `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` — see those for the AVM1 pattern.
 
 For a separate category — tests whose **matched-line count jitters between
-runs** because the test consumes `Math.random()` — see `FLAKY_TESTS.md` in this
-directory. A small `matching_lines` wobble on a test listed there is noise, not
+runs** because the test consumes `Math.random()` — see `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/FLAKY_TESTS.md` (moved to the history
+repo in repo-cleanup S8). A small `matching_lines` wobble on a test listed there is noise, not
 a regression.
 
 ---
@@ -248,7 +248,7 @@ DerivedClass1.hasOwnProperty / constructor, and `ob instanceof A/C` in v6).
 **Decision:** Accept. These are Flash-only behaviours neither Ruffle nor we
 replicate. All 4 Inheritance tests are added to `ignored_tests.txt` so
 filtered results count them as passing. Investigation is documented in
-`incomplete/RUFFLE_KNOWN_FAILURE_HANDLING_PLAN.md`; `INHERITANCE_SEGFAULT_PLAN.md`
+`SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/complete/RUFFLE_KNOWN_FAILURE_HANDLING_PLAN.md`; `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/complete/INHERITANCE_SEGFAULT_PLAN.md`
 moves to `complete/` as of 2026-04-13.
 
 ### ~~Error-v5 / Error-v6 / Error-v7 / Error-v8~~ — RESOLVED (2026-04-10)
@@ -288,7 +288,7 @@ identity, and registered-class re-construction.
    through the about-to-be-replaced MC before the new constructor has
    re-initialised `c`). This is downstream of (1) and of the broader
    sprite-rewind identity question covered by
-   `blocked/SPRITE_REWIND_IDENTITY_PLAN.md`.
+   `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md`.
 
 3. **Off-by-one ctorcalls and missing trailing post-summary line.**
    Expected `_global.ctorcalls == 3`, we observe `4` (one extra
@@ -325,11 +325,11 @@ itself by ~10 matching lines without any plan-target gain elsewhere:
 
 | Attempt | Date | Plan | RCT4 line delta |
 |---------|------|------|-----------------|
-| MC isolation flag (Option 1) + arch fix | 2026-05-03 | `INTER_TAG_UNLOAD_PLAN.md` | 17/42 → 6/42 (-11) |
-| Per-sprite final_placements survives_rewind | 2026-05-03 | `SPRITE_REWIND_IDENTITY_PLAN.md` Phase 2 | 17/42 → 7/42 (-10) |
-| Architectural fix only | 2026-04-29 | `INTER_TAG_UNLOAD_PLAN.md` | (same trade family) |
+| MC isolation flag (Option 1) + arch fix | 2026-05-03 | `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md` | 17/42 → 6/42 (-11) |
+| Per-sprite final_placements survives_rewind | 2026-05-03 | `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md` Phase 2 | 17/42 → 7/42 (-10) |
+| Architectural fix only | 2026-04-29 | `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md` | (same trade family) |
 
-The standing instruction in `INTER_TAG_UNLOAD_PLAN.md` reads:
+The standing instruction in `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md` reads:
 *"If RegisterClassTest4 regresses with no plan-target gain in
 matching-lines, revert and stop — that's the third repetition of the
 same trade and the answer is somewhere else."*
@@ -337,7 +337,7 @@ same trade and the answer is somewhere else."*
 **Decision:** Accept. Add to `from_gnash/misc-ming.all/ignored_tests.txt`
 so filtered results stop counting it as a failure. Test stays
 `known_failure = true` upstream. Phase 4 of
-`REGISTERCLASS_LIFECYCLE_PLAN.md` is closed via this entry rather than
+`SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/REGISTERCLASS_LIFECYCLE_PLAN.md` is closed via this entry rather than
 fixed — the remaining mechanical issues (load timing, counter loss, ctor
 off-by-one) are genuinely Flash-quirky and the structural fixes that
 would address them have repeatedly traded RCT4 against itself for no net
@@ -664,7 +664,7 @@ enumerating the properties is not specified"). The tests exercise
 enumeration order/coverage, not callable-API semantics, and are
 `known_failure` upstream. Added to
 `from_gnash/actionscript.all/ignored_tests.txt`. See
-`incomplete/ARGSTEST_VN_DECISION.md` for the decision path.
+`SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ARGSTEST_VN_DECISION.md` for the decision path.
 
 ---
 
@@ -716,7 +716,7 @@ is no Ruffle diff to subset-match against.
 change plus an unknown Flash 10 extreme-scale matrix model, which no
 real-world SWF exercises. Added to
 `from_gnash/misc-swfc.all/ignored_tests.txt`. (The older decision doc,
-`complete/MATRIX_ACCURACY_TEST1_DECISION.md` — previously cited under a
+`SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MATRIX_ACCURACY_TEST1_DECISION.md` — previously cited under a
 wrong `incomplete/` path — predates the s26 oracle correction.)
 
 ---
@@ -837,4 +837,4 @@ means reimplementing Flash hairline hinting at disproportionate risk.
 | argstest-v7 (actionscript.all) | 5000+ | Same as argstest-v6 (2644 actual vs 2061 expected). | Same | Same |
 | argstest-v8 (actionscript.all) | 5000+ | Same as argstest-v6 (8093 actual vs 2434 expected). | Same | Same |
 | matrix_accuracy_test1 (misc-swfc) | 6 (was 8) | Twips arithmetic at INT_MIN/INT_MAX boundaries. Oracle is a Flash 10 capture (`output.fp10.txt`; FP9 passes all 15). `_x`/`_y` INT32_MIN overflow fixed s26; residual is float `_xscale` (`2³²` vs `2³²−1`) and Flash 10 extreme-scale `_width`/`_height`. Ruffle panics on this test, no `output.ruffle.txt`, so no subset-match. | Float scale storage + unknown FP10 matrix internals | Twips fixed-point; Flash 10 capture (s26 w1-trace-tail-audit §3) |
-| register_class/RegisterClassTest4 (misc-ming) | 25 | Flash-quirky construct/load/unload cycle. Ruffle itself diverges from Flash by 33+ lines (continues the cycle past the dejagnu summary). Both we and Ruffle reorder `load` differently from Flash, but at different indices, so subset_match cannot promote. Multiple structural attempts at the underlying sprite-rewind / inter-tag UNLOAD machinery have regressed RCT4 itself by ~10 lines with no plan-target gain (see `blocked/INTER_TAG_UNLOAD_PLAN.md` and `blocked/SPRITE_REWIND_IDENTITY_PLAN.md` 2026-05-03 entries). | Differently-divergent from Ruffle (load ordering opposite direction; we additionally lose per-cycle counter and drop the trailing post-summary block) | `gnash/testsuite/misc-ming.all/RegisterClassTest4.c` |
+| register_class/RegisterClassTest4 (misc-ming) | 25 | Flash-quirky construct/load/unload cycle. Ruffle itself diverges from Flash by 33+ lines (continues the cycle past the dejagnu summary). Both we and Ruffle reorder `load` differently from Flash, but at different indices, so subset_match cannot promote. Multiple structural attempts at the underlying sprite-rewind / inter-tag UNLOAD machinery have regressed RCT4 itself by ~10 lines with no plan-target gain (see `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md` and `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md` 2026-05-03 entries). | Differently-divergent from Ruffle (load ordering opposite direction; we additionally lose per-cycle counter and drop the trailing post-summary block) | `gnash/testsuite/misc-ming.all/RegisterClassTest4.c` |

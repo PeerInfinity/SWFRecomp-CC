@@ -2235,7 +2235,7 @@ namespace SWFRecomp
 					// raw AS depth at top instead of (AS depth + 16384). Then the Add
 					// opcode is skipped (skip_next_add_for_clone_bias) so CloneSprite
 					// consumes the unbiased value. Same constant-folding rationale as
-					// the single-value strip above; see CLONESPRITE_DEPTH_BIAS_PLAN.md
+					// the single-value strip above; see SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/complete/CLONESPRITE_DEPTH_BIAS_PLAN.md
 					// (Phase 2a).
 					if (length > 5)
 					{

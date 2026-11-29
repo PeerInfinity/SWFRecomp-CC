@@ -9997,8 +9997,8 @@ static void invokeVirtualSetter(SWFAppContext* app_context, ASProperty* prop, vo
 // creating that state, we replay each captured SetVariable so the setters'
 // real bodies fire with the original CONSTRUCT-time values.
 //
-// See _investigation/incomplete/NETSTREAM_PLAY_FLV_SCREEN_RENDERING_PLAN.md
-// (Phase 3) and the prior _investigation/blocked/CONSTRUCT_PARAMETER_REPLAY_PLAN.md
+// See SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/complete/NETSTREAM_PLAY_FLV_SCREEN_RENDERING_PLAN.md
+// (Phase 3) and the prior SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/blocked/CONSTRUCT_PARAMETER_REPLAY_PLAN.md
 // for the design rationale.
 
 typedef struct {
@@ -42995,7 +42995,7 @@ static ASObject* g_stage_obj;
 //
 // Two-bucket model with CONDITIONAL deferral (matches Flash's "MCL events
 // fire after the loader's next-frame DoAction" semantics — see
-// SHUMWAY_AVM1_SUBTREES_PLAN.md Part B):
+// SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_SUBTREES_PLAN.md Part B):
 //   - `_this_tick` is the fire side: actionFirePendingLoadInits drains here.
 //     loadClips land here when the loader is either on its last frame or
 //     stopped (no next-frame DoAction is coming to defer past), so the
@@ -73154,7 +73154,7 @@ void actionCallFunction(SWFAppContext* app_context, char* str_buffer)
 			// independent; conflating them destroyed user variables on rename
 			// (avm1/sound_setters). Name reads reach the clip via dynamic_props
 			// and the as_created child-name scans in GetVariable/GetMember.
-			// See avm1/_investigation/complete/INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md.
+			// See SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/complete/INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md.
 
 			// Find a free slot or append
 			int _slot = -1;
@@ -81575,7 +81575,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// dynamic_props / the as_created child-name scans; var_map holds
 				// only genuine user variables so a `mc._name = ...` rename can't
 				// destroy a same-named user var (avm1/sound_setters). See
-				// avm1/_investigation/complete/INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md.
+				// SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/complete/INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md.
 				//
 				// Exception: inside a function/handler invocation, still expose
 				// the instance name as a variable — local when an activation

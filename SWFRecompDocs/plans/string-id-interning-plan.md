@@ -2,7 +2,7 @@
 
 **Created:** July 4, 2026
 **Status:** Planned, not started. Umbrella plan; subsumes
-[`wasm-game-performance-step3-string-interning.md`](wasm-game-performance-step3-string-interning.md)
+[`SWFRecomp-CC-history:SWFRecompDocs/plans/wasm-game-performance-step3-string-interning.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/wasm-game-performance-step3-string-interning.md)
 (2026-06-02) as Stage 2.
 **Origin:** #1 actionable idea in
 [`../upstream-comparison/upstream-architecture-advantages.md`](../upstream-comparison/upstream-architecture-advantages.md);
@@ -112,7 +112,7 @@ needed — constant-pool id→string is immutable for a run.
 
 ### Stage 2 — per-id UTF-8 + hash cache on the object-property path
 (= the existing Step 3 plan, unchanged; see
-[`wasm-game-performance-step3-string-interning.md`](wasm-game-performance-step3-string-interning.md))
+[`SWFRecomp-CC-history:SWFRecompDocs/plans/wasm-game-performance-step3-string-interning.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/wasm-game-performance-step3-string-interning.md))
 
 Parallel per-id cache of `(utf8 bytes, len, fold-hash)` next to the existing
 UTF-16 `str_cache`; a name-extraction helper returning cached utf8+hash for

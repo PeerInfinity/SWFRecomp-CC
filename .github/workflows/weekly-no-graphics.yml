@@ -1,4 +1,4 @@
-# Weekly no-graphics canary (mode-consolidation-plan.md Phase 2).
+# Weekly no-graphics canary (SWFRecomp-CC-history:SWFRecompDocs/plans/mode-consolidation-plan.md Phase 2).
 #
 # Since 2026-07-23, per-change CI runs in `graphics` mode only (the
 # production frame loop). This scheduled run keeps the `no-graphics`
@@ -11,7 +11,7 @@
 # REVERSION CRITERION: if this canary ever reports a pass/fail divergence
 # that the per-change graphics runs missed, restore dual per-change runs
 # (revert the CLAUDE.md / pipeline-handoff.md policy flip) and reopen
-# mode-consolidation-plan.md Phase 2.
+# SWFRecomp-CC-history:SWFRecompDocs/plans/mode-consolidation-plan.md Phase 2.
 name: Weekly No-Graphics Canary
 
 on:

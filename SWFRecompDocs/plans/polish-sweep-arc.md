@@ -151,10 +151,10 @@ are six unrelated one-assertion causes — left on the board.
 
 ### Full inventory (generated)
 
-`ruffle-tests/tests/swfs/_investigation/NEAR_PASS_TRIAGE_2026-07-30.md`
+`SWFRecomp-CC-history:ruffle-tests/tests/swfs/_investigation/NEAR_PASS_TRIAGE_2026-07-30.md`
 carries all 172 candidates as a table — suite, test, gap, post-sweep
 status, bucket, and the first differing line — with the machine-readable
-candidate list beside it as `near_pass_candidates_2026-07-30.json`. It is
+candidate list beside it as `SWFRecomp-CC-history:ruffle-tests/tests/swfs/_investigation/near_pass_candidates_2026-07-30.json`. It is
 generated from the tranche-0 diff sweep and is the working input for every
 bucket below that is still open.
 
@@ -570,7 +570,7 @@ since the last attempt, which is the useful part:
   a strictly later part of it, and the fix is now "finish TLF" rather
   than "start TLF".
 - away3d's is no longer the Stage3D `#1009 width` recorded in
-  `uncaught-error-worklist.md` §6 — it is `#1065 ContextMenuEvent`, an
+  `SWFRecomp-CC-history:SWFRecompDocs/plans/uncaught-error-worklist.md` §6 — it is `#1065 ContextMenuEvent`, an
   ordinary missing class, and past it the chain continues. **A demo
   SWF's blocker is a moving target: re-read the signature before pricing
   it, because each landed fix buys the next link and the recorded one
@@ -2912,7 +2912,7 @@ either as yield.
   two ignore entries that were **hidden wins**, a `BACKLOG.md` entry naming the wrong owner
   file, and a plan whose stated blocker file was sitting on disk the whole time.
 - **A disposition doc ages into an instruction, and nothing re-tests it.**
-  `REMAINING_TAIL_TRIAGE.md:668` told future sessions `masks_test` "needs synthetic
+  `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/REMAINING_TAIL_TRIAGE.md:668` told future sessions `masks_test` "needs synthetic
   keypress mechanism… this is verifier scope" — a standing instruction to spend a slot
   inside `verify_output.py`, which was never the blocker. **Entries that say what KIND of
   work a row needs are the expensive kind to leave stale: they misdirect a whole slot, not

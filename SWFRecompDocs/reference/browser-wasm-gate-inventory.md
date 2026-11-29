@@ -610,7 +610,7 @@ entries long and unread, not empty.
    `bug`). Needs deep runtime context; largest-first is a reasonable order
    (`action.c`:17312-17558 is 187 lines browser never sees).
 2. **Probe prioritisation** — the `suspicious` rows tell
-   `SWFRecompDocs/plans/wasm-probe-suite.md` which probe SWFs pay off first.
+   `SWFRecomp-CC-history:SWFRecompDocs/plans/wasm-probe-suite.md` which probe SWFs pay off first.
 3. **Ratchet** (Phase 5 step 4, optional) — CI-fail when the flagged count
    grows without a doc update. Deferred: the count is meaningless until the
    triage column exists, so a ratchet now would just pin 157.
@@ -668,7 +668,7 @@ Ruffle and both native modes agreed on every probe except
 | `delete` child-MC guard | action.c 43861 | **intentional** (probe: `delete_child_mc` green) | the gated `success = false` is redundant with the unconditional `success = false` on the line above it; browser traces `false` / `movieclip`, matching Ruffle exactly |
 | var→textfield sync on `var` declare | action.c 42849 | **intentional** (probe: `var_textfield_sync` green) | browser matches on `text` **and** on `length` (7, not INIT's 4), so the field's property bag genuinely tracks the write — the equivalent path is the un-gated TextField binding machinery (`actionRegisterTextFieldBinding` / the placement-time initial bind around action.c:21690–21760, mirroring Ruffle's `Avm1TextFieldBinding::bind_variables`), not the gated `ng_syncVarToTextFields` call |
 | drag: `_droptarget` + virtual position | action.c 32895, 70182 | **couldn't probe** (probe: `droptarget_scripted`, KNOWN_RED) | browser traces `""` — **and so does Ruffle**. Ruffle derives `_droptarget` from mouse-driven `update_drag`, which never runs without pointer input, so the oracle is blind here; our native builds synthesize `/b` from the virtual hotspot, making the probe's red native-vs-browser rather than Flash-vs-browser. Adjudicating it needs pointer injection the runner lacks *and* the Ruffle exporter cannot mirror. Side finding: native and Ruffle genuinely disagree on scripted-drag `_droptarget` |
-| focus rect info | action.c 71861 | **deferred, not probed** | needs Tab-key injection the runner doesn't have. Runner follow-up, tracked in `SWFRecompDocs/plans/wasm-probe-suite.md` |
+| focus rect info | action.c 71861 | **deferred, not probed** | needs Tab-key injection the runner doesn't have. Runner follow-up, tracked in `SWFRecomp-CC-history:SWFRecompDocs/plans/wasm-probe-suite.md` |
 | ByteArray charset | avm2_bytearray.c 475, 1010, 1034 | **deferred, not probed** | AVM2, which uses a different browser harness. Logged under the AVM2 backlog rather than built here |
 
 **Six bugs, two intentional, one couldn't-probe, two deferred, one still

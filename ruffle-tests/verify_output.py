@@ -1157,7 +1157,7 @@ SUITE_DIRS = [
     "from_gnash/misc-swfc.all",
     "from_gnash/misc-swfmill.all",
     # avm2 is last so bare --test=NAME collisions keep resolving to the AVM1
-    # suites first while AVM2 support is being built (plan: avm2-support-plan.md).
+    # suites first while AVM2 support is being built (plan: SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-support-plan.md).
     "avm2",
     "from_avmplus",
     # Small categories from the full-suite import (2026-07-24).
@@ -4000,7 +4000,7 @@ def extract_error_signature(stderr_text, max_len=200):
 # Crash capture — preserve a core dump + the exact binary on SIGSEGV
 # --------------------------------------------------------------------------
 # Intermittent crashes that only reproduce in CI (see
-# SWFRecompDocs/plans/loader-arc.md §7) are unrootable from a status word.
+# SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md §7) are unrootable from a status word.
 # When SWF_CORE_CAPTURE_DIR points at a writable directory, every test that
 # dies on a signal leaves behind, in <dir>/<suite>__<test>/:
 #

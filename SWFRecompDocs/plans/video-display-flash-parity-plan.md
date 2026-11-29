@@ -65,7 +65,7 @@ than the initial four-phase sketch.
 2. The same render path produces correct results for other Video
    tests (e.g.
    `from_gnash/misc-ming.all/Video-EmbedSquareTest`, see
-   [`VIDEO_EMBED_SQUARE_PLAN.md`](../../ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/VIDEO_EMBED_SQUARE_PLAN.md)).
+   [`SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/VIDEO_EMBED_SQUARE_PLAN.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_gnash/_investigation/incomplete/VIDEO_EMBED_SQUARE_PLAN.md)).
 3. `netstream_play_flv_screen` is documented in
    `RUFFLE_VS_FLASH_DIFFERENCES.md` — its expected.png is a Ruffle
    test-harness asset stamp, not authentic Flash output (see

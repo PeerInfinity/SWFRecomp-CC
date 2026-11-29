@@ -280,7 +280,7 @@ int isPropertyHiddenAtVersion(u16 flash_flags) {
 
 /**
  * Memory-reclamation instrumentation (Stage 0 of
- * SWFRecompDocs/plans/memory-reclamation-plan.md)
+ * SWFRecomp-CC-history:SWFRecompDocs/plans/memory-reclamation-plan.md)
  *
  * Always-on: total alloc/free counters plus an intrusive doubly-linked list
  * of every live ASObject/ASArray (two pointers per object, O(1) link/unlink).
@@ -1841,7 +1841,7 @@ void setArrayElement(SWFAppContext* app_context, ASArray* arr, u32 index, Action
 /**
  * ===========================================================================
  * Stage 3 root-traced mark-sweep collector core
- * (SWFRecompDocs/plans/memory-reclamation-plan.md §Stage 3)
+ * (SWFRecomp-CC-history:SWFRecompDocs/plans/memory-reclamation-plan.md §Stage 3)
  * ===========================================================================
  *
  * Liveness = reachability ONLY. Refcounts are advisory here (stack ops,

@@ -758,7 +758,7 @@ as one, plus an obsolete stack-safety cap.
 ## Category 11: Graphics — MSAA-vs-Flash Rasterizer Differences (image comparisons)
 
 These are **image** diffs (`output.actual.png` vs `output.expected.png`). Key
-references for interpreting them (see `IMAGE_COMPARISON_TESTS.md` and
+references for interpreting them (see `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/IMAGE_COMPARISON_TESTS.md` and
 `RUFFLE_VS_FLASH_DIFFERENCES.md`):
 
 - **`output.expected.png` = the real Flash Player render** (the Flash oracle). This

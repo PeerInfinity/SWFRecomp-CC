@@ -4,7 +4,7 @@ Hand-built minimal SWFs that each exercise one specific browser-WASM-graphics
 behavior. Each probe is single-frame, deterministic, and verified by
 golden-image comparison against a reference PNG capture.
 
-Plan: `SWFRecompDocs/plans/wasm-probe-suite.md`.
+Plan: `SWFRecomp-CC-history:SWFRecompDocs/plans/wasm-probe-suite.md`.
 
 ## Per-probe layout
 

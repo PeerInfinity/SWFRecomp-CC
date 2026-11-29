@@ -233,7 +233,7 @@ namespace SWFRecomp
 		// placeholder marker at frame open. This places them at the top of
 		// frame_N's body (before that frame's PlaceObject*/RemoveObject*/
 		// DoAction emissions), matching Ruffle's preload pass timing.
-		// See _investigation/DOINITACTION_PER_FRAME_PROLOGUE_PLAN.md.
+		// See SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/complete/DOINITACTION_PER_FRAME_PROLOGUE_PLAN.md.
 		std::stringstream current_frame_init_actions;
 		size_t current_frame_marker_id = 0;
 		bool frame_init_emitted = false;

@@ -108,7 +108,7 @@ to baseline, zero pass→fail.** Commit `88f6f4ad6`; `ruffle-test-results` merge
 ## ✗ UPDATE 2026-07-15 (session 9) — NON-`this` INSTANCE-SLOT GET SPEC: GATED OUT at Step-0 (not built, below-noise)
 The proposed lever (extend compile-time slot specialization to non-`this` typed-ABC-class
 instance receivers — a guarded `slots[K]` load instead of `getproperty_static_ic`, plan
-`SWFRecompDocs/plans/seedling-perf-instance-slot-lever.md`) was **killed by its own
+`SWFRecomp-CC-history:SWFRecompDocs/plans/seedling-perf-instance-slot-lever.md`) was **killed by its own
 mandatory Step-0 gate — no code shipped.** Third lever in a row to close this way (Step-4
 coerce-elision, Step-5 call-devirt, now this): the measure-first census proves the hot
 path has nothing addressable.
@@ -250,7 +250,7 @@ spec (~2-4 %), Matrix/Point sealed slots (~2.3 %).
 
 ## ★★★ UPDATE 2026-07-14 (session 6) — STEP 4 coercion elision: sound but ~1 ms (below noise), hot path already coerce-clean
 Final step of the compile-time type-specialization arc (plan
-`seedling-perf-compile-time-specialization.md`). The recompiler now elides
+`SWFRecomp-CC-history:SWFRecompDocs/plans/seedling-perf-compile-time-specialization.md`). The recompiler now elides
 `coerce_*` / `coerce_return` sites its forward abstract-interp proves are value
 no-ops (operand already has the target static type). **735 elided sites in
 Seedling** (344 return, 167 CoerceD, 113 named, 76 Boolean, 18/9/8 I/S/U).
@@ -292,7 +292,7 @@ analysis — FlashPunk methods aren't `final`), deferred.
 
 ## ★★★★★ UPDATE 2026-07-14 (session 5) — COMPILE-TIME SLOT SPECIALIZATION: ~3-4 ms (~7-9%), the first win past the IC plateau
 Step 2 of the compile-time type-specialization arc (plan
-`seedling-perf-compile-time-specialization.md`). The recompiler now emits a bare
+`SWFRecomp-CC-history:SWFRecompDocs/plans/seedling-perf-compile-time-specialization.md`). The recompiler now emits a bare
 `recv.u.obj->slots[K]` load for `GetPropertyStatic` sites it proves are
 `this.field` where the field is a SLOT/CONST trait — skipping the inline-cache
 call, vtable-identity check, count guard, and `resolved_get` dispatch that even an

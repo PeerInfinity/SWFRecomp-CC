@@ -402,8 +402,8 @@ void ng_fire_pending_attach_inits(SWFAppContext* app_context)
 // Instance-name binding on a parent's dynamic_props (root included).
 // Instance names are deliberately NOT registered in the global var_map —
 // that store holds only genuine user variables, so a `_name` rename can't
-// destroy a same-named user var (see avm1/_investigation/blocked/
-// INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md). The binding is skipped when an
+// destroy a same-named user var (see
+// SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/complete/INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md). The binding is skipped when an
 // existing entry is "authoritative": a pre-existing own property (root
 // timeline vars shadow display children, mirroring Ruffle's no-slot model)
 // or a LIVE MC whose current name still matches the key. Dead MCs

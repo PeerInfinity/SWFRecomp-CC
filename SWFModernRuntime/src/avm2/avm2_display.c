@@ -5775,7 +5775,7 @@ static void avm2_loaderinfo_run_exit_frame(Avm2Context* ctx)
 // instance. `load`/`loadBytes` drive the state machine and the event sequence,
 // and an image payload is decoded into a real `Bitmap` content child. What
 // they still do NOT instantiate is a child SWF — an AVM2 child has no runtime
-// entry point (see SWFRecompDocs/plans/loader-arc.md tranche 6) — so `content`
+// entry point (see SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md tranche 6) — so `content`
 // stays null for `application/x-shockwave-flash`. Everything a script can
 // observe *about the load itself* (open / progress / init / complete / ioError,
 // byte counts, contentType, url, applicationDomain) is real.
@@ -6350,7 +6350,7 @@ static void loaderinfo_fill_parameters(Avm2Context* ctx,
 }
 
 // Instantiate a loaded child SWF's root and hand it to the Loader
-// (loader-arc.md tranche 6). Ruffle's movie_loader_data for SWF content
+// (SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md tranche 6). Ruffle's movie_loader_data for SWF content
 // registers the movie's ABC, links its root class and builds the root clip;
 // the ORDER here is pinned by loader_events' output.txt, where the child's
 // constructor traces `this.stage=null this.parent=null` and the circle it
@@ -6683,7 +6683,7 @@ static void loader_deliver(Avm2Context* ctx, Avm2Object* li,
 	// per movie_loader_complete, its child at index 0. JPEG-XR decodes through
 	// jxrlib (avm2_jpegxr.c); without SWF_HAVE_LIBJXR it yields no Bitmap and
 	// `content` stays null, which is all loader_jpegxr's trace grades.
-	// A SWF's content still awaits an AVM2 child entry point (loader-arc.md
+	// A SWF's content still awaits an AVM2 child entry point (SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md
 	// tranche 6), so `content` stays null for it.
 	int is_image = (pl->content_type == LI_CT_PNG || pl->content_type == LI_CT_JPEG
 	                || pl->content_type == LI_CT_GIF
@@ -22592,7 +22592,7 @@ void avm2_render_finish(Avm2Context* ctx)
 // returned from main with the Vulkan driver's worker threads still running.
 // _dl_fini then tore the shared libraries down underneath them. Captured core
 // (CI run 30314779577 shard 9, avm2/edittext_align — the intermittent
-// segfault of loader-arc.md §7): the main thread sits in
+// segfault of SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md §7): the main thread sits in
 // __GI_exit -> __run_exit_handlers -> _dl_fini, while a lavapipe worker
 // thread faults at address 0 inside LLVM's MCJIT (LLVMGetPointerToGlobal <-
 // libvulkan_lvp.so) — a shader still being JIT-compiled after the library

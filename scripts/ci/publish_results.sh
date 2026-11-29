@@ -210,7 +210,7 @@ for f in RUFFLE_RESULTS.md RUFFLE_RESULTS_FILTERED.md \
 done
 
 # The graphics-headless-legacy mode was deleted (Phase 1 of
-# mode-consolidation-plan.md). Drop its stale result files from the inherited
+# SWFRecomp-CC-history:SWFRecompDocs/plans/mode-consolidation-plan.md). Drop its stale result files from the inherited
 # branch state — otherwise every merge of ruffle-test-results back into master
 # would re-add them.
 git ls-files -z '*/_results/results_headless*' 'RUFFLE_RESULTS_HEADLESS*' \

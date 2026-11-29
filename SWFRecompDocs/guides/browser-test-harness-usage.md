@@ -6,7 +6,7 @@ from headless graphics-native builds covered by
 `ruffle-tests/verify_output.py`).
 
 This is the Phase 1 deliverable from
-`SWFRecompDocs/plans/browser-wasm-testing-plan.md`. It is **diagnostic
+`SWFRecomp-CC-history:SWFRecompDocs/plans/browser-wasm-testing-plan.md`. It is **diagnostic
 only** — there are no assertions, no determinism hook, and no parity
 gates. It captures:
 
@@ -24,7 +24,7 @@ fast to characterize what a single demo is doing in-browser without
 re-writing a one-off Playwright probe.
 
 Background and rationale:
-[`browser-wasm-testing-plan.md`](../plans/browser-wasm-testing-plan.md);
+[`SWFRecomp-CC-history:SWFRecompDocs/plans/browser-wasm-testing-plan.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/browser-wasm-testing-plan.md);
 the Phase 0 spike that motivated this harness:
 [`SWFRecomp-CC-history:SWFRecompDocs/status/2026-05-25-pong-browser-diagnosis.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/status/2026-05-25-pong-browser-diagnosis.md).
 

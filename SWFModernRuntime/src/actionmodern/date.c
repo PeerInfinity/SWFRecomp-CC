@@ -1,7 +1,7 @@
 // date.c — Date object, constructor, prototype methods, timezone helpers.
 //
 // Carved out of action.c per
-// SWFRecompDocs/plans/split-action-c-math-first.md (second subsystem,
+// SWFRecomp-CC-history:SWFRecompDocs/plans/split-action-c-math-first.md (second subsystem,
 // after Math). The public surface is in actionmodern/actiondate.h;
 // everything else here is file-static.
 //

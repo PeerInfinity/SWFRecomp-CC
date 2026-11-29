@@ -9,7 +9,7 @@ description: >-
   full-shard graphics runs only — 0/70 local repros, 0/17 single-test CI
   dispatches, ASan-clean — so the shard job is the only instrument that has
   ever reproduced it, and it was throwing the evidence away. See
-  SWFRecompDocs/plans/loader-arc.md §7. This is a standing instrument for any
+  SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md §7. This is a standing instrument for any
   future intermittent, not a one-off. Cost on the happy path: three lines.
 
 runs:

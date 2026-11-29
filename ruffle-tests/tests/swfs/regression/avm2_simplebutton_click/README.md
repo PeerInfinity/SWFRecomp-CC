@@ -24,7 +24,7 @@ up. `input.json` clicks the button centre (stage px 160,125 = container (100,100
 This is the exact gap that blocked **Elephant Quest**'s frame1 preloader Play
 button (`SimpleButton 'playB'`, nested `root -> preloader -> playB`) from
 advancing the boot on a click (EQ-2; see
-`SWFRecompDocs/plans/avm2-elephant-quest.md` gap #9). The fix unblocks every
+`SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-elephant-quest.md` gap #9). The fix unblocks every
 AVM2 button-driven game, not just EQ.
 
 Rebuild the SWF with `./build_swf.sh` (mxmlc). Expected `output.txt`:

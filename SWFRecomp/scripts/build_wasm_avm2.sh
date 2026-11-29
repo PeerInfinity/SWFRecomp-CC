@@ -220,7 +220,7 @@ EXPORTED_FUNCS='["_main","_runSWF","_audio_fill_buffer","_avm2_ei_dispatch","_av
 # INITIAL_MEMORY only needs the wasm base (~130 MB). Was 512 MB; 128 MB cuts
 # the at-load commit ~4x, grown on demand. MAXIMUM_MEMORY stays 4GB — a
 # harmless address-space cap; it can drop to ~1GB once the 512 MB arena is
-# browser-validated (avm2-browser-footprint.md §6.3).
+# browser-validated (SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-browser-footprint.md §6.3).
 # wasm-ld guard: a call through an undeclared (implicit int) prototype whose
 # definition returns something else links as a "function signature mismatch"
 # stub that traps at run time -- silently, the frame loop just stops

@@ -30,7 +30,7 @@
 # ctorcalls) and the relevant structural fixes (sprite-rewind identity /
 # inter-tag UNLOAD machinery) have been attempted twice in 2026-05-03 and
 # both regressed RCT4 itself by ~10 lines with no plan-target gain — see
-# from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md and
-# blocked/SPRITE_REWIND_IDENTITY_PLAN.md. Test stays upstream
+# SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md and
+# SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md. Test stays upstream
 # `known_failure = true`.
 register_class/RegisterClassTest4

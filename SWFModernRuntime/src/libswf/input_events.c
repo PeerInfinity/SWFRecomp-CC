@@ -4,7 +4,7 @@
 // preprocess_input_json and delivers events at tick boundaries to the
 // SWF runtime. Lives in a shared file so both frame loops use the
 // same impl: NO_GRAPHICS swf_core.c and graphics-native swf.c (Phase 2
-// of graphics-native-test-mode-plan.md).
+// of SWFRecomp-CC-history:SWFRecompDocs/plans/graphics-native-test-mode-plan.md).
 //
 // Compiled in any mode that needs file-driven input events. Currently
 // gated on the presence of a frame loop that calls input_events_pump_tick.

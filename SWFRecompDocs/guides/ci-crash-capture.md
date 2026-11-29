@@ -12,7 +12,7 @@ correct trace lines, then SIGSEGV — and *only* in full-shard graphics CI runs
 under `MALLOC_PERTURB_` and under the CI renderer). The shard job is the only
 instrument that has ever reproduced it, and it was throwing the evidence away.
 Two attribution attempts by inference both produced wrong answers
-(`SWFRecompDocs/plans/loader-arc.md` §7). A core dump replaces inference.
+(`SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md` §7). A core dump replaces inference.
 
 It is a **standing instrument**, not a one-off: it fires for any test, in any
 suite, in any mode, that dies on any fatal signal (SIGSEGV, SIGABRT, ...).

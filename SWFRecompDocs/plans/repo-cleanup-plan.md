@@ -1921,4 +1921,121 @@ stub, a `SWFRecomp-CC-history:` citation, a history URL or this §20. The CI-pub
 
 ### Next slice
 
-**S8** (above), while the tree is quiet. **R2 and the seedling-wasm rebuild list wait for Archipelago P2.**
+**S8 DONE** (closeout §21). **R2 and the seedling-wasm rebuild list wait for Archipelago P2.**
+
+## 21. S8 closeout (2026-11-28, session `cleanup-s8-plans-investigation-move`)
+
+**Done.** History repo import `204078c`. Main repo: `bf16f4c26` (moves, index, generator, publish fix, in-repo moves,
+D17k deletes) and this commit (stubs, re-cites, closeout). The tree was quiet: the last commits were V1's closeout
+(`96cece3b7`), and no fan-out, ladder or cleanup session was committing here.
+
+### What moved to the history repo (302 tracked files; `git ls-files -s` mode+blob+path identical in both repos, plus `cmp` of every file, before the `git rm`)
+
+| Ruling | What | Files |
+|---|---|---|
+| D17e | closed-arc plans | 34 |
+| D17f | early research and stale plans | 17 |
+| D17j | `avm1/_investigation/{complete,blocked}/`, `from_gnash/_investigation/{complete,incomplete,blocked,superseded}/`, `from_shumway/_investigation/complete/` | 217 |
+| D17l | dated logs and triage (top-level, avm1, the 14 avm2 `.txt`, avmplus, gnash, shumway) | 34 |
+
+- Copied with `git ls-files | tar`. No untracked or ignored file sat under a moved path, so there is no S8 residue
+  directory.
+- Stubs: [`moved-to-history.md`](moved-to-history.md) (all 51 plans, with titles and history URLs; `README.md`
+  links it), a `README.md` in each of the 7 emptied subdirectories, and a `MOVED.md` in each of the 6 `_investigation/`
+  directories that lost D17l files.
+- `plans/README.md` was rewritten. It now indexes what stays (D17b, D17c, D17d, plus `variant-grading.md`) and states
+  the D17a rule. The old index listed only 20 plans.
+
+### The notes column (D17j)
+
+- `ruffle-tests/tests/swfs/_investigation/investigation_index.json` was built before the `git rm` from every moved
+  doc with a `TESTS:` marker: 193 docs, 1,146 test refs (avm1 115, gnash 74, shumway 4). Each entry keeps the doc's
+  old path, its test list and its history URL.
+- `generate_ruffle_results_markdown.py` merges the entries for the suite's `_investigation/` path with the local
+  scan, in the same alphabetical order, so the doc numbers do not change. A doc that exists locally again wins over its
+  entry. The suite's `_investigation/` directory no longer has to exist.
+- **Defect found: CI never scanned master's docs.** `publish_results.sh` runs the `--scan` after
+  `git checkout -B ruffle-test-results`. The branch's `_investigation/` trees are stale copies that it never updates
+  (27 avm1 files differed, and the branch lacks `scripts/ci/`). Only `scripts/` and some ignore lists are restored, so
+  the published notes column came from the branch's docs. The committed avm1 `results.md` therefore numbers differently
+  from a master-tree run: for example `add_property` is doc `[73]` there and `[79]` locally. `bf16f4c26` makes
+  the script back up every `_investigation/` directory and put it in place after the switch. Only `_results/` is
+  staged, so the branch commit never carries those directories. Without the fix the index would never reach CI.
+- **Equivalence proof (no CI run; this replaces §20 step 7's last bullet, by the launch brief).**
+  1. *Before:* a scratch worktree at `96cece3b7` ran `generate_ruffle_results_markdown.py --scan` and kept all 140
+     `_results/*.md`.
+  2. *After:* the same command ran in place after the move.
+  3. *Diff:* 132 files are byte-identical. The 8 that differ are avm1 `results{,_filtered,_graphics,_graphics_filtered}.md`
+     and the same four for from_shumway. In each, replacing the history-URL prefix with nothing gives back the before
+     file byte for byte, so the tests, titles, numbering and row counts are all the same.
+     - avm1 `results.md`: 617 lines changed, 932 table rows, 844 history links, 0 relative links left.
+     - avm1 `results_filtered.md`: 608 lines changed, 920 rows, 828 links.
+     - from_shumway `results.md`: 38 lines changed, 249 rows, 39 links. The filtered and graphics variants match these.
+  4. *CI simulation:* a scratch worktree at `origin/ruffle-test-results` got master's `scripts/`, then the new
+     `_investigation/` swap, then the scan. All 140 files are identical to the local after-run.
+  - The regenerated `_results/*.md` were not committed (`git checkout` restored them). The next normal CI publish
+    carries them.
+- **Pre-existing, not changed:** the gnash notes column has always been empty. Its results live in the sub-suite
+  directories (`from_gnash/<sub>/_results/`), whose sibling `_investigation/` does not exist. The 74 gnash index
+  entries are kept for whoever wires that up.
+
+### Moves inside this repo (D17h, D17i)
+
+- `_investigation/{HEADLESS_SETUP,ENVIRONMENT_SETUP}.md` → `SWFRecompDocs/guides/`. `GETTING_STARTED.md` and
+  `SESSION_START_GUIDE.md` were re-pointed, and the avm1 `ENVIRONMENT_SETUP.md` pointer now names the guides location
+  (D17m). The guide's `GETTING_STARTED.md` link was fixed for its new depth.
+- `from_gnash/_investigation/ACCEPTED_DIFFS.md` → `ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md`. Updated:
+  `image_triage.py`'s `DISPOSITION_DOCS`, the 8 comment lines in the 3 gnash `ignored_tests.txt`, a `policy/README.md`
+  row and a `CLAUDE.md` policy line. `image_triage.py` reads the same 4 disposition names from the new path as it did
+  from the old one.
+- Each old path keeps a one-line stub (not `git mv` + stub in one step: git records it as a modification of the old path
+  plus an add).
+
+### Deleted (D17k)
+
+The 7 `FAILING_TESTS_BY_FEATURE{,_FILTERED}.md` (avm1, gnash, avmplus: both; shumway: one). Recover with
+`git checkout bf16f4c26^ -- <path>`. The 4 status-doc rows that described them now carry that citation.
+`generate_failing_by_feature.py` and `feature_categories.json` stay.
+
+### Citations
+
+- 282 replacements in 75 tracked files, made by one script. A path token became `SWFRecomp-CC-history:<path>`, or a
+  history URL inside a Markdown link target. Tokens that pointed at a doc's old subdirectory (17, e.g.
+  `incomplete/GNASH_FEATURE_PLAN.md`, by then in `complete/`) were resolved by basename. The two duplicated basenames
+  (`BLOCKER_SUMMARY.md`, `REMAINING_FAILURES_ANALYSIS.md`) were resolved by the citing file's suite.
+- Code files changed comment lines only (C, C++, JS, Python, shell, YAML prose). The 9 `split-action-c-math-first`
+  headers are among them. `docs/recompiler/pipeline.js` changed comments only, so there was no Pages deploy.
+- **Kept:** `avm2_ops.c:135` names `avm2-support-plan.md` inside a runtime `fprintf` string. That is output, not a
+  comment.
+- `PROJECT_STATE.md`'s 6 citations (OVERVIEW, footprint ×3, EQ, Snailiad) are now history links.
+- Memories: 73 files changed (95 script replacements, plus 2 by hand), after a full backup to
+  `~/CC/SWFRecomp-CC-local-residue/s8-memory-backup/`. `MEMORY.md` was left out: its `mode-consolidation-plan.md`
+  link is a memory file of the same name.
+
+### Kept although §20 did not list it
+
+- `plans/variant-grading.md`. It is V1's plan, landed after the inventory, and is still open (step 2). `CLAUDE.md`
+  names it.
+
+### Checks
+
+- `check_links.py` over the 58 edited or new Markdown files: 199 relative links, 0 broken.
+- `apply_flash_fixes.py --check`: exit 0.
+- `image_triage.py` dispositions load: avm1 48 + 143, gnash 4 (the same as before).
+- Personal-info check: clean in both repos.
+- Done-line greps: every hit for a moved basename outside the moved set is a stub, a `SWFRecomp-CC-history:` citation,
+  a history URL or link text beside one, this plan, or the kept `fprintf` string. The CI-published `_results/*.md`
+  still carry the old relative links until the next publish.
+- Tracked `SWFRecompDocs/plans` is now 23 files and 0.97 MB.
+
+### Deviations
+
+1. No CI run (launch brief). The local before/after diff plus the branch-checkout simulation replace it.
+2. `publish_results.sh` changed (the defect above). It is untested in CI. Its two new steps are guarded (`|| true`,
+   `[ -s … ]`), and the simulation ran the same commands. **The next CI publish should be read:** the avm1
+   `results_graphics.md` notes column should link `github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/…`.
+
+### Next slice
+
+None is ready. **R2 and the seedling-wasm rebuild list wait for Archipelago P2.** Read the next CI publish's avm1
+notes column (deviation 2).

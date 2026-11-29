@@ -31,9 +31,9 @@ relative paths. Citations written `SWFRecomp-CC-history:<path>` point there, and
 | [`plans/polish-sweep-arc.md`](plans/polish-sweep-arc.md) | The trace-corpus fan-out arc: per-session results and the ranked worklist |
 | [`plans/graphics-fanout-playbook.md`](plans/graphics-fanout-playbook.md) | The pixel-parity fan-out playbook |
 | [`plans/graphics-image-baseline.md`](plans/graphics-image-baseline.md) | The `images=true` render baseline and how to run it |
-| [`plans/flash-oracle-report.md`](plans/flash-oracle-report.md) | How the Flash Player 32 oracle was built, and what it can and cannot capture |
+| [`SWFRecomp-CC-history:SWFRecompDocs/plans/flash-oracle-report.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/flash-oracle-report.md) | How the Flash Player 32 oracle was built, and what it can and cannot capture |
 | [`plans/feature-priority-map.md`](plans/feature-priority-map.md) | Feature areas ranked by test yield (numbers from 2026-07; `PROJECT_STATE.md` has the current ones) |
-| [`plans/avm2-support-plan.md`](plans/avm2-support-plan.md) | The AVM2 umbrella plan and its architecture sketch |
+| [`SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-support-plan.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/avm2-support-plan.md) | The AVM2 umbrella plan and its architecture sketch |
 | [`plans/repo-cleanup-plan.md`](plans/repo-cleanup-plan.md) | The November 2026 repository cleanup |
 | [`../tools/coord/README.md`](../tools/coord/README.md) | Fan-out coordinator tooling and brief template |
 

@@ -4,7 +4,7 @@ clicks "Run SWF", and captures canvas snapshots / console logs / display
 list polls at fixed wall-clock intervals.
 
 This is the Phase 1 deliverable from
-`SWFRecompDocs/plans/browser-wasm-testing-plan.md`: a tool for humans, with
+`SWFRecomp-CC-history:SWFRecompDocs/plans/browser-wasm-testing-plan.md`: a tool for humans, with
 no assertions, no determinism hook, and no parity gates. The intent is to
 characterize what a single demo is doing in-browser, fast, without having to
 rewrite a one-off probe each time.
@@ -14,7 +14,7 @@ rewrite a one-off probe each time.
     python3 tools/browser-test/probe.py glaiel/Pong --out /tmp/pong-run --keep-open
 
 Originally planned as `inspect.py` in
-`SWFRecompDocs/plans/browser-wasm-testing-plan.md`, but that name shadows
+`SWFRecomp-CC-history:SWFRecompDocs/plans/browser-wasm-testing-plan.md`, but that name shadows
 Python's stdlib `inspect`, which Playwright imports internally. Renamed to
 `probe.py`.
 

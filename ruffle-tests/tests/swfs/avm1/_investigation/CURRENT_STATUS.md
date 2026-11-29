@@ -5,7 +5,7 @@ tranche 7, `702d38a35` + `698bdddfa`, CI `30494443127` graphics/full). All
 **eleven** AMF / `NetConnection.call` / `SharedObject` targets pass, against a
 predicted +7; suite `avm1` **675 → 686** effective, corpus **3939 → 3950/4420**,
 zero regressions. Full postmortem and the byte-level rules:
-`SWFRecompDocs/plans/net-socket-arc.md` §6-7.
+`SWFRecomp-CC-history:SWFRecompDocs/plans/net-socket-arc.md` §6-7.
 
 New: `SWFModernRuntime/src/actionmodern/avm1_amf.c` (the AMF0 writer/reader,
 `SharedObject.getLocal`'s same-run cache, and the per-connection
@@ -37,7 +37,7 @@ blockers named in the entry below are both gone.
 
 Prior entry: 2026-07-27 — **navigator log (+2), implemented but REVERTED**
 (`d05e75eb2`): it triggers an `avm2/edittext_align` segfault (6/6 vs 6/6
-against baseline — `SWFRecompDocs/plans/loader-arc.md` §7 has the run table
+against baseline — `SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md` §7 has the run table
 and the isolation experiment that should free it). When it lands:
 `geturl_target_normalize` 0 → 89/89 and `geturl_opcode_target_normalize`
 0 → 45/45. Both are pure
@@ -49,7 +49,7 @@ timeline script resolves through the prototype chain to it). The emitter is
 shared with the AVM2 runtime in `SWFModernRuntime/src/utils.c` and compiles
 to nothing without `-DLOG_FETCH`, which `verify_output.py` sets only for
 tests whose `test.toml` says `log_fetch = true`. Arc doc:
-`SWFRecompDocs/plans/loader-arc.md` §7.
+`SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md` §7.
 
 **Still short in this family:** `geturl` (4/7) and `loadvariables_method`
 (0/7) need the `Param:`/`Body:` form values, i.e. the timeline's variables in
@@ -62,7 +62,7 @@ Prior entry: 2026-07-02 (doc sync against merged CI of 2026-06-30, SHA
 `56970ac27` — no new fixes that entry). Suite is now **704 tests** (upstream
 sync keeps growing it); filtered **639/661 effective (96.7%)** = 627 pass +
 12 ruffle_matched, **20 non-ignored filtered failures**. All 20 are triaged in
-`NEW_UPSTREAM_AVM1_TRIAGE.md` (see its 2026-07-02 update): the bulk are
+`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/NEW_UPSTREAM_AVM1_TRIAGE.md` (see its 2026-07-02 update): the bulk are
 infrastructure-blocked (AMF codec ×4, FileReference dialogs ×3, multi-SWF
 child-frame execution ×5), plus blocked `set_property_values/*` ×4,
 `sound_setters` (soft-ref rebinding), and three new untriaged tests
@@ -136,13 +136,13 @@ the stack grows downward). Mirrors Ruffle commit `0fc689cce`
 body are dropped, but pops are not undone. The asymmetry is load-bearing
 — symmetric restore would resurrect the test's "in reverse" Pop and put
 `3` (or stale `"error"`) at the top of stack instead of the expected
-`2`. Plan moved to `complete/TRY_CATCH_STACK_PLAN.md`.
+`2`. Plan moved to `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/complete/TRY_CATCH_STACK_PLAN.md`.
 
 ## Latest fixes (in CI at `c5994ec1`, landed 2026-05-04 sessions)
 
 - **`assetnative_ids` PASS (10/10) and `assetnative` PASS (81/81).** Recent upstream sync added 4 `assetnative*` tests; both non-accessor variants now PASS after `ASSetNative` was implemented (was a noop) plus the version-gating refinement. The implementation parses comma-separated names with optional version-flag digit prefix stripping (`1`/`6`/`7`/`8`/`9`/`10`) and binds `ASnative(major, minor + position)` on the target. Empty-name slots still consume an index (matches `ASSetNative(d, 103, ",getTime3", 15)` → getTime3 = ASnative(103, 16) = `getTime`). `valueOf` errors on the `minor` arg propagate through the existing setjmp/longjmp try/catch. Version-gating handles three sub-cases from `assetnative` under SWF 7: own exists → overwrite with function; own absent + inherited → install with inherited value; own absent + nothing inherited → install undefined.
 
-- **`assetnativeaccessor` and `assetnativeaccessor_ids` PASS (post-CI 2026-05-05).** `ASSetNativeAccessor` builtin and ConvolutionFilter (class 1109) `ASnative` dispatch implemented. Comma-split + version-flag-prefix logic mirrors `ASSetNative`; the binding step uses `setAddProperty(target, name, getter, setter)` for version-met cases (with getter = ASnative(major, minor + 2*pos), setter = ASnative(major, minor + 2*pos + 1)). Version-gated cases install a plain own value derived from the proto chain (skipping own), overwriting any existing own. Class 1109 dispatch maps minor 1..18 → {matrixX, matrixY, matrix, divisor, bias, preserveAlpha, clamp, color, alpha} × {get, set}; each accessor reads/writes the corresponding property name on `this_obj`. Plan moved to `complete/ASSETNATIVEACCESSOR_PLAN.md`.
+- **`assetnativeaccessor` and `assetnativeaccessor_ids` PASS (post-CI 2026-05-05).** `ASSetNativeAccessor` builtin and ConvolutionFilter (class 1109) `ASnative` dispatch implemented. Comma-split + version-flag-prefix logic mirrors `ASSetNative`; the binding step uses `setAddProperty(target, name, getter, setter)` for version-met cases (with getter = ASnative(major, minor + 2*pos), setter = ASnative(major, minor + 2*pos + 1)). Version-gated cases install a plain own value derived from the proto chain (skipping own), overwriting any existing own. Class 1109 dispatch maps minor 1..18 → {matrixX, matrixY, matrix, divisor, bias, preserveAlpha, clamp, color, alpha} × {get, set}; each accessor reads/writes the corresponding property name on `this_obj`. Plan moved to `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/complete/ASSETNATIVEACCESSOR_PLAN.md`.
 
 ## Latest fixes (2026-05-01, in CI at 25231855425)
 
@@ -199,7 +199,7 @@ body are dropped, but pops are not undone. The asymmetry is load-bearing
   more), so the older figures below
   are not comparable — they were measured against the filtered 648-test
   mirror. Recent movement is the net/socket arc
-  (`SWFRecompDocs/plans/net-socket-arc.md`): tranche 2 +5 (`xml_socket*`),
+  (`SWFRecomp-CC-history:SWFRecompDocs/plans/net-socket-arc.md`): tranche 2 +5 (`xml_socket*`),
   tranche 3 +5 (`file_reference_*` browse), tranche 3b +7
   (`file_reference_{download,upload}_*`).
 - **Pass rate (CI `035950cf`, historical, 648-test filtered mirror)**: 605/648 (93.4%) raw, **614/648 (94.8%) effective** (raw + 9 ruffle_matched), **608/608 (100.0%) filtered** — zero filtered failures.
@@ -222,7 +222,7 @@ body are dropped, but pops are not undone. The asymmetry is load-bearing
   - **`coerce_to_object_monkeypatch` regression fix** (998e879a, post-CI) — primitive `getPropertyWithPrototype` path needed a guard.
 - **Latest fixes (2026-04-08)**: +5 new passes (is_finite, is_finite_swf6, swf5/6/7_global_funcs). native_objects_swf7/swf8 now PASS. string_relational_compare correctly fails (1 diff, Flash-correct behavior restored). timeout now passes (0 expected lines).
 - **Latest fixes (2026-04-07, session 5)**:
-  - **CONSTRUCT/constructor ordering investigation** — Investigated whether FLVPlayback component video rendering could work with correct CONSTRUCT-before-constructor ordering. Confirmed Flash/Ruffle ordering (CONSTRUCT first) via Ruffle source (`core/src/player.rs:2174-2188`). FLVPlayback's contentPath setter stores value when `_vp` doesn't exist but never triggers `play()` post-constructor. Component does NOT use V2 lifecycle (`callLater`/`invalidate`). Created `CONSTRUCT_PARAMETER_REPLAY_PLAN.md` in `incomplete/` for future fix.
+  - **CONSTRUCT/constructor ordering investigation** — Investigated whether FLVPlayback component video rendering could work with correct CONSTRUCT-before-constructor ordering. Confirmed Flash/Ruffle ordering (CONSTRUCT first) via Ruffle source (`core/src/player.rs:2174-2188`). FLVPlayback's contentPath setter stores value when `_vp` doesn't exist but never triggers `play()` post-constructor. Component does NOT use V2 lifecycle (`callLater`/`invalidate`). Created `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/blocked/CONSTRUCT_PARAMETER_REPLAY_PLAN.md` in `incomplete/` for future fix.
 - **Latest fixes (2026-04-07, session 4)**:
   - **native_objects_swf7 PASS (115/115)** — Upstream tests expanded from 84→115 lines with new readonly proto detection and flash.* namespace classes. Fixed: makeProtoReadOnly on 8 singletons (Accessibility, Key, Math, Mouse, Selection, Color, System.Product), PROPERTY_FLAG_PERM_READONLY for NetConnection (survives ASSetPropFlags), Function() without new returns proper object, StyleSheet constructor sets NATIVE_STYLESHEET, FileReference NATIVE_FILEREF in actionNewMethod, ExternalInterface type 2 constructor.
   - **native_objects_swf8 PASS (115/115)** — Same fixes plus ExternalInterface `new` returns object, FileReference native backing.
@@ -254,7 +254,7 @@ body are dropped, but pops are not undone. The asymmetry is load-bearing
   - **edittext_ime_focus_lost PASS (7/7)** — IME preedit/commit event pipeline (verify_output.py → swf_core.c → action.c). Composition state tracking. Deferred onChanged from replaceSel.
   - **PIXEL_TEXT_LAYOUT_PLAN complete** — all 4 phases done (char layout, asfunction, drag select, IME)
 - **Latest fixes (2026-04-03)**:
-  - **Drawing API gradient rendering fixes** — Three bugs fixed in beginGradientFill/lineGradientStyle: (1) focal type upgrade applied to linear gradients, (2) varToDouble garbage for string args, (3) linearRGB ramp stored in sRGB instead of linear color space. Image outliers: movieclip_begin_gradient_fill 77089→10943 (86% reduction), movieclip_line_gradient_style 32510→6053 (81% reduction). See `_investigation/RENDERING_PIPELINE_COMPARISON.md`.
+  - **Drawing API gradient rendering fixes** — Three bugs fixed in beginGradientFill/lineGradientStyle: (1) focal type upgrade applied to linear gradients, (2) varToDouble garbage for string args, (3) linearRGB ramp stored in sRGB instead of linear color space. Image outliers: movieclip_begin_gradient_fill 77089→10943 (86% reduction), movieclip_line_gradient_style 32510→6053 (81% reduction). See `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/RENDERING_PIPELINE_COMPARISON.md`.
   - **libtess2 tessellation** — Replaced Drawing API fan triangulation with constrained Delaunay (libtess2 library). Added adaptive bezier flattening (1/4/8/16 segments based on curvature).
   - **Gradient coordinate normalization** — Inverse gradient matrix now outputs [0,1] UVs matching Ruffle's conventions.
   - **displacementmapfilter_mappoint_throw_error PASS (13/13)** — valueOf throw propagation in mapPoint setter. Local setjmp exception handlers around tsArgToDouble_ctx coercion; state commits before re-throw. Moved ExceptionState types earlier in action.c.
@@ -340,7 +340,7 @@ No crashes or segfaults remain. All previous crashes have been fixed.
 > 648/654-test snapshot (CI `035950cf`). Upstream has since grown the suite to
 > **701 tests**, adding real failures. Current state (CI `1bef9e7b1`): **21
 > non-ignored filtered failures**, fully triaged in
-> `NEW_UPSTREAM_AVM1_TRIAGE.md` (infra-blocked AMF/FileReference/multi-SWF
+> `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/NEW_UPSTREAM_AVM1_TRIAGE.md` (infra-blocked AMF/FileReference/multi-SWF
 > clusters + a handful of tractable candidates: `coerce_to_primitive_resolve`,
 > `virtual_property_special_recursion_swf6/double_swf6`, `set_property_values/*`,
 > `array_unshift`/`array_reverse`). The four `watch_special_recursion_*`
@@ -352,7 +352,7 @@ The 34 raw fails not in the filtered set are in `ignored_tests.txt` (accepted di
 
 ### `bitmap_data_thorough/*` final status (20 sub-tests, all effectively pass)
 
-Plan moved to `complete/BITMAP_DATA_THOROUGH_PLAN.md`. Final breakdown:
+Plan moved to `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/complete/BITMAP_DATA_THOROUGH_PLAN.md`. Final breakdown:
 
 | Status | Count | Notes |
 |--------|-------|-------|
@@ -362,7 +362,7 @@ Plan moved to `complete/BITMAP_DATA_THOROUGH_PLAN.md`. Final breakdown:
 
 ## Near-Passing Tests (previously)
 
-All previously near-passing tests (146 tracked through the pipeline) are now fully passing — see `SESSION_NOTES.md` and git history for details. The new near-passing list above is a different set, dominated by the `bitmap_data_thorough` split.
+All previously near-passing tests (146 tracked through the pipeline) are now fully passing — see `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/SESSION_NOTES.md` and git history for details. The new near-passing list above is a different set, dominated by the `bitmap_data_thorough` split.
 
 ## FrameLabelEntry compile_fail (FIXED)
 202 tests had stale `FrameLabelEntry` typedef in generated tagMain.c conflicting with tag.h. Fixed by removing the stale typedefs from all generated files.
@@ -436,7 +436,7 @@ All previously near-passing tests (146 tracked through the pipeline) are now ful
 | ROOT_REPLACEMENT_PLAN | 1/4 pass | MTASC class support + cross-version scope |
 | HIT_TESTING_PLAN | 5+ pass | movieclip_hittest_shapeflag now accepted diffs |
 | LOADMOVIE_REMAINING_PLAN | **4/5 COMPLETE** | Moved to complete/ (1 accepted diffs) |
-| DRAWING_API_RENDERING | 3 tests improved | Focal radial precision, edge anti-aliasing (see RENDERING_PIPELINE_COMPARISON.md) |
+| DRAWING_API_RENDERING | 3 tests improved | Focal radial precision, edge anti-aliasing (see SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/RENDERING_PIPELINE_COMPARISON.md) |
 | RUNTIME_SETMASK | **COMPLETE** | Moved to complete/ (masking infra done; image diff is Drawing API edge AA) |
 
 ## Recommended Work Order (updated 2026-05-07)

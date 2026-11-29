@@ -1,6 +1,6 @@
 // avm2_pixelbender.c — PBJ bytecode parser + the flash.display Shader surface.
 //
-// Tranche P1 of the shader/3D arc (SWFRecompDocs/plans/shader3d-arc.md §4).
+// Tranche P1 of the shader/3D arc (SWFRecomp-CC-history:SWFRecompDocs/plans/shader3d-arc.md §4).
 //
 // The parser is a transliteration of Ruffle's render/pixel_bender/src/
 // parser.rs (834 lines): strings are NUL-terminated byte runs, float literals

@@ -14,7 +14,7 @@ package {
 	// `decoyBody()` is deliberately never invoked, so its quarantine stub is
 	// never reached and the good traces below must all appear. If tolerant
 	// verify ever regresses to a whole-file abort, output.txt goes empty and
-	// this test fails loudly.  See SWFRecompDocs/plans/avm2-elephant-quest.md
+	// this test fails loudly.  See SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-elephant-quest.md
 	// (EQ-0) and abc_emit.cpp:2828 / swf.cpp per-body verify.
 	public class Test extends Sprite {
 		public function Test() {

@@ -156,7 +156,7 @@ To compare rendered frames with the tests' expected PNGs as well, install Pillow
 python3-pil`; plain `pip install` is refused by Ubuntu's system Python) and add `--images` on a test that has an
 `output.expected.png` (`add` and `hello_world` have none). Image comparisons are reported separately and never decide
 a test's pass or fail. More detail:
-[`HEADLESS_SETUP.md`](ruffle-tests/tests/swfs/_investigation/HEADLESS_SETUP.md).
+[`HEADLESS_SETUP.md`](SWFRecompDocs/guides/HEADLESS_SETUP.md).
 
 ## 7. Where the results and CI are
 

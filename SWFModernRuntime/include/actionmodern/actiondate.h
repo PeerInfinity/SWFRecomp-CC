@@ -7,7 +7,7 @@
 // include/actionmodern/ search path.
 //
 // Carved out of action.c per
-// SWFRecompDocs/plans/split-action-c-math-first.md (Date is the "what
+// SWFRecomp-CC-history:SWFRecompDocs/plans/split-action-c-math-first.md (Date is the "what
 // comes next" entry after Math). All Date state lives in date.c; this
 // header exposes only the accessors action.c needs.
 

@@ -273,7 +273,7 @@ on each side. (Tracking detail: `upstream/MERGE-ANALYSIS.md` §"September 22, 20
 | This document | Jul 2, Discord | Jul 4: friendly fork confirmed; answers recorded in §6 |
 | `upstream-comparison/README.md` + the four analyses | Jul 4, Discord | — |
 | [`warnings-for-upstream.md`](../upstream-comparison/warnings-for-upstream.md) (the §5.2 deliverable) | Jul 4, Discord, with the pointer that §4 (timeline/goto) is the RhythmPlanets-relevant part | Jul 4: *"awesome, tyvm"* |
-| [`plans/avm2-support-plan.md`](../plans/avm2-support-plan.md) §4 architecture sketch, with a specific ask for a reaction on the value/vtable layout (§4.2) before our Stage 2 locked it in | Jul 10, Discord | Jul 10: *"very cool, i'll read the doc later on and respond"*; Jul 12: *"no pressure either way, i'm caught up in some other stuff atm"*. **No reaction received**; Stage 2 locked in on Jul 11 (AVM2 went from nothing to over half the avm2 corpus in a day). |
+| [`SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-support-plan.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/avm2-support-plan.md) §4 architecture sketch, with a specific ask for a reaction on the value/vtable layout (§4.2) before our Stage 2 locked it in | Jul 10, Discord | Jul 10: *"very cool, i'll read the doc later on and respond"*; Jul 12: *"no pressure either way, i'm caught up in some other stuff atm"*. **No reaction received**; Stage 2 locked in on Jul 11 (AVM2 went from nothing to over half the avm2 corpus in a day). |
 
 Not yet used: the **GitHub-issues channel** agreed in §6.4. Zero issues have been
 filed on the org repos since July — not because nothing was found, but because

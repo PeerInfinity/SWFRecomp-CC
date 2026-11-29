@@ -2,7 +2,7 @@
 
 Real Flash Player 32 debug projectors, scripted from WSL. Use Flash as the **first-choice oracle** wherever it works.
 Fall back to the Ruffle exporter or runner only for what this README lists as out of reach. Built 2026-11-23; the
-record is `SWFRecompDocs/plans/flash-oracle-report.md`.
+record is `SWFRecomp-CC-history:SWFRecompDocs/plans/flash-oracle-report.md`.
 
 ## Setup (binaries live OUTSIDE the repo; never commit or upload them to CI or the cloud)
 

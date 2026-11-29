@@ -753,7 +753,7 @@ namespace abc
 	// The transient this kills: arrayToCSV builds a tilemap CSV by O(n^2)
 	// string `+=` concatenation, three layers per PlayState.create — measured
 	// at ~1.7 GB of single-tick garbage on RWIC (see
-	// SWFRecompDocs/plans/avm2-browser-footprint.md §2). The native builder
+	// SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-browser-footprint.md §2). The native builder
 	// (avm2_flixel.c, id 4) writes ONE grow-realloc byte buffer — O(n).
 	//
 	// id must match avm2_flixel.h: 4 = FlxTilemap.arrayToCSV.

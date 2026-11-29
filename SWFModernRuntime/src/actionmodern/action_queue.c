@@ -9,7 +9,7 @@
 // Single dynamic-growth array. Drain scans for highest-priority non-empty
 // bucket. For tens-of-entries scale (typical frame queue is <20 entries)
 // this beats three separate ring buffers on simplicity with negligible cost.
-// See ACTION_QUEUE_PLAN.md §"Data structure" for the rationale.
+// See SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_shumway/_investigation/complete/ACTION_QUEUE_PLAN.md §"Data structure" for the rationale.
 
 typedef struct {
 	ActionQueueFn fn;

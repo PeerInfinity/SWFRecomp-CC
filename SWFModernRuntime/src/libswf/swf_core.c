@@ -995,7 +995,7 @@ void swfStart(SWFAppContext* app_context)
 	// 64-bit native, 64 MB only on WASI. NOT 64 MB in the browser — and under
 	// emscripten that whole arena is committed + zero-filled at load (see
 	// heap.c's emscripten warning). AVM1 live sets are a few MB; the browser
-	// arena is oversized — SWFRecompDocs/plans/avm2-browser-footprint.md §3 L4.
+	// arena is oversized — SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-browser-footprint.md §3 L4.
 	if (!heap_init(app_context, 0)) {
 		fprintf(stderr, "Failed to initialize heap allocator\n");
 		return;
@@ -1198,7 +1198,7 @@ void swfStart(SWFAppContext* app_context)
 		// Promote pending MCL loads queued during the previous tick into the
 		// "fire this tick" bucket, so events drain AFTER the loader's
 		// next-frame DoAction has run (matches Flash semantics — see
-		// SHUMWAY_AVM1_SUBTREES_PLAN.md Part B).
+		// SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_SUBTREES_PLAN.md Part B).
 		actionPromotePendingMCLLoads(app_context);
 
 		// s29 w2-timers-goto-land: the timer check deferred by a busy stretch

@@ -1,6 +1,6 @@
 // avm2_stage3d.c — flash.display.Stage3D + the flash.display3D family.
 //
-// Tranche S1 of the shader/3D arc (SWFRecompDocs/plans/shader3d-arc.md).
+// Tranche S1 of the shader/3D arc (SWFRecomp-CC-history:SWFRecompDocs/plans/shader3d-arc.md).
 //
 // There is no GPU behind any of this, and the corpus does not ask for one:
 // every graded line in the Stage3D block is a *trace*, produced either by the

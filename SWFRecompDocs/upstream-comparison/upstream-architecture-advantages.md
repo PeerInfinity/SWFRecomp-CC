@@ -42,7 +42,7 @@ residual class.
 **Actionable:** Yes — the highest-value idea to port (as a design, not code). Their
 master is now a working reference: compile-time ID assignment in the recompiler,
 runtime intern table for dynamic names, IDs as rbtree keys. A contained first stage
-was already planned (`SWFRecompDocs/plans/wasm-game-performance-step3-string-interning.md`);
+was already planned (`SWFRecomp-CC-history:SWFRecompDocs/plans/wasm-game-performance-step3-string-interning.md`);
 the full plan is `SWFRecompDocs/plans/string-id-interning-plan.md`. Caveat on
 user-visible payoff: the profiled games are currently GPU-bound or frame-capped,
 so this buys CPU%/battery and headless throughput first, wall-clock FPS only on
@@ -135,7 +135,7 @@ memory). **This advantage is now substantially neutralized** — we have
 GC-grade reclamation without threads, locks, or WASM costs; what remains
 upstream-only is the promptness of stack-integrated refcounting (they reclaim
 at pop; we reclaim within ~60 ticks). **Plan + results:**
-`plans/memory-reclamation-plan.md`, `plans/memory-reclamation-results-2026-07-04.md`.
+`SWFRecomp-CC-history:SWFRecompDocs/plans/memory-reclamation-plan.md`, `SWFRecomp-CC-history:SWFRecompDocs/plans/memory-reclamation-results-2026-07-04.md`.
 
 ## 5. Standard library in ActionScript (AS2Runtime prelude)
 
@@ -187,7 +187,7 @@ Each fix was small; the class of bug exists because the convention isn't singula
 **Actionable:** Yes, as internal consolidation — funnel all our dispatch paths
 through one arg-marshalling helper. No upstream code needed; their design just
 demonstrates the invariant worth enforcing. **Planned:**
-`plans/function-dispatch-consolidation-plan.md` (July 2026). The survey behind it
+`SWFRecomp-CC-history:SWFRecompDocs/plans/function-dispatch-consolidation-plan.md` (July 2026). The survey behind it
 counted ~129 raw invocation points across ~38 dispatchers, and its Stage 0
 (completed 2026-07-04) **confirmed and fixed three more live instances** of the
 bug class: ExternalInterface type-1 args pushed in reverse (`d8abc5c0a`),

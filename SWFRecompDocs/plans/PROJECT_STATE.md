@@ -28,7 +28,7 @@ closeout (update §1–§3), plus any one-task session that changes a track's st
 **Companion:** [`NO_GO_REGISTER.md`](NO_GO_REGISTER.md) lists everything ruled not worth doing, each entry with a
 reopen criterion.
 
-This page replaces the stale headline numbers in `ruffle-tests/tests/swfs/_investigation/OVERVIEW.md` (2026-07)
+This page replaces the stale headline numbers in [`OVERVIEW.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/_investigation/OVERVIEW.md) (history repo) (2026-07)
 and `feature-priority-map.md` (2026-07). Per-session detail lives in `polish-sweep-arc.md` (trace, §31 = s30) and
 `graphics-fanout-playbook.md` (pixels, §29 = s30).
 
@@ -236,7 +236,7 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
   - An AS3 rewrite of the quadtree: about 37 ms, which misses the bar. The native intrinsic was chosen (same note).
   - Non-this instance-slot GET specialization: gated out below noise (`seedling-instance-slot-lever-gated-out`, 2026-07-15).
   - Call devirtualization (Step 5): the gate closed the arc (`seedling-perf-compile-time-specialization`).
-  - Per-title tuning or arena constants: disqualified by the "just works" objective (`avm2-browser-footprint.md` §4).
+  - Per-title tuning or arena constants: disqualified by the "just works" objective ([`avm2-browser-footprint.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/avm2-browser-footprint.md) (history repo) §4).
   - Claiming any `[RC]` lever as an architectural advantage over Ruffle: Ruffle's `type_aware.rs` already does 30 of 36 (`performance-optimizations-vs-ruffle.md`, 2026-07-22).
   - The GC=0 native A/B recipe for wall-clock: runs end on arena exhaustion (memory `avm2-native-ab-recipe-gc0-invalid`).
   - The "11x Ruffle gap on RWK": it was measured on a title screen; the real gap was 1.30x before the intrinsic (`rwk-ruffle-gap-is-1_3x-not-11x`).
@@ -244,12 +244,12 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 ### 7. AVM2 browser memory (arena sizing + leaks)
 
 - **State:**
-  - A native `arrayToCSV` intrinsic killed the single-tick transient, and the arena went 1984 → 512 MB for AVM2 and 1024 → 256 MB for AVM1. That was implemented and browser-rig validated on 2026-07-21 (`avm2-browser-footprint.md` head).
+  - A native `arrayToCSV` intrinsic killed the single-tick transient, and the arena went 1984 → 512 MB for AVM2 and 1024 → 256 MB for AVM1. That was implemented and browser-rig validated on 2026-07-21 ([`avm2-browser-footprint.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/avm2-browser-footprint.md) (history repo) head).
   - The Seedling wasm room-swap OOM is fixed (`c6be20a88` + `4c450f076`, 2026-10-03), and so is the ~78 KB/frame activation-vtable leak (`c1fa89bc2`, 2026-10-19).
 - **Status:** DONE.
 - **Next step:** None queued. One open flag: Snailiad's 603 MB live set exceeds the 512 MB arena, which blocks its browser demo (see §10).
 - **Ruled out:**
-  - A within-tick emergency collection: it breaks the between-tick quiescence invariant (`avm2-browser-footprint.md` §4).
+  - A within-tick emergency collection: it breaks the between-tick quiescence invariant ([`avm2-browser-footprint.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/avm2-browser-footprint.md) (history repo) §4).
   - o1heap size-class / binning-slack changes (same doc, §3 lever 3 and §4).
   - Freeing closure chains without an ABA-proof id (memory `avm2-raw-heap-leak-hunting`).
 
@@ -275,12 +275,12 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 - **Elephant Quest.**
   - **State:** EQ-0..EQ-4 are DONE (2026-07-22, `6fefd4552`). The goto catch-up walk gate made `init2()` complete (more than 1000 s → 6.2 s). Live scrolling gameplay runs past the point where Ruffle's watchdog freezes it, which makes EQ the first title we play that Ruffle cannot. Native text render (2026-07-22) closed gap #10. Nothing was found after 2026-07-22.
   - **Status:** PARKED.
-  - **Next step:** EQ-5: menu render fidelity (MAD 37.1), the black level tile field (a render gap), and 3 non-fatal `#1009 "play"` errors (`SWFRecompDocs/plans/avm2-elephant-quest.md`; no size given). The AVM2 vector track's next item is T7 masks/blends/filters (memory `avm2-vector-render-track`).
+  - **Next step:** EQ-5: menu render fidelity (MAD 37.1), the black level tile field (a render gap), and 3 non-fatal `#1009 "play"` errors ([`avm2-elephant-quest.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/avm2-elephant-quest.md) (history repo); no size given). The AVM2 vector track's next item is T7 masks/blends/filters (memory `avm2-vector-render-track`).
   - **Ruled out:** `getDefinitionByName` as the init2 hotspot (`f252807fb`, EQ-3). A pixel oracle past init2 is VOID because Ruffle ends up in a different game state (plan §4).
 - **Snailiad.**
   - **State:** It reached native gameplay with zero code changes (2026-07-22). Its gameplay frame scored MAD 0.261 against Ruffle. It compiles and renders in the in-browser recompiler page after the TU-split mode (28.6 min, 2026-09-02).
   - **Status:** PARKED.
-  - **Next step:** From `avm2-snailiad.md` §7: a `regression/` getPixel/frame-hash gate for the boot chain; a graphics-mode spot check; a browser demo (blocked by the 603 MB live set vs the 512 MB arena); a tick-pacing check at `FlxG.framerate = 120`. No sizes. AP readiness was assessed as all-available (§8), and no apworld exists.
+  - **Next step:** From [`avm2-snailiad.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/avm2-snailiad.md) (history repo) §7: a `regression/` getPixel/frame-hash gate for the boot chain; a graphics-mode spot check; a browser demo (blocked by the 603 MB live set vs the 512 MB arena); a tick-pacing check at `FlxG.framerate = 120`. No sizes. AP readiness was assessed as all-available (§8), and no apworld exists.
   - **Ruled out:** None recorded.
 
 ### 11. In-browser recompiler (`docs/recompiler/`)

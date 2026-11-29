@@ -2519,7 +2519,7 @@ static void bd_draw_bitmap_node(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 //   - blend is Normal / Layer / null.
 // A BitmapData source with Alpha/Erase does nothing (a documented Flash quirk;
 // distinct from drawing a Bitmap with the same data). Anything outside the fast
-// path is skipped (honest no-op) and triaged in STAGE9_CANDIDATES.txt.
+// path is skipped (honest no-op) and triaged in SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE9_CANDIDATES.txt.
 // T5 — BitmapData.draw() of a shape/Sprite source: CPU-raster each SHAPE node
 // in the source's display subtree into dst's premultiplied buffer, mirroring
 // avm2_cpu_walk's recursion but targeting the BitmapData. `w*` maps shape-local

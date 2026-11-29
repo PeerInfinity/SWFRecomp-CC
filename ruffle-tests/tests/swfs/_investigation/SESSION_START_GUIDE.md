@@ -5,12 +5,12 @@ Read this document at the start of each session to get up to speed quickly.
 ## How to Check Current Status
 
 1. Read `SWFRecompDocs/plans/PROJECT_STATE.md` (current numbers and what is still worth doing) and the live tables in
-   `ruffle-tests/results/`. `_investigation/OVERVIEW.md` is a superseded 2026-03 to 2026-07 log; read it only for history.
+   `ruffle-tests/results/`. `SWFRecomp-CC-history:ruffle-tests/tests/swfs/_investigation/OVERVIEW.md` is a superseded 2026-03 to 2026-07 log; read it only for history.
 2. Read the `CURRENT_STATUS.md` for whichever suite you're working on:
    - `ruffle-tests/tests/swfs/avm1/_investigation/CURRENT_STATUS.md` — AVM1 (Ruffle): plan status, remaining work
    - `ruffle-tests/tests/swfs/from_gnash/_investigation/CURRENT_STATUS.md` — Gnash: segfaults, compile failures, near-passing
    - `ruffle-tests/tests/swfs/from_shumway/_investigation/CURRENT_STATUS.md` — Shumway: AVM1 vs AVM2 classification
-3. Optional history: `ruffle-tests/tests/swfs/avm1/_investigation/SESSION_NOTES.md` (session-by-session notes, mostly 2026)
+3. Optional history: `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/SESSION_NOTES.md` (session-by-session notes, mostly 2026)
 
 > **Verify against fresh data before concluding "nothing to do."** The prose
 > status docs (and any "100% filtered / zero failures" claim) go **stale** —
@@ -30,8 +30,8 @@ Read this document at the start of each session to get up to speed quickly.
    subtract the `test` names in `results.json` — anything left is a new upstream
    test the last CI run didn't grade (it may have **no `output.txt`/`test.toml`**
    and be invisible to discovery, or be a fresh failure). See
-   `_investigation/NEW_UPSTREAM_TESTS_TRIAGE.md` and
-   `avm1/_investigation/NEW_UPSTREAM_AVM1_TRIAGE.md` for prior triage.
+   `SWFRecomp-CC-history:ruffle-tests/tests/swfs/_investigation/NEW_UPSTREAM_TESTS_TRIAGE.md` and
+   `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/NEW_UPSTREAM_AVM1_TRIAGE.md` for prior triage.
 3. **Pick by priority, not by reading-order:**
    - **Crashes first** — `segfault` / `runtime_error` / `timeout`. A crash is the
      worst failure class and the root cause is often one contained bug (e.g. an
@@ -63,8 +63,8 @@ Each `_results/` directory contains: `results.json`, `results.md`, `results_filt
 
 | Document | Purpose |
 |----------|---------|
-| `_investigation/FEATURE_SCOPE.md` | Which features are implemented vs. not, and why |
-| `_investigation/HEADLESS_SETUP.md` | How to set up Dawn, lavapipe, and Pillow for offscreen image tests |
+| `SWFRecomp-CC-history:ruffle-tests/tests/swfs/_investigation/FEATURE_SCOPE.md` | Which features are implemented vs. not, and why |
+| `SWFRecompDocs/guides/HEADLESS_SETUP.md` | How to set up Dawn, lavapipe, and Pillow for offscreen image tests |
 
 ### AVM1-specific reference documents
 
@@ -139,7 +139,7 @@ python3 ruffle-tests/verify_output.py --test=TEST_NAME --mode=graphics --diff --
 python3 ruffle-tests/run_image_tests.py
 ```
 
-See `HEADLESS_SETUP.md` for full setup instructions (Dawn build, lavapipe
+See `SWFRecompDocs/guides/HEADLESS_SETUP.md` for full setup instructions (Dawn build, lavapipe
 install, Pillow). Without Dawn installed at `~/CC/dawn-install/`,
 `--mode=graphics` will error. Trace output is still checked in graphics mode
 alongside image comparisons. (The old `--headless` /

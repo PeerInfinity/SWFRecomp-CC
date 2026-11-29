@@ -27,10 +27,10 @@ halves may now be declared by different classes — a half-override used to
 run bound to the wrong class, which is how away3d's
 `super.implicitPartition` resolved past its own declarer. Both close
 blockers in
-`SWFRecompDocs/plans/uncaught-error-worklist.md` §3/§6.
+`SWFRecomp-CC-history:SWFRecompDocs/plans/uncaught-error-worklist.md` §3/§6.
 
 Previously: 2026-07-30 — **filters arc CLOSED** (F1 + F2 shipped, F3
-measured and not landed; `SWFRecompDocs/plans/filters-arc.md` §6; CI
+measured and not landed; `SWFRecomp-CC-history:SWFRecompDocs/plans/filters-arc.md` §6; CI
 `30555976332` graphics/full green). Corpus-wide **+16, zero regressions,
 zero other status moves**; this suite **1006 → 1019 / 1221 (83.5%)**,
 corpus **4034 / 4421 (91.2%)**. Prediction was +12 including F3.
@@ -77,7 +77,7 @@ the real rule and why `Error1081ReadSealedErrorNs` is thrown from a
 different site.
 
 Previously — **shader/3D arc CLOSED: PixelBender tranches
-P2 + P3 SHIPPED** (`SWFRecompDocs/plans/shader3d-arc.md` §6.3-6.4;
+P2 + P3 SHIPPED** (`SWFRecomp-CC-history:SWFRecompDocs/plans/shader3d-arc.md` §6.3-6.4;
 `9277e0e1b`, CI `30519577386` graphics/full green). **+18 against +15
 predicted, zero regressions, zero other status moves, crash histogram
 flat.** The suite is **998 / 1221 (81.7%)**; the corpus is **3999 / 4421**.
@@ -113,7 +113,7 @@ hard stub today and **51 corpus test files read it**, so that is the head of
 a filters arc, not a PixelBender tail.
 
 Previously: 2026-07-30 — **shader/3D arc: PixelBender tranche P1 SHIPPED**
-(`SWFRecompDocs/plans/shader3d-arc.md` §6.2; `e4859db87`, CI `30514420826`
+(`SWFRecomp-CC-history:SWFRecompDocs/plans/shader3d-arc.md` §6.2; `e4859db87`, CI `30514420826`
 graphics/full green). **+8 against +8 predicted, zero regressions, crash
 histogram flat.** The suite is **980 / 1221 (80.3%)**; the corpus is
 **3981 / 4421**. New file `SWFModernRuntime/src/avm2/avm2_pixelbender.c`: the
@@ -145,7 +145,7 @@ item (predicted +14 of 17; live risks are unorm8 half-way rounding and
 `_OutCoord` pixel-center).
 
 Previously: 2026-07-30 — **shader/3D arc: the Stage3D side is COMPLETE**
-(`SWFRecompDocs/plans/shader3d-arc.md` §6; tranches S1 + S2 shipped together
+(`SWFRecomp-CC-history:SWFRecompDocs/plans/shader3d-arc.md` §6; tranches S1 + S2 shipped together
 as `dfbbfc1af`, CI `30510274980` graphics/full green). **+16 against +11
 predicted, zero regressions, crash histogram flat.** The suite is
 **972 / 1221 (79.6%)**; the corpus is **3973 / 4421**; the whole `stage3d`
@@ -177,7 +177,7 @@ retires the arc's §5.1 risk and raises PixelBender tranche P1 from +6 to +8.
 evaluator, which is the arc's one genuinely LARGE item).
 
 Previously: 2026-07-29 — **net/socket arc CLOSED at +66**
-(`SWFRecompDocs/plans/net-socket-arc.md` §8; nine ships, every one at or over
+(`SWFRecomp-CC-history:SWFRecompDocs/plans/net-socket-arc.md` §8; nine ships, every one at or over
 prediction, one regression introduced and fixed inside the arc). The suite is
 **960 / 1221 (78.6%)**; the corpus is **3957 / 4421**. The last three tranches
 were 5 (AVM2 `IExternalizable` + `ObjectEncoding.dynamicPropertyWriter` — the
@@ -208,7 +208,7 @@ in **AVM1**; `tab_ordering_arrows` needs `width`/`height`/`x`/`y` quantized
 to whole twips corpus-wide — CI has it at **645/998, up from 1**, which is
 the evidence the navigation algorithm itself is correct) **and 5
 dispositioned out** (4 dual-VM, 1 sealed
-builtin classes). Full reconciliation in `SWFRecompDocs/plans/input-arc.md`
+builtin classes). Full reconciliation in `SWFRecomp-CC-history:SWFRecompDocs/plans/input-arc.md`
 §8. Recurring lesson, three times in one arc: **Ruffle's geometry is integer
 twips and the quantization is load-bearing, not cosmetic.**
 **NEXT per `feature-priority-map.md`: PixelBender 25 / Stage3D 13** — the
@@ -223,13 +223,13 @@ pred. +4). Prior: 2026-07-28 — **Input arc TRIAGED + tranche 1 SHIPPED
 (`9263f71a0`, CI `30381234241`, +10 vs predicted 7, zero regressions)**:
 avm2 902 → 912 / 1221 (74.7%). Per-test triage of all 30 failing input
 tests + 6 riders, and 5 remaining tranches, in
-`SWFRecompDocs/plans/input-arc.md`. See the Input section below.
+`SWFRecomp-CC-history:SWFRecompDocs/plans/input-arc.md`. See the Input section below.
 Prior: 2026-07-28 — **Loader arc CLOSED (tranche 8 shipped,
 `1617724eb` + `e2a7a651c`, CI `30326194497` + `30327940850`, +7 total,
 zero regressions)**: 25 of 31 `loader*` avm2 tests pass. Nested child SWFs
 are keyed by relative path, the main movie emits its own
 `avm2_movie_tables`, and `ApplicationDomain` is per-movie with a real
-parent chain. See the Loader section below and `loader-arc.md` §10.
+parent chain. See the Loader section below and `SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md` §10.
 Prior: 2026-07-19 — **RWK base-compute lever 1 LANDED
 (`8caf10e4e`, findpropstrict scope-hit inline cache)**: RWK browser
 gameplay 219→165 ms p50 on the real-GPU rig (1.33x; rAF p95 1.48x), native
@@ -253,7 +253,7 @@ sessions.
 
 ## Input (focus / tab / mouse / keyboard) — TRIAGED + TRANCHES 1–3 SHIPPED (2026-07-28)
 
-Full plan + per-tranche postmortems: **`SWFRecompDocs/plans/input-arc.md`**
+Full plan + per-tranche postmortems: **`SWFRecomp-CC-history:SWFRecompDocs/plans/input-arc.md`**
 (per-test triage, 8 ranked tranches; §5 ranks them, §6 postmortems tranches
 1–3). **+22 so far against 19 predicted.** This supersedes the "~29 misses … mask hit-testing, SimpleButton
 highlight_bounds geometry + arrow navigation, IME, HTML link events,
@@ -342,7 +342,7 @@ suite only. Headlines:
 ## Loader / LoaderInfo — ARC CLOSED, all 8 tranches SHIPPED (2026-07-26/28)
 
 Full plan + per-tranche postmortems:
-**`SWFRecompDocs/plans/loader-arc.md`** (per-test triage of all 35
+**`SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md`** (per-test triage of all 35
 `loader*`/`loaderinfo*` tests, 8 ranked tranches; §5 covers 1+2, §6 covers
 3+4, §7 covers 5, §8 covers 6a, §9 covers 6b/6c/7, §10 covers 8 and the
 arc's final scoreboard). The "flash.display.Loader (deferred)" line
@@ -410,7 +410,7 @@ in the Stage 8/9 notes below is now out of date.
   (`loader_duplicate_class` needs timeline character instantiation,
   `loader_try_click_root` needs shape bounds), one is a Ruffle-vs-Flash
   enumeration-order diff, one waits on corpus-wide uncaught-error tracing,
-  and two are won't-dos. Full reconciliation: `loader-arc.md` §10c.
+  and two are won't-dos. Full reconciliation: `SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md` §10c.
 
 Findings worth having here rather than only in the plan:
 
@@ -453,7 +453,7 @@ the player is in Debug mode, which the test harness always is. Our
 net passes in CI `30235525066` and was reverted** (`d1c307c51`): **288
 corpus tests expect ZERO trace lines** (image-only, graded on the render) and
 55 of them pass today by printing nothing while swallowing an error we throw
-and Ruffle does not. loader-arc.md §7 carries the census of the ~18 causes —
+and Ruffle does not. SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md §7 carries the census of the ~18 causes —
 Stage3D `context3D` undefined (21), `fscommand` (8), `ShaderJob` (6),
 `BlurFilter`/`ColorMatrixFilter` (6), and a dozen singletons. **Re-land
 `git revert d1c307c51` at the END of the Stage3D / PixelBender / filters
@@ -464,7 +464,7 @@ exists), so a `#1034` from an argument prints `at Caller/method()`.
 
 **`avm2/edittext_align` segfaults in graphics CI whenever loader tranche 5's
 code is present** (all 60/60 lines correct, then SIGSEGV; 6/6 with vs 6/6
-without — loader-arc.md §7). The trigger is one of three class-registration
+without — SWFRecomp-CC-history:SWFRecompDocs/plans/loader-arc.md §7). The trigger is one of three class-registration
 changes the test never touches, so it points at an underlying bug rather than
 a mistake in that tranche; §7 carries the isolation experiment. ASan is clean
 even with `-DHEAP_PASSTHROUGH` instrumenting the arena, and there is no local
@@ -481,7 +481,7 @@ JPEG-XR decoder.
 
 ## Robot Wants sequels — Puppy / Fishy / Ice Cream (2026-07-18)
 
-Plan + full census: `SWFRecompDocs/plans/avm2-robot-wants-sequels.md`
+Plan + full census: `SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-robot-wants-sequels.md`
 (source of truth). Template: the RWK plan. Three more Flixel/AS3 games on
 the AVM2 runtime, taking the count of real AVM2 games from 2 to 5.
 
@@ -899,7 +899,7 @@ preCollide path).
 zero uncaught errors, in both build modes.** Target was the *injected* SWF
 (`~/CC/Archipelago-CC/.../robotkitty_injected.swf`, BridgeGeneric spliced by
 flash-ap-api `inject.py`; recompiles to 2 abc tags / 812 bodies / 0 verify
-fails). Full plan/status: `SWFRecompDocs/plans/avm2-robot-wants-kitty.md`.
+fails). Full plan/status: `SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-robot-wants-kitty.md`.
 
 - **Boot chain = ONE fix.** `flash.net.SharedObjectFlushStatus` was missing
   (Error #1065): Flixel `FlxSave.forceSave` compares `SharedObject.flush()`
@@ -1358,7 +1358,7 @@ input→event bridge), Stage 7 (embedded assets + BitmapData/Bitmap), Stage 6
 
 - **Stage 10 COMPLETE (2026-07-12): audio + timers + saves + the deferred
   asset-table compression.** Graded families (local single-test runs;
-  `_investigation/STAGE10_CANDIDATES.txt`):
+  `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE10_CANDIDATES.txt`):
   - **flash.utils.Timer / TimerEvent + getTimer — 6/6** (timer, timer_events,
     timer_finished, timer_reset, timer_setdelay, get_timer).
   - **flash.media Sound family — 12 pass** (soundtransform, soundmixer_buffertime,
@@ -1404,7 +1404,7 @@ input→event bridge), Stage 7 (embedded assets + BitmapData/Bitmap), Stage 6
 
 - **Stage 9 COMPLETE (2026-07-12, commit `bf93755e0`): minimal AVM2 render
   path — 8/9 pure-blit bitmap family pass** under `--mode=graphics`
-  (`_investigation/STAGE9_CANDIDATES.txt`). A real render-tree walk over the
+  (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE9_CANDIDATES.txt`). A real render-tree walk over the
   AVM2 display tree feeding the existing WebGPU offscreen backend (which was
   already linked in AVM2 graphics builds but never driven). What landed:
   - `SWFModernRuntime/src/avm2/avm2_display.c` — a new `#ifdef OFFSCREEN_RENDER`
@@ -1450,7 +1450,7 @@ input→event bridge), Stage 7 (embedded assets + BitmapData/Bitmap), Stage 6
 ## State (Stage 8)
 
 - **Stage 8 COMPLETE (2026-07-12, commit `ee2107860`): ~42/71 input.json
-  candidates pass locally** (`_investigation/STAGE8_CANDIDATES.txt`; up from 0
+  candidates pass locally** (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE8_CANDIDATES.txt`; up from 0
   — the AVM2 runtime ignored input.json entirely before this). The ~29 misses
   are triaged there and cluster on features outside the input bridge: mask
   hit-testing, flash.display.Loader (deferred), SimpleButton highlight_bounds
@@ -1496,7 +1496,7 @@ input→event bridge), Stage 7 (embedded assets + BitmapData/Bitmap), Stage 6
 ## State (Stage 7)
 
 - **Stage 7 COMPLETE (2026-07-12): 28/31 Stage-7 candidates pass locally**
-  (`_investigation/STAGE7_CANDIDATES.txt`; exit >=22 met). The 3 misses are
+  (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE7_CANDIDATES.txt`; exit >=22 met). The 3 misses are
   triaged there: draw_alpha_erase (needs the Stage-9 draw() blend pipeline),
   loader_bitmap_transparency (needs Loader + JPEG/PNG decoders — deferred),
   bitmap_pixelsnapping (upstream `ignore = true`). What landed:
@@ -1538,7 +1538,7 @@ input→event bridge), Stage 7 (embedded assets + BitmapData/Bitmap), Stage 6
     BitmapData/Bitmap; a pre-existing getStackTrace gap newly exposed.
 
 
-**Plan:** `SWFRecompDocs/plans/avm2-support-plan.md` (umbrella; stages,
+**Plan:** `SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-support-plan.md` (umbrella; stages,
 architecture sketch, tranche definitions). Phase-1 metric: pass rate on this
 suite's trace tests.
 
@@ -1554,7 +1554,7 @@ suite's trace tests.
   edittext_autosize_height_dynamic and other bystanders (+88 raw).
 - **Stage 6 COMPLETE (2026-07-12, commits `45a507da5`..`415205ed7`):
   75/85 Stage-6 candidates pass locally** (72 pass + 3 ruffle_matched;
-  exit criterion >=60 met; `_investigation/STAGE6_CANDIDATES.txt` carries
+  exit criterion >=60 met; `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE6_CANDIDATES.txt` carries
   the triage of the 10 misses: 7 flash.text.engine
   (TextBlock/TextLine family, own follow-up), 2 Loader-infrastructure
   font tests, 1 device-font metric parity). What landed:
@@ -1590,7 +1590,7 @@ suite's trace tests.
   baseline's 476 (+163), **zero pass->fail regressions** in avm2 or ANY
   AVM1 suite, wasm-link-smoke green.
 - **Stage 5 COMPLETE (2026-07-12): 141/159 Stage-5 candidates pass
-  locally and in CI** (`_investigation/STAGE5_CANDIDATES.txt`; exit
+  locally and in CI** (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE5_CANDIDATES.txt`; exit
   criterion >=100 met; the 18 misses are triaged in that file's header —
   5 infrastructure (Loader/BitmapData/filters/TextField-matrix/
   ApplicationDomain), 6 frame/goto edge semantics, 7 SimpleButton
@@ -1643,7 +1643,7 @@ suite's trace tests.
   confirmed by run 29166383620: **476/1201 (39.6%)**, null_void_types
   now passing, zero regressions anywhere, wasm-link-smoke green.
 - **E4X/XML engine (2026-07-11): 53 / 55 E4X candidates pass locally**
-  (`_investigation/E4X_CANDIDATES.txt`; exit criterion >=40 met). The 2
+  (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/E4X_CANDIDATES.txt`; exit criterion >=40 met). The 2
   misses are triaged infrastructure gaps, not E4X gaps:
   xml_socket (needs flash.net.XMLSocket + the Ruffle test-framework
   socket.json mock) and xml_appendchild_swf_v21 (its first 7 lines pass;
@@ -1688,7 +1688,7 @@ suite's trace tests.
     primitive builtin classes now SEALED|FINAL, avm2_alloc(0) fixed
     (empty-table ABCs — xml_explicit_use_namespace).
   **Census ceiling 1155 -> 1163/1164** with 128 ops
-  (`_investigation/E4X_OPS.txt` = TRANCHE3_OPS + GetDescendants/
+  (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/E4X_OPS.txt` = TRANCHE3_OPS + GetDescendants/
   CheckFilter/Dxns/DxnsLate); the only op-blocked test left is the
   alchemy (Li8/Sf64/...) one.
 
@@ -1705,7 +1705,7 @@ suite's trace tests.
   erroring (it is upstream-ignored, but it costs its timeout budget
   each run).
 - **Stage 4 tranche 3 (2026-07-11): 48 / 53 tranche-3 candidates pass
-  locally and in CI** (`_investigation/TRANCHE3_CANDIDATES.txt`; exit
+  locally and in CI** (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/TRANCHE3_CANDIDATES.txt`; exit
   criterion >=42 met). The 5 misses, all triaged: bytearray_oom +
   dictionary_weak_keys (upstream-ignored / known_failure), amf_xml +
   qname_as_lazy_name_attribute_multiname (E4X — XML literals /
@@ -1729,7 +1729,7 @@ suite's trace tests.
   sealed two-slot class. flash.errors instances now keep name "Error"
   (their constructors never re-set it after super()).
   **Census ceiling 1148 -> 1155/1163** with 124 ops
-  (`_investigation/TRANCHE3_OPS.txt` = STAGE4_OPS + PushNamespace).
+  (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/TRANCHE3_OPS.txt` = STAGE4_OPS + PushNamespace).
   Remaining blocking ops: GetDescendants (3, E4X), CheckFilter (3, E4X),
   DxnsLate/alchemy (1).
 - **CI baseline (run 29154109023, 2026-07-11): 354 / 1,200 passing
@@ -1743,7 +1743,7 @@ suite's trace tests.
   primitive_edge_cases, resolve_order, rng, symbol_class_root_not_zero,
   negative_volume_panned.
 - **Stage 4 tranche 2 (2026-07-11): 50 / 55 tranche-2 candidates pass
-  in CI and locally** (`_investigation/TRANCHE2_CANDIDATES.txt`; was 2
+  in CI and locally** (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/TRANCHE2_CANDIDATES.txt`; was 2
   at the Stage-3 baseline — the ≥45-of-55 exit criterion is met). The 5
   misses are all triaged to later work: class_call +
   amf_nondynamic_function_prop (ByteArray/AMF, tranche 3),
@@ -1766,9 +1766,9 @@ suite's trace tests.
   suite, wasm-link-smoke green. 152/166 tranche-1 candidates.
 - **Static op-surface ceiling: 1148 / 1162 censused tests** with the
   Stage-4 op surface of 123 IR ops
-  (`_investigation/STAGE4_OPS.txt`; Stage 3's 122 ops + ApplyType — the
+  (`SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE4_OPS.txt`; Stage 3's 122 ops + ApplyType — the
   census: `python3 SWFRecomp/tools/abc_op_census.py --implemented-file
-  ruffle-tests/tests/swfs/avm2/_investigation/STAGE4_OPS.txt`).
+  SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm2/_investigation/STAGE4_OPS.txt`).
   Remaining blocking ops: PushNamespace (6), GetDescendants (4, E4X),
   CheckFilter (3), DxnsLate/alchemy ops (1).
 - **What exists now (Stage 3, 2026-07-11):**
