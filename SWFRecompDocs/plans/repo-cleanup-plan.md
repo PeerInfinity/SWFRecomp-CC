@@ -2237,3 +2237,93 @@ check change is on Archipelago-CC `main`** (js-27 or liaison-8 says when).
   Gate it the same way, read-only, on the new Archipelago `main`. Under A, Archipelago-CC declares `licenses/` in the pins
   check, then a one-commit slice pushes the 14 files above and repoints the README's licence paragraph.
 - The p4h `-ffile-prefix-map` rebuild still waits for Archipelago's next planned rebuild.
+
+## 24. R5 closeout (2026-11-30, the R5 release session)
+
+The maintainer approved release 5 in the coordinator session on 2026-11-30 ("Cut it now"). Since the same day's
+ruling, the browser release no longer has to match the Seedling build's recompiler. It goes on its own schedule.
+
+### Result
+
+| Item | Value |
+|---|---|
+| Release commit | swfrecomp-browser `main` `323490a` ("Release 5"), pushed (no force, no tag; releases 1–4 are untagged) |
+| `release.json` `source.commit` | `a82ae91518487662b27253beb1a2ab0b47995f38` (SWFRecomp-CC `origin/master` HEAD at build time) |
+| `release.json` `source.page.commit` | `a82ae91518487662b27253beb1a2ab0b47995f38` |
+| `source.buildInputsUnchanged` | **holds**: from = to = a82ae9151, `diff: []` (the dry run printed "build-input diff none") |
+| Flag | `EMCC_CFLAGS="-ffile-prefix-map=$HOME=~"` at build time (expanded by the shell); recorded unexpanded in `source.recipe` and `source.toolchain.EMCC_CFLAGS` |
+| emsdk | 5.0.0 (`a7c5deabd7c8`) |
+| Built | `deploy_wasm_demo.sh --build` in the detached scratch worktree `SWFRecomp-CC-r5` (removed afterwards), under `flock /tmp/swfrecomp-cpu.lock`, `EMCC_CORES=4`, `taskset -c 0-3`. No file under `SWFRecomp/` or `SWFModernRuntime/` was edited |
+| Live | swfrecomp-browser Pages `46559742498` success; `recompiler/build_info.json` there says `a82ae9151` |
+
+### The quoting trap (found here, fixed in the tool)
+
+The first build ran with `export EMCC_CFLAGS='-ffile-prefix-map=$HOME=~'` (single quotes, copied from §22's text and
+release 4's `source.recipe`). emcc then received a literal `$HOME`, which matches no path. The host `.wasm` files kept
+9 and 11 absolute build paths, the same counts as release 3. The build was redone with double quotes, and both now
+have 0 (their `__FILE__` strings read `~/CC/SWFRecomp-CC-r5/…`). R2 evidently expanded the flag, since release 4's hosts
+had 0; only the recorded text read as a single-quoted shell command. Fixes:
+- `make_release.py` now writes the recipe as `EMCC_CFLAGS="…"`, and its `--emcc-cflags` help says that the build must
+  expand the flag.
+- The swfrecomp-browser README recipe step now uses double quotes and explains why.
+- The docstring no longer says that Archipelago-CC pins `source.commit`.
+
+A second trap is in the check itself. A `for f …; grep -c "$HOME" $f` loop summed 0 while the trap was live, because
+grep without `-a` does not count matches in binary files. Use `grep -ac`.
+
+### Home-path checks (every built file: SWFRecomp.{js,wasm}, build_info.json, host/, bundle/; 177 files)
+
+- `grep -ac "$HOME"`: 0 in every file. User name (case-insensitive, `-a`): 0. `release.json`, README: 0.
+- `strings | grep /home/`: 0 in all three `.wasm` files. As in release 4, three `.js` files (SWFRecomp.js,
+  host/graphics_host{,_avm2}.js) have 1 hit each, Emscripten's virtual-FS `/home/web_user`.
+- `check_personal_info.sh ~/CC/swfrecomp-browser`: clean.
+
+### Smoke test (local `python3 -m http.server`, WSLg Chrome SwiftShader, `--enable-features=Vulkan --use-vulkan=swiftshader`; functional only)
+
+Driver: `tools/browser-test/live_recompiler_run.py`.
+- The recompiler loads; both SWFs recompile in about 1 s.
+- AVM2 `regression/avm2_contextmenu_stub`: compiled (11 C files, 12.1 s), and the AVM2 host ran. The trace equals
+  `output.txt` (4 lines, once).
+- AVM1 `regression/avm1_closure_base_clip_root_frame`: compiled (8 C files, about 10 s), ran, and prints the golden
+  lines (`handler LIMIT=17`, two `fn 18 true`, `method 27 true 17`, `done`). Release 4 got this wrong (§22). So release
+  5 carries the post-746c39489 browser fixes.
+- **The whole AVM1 block prints twice.** The live SWFRecomp-CC Pages copy (master) prints it twice too, so this is not
+  a release 5 regression. The AVM2 trace is not doubled, so the driver does not duplicate console lines in general. The
+  likely cause is that the `onEnterFrame` body runs twice in the AVM1 browser host despite `delete this.onEnterFrame`.
+  Not investigated: an item for the browser ladder.
+- `@wasmer/sdk` panics and worker hiccups ("oneshot canceled; retrying 2/2") were intermittent, as known. Two of the six
+  runs had not finished compiling within the driver's wait.
+
+### Licence rows
+
+No third-party piece was added or removed between `746c39489` and `a82ae9151`. In that range the licence-relevant
+diff is the Ruffle and W3C rows in `THIRD_PARTY_NOTICES.md`, and `SWFModernRuntime/third_party/ruffle/` (README and
+three licence texts). The README already worked around the Ruffle rows. The stb_truetype and libregexp edits are local
+patches to code that is already credited, and stb_truetype is not shipped in any case. The new bundle files
+(`avm1_filter_kernels.{c,h}`, `stroke_snap.h`, `avm1_native_table.inc`) are our own code, or a table generated from a
+Ruffle golden, which the Ruffle row covers.
+
+Three rows were added, each with a `licenses/` text, for pieces that earlier releases already shipped without credit:
+- **emdawnwebgpu** (`licenses/emdawnwebgpu-BSD-3.txt`, copied from emsdk 5.0.0's
+  `cache/ports/emdawnwebgpu/emdawnwebgpu_pkg/webgpu_cpp/LICENSE`, Dawn `v20251002`, BSD-3-Clause). The coordinator
+  asked for this row, after W1's §23 finding. Evidence: `build_graphics_host.sh` compiles and links with
+  `--use-port=emdawnwebgpu`, `bundle/build.sh` does the same, and the host `.js` carries 145 `wgpu*`/`emwgpu*` names.
+- **W3C SVG 1.1 feTurbulence reference code**, via Ruffle (`licenses/w3c-feturbulence-software-notice.txt`: the
+  notice from `action.c` plus the W3C Software and Document License 2015 text from w3.org). Master's
+  `THIRD_PARTY_NOTICES.md` lists it; the README did not.
+- **lyon_geom 1.0.6** (`licenses/lyon_geom-MIT.txt`, nical/lyon `LICENSE-MIT`, since the crate package ships no
+  licence file) for `include/curve_flatten.h`. The Ruffle attribution README lists it under "Sources outside
+  ruffle-rs/ruffle".
+
+The README's licence paragraph now names `a82ae9151` and links that commit's `THIRD_PARTY_NOTICES.md` and Ruffle
+attribution table. The "Two commits" section records the 2026-11-30 drop of the Archipelago match.
+
+### Untouched
+
+Nothing in Archipelago-CC, and nothing in seedling-wasm. The worktrees `-p4h`, `-p4h-rc1` and `-wasm-leak` were not
+used or modified.
+
+### Next slice
+
+The doubled AVM1 `onEnterFrame` in the browser host (above) goes to the browser ladder. Archipelago-CC can bump its
+swfrecomp-browser gitlink to `323490a` whenever it chooses.

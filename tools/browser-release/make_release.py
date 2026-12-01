@@ -7,15 +7,15 @@ SWFRecomp/scripts/deploy_wasm_demo.sh generates from SWFRecomp/ and SWFModernRun
 
 Two commits are recorded, and they may differ:
   source.commit       the commit whose BUILD INPUTS (SWFRecomp/, SWFModernRuntime/) produced
-                      every built file. Archipelago-CC pins this against the default Seedling
-                      wasm build's `source.recompiler`.
+                      every built file. (Until 2026-11-30 Archipelago-CC required it to equal the
+                      default Seedling wasm build's `source.recompiler`; that match was dropped.)
   source.page.commit  the commit the page files come from.
 
 Page-only release (the default): the built files are carried over from the previous release
 and must be byte-identical to it (sha256 of every built file). The build inputs may differ
 between source.commit and source.page.commit only in the LITERAL paths of NOT_BUILD_INPUTS.
 Anything else REFUSES. A release that needs new binaries is a rebuild (--rebuild), which
-moves source.commit, and in Archipelago-CC that is a user-gated re-pin of the Seedling wasm.
+moves source.commit.
 
 usage:
   make_release.py --release-repo ~/CC/swfrecomp-browser [--page-commit HEAD]
@@ -76,7 +76,9 @@ def main():
     ap.add_argument("--build-commit")
     ap.add_argument("--emcc-cflags", default="",
                     help="--rebuild: the EMCC_CFLAGS the build ran with, UNEXPANDED (e.g. '-ffile-prefix-map=$HOME=~'; "
-                         "recorded in source.recipe and source.toolchain, so never pass an expanded home path)")
+                         "recorded in source.recipe and source.toolchain, so never pass an expanded home path). "
+                         "The BUILD itself must run with it EXPANDED: EMCC_CFLAGS=\"-ffile-prefix-map=$HOME=~\" "
+                         "(double quotes); single quotes hand emcc a literal $HOME and scrub nothing")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -195,7 +197,7 @@ def main():
                 "diff": changed,
                 "allowlist": [{"path": k, "reason": v} for k, v in NOT_BUILD_INPUTS.items()],
             },
-            "recipe": (f"built files: git worktree add --detach <dir> <source.commit>; EMCC_CFLAGS='{a.emcc_cflags}' bash SWFRecomp/scripts/deploy_wasm_demo.sh --build (emsdk 5.0.0). "
+            "recipe": (f"built files: git worktree add --detach <dir> <source.commit>; EMCC_CFLAGS=\"{a.emcc_cflags}\" bash SWFRecomp/scripts/deploy_wasm_demo.sh --build (emsdk 5.0.0). "
                        "Release: tools/browser-release/make_release.py."
                        if a.rebuild and a.emcc_cflags else
                        ARCHIVE_RECIPE if a.rebuild else prev["source"].get("recipe") or ARCHIVE_RECIPE),
