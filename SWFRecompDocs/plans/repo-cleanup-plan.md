@@ -2105,3 +2105,135 @@ Release commit `ac0e916` (no tag); `source.commit` = `746c394898ffceb55caf9f9705
 The seedling-wasm rebuild list (prefix-map flag, the two text hits, landing-page rewrite, `licenses/`) and the p4h
 re-ask wait for P2. A later swfrecomp-browser release on a newer commit picks up the post-746c39489 browser fixes;
 it needs a matching Archipelago re-pin.
+
+## 23. W1 closeout (2026-11-30, session `w1-seedling-wasm-docs`)
+
+The maintainer approved W1 in the coordinator session on 2026-11-30 ("Docs now, rebuild later"). It is a docs-only
+pass on seedling-wasm `main`: no `.wasm` rebuilt, no build directory touched, no `builds.json` schema change. The
+p4h home-path scrub (`-ffile-prefix-map`) still waits for Archipelago's next planned rebuild.
+
+### Result
+
+| Item | Value |
+|---|---|
+| seedling-wasm `main` | `c9573e8` → **`5120fb4`** (`5120fb41e169bb53ada892aa8d3c8518b49acceb`), pushed forward-only, no force |
+| Commits | `322eab5` README landing page; `5120fb4` name scrub |
+| Files | `README.md`, `builds.json` (one prose field), `docs/history.md` (one line). No build directory, md5, `.gitignore` or schema change |
+| Gates | both green, read-only (below) |
+| `licenses/` | **NOT pushed.** The texts are prepared, but the folder reds the pins gate. Ruled A: Archipelago-CC (js-27) declares it first, then W1b pushes it (below) |
+
+### Name scrub (task 1)
+
+`check_personal_info.sh` on a fresh clone of `c9573e8`: **2 hits in 2 files**, the two the brief named, and no others.
+- `builds.json`, p4h `builtFrom`: the maintainer's first name in `⚖ <name> 2026-11-22` → `⚖ the maintainer 2026-11-22`.
+- `docs/history.md:243`, the same quote, changed the same way.
+
+After the change the check is clean. **Checked first:** no Archipelago-CC script reads `builtFrom`. On `origin/main`
+`2a7afd2961`, `git grep builtFrom` hits only two comments, and `seedlingWasmReadme.js` names `builtFrom` among the
+prose fields that are "NOT RENDERED". So the two repos did not have to change together. The edit is prose inside
+`builds.json` and leaves every md5 and the whitelist alone. The diff also touches `README.md` and `docs/history.md`,
+though, so by the letter of the manifest-prose exemption (`builds.json` only) the bump does not qualify for it.
+
+### Landing page (task 2)
+
+The hand-written part of `README.md` was rewritten; the `GENERATED:seedling-wasm-builds` region is byte-identical
+(`cmp` against the extracted region). The new order:
+1. What Seedling is.
+2. ▶ Play: the `seedling_original` live link.
+3. One sentence on the bot builds.
+4. How the repo fits with SWFRecomp-CC, Archipelago-CC and the Seedling fork.
+5. The generated table.
+6. Hosting requirements.
+7. Licence: the D11c2 paragraph, kept in substance.
+8. "For maintainers": a shorthand key (p4d/p4g/p4h, roles, L-numbers, tape v13, capabilities, ⛓/⚖), then the old
+   "How Archipelago-CC uses them" and "Adding a build" sections, unchanged apart from their heading level.
+
+`pin-policy.md` was not edited, and `history.md` changed only by the scrub.
+
+- **Brief overturned (credit):** the brief guessed "Danny Yaroslavski (Alexander Ocias)". The Seedling repo's own
+  `README` says "Design, Art, and Programming by Connor Ullmann", with "Music and Sound Effects by Rekcahdam". GitHub
+  describes `ConnorUllmann/Seedling` as *created by Connor Ullmann & Rekcahdam*, licence `Unlicense`. The page
+  credits those two. It gives no year, because no local source states one.
+
+### `licenses/` folder (task 3)
+
+**Blocked by the gate, and the brief missed it.** §10 R3 had already recorded that a new file in seedling-wasm reds
+`check-seedling-wasm-pins.mjs`. Measured with a trial commit (`git add -f licenses/`, since `.gitignore` is a
+whitelist), the gate fails in 3 rows:
+- `licenses: in TRACKED, but NOTHING ADMITS IT …`
+- `… absent from WHITELIST`
+- `… absent from MANIFEST`
+
+View 3 reads every top-level directory as a build. `docs/licenses/` is no way round it: row (d) refuses a third file
+under `docs/`. So the folder needs an Archipelago-CC change, such as declaring it the way `DOC_DIR`/`DOC_FILES` are,
+and this brief forbids touching Archipelago-CC.
+- **What the maintainer ruled:** asked A (defer the folder) / B (texts in `LICENSE` or the README) / C (hold), they said
+  "coordinate with `user-decisions-liaison-8`".
+- **What was sent:** the question went to the liaison with A recommended and the exact file list. The trial commit
+  was discarded and never pushed.
+- **The README for now:** it keeps D11c2's links to SWFRecomp-CC `master` (`LICENSE`, `THIRD_PARTY_NOTICES.md`,
+  `third_party/ruffle/`). It will point at the folder once the folder lands.
+
+**The prepared set: 14 files.** They are byte copies from SWFRecomp-CC master `a82ae9151` unless the table says
+otherwise, and they reproduce from the "Source" column. Evidence comes from `strings` on all four shipped `.wasm`/`.js`
+files (identical counts in all four builds unless noted), plus `SWFRecomp/scripts/build_wasm_avm2.sh` at each build's
+recompiler commit (`344c85a16` for p4d/p4g, `746c39489` for p4h, `8e6ef0c35` for the original). All three commits
+compile the same third-party set.
+
+| File | Source | Evidence the builds contain it |
+|---|---|---|
+| `SWFModernRuntime-MIT.txt` | `LICENSE` | the runtime itself (every build) |
+| `ruffle-MIT.txt` | `SWFModernRuntime/third_party/ruffle/LICENSE-MIT.txt` | WGSL comments "Match Ruffle's focal gradient formula", "Ruffle's bitmap shader …", "Dummy Ruffle driver" (4 hits in p4d/p4g/p4h, 7 in the original) |
+| `h263-rs-MIT.txt` | `…/ruffle/LICENSE-MIT-h263-rs.txt` | `video_codec.c` in the build list; `deblockingFilter` |
+| `rust-flash-lso-MIT.txt` | `…/ruffle/LICENSE-MIT-rust-flash-lso.txt` | `avm2/*.c` (so `avm2_amf.c`); `AMF0`, `AMF3`, `Error #2084` |
+| `zlib.txt` | `SWFModernRuntime/lib/zlib/LICENSE` | `-sUSE_ZLIB=1` (the Emscripten zlib 1.3.1 port; its LICENSE differs only in the year line, 2022 vs 2024); `incorrect header check` |
+| `libtess2-SGI-B-2.0.txt` | `SWFModernRuntime/third_party/libtess2/LICENSE.txt` | `tessMeshTessellateMonoRegion` etc. |
+| `c-hashmap-BSD-3.txt` | `SWFModernRuntime/lib/c-hashmap/LICENSE` | the script copies and links `map.c`; `action.c` calls `hashmap_get` (no string survives) |
+| `o1heap-MIT.txt` | `SWFModernRuntime/lib/o1heap/o1heap.h` lines 1–15 (the licence and copyright comment, verbatim) | `o1heapAllocate`, `o1heapFree` |
+| `stb-MIT-or-PD.txt` | `SWFRecomp/lib/stb/LICENSE` (the runtime's `lib/stb/` has no LICENSE; its `stb_image.h` is byte-identical to the recompiler's) | `stbi__create_png_image_raw` etc.; `stb_image_write.h` too at `746c39489`/`8e6ef0c35` |
+| `quickjs-libregexp-MIT.txt` | `SWFModernRuntime/third_party/quickjs-libregexp/libregexp.c` lines 1–23 (header comment, verbatim) | `lre_exec_backtrack`, `cr_regexp_canonicalize` |
+| `lzma-sdk-public-domain.md` | `SWFModernRuntime/third_party/lzma/README.md` | `third_party/lzma/*.c` in the build list; `lzma`/`LZMA` |
+| `emscripten-MIT-NCSA.txt` | emsdk 5.0.0 `upstream/emscripten/LICENSE` (not in SWFRecomp-CC; byte-identical to swfrecomp-browser's copy) | the `.js` glue, plus libc and compiler-rt in every build |
+| `emdawnwebgpu-BSD-3.txt` | emsdk cache `ports/emdawnwebgpu/emdawnwebgpu_pkg/webgpu_cpp/LICENSE` (Dawn v20251002; not in SWFRecomp-CC) | `--use-port=emdawnwebgpu`; 72 `_wgpu*`/`emwgpu*` names in the `.js` |
+| `NotoSans-OFL-1.1.txt` | `SWFRecomp/assets/NotoSans-OFL.txt` | **advance-width tables only** (`noto_advances` in `avm2_text.c`, `builtin_noto_sans_advances` in `ng_shared.c`); no outlines and no font file. Credited to be conservative |
+
+**Left out, because no build contains them:** toml++ and earcut (recompiler only; 0 hits), SDL3 and sdl3webgpu (not
+in the AVM2 wasm build list), and swfrecomp-browser's page-only pieces (coi-serviceworker, `@wasmer/sdk`, fflate).
+liblzma (`lib/lzma/`) is not copied by the build script.
+
+**Notes for whoever lands it:**
+- The W3C feTurbulence notice (`perlin_turbulence` in `action.c`, which every build links) lives only as a source
+  comment on master. Add it if a byte-exact extract is wanted.
+- The emscripten and emdawnwebgpu texts cannot be byte copies from SWFRecomp-CC as the brief asked, because master
+  does not carry them. They are copies from the emsdk the builds used.
+
+### Gates (task 4, read-only)
+
+A `git clone --shared` of Archipelago-CC in the scratchpad, detached at `origin/main` **`2a7afd2961`** (fetched
+2026-11-30; it pins seedling-wasm `c9573e8`), with `frontend/modules/flashPanel/wasm` holding the new head:
+- `node scripts/procgen/seedling-wasm-readme.mjs --check` →
+  `OK: the seedling-wasm README's seedling-wasm-builds region is what builds.json says`;
+- `node scripts/procgen/check-seedling-wasm-pins.mjs` → exit 0, `ALL PASS — 4 pinned builds, four views in agreement`.
+
+Nothing was written to `~/CC/Archipelago-CC` beyond `git fetch`.
+
+### Handoff
+
+Sent to `user-decisions-liaison-8` (the maintainer's Archipelago-CC liaison), in two messages:
+1. The `licenses/` gate question (A/B/C, A recommended). Answered A (below).
+2. The bump handoff: new head `5120fb4`; docs-only (README, one `builds.json` prose field, one `history.md` line);
+   no build or schema change; payload md5s identical; both gates green read-only. The diff touches more than
+   `builds.json`, so by its letter the manifest-prose exemption does not apply. Pricing the full tier and bumping the
+   gitlink are Archipelago's decisions.
+
+**Ruling (the maintainer via liaison-8, 2026-12-01T02:02Z): A.** "W1 pushes the scrub + README now. Archipelago-CC
+(js-27) changes the pin check in its own commit to declare licenses/ with an exact file list. A later small step
+pushes the licenses/ folder." The liaison verified the push (`c9573e8..5120fb4`: 2 commits, `README.md`, 1 line of
+`builds.json`, 1 line of `docs/history.md`) and passed the 14-path list to js-27. **Push the folder only after that
+check change is on Archipelago-CC `main`** (js-27 or liaison-8 says when).
+
+**Next:**
+- W1b: once js-27's check change lands, push the 14 files above in one commit and repoint the README licence paragraph.
+  Gate it the same way, read-only, on the new Archipelago `main`. Under A, Archipelago-CC declares `licenses/` in the pins
+  check, then a one-commit slice pushes the 14 files above and repoints the README's licence paragraph.
+- The p4h `-ffile-prefix-map` rebuild still waits for Archipelago's next planned rebuild.
