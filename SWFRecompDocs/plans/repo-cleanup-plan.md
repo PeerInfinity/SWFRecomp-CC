@@ -2327,3 +2327,74 @@ used or modified.
 
 The doubled AVM1 `onEnterFrame` in the browser host (above) goes to the browser ladder. Archipelago-CC can bump its
 swfrecomp-browser gitlink to `323490a` whenever it chooses.
+
+## 25. W1b closeout (2026-12-02, session `w1b-seedling-wasm-licenses`)
+
+The maintainer approved this on 2026-12-01: Archipelago-CC declares `licenses/` in the pins check first, then W1b pushes the
+folder. Archipelago-CC main `5ec25fb0cf` (slice wasm-pins-licenses-dir) has the declaration, in
+`scripts/procgen/seedlingWasmCarveOuts.js` `LICENSE_FILES`. The rule is all-or-none: the exact 14 names, or no folder.
+
+### Result
+
+| Item | Value |
+|---|---|
+| seedling-wasm `main` | `5120fb4` → **`51e1e57`** (`51e1e57a0e343b0b38d5a198b97df2a7175df3bf`), one commit, forward-only, no force |
+| Files | `licenses/` (14 new files), `.gitignore` (`!/licenses/` plus a comment, after `!/docs/`), `README.md` (the runtime-licence paragraph only; the generated region is untouched) |
+| Not touched | every build directory, `builds.json`, `docs/`, swfrecomp-browser, Archipelago-CC (only `git fetch`) |
+| Personal info | `check_personal_info.sh` on the seedling-wasm clone: clean |
+
+- **`.gitignore` vs the gate.** The gate's view 2 (WHITELIST) matches only `^!/(seedling_[a-z0-9_]+)/$`, so the
+  `!/licenses/` line is invisible to it. The folder is admitted by the carve-out, not by the whitelist. So the line
+  keeps the folder tracked by rule (no `git add -f`) without the gate treating it as a build.
+- **README.** The paragraph now links [`licenses/`](licenses/) and keeps one link to SWFRecomp-CC's
+  `THIRD_PARTY_NOTICES.md` for the full notices. The old links to `LICENSE` and `third_party/ruffle/` are gone,
+  because their texts are now in the folder. Emscripten and emdawnwebgpu are added to the named pieces.
+
+### The 14 files
+
+They were rebuilt from the §23 sources: `git show a82ae9151:<path>` for 12 (o1heap = `o1heap.h` lines 1–15, libregexp =
+`libregexp.c` lines 1–23), plus emsdk 5.0.0's `upstream/emscripten/LICENSE` and
+`cache/ports/emdawnwebgpu/emdawnwebgpu_pkg/webgpu_cpp/LICENSE`. The result is byte-identical (`diff -r`) to W1's
+prepared scratch copy. `emscripten-MIT-NCSA.txt` also equals swfrecomp-browser's copy (`cmp`).
+
+| File | sha256 |
+|---|---|
+| `NotoSans-OFL-1.1.txt` | `dfdcfa2e83f9d092ff83da1bc2724cb96dd59a1b5e78bcd92843b23dcaf06176` |
+| `SWFModernRuntime-MIT.txt` | `ec21e9aaf0261c516bb48240abe50015a3614c7b833d73d3a0c0b165ca4867d3` |
+| `c-hashmap-BSD-3.txt` | `aef69c999c09cac662b6e12bb0cddff4470d4179470038d5ca407430904743f1` |
+| `emdawnwebgpu-BSD-3.txt` | `7e1efc85a78732a13d7ddfc8b52912da7c8f8d3c6d334624b20e3f3a96297de0` |
+| `emscripten-MIT-NCSA.txt` | `620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86` |
+| `h263-rs-MIT.txt` | `d5d10768f75f8e966d8833fb8fabc2a4941b0179b755dc904478c06a18eb8049` |
+| `libtess2-SGI-B-2.0.txt` | `582c43ef2eb5aba92c6fb92913194a966989ffb044aef5dee0e37590029a86a5` |
+| `lzma-sdk-public-domain.md` | `6520747b1ddde934ff3f6e0791f238a4283bf426628d508709a115982b7c96b1` |
+| `o1heap-MIT.txt` | `c07dfb44507ffd9cf06da28b6298ea9624064b3999362644d98305fdfaf2e744` |
+| `quickjs-libregexp-MIT.txt` | `bc5974fe7de8f9f529e0f9b2857edeee3d045d169cb7fb46868f46e66e2e67f8` |
+| `ruffle-MIT.txt` | `b12f1afef4ff4f9378bf963d47da381f209f50462b29aaa4abb927131cce5a5b` |
+| `rust-flash-lso-MIT.txt` | `4c84f5a70aca20dc94ce9497da10a4becc1bfba0f62056a4fc85811e65700c3e` |
+| `stb-MIT-or-PD.txt` | `bebfe904b14301657e4e5d655c811d51fd31b97c455b9cc2d8600d6bac6cff63` |
+| `zlib.txt` | `0f854f426019c475697e17f1b0fa638270f6e700bc756d9bfe50d17268bd3281` |
+
+### Gates (read-only)
+
+The gates ran in a scratch `git clone --shared` of Archipelago-CC, detached at `origin/main` **`5ec25fb0cf`** (fetched
+2026-12-02). Its submodule path held a `--shared` clone of seedling-wasm at `51e1e57`.
+- `node scripts/procgen/seedling-wasm-readme.mjs --check` → `OK: the seedling-wasm README's \`seedling-wasm-builds\` region is what builds.json says` (exit 0).
+- `node scripts/procgen/check-seedling-wasm-pins.mjs` → `ALL PASS — 4 pinned builds, four views in agreement` (exit 0).
+- **Negative run, 13 files.** In the scratch submodule clone only (never pushed), `git rm licenses/zlib.txt` was
+  committed. The gate exited 1 with
+  `1 PROBLEM(S): FAIL: the submodule tracks licenses/ but not all of it — licenses/ is all-or-none, and these 1 of
+  the 14 declared files are missing: licenses/zlib.txt`. After `reset --hard` back to `51e1e57`, it printed ALL PASS
+  again. So the check does read the folder.
+
+### Handoff
+
+Sent the new head to `seedling-js-planning-29` (the owner of Archipelago's gitlink bump, ASK-FIRST) and
+`user-decisions-liaison-8`, with the note "docs/licences only, no build or builds.json change; browser release 5 =
+swfrecomp-browser 323490a is also available", plus the gate results. Archipelago pins `c9573e8` on `main`, so a
+bump to `51e1e57` would take in W1's `5120fb4` as well.
+
+### Next
+
+- The W3C feTurbulence notice is still not in seedling-wasm's `licenses/` (§23 note). Adding it would change the
+  declared list, so it needs Archipelago-CC first. Not asked for.
+- The p4h `-ffile-prefix-map` rebuild still waits for Archipelago's next planned rebuild.
