@@ -1,6 +1,10 @@
 # Design: take the per-test `_results/` files off `master`
 
-Status: **design only, for the maintainer to rule on.** No file, workflow or script was changed by this slice.
+Status: **SHELVED (the maintainer, 2026-12-02): leave it for now**, since result churn should slow as the corpus is
+mostly passing. The maintainer leaned to C (the goal is to stop the main repo growing). Copying or emptying the results
+branch alone saves nothing: every branch object is already in master's history through the merges, and an empty branch
+breaks the next run's baseline. If reopened: C (§4), or A plus a `--single-branch` clone note. No file, workflow or
+script was changed.
 Source: the fifth blind review, item 8 (history repo, `SWFRecompDocs/plans/repo-cleanup/blind-review-5-2026-12-02.md`;
 "stop tracking per-test `_results/*.json` … on master, and keep only the summary tables"). Recorded as ruling 8 (OPEN)
 in [`repo-cleanup-plan.md`](repo-cleanup-plan.md) §28. Forward-only: published history is never rewritten.
