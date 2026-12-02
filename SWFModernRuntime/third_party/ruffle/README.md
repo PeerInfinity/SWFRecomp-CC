@@ -1,8 +1,9 @@
 # Ruffle-derived code in this repository
 
 [Ruffle](https://github.com/ruffle-rs/ruffle) is licensed MIT OR Apache-2.0. The code here that is ported from it,
-or closely modelled on it, is used **under the MIT licence** (the maintainer's ruling of 2026-11-28, recorded in
-[`SWFRecompDocs/plans/repo-cleanup-plan.md`](../../../SWFRecompDocs/plans/repo-cleanup-plan.md) §12). The licence text is in
+or closely modelled on it, is used under the MIT option. How it was found and attributed is in
+[Scope and method](#scope-and-method) below and in [ARCHITECTURE §6](../../../SWFRecompDocs/ARCHITECTURE.md#6-ruffle-derived-code).
+The licence text is in
 [`LICENSE-MIT.txt`](LICENSE-MIT.txt), and `THIRD_PARTY_NOTICES.md` at the repository root lists it.
 
 This page is the per-function attribution table from the Ruffle attribution audit (2026-11-28, against a Ruffle checkout at

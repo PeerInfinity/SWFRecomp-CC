@@ -1,3 +1,5 @@
+> **Historical log, last substantive update 2026-07-29.** Current state: [`SWFRecompDocs/plans/PROJECT_STATE.md`](../../../../../SWFRecompDocs/plans/PROJECT_STATE.md) and the results table [`RUFFLE_RESULTS_GRAPHICS.md`](../../../../results/RUFFLE_RESULTS_GRAPHICS.md).
+
 # Current Ruffle Test Status
 
 Last updated: 2026-07-29 — **the AMF codec group is CLOSED** (net/socket arc

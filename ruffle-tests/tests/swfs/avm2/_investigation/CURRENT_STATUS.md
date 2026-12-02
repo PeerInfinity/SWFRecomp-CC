@@ -1,3 +1,5 @@
+> **Historical log, last substantive update 2026-07-30.** Current state: [`SWFRecompDocs/plans/PROJECT_STATE.md`](../../../../../SWFRecompDocs/plans/PROJECT_STATE.md) and the results table [`RUFFLE_RESULTS_GRAPHICS.md`](../../../../results/RUFFLE_RESULTS_GRAPHICS.md).
+
 # avm2 Suite — Current Status
 
 Last updated: 2026-07-30 — **near-pass polish sweep session 2** (buckets

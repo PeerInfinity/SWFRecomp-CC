@@ -6,10 +6,12 @@ Read this document at the start of each session to get up to speed quickly.
 
 1. Read `SWFRecompDocs/plans/PROJECT_STATE.md` (current numbers and what is still worth doing) and the live tables in
    `ruffle-tests/results/`. `SWFRecomp-CC-history:ruffle-tests/tests/swfs/_investigation/OVERVIEW.md` is a superseded 2026-03 to 2026-07 log; read it only for history.
-2. Read the `CURRENT_STATUS.md` for whichever suite you're working on:
+2. For background on a suite, its `CURRENT_STATUS.md` is a historical log (last substantive updates mid-2026; the
+   numbers in it are old, and step 1 is the current state):
    - `ruffle-tests/tests/swfs/avm1/_investigation/CURRENT_STATUS.md` — AVM1 (Ruffle): plan status, remaining work
    - `ruffle-tests/tests/swfs/from_gnash/_investigation/CURRENT_STATUS.md` — Gnash: segfaults, compile failures, near-passing
    - `ruffle-tests/tests/swfs/from_shumway/_investigation/CURRENT_STATUS.md` — Shumway: AVM1 vs AVM2 classification
+   - `avm2/` and `from_avmplus/` have one too
 3. Optional history: `SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/SESSION_NOTES.md` (session-by-session notes, mostly 2026)
 
 > **Verify against fresh data before concluding "nothing to do."** The prose
