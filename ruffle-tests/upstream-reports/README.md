@@ -1,6 +1,28 @@
 # Upstream reports: Ruffle goldens checked against Flash Player 32
 
-One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be not reproducible in Flash. Each report names the upstream test in `ruffle-rs/ruffle`, links Ruffle's golden and the FP32 capture, shows the diff, and says how the capture was made, so it can be filed as-is. **Nothing has been filed upstream yet.** The reports are ready to file; they are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`. Most are not worth filing: the triage under "Strength" says which are.
+Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
+
+**For a Ruffle developer, the short version:** 1 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 106 are not worth filing one by one: 36 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
+
+## The findings
+
+**Worth filing** (trace, strong: a clear FP32 disproof of a deterministic golden, nothing found upstream):
+- [`avm1/movieclip_hittest_shapeflag`](avm1/movieclip_hittest_shapeflag.md): three `hitTest(x, y, true)` calls are false in FP32 and true in the golden; Linux (pinned twice, unpinned) and Windows agree. Upstream: none found; possibly related ([#3244](https://github.com/ruffle-rs/ruffle/issues/3244)): nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the current and the previous frame, which could explain the three false results; unverified.
+
+**Known upstream** (the same finding is in an open Ruffle issue or PR; don't file):
+- [`avm1/goto_rewind_movieclip_replace`](avm1/goto_rewind_movieclip_replace.md): FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` rewind; Linux and Windows agree, and FP32 equals Ruffle's own output. Upstream: known upstream ([PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344)): PR #25344 (open) swaps in a Flash-recorded golden with the same finding, tried in 12 Flash versions. Don't file; our `flash_fixes` entry becomes redundant when it merges.
+
+**Ruffle design choice** (a clear FP32 disproof of behaviour Ruffle keeps on purpose; held, not a bug):
+- None. The two `.swz` rows that were here were retired on 2026-11-29: FP32's Error #2046 came from the file's expired Adobe certificate, and inside its validity FP32 prints Ruffle's goldens ([`2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md)).
+
+Upstream status comes from a keyword search of Ruffle's issues and PRs and a scan of its open PRs on 2026-11-29 (Ruffle `ebaaae867`; [`SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md`](../../SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md)). "None found" means none of the searched phrasings hit, not that no discussion exists.
+
+## The rest, by kind
+
+- **Host-dependent or trivial** (36): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
+- **Image** (70): pixel goldens that FP32 renders differently. They are judged separately from trace output.
+
+## What is counted
 
 **108 reports:**
 - 87 tests with a `flash_fixes` correction (98 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
@@ -12,26 +34,6 @@ By kind: config 20, image 70, nondeterministic 2, trace 16. `config` means the c
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
 **Regenerate:** `python3 scripts/generate_upstream_reports.py` (needs the upstream mirrors downloaded, which also applies the fixes). Image metrics use Ruffle's metric: outliers counted per RGBA channel above the test's tolerance. **Re-run it after every `fixes.json` edit:** `python3 ruffle-tests/apply_flash_fixes.py --check` fails while a `fixes.json` test has no report, a report outlives its entry, or this index disagrees with the report files (it reads `manifest.json`, so it needs no download); the weekly full CI run diffs a fresh generation against this tree in its job summary.
-
-## Strength
-
-Each report is triaged so the strongest can be filed first, and the rest are not sent as a batch:
-- **strong** (1): a clear FP32 disproof of a deterministic golden, with nothing found upstream;
-- **known upstream** (1): a clear FP32 disproof that Ruffle already has, in an open issue or PR with the same finding; don't file;
-- **Ruffle design choice** (0): a clear FP32 disproof of behaviour Ruffle keeps on purpose; held, and not filed as a bug;
-- **host-dependent or trivial** (36): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character;
-- **image** (70): pixel goldens, judged separately.
-
-Upstream status comes from a keyword search of Ruffle's issues and PRs and a scan of its open PRs on 2026-11-29 (Ruffle `ebaaae867`; [`SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md`](../../SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md)). "None found" means none of the searched phrasings hit, not that no discussion exists.
-
-**File these first** (trace, strong):
-- [`avm1/movieclip_hittest_shapeflag`](avm1/movieclip_hittest_shapeflag.md): three `hitTest(x, y, true)` calls are false in FP32 and true in the golden; Linux (pinned twice, unpinned) and Windows agree. Upstream: none found; possibly related ([#3244](https://github.com/ruffle-rs/ruffle/issues/3244)): nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the current and the previous frame, which could explain the three false results; unverified.
-
-**Known upstream** (don't file):
-- [`avm1/goto_rewind_movieclip_replace`](avm1/goto_rewind_movieclip_replace.md): FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` rewind; Linux and Windows agree, and FP32 equals Ruffle's own output. Upstream: known upstream ([PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344)): PR #25344 (open) swaps in a Flash-recorded golden with the same finding, tried in 12 Flash versions. Don't file; our `flash_fixes` entry becomes redundant when it merges.
-
-**Ruffle design choice** (held):
-- None. The two `.swz` rows that were here were retired on 2026-11-29: FP32's Error #2046 came from the file's expired Adobe certificate, and inside its validity FP32 prints Ruffle's goldens ([`2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md)).
 
 ## All reports
 

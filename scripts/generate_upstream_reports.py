@@ -505,14 +505,50 @@ def main():
     for t in tiers + list(UPSTREAM):
         if t not in {r[0] for r in rows}:
             sys.exit(f"{t} is triaged or has an upstream status but has no report")
+    # Lead with what a Ruffle developer would act on (D5 ruling 7, 2026-12-02): the strong and known-upstream
+    # findings first, the rest described by kind, and the raw report count after that.
+    n_rest = len(rows) - n_str['strong'] - n_str['known'] - n_str['design']
     I = ["# Upstream reports: Ruffle goldens checked against Flash Player 32",
          "",
-         "One report per Ruffle test whose expected output a real Flash Player 32 capture disproves, or (two rows) shows to be "
-         "not reproducible in Flash. Each report names the upstream test in `ruffle-rs/ruffle`, links Ruffle's golden and "
-         "the FP32 capture, shows the diff, and says how the capture was made, so it can be filed as-is. "
-         "**Nothing has been filed upstream yet.** The reports are ready to file; they are held for the maintainer "
-         "to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`. Most are not "
-         "worth filing: the triage under \"Strength\" says which are.",
+         "Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a "
+         "report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how "
+         "the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to "
+         "file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.",
+         "",
+         f"**For a Ruffle developer, the short version:** {n_str['strong']} clear finding with nothing found upstream, "
+         f"and {n_str['known']} that Ruffle already has in an open PR. The other {n_rest} are not worth filing one by one: "
+         f"{n_str['weak']} come from the capture host or are trivial (time zone, file I/O, the debug player, trailing "
+         f"spaces, a Ruffle-only debug hook), and {n_str['image']} are pixel goldens, judged separately.",
+         "",
+         "## The findings",
+         "",
+         "**Worth filing** (trace, strong: a clear FP32 disproof of a deterministic golden, nothing found upstream):",
+         *[f"- [`{t}`]({t}.md): {why}." + (f" Upstream: {upstream_text(t)}." if t in UPSTREAM else "")
+           for t, why in STRONG.items()],
+         "",
+         "**Known upstream** (the same finding is in an open Ruffle issue or PR; don't file):",
+         *[f"- [`{t}`]({t}.md): {why}. Upstream: {upstream_text(t)}." for t, why in KNOWN.items()],
+         "",
+         "**Ruffle design choice** (a clear FP32 disproof of behaviour Ruffle keeps on purpose; held, not a bug):",
+         *([f"- [`{t}`]({t}.md): {why}." for t, why in DESIGN.items()]
+           or ["- None. The two `.swz` rows that were here were retired on 2026-11-29: FP32's Error #2046 came from "
+               "the file's expired Adobe certificate, and inside its validity FP32 prints Ruffle's goldens "
+               "([`2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md))."]),
+         "",
+         "Upstream status comes from a keyword search of Ruffle's issues and PRs and a scan of its open PRs on 2026-11-29 "
+         "(Ruffle `ebaaae867`; [`SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md`]"
+         "(../../SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md)). \"None found\" means none of the "
+         "searched phrasings hit, not that no discussion exists.",
+         "",
+         "## The rest, by kind",
+         "",
+         f"- **Host-dependent or trivial** ({n_str['weak']}): the difference comes from the capture host (time zone, "
+         "file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below "
+         "says which.",
+         f"- **Image** ({n_str['image']}): pixel goldens that FP32 renders differently. They are judged separately from "
+         "trace output.",
+         "",
+         "## What is counted",
          "",
          f"**{len(rows)} reports:**",
          f"- {n_fix_tests} tests with a `flash_fixes` correction ({len(fixes)} `fixes.json` entries; a test with several "
@@ -534,36 +570,6 @@ def main():
          "`fixes.json` test has no report, a report outlives its entry, or this index disagrees with the report files "
          "(it reads `manifest.json`, so it needs no download); the weekly full CI run diffs a fresh generation against "
          "this tree in its job summary.",
-         "",
-         "## Strength",
-         "",
-         "Each report is triaged so the strongest can be filed first, and the rest are not sent as a batch:",
-         f"- **strong** ({n_str['strong']}): a clear FP32 disproof of a deterministic golden, with nothing found upstream;",
-         f"- **known upstream** ({n_str['known']}): a clear FP32 disproof that Ruffle already has, in an open issue or "
-         "PR with the same finding; don't file;",
-         f"- **Ruffle design choice** ({n_str['design']}): a clear FP32 disproof of behaviour Ruffle keeps on purpose; "
-         "held, and not filed as a bug;",
-         f"- **host-dependent or trivial** ({n_str['weak']}): the difference comes from the capture host (time zone, "
-         "file I/O, the debug player), a test-harness convention, or is one character;",
-         f"- **image** ({n_str['image']}): pixel goldens, judged separately.",
-         "",
-         "Upstream status comes from a keyword search of Ruffle's issues and PRs and a scan of its open PRs on 2026-11-29 "
-         "(Ruffle `ebaaae867`; [`SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md`]"
-         "(../../SWFRecompDocs/upstream-comparison/2026-11-ruffle-issue-search.md)). \"None found\" means none of the "
-         "searched phrasings hit, not that no discussion exists.",
-         "",
-         "**File these first** (trace, strong):",
-         *[f"- [`{t}`]({t}.md): {why}." + (f" Upstream: {upstream_text(t)}." if t in UPSTREAM else "")
-           for t, why in STRONG.items()],
-         "",
-         "**Known upstream** (don't file):",
-         *[f"- [`{t}`]({t}.md): {why}. Upstream: {upstream_text(t)}." for t, why in KNOWN.items()],
-         "",
-         "**Ruffle design choice** (held):",
-         *([f"- [`{t}`]({t}.md): {why}." for t, why in DESIGN.items()]
-           or ["- None. The two `.swz` rows that were here were retired on 2026-11-29: FP32's Error #2046 came from "
-               "the file's expired Adobe certificate, and inside its validity FP32 prints Ruffle's goldens "
-               "([`2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md))."]),
          "",
          "## All reports",
          "",
