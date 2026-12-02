@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-11-29 20:58 UTC
+**Date**: 2026-12-02 19:18 UTC
 
-**Git SHA**: `a15ab994e2`
+**Git SHA**: `627aab5cee`
 
-**Run Duration**: 8m 26s
+**Run Duration**: 7m 58s
 
 ## Summary
 
@@ -31,23 +31,23 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `action_execution_order_test12` | 22 | 28.0s |  |
-| 2 | `button_test1` | 31 | 2.3s |  |
-| 3 | `edittext_test1` | 47 | 21.9s |  |
-| 4 | `gotoFrameFromInterval` | 23 | 26.8s |  |
-| 5 | `gotoFrameFromInterval2` | 23 | 20.9s |  |
-| 6 | `gotoFrameLabelAsFunction` | 6 | 27.4s |  |
-| 7 | `hello` | 4 | 19.2s |  |
+| 1 | `action_execution_order_test12` | 22 | 27.7s |  |
+| 2 | `button_test1` | 31 | 2.9s |  |
+| 3 | `edittext_test1` | 47 | 19.8s |  |
+| 4 | `gotoFrameFromInterval` | 23 | 21.1s |  |
+| 5 | `gotoFrameFromInterval2` | 23 | 27.1s |  |
+| 6 | `gotoFrameLabelAsFunction` | 6 | 19.9s |  |
+| 7 | `hello` | 4 | 28.0s |  |
 | 8 | `mouse_drag_test` | 12 | 2.2s |  |
-| 9 | `movieclip_destruction_test2` | 56 | 17.7s |  |
-| 10 | `movieclip_destruction_test3` | 18 | 26.0s |  |
-| 11 | `movieclip_destruction_test4` | 40 | 27.0s |  |
-| 12 | `opcode_guard_test2` | 24 | 24.5s |  |
-| 13 | `soft_reference_test1` | 45 | 21.5s |  |
-| 14 | `sound` | 7 | 26.5s |  |
-| 15 | `stackscope` | 11 | 21.6s |  |
-| 16 | `submoviegetvar` | 4 | 20.8s |  |
-| 17 | `swf4opcode` | 117 | 27.7s |  |
+| 9 | `movieclip_destruction_test2` | 56 | 20.6s |  |
+| 10 | `movieclip_destruction_test3` | 18 | 22.6s |  |
+| 11 | `movieclip_destruction_test4` | 40 | 20.7s |  |
+| 12 | `opcode_guard_test2` | 24 | 20.4s |  |
+| 13 | `soft_reference_test1` | 45 | 20.7s |  |
+| 14 | `sound` | 7 | 20.4s |  |
+| 15 | `stackscope` | 11 | 20.3s |  |
+| 16 | `submoviegetvar` | 4 | 20.7s |  |
+| 17 | `swf4opcode` | 117 | 22.8s |  |
 
 ## Ruffle-Matched Tests
 
@@ -55,10 +55,10 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `action_execution_order_test10` | 11 | 14 | 20.9s |  |
-| 2 | `movieclip_destruction_test1` | 12 | 52 | 26.1s |  |
-| 3 | `movieclip_destruction_test3__fp9` | 12 | 12 | 27.6s |  |
-| 4 | `registerclass_test3` | 12 | 20 | 21.1s |  |
+| 1 | `action_execution_order_test10` | 11 | 14 | 27.0s |  |
+| 2 | `movieclip_destruction_test1` | 12 | 52 | 21.9s |  |
+| 3 | `movieclip_destruction_test3__fp9` | 12 | 12 | 20.6s |  |
+| 4 | `registerclass_test3` | 12 | 20 | 20.9s |  |
 
 ## Near-Passing Tests
 

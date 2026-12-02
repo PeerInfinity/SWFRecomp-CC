@@ -1,20 +1,15 @@
 # Ruffle Test Results Diff
 
-**Previous:** `a3f7afda8f46` (2026-11-29T19:14:21.910845+00:00)
-**Current:** `a15ab994e2e1` (2026-11-29T20:58:42.678337+00:00)
+**Previous:** `a15ab994e2e1` (2026-11-29T20:58:42.678337+00:00)
+**Current:** `627aab5cee57` (2026-12-02T19:18:28.279341+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 197 | 198 | +1 |
+| Passing | 198 | 198 | 0 |
 | Total | 371 | 371 | 0 |
-| Pass rate | 53.1% | 53.4% | +0.3% |
-| Mismatched lines | 44436 | 44433 | -3 |
-|   Decreased | | | -3 |
+| Pass rate | 53.4% | 53.4% | 0% |
+| Mismatched lines | 44433 | 44433 | 0 |
 
-## Newly Passing (1)
-
-| Test | Previous Status | Lines (prev) | Lines (now) |
-|------|----------------|--------------|-------------|
-| `HitTest-v8` | ruffle_matched | 85/88 | 88/88 |
+No changes detected.

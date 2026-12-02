@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-11-29T20:59:15.722679+00:00",
+"generated": "2026-12-02T19:19:02.620569+00:00",
 "suite": "avm1",
-"ruffle_commit": "ebaaae867d3a9ab536ddd4c8ae7ae2aefc7ec6e2",
-"tests": 791
+"ruffle_commit": "8ef4e428110452c349f14e20925f6f00196f2ff5",
+"tests": 798
 },
 "tests": {
 "access_unnamed_shape": {
@@ -673,6 +673,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"button_prototype_lazy": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "button_v5": {
 "toml": true,
 "known_failure": null,
@@ -869,6 +874,11 @@
 "output_txt": true
 },
 "device_font_spacing": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displacementmapfilter_components": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -1942,6 +1952,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"lazy_prototype_primitive": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "lazy_prototype_shared": {
 "toml": true,
 "known_failure": null,
@@ -2591,6 +2606,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"netstream_prototype_lazy": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "netstream_seek_flv": {
 "toml": true,
 "known_failure": null,
@@ -2702,6 +2722,11 @@
 "output_txt": true
 },
 "primitive_type_globals": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"print_job_prototype_lazy": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -3478,6 +3503,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"text_field_prototype_lazy": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "text_format": {
 "toml": true,
 "known_failure": null,
@@ -3982,6 +4012,11 @@
 "xml_parent_and_child": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"xml_prototype_lazy": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "xml_remove_node": {

@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-29T19:14:21.830480+00:00",
-    "old_git_sha": "a3f7afda8f4674a4ff87d7d715735d417a1b9d3b",
-    "new_timestamp": "2026-11-29T20:58:42.595080+00:00",
-    "new_git_sha": "a15ab994e2e1bc4256046efe51247f1d31433d9d",
+    "old_timestamp": "2026-11-29T20:58:42.595080+00:00",
+    "old_git_sha": "a15ab994e2e1bc4256046efe51247f1d31433d9d",
+    "new_timestamp": "2026-12-02T19:18:28.234108+00:00",
+    "new_git_sha": "627aab5cee57e48431137a744e4ef8dd0dbf2dec",
     "partial": false,
     "same_commit": false
   },
@@ -13,21 +13,82 @@
     "old_effective_pass": 1346,
     "old_total": 1354,
     "old_pass_rate": 97.6,
-    "new_pass": 1321,
+    "new_pass": 1320,
     "new_ruffle_matched": 25,
-    "new_effective_pass": 1346,
-    "new_total": 1354,
-    "new_pass_rate": 97.6,
+    "new_effective_pass": 1345,
+    "new_total": 1355,
+    "new_pass_rate": 97.4,
     "old_mismatched_lines": 1318,
-    "new_mismatched_lines": 1318,
-    "increased_mismatches": 0,
+    "new_mismatched_lines": 1347,
+    "increased_mismatches": 15,
     "decreased_mismatches": 0,
     "newly_passing": 0,
-    "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 1354,
-    "added": 0,
+    "newly_failing": 1,
+    "status_changed": 1,
+    "unchanged": 1351,
+    "added": 1,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "allow_networking",
+      "change_type": "changed",
+      "old_status": "pass",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 75,
+        "expected_lines": 75,
+        "matching_lines": 75
+      },
+      "new_lines": {
+        "actual_lines": 81,
+        "expected_lines": 81,
+        "matching_lines": 81
+      }
+    },
+    {
+      "test": "allow_networking__internal",
+      "change_type": "changed",
+      "old_status": "pass",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 81,
+        "expected_lines": 81,
+        "matching_lines": 81
+      },
+      "new_lines": {
+        "actual_lines": 87,
+        "expected_lines": 87,
+        "matching_lines": 87
+      }
+    },
+    {
+      "test": "allow_networking__none",
+      "change_type": "changed",
+      "old_status": "pass",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 122,
+        "expected_lines": 122,
+        "matching_lines": 122
+      },
+      "new_lines": {
+        "actual_lines": 128,
+        "expected_lines": 133,
+        "matching_lines": 118
+      }
+    },
+    {
+      "test": "displacementmapfilter_components",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 48,
+        "expected_lines": 48,
+        "matching_lines": 34
+      }
+    }
+  ]
 }

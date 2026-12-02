@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-29T19:14:21.807264+00:00",
-    "old_git_sha": "a3f7afda8f4674a4ff87d7d715735d417a1b9d3b",
-    "new_timestamp": "2026-11-29T20:58:42.571904+00:00",
-    "new_git_sha": "a15ab994e2e1bc4256046efe51247f1d31433d9d",
+    "old_timestamp": "2026-11-29T20:58:42.571904+00:00",
+    "old_git_sha": "a15ab994e2e1bc4256046efe51247f1d31433d9d",
+    "new_timestamp": "2026-12-02T19:18:28.219824+00:00",
+    "new_git_sha": "627aab5cee57e48431137a744e4ef8dd0dbf2dec",
     "partial": false,
     "same_commit": false
   },
@@ -16,18 +16,119 @@
     "new_pass": 777,
     "new_ruffle_matched": 6,
     "new_effective_pass": 783,
-    "new_total": 795,
-    "new_pass_rate": 97.7,
+    "new_total": 802,
+    "new_pass_rate": 96.9,
     "old_mismatched_lines": 10610,
-    "new_mismatched_lines": 10610,
+    "new_mismatched_lines": 10692,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
-    "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 795,
-    "added": 0,
+    "newly_failing": 1,
+    "status_changed": 1,
+    "unchanged": 794,
+    "added": 7,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "button_prototype_lazy",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 7,
+        "expected_lines": 7,
+        "matching_lines": 2
+      }
+    },
+    {
+      "test": "displacementmapfilter_components",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 50,
+        "expected_lines": 50,
+        "matching_lines": 24
+      }
+    },
+    {
+      "test": "global_proto_decls",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 4512,
+        "expected_lines": 4562,
+        "matching_lines": 1543
+      },
+      "new_lines": {
+        "actual_lines": 4512,
+        "expected_lines": 4562,
+        "matching_lines": 1543
+      }
+    },
+    {
+      "test": "lazy_prototype_primitive",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 43,
+        "expected_lines": 43,
+        "matching_lines": 6
+      }
+    },
+    {
+      "test": "netstream_prototype_lazy",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "ruffle_matched",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 9,
+        "expected_lines": 9,
+        "matching_lines": 6
+      }
+    },
+    {
+      "test": "print_job_prototype_lazy",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 3
+      }
+    },
+    {
+      "test": "text_field_prototype_lazy",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 9,
+        "expected_lines": 9,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "xml_prototype_lazy",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 8,
+        "expected_lines": 8,
+        "matching_lines": 5
+      }
+    }
+  ]
 }

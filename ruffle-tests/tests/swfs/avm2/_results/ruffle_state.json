@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-11-29T20:59:15.722679+00:00",
+"generated": "2026-12-02T19:19:02.620569+00:00",
 "suite": "avm2",
-"ruffle_commit": "ebaaae867d3a9ab536ddd4c8ae7ae2aefc7ec6e2",
-"tests": 1353
+"ruffle_commit": "8ef4e428110452c349f14e20925f6f00196f2ff5",
+"tests": 1354
 },
 "tests": {
 "abstract_classes": {
@@ -1552,6 +1552,11 @@
 "output_txt": true
 },
 "displacement_map_filter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displacementmapfilter_components": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
