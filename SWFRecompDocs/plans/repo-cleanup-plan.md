@@ -2346,7 +2346,7 @@ folder. Archipelago-CC main `5ec25fb0cf` (slice wasm-pins-licenses-dir) has the 
 - **`.gitignore` vs the gate.** The gate's view 2 (WHITELIST) matches only `^!/(seedling_[a-z0-9_]+)/$`, so the
   `!/licenses/` line is invisible to it. The folder is admitted by the carve-out, not by the whitelist. So the line
   keeps the folder tracked by rule (no `git add -f`) without the gate treating it as a build.
-- **README.** The paragraph now links [`licenses/`](licenses/) and keeps one link to SWFRecomp-CC's
+- **README.** The paragraph now links [`licenses/`](https://github.com/PeerInfinity/seedling-wasm/tree/main/licenses) and keeps one link to SWFRecomp-CC's
   `THIRD_PARTY_NOTICES.md` for the full notices. The old links to `LICENSE` and `third_party/ruffle/` are gone,
   because their texts are now in the folder. Emscripten and emdawnwebgpu are added to the named pieces.
 
