@@ -2649,3 +2649,11 @@ Not this slice (seedling-wasm; the coordinator routed it to Archipelago).
 ### Next slice
 
 Ruling 8, the `_results/*.json` tracking design, when the maintainer schedules it.
+
+## 29. Item 8 design (2026-12-02, session `results-off-master-design`)
+
+Design only, for ruling 8 (§28): [`results-off-master-design.md`](results-off-master-design.md). Inventory of every
+reader and writer of the per-suite `_results/` files and the tables, measurements (15.7 MB tracked, ≈6 MB raw /
+≈0.36 MB packed per publish, ≈176 MB packed in history), four options, and the open questions. **Recommended: A** —
+results stay only on `ruffle-test-results`, master keeps `ruffle-tests/results/*.md`, sessions stop merging and diff
+`<publish commit>^ <publish commit>` on the branch. Nothing changed; awaiting the maintainer's ruling.
