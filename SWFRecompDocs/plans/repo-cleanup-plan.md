@@ -2398,3 +2398,95 @@ bump to `51e1e57` would take in W1's `5120fb4` as well.
 - The W3C feTurbulence notice is still not in seedling-wasm's `licenses/` (§23 note). Adding it would change the
   declared list, so it needs Archipelago-CC first. Not asked for.
 - The p4h `-ffile-prefix-map` rebuild still waits for Archipelago's next planned rebuild.
+
+## 26. Browser AVM1 "doubled trace block" closeout (2026-12-02, session `browser-avm1-doubled-trace`)
+
+The maintainer approved this on 2026-12-02 (coordinator `repo-cleanup-discussion-2`). It is the §24 smoke defect.
+
+### What the doubling was
+
+The work was double execution, not a doubled output sink, and the block did not repeat just once. A counter fixture
+(MTASC `-main`, SWF 6) traced a `_root` counter and a `_global` counter from `main`, and a `_global` counter plus
+`getTimer()` from the `onEnterFrame` handler. On the live Pages copy (master `65aabd683`) it printed `main root=1
+global=1` **once**, then `handler ef=1`, `ef=2`, … `ef=2973`, one per frame. So `delete this.onEnterFrame` never
+took effect, and the handler fired on every frame for as long as the page ran. The R5 smoke showed "twice" only
+because `live_recompiler_run.py` stopped reading at its first 2 s poll that held a `done` line.
+
+Ruled out: root frame 1 / `Test.main` runs once, and the host's `print`/`printErr` → `hostLog` sink logs each line
+once (the AVM2 smoke stays single).
+
+### Cause (in-browser recompiler only)
+
+- The page compiles the generated C into a separate guest module (`docs/recompiler/pipeline_graphics.js`,
+  `-DDYNAMIC_GUEST`, `-Wl,--allow-undefined`). `guest_loader.js` resolves the guest's FUNCTION imports against the
+  host's exports.
+- An `extern` DATA symbol has no such path. Only the five globals in `SWFRecomp/wasm_wrappers/bridge_globals.h` are
+  bridged. Any other extern data symbol links to address 0 in the guest.
+- `SWFRecomp/src/action/action.cpp:1811-1819` (at `65aabd683`) emitted the DefineFunction2 `this` preload with
+  `extern MovieClip* g_event_this_mc; extern MovieClip root_movieclip; extern MovieClip* g_current_context;`.
+  Lines 1877-1879, 1896-1897 and 1909 emitted `_parent`/`_global` with the same three plus
+  `extern ASObject* global_object`.
+- In the guest, the handler's `this` was therefore read from memory near address 0, not the dispatching clip. The
+  `delete` went to the wrong object, so `onEnterFrame` stayed.
+- The same fault broke the `_parent` / `_global` register preloads in any DefineFunction2 that has them.
+- Proof by object scan: compiling the fixture's generated C the way the page does, then `llvm-objdump -t`, leaves
+  exactly these undefined data symbols that the guest does not define.
+
+**Hosts not affected.** deploy_example builds and the downloadable bundle link runtime and generated code into one
+module, so the externs resolve. Checked with the pre-fix `docs2/examples/wasm_probes/closure_base_clip_root_frame`
+deploy_example page: `wasm_probe_runner.py --probe closure_base_clip_root_frame` → pass, trace ok (5 lines, once).
+Native graphics/no-graphics were never affected.
+
+### Fix (`627aab5ce`)
+
+- The recompiler now emits calls to three new runtime accessors, with the same semantics, instead of extern data:
+  - `actionTakeEventThisMC()`: read `g_event_this_mc`, then clear it;
+  - `actionPreloadContextMC()`: `g_current_context`, or else `&root_movieclip`;
+  - `actionGetGlobalObject()`.
+  The accessors are in `SWFModernRuntime/src/actionmodern/action.c` and are declared in `action.h`. Generated code now
+  declares no runtime data extern except the bridged `g_override_this{,_set}`.
+- Native: `regression/avm1_closure_base_clip_root_frame` passes in both modes. `avm1/define_function2_preload{,_order}`
+  and `amf0_serde_suite` pass (no-graphics).
+- Browser: a local `deploy_wasm_demo.sh --build` page printed the counter fixture's handler once. The AVM2 smoke
+  (`avm2_contextmenu_stub`) still prints its 4 lines once.
+- The Pages deploy is run `46943061405` (Deploy step success; `build_info.json` commit `627aab5`). On the live page
+  the guarded AVM1 smoke prints `EXPECT OK: 5 lines`.
+
+### Guards
+
+- `tools/browser-test/live_recompiler_run.py --expect=FILE [--settle=S]`: after the first `done` line it waits S
+  seconds (default 3), then requires the PREFIX-filtered trace to equal FILE's PREFIX lines exactly, and exits 1
+  otherwise. Against the pre-fix live page it printed `EXPECT FAIL: 255 trace lines, expected 5`. Release smoke:
+  `live_recompiler_run.py <fixture>/test.swf "BC:" URL 180 --expect=<fixture>/output.txt`.
+- `tools/browser-test/guest_extern_data_scan.sh FIXTURE_DIR…`: compiles a fixture's generated C as the guest does and
+  fails on any undefined data symbol the guest does not define, so it catches the whole class without a browser.
+  - Fixed fixtures print `ok`.
+  - The negative control, stale pre-fix `avm1/as_setup_error` output, fails and names all four symbols.
+  - Run `verify_output.py --test=NAME` first, so the generated C is current.
+
+### CI
+
+- Run `46943013109`: graphics, `categories=all`, on `627aab5ce`. Conclusion success; every shard completed.
+- Results branch `1137b0d5b`, merged into master.
+- `corpus_status_diff.py 627aab5ce WORKTREE --per-suite`, over a 5075-row intersection: effective 4972 → 4970.
+  Gains 0, new crashes 0. Two pass→fail moves, **neither from this change**:
+  - `avm1/global_proto_decls`, ruffle_matched → output_mismatch. Our output is unchanged: 4512 lines, 3019 diffs
+    against `output.txt`, exactly as in the previous run. A local graphics run on the checked-in mirror still grades
+    ruffle_matched (`diffs 3019 ⊆ ruffle 4512`). Upstream Ruffle changed the test's goldens on 2026-12-01
+    (`cf438d3c7`, "avm1: Define PrintJob.prototype properties lazily", with `20c4903ab` for NetStream), so CI's freshly
+    downloaded `output.ruffle.txt` no longer covers our diffs. This is mirror drift.
+  - `avm2/allow_networking__none`, pass → output_mismatch. CI's expected output now has a `SecurityError` for
+    `NetConnection.connect(url)` under `allowNetworking=none`. The upstream commit is `04e69d266`, "tests: Test
+    NetConnection.connect with allowNetworking" (2026-12-01). The local mirror does not have it yet. It is an AVM2 test
+    that this AVM1 emission change cannot reach: a new upstream expectation, a feature gap for the corpus ladder.
+- No no-graphics leg. The change is in shared runtime and recompiler code, with no no-graphics-only arm. The fixture
+  passes in no-graphics locally.
+
+### Release 6
+
+**Worth cutting.** Release 5 (`323490a`) has the bug in both halves: the recompiler emits the externs, and its host
+lacks the accessors. So every AVM1 SWF run in its in-browser host gets a wrong `this` in clip event handlers
+(`onEnterFrame`/`onLoad` dispatched with `this_obj = NULL`), plus wrong `_parent`/`_global` preloads. That is a large
+share of AS2 movies, not just this fixture. A release on `627aab5ce` or later fixes both halves together. A
+release-6 guest needs a release-6 host, because the new guest imports the new accessor functions. Make the smoke for
+that release the `--expect` run above.
