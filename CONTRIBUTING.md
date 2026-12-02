@@ -12,6 +12,9 @@ This page is for people working on SWFRecomp-CC itself. To build it and run a te
 - Work is committed straight to `master`. CI ([`.github/workflows/ruffle-tests.yml`](.github/workflows/ruffle-tests.yml))
   is dispatched by hand and publishes its results to the `ruffle-test-results` branch, which is merged into `master`.
 - Run single tests locally (`verify_output.py --test=NAME`); the full corpus runs in CI.
+- **Commit subjects say what changed, in plain words** (for example "docs: README headline figures match the
+  2026-12-02 results"). Internal codes (slice names, plan §numbers, D/R/S rulings, session numbers) go in the body,
+  not the subject. This applies from 2026-12-02 forward; older history is not rewritten.
 - Tracked files never name a person's home directory or the maintainer by name. Write repo-relative paths, and the
   placeholders below for anything outside the repo.
 

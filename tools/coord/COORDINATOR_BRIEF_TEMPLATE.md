@@ -50,6 +50,9 @@ reopen criterion). Update both at your closeout.
   no-graphics-only code (`swf_core.c`, `tag_stubs.c`, `#ifdef NO_GRAPHICS` arms; CLAUDE.md).
 - **One heavy local build at a time** (memory `one-heavy-build-shared-lock`): `flock /tmp/swfrecomp-cpu.lock`, `-j4` /
   `EMCC_CORES=4`. **Never run full suites locally.**
+- **Commit subjects say what changed, in plain words**; slice names, plan §numbers, ruling codes and session numbers go
+  in the body (`CONTRIBUTING.md` "How changes land"). Pass this rule on in every brief you write. Forward only: never
+  rewrite history to fix an old subject.
 - **Stage files by name** (never `git add -A`, never `git commit -a`), in BOTH repos. See "Committing in the shared
   tree" below.
 - **Pages deploy is authorized.** A green `dry_run` deploys NOTHING: confirm the "Deploy to GitHub Pages" step ran. If
