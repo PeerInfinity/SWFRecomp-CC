@@ -2490,3 +2490,62 @@ lacks the accessors. So every AVM1 SWF run in its in-browser host gets a wrong `
 share of AS2 movies, not just this fixture. A release on `627aab5ce` or later fixes both halves together. A
 release-6 guest needs a release-6 host, because the new guest imports the new accessor functions. Make the smoke for
 that release the `--expect` run above.
+
+## 27. R6 closeout (2026-12-02, the R6 release session)
+
+The maintainer approved release 6 in the coordinator session `repo-cleanup-discussion-2` on 2026-12-02 ("Yes
+please"). It carries the §26 fix (`627aab5ce`) in both halves: the guest the recompiler emits, and the host.
+
+### Result
+
+| Item | Value |
+|---|---|
+| Release commit | swfrecomp-browser `main` `e410185` ("Release 6"), pushed (no force, no tag; releases 1–5 are untagged) |
+| `release.json` `source.commit` | `5e885dc74f222c3a31c3f4210bf6460b2331ab69` (SWFRecomp-CC `origin/master` HEAD at build time, ≥ `627aab5ce`) |
+| `release.json` `source.page.commit` | `5e885dc74f222c3a31c3f4210bf6460b2331ab69` |
+| `source.buildInputsUnchanged` | **holds**: from = to = 5e885dc74, `diff: []` (the dry run printed "build-input diff none") |
+| Flag | `EMCC_CFLAGS="-ffile-prefix-map=$HOME=~"` (double quotes, expanded at build time); recorded unexpanded in `source.recipe` and `source.toolchain.EMCC_CFLAGS` |
+| emsdk | 5.0.0 (`a7c5deabd7c8`) |
+| Built | `deploy_wasm_demo.sh --build` in the detached scratch worktree `SWFRecomp-CC-r6` (removed afterwards), under `flock /tmp/swfrecomp-cpu.lock`, `EMCC_CORES=4`, `taskset -c 0-3`. No source file was edited |
+| Changed vs release 5 | 11 files: `SWFRecomp.wasm`, both hosts (`.js` + `.wasm`), `bundle/runtime` `action.{c,h}` + `manifest.json`, `build_info.json`, `release.json`, README. Since `a82ae9151` the build inputs changed in 3 files only (`action.c`, `action.h`, `action.cpp`) |
+| Live | swfrecomp-browser Pages `46958711301` success; `recompiler/build_info.json` there says `5e885dc74` |
+
+### Home-path checks (every built file: SWFRecomp.{js,wasm}, build_info.json, host/, bundle/; 177 files)
+
+- `grep -ac "$HOME"`: 0 in all. User name (case-insensitive, `-a`): 0. `release.json`, README: 0.
+- `strings | grep /home/`: 0 in all three `.wasm` files. As in releases 4 and 5, three `.js` files (SWFRecomp.js,
+  host/graphics_host{,_avm2}.js) have 1 hit each, Emscripten's virtual `/home/web_user`, and nothing else.
+- `check_personal_info.sh ~/CC/swfrecomp-browser`: clean.
+
+### Smoke test (local `python3 -m http.server` over the release repo, WSLg Chrome SwiftShader, `--enable-features=Vulkan --use-vulkan=swiftshader`; functional only)
+
+- **AVM1** `regression/avm1_closure_base_clip_root_frame`, `"BC:" … 180 --expect=output.txt`: **`EXPECT OK: 5 lines`**
+  on the first run. Release 5 printed the block repeatedly (§26).
+- **AVM2** `regression/avm2_contextmenu_stub`: **`EXPECT OK: 4 lines`**, twice. The brief's "pick its trace prefix"
+  does not work here. The fixture's 4 lines share no substring that the host banner lines lack, and they have no
+  `done` line, so `--expect` with a prefix either drops trace lines or picks up banners (an empty prefix gave
+  `EXPECT FAIL: 10 lines`, though the trace itself was right). Fixed in the guard: `live_recompiler_run.py` now
+  takes `--after=MARKER`, and only host lines after the first line containing MARKER count. The run that passed:
+  `live_recompiler_run.py <fixture>/test.swf "" URL 90 "--after=[HEAP] Initialized" --expect=<fixture>/output.txt`.
+  (`=== SWF Execution Started` is too early a marker, because the `[HEAP]` banner follows it.)
+- Runs: AVM1 1 of 1. AVM2 6 in all: 1 empty-prefix FAIL (the guard problem above); 2 with the early marker (5
+  lines with `[HEAP]` included; 0 lines, compile lost to the flake); 3 with the final marker (1 lost to the known
+  flake, "Compiler worker hiccup (oneshot canceled); retrying 2/2", then 2 OK).
+  `@wasmer/sdk` `unreachable` panics show in the error log of every run, passing ones included, as before.
+
+### Licence rows
+
+None added or removed. Between `a82ae9151` and `5e885dc74`, `THIRD_PARTY_NOTICES.md` and
+`SWFModernRuntime/third_party/` are unchanged, and the only build-input changes are the three project-code files
+above. `LICENSE` is byte-identical. The README's licence paragraph now names `5e885dc74` and links that commit's
+notices and Ruffle attribution table. It says no piece was added or removed between release 4 and release 6.
+
+### Untouched
+
+Nothing in Archipelago-CC (its train 281 bump to `323490a` is its own; it can move to `e410185` when it chooses), and
+nothing in seedling-wasm.
+
+### Next slice
+
+None required. Archipelago-CC may bump its swfrecomp-browser gitlink to `e410185`. Release smokes should use the two
+guarded commands above.

@@ -14,6 +14,11 @@ line, then requires the PREFIX-filtered trace to equal FILE's PREFIX lines
 EXACTLY, and exits 1 otherwise. A block printed twice (a handler that keeps
 firing, a script run twice, a doubled sink) fails here: the old loop stopped at
 the first "done" and so could show a repeating handler as a "doubled" block.
+
+--after=MARKER (2026-12-02, R6): only host lines AFTER the first line containing
+MARKER count. For a fixture whose trace has no common prefix and no "done" line
+(regression/avm2_contextmenu_stub): PREFIX "", WAIT 90,
+--after="[HEAP] Initialized" (the last AVM2 host banner) drops the banners.
 """
 import asyncio, os, sys, time
 from playwright.async_api import async_playwright
@@ -26,19 +31,23 @@ URL = _pos[2] if len(_pos) > 2 else "https://peerinfinity.github.io/SWFRecomp-CC
 WAIT = float(_pos[3]) if len(_pos) > 3 else 600
 EXPECT = _opts.get("--expect")
 SETTLE = float(_opts.get("--settle", "3"))
+AFTER = _opts.get("--after")
 CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
 ARGS = ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--no-sandbox",
         "--enable-features=Vulkan,WebAssemblyJSPromiseIntegration", "--use-vulkan=swiftshader"]
 
 
 async def main():
-    host, errs = [], []
+    host, errs, started = [], [], [False]
     async with async_playwright() as p:
         br = await p.chromium.launch(executable_path=CHROME, headless=False, args=ARGS)
         pg = await br.new_page()
         t0 = time.time()
         def on_console(m):
             if m.text.startswith("[host] "):
+                if AFTER and not started[0]:
+                    started[0] = AFTER in m.text
+                    return
                 host.append(m.text[7:])
             elif m.type == "error":
                 errs.append(m.text[:200])
