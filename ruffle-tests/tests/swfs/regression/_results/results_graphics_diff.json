@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-29T19:14:21.880416+00:00",
-    "old_git_sha": "a3f7afda8f4674a4ff87d7d715735d417a1b9d3b",
-    "new_timestamp": "2026-11-29T20:58:42.646791+00:00",
-    "new_git_sha": "a15ab994e2e1bc4256046efe51247f1d31433d9d",
+    "old_timestamp": "2026-11-29T20:58:42.646791+00:00",
+    "old_git_sha": "a15ab994e2e1bc4256046efe51247f1d31433d9d",
+    "new_timestamp": "2026-12-02T19:18:28.261676+00:00",
+    "new_git_sha": "627aab5cee57e48431137a744e4ef8dd0dbf2dec",
     "partial": false,
     "same_commit": false
   },
@@ -11,52 +11,23 @@
     "old_pass": 348,
     "old_ruffle_matched": 0,
     "old_effective_pass": 348,
-    "old_total": 348,
-    "old_pass_rate": 100.0,
+    "old_total": 349,
+    "old_pass_rate": 99.7,
     "new_pass": 348,
     "new_ruffle_matched": 0,
     "new_effective_pass": 348,
     "new_total": 349,
     "new_pass_rate": 99.7,
-    "old_mismatched_lines": 0,
+    "old_mismatched_lines": 1,
     "new_mismatched_lines": 1,
-    "increased_mismatches": 1,
+    "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
-    "newly_failing": 1,
-    "status_changed": 1,
-    "unchanged": 347,
-    "added": 1,
+    "newly_failing": 0,
+    "status_changed": 0,
+    "unchanged": 349,
+    "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "avm1_hittest_drawing_edge_rule",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 140,
-        "expected_lines": 140,
-        "matching_lines": 140
-      }
-    },
-    {
-      "test": "avm1_hittest_hairline",
-      "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 28,
-        "expected_lines": 28,
-        "matching_lines": 28
-      },
-      "new_lines": {
-        "actual_lines": 28,
-        "expected_lines": 28,
-        "matching_lines": 27
-      }
-    }
-  ]
+  "changes": []
 }
