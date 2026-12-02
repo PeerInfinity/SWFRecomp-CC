@@ -54,20 +54,24 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
 
 **The live numbers are in
 [`ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`](ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md)**, which CI
-regenerates on every run. The rounded figures below are from the full graphics-mode run
-[`46193817906`](https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46193817906) (2026-11-28) and are not
-updated by hand after every run, so expect the table to differ from them by a few tests.
+regenerates on every run. The figures below are copied from it (last checked 2026-12-02) and are not updated after
+every run; [`check_readme_figures.py`](SWFRecompDocs/scripts/check_readme_figures.py) fails when they disagree with it
+(exact row counts, shares within one point).
 
-**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): 4,726 graded trace
-rows. With this project's own `regression` suite the total is 4,726 upstream + 347 regression = 5,073 rows, as of the latest results
-(2026-11-28). A row is a test, or one per-version variant of a test with `[subtests]` (`<test>__<variant>`; 142 such
-rows were added on 2026-11-28, which moved the total from 4,931).
+<!-- readme-figures: checked by SWFRecompDocs/scripts/check_readme_figures.py; keep the bold numbers' wording -->
+**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): **4,734 graded trace
+rows**. This project's own `regression` suite adds **349** rows, so the results table totals **5,083** rows.
+A row is a test, or one
+per-version variant of a test: a test whose `[subtests]` differ only by player version or `allow_networking` is graded
+once per variant, as `<test>` (the highest version) plus one `<test>__<variant>` row for each other variant
+([`variant-grading.md`](SWFRecompDocs/plans/variant-grading.md)). That is why the totals count rows, not tests.
 
-| | Share |
+| Upstream corpus (4,734 rows) | Share |
 |---|---:|
-| Pass: the trace matches the golden exactly (rule below) | about 96% |
-| `ruffle_matched`: every remaining diff is one Ruffle also has | about 3% |
-| Failing | under 1% |
+| Pass: the trace matches the golden exactly (rule below) | about 93% |
+| `ruffle_matched`: every remaining diff is one Ruffle also has | about 4% |
+| Failing | about 2% |
+<!-- /readme-figures -->
 
 "Matches exactly" means line-for-line string equality after `verify_output.py` drops lines that match the runtime's
 own banner patterns (`BOILERPLATE_PATTERNS`, such as `[Frame N]`), trims blank lines at the start and end, and
@@ -75,7 +79,7 @@ normalizes line endings. Tests whose `test.toml` has an `[approximations]` secti
 numbers within that section's epsilon and `number_patterns`, as Ruffle's own runner does.
 
 **This project's own [`regression`](ruffle-tests/tests/swfs/regression/README.md) suite**, kept apart because we
-wrote it: all of its 347 fixtures pass.
+wrote it: 348 of its 349 rows pass.
 
 - `ruffle_matched` is **not** a Flash pass. Most of those rows have Flash-captured goldens and are real gaps.
 - Rendered-pixel comparisons (a separate `images=true` run, 2026-11-27): about 80% of ~700 comparisons pass. Many

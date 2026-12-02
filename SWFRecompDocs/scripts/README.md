@@ -72,6 +72,20 @@ python3 SWFRecompDocs/scripts/check_links.py README.md SWFRecompDocs/README.md S
 Added by repo-cleanup slice S5 (2026-11-28) for the root README, this index and `ARCHITECTURE.md`. Run it after
 editing any of them.
 
+### check_readme_figures.py
+
+Checks the figures in the root README's "Headline results" section against
+`ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`, which CI rewrites on every run: row counts (upstream, regression,
+total) must match exactly, and the Pass / `ruffle_matched` / Failing shares must be within one percentage point. Exits 1
+on any disagreement, printing each figure with the README value and the table value.
+
+```bash
+python3 SWFRecompDocs/scripts/check_readme_figures.py
+```
+
+Run it after merging a CI publish, and before committing an edit to that README section. Added on 2026-12-02, after
+the README's table had drifted 2.5 points from the results.
+
 ## Adding New Scripts
 
 When adding new maintenance scripts to this directory:

@@ -67,7 +67,7 @@ Current per-suite numbers: `ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`.
 **Key docs to read at session start:**
 - `SWFRecompDocs/plans/PROJECT_STATE.md` — current overall state, what is still worth doing, every non-corpus track; companion `SWFRecompDocs/plans/NO_GO_REGISTER.md` (work ruled not worthwhile, with reopen criteria)
 - `ruffle-tests/tests/swfs/_investigation/SESSION_START_GUIDE.md` — architecture, how to run tests, infrastructure (all suites)
-- Per-suite status: `ruffle-tests/tests/swfs/{suite}/_investigation/CURRENT_STATUS.md`
+- Per-suite history: `ruffle-tests/tests/swfs/{suite}/_investigation/CURRENT_STATUS.md` (historical logs, last substantive updates July–Sept 2026; current numbers are in `PROJECT_STATE.md` and the results table)
 - For debugging full games (flasharchive/glaiel): `SWFRecompDocs/guides/wasm-game-debugging-session-guide.md` — divergence-harness-first workflow, headless-vs-browser task triage, tools, session-prompt template
 
 **Quick test commands:**
@@ -109,7 +109,7 @@ gh workflow run ruffle-tests.yml --ref master -f mode=graphics -f single_test=TE
 
 ## Two Test Systems
 
-1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): 4,726 upstream rows across the suites above, plus 347 in `regression/` (5,073 in all, as of the 2026-11-28 variant-grading run; 4,931 before it). A test whose `[subtests]` differ only by `player_options.version` (66 from_gnash tests) or `allow_networking` (4) is graded once per variant: the bare `<test>` row is the canonical (highest-version) variant, each other variant is a `<test>__<variant>` row, always on (no input; +1.4% row time). An ignore entry naming the bare test covers its variant rows. See `SWFRecompDocs/plans/variant-grading.md`. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via the `ruffle-tests.yml` GitHub Actions workflow (manual dispatch per change), plus the weekly scheduled `weekly-no-graphics.yml` canary (full corpus, no-graphics, and the upstream-report drift check).
+1. **Ruffle tests** (`ruffle-tests/tests/swfs/*/`): about 5,000 graded rows in all (exact current count: `README.md` "Headline results", checked by `SWFRecompDocs/scripts/check_readme_figures.py`). A test whose `[subtests]` differ only by `player_options.version` (66 from_gnash tests) or `allow_networking` (4) is graded once per variant: the bare `<test>` row is the canonical (highest-version) variant, each other variant is a `<test>__<variant>` row, always on (no input; +1.4% row time). An ignore entry naming the bare test covers its variant rows. See `SWFRecompDocs/plans/variant-grading.md`. Shared runner `verify_output.py`. Expected output in `output.txt` per test. Results in each suite's `_results/results_graphics.json` (graphics) and `_results/results.json` (no-graphics). CI via the `ruffle-tests.yml` GitHub Actions workflow (manual dispatch per change), plus the weekly scheduled `weekly-no-graphics.yml` canary (full corpus, no-graphics, and the upstream-report drift check).
 
 2. **Old tests** (`SWFRecomp/tests/`): The hand-written suite above. Per-test `validate.py` validators. Runner is `all_tests.sh`. Results in `test_results.json`. Run locally only.
 

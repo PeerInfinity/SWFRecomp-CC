@@ -158,7 +158,10 @@ The workflow force-pushes results to `origin/ruffle-test-results`. Merge that br
    - `Already up to date`: fine, note it and proceed; no new results to diff.
    - Conflict: `git merge --abort`, leave `stage=merging`, tell the user `Merge conflict in test results — resolve manually, commit, then re-run the pipeline.` Stop.
    - The cross-suite tables are `ruffle-tests/results/RUFFLE_RESULTS{,_FILTERED,_GRAPHICS,_GRAPHICS_FILTERED}.md` (repo root until repo-cleanup S3, 2026-11-28). After the merge, `git ls-files 'RUFFLE_*.md'` (repo root) must print nothing. A root copy that comes back means a publish ran the pre-S3 `publish_results.sh` (a run dispatched at a ref older than S3); `git rm` it and commit. The next current-layout publish deletes it from the branch too.
-4. Set `stage=analyzing`. Fall through.
+4. After a graphics publish, run `python3 SWFRecompDocs/scripts/check_readme_figures.py`. If it fails, update the
+   README's "Headline results" figures from the new table (row counts exactly, shares rounded) in a separate commit
+   whose subject says so; report it, but it is not a regression.
+5. Set `stage=analyzing`. Fall through.
 
 ### analyzing → analyze
 1. Diff result JSONs against `pre_merge_sha`. Each suite maintains its own `_results/<stem>_diff.md` where `<stem>` matches the mode:
@@ -172,7 +175,7 @@ The workflow force-pushes results to `origin/ruffle-test-results`. Merge that br
 
    **Compare on the INTERSECTION of tests present in both runs.** If either endpoint lost a shard to the apt/Vulkan flake, the missing tests reappear in the other run and a naive diff scores every one of them as "newly passing". Bucket keys missing from the baseline separately as *shard recovery* — never as yield — and say how many tests went ungraded. A per-suite `total` that moved between runs (e.g. 1522 vs 1574) is the tell.
 
-   **Sum top-level leaf suites only** (the 4414-not-4463 lesson; the denominator is now 5,073 rows with variant rows). Three nested `_results` dirs are already inside their parents and must not be added again: `from_shumway/avm1`, `from_shumway/timeline`, `from_gnash/misc-ming.all/displaylist_depths`. Sum top-level leaf suites only.
+   **Sum top-level leaf suites only** (the 4414-not-4463 lesson; the denominator counts variant rows; the current total is in the README's "Headline results"). Three nested `_results` dirs are already inside their parents and must not be added again: `from_shumway/avm1`, `from_shumway/timeline`, `from_gnash/misc-ming.all/displaylist_depths`. Sum top-level leaf suites only.
 
 3. **Cover every suite the dispatch actually ran** — 19 top-level leaf suites exist, not the three this doc used to list. For `categories=full` that is: `avm1`, `avm2`, `from_avmplus`, `from_shumway`, the five `from_gnash/*`, `regression`, and the nine misc categories (`timeline`, `text`, `swf`, `import_assets`, `audio`, `fonts`, `visual`, `mixed_avm`, `stage3d`). Summarize each; call out **regressions** by name — those are the load-bearing signal. Omitting `avm2` / `from_avmplus` would have hidden the entire yield of the AVM2 arcs. **Before blaming your change for any single-test regression, rule out upstream drift** (you synced the tests in the trigger stage): if the reported delta is a line-total shift (`N/N → M/K` with a changed denominator) or an added/removed test, re-run that test locally (`verify_output.py --test=<name> --diff`) against the now-synced tree. If it passes locally, the CI "regression" is upstream having changed that test's `output.txt`, not your code — note it as drift and don't chase it.
 4. If any suite's `_investigation/CURRENT_STATUS.md` is affected, skim it for context and update it with the confirmed numbers.

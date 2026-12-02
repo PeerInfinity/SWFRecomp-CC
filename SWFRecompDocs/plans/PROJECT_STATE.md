@@ -8,15 +8,15 @@ of Flash Player 32. Ruffle's test corpus is the measuring instrument, and a real
 where Ruffle's expected output is wrong. See the [README](../../README.md) and
 [`ARCHITECTURE.md`](../ARCHITECTURE.md) for the full picture.
 
-**Where it stands (the 2026-11-28 results).** The graded corpus is 4,726 upstream rows + 347 of this project's own
-`regression` tests = 5,073. Of the 4,726 upstream rows, 4,426 (93.7%) pass, 200 fail only where Ruffle fails too
-(`ruffle_matched`, not a Flash pass), and 100 fail; all 347 regression tests pass. The denominator moved once, on
-2026-11-28, from 4,931 (4,584 upstream): every per-version subtest variant is now its own `<test>__<variant>` row
-(142 new rows, 76 effective, 66 failing because the runtime has no player-version knob;
-[`variant-grading.md`](variant-grading.md)). On the 4,931 old rows nothing changed status. The live per-suite tables, which CI
-regenerates on every run, are [`RUFFLE_RESULTS_GRAPHICS.md`](../../ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md);
-the per-test comparison with Ruffle's own flags is [`RUFFLE_COMPARISON.md`](../../ruffle-tests/results/RUFFLE_COMPARISON.md).
-The figures in the sections below were recorded at an earlier closeout and are older than those tables.
+**Where it stands.** On the graphics run of 2026-12-02, about 93% of the upstream corpus rows pass, about 4% fail only
+where Ruffle fails too (`ruffle_matched`, not a Flash pass) and about 2% fail; nearly all of this project's own
+`regression` rows pass. The exact counts, and what a row is (a test, or one per-version variant of a test), are in the
+README's [Headline results](../../README.md#headline-results); the live per-suite tables, which CI regenerates on every
+run, are [`RUFFLE_RESULTS_GRAPHICS.md`](../../ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md), and the per-test
+comparison with Ruffle's own flags is [`RUFFLE_COMPARISON.md`](../../ruffle-tests/results/RUFFLE_COMPARISON.md). The
+denominator moved on 2026-11-28 when per-version variants became their own rows (142 new rows, 66 failing because the
+runtime has no player-version knob; [`variant-grading.md`](variant-grading.md)); nothing on the older rows changed
+status. The figures in the sections below were recorded at an earlier closeout and are older than those tables.
 
 The rest of this page is the working state kept by and for the agent sessions that develop the project: dense, full
 of session numbers and internal terms ([`GLOSSARY.md`](../GLOSSARY.md) decodes them).
