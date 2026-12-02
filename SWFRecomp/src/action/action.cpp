@@ -1807,18 +1807,16 @@ namespace SWFRecomp
 						func_def << "\t} else if (this_obj != NULL) {" << endl;
 						func_def << "\t\tregs[" << next_reg << "].type = ACTION_STACK_VALUE_OBJECT;" << endl;
 						func_def << "\t\tregs[" << next_reg << "].data.numeric_value = (u64)this_obj;" << endl;
+						// Runtime state is read through accessor CALLS, never
+						// `extern` data: the in-browser recompiler's guest
+						// module resolves functions against the host's exports
+						// but an unbridged data symbol links to address 0, so
+						// `this` read garbage there and `delete
+						// this.onEnterFrame` missed (handler fired every frame).
 						func_def << "\t} else {" << endl;
-						func_def << "\t\textern MovieClip root_movieclip;" << endl;
-						func_def << "\t\textern MovieClip* g_event_this_mc;" << endl;
-						func_def << "\t\tif (g_event_this_mc != NULL) {" << endl;
-						func_def << "\t\t\tregs[" << next_reg << "].type = ACTION_STACK_VALUE_MOVIECLIP;" << endl;
-						func_def << "\t\t\tregs[" << next_reg << "].data.numeric_value = (u64)g_event_this_mc;" << endl;
-						func_def << "\t\t\tg_event_this_mc = NULL;" << endl;
-						func_def << "\t\t} else {" << endl;
-						func_def << "\t\t\textern MovieClip* g_current_context;" << endl;
-						func_def << "\t\t\tregs[" << next_reg << "].type = ACTION_STACK_VALUE_MOVIECLIP;" << endl;
-						func_def << "\t\t\tregs[" << next_reg << "].data.numeric_value = (u64)(g_current_context ? g_current_context : &root_movieclip);" << endl;
-						func_def << "\t\t}" << endl;
+						func_def << "\t\tMovieClip* _etm = actionTakeEventThisMC();" << endl;
+						func_def << "\t\tregs[" << next_reg << "].type = ACTION_STACK_VALUE_MOVIECLIP;" << endl;
+						func_def << "\t\tregs[" << next_reg << "].data.numeric_value = (u64)(_etm != NULL ? _etm : actionPreloadContextMC());" << endl;
 						func_def << "\t}" << endl;
 					}
 					next_reg++;
@@ -1874,10 +1872,7 @@ namespace SWFRecomp
 				{
 					func_def << "\t// Preload '_parent' and '_global' (runtime register assignment)" << endl;
 					func_def << "\t{" << endl;
-					func_def << "\t\textern MovieClip* g_current_context;" << endl;
-					func_def << "\t\textern MovieClip root_movieclip;" << endl;
-					func_def << "\t\textern ASObject* global_object;" << endl;
-					func_def << "\t\tMovieClip* _ctx = g_current_context ? g_current_context : &root_movieclip;" << endl;
+					func_def << "\t\tMovieClip* _ctx = actionPreloadContextMC();" << endl;
 					func_def << "\t\tint _pr = " << next_reg << ";" << endl;
 					func_def << "\t\tif (_ctx->parent != NULL && _ctx->parent->depth != INT_MIN) {" << endl;
 					func_def << "\t\t\tregs[_pr].type = ACTION_STACK_VALUE_MOVIECLIP;" << endl;
@@ -1885,7 +1880,7 @@ namespace SWFRecomp
 					func_def << "\t\t\t_pr++;" << endl;
 					func_def << "\t\t}" << endl;
 					func_def << "\t\tregs[_pr].type = ACTION_STACK_VALUE_OBJECT;" << endl;
-					func_def << "\t\tregs[_pr].data.numeric_value = (u64)global_object;" << endl;
+					func_def << "\t\tregs[_pr].data.numeric_value = (u64)actionGetGlobalObject();" << endl;
 					func_def << "\t}" << endl;
 					next_reg += 2;
 				}
@@ -1893,9 +1888,7 @@ namespace SWFRecomp
 				{
 					func_def << "\t// Preload '_parent' into register " << next_reg << endl;
 					func_def << "\t{" << endl;
-					func_def << "\t\textern MovieClip* g_current_context;" << endl;
-					func_def << "\t\textern MovieClip root_movieclip;" << endl;
-					func_def << "\t\tMovieClip* _ctx = g_current_context ? g_current_context : &root_movieclip;" << endl;
+					func_def << "\t\tMovieClip* _ctx = actionPreloadContextMC();" << endl;
 					func_def << "\t\tif (_ctx->parent != NULL && _ctx->parent->depth != INT_MIN) {" << endl;
 					func_def << "\t\t\tregs[" << next_reg << "].type = ACTION_STACK_VALUE_MOVIECLIP;" << endl;
 					func_def << "\t\t\tregs[" << next_reg << "].data.numeric_value = (u64)_ctx->parent;" << endl;
@@ -1906,9 +1899,8 @@ namespace SWFRecomp
 				else if (preload_global)
 				{
 					func_def << "\t// Preload '_global' into register " << next_reg << endl;
-					func_def << "\textern ASObject* global_object;" << endl;
 					func_def << "\tregs[" << next_reg << "].type = ACTION_STACK_VALUE_OBJECT;" << endl;
-					func_def << "\tregs[" << next_reg << "].data.numeric_value = (u64)global_object;" << endl;
+					func_def << "\tregs[" << next_reg << "].data.numeric_value = (u64)actionGetGlobalObject();" << endl;
 					next_reg++;
 				}
 

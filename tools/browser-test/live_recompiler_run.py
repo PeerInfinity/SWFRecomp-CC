@@ -7,14 +7,25 @@ PREFIX filters "[host] ..." console lines (default: all host lines).
 Used to verify browser-only runtime fixes after a Pages deploy (2026-11-22,
 N 'play game': SWF = ruffle-tests/tests/swfs/regression/avm1_closure_base_clip_root_frame/test.swf, PREFIX "BC:").
 WSL Chrome is SwiftShader: functional checks only, never perf.
+
+Release-smoke guard (2026-12-02): --expect=FILE (e.g. the fixture's output.txt)
+keeps collecting for --settle=S seconds (default 3) after the first "done"
+line, then requires the PREFIX-filtered trace to equal FILE's PREFIX lines
+EXACTLY, and exits 1 otherwise. A block printed twice (a handler that keeps
+firing, a script run twice, a doubled sink) fails here: the old loop stopped at
+the first "done" and so could show a repeating handler as a "doubled" block.
 """
 import asyncio, os, sys, time
 from playwright.async_api import async_playwright
 
-SWF = os.path.abspath(sys.argv[1])
-PREFIX = sys.argv[2] if len(sys.argv) > 2 else ""
-URL = sys.argv[3] if len(sys.argv) > 3 else "https://peerinfinity.github.io/SWFRecomp-CC/recompiler/"
-WAIT = float(sys.argv[4]) if len(sys.argv) > 4 else 600
+_opts = {a.split("=", 1)[0]: a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--") and "=" in a}
+_pos = [a for a in sys.argv[1:] if not a.startswith("--")]
+SWF = os.path.abspath(_pos[0])
+PREFIX = _pos[1] if len(_pos) > 1 else ""
+URL = _pos[2] if len(_pos) > 2 else "https://peerinfinity.github.io/SWFRecomp-CC/recompiler/"
+WAIT = float(_pos[3]) if len(_pos) > 3 else 600
+EXPECT = _opts.get("--expect")
+SETTLE = float(_opts.get("--settle", "3"))
 CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
 ARGS = ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--no-sandbox",
         "--enable-features=Vulkan,WebAssemblyJSPromiseIntegration", "--use-vulkan=swiftshader"]
@@ -43,6 +54,8 @@ async def main():
             await asyncio.sleep(2)
             hits = [l for l in host if PREFIX in l] if PREFIX else host
             if PREFIX and any("done" in l for l in hits):
+                if EXPECT:
+                    await asyncio.sleep(SETTLE)
                 break
         print(f"[{time.time()-t0:6.1f}s] runStatus: " + (await pg.evaluate("document.getElementById('runStatus').innerText"))[:200])
         await br.close()
@@ -53,5 +66,12 @@ async def main():
         print("=== errors ===")
         for e in errs[:10]:
             print(e)
+    if EXPECT:
+        want = [l for l in open(EXPECT).read().splitlines() if PREFIX in l]
+        got = [l for l in host if PREFIX in l] if PREFIX else list(host)
+        if got != want:
+            print(f"=== EXPECT FAIL: {len(got)} trace lines, expected {len(want)} ({EXPECT}) ===")
+            sys.exit(1)
+        print(f"=== EXPECT OK: {len(got)} lines match {EXPECT} ===")
 
 asyncio.run(main())
