@@ -2549,3 +2549,103 @@ nothing in seedling-wasm.
 
 None required. Archipelago-CC may bump its swfrecomp-browser gitlink to `e410185`. Release smokes should use the two
 guarded commands above.
+
+## 28. D5 closeout (2026-12-02, session `d5-blind-review-5-docs`)
+
+The maintainer's rulings on the fifth blind review (history repo,
+`SWFRecompDocs/plans/repo-cleanup/blind-review-5-2026-12-02.md`, snapshot `cb71dcb98`). Docs and generators only; no
+CI run, because no CI publish code or workflow changed (the generators are run by CI, but only their text changed).
+Every commit subject in this slice follows ruling 9.
+
+### Ruling 1: README headline table (`6fa4b3bd5`)
+
+The README's "Headline results" now copy `RUFFLE_RESULTS_GRAPHICS.md` (run of 2026-12-02, commit `627aab5cee57`):
+**4,734 upstream rows, 349 regression, 5,083 in all**; upstream shares about 93% pass (93.5%), about 4%
+`ruffle_matched` (4.2%), about 2% failing (2.3%); regression 348 of 349. The table is headed "Upstream corpus (4,734
+rows)", so which figures are upstream-only is explicit. The fixed run link (`46193817906`, finding P7) is gone; the
+README links the table.
+
+Drift guard, the cheaper option: `SWFRecompDocs/scripts/check_readme_figures.py` (documented in that directory's
+README). It reads the bold "Upstream corpus" and `regression` rows of the results table and fails when the README's
+row counts differ at all or its shares are more than one point off. Tested both ways: 9 of 9 agree on the current
+tree; a README copy with "about 96%" fails on the Pass share. `.claude/pipeline-handoff.md` "merging" step 4 runs it
+after every graphics results merge and updates the README in its own commit when it fails. No CI publish code
+changed, so no CI run was needed.
+
+The brief's figure "4,726 upstream" was the 2026-11-28 count. The live table has 4,734: avm1 795 → 802 and avm2
+1,354 → 1,355 from upstream syncs, and regression 347 → 349.
+
+### Ruling 2: one corpus total (`6fa4b3bd5`)
+
+The exact total appears once, in the README, which also explains rows vs tests (variant rows) once and links
+`variant-grading.md`. `GETTING_STARTED.md` §5, `ARCHITECTURE.md` §4, `ruffle-tests/README.md` and `CLAUDE.md` now say
+"about 5,000 graded rows" and link the README. `PROJECT_STATE.md` "In brief" gives rounded, dated shares (graphics run
+of 2026-12-02) and links the README and the table. `ruffle-tests/results/README.md` no longer quotes 4,931 → 5,073.
+`.claude/pipeline-handoff.md` no longer quotes 5,073. Left alone, because they are dated records rather than current
+claims: `variant-grading.md` and the dated arc logs.
+
+### Ruling 3: `RUFFLE_COMPARISON.md` (`4ce6b4dfd`)
+
+`scripts/generate_ruffle_comparison.py` no longer prints a Ruffle percentage. The headline bullet reads "Ruffle's
+flags: 4,148 rows carry no `known_failure` or `ignore`... not a run of Ruffle and not a pass rate to compare with
+ours", and the single-variant bullet drops its Ruffle percentage too (our 97.1% stays). A local regeneration also
+leaked this tree's untracked nested `from_avmplus/as3/Vector*` results dirs into the "Totals" note, which is the trap
+`ruffle-tests/results/README.md` warns about. So the committed file keeps the CI-published text, with only the two
+changed bullets spliced in. The next CI publish regenerates the whole file from the fixed generator.
+
+### Ruling 4: stubs stay
+
+No change.
+
+### Ruling 5: attribution pointer (`dd0711fd5`)
+
+`SWFModernRuntime/third_party/ruffle/README.md` line 5 now says "used under the MIT option" and points to its own
+"Scope and method" section and to ARCHITECTURE §6, not to this plan. The docs-index row for this plan is unchanged.
+
+### Ruling 6: `CURRENT_STATUS.md` banners (`dd0711fd5`)
+
+Each of the five `ruffle-tests/tests/swfs/{avm1,avm2,from_avmplus,from_gnash,from_shumway}/_investigation/CURRENT_STATUS.md`
+now starts with one line: "Historical log, last substantive update <date>". The dates are the latest dated entry
+in each file: 2026-07-29, 2026-07-30, 2026-07-29, 2026-09-18 and 2026-07-30. The line links `PROJECT_STATE.md` and
+the results table. Nothing else in those files changed. `SESSION_START_GUIDE.md` step 2 called them the files to
+read for a suite's status; it now calls them historical logs. `CLAUDE.md`'s "Per-suite status" line now reads
+"Per-suite history".
+
+### Ruling 7: upstream reports index (`8c9b109a6`)
+
+The two lead reports were checked against the report files themselves. `avm1/movieclip_hittest_shapeflag` is strong:
+not `known_failure` upstream, Linux and Windows FP32 agree, and nothing was found upstream. `#3244` is only possibly
+related. `avm1/goto_rewind_movieclip_replace` is known upstream, as Ruffle PR #25344. `scripts/generate_upstream_reports.py`
+now writes the index in this order: a short version for a Ruffle developer (1 + 1, and the other 106 are not worth
+filing one by one); the findings; "The rest, by kind" (36 host-dependent or trivial, 70 image); the counts; then the
+unchanged tables. Regenerated: only the index changed, and the 108 report files are byte-identical.
+`python3 ruffle-tests/apply_flash_fixes.py --check` passes ("coverage OK"). The check's `**N reports:**` pattern is
+kept in the counts section.
+
+### Ruling 8: per-test `_results/*.json` on master (OPEN)
+
+Deferred by the maintainer. Untouched. **Open design slice:** stop tracking per-test `_results/*.json` on master and
+keep only the summary tables (blind review 5, C7).
+
+### Ruling 9: commit subjects (`59f793f93`)
+
+`CONTRIBUTING.md` "How changes land" and `tools/coord/COORDINATOR_BRIEF_TEMPLATE.md` now say that the subject states
+what changed in plain words, and that slice names, § numbers, ruling codes and session numbers go in the body. The
+rule applies forward only.
+
+### Ruling 10
+
+Not this slice (seedling-wasm; the coordinator routed it to Archipelago).
+
+### Other factual errors fixed in docs this slice edited
+
+- README: the regression sentence said "all of its 347 fixtures pass". The table says 348 of 349.
+- README: the fixed run link `46193817906` (2026-11-28) sat beside tables from run `46943013109` (P7). Removed.
+- `PROJECT_STATE.md` "In brief" quoted 4,426 / 200 / 100 of 4,726 (2026-11-28). It now gives the 2026-12-02 shares.
+- Not fixed, out of this slice's scope: the misplaced `decimal_shift` comment at `action.c:74203` (P1, code), the
+  licence-file preamble (P3), the sitelock note (P4), the CLAUDE.md human-first note (P5), and the fresh-clone re-run
+  (P6).
+
+### Next slice
+
+Ruling 8, the `_results/*.json` tracking design, when the maintainer schedules it.
