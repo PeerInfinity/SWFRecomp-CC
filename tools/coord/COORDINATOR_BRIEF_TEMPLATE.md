@@ -137,6 +137,23 @@ then verify `/proc/<pid>/cwd` and send a handshake. Ladder briefs live in the hi
 - **Recovery:** a shard that fails in setup publishes partial results (hundreds of `pass → None` rows). Run
   `gh run rerun --failed` and grade only the republished commit.
 
+## Handoff (the maintainer, 2026-12-02)
+
+A long-running coordinator hands off at its next record-and-push point once its transcript shows **2 compactions**:
+`grep -a -c '"subtype":"compact_boundary"' <session>.jsonl`. Count only this pattern, because the
+`isCompactSummary` pattern double-counts.
+- **Context left:** ≤40% counts as 1 compaction, ≤25% as 2.
+- **Replan points:** a replan point the maintainer set also triggers a handoff, once there has been ≥1 compaction.
+
+The handoff has standing approval:
+1. Write a successor brief (`<name>-<N+1>`) with the standing constraints, the open items, the peer session addresses
+   and pointers into memory.
+2. Launch it, send it the handshake, and tell the Archipelago-CC liaison its address.
+3. Once the successor confirms it has read the handoff, end the old session by literal PID, after confirming its
+   `--name`.
+
+The Archipelago-CC liaison's daily check covers these coordinators.
+
 ## Done (closeout checklist)
 
 - **Final grading** in both modes, ledger-exact by name, with 0 regressions or each one explained AGAINST FP32.
