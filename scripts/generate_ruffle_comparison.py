@@ -343,8 +343,11 @@ def generate(rows, classified, run_url):
     kf_fixed = sum(1 for c in up if c["bucket"] == "we_pass_ruffle_kf" and c.get("fp32") == "fixed")
     L.append(f"- **We pass {ours_pass:,} of {n_up:,} ({pct(ours_pass, n_up)})** in CI, against the goldens as "
              "graded (Ruffle's, with the `flash_fixes` FP32 corrections applied).")
-    L.append(f"- **Ruffle: {ruffle_pass:,} ({pct(ruffle_pass, n_up)}) by known_failure flags.** This counts the "
-             "tests its `test.toml` files do not mark `known_failure` or `ignore`; it is not a run of Ruffle (see the note at the top).")
+    # No Ruffle percentage here (D5 ruling 3, 2026-12-02): a flag count set beside our pass rate reads as a
+    # scoreboard, and it is not one. Keep the count and say what it is.
+    L.append(f"- **Ruffle's flags: {ruffle_pass:,} rows** carry no `known_failure` or `ignore` in their "
+             "`test.toml`. This is not a run of Ruffle and not a pass rate to compare with ours (see the note at "
+             "the top); the per-test cross-tab below is the useful part.")
     L.append(f"- We pass **{tot['we_pass_ruffle_kf']:,}** tests that Ruffle marks known_failure, and fail "
              f"**{tot['ruffle_pass_we_fail']:,}** that Ruffle passes. **{kf_fixed:,}** of those "
              f"{tot['we_pass_ruffle_kf']:,} are graded against a `flash_fixes` golden (Ruffle's trace golden "
@@ -380,7 +383,7 @@ def generate(rows, classified, run_url):
                  f"{mvb['both_pass']:,} both pass, {mvb['rm']:,} `rm`, {mvb['both_fail']:,} both fail, "
                  f"{mvb['ruffle_pass_we_fail']:,} Ruffle passes and we fail.")
         L.append(f"- **Single-variant tests only ({len(sv):,} rows; no `[subtests]` set, or one subtest):** we pass {sv_ours:,} "
-                 f"({pct(sv_ours, len(sv))}); Ruffle {sv_ruffle:,} ({pct(sv_ruffle, len(sv))}) by its flags; we "
+                 f"({pct(sv_ours, len(sv))}); {sv_ruffle:,} carry no Ruffle `known_failure` flag; we "
                  f"pass **{svb['we_pass_ruffle_kf']:,}** that Ruffle marks known_failure and fail "
                  f"**{svb['ruffle_pass_we_fail']:,}** that Ruffle passes.")
     if tot["unknown"]:
