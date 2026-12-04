@@ -24,6 +24,13 @@ reopen criterion). Update both at your closeout.
   ledgers, oracle captures, and every worker report and patch. Commit there by name and push it **before** you launch
   any worker that must read it (cloud workers clone GitHub). Cite its files from the main repo as
   `SWFRecomp-CC-history:<path>`.
+- **Cloud briefs never attach the history repo** (the maintainer, 2026-12-04): attaching it makes the cloud session
+  call `add_repo`, which pops a permission prompt. Every cloud brief that cites history-repo files carries this line:
+  "⛔ Do not call add_repo. The history repo is public: read a report with
+  `curl -fsSL https://raw.githubusercontent.com/PeerInfinity/SWFRecomp-CC-history/<sha>/<path>`, or
+  `git clone --depth 1` it (read-only; never push there)." Where a worker needs only a few facts from an earlier
+  report, paste those lines into its brief with the report's sha/path instead. The worker headers in
+  `tools/coord/templates/` already carry the line.
 - **Coordinator tools** live at `tools/coord/` in the main repo (do NOT copy them into the session dir):
   `land_branch.sh`, `archive_branch.sh`, `watch_reports.sh`, `allrows.py`, `status_moves.py`, `status_moves_ng.py`.
   Each takes `--help` except the three Python ones (see `tools/coord/README.md`).
