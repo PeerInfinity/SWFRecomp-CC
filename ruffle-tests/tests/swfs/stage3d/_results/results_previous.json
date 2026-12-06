@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-11-28T23:58:17.436359+00:00",
-    "git_sha": "644c4861f07afb0068882a853912dc52dc6ba4ed",
-    "duration_seconds": 86.78,
+    "timestamp": "2026-11-29T08:55:43.732855+00:00",
+    "git_sha": "d3415956ccb11ef27b80f7a3267074985ab5c920",
+    "duration_seconds": 83.96,
     "total_available": 8,
     "shards": 30,
     "expected_shards": 30
@@ -19,9 +19,9 @@
     {
       "test": "draw_to_bitmap_data_unconfigured",
       "phases": {
-        "recomp": 0.008,
-        "compile": 25.342,
-        "run": 0.005
+        "recomp": 0.004,
+        "compile": 24.11,
+        "run": 0.004
       },
       "num_frames": 1,
       "lines": {
@@ -29,15 +29,15 @@
         "expected_lines": 8,
         "matching_lines": 8
       },
-      "duration": 25.36,
+      "duration": 24.12,
       "status": "pass"
     },
     {
       "test": "request_matching_profiles",
       "phases": {
-        "recomp": 0.009,
-        "compile": 8.647,
-        "run": 0.006
+        "recomp": 0.005,
+        "compile": 6.271,
+        "run": 0.005
       },
       "num_frames": 126,
       "lines": {
@@ -45,15 +45,15 @@
         "expected_lines": 190,
         "matching_lines": 190
       },
-      "duration": 8.67,
+      "duration": 6.29,
       "status": "pass"
     },
     {
       "test": "request_profiles",
       "phases": {
         "recomp": 0.008,
-        "compile": 6.485,
-        "run": 0.005
+        "compile": 8.683,
+        "run": 0.006
       },
       "num_frames": 12,
       "lines": {
@@ -61,15 +61,15 @@
         "expected_lines": 16,
         "matching_lines": 16
       },
-      "duration": 6.5,
+      "duration": 8.7,
       "status": "pass"
     },
     {
       "test": "sampler_odd_size",
       "phases": {
-        "recomp": 0.025,
-        "compile": 11.839,
-        "run": 0.025
+        "recomp": 0.017,
+        "compile": 7.371,
+        "run": 0.018
       },
       "num_frames": 1,
       "lines": {
@@ -77,15 +77,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 11.9,
+      "duration": 7.41,
       "status": "pass"
     },
     {
       "test": "scissor_rectangle",
       "phases": {
-        "recomp": 0.014,
-        "compile": 8.224,
-        "run": 0.013
+        "recomp": 0.022,
+        "compile": 8.992,
+        "run": 0.016
       },
       "num_frames": 1,
       "lines": {
@@ -93,15 +93,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 8.26,
+      "duration": 9.04,
       "status": "pass"
     },
     {
       "test": "scissor_rectangle_invalid",
       "phases": {
-        "recomp": 0.022,
-        "compile": 9.463,
-        "run": 0.024
+        "recomp": 0.014,
+        "compile": 8.037,
+        "run": 0.019
       },
       "num_frames": 1,
       "lines": {
@@ -109,15 +109,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 9.52,
+      "duration": 8.07,
       "status": "pass"
     },
     {
       "test": "unbound_texture",
       "phases": {
-        "recomp": 0.014,
-        "compile": 8.069,
-        "run": 0.008
+        "recomp": 0.024,
+        "compile": 11.041,
+        "run": 0.011
       },
       "num_frames": 1,
       "lines": {
@@ -125,15 +125,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 8.1,
+      "duration": 11.09,
       "status": "pass"
     },
     {
       "test": "unbound_texture_multiple",
       "phases": {
-        "recomp": 0.014,
-        "compile": 8.169,
-        "run": 0.009
+        "recomp": 0.022,
+        "compile": 8.921,
+        "run": 0.011
       },
       "num_frames": 1,
       "lines": {
@@ -141,7 +141,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 8.2,
+      "duration": 8.96,
       "status": "pass"
     }
   ]

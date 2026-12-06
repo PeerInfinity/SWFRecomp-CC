@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-12-02T19:19:02.620569+00:00",
+"generated": "2026-12-06T08:54:13.888555+00:00",
 "suite": "avm2",
-"ruffle_commit": "8ef4e428110452c349f14e20925f6f00196f2ff5",
-"tests": 1354
+"ruffle_commit": "dfa287a648027a14ac390b727204b435e308b4ca",
+"tests": 1362
 },
 "tests": {
 "abstract_classes": {
@@ -3621,6 +3621,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"loader_image_root": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "loader_jpegxr": {
 "toml": true,
 "known_failure": null,
@@ -5908,6 +5913,21 @@
 "known_failure": null,
 "output_txt": true
 },
+"swf_9_goto_in_added_handler": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_9_goto_in_added_handler_order": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_9_goto_in_added_to_stage_handler": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "swf_9_goto_in_construct_frame": {
 "toml": true,
 "known_failure": "trace",
@@ -5921,7 +5941,27 @@
 "known_failure": null,
 "output_txt": true
 },
+"swf_9_goto_in_enter_frame_handler": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "swf_9_goto_in_enter_frame_simple": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_goto_in_exit_frame_handler": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_goto_in_frame_constructed_handler": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_9_goto_in_removed_from_stage_handler": {
 "toml": true,
 "known_failure": null,
 "output_txt": true

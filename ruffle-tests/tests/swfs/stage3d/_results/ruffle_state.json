@@ -1,11 +1,16 @@
 {
 "metadata": {
-"generated": "2026-11-29T08:56:00.788039+00:00",
+"generated": "2026-12-06T08:54:13.888555+00:00",
 "suite": "stage3d",
-"ruffle_commit": "579a2cbbde1a25bbdb7907cde5e59975a7f8bad0",
-"tests": 8
+"ruffle_commit": "dfa287a648027a14ac390b727204b435e308b4ca",
+"tests": 9
 },
 "tests": {
+"agal_dp3_attribute_formats": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "draw_to_bitmap_data_unconfigured": {
 "toml": true,
 "known_failure": null,

@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-11-29 08:55 UTC
+**Date**: 2026-12-06 08:54 UTC
 
-**Git SHA**: `d3415956cc`
+**Git SHA**: `b00e795b96`
 
-**Run Duration**: 35m 5s
+**Run Duration**: 36m 18s
 
 **Filtered**: 1 tests ignored out of 120 available
 
@@ -33,84 +33,84 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `BeginBitmapFill` | 1 | 19.7s |  |
-| 2 | `BitmapDataDraw` | 56 | 21.8s |  |
-| 3 | `DefineEditTextTest` | 153 | 25.9s |  |
-| 4 | `DefineEditTextVariableNameTest` | 72 | 23.3s |  |
-| 5 | `DefineEditTextVariableNameTest2` | 39 | 28.6s |  |
-| 6 | `DepthLimitsTest` | 20 | 28.2s |  |
-| 7 | `EmbeddedFontTest` | 87 | 21.3s |  |
-| 8 | `PlaceObject2Test` | 9 | 20.6s |  |
-| 9 | `PrototypeEventListeners__fp10` | 25 | 20.0s |  |
-| 10 | `ResolveEventsTest` | 15 | 20.7s |  |
-| 11 | `RollOverOutTest` | 5 | 21.0s |  |
-| 12 | `VarAndCharClashTest` | 13 | 2.1s |  |
-| 13 | `Version4Loader` | 11 | 2.0s |  |
-| 14 | `Video-EmbedSquareTest` | 2 | 25.4s |  |
-| 15 | `action_order/action_execution_order_test1` | 10 | 20.0s |  |
-| 16 | `action_order/action_execution_order_test11` | 32 | 20.8s |  |
-| 17 | `action_order/action_execution_order_test2` | 5 | 20.3s |  |
-| 18 | `action_order/action_execution_order_test3` | 4 | 20.1s |  |
-| 19 | `action_order/action_execution_order_test4` | 26 | 20.0s |  |
-| 20 | `action_order/action_execution_order_test5` | 35 | 1.9s |  |
-| 21 | `action_order/action_execution_order_test7` | 7 | 1.4s |  |
-| 22 | `action_order/action_execution_order_test8-v5` | 11 | 16.4s |  |
-| 23 | `action_order/action_execution_order_test8-v6` | 11 | 0.4s |  |
-| 24 | `action_order/action_execution_order_test9` | 4 | 1.6s |  |
-| 25 | `action_order/action_execution_order_test__fp9` | 18 | 16.6s |  |
-| 26 | `attachExtImported` | 2 | 26.6s |  |
-| 27 | `attachImported` | 2 | 2.2s |  |
-| 28 | `attachMovieLoopingTest` | 41 | 25.7s |  |
-| 29 | `attachMovieTest` | 12 | 26.3s |  |
-| 30 | `consecutive_goto_frame_test` | 12 | 19.9s |  |
-| 31 | `displaylist_depths/displaylist_depths_test10` | 10 | 19.8s |  |
-| 32 | `displaylist_depths/displaylist_depths_test11` | 15 | 24.9s |  |
-| 33 | `displaylist_depths/displaylist_depths_test4` | 26 | 2.3s |  |
-| 34 | `displaylist_depths/displaylist_depths_test5` | 25 | 25.2s |  |
-| 35 | `displaylist_depths/displaylist_depths_test6` | 13 | 2.2s |  |
-| 36 | `displaylist_depths/displaylist_depths_test7` | 14 | 1.6s |  |
-| 37 | `displaylist_depths/displaylist_depths_test8` | 15 | 2.2s |  |
-| 38 | `displaylist_depths/displaylist_depths_test9` | 23 | 20.5s |  |
-| 39 | `duplicate_movie_clip_test2` | 21 | 20.7s |  |
-| 40 | `event_handler_scope_test` | 16 | 1.8s |  |
-| 41 | `frame_label_test` | 17 | 22.6s |  |
-| 42 | `getTimer_test` | 8 | 20.9s |  |
-| 43 | `get_frame_number_test` | 31 | 22.6s |  |
-| 44 | `gotoFrame2Test` | 9 | 20.8s |  |
-| 45 | `goto_frame_test` | 15 | 20.0s |  |
-| 46 | `init_action/InitActionTest2` | 29 | 20.4s |  |
-| 47 | `instanceNameTest` | 5 | 1.4s |  |
-| 48 | `loading/LoadVarsTest` | 36 | 24.9s |  |
-| 49 | `loop/loop_test` | 21 | 20.4s |  |
-| 50 | `loop/loop_test2` | 15 | 20.5s |  |
-| 51 | `loop/loop_test3` | 16 | 16.7s |  |
-| 52 | `loop/loop_test4` | 22 | 17.3s |  |
-| 53 | `loop/loop_test5` | 24 | 2.4s |  |
-| 54 | `loop/loop_test8` | 38 | 29.4s |  |
-| 55 | `loop/loop_test9` | 15 | 26.9s |  |
-| 56 | `loop/simple_loop_test` | 0 | 26.6s |  |
-| 57 | `masks_test2` | 10 | 19.9s |  |
-| 58 | `matrix_test` | 1086 | 79.5s |  |
-| 59 | `morph_test1` | 0 | 19.6s |  |
-| 60 | `move_object_test` | 11 | 19.5s |  |
-| 61 | `multi_doactions_and_goto_frame_test` | 6 | 19.5s |  |
-| 62 | `new_child_in_unload_test` | 11 | 19.5s |  |
-| 63 | `opcode_guard_test` | 18 | 19.6s |  |
-| 64 | `place_and_remove_object_insane_test` | 22 | 19.5s |  |
-| 65 | `place_and_remove_object_test` | 13 | 1.5s |  |
-| 66 | `place_object_test` | 12 | 1.7s |  |
-| 67 | `place_object_test2` | 19 | 20.9s |  |
-| 68 | `register_class/RegisterClassTest3` | 12 | 21.0s |  |
-| 69 | `register_class/registerClassTest` | 51 | 23.4s |  |
-| 70 | `replace_shapes1test` | 23 | 2.8s |  |
-| 71 | `replace_sprites1test` | 21 | 1.2s |  |
-| 72 | `reverse_execute_PlaceObject2_test1` | 8 | 24.6s |  |
-| 73 | `reverse_execute_PlaceObject2_test2` | 10 | 25.1s |  |
-| 74 | `runtime_vm_stack_test` | 9 | 26.2s |  |
-| 75 | `shape_test` | 21 | 27.4s |  |
-| 76 | `static_vs_dynamic1` | 17 | 19.9s |  |
-| 77 | `static_vs_dynamic2` | 18 | 20.5s |  |
-| 78 | `timeline_var_test` | 11 | 20.2s |  |
+| 1 | `BeginBitmapFill` | 1 | 20.8s |  |
+| 2 | `BitmapDataDraw` | 56 | 23.1s |  |
+| 3 | `DefineEditTextTest` | 153 | 36.2s |  |
+| 4 | `DefineEditTextVariableNameTest` | 72 | 31.6s |  |
+| 5 | `DefineEditTextVariableNameTest2` | 39 | 23.1s |  |
+| 6 | `DepthLimitsTest` | 20 | 22.3s |  |
+| 7 | `EmbeddedFontTest` | 87 | 32.1s |  |
+| 8 | `PlaceObject2Test` | 9 | 20.7s |  |
+| 9 | `PrototypeEventListeners__fp10` | 25 | 20.2s |  |
+| 10 | `ResolveEventsTest` | 15 | 21.2s |  |
+| 11 | `RollOverOutTest` | 5 | 20.9s |  |
+| 12 | `VarAndCharClashTest` | 13 | 1.4s |  |
+| 13 | `Version4Loader` | 11 | 1.4s |  |
+| 14 | `Video-EmbedSquareTest` | 2 | 19.7s |  |
+| 15 | `action_order/action_execution_order_test1` | 10 | 19.8s |  |
+| 16 | `action_order/action_execution_order_test11` | 32 | 20.7s |  |
+| 17 | `action_order/action_execution_order_test2` | 5 | 19.8s |  |
+| 18 | `action_order/action_execution_order_test3` | 4 | 19.8s |  |
+| 19 | `action_order/action_execution_order_test4` | 26 | 20.9s |  |
+| 20 | `action_order/action_execution_order_test5` | 35 | 2.1s |  |
+| 21 | `action_order/action_execution_order_test7` | 7 | 1.6s |  |
+| 22 | `action_order/action_execution_order_test8-v5` | 11 | 19.7s |  |
+| 23 | `action_order/action_execution_order_test8-v6` | 11 | 0.3s |  |
+| 24 | `action_order/action_execution_order_test9` | 4 | 1.4s |  |
+| 25 | `action_order/action_execution_order_test__fp9` | 18 | 20.1s |  |
+| 26 | `attachExtImported` | 2 | 25.9s |  |
+| 27 | `attachImported` | 2 | 2.0s |  |
+| 28 | `attachMovieLoopingTest` | 41 | 25.1s |  |
+| 29 | `attachMovieTest` | 12 | 25.5s |  |
+| 30 | `consecutive_goto_frame_test` | 12 | 20.4s |  |
+| 31 | `displaylist_depths/displaylist_depths_test10` | 10 | 20.0s |  |
+| 32 | `displaylist_depths/displaylist_depths_test11` | 15 | 19.3s |  |
+| 33 | `displaylist_depths/displaylist_depths_test4` | 26 | 1.5s |  |
+| 34 | `displaylist_depths/displaylist_depths_test5` | 25 | 20.2s |  |
+| 35 | `displaylist_depths/displaylist_depths_test6` | 13 | 1.8s |  |
+| 36 | `displaylist_depths/displaylist_depths_test7` | 14 | 1.3s |  |
+| 37 | `displaylist_depths/displaylist_depths_test8` | 15 | 1.8s |  |
+| 38 | `displaylist_depths/displaylist_depths_test9` | 23 | 27.6s |  |
+| 39 | `duplicate_movie_clip_test2` | 21 | 28.3s |  |
+| 40 | `event_handler_scope_test` | 16 | 2.8s |  |
+| 41 | `frame_label_test` | 17 | 21.2s |  |
+| 42 | `getTimer_test` | 8 | 20.3s |  |
+| 43 | `get_frame_number_test` | 31 | 22.0s |  |
+| 44 | `gotoFrame2Test` | 9 | 20.4s |  |
+| 45 | `goto_frame_test` | 15 | 27.7s |  |
+| 46 | `init_action/InitActionTest2` | 29 | 28.6s |  |
+| 47 | `instanceNameTest` | 5 | 2.2s |  |
+| 48 | `loading/LoadVarsTest` | 36 | 19.6s |  |
+| 49 | `loop/loop_test` | 21 | 17.2s |  |
+| 50 | `loop/loop_test2` | 15 | 16.6s |  |
+| 51 | `loop/loop_test3` | 16 | 26.5s |  |
+| 52 | `loop/loop_test4` | 22 | 27.4s |  |
+| 53 | `loop/loop_test5` | 24 | 3.5s |  |
+| 54 | `loop/loop_test8` | 38 | 25.1s |  |
+| 55 | `loop/loop_test9` | 15 | 23.5s |  |
+| 56 | `loop/simple_loop_test` | 0 | 21.6s |  |
+| 57 | `masks_test2` | 10 | 20.9s |  |
+| 58 | `matrix_test` | 1086 | 104.3s |  |
+| 59 | `morph_test1` | 0 | 20.8s |  |
+| 60 | `move_object_test` | 11 | 25.3s |  |
+| 61 | `multi_doactions_and_goto_frame_test` | 6 | 25.4s |  |
+| 62 | `new_child_in_unload_test` | 11 | 25.4s |  |
+| 63 | `opcode_guard_test` | 18 | 25.8s |  |
+| 64 | `place_and_remove_object_insane_test` | 22 | 17.2s |  |
+| 65 | `place_and_remove_object_test` | 13 | 1.6s |  |
+| 66 | `place_object_test` | 12 | 1.9s |  |
+| 67 | `place_object_test2` | 19 | 20.3s |  |
+| 68 | `register_class/RegisterClassTest3` | 12 | 20.4s |  |
+| 69 | `register_class/registerClassTest` | 51 | 22.5s |  |
+| 70 | `replace_shapes1test` | 23 | 1.6s |  |
+| 71 | `replace_sprites1test` | 21 | 1.7s |  |
+| 72 | `reverse_execute_PlaceObject2_test1` | 8 | 25.2s |  |
+| 73 | `reverse_execute_PlaceObject2_test2` | 10 | 25.5s |  |
+| 74 | `runtime_vm_stack_test` | 9 | 25.8s |  |
+| 75 | `shape_test` | 21 | 26.8s |  |
+| 76 | `static_vs_dynamic1` | 17 | 20.0s |  |
+| 77 | `static_vs_dynamic2` | 18 | 20.3s |  |
+| 78 | `timeline_var_test` | 11 | 19.8s |  |
 | 79 | `unload_movieclip_test1` | 6 | 1.4s |  |
 
 ## Ruffle-Matched Tests
@@ -119,36 +119,36 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `BitmapDataDraw__fp11` | 3 | 25 | 1.4s |  |
-| 2 | `BitmapDataDraw__fp9` | 3 | 25 | 1.4s |  |
-| 3 | `ButtonEventsTest` | 13 | 642 | 24.0s |  |
-| 4 | `ButtonPropertiesTest` | 19 | 20 | 20.0s |  |
-| 5 | `DefineTextTest` | 4 | 4 | 26.3s |  |
-| 6 | `DragDropTest` | 4 | 4 | 3.6s |  |
-| 7 | `DrawingApiTest` | 1 | 14 | 5.1s |  |
-| 8 | `KeyEventOrder` | 20 | 23 | 20.7s |  |
-| 9 | `NetStream-SquareTest` | 79 | 92 | 30.5s |  |
-| 10 | `PrototypeEventListeners` | 23 | 23 | 20.6s |  |
-| 11 | `TextSnapshotTest` | 81 | 90 | 27.1s |  |
-| 12 | `TextSnapshotTest__fp9` | 81 | 90 | 35.2s |  |
-| 13 | `action_order/action_execution_order_test` | 12 | 12 | 20.1s |  |
-| 14 | `action_order/action_execution_order_test6` | 5 | 21 | 20.1s |  |
-| 15 | `callFunction_test` | 6 | 11 | 20.8s |  |
-| 16 | `displaylist_depths/displaylist_depths_test` | 7 | 7 | 25.0s |  |
-| 17 | `displaylist_depths/displaylist_depths_test2` | 14 | 14 | 25.3s |  |
-| 18 | `displaylist_depths/displaylist_depths_test3` | 13 | 13 | 2.3s |  |
-| 19 | `duplicate_movie_clip_test` | 4 | 4 | 21.0s |  |
-| 20 | `init_action/InitActionTest` | 6 | 17 | 19.8s |  |
-| 21 | `key_event_test` | 5 | 6 | 23.2s |  |
-| 22 | `loading/LoadBitmapTest` | 2 | 3 | 22.8s |  |
-| 23 | `loading/loadMovieTest` | 9 | 9 | 21.8s |  |
-| 24 | `loop/loop_test10` | 23 | 23 | 20.9s |  |
-| 25 | `loop/loop_test6` | 11 | 12 | 17.7s |  |
-| 26 | `loop/loop_test7` | 1 | 8 | 28.2s |  |
-| 27 | `masks_test` | 16 | 16 | 26.7s |  |
-| 28 | `path_format_test` | 7 | 28 | 20.9s |  |
-| 29 | `register_class/registerClassTest2` | 8 | 28 | 28.3s |  |
-| 30 | `replace_buttons1test` | 3 | 3 | 25.7s |  |
+| 1 | `BitmapDataDraw__fp11` | 3 | 25 | 1.5s |  |
+| 2 | `BitmapDataDraw__fp9` | 3 | 25 | 1.5s |  |
+| 3 | `ButtonEventsTest` | 13 | 642 | 35.5s |  |
+| 4 | `ButtonPropertiesTest` | 19 | 20 | 26.9s |  |
+| 5 | `DefineTextTest` | 4 | 4 | 21.2s |  |
+| 6 | `DragDropTest` | 4 | 4 | 2.5s |  |
+| 7 | `DrawingApiTest` | 1 | 14 | 7.3s |  |
+| 8 | `KeyEventOrder` | 20 | 23 | 21.0s |  |
+| 9 | `NetStream-SquareTest` | 79 | 91 | 28.5s |  |
+| 10 | `PrototypeEventListeners` | 23 | 23 | 20.5s |  |
+| 11 | `TextSnapshotTest` | 81 | 90 | 28.6s |  |
+| 12 | `TextSnapshotTest__fp9` | 81 | 90 | 26.1s |  |
+| 13 | `action_order/action_execution_order_test` | 12 | 12 | 21.4s |  |
+| 14 | `action_order/action_execution_order_test6` | 5 | 21 | 21.0s |  |
+| 15 | `callFunction_test` | 6 | 11 | 20.9s |  |
+| 16 | `displaylist_depths/displaylist_depths_test` | 7 | 7 | 25.4s |  |
+| 17 | `displaylist_depths/displaylist_depths_test2` | 14 | 14 | 19.5s |  |
+| 18 | `displaylist_depths/displaylist_depths_test3` | 13 | 13 | 1.5s |  |
+| 19 | `duplicate_movie_clip_test` | 4 | 4 | 28.0s |  |
+| 20 | `init_action/InitActionTest` | 6 | 17 | 27.4s |  |
+| 21 | `key_event_test` | 5 | 6 | 18.5s |  |
+| 22 | `loading/LoadBitmapTest` | 2 | 3 | 17.6s |  |
+| 23 | `loading/loadMovieTest` | 9 | 9 | 18.3s |  |
+| 24 | `loop/loop_test10` | 23 | 23 | 17.0s |  |
+| 25 | `loop/loop_test6` | 11 | 12 | 27.7s |  |
+| 26 | `loop/loop_test7` | 1 | 8 | 22.6s |  |
+| 27 | `masks_test` | 16 | 16 | 30.4s |  |
+| 28 | `path_format_test` | 7 | 28 | 19.2s |  |
+| 29 | `register_class/registerClassTest2` | 8 | 28 | 20.3s |  |
+| 30 | `replace_buttons1test` | 3 | 3 | 19.6s |  |
 
 ## Near-Passing Tests
 

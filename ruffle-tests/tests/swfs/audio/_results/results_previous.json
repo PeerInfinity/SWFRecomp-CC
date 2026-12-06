@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-11-28T23:58:17.416040+00:00",
-    "git_sha": "644c4861f07afb0068882a853912dc52dc6ba4ed",
-    "duration_seconds": 81.49,
+    "timestamp": "2026-11-29T08:55:43.712544+00:00",
+    "git_sha": "d3415956ccb11ef27b80f7a3267074985ab5c920",
+    "duration_seconds": 76.5,
     "total_available": 5,
     "shards": 30,
     "expected_shards": 30
@@ -21,9 +21,9 @@
     {
       "test": "aac",
       "phases": {
-        "recomp": 0.009,
-        "compile": 7.414,
-        "run": 0.008
+        "recomp": 0.005,
+        "compile": 6.632,
+        "run": 0.006
       },
       "num_frames": 400,
       "lines": {
@@ -31,7 +31,7 @@
         "expected_lines": 18,
         "matching_lines": 12
       },
-      "duration": 7.44,
+      "duration": 6.65,
       "status": "output_mismatch",
       "detail": "6 line(s) differ (actual=18, expected=18)",
       "actual_output": "Starting tone: tone_mono_22050hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_mono_44100hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_mono_48000hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_stereo_22050hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_stereo_44100hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_stereo_48000hz.flv\nMeasuring...\nFAIL",
@@ -40,9 +40,9 @@
     {
       "test": "g711",
       "phases": {
-        "recomp": 0.009,
-        "compile": 9.122,
-        "run": 0.111
+        "recomp": 0.005,
+        "compile": 6.712,
+        "run": 0.067
       },
       "num_frames": 600,
       "lines": {
@@ -50,14 +50,14 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 9.25,
+      "duration": 6.79,
       "status": "pass"
     },
     {
       "test": "g711_event_alaw",
       "phases": {
         "recomp": 0.006,
-        "compile": 18.794,
+        "compile": 25.102,
         "run": 0.002
       },
       "num_frames": 2,
@@ -66,14 +66,14 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 18.81,
+      "duration": 25.11,
       "status": "pass"
     },
     {
       "test": "g711_event_mulaw",
       "phases": {
-        "recomp": 0.006,
-        "compile": 25.961,
+        "recomp": 0.005,
+        "compile": 17.37,
         "run": 0.002
       },
       "num_frames": 2,
@@ -82,14 +82,14 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 25.97,
+      "duration": 17.38,
       "status": "pass"
     },
     {
       "test": "stream_incomplete_loop",
       "phases": {
-        "recomp": 0.007,
-        "compile": 19.825,
+        "recomp": 0.009,
+        "compile": 20.382,
         "run": 0.002
       },
       "num_frames": 120,
@@ -98,7 +98,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 19.84,
+      "duration": 20.4,
       "status": "pass"
     }
   ]

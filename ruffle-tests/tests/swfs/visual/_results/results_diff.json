@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-28T23:58:17.425134+00:00",
-    "old_git_sha": "644c4861f07afb0068882a853912dc52dc6ba4ed",
-    "new_timestamp": "2026-11-29T08:55:43.718816+00:00",
-    "new_git_sha": "d3415956ccb11ef27b80f7a3267074985ab5c920",
+    "old_timestamp": "2026-11-29T08:55:43.718816+00:00",
+    "old_git_sha": "d3415956ccb11ef27b80f7a3267074985ab5c920",
+    "new_timestamp": "2026-12-06T08:54:00.357040+00:00",
+    "new_git_sha": "b00e795b96759a019c03f34bd125ac4ed90b0b41",
     "partial": false,
     "same_commit": false
   },
@@ -13,10 +13,10 @@
     "old_effective_pass": 151,
     "old_total": 151,
     "old_pass_rate": 98.7,
-    "new_pass": 149,
+    "new_pass": 150,
     "new_ruffle_matched": 2,
-    "new_effective_pass": 151,
-    "new_total": 151,
+    "new_effective_pass": 152,
+    "new_total": 152,
     "new_pass_rate": 98.7,
     "old_mismatched_lines": 49,
     "new_mismatched_lines": 49,
@@ -26,8 +26,21 @@
     "newly_failing": 0,
     "status_changed": 0,
     "unchanged": 151,
-    "added": 0,
+    "added": 1,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "edittext/edittext_selection_color",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 0,
+        "matching_lines": 0
+      }
+    }
+  ]
 }

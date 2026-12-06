@@ -1,8 +1,8 @@
 {
 "metadata": {
-"generated": "2026-12-02T19:19:02.620569+00:00",
+"generated": "2026-12-06T08:54:13.888555+00:00",
 "suite": "from_gnash/misc-swfmill.all",
-"ruffle_commit": "8ef4e428110452c349f14e20925f6f00196f2ff5",
+"ruffle_commit": "dfa287a648027a14ac390b727204b435e308b4ca",
 "tests": 20
 },
 "tests": {

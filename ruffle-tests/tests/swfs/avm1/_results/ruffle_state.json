@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-12-02T19:19:02.620569+00:00",
+"generated": "2026-12-06T08:54:13.888555+00:00",
 "suite": "avm1",
-"ruffle_commit": "8ef4e428110452c349f14e20925f6f00196f2ff5",
-"tests": 798
+"ruffle_commit": "dfa287a648027a14ac390b727204b435e308b4ca",
+"tests": 803
 },
 "tests": {
 "access_unnamed_shape": {
@@ -40,6 +40,27 @@
 "toml": true,
 "known_failure": null,
 "output_txt": true
+},
+"allow_networking": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"all": {
+"output_path": "output.all.txt",
+"version": null,
+"known_failure": "trace"
+},
+"internal": {
+"output_path": "output.internal.txt",
+"version": null,
+"known_failure": "trace"
+},
+"none": {
+"output_path": "output.none.txt",
+"version": null,
+"known_failure": "trace"
+}
+}
 },
 "allow_networking_import_assets": {
 "toml": true,
@@ -659,6 +680,11 @@
 "output_txt": true
 },
 "button_keypress_vs_textinput": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"button_nested": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -1336,12 +1362,22 @@
 "known_failure": null,
 "output_txt": true
 },
+"file_reference_download_cancel_request": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "file_reference_download_httperror_dns_error": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
 },
 "file_reference_download_httperror_status_code": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_download_request": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -1372,6 +1408,11 @@
 "output_txt": true
 },
 "file_reference_listeners_per_instance": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"file_reference_post_data": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -2204,7 +2245,7 @@
 },
 "malformed_actions/constant_pool_overspill": {
 "toml": true,
-"known_failure": "trace",
+"known_failure": null,
 "output_txt": true
 },
 "malformed_actions/push_overspill": {
