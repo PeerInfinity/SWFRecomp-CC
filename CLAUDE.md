@@ -49,8 +49,10 @@ to make the pipeline resumable across sessions.
   step but skips the upload; use it to validate workflow changes first.
 - **No personal info in tracked files** (the maintainer's ruling, 2026-11-28): write "the maintainer", never their
   name; paths are repo-relative, and anything outside the repo uses the placeholders in `CONTRIBUTING.md`
-  §"Paths outside this repo" (never an absolute home path). Run the local personal-info check (see memory)
-  before committing docs or briefs.
+  §"Paths outside this repo" (never an absolute home path). A ruling citation reads `⚖ the maintainer <date>`.
+  A guard outside the repo checks the added lines of every commit and push on the maintainer's laptop (its
+  hooks run on their own; run the local personal-info check (see memory) before committing docs or briefs);
+  cloud sessions cannot run it, so for them this rule is the only check.
 - Never rewrite published git history (no force-push / filter-repo), even to
   purge large files that were committed by mistake; untrack them going forward.
 - Still ask before anything genuinely irreversible or out of scope (force-pushing
