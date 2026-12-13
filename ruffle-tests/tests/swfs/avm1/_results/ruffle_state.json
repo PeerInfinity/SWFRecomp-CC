@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-12-06T08:54:13.888555+00:00",
+"generated": "2026-12-13T08:59:11.290419+00:00",
 "suite": "avm1",
-"ruffle_commit": "dfa287a648027a14ac390b727204b435e308b4ca",
-"tests": 803
+"ruffle_commit": "18ed5e1e6964f9e937927787b57e917816e36dc2",
+"tests": 832
 },
 "tests": {
 "access_unnamed_shape": {
@@ -895,6 +895,11 @@
 "output_txt": true
 },
 "depth_replacement_audio_unloading": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"depth_replacement_referencing": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -2128,12 +2133,67 @@
 "known_failure": null,
 "output_txt": true
 },
+"local_connection_hidden_date_constructor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "local_to_global": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
 },
 "localconnection": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_array_constructor_failure": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_array_constructor_null": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_array_constructor_throws": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_deserialize_amf0_constructor_probe": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_deserialize_amf0_date_argument_order": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_deserialize_amf0_date_constructor_throwing_callback": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_deserialize_amf0_date_constructor_throws": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_deserialize_amf0_date_mutating_global_getter": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_deserialize_amf0_date_native_constructor": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"localconnection_deserialize_date_invalid_binding": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -2622,6 +2682,31 @@
 "known_failure": null,
 "output_txt": true
 },
+"netconnection_deserialize_amf0/array_constructor_unavailable": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netconnection_deserialize_amf0/constructor_probe": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netconnection_deserialize_amf0/date_constructor_throws": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netconnection_deserialize_amf0/date_xml_edge_cases": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"netconnection_deserialize_amf0/malformed_xml": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "netconnection_deserialize_strict_array_undefined": {
 "toml": true,
 "known_failure": null,
@@ -3002,6 +3087,96 @@
 "known_failure": null
 }
 }
+},
+"shared_object_deserialize_amf0_date_constructor_fallbacks": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"initialize": {
+"output_path": "output1.txt",
+"version": null,
+"known_failure": null
+},
+"reload": {
+"output_path": "output2.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"shared_object_deserialize_amf0_date_lookup_without_date": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"initialize": {
+"output_path": "output1.txt",
+"version": null,
+"known_failure": null
+},
+"reload": {
+"output_path": "output2.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"shared_object_deserialize_amf0_hidden_date_binding": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"shared_object_deserialize_amf0_native_date_constructor_declines": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"initialize": {
+"output_path": "output1.txt",
+"version": null,
+"known_failure": null
+},
+"reload": {
+"output_path": "output2.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"shared_object_deserialize_amf0_native_date_without_constructor": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"initialize": {
+"output_path": "output1.txt",
+"version": null,
+"known_failure": null
+},
+"reload": {
+"output_path": "output2.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"shared_object_deserialize_amf0_strict_array_date_detection": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"initialize": {
+"output_path": "output1.txt",
+"version": null,
+"known_failure": null
+},
+"reload": {
+"output_path": "output2.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
+"shared_object_deserialize_amf0_strict_array_date_fallback": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
 },
 "shared_object_localhost_network": {
 "toml": true,
@@ -3409,6 +3584,22 @@
 "known_failure": null,
 "output_txt": true
 },
+"system_capabilities_player_type": {
+"toml": true,
+"known_failure": null,
+"subtests": {
+"flash": {
+"output_path": "output.flash.txt",
+"version": null,
+"known_failure": null
+},
+"air": {
+"output_path": "output.air.txt",
+"version": null,
+"known_failure": null
+}
+}
+},
 "tab_ordering_automatic_basic": {
 "toml": true,
 "known_failure": null,
@@ -3799,6 +3990,21 @@
 "known_failure": null,
 "output_txt": true
 },
+"unload_movie_no_target": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unload_movie_removed_clip": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"unload_movie_removed_clip_targets": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "unload_nested_child": {
 "toml": true,
 "known_failure": null,
@@ -3981,6 +4187,11 @@
 "output_txt": true
 },
 "xml_clone_expandos": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"xml_constructor_stored_ignore_white": {
 "toml": true,
 "known_failure": null,
 "output_txt": true

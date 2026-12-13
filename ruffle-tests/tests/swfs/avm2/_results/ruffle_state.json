@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-12-06T08:54:13.888555+00:00",
+"generated": "2026-12-13T08:59:11.290419+00:00",
 "suite": "avm2",
-"ruffle_commit": "dfa287a648027a14ac390b727204b435e308b4ca",
-"tests": 1362
+"ruffle_commit": "18ed5e1e6964f9e937927787b57e917816e36dc2",
+"tests": 1366
 },
 "tests": {
 "abstract_classes": {
@@ -202,6 +202,11 @@
 }
 }
 },
+"amf0_date_xml_reference": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "amf_array_serialization": {
 "toml": true,
 "known_failure": "trace",
@@ -300,6 +305,11 @@
 "array_access_oob_interpreter": {
 "toml": true,
 "known_failure": "trace",
+"output_txt": true
+},
+"array_call_element": {
+"toml": true,
+"known_failure": null,
 "output_txt": true
 },
 "array_concat": {
@@ -873,6 +883,16 @@
 "flash_fixed": [
 "output.expected.png"
 ]
+},
+"bitmapdata_palettemap_coercion": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_palettemap_index": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
 },
 "bitmapdata_palettemap_opaque": {
 "toml": true,

@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-12-06T08:54:13.888555+00:00",
+"generated": "2026-12-13T08:59:11.290419+00:00",
 "suite": "fonts",
-"ruffle_commit": "dfa287a648027a14ac390b727204b435e308b4ca",
-"tests": 9
+"ruffle_commit": "18ed5e1e6964f9e937927787b57e917816e36dc2",
+"tests": 11
 },
 "tests": {
 "device_font_glyph_fallback": {
@@ -83,6 +83,16 @@
 "image_known_failure": [
 "output"
 ],
+"output_txt": true
+},
+"embed_name_font_info_brute_force": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"embed_name_font_info_priority": {
+"toml": true,
+"known_failure": null,
 "output_txt": true
 },
 "embed_name_lookup": {

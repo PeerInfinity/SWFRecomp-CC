@@ -1,12 +1,22 @@
 {
 "metadata": {
-"generated": "2026-12-06T08:54:13.888555+00:00",
+"generated": "2026-12-13T08:59:11.290419+00:00",
 "suite": "visual",
-"ruffle_commit": "dfa287a648027a14ac390b727204b435e308b4ca",
-"tests": 152
+"ruffle_commit": "18ed5e1e6964f9e937927787b57e917816e36dc2",
+"tests": 155
 },
 "tests": {
+"avm1_beginfill_undefined": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "avm2_button_scroll_rect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"avm2_fill_u32max": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -172,6 +182,9 @@
 "cache_as_bitmap/avm2_button": {
 "toml": true,
 "known_failure": null,
+"image_known_failure": [
+"output"
+],
 "output_txt": true
 },
 "cache_as_bitmap/avm2_button_state": {
@@ -227,10 +240,7 @@
 "cache_as_bitmap/drawing_api": {
 "toml": true,
 "known_failure": null,
-"output_txt": true,
-"flash_fixed": [
-"output.expected.png"
-]
+"output_txt": true
 },
 "cache_as_bitmap/edittext_hscroll": {
 "toml": true,
@@ -581,6 +591,14 @@
 "flash_fixed": [
 "output.expected.png"
 ]
+},
+"filters/color_matrix_transparent": {
+"toml": true,
+"known_failure": null,
+"image_known_failure": [
+"output"
+],
+"output_txt": true
 },
 "filters/displacement_map": {
 "toml": true,

@@ -1,23 +1,29 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-06 08:54 UTC
+**Date**: 2026-12-13 08:57 UTC
 
-**Git SHA**: `b00e795b96`
+**Git SHA**: `48f6ca5978`
 
-**Run Duration**: 2m 50s
+**Run Duration**: 3m 6s
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 9 |
-| Passing | **8** (88.9%) |
+| Total tests | 11 |
+| Passing | **8** (72.7%) |
 | Ruffle-matched | 1 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **9** (100.0%) |
-| Failing | 0 |
-| Total expected lines | 377 |
-| Matching lines | 363 (96.3%) |
-| Mismatched lines | 14 |
+| Effective pass | **9** (81.8%) |
+| Failing | 2 |
+| Total expected lines | 1188 |
+| Matching lines | 930 (78.3%) |
+| Mismatched lines | 258 |
+
+### Failure Breakdown
+
+| Category | Count | % of Failures |
+|----------|-------|---------------|
+| Output Mismatch | 2 | 100.0% |
 
 ## Passing Tests
 
@@ -25,14 +31,14 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `device_font_glyph_fallback` | 36 | 24.6s |  |
-| 2 | `device_font_kerning` | 4 | 31.7s |  |
-| 3 | `device_font_list` | 64 | 25.9s |  |
-| 4 | `device_font_name_case` | 13 | 1.6s |  |
-| 5 | `embed_matching/fallback_preferences` | 0 | 26.5s |  |
-| 6 | `embed_matching/match_style` | 0 | 6.3s |  |
-| 7 | `embed_matching/no_font_found` | 0 | 8.2s |  |
-| 8 | `embed_name_lookup` | 242 | 20.1s |  |
+| 1 | `device_font_glyph_fallback` | 36 | 34.4s |  |
+| 2 | `device_font_kerning` | 4 | 25.7s |  |
+| 3 | `device_font_list` | 64 | 29.0s |  |
+| 4 | `device_font_name_case` | 13 | 1.0s |  |
+| 5 | `embed_matching/fallback_preferences` | 0 | 25.6s |  |
+| 6 | `embed_matching/match_style` | 0 | 8.6s |  |
+| 7 | `embed_matching/no_font_found` | 0 | 8.3s |  |
+| 8 | `embed_name_lookup` | 242 | 25.0s |  |
 
 ## Ruffle-Matched Tests
 
@@ -40,15 +46,18 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `device_font_no_ink` | 14 | 14 | 25.1s |  |
+| 1 | `device_font_no_ink` | 14 | 14 | 24.6s |  |
 
 ## Near-Passing Tests
 
 Tests with output mismatch but >= 50% line match rate (low-hanging fruit).
 
-**0 tests** within reach
+**2 tests** within reach
 
-No tests above 50% match threshold.
+| # | Test | Match Rate | Matching | Total | Diff Lines | Notes |
+|---|------|------------|----------|-------|------------|-------|
+| 1 | `embed_name_font_info_brute_force` | 70.0% | 561 | 801 | 240 |  |
+| 2 | `embed_name_font_info_priority` | 60.0% | 6 | 10 | 4 |  |
 
 ## Segfaults
 
@@ -64,6 +73,9 @@ No timeouts.
 
 ## All Output Mismatches
 
-**0 tests** with output mismatch, sorted by match rate (best first)
+**2 tests** with output mismatch, sorted by match rate (best first)
 
-No output mismatches.
+| # | Test | Match Rate | Matching/Total | Actual | Expected | Notes |
+|---|------|------------|----------------|--------|----------|-------|
+| 1 | `embed_name_font_info_brute_force` | 70.0% | 561/801 | 801 | 801 |  |
+| 2 | `embed_name_font_info_priority` | 60.0% | 6/10 | 10 | 10 |  |

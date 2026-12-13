@@ -1,8 +1,8 @@
 # SWFRecomp vs Ruffle vs Flash Player 32
 
-**Generated:** 2026-12-06 08:54 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
+**Generated:** 2026-12-13 08:59 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
 
-**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/47626342962
+**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/49085627576
 
 Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, `mode=graphics`), **Ruffle's own state** (the `known_failure` / `ignore` flags in the upstream `test.toml`), and **the golden's FP32 status** where a real Flash Player 32 capture exists. The project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image comparisons are a separate track and are not graded here.
 
@@ -52,24 +52,24 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 
 | Suite | Ruffle commit | Snapshot |
 |---|---|---|
-| audio | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| avm1 | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| avm2 | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| fonts | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| from_avmplus | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| from_gnash/actionscript.all | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| from_gnash/misc-ming.all | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| from_gnash/misc-mtasc.all | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| from_gnash/misc-swfc.all | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| from_gnash/misc-swfmill.all | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| from_shumway | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| import_assets | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| mixed_avm | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| stage3d | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| swf | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| text | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| timeline | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
-| visual | [`dfa287a648`](https://github.com/ruffle-rs/ruffle/tree/dfa287a648027a14ac390b727204b435e308b4ca) | 2026-12-06 |
+| audio | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| avm1 | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| avm2 | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| fonts | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| from_avmplus | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| from_gnash/actionscript.all | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| from_gnash/misc-ming.all | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| from_gnash/misc-mtasc.all | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| from_gnash/misc-swfc.all | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| from_gnash/misc-swfmill.all | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| from_shumway | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| import_assets | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| mixed_avm | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| stage3d | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| swf | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| text | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| timeline | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
+| visual | [`18ed5e1e69`](https://github.com/ruffle-rs/ruffle/tree/18ed5e1e6964f9e937927787b57e917816e36dc2) | 2026-12-13 |
 
 ## FP32 status of the graded golden × our verdict (upstream corpus)
 
