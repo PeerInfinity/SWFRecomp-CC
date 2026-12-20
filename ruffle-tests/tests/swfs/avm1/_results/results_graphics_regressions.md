@@ -1,6 +1,6 @@
 # Graphics vs Trace Mode Differences
 
-Trace: 791/838 passing | Graphics: 777/802 passing
+Trace: 798/864 passing | Graphics: 777/802 passing
 
 ## Graphics Regressions (0 tests)
 
