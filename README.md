@@ -54,23 +54,23 @@ The target is the behaviour of **Adobe Flash Player 32**, the last release, for 
 
 **The live numbers are in
 [`ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md`](ruffle-tests/results/RUFFLE_RESULTS_GRAPHICS.md)**, which CI
-regenerates on every run. The figures below are copied from it (last checked 2026-12-02) and are not updated after
+regenerates on every run. The figures below are copied from it (last checked 2026-12-23) and are not updated after
 every run; [`check_readme_figures.py`](SWFRecompDocs/scripts/check_readme_figures.py) fails when they disagree with it
 (exact row counts, shares within one point).
 
 <!-- readme-figures: checked by SWFRecompDocs/scripts/check_readme_figures.py; keep the bold numbers' wording -->
-**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): **4,734 graded trace
-rows**. This project's own `regression` suite adds **349** rows, so the results table totals **5,083** rows.
+**Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): **4,851 graded trace
+rows**. This project's own `regression` suite adds **349** rows, so the results table totals **5,200** rows.
 A row is a test, or one
 per-version variant of a test: a test whose `[subtests]` differ only by player version or `allow_networking` is graded
 once per variant, as `<test>` (the highest version) plus one `<test>__<variant>` row for each other variant
 ([`variant-grading.md`](SWFRecompDocs/plans/variant-grading.md)). That is why the totals count rows, not tests.
 
-| Upstream corpus (4,734 rows) | Share |
+| Upstream corpus (4,851 rows) | Share |
 |---|---:|
-| Pass: the trace matches the golden exactly (rule below) | about 93% |
+| Pass: the trace matches the golden exactly (rule below) | about 92% |
 | `ruffle_matched`: every remaining diff is one Ruffle also has | about 4% |
-| Failing | about 2% |
+| Failing | about 4% |
 <!-- /readme-figures -->
 
 "Matches exactly" means line-for-line string equality after `verify_output.py` drops lines that match the runtime's
