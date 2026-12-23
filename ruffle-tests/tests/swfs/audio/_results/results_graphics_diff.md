@@ -1,7 +1,8 @@
 # Ruffle Test Results Diff
 
-**Previous:** `e67d069f4504` (2026-11-29T06:02:45.681376+00:00)
-**Current:** `48f6ca5978c0` (2026-12-23T21:13:53.510686+00:00)
+**Previous:** `48f6ca5978c0` (2026-12-23T21:13:53.510686+00:00)
+**Current:** `12953aa24a8f` (2026-12-23T23:04:30.018790+00:00)
+**⚠️ Incomplete run: 29/30 shards produced results (1 missing).** Tests absent from results are likely from failed shards, not intentional removals.
 
 ## Summary
 

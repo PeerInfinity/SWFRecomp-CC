@@ -1,25 +1,25 @@
 {
   "metadata": {
-    "timestamp": "2026-12-23T21:13:56.836664+00:00",
+    "timestamp": "2026-12-23T23:04:33.348208+00:00",
     "suite": "visual",
     "stem": "results_graphics",
-    "git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
+    "git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
     "source": "results_graphics.json",
-    "incomplete": false,
-    "run_id": "51429328803",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51429328803",
+    "incomplete": true,
+    "run_id": "51449751016",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51449751016",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 154,
   "comparisons": 262,
   "ignored": 2,
-  "pass": 190,
+  "pass": 185,
   "fail": 72,
-  "skip": 0,
+  "skip": 5,
   "no_render": 8,
   "fail_known_failure": 5,
   "ruffle_matched_fail": 0,
-  "pass_rate": 72.5,
+  "pass_rate": 70.6,
   "results": [
     {
       "suite": "visual",
@@ -2400,151 +2400,51 @@
       "suite": "visual",
       "test": "edittext/edittext_background_basic",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 100,
-      "height": 100,
-      "total_channels": 40000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "visual",
       "test": "edittext/edittext_background_basic_scale2",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 200,
-      "height": 200,
-      "total_channels": 160000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "visual",
       "test": "edittext/edittext_border_basic",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 100,
-      "height": 100,
-      "total_channels": 40000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "visual",
       "test": "edittext/edittext_border_basic_scale2",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 200,
-      "height": 200,
-      "total_channels": 160000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "visual",
       "test": "edittext/edittext_border_filters",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 17), max difference 32",
-      "max_diff": 32,
-      "expected_source": "repo",
-      "width": 100,
-      "height": 100,
-      "total_channels": 40000,
-      "diff_channels": 505,
-      "mean_diff": 0.0191,
-      "checks": [
-        {
-          "tolerance": 32,
-          "max_outliers": 17,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 17,
-      "tolerance": 32,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "visual",

@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-23 21:13 UTC
+**Date**: 2026-12-23 23:04 UTC
 
-**Git SHA**: `48f6ca5978`
+**Git SHA**: `12953aa24a`
 
-**Run Duration**: 1m 42s
+**Run Duration**: 1m 29s
 
 **Filtered**: 0 tests ignored out of 12 available
 
@@ -12,13 +12,13 @@
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 12 |
-| Passing | **10** (83.3%) |
+| Total tests | 11 |
+| Passing | **9** (81.8%) |
 | Ruffle-matched | 1 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **11** (91.7%) |
+| Effective pass | **10** (90.9%) |
 | Failing | 1 |
-| Total expected lines | 79 |
-| Matching lines | 57 (72.2%) |
+| Total expected lines | 71 |
+| Matching lines | 49 (69.0%) |
 | Mismatched lines | 22 |
 
 ### Failure Breakdown
@@ -29,20 +29,19 @@
 
 ## Passing Tests
 
-**10 tests passing**
+**9 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `avm1_doabc` | 1 | 2.4s |  |
-| 2 | `avm1_loads_avm2_doaction` | 2 | 1.6s |  |
-| 3 | `avm1_sprite_sc_ignored` | 3 | 21.1s |  |
-| 4 | `avm2_doaction` | 1 | 10.3s |  |
-| 5 | `avm2_loads_avm1` | 14 | 7.3s |  |
-| 6 | `avm2_loads_avm1_doabc` | 4 | 10.0s |  |
-| 7 | `avm2_loads_avm1_loads_avm2_doabc` | 3 | 7.6s |  |
-| 8 | `avm2_loads_avm1_loads_into_root` | 2 | 7.2s |  |
-| 9 | `avm2_loads_avm1_v10` | 8 | 10.7s |  |
-| 10 | `avm2_loads_avm1_v9` | 8 | 10.5s |  |
+| 1 | `avm1_doabc` | 1 | 2.3s |  |
+| 2 | `avm1_loads_avm2_doaction` | 2 | 2.6s |  |
+| 3 | `avm1_sprite_sc_ignored` | 3 | 27.9s |  |
+| 4 | `avm2_doaction` | 1 | 9.9s |  |
+| 5 | `avm2_loads_avm1` | 14 | 9.9s |  |
+| 6 | `avm2_loads_avm1_doabc` | 4 | 8.4s |  |
+| 7 | `avm2_loads_avm1_loads_avm2_doabc` | 3 | 3.7s |  |
+| 8 | `avm2_loads_avm1_loads_into_root` | 2 | 2.9s |  |
+| 9 | `avm2_loads_avm1_v10` | 8 | 9.6s |  |
 
 ## Ruffle-Matched Tests
 
@@ -50,7 +49,7 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `avm2_loads_avm1_events` | 18 | 18 | 11.4s |  |
+| 1 | `avm2_loads_avm1_events` | 18 | 18 | 9.8s |  |
 
 ## Near-Passing Tests
 

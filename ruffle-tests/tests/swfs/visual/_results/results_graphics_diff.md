@@ -1,24 +1,33 @@
 # Ruffle Test Results Diff
 
-**Previous:** `e67d069f4504` (2026-11-29T06:02:45.686213+00:00)
-**Current:** `48f6ca5978c0` (2026-12-23T21:13:53.519371+00:00)
+**Previous:** `48f6ca5978c0` (2026-12-23T21:13:53.519371+00:00)
+**Current:** `12953aa24a8f` (2026-12-23T23:04:30.024401+00:00)
+**⚠️ Incomplete run: 29/30 shards produced results (1 missing).** Tests absent from results are likely from failed shards, not intentional removals.
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 149 | 153 | +4 |
-| Total | 151 | 157 | +6 |
-| Pass rate | 98.7% | 97.5% | -1.2% |
-| Mismatched lines | 49 | 79 | +30 |
+| Passing | 153 | 148 | -5 |
+| Total | 157 | 152 | -5 |
+| Pass rate | 97.5% | 97.4% | -0.1% |
+| Mismatched lines | 79 | 79 | 0 |
 
-## Added Tests (6)
+## Missing Tests — Shard Failure (5)
 
-| Test | Status | Lines |
-|------|--------|-------|
-| `avm1_beginfill_undefined` | output_mismatch | 22/37 |
-| `avm2_fill_u32max` | output_mismatch | 13/28 |
-| `drawing_api/lines_in_open_fill` | pass | 0/0 |
-| `edittext/edittext_selection_color` | pass | 0/0 |
-| `filters/color_matrix_transparent` | pass | 0/0 |
-| `mask_far_translation` | pass | 0/0 |
+These tests were in the previous run but absent from this run due to missing shards. This is **not** a regression — the tests were not executed.
+
+- 5 were previously passing
+- 0 were previously failing
+
+<details><summary>Show all missing tests</summary>
+
+| Test | Previous Status | Lines |
+|------|----------------|-------|
+| `edittext/edittext_background_basic` | pass | 0/0 |
+| `edittext/edittext_background_basic_scale2` | pass | 0/0 |
+| `edittext/edittext_border_basic` | pass | 0/0 |
+| `edittext/edittext_border_basic_scale2` | pass | 0/0 |
+| `edittext/edittext_border_filters` | pass | 0/0 |
+
+</details>

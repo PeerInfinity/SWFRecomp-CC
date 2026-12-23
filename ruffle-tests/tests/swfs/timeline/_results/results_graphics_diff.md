@@ -1,15 +1,29 @@
 # Ruffle Test Results Diff
 
-**Previous:** `e67d069f4504` (2026-11-29T06:02:45.672027+00:00)
-**Current:** `48f6ca5978c0` (2026-12-23T21:13:53.495491+00:00)
+**Previous:** `48f6ca5978c0` (2026-12-23T21:13:53.495491+00:00)
+**Current:** `12953aa24a8f` (2026-12-23T23:04:30.009465+00:00)
+**⚠️ Incomplete run: 29/30 shards produced results (1 missing).** Tests absent from results are likely from failed shards, not intentional removals.
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 19 | 19 | 0 |
-| Total | 21 | 21 | 0 |
-| Pass rate | 90.5% | 90.5% | 0% |
+| Passing | 19 | 18 | -1 |
+| Total | 21 | 20 | -1 |
+| Pass rate | 90.5% | 90.0% | -0.5% |
 | Mismatched lines | 7 | 7 | 0 |
 
-No changes detected.
+## Missing Tests — Shard Failure (1)
+
+These tests were in the previous run but absent from this run due to missing shards. This is **not** a regression — the tests were not executed.
+
+- 1 were previously passing
+- 0 were previously failing
+
+<details><summary>Show all missing tests</summary>
+
+| Test | Previous Status | Lines |
+|------|----------------|-------|
+| `frame_script_construct` | pass | 25/25 |
+
+</details>
