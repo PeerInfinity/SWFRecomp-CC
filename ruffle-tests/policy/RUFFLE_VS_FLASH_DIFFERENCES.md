@@ -1650,13 +1650,14 @@ of the stub at SWF6+, mapped back by `actionMCNativeStubOf`). Prune criterion: n
 `output.ruffle.txt`).
 
 ```
-Flash:         -1,0,0,1 -> -65536 0 0 65536      (matrix left alone)
-Ruffle, ours:  -1,0,0,1 -> 65536 0 0 -65536      (rebuilt with rotation 0)
+Flash, ours:   -1,0,0,1 -> -65536 0 0 65536      (matrix left alone)
+Ruffle:        -1,0,0,1 -> 65536 0 0 -65536      (rebuilt with rotation 0)
 ```
 
-The other two lines agree: `1,0,0,-1` is left alone and `-2,0,0,3` becomes `131072 0 0 -196608` in both. Three points do
-not determine Flash's rule, so ours follows Ruffle. **Decision:** `ruffle_matched`. Completion: the
-probe `rotation_nan_probe` in the s31 `w1-avm2-transform` report's oracle requests. Prune criterion: that capture is in and the rule landed.
+The other two lines agree. A probe over 19 matrices gives the rule: `rotation = NaN` rebuilds the matrix as rotation 0 does, and the
+only matrix read as a mirrored x scale instead of a half turn is `(a, 0, 0, d)` with a < 0 and d exactly 1 (d = 0.5 or 2 takes the half
+turn). **Capture:** `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w1-avm2-transform/rotation_nan_probe.lnx.txt`.
+**Decision:** match Flash (`avm2_display.c` `cache_scale_rotation`). Prune criterion: Ruffle passes the row.
 
 ## s31 `drawGraphicsData` carriers (s31 w1-avm2-transform, 2026-12-23)
 
@@ -1672,3 +1673,23 @@ Flash, matched by ours and not by Ruffle:
 Flash, matched by neither: a stroke of 255 px around a 40 px square with no fill is **not** hit at the square's centre
 (6 lines, `hit=false`). The rule behind it is not known. **Decision:** `ruffle_matched`; completion is the probe
 `thick_stroke_hit_probe` in the same report. Prune criterion: Ruffle adopts the rules above.
+
+## s31 Embedded fonts: SWF 8 and below match the exact style only (s31 w1-fonts-embed, 2026-12-23)
+
+**Test:** `fonts/embed_name_font_info_brute_force` (upstream `known_failure`; its `output.ruffle.txt` differs on 264 of
+801 lines).
+
+An `embedFonts` field asks for a (name, bold, italic) face. In this SWF 8 movie FP32 finds only the face registered
+under exactly that style: a name embedded as regular only (`d_r`) measures `textWidth` 40 for a regular request and 0
+for bold, italic and bold italic. Ruffle (`core/src/library.rs` `FontMap::find`) falls back to another style in every
+SWF version. In SWF 15 FP32 does fall back: `fonts/embed_name_lookup` (AVM1) gives 40 for a bold request on regular-only
+names, and `fonts/embed_matching/fallback_preferences` (AVM2) pins the order.
+
+**Capture:** FP32 reproduces `output.txt` exactly, 801 of 801 lines (`SWFRecomp-CC-history:SWFRecompDocs/plans/`
+`session31-fanout-reports/pre-launch-oracles/new-rows-fp32/verdicts.txt`). The same SWF
+relabelled 8 to 15 puts the edge at **9**: fallback in every version from 9 up. At SWF 8 a run in a missing style measures 0 on its own
+(`<b>II</b>II` is 31, not 62), while the other runs keep their width (`w1-local-oracles/w1-fonts-embed/`).
+
+**Decision:** match Flash. `ng_shared.c` `ng_embeddedFontStyleMissing` applies to `g_swf_version < 9`
+(`NG_EMBED_STYLE_FALLBACK_MIN_SWF`). Not done yet: a field whose text is only partly in a missing style still uses the fallback. Prune
+criterion: Ruffle gates `FontMap::find`'s fallback on the SWF version.

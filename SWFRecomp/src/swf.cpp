@@ -4251,8 +4251,11 @@ namespace SWFRecomp
 				// FontID(UI16), FontNameLen(UI8), FontName — an additional
 				// embedded-font name for an already-defined font. A FontInfo
 				// for a character id not yet defined is ignored (Flash;
-				// fonts/embed_name_lookup BS-BX, CO). The runtime registers
-				// it with the font's DefineFont2 style flags, not FontInfo's.
+				// fonts/embed_name_lookup BS-BX, CO). FontInfo's own bold and
+				// italic flags (the byte after the name) are passed on: they are
+				// the style of a DefineFont v1 face, which has none of its own;
+				// the runtime ignores them for a DefineFont2/3 face
+				// (fonts/embed_name_font_info_brute_force).
 				char* info_end = cur_pos + tag.length;
 				if (tag.length >= 3)
 				{
@@ -4263,9 +4266,13 @@ namespace SWFRecomp
 						std::string info_name(cur_pos + 3, info_name_len);
 						while (!info_name.empty() && info_name.back() == '\0')
 							info_name.pop_back();
+						u8 info_flags = (3 + (size_t)info_name_len < tag.length)
+							? (u8)cur_pos[3 + info_name_len] : 0;
 						tag_init << endl << "\ttagRegisterFontName(app_context, "
 						         << charId(info_font_id) << ", \""
-						         << escapeFontNameForC(info_name) << "\");";
+						         << escapeFontNameForC(info_name) << "\", "
+						         << ((info_flags & 0x02) ? "1" : "0") << ", "
+						         << ((info_flags & 0x04) ? "1" : "0") << ");";
 					}
 				}
 				cur_pos = info_end;

@@ -770,9 +770,10 @@ u16 ng_findFontIdByName(const char* name)
 //   1. ExportAssets names. An export name wins over every other name, and an
 //      export of a NON-font hides the name entirely.
 //   2. Font names: a DefineFont2/3's own name and every DefineFontInfo/2 name
-//      for an already-defined font, keyed on (name, bold, italic) with the
-//      font's DefineFont2 style flags (DefineFontInfo's own flags are ignored);
-//      the first registration of a key wins. DefineFontName never registers.
+//      for an already-defined font, keyed on (name, bold, italic). The style is
+//      the DefineFont2/3 tag's; a DefineFont v1 has none and takes
+//      DefineFontInfo's flags (fonts/embed_name_font_info_brute_force).
+//      The first registration of a key wins. DefineFontName never registers.
 // The recompiler drops FontInfo / Export events whose character id is not yet
 // defined, which is what Flash does. Lookup is case-insensitive.
 // Both growable (were fixed 256: tagRegisterFontExport sees EVERY export, so a
@@ -813,11 +814,16 @@ void ng_register_swf_font(u16 font_id, const char* name, int bold, int italic)
 }
 
 // DefineFontInfo / DefineFontInfo2: an additional name for an already-defined
-// font, registered with the font's DefineFont2 style (DefineFont v1 has none).
-void tagRegisterFontName(SWFAppContext* app_context, u16 font_id, const char* name)
+// font. A DefineFont2/3 face keeps its own style; a DefineFont v1 face has none
+// and is registered with FontInfo's flags (Ruffle library.rs register_font_name).
+void tagRegisterFontName(SWFAppContext* app_context, u16 font_id, const char* name, int bold, int italic)
 {
 	(void)app_context;
-	ng_add_font_name(font_id, name, ng_getFontBold(font_id), ng_getFontItalic(font_id));
+	if (ng_isSwfEmbeddedFont(font_id)) {
+		bold = ng_getFontBold(font_id);
+		italic = ng_getFontItalic(font_id);
+	}
+	ng_add_font_name(font_id, name, bold, italic);
 }
 
 // ExportAssets of an already-defined character: is_font says whether that
@@ -880,6 +886,25 @@ int ng_findEmbeddedFontId(const char* name, int bold, int italic, u16* out_id)
 		if (!bold && !italic && ng_font_name_get(name, 1, 1, out_id)) return 1;
 	}
 	return 0;
+}
+
+// First SWF version whose embedded-font lookup falls back to another style.
+// Flash 32 measured on both sides: a SWF 8 movie finds only the exact
+// (name, bold, italic) face (fonts/embed_name_font_info_brute_force, d_*), a
+// SWF 15 AVM1 movie finds a regular face for a bold request
+// (fonts/embed_name_lookup). Where between 9 and 15 it switches is unmeasured.
+#define NG_EMBED_STYLE_FALLBACK_MIN_SWF 9
+
+int ng_embeddedFontStyleMissing(const char* name, int bold, int italic)
+{
+	extern int g_swf_version;
+	if (g_swf_version >= NG_EMBED_STYLE_FALLBACK_MIN_SWF) return 0;
+	if (name == NULL || name[0] == '\0') return 0;
+	for (size_t i = 0; i < ng_font_export_count; i++)
+		if (strcasecmp(ng_font_exports[i].name, name) == 0) return 0; // no style key
+	u16 id;
+	return !ng_font_name_get(name, bold != 0, italic != 0, &id)
+	       && ng_findEmbeddedFontId(name, bold, italic, &id);
 }
 
 // TextFormat font name → font id for the AVM1 TextField paths; 0 (the builtin

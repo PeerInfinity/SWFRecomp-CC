@@ -24624,6 +24624,8 @@ static size_t extractTextFieldParams(SWFAppContext* app_context, MovieClip* mc,
 	int* out_left_margin_twips, int* out_right_margin_twips, int* out_indent_twips);
 static void applyAutoSize(SWFAppContext* app_context, MovieClip* mc, int skip_if_empty);
 static int tf_embedded_font_missing(MovieClip* mc, u16 font_id);
+static void tf_note_font_style(SWFAppContext* app_context, MovieClip* mc, int missing);
+static int tf_font_style_missing(MovieClip* mc, const char* name, int bold, int italic);
 
 // Forward declarations for HTML text format run system
 typedef struct TFRun_s {
@@ -24664,6 +24666,7 @@ typedef struct {
 static TFRunTable* tf_get_table(MovieClip* mc);
 static TFRunTable* tf_find_table(MovieClip* mc);
 static void tf_get_defaults(MovieClip* mc, TFRun* def);
+static int tf_runs_font_style_missing(MovieClip* mc, const TFRunTable* table);
 static int tf_apply_new_format_font(MovieClip* mc, TFRun* def);
 static int tf_parse_html(TFRunTable* table, const char* html, u32 html_len,
                          const TFRun* defaults, int condense_white, int swf_version, int is_multiline);
@@ -25004,6 +25007,7 @@ static void tfRebuildFromHtml(SWFAppContext* app_context, MovieClip* mc,
 			fid_val.type = ACTION_STACK_VALUE_F64;
 			VAL(double, &fid_val.data.numeric_value) = (double)found_fid;
 			setProperty(app_context, props, "_tf_fontId", 10, &fid_val);
+			tf_note_font_style(app_context, mc, tf_runs_font_style_missing(mc, table));
 		}
 		// Leading: only overwrite if not already set by setTextFormat /
 		// setNewTextFormat (which is more authoritative than the parsed default).
@@ -32046,6 +32050,8 @@ static void tf_snf_apply_pending(SWFAppContext* app_context, MovieClip* mc, int 
 		ActionVar v = {0}; v.type = ACTION_STACK_VALUE_F64;
 		VAL(double, &v.data.numeric_value) = (double)fid;
 		setProperty(app_context, props, "_tf_fontId", 10, &v);
+		tf_note_font_style(app_context, mc, tf_font_style_missing(mc,
+			g_tf_snf[i].font, g_tf_snf[i].bold, g_tf_snf[i].italic));
 		ActionVar fname_val = makeStringActionVar(app_context, g_tf_snf[i].font, strlen(g_tf_snf[i].font));
 		setProperty(app_context, props, "_tf_fontName", 12, &fname_val);
 	}
@@ -63036,6 +63042,7 @@ void actionSetMember(SWFAppContext* app_context)
 							fid_val.type = ACTION_STACK_VALUE_F64;
 							VAL(double, &fid_val.data.numeric_value) = (double)found_fid;
 							setProperty(app_context, props, "_tf_fontId", 10, &fid_val);
+							tf_note_font_style(app_context, mc, tf_runs_font_style_missing(mc, table));
 						}
 						// Sync leading: only overwrite _tf_leading if the HTML explicitly specified
 						// a leading value (via <textformat> tag). Otherwise, preserve the existing
@@ -64638,7 +64645,49 @@ static int tf_embedded_font_missing(MovieClip* mc, u16 font_id)
 	if (mc == NULL || mc->dynamic_props == NULL) return 0;
 	ActionVar* ef = getProperty((ASObject*)mc->dynamic_props, "embedFonts", 10);
 	if (!(ef && ef->type == ACTION_STACK_VALUE_BOOLEAN && ef->data.numeric_value)) return 0;
-	return !ng_isSwfEmbeddedFont(font_id);
+	if (!ng_isSwfEmbeddedFont(font_id)) return 1;
+	ActionVar* sm = getProperty((ASObject*)mc->dynamic_props, "_tf_fontStyleMiss", 17);
+	return sm != NULL && sm->type == ACTION_STACK_VALUE_F64 && sm->data.numeric_value != 0;
+}
+
+// Records whether the format just resolved into _tf_fontId names a face the
+// movie embeds only in another style. Kept apart from _tf_fontId because it
+// matters to embedFonts fields only (embedFonts may be set later).
+static void tf_note_font_style(SWFAppContext* app_context, MovieClip* mc, int missing)
+{
+	if (mc == NULL || mc->dynamic_props == NULL) return;
+	ASObject* props = (ASObject*)mc->dynamic_props;
+	if (!missing && getProperty(props, "_tf_fontStyleMiss", 17) == NULL) return;
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_F64;
+	VAL(double, &v.data.numeric_value) = missing ? 1.0 : 0.0;
+	setProperty(app_context, props, "_tf_fontStyleMiss", 17, &v);
+}
+
+// 1 when an embedFonts field would find no face for this format (SWF 8 and
+// below: exact style only). A tag field's own face is found by id, and "not
+// bold" there only means the format does not say, so that is never a miss.
+static int tf_font_style_missing(MovieClip* mc, const char* name, int bold, int italic)
+{
+	if (!ng_embeddedFontStyleMissing(name, bold, italic)) return 0;
+	if (!bold && !italic && mc->ng_textfield_idx >= 0
+	    && ng_resolveTextFormatFontId(name, 0, 0) == ng_getTextFieldFontId(mc->ng_textfield_idx))
+		return 0;
+	return 1;
+}
+
+// The field measures and draws through one face, so html counts as missing
+// only when every run with text misses.
+static int tf_runs_font_style_missing(MovieClip* mc, const TFRunTable* table)
+{
+	int seen = 0;
+	for (u32 i = 0; i < table->run_count; i++) {
+		const TFRun* r = &table->runs[i];
+		if (r->length == 0) continue;
+		if (!tf_font_style_missing(mc, r->font_name, r->bold, r->italic)) return 0;
+		seen = 1;
+	}
+	return seen;
 }
 
 // Set device font mode based on text field's embedFonts property.
@@ -82603,6 +82652,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						fid_val.type = ACTION_STACK_VALUE_F64;
 						VAL(double, &fid_val.data.numeric_value) = (double)found_fid;
 						if (mc->dynamic_props) setProperty(app_context, (ASObject*)mc->dynamic_props, "_tf_fontId", 10, &fid_val);
+						// A range form restyles only part of the text.
+						tf_note_font_style(app_context, mc, num_args == 1 && tf_font_style_missing(mc, _font_name,
+							tf_fmt_flag_set(fmt_obj, "bold", 4), tf_fmt_flag_set(fmt_obj, "italic", 6)));
 					}
 					// Store leading (in twips) from TextFormat
 					ActionVar* ld_prop = getProperty(fmt_obj, "leading", 7);
@@ -82914,6 +82966,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					fid_val.type = ACTION_STACK_VALUE_F64;
 					VAL(double, &fid_val.data.numeric_value) = (double)found_fid;
 					if (mc->dynamic_props) setProperty(app_context, (ASObject*)mc->dynamic_props, "_tf_fontId", 10, &fid_val);
+					tf_note_font_style(app_context, mc, tf_font_style_missing(mc, _font_name,
+						tf_fmt_flag_set(fmt_obj, "bold", 4), tf_fmt_flag_set(fmt_obj, "italic", 6)));
 					// Also keep the NAME: a device font ("Times") has no SWF font
 					// id, and the html default face must still be that name.
 					ActionVar fname_val = makeStringActionVar(app_context, _font_name, strlen(_font_name));

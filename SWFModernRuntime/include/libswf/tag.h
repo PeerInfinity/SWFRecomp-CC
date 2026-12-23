@@ -298,9 +298,13 @@ u16 ng_findFontIdByName(const char* name);
 // Embedded-font name registry (ng_shared.c): DefineFont2/3 own names,
 // DefineFontInfo/2 names and ExportAssets names, in tag order.
 void ng_register_swf_font(u16 font_id, const char* name, int bold, int italic);
-void tagRegisterFontName(SWFAppContext* app_context, u16 font_id, const char* name);
+// bold / italic: DefineFontInfo's own flags, used only for a DefineFont v1 face.
+void tagRegisterFontName(SWFAppContext* app_context, u16 font_id, const char* name, int bold, int italic);
 void tagRegisterFontExport(SWFAppContext* app_context, const char* name, u16 char_id, int is_font);
 int ng_findEmbeddedFontId(const char* name, int bold, int italic, u16* out_id);
+// 1 when ng_findEmbeddedFontId only finds `name` in ANOTHER style and the
+// movie's SWF version makes Flash treat that as "not embedded" (SWF 8 and below).
+int ng_embeddedFontStyleMissing(const char* name, int bold, int italic);
 u16 ng_resolveTextFormatFontId(const char* name, int bold, int italic);
 // Test-harness device faces (ng_shared.c AVM1 device-font registry): the
 // generated RecompiledTags/device_fonts.c registers each test.toml [fonts.*]

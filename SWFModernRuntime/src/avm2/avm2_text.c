@@ -7732,6 +7732,18 @@ static int32_t tl_atom_index_of(Avm2Context* ctx, Avm2TextLineExt* tl,
 	return atom;
 }
 
+// atomCount: the atoms of this line, i.e. the atom index one past its last code
+// unit (FP32 golden avm2/textline_atom_index_at_char_index: a surrogate pair is
+// one atom, a line break and a GraphicElement are one each).
+static Avm2Value tl_get_atom_count(Avm2Activation* act)
+{
+	Avm2TextLineExt* tl = this_tl(act);
+	if (tl == NULL) return avm2_integer(0);
+	return avm2_integer(tl_atom_index_of(act->ctx, tl,
+		(int32_t) (tl->begin_index + tl->raw_text_length),
+		(int64_t) tl->raw_text_length));
+}
+
 static Avm2Value tb_get_apply_nlfs(Avm2Activation* act)
 {
 	Avm2TextBlockExt* tb = this_tb(act);
@@ -8449,7 +8461,7 @@ void avm2_text_init_textline_class(Avm2Context* ctx, Avm2Class* textline)
 	avm2_builtin_add_getter(ctx, textline, "textHeight", tl_const_0);
 	avm2_builtin_add_getter(ctx, textline, "hasGraphicElement", tl_const_false);
 	avm2_builtin_add_getter(ctx, textline, "hasTabs", tl_get_has_tabs);
-	avm2_builtin_add_getter(ctx, textline, "atomCount", tl_get_raw_text_length);
+	avm2_builtin_add_getter(ctx, textline, "atomCount", tl_get_atom_count);
 	avm2_builtin_add_method(ctx, textline, "getBaselinePosition", tl_const_0);
 	avm2_builtin_add_method(ctx, textline, "getAtomIndexAtPoint", tl_const_im1);
 	avm2_builtin_add_method(ctx, textline, "getAtomIndexAtCharIndex",
