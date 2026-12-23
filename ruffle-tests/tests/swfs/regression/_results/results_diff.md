@@ -1,15 +1,14 @@
 # Ruffle Test Results Diff
 
-**Previous:** `644c4861f07a` (2026-11-28T23:58:17.441688+00:00)
-**Current:** `d3415956ccb1` (2026-11-29T08:55:43.743589+00:00)
+**Previous:** `48f6ca5978c0` (2026-12-13T08:57:57.427868+00:00)
+**Current:** `48f6ca5978c0` (2026-12-20T09:47:39.434836+00:00)
+*Re-run on same commit — no comparison available.*
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 347 | 347 | 0 |
-| Total | 347 | 347 | 0 |
-| Pass rate | 100.0% | 100.0% | 0% |
-| Mismatched lines | 0 | 0 | 0 |
-
-No changes detected.
+| Passing | 348 | 348 | 0 |
+| Total | 349 | 349 | 0 |
+| Pass rate | 99.7% | 99.7% | 0% |
+| Mismatched lines | 1 | 1 | 0 |

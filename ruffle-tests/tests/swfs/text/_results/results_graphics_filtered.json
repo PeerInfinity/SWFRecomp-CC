@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-11-29T06:02:45.674973+00:00",
-    "git_sha": "e67d069f4504aa9f01c40cdbdcb5c8aa706cc0d6",
-    "duration_seconds": 224.87,
+    "timestamp": "2026-12-23T21:13:53.499868+00:00",
+    "git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
+    "duration_seconds": 257.42,
     "total_available": 12,
     "shards": 30,
     "expected_shards": 30,
@@ -21,9 +21,9 @@
     {
       "test": "auto_size/height",
       "phases": {
-        "recomp": 0.041,
-        "compile": 25.469,
-        "run": 1.341
+        "recomp": 0.069,
+        "compile": 38.452,
+        "run": 2.237
       },
       "num_frames": 1,
       "lines": {
@@ -31,7 +31,7 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 26.91,
+      "duration": 40.86,
       "image_comparisons": {
         "output": {
           "status": "fail",
@@ -40,7 +40,31 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": false
+          "known_failure": false,
+          "stats": {
+            "width": 300,
+            "height": 250,
+            "total_channels": 300000,
+            "max_diff": 255,
+            "diff_channels": 702,
+            "mean_diff": 0.5967,
+            "checks": [
+              {
+                "tolerance": 0,
+                "max_outliers": 3,
+                "outliers": 702,
+                "passed": false
+              }
+            ],
+            "applicable_checks": 1,
+            "failed_checks": 1,
+            "outliers": 702,
+            "max_outliers": 3,
+            "tolerance": 0,
+            "excess_outliers": 699
+          },
+          "expected_source": "repo",
+          "reason": "pixel_mismatch"
         }
       },
       "status": "pass"
@@ -48,9 +72,9 @@
     {
       "test": "auto_size/return",
       "phases": {
-        "recomp": 0.072,
-        "compile": 33.44,
-        "run": 2.252
+        "recomp": 0.043,
+        "compile": 29.494,
+        "run": 1.401
       },
       "num_frames": 1,
       "lines": {
@@ -58,7 +82,7 @@
         "expected_lines": 12,
         "matching_lines": 12
       },
-      "duration": 35.97,
+      "duration": 31.06,
       "image_comparisons": {
         "output": {
           "status": "fail",
@@ -67,7 +91,31 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": false
+          "known_failure": false,
+          "stats": {
+            "width": 550,
+            "height": 375,
+            "total_channels": 825000,
+            "max_diff": 255,
+            "diff_channels": 405,
+            "mean_diff": 0.1252,
+            "checks": [
+              {
+                "tolerance": 0,
+                "max_outliers": 18,
+                "outliers": 405,
+                "passed": false
+              }
+            ],
+            "applicable_checks": 1,
+            "failed_checks": 1,
+            "outliers": 405,
+            "max_outliers": 18,
+            "tolerance": 0,
+            "excess_outliers": 387
+          },
+          "expected_source": "repo",
+          "reason": "pixel_mismatch"
         }
       },
       "status": "pass"
@@ -75,9 +123,9 @@
     {
       "test": "auto_size/width",
       "phases": {
-        "recomp": 0.059,
-        "compile": 29.45,
-        "run": 0.476
+        "recomp": 0.043,
+        "compile": 25.27,
+        "run": 0.429
       },
       "num_frames": 1,
       "lines": {
@@ -85,7 +133,7 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 30.13,
+      "duration": 25.85,
       "image_comparisons": {
         "output": {
           "status": "fail",
@@ -94,7 +142,31 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": false
+          "known_failure": false,
+          "stats": {
+            "width": 500,
+            "height": 350,
+            "total_channels": 700000,
+            "max_diff": 255,
+            "diff_channels": 918,
+            "mean_diff": 0.3344,
+            "checks": [
+              {
+                "tolerance": 0,
+                "max_outliers": 18,
+                "outliers": 918,
+                "passed": false
+              }
+            ],
+            "applicable_checks": 1,
+            "failed_checks": 1,
+            "outliers": 918,
+            "max_outliers": 18,
+            "tolerance": 0,
+            "excess_outliers": 900
+          },
+          "expected_source": "repo",
+          "reason": "pixel_mismatch"
         }
       },
       "status": "pass"
@@ -102,9 +174,9 @@
     {
       "test": "br_at_start",
       "phases": {
-        "recomp": 0.018,
-        "compile": 1.417,
-        "run": 0.36
+        "recomp": 0.026,
+        "compile": 1.874,
+        "run": 0.393
       },
       "num_frames": 1,
       "lines": {
@@ -112,7 +184,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 1.93,
+      "duration": 2.46,
       "image_comparisons": {
         "output": {
           "status": "pass",
@@ -121,7 +193,30 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": false
+          "known_failure": false,
+          "stats": {
+            "width": 550,
+            "height": 400,
+            "total_channels": 880000,
+            "max_diff": 127,
+            "diff_channels": 2010,
+            "mean_diff": 0.0589,
+            "checks": [
+              {
+                "tolerance": 128,
+                "max_outliers": 8,
+                "outliers": 0,
+                "passed": true
+              }
+            ],
+            "applicable_checks": 1,
+            "failed_checks": 0,
+            "outliers": 0,
+            "max_outliers": 8,
+            "tolerance": 128,
+            "excess_outliers": 0
+          },
+          "expected_source": "repo"
         }
       },
       "status": "pass"
@@ -129,9 +224,9 @@
     {
       "test": "html_entity_parsing",
       "phases": {
-        "recomp": 0.005,
-        "compile": 7.099,
-        "run": 0.349
+        "recomp": 0.008,
+        "compile": 9.888,
+        "run": 0.462
       },
       "num_frames": 1,
       "lines": {
@@ -139,15 +234,15 @@
         "expected_lines": 213,
         "matching_lines": 213
       },
-      "duration": 7.46,
+      "duration": 10.37,
       "status": "pass"
     },
     {
       "test": "html_entity_whitespace",
       "phases": {
-        "recomp": 0.004,
-        "compile": 1.316,
-        "run": 0.342
+        "recomp": 0.003,
+        "compile": 1.287,
+        "run": 0.324
       },
       "num_frames": 1,
       "lines": {
@@ -155,15 +250,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 1.67,
+      "duration": 1.62,
       "status": "pass"
     },
     {
       "test": "links_in_scrolled_text",
       "phases": {
-        "recomp": 0.032,
-        "compile": 1.413,
-        "run": 0.35
+        "recomp": 0.044,
+        "compile": 1.934,
+        "run": 0.453
       },
       "num_frames": 2,
       "lines": {
@@ -171,15 +266,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 1.8,
+      "duration": 2.44,
       "status": "pass"
     },
     {
       "test": "style_changes_in_html",
       "phases": {
-        "recomp": 0.013,
-        "compile": 19.471,
-        "run": 0.365
+        "recomp": 0.023,
+        "compile": 27.7,
+        "run": 0.517
       },
       "num_frames": 1,
       "lines": {
@@ -187,7 +282,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 19.92,
+      "duration": 28.35,
       "image_comparisons": {
         "output": {
           "status": "fail",
@@ -196,7 +291,31 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": false
+          "known_failure": false,
+          "stats": {
+            "width": 550,
+            "height": 175,
+            "total_channels": 385000,
+            "max_diff": 103,
+            "diff_channels": 4658,
+            "mean_diff": 0.9376,
+            "checks": [
+              {
+                "tolerance": 0,
+                "max_outliers": 0,
+                "outliers": 4658,
+                "passed": false
+              }
+            ],
+            "applicable_checks": 1,
+            "failed_checks": 1,
+            "outliers": 4658,
+            "max_outliers": 0,
+            "tolerance": 0,
+            "excess_outliers": 4658
+          },
+          "expected_source": "repo",
+          "reason": "pixel_mismatch"
         }
       },
       "status": "pass"
@@ -205,8 +324,8 @@
       "test": "text_caret_placement_align",
       "phases": {
         "recomp": 0.037,
-        "compile": 26.038,
-        "run": 0.384
+        "compile": 26.942,
+        "run": 0.394
       },
       "num_frames": 2,
       "lines": {
@@ -214,15 +333,15 @@
         "expected_lines": 248,
         "matching_lines": 248
       },
-      "duration": 26.47,
+      "duration": 27.38,
       "status": "pass"
     },
     {
       "test": "text_caret_placement_leading",
       "phases": {
-        "recomp": 0.036,
-        "compile": 22.644,
-        "run": 0.326
+        "recomp": 0.039,
+        "compile": 23.447,
+        "run": 0.348
       },
       "num_frames": 2,
       "lines": {
@@ -230,15 +349,15 @@
         "expected_lines": 244,
         "matching_lines": 244
       },
-      "duration": 23.02,
+      "duration": 23.85,
       "status": "pass"
     },
     {
       "test": "text_caret_placement_scroll",
       "phases": {
-        "recomp": 0.038,
-        "compile": 27.705,
-        "run": 0.371
+        "recomp": 0.064,
+        "compile": 35.614,
+        "run": 0.492
       },
       "num_frames": 2,
       "lines": {
@@ -246,15 +365,15 @@
         "expected_lines": 108,
         "matching_lines": 108
       },
-      "duration": 28.12,
+      "duration": 36.19,
       "status": "pass"
     },
     {
       "test": "text_caret_placement_translated_bounds",
       "phases": {
-        "recomp": 0.032,
-        "compile": 20.696,
-        "run": 0.352
+        "recomp": 0.052,
+        "compile": 26.015,
+        "run": 0.445
       },
       "num_frames": 2,
       "lines": {
@@ -262,7 +381,7 @@
         "expected_lines": 140,
         "matching_lines": 140
       },
-      "duration": 21.09,
+      "duration": 26.52,
       "status": "pass"
     }
   ]

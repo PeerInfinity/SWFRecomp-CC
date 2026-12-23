@@ -1,8 +1,8 @@
 {
 "metadata": {
-"generated": "2026-12-02T19:19:02.620569+00:00",
+"generated": "2026-12-23T21:14:14.901810+00:00",
 "suite": "from_shumway",
-"ruffle_commit": "8ef4e428110452c349f14e20925f6f00196f2ff5",
+"ruffle_commit": "3e5914c74b8000224216487897ad394362b99487",
 "tests": 229
 },
 "tests": {
@@ -152,10 +152,7 @@
 "acid/acid-gc": {
 "toml": true,
 "known_failure": null,
-"output_txt": true,
-"flash_fixed": [
-"output.expected.png"
-]
+"output_txt": true
 },
 "acid/acid-gradient": {
 "toml": true,
@@ -183,6 +180,9 @@
 "acid/acid-image": {
 "toml": true,
 "known_failure": null,
+"image_known_failure": [
+"output"
+],
 "output_txt": true
 },
 "acid/acid-large": {
@@ -211,10 +211,10 @@
 "acid/acid-scale": {
 "toml": true,
 "known_failure": null,
-"output_txt": true,
-"flash_fixed": [
-"output.expected.png"
-]
+"image_known_failure": [
+"output"
+],
+"output_txt": true
 },
 "acid/acid-shapes": {
 "toml": true,

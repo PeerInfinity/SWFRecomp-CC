@@ -2,10 +2,10 @@
   "metadata": {
     "old_timestamp": "2026-11-29T06:02:45.686213+00:00",
     "old_git_sha": "e67d069f4504aa9f01c40cdbdcb5c8aa706cc0d6",
-    "new_timestamp": "2026-11-29T06:02:45.686213+00:00",
-    "new_git_sha": "e67d069f4504aa9f01c40cdbdcb5c8aa706cc0d6",
+    "new_timestamp": "2026-12-23T21:13:53.519371+00:00",
+    "new_git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
     "partial": false,
-    "same_commit": true
+    "same_commit": false
   },
   "summary": {
     "old_pass": 149,
@@ -13,21 +13,94 @@
     "old_effective_pass": 151,
     "old_total": 151,
     "old_pass_rate": 98.7,
-    "new_pass": 149,
+    "new_pass": 153,
     "new_ruffle_matched": 2,
-    "new_effective_pass": 151,
-    "new_total": 151,
-    "new_pass_rate": 98.7,
+    "new_effective_pass": 155,
+    "new_total": 157,
+    "new_pass_rate": 97.5,
     "old_mismatched_lines": 49,
-    "new_mismatched_lines": 49,
+    "new_mismatched_lines": 79,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
     "unchanged": 151,
-    "added": 0,
+    "added": 6,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "avm1_beginfill_undefined",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 34,
+        "expected_lines": 37,
+        "matching_lines": 22
+      }
+    },
+    {
+      "test": "avm2_fill_u32max",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 28,
+        "expected_lines": 28,
+        "matching_lines": 13
+      }
+    },
+    {
+      "test": "drawing_api/lines_in_open_fill",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 0,
+        "matching_lines": 0
+      }
+    },
+    {
+      "test": "edittext/edittext_selection_color",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 0,
+        "matching_lines": 0
+      }
+    },
+    {
+      "test": "filters/color_matrix_transparent",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 0,
+        "matching_lines": 0
+      }
+    },
+    {
+      "test": "mask_far_translation",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 0,
+        "matching_lines": 0
+      }
+    }
+  ]
 }

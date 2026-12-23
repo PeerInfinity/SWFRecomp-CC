@@ -1,25 +1,25 @@
 {
   "metadata": {
-    "timestamp": "2026-11-28T07:02:12.872599+00:00",
+    "timestamp": "2026-12-23T21:13:56.950196+00:00",
     "suite": "from_gnash/misc-ming.all",
     "stem": "results_graphics",
-    "git_sha": "3dfab12779f578444ee527167da7ee8e759fe388",
+    "git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "46111106971",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46111106971",
+    "run_id": "51429328803",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51429328803",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 7,
-  "comparisons": 18,
-  "ignored": 1,
-  "pass": 9,
+  "comparisons": 19,
+  "ignored": 2,
+  "pass": 10,
   "fail": 9,
   "skip": 0,
   "no_render": 0,
   "fail_known_failure": 4,
   "ruffle_matched_fail": 0,
-  "pass_rate": 50.0,
+  "pass_rate": 52.6,
   "results": [
     {
       "suite": "from_gnash/misc-ming.all",
@@ -94,7 +94,7 @@
       "known_failure": false,
       "subtest": "fp9",
       "png_name": "output",
-      "ignored_upstream": "player version 9 variant not emulated (canonical-variant mode grades fp10)",
+      "ignored_upstream": "player version 9 variant not emulated (this row grades fp10)",
       "status": "ignored",
       "message": "Image check passed: 936 outliers (limit 1070), max difference 255",
       "max_diff": 255,
@@ -613,6 +613,30 @@
       "max_outliers": 0,
       "tolerance": 50,
       "excess_outliers": 9709
+    },
+    {
+      "suite": "from_gnash/misc-ming.all",
+      "test": "GradientFillTest__fp9",
+      "comparison": "fp9__output",
+      "trace_status": "output_mismatch",
+      "status": "pass",
+      "message": "Image check passed: 936 outliers (limit 1070), max difference 255",
+      "max_diff": 255,
+      "known_failure": false,
+      "reason": "not_in_census",
+      "uncensused": true
+    },
+    {
+      "suite": "from_gnash/misc-ming.all",
+      "test": "GradientFillTest__fp9",
+      "comparison": "fp10__output",
+      "trace_status": "output_mismatch",
+      "status": "ignored",
+      "message": "Image check passed: 936 outliers (limit 1070), max difference 255",
+      "max_diff": 255,
+      "known_failure": false,
+      "reason": "not_in_census",
+      "uncensused": true
     }
   ]
 }

@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-12-02T19:19:02.620569+00:00",
+"generated": "2026-12-23T21:14:14.901810+00:00",
 "suite": "avm2",
-"ruffle_commit": "8ef4e428110452c349f14e20925f6f00196f2ff5",
-"tests": 1354
+"ruffle_commit": "3e5914c74b8000224216487897ad394362b99487",
+"tests": 1389
 },
 "tests": {
 "abstract_classes": {
@@ -202,6 +202,11 @@
 }
 }
 },
+"amf0_date_xml_reference": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "amf_array_serialization": {
 "toml": true,
 "known_failure": "trace",
@@ -300,6 +305,11 @@
 "array_access_oob_interpreter": {
 "toml": true,
 "known_failure": "trace",
+"output_txt": true
+},
+"array_call_element": {
+"toml": true,
+"known_failure": null,
 "output_txt": true
 },
 "array_concat": {
@@ -676,6 +686,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"bitmapdata_compare": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "bitmapdata_constr": {
 "toml": true,
 "known_failure": null,
@@ -841,6 +856,16 @@
 "known_failure": null,
 "output_txt": true
 },
+"bitmapdata_generatefilterrect": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_generatefilterrect_offset_up": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "bitmapdata_getpixels": {
 "toml": true,
 "known_failure": null,
@@ -866,6 +891,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"bitmapdata_merge": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "bitmapdata_opaque": {
 "toml": true,
 "known_failure": null,
@@ -873,6 +903,16 @@
 "flash_fixed": [
 "output.expected.png"
 ]
+},
+"bitmapdata_palettemap_coercion": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"bitmapdata_palettemap_index": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
 },
 "bitmapdata_palettemap_opaque": {
 "toml": true,
@@ -1061,6 +1101,11 @@
 "toml": true,
 "known_failure": null,
 "ignore": true,
+"output_txt": true
+},
+"bytearray_read_write_bytes": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "bytearray_readobject_amf0": {
@@ -1428,9 +1473,19 @@
 "known_failure": null,
 "output_txt": true
 },
+"date_invalid": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "date_parse": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"date_parse_formats": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "date_set_time_out_of_range": {
@@ -1556,6 +1611,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"displacement_map_filter_disposed_map": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "displacementmapfilter_components": {
 "toml": true,
 "known_failure": null,
@@ -1599,6 +1659,11 @@
 "displayobject_getrect": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"displayobject_globaltolocal": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "displayobject_height": {
@@ -1680,6 +1745,26 @@
 "output_txt": true
 },
 "displayobject_rotation": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displayobject_rotation_fixed_point": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displayobject_rotation_nan_mirrored": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"displayobject_rotation_z": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"displayobject_scale_fixed_point": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -2370,6 +2455,11 @@
 "output_txt": true
 },
 "enter_frame_non_display_dispatcher": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"enum_string_values": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -3132,9 +3222,19 @@
 "known_failure": null,
 "output_txt": true
 },
+"graphics_data_properties": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "graphics_direct_commands": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"graphics_draw_graphics_data": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "graphics_draw_path": {
@@ -3170,6 +3270,11 @@
 "output_txt": true
 },
 "graphics_path": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"graphics_path_swf_12": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -3617,6 +3722,11 @@
 "output_txt": true
 },
 "loader_image": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"loader_image_root": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -5068,7 +5178,17 @@
 "known_failure": null,
 "output_txt": true
 },
+"regexp_input_anchors": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "regexp_multiargs": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"regexp_split_empty_match": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -5294,6 +5414,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"simplebutton_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "simplebutton_soundtransform": {
 "toml": true,
 "known_failure": null,
@@ -5468,6 +5593,11 @@
 "sprite_dropTarget": {
 "toml": true,
 "known_failure": "trace",
+"output_txt": true
+},
+"sprite_properties": {
+"toml": true,
+"known_failure": null,
 "output_txt": true
 },
 "sprite_with_frames": {
@@ -5646,6 +5776,11 @@
 "stage_access": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"stage_align_scale_mode": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "stage_display_state": {
@@ -5908,6 +6043,21 @@
 "known_failure": null,
 "output_txt": true
 },
+"swf_9_goto_in_added_handler": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_9_goto_in_added_handler_order": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_9_goto_in_added_to_stage_handler": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "swf_9_goto_in_construct_frame": {
 "toml": true,
 "known_failure": "trace",
@@ -5921,7 +6071,27 @@
 "known_failure": null,
 "output_txt": true
 },
+"swf_9_goto_in_enter_frame_handler": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "swf_9_goto_in_enter_frame_simple": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_goto_in_exit_frame_handler": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"swf_9_goto_in_frame_constructed_handler": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"swf_9_goto_in_removed_from_stage_handler": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -6787,6 +6957,11 @@
 "xml_list_enumerate": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"xml_list_put": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "xml_many_namespace_declarations": {

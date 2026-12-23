@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-11-29T20:58:42.571904+00:00",
-    "old_git_sha": "a15ab994e2e1bc4256046efe51247f1d31433d9d",
-    "new_timestamp": "2026-12-02T19:18:28.219824+00:00",
-    "new_git_sha": "627aab5cee57e48431137a744e4ef8dd0dbf2dec",
+    "old_timestamp": "2026-12-02T19:18:28.219824+00:00",
+    "old_git_sha": "627aab5cee57e48431137a744e4ef8dd0dbf2dec",
+    "new_timestamp": "2026-12-23T21:13:53.417145+00:00",
+    "new_git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
     "partial": false,
     "same_commit": false
   },
@@ -11,115 +11,331 @@
     "old_pass": 777,
     "old_ruffle_matched": 6,
     "old_effective_pass": 783,
-    "old_total": 795,
-    "old_pass_rate": 97.7,
-    "new_pass": 777,
-    "new_ruffle_matched": 6,
-    "new_effective_pass": 783,
-    "new_total": 802,
-    "new_pass_rate": 96.9,
-    "old_mismatched_lines": 10610,
-    "new_mismatched_lines": 10692,
+    "old_total": 802,
+    "old_pass_rate": 96.9,
+    "new_pass": 799,
+    "new_ruffle_matched": 8,
+    "new_effective_pass": 807,
+    "new_total": 873,
+    "new_pass_rate": 91.5,
+    "old_mismatched_lines": 10692,
+    "new_mismatched_lines": 11683,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
-    "newly_passing": 0,
-    "newly_failing": 1,
+    "newly_passing": 1,
+    "newly_failing": 0,
     "status_changed": 1,
-    "unchanged": 794,
-    "added": 7,
+    "unchanged": 801,
+    "added": 71,
     "removed": 0
   },
   "changes": [
     {
-      "test": "button_prototype_lazy",
+      "test": "allow_networking",
       "change_type": "added",
       "old_status": null,
       "new_status": "output_mismatch",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 7,
-        "expected_lines": 7,
-        "matching_lines": 2
+        "actual_lines": 92,
+        "expected_lines": 136,
+        "matching_lines": 16
       }
     },
     {
-      "test": "displacementmapfilter_components",
+      "test": "allow_networking__internal",
       "change_type": "added",
       "old_status": null,
       "new_status": "output_mismatch",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 50,
-        "expected_lines": 50,
-        "matching_lines": 24
+        "actual_lines": 92,
+        "expected_lines": 126,
+        "matching_lines": 35
       }
     },
     {
-      "test": "global_proto_decls",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
+      "test": "allow_networking__none",
+      "change_type": "added",
+      "old_status": null,
       "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 4512,
-        "expected_lines": 4562,
-        "matching_lines": 1543
-      },
+      "old_lines": null,
       "new_lines": {
-        "actual_lines": 4512,
-        "expected_lines": 4562,
-        "matching_lines": 1543
+        "actual_lines": 92,
+        "expected_lines": 81,
+        "matching_lines": 14
       }
     },
     {
-      "test": "lazy_prototype_primitive",
+      "test": "bitmapdata_copypixels_alpha_point",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 140,
+        "expected_lines": 145,
+        "matching_lines": 95
+      }
+    },
+    {
+      "test": "bitmapdata_copypixels_alpha_point_infinity",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 8,
+        "expected_lines": 8,
+        "matching_lines": 8
+      }
+    },
+    {
+      "test": "bitmapdata_copypixels_alpha_point_properties",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 33,
+        "expected_lines": 33,
+        "matching_lines": 20
+      }
+    },
+    {
+      "test": "bitmapdata_generatefilterrect",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 52,
+        "expected_lines": 52,
+        "matching_lines": 8
+      }
+    },
+    {
+      "test": "button_nested",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 19,
+        "expected_lines": 19,
+        "matching_lines": 16
+      }
+    },
+    {
+      "test": "depth_replacement_referencing",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "displacement_map_filter_disposed_map",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
+        "matching_lines": 5
+      }
+    },
+    {
+      "test": "file_reference_download_cancel_request",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 11,
+        "expected_lines": 14,
+        "matching_lines": 7
+      }
+    },
+    {
+      "test": "file_reference_download_request",
       "change_type": "added",
       "old_status": null,
       "new_status": "output_mismatch",
       "old_lines": null,
       "new_lines": {
         "actual_lines": 43,
-        "expected_lines": 43,
+        "expected_lines": 78,
         "matching_lines": 6
       }
     },
     {
-      "test": "netstream_prototype_lazy",
+      "test": "file_reference_post_data",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 13,
+        "expected_lines": 13,
+        "matching_lines": 3
+      }
+    },
+    {
+      "test": "global_instance_decls",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "ruffle_matched",
+      "old_lines": {
+        "actual_lines": 722,
+        "expected_lines": 758,
+        "matching_lines": 39
+      },
+      "new_lines": {
+        "actual_lines": 722,
+        "expected_lines": 758,
+        "matching_lines": 39
+      }
+    },
+    {
+      "test": "jump_to_header",
       "change_type": "added",
       "old_status": null,
       "new_status": "ruffle_matched",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 6
+        "actual_lines": 1,
+        "expected_lines": 2,
+        "matching_lines": 1
       }
     },
     {
-      "test": "print_job_prototype_lazy",
+      "test": "jump_to_unknown_tag",
       "change_type": "added",
       "old_status": null,
       "new_status": "output_mismatch",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 6,
-        "expected_lines": 6,
+        "actual_lines": 1,
+        "expected_lines": 2,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "load_vars_allow_networking",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 17,
+        "expected_lines": 48,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "load_vars_allow_networking__internal",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 17,
+        "expected_lines": 43,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "load_vars_allow_networking__none",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 17,
+        "expected_lines": 35,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "local_connection_hidden_date_constructor",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "localconnection_array_constructor_failure",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 10,
+        "expected_lines": 10,
+        "matching_lines": 10
+      }
+    },
+    {
+      "test": "localconnection_array_constructor_null",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 7,
+        "expected_lines": 7,
+        "matching_lines": 7
+      }
+    },
+    {
+      "test": "localconnection_array_constructor_throws",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 8,
+        "expected_lines": 8,
+        "matching_lines": 8
+      }
+    },
+    {
+      "test": "localconnection_deserialize_amf0_constructor_probe",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 55,
+        "expected_lines": 57,
+        "matching_lines": 7
+      }
+    },
+    {
+      "test": "localconnection_deserialize_amf0_date_argument_order",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 16,
+        "expected_lines": 30,
         "matching_lines": 3
       }
     },
     {
-      "test": "text_field_prototype_lazy",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "output_mismatch",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 4
-      }
-    },
-    {
-      "test": "xml_prototype_lazy",
+      "test": "localconnection_deserialize_amf0_date_constructor_throwing_callback",
       "change_type": "added",
       "old_status": null,
       "new_status": "output_mismatch",
@@ -127,7 +343,559 @@
       "new_lines": {
         "actual_lines": 8,
         "expected_lines": 8,
+        "matching_lines": 7
+      }
+    },
+    {
+      "test": "localconnection_deserialize_amf0_date_constructor_throws",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 7,
+        "expected_lines": 12,
+        "matching_lines": 3
+      }
+    },
+    {
+      "test": "localconnection_deserialize_amf0_date_mutating_global_getter",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 7,
+        "expected_lines": 10,
+        "matching_lines": 2
+      }
+    },
+    {
+      "test": "localconnection_deserialize_amf0_date_native_constructor",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 7,
+        "expected_lines": 7,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "localconnection_deserialize_date_invalid_binding",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 4,
+        "expected_lines": 14,
+        "matching_lines": 2
+      }
+    },
+    {
+      "test": "localconnection_serialize_deep_prototype_error",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "localconnection_serialize_inherited_throwing_getter",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
         "matching_lines": 5
+      }
+    },
+    {
+      "test": "localconnection_serialize_strict_array_xml_stringification_error",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 26,
+        "expected_lines": 26,
+        "matching_lines": 9
+      }
+    },
+    {
+      "test": "localconnection_serialize_top_level_array_references",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 10,
+        "expected_lines": 10,
+        "matching_lines": 8
+      }
+    },
+    {
+      "test": "localconnection_serialize_xml_node",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 2
+      }
+    },
+    {
+      "test": "localconnection_serialize_xml_node_array",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 13,
+        "expected_lines": 13,
+        "matching_lines": 12
+      }
+    },
+    {
+      "test": "localconnection_shared_reference_table",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 15,
+        "expected_lines": 15,
+        "matching_lines": 9
+      }
+    },
+    {
+      "test": "localconnection_sibling_reference_state",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "localconnection_xml_reference_receive_cache",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3,
+        "expected_lines": 3,
+        "matching_lines": 3
+      }
+    },
+    {
+      "test": "localconnection_xml_reference_slot_behavior",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 43,
+        "expected_lines": 43,
+        "matching_lines": 34
+      }
+    },
+    {
+      "test": "netconnection_deserialize_amf0/array_constructor_unavailable",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 22,
+        "expected_lines": 22,
+        "matching_lines": 20
+      }
+    },
+    {
+      "test": "netconnection_deserialize_amf0/constructor_probe",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 61,
+        "expected_lines": 63,
+        "matching_lines": 13
+      }
+    },
+    {
+      "test": "netconnection_deserialize_amf0/date_constructor_throws",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 42,
+        "expected_lines": 49,
+        "matching_lines": 9
+      }
+    },
+    {
+      "test": "netconnection_deserialize_amf0/date_xml_edge_cases",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 63,
+        "expected_lines": 62,
+        "matching_lines": 27
+      }
+    },
+    {
+      "test": "netconnection_deserialize_amf0/ecma_array_length",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 10,
+        "expected_lines": 10,
+        "matching_lines": 8
+      }
+    },
+    {
+      "test": "netconnection_deserialize_amf0/malformed_xml",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 14,
+        "expected_lines": 14,
+        "matching_lines": 14
+      }
+    },
+    {
+      "test": "netconnection_deserialize_amf0/unsupported_value",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 8,
+        "expected_lines": 8,
+        "matching_lines": 8
+      }
+    },
+    {
+      "test": "netconnection_serialize_argument_order",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 10,
+        "expected_lines": 14,
+        "matching_lines": 2
+      }
+    },
+    {
+      "test": "netconnection_serialize_strict_array_xml_stringification_error",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 12,
+        "expected_lines": 12,
+        "matching_lines": 8
+      }
+    },
+    {
+      "test": "netconnection_serialize_top_level_primitives",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 6
+      }
+    },
+    {
+      "test": "netconnection_serialize_xml_node",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 8,
+        "expected_lines": 8,
+        "matching_lines": 7
+      }
+    },
+    {
+      "test": "rotation_table",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 36,
+        "expected_lines": 36,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "shared_object_deserialize_amf0_date_constructor_fallbacks",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 4,
+        "expected_lines": 4,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "shared_object_deserialize_amf0_date_lookup_without_date",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
+        "matching_lines": 5
+      }
+    },
+    {
+      "test": "shared_object_deserialize_amf0_date_reference_limit",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 4,
+        "expected_lines": 4,
+        "matching_lines": 0
+      }
+    },
+    {
+      "test": "shared_object_deserialize_amf0_hidden_date_binding",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
+        "matching_lines": 3
+      }
+    },
+    {
+      "test": "shared_object_deserialize_amf0_native_date_constructor_declines",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "shared_object_deserialize_amf0_native_date_without_constructor",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "shared_object_deserialize_amf0_strict_array_date_detection",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 4,
+        "expected_lines": 4,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "shared_object_deserialize_amf0_strict_array_date_fallback",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 12,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "shared_object_serialize_amf0_xml_array_stringification_error",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "shared_object_serialize_amf0_xml_attribute_throw",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
+        "matching_lines": 5
+      }
+    },
+    {
+      "test": "shared_object_serialize_amf0_xml_stringification_error",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "shared_object_serialize_amf0_xml_stringification_error_persists",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
+        "matching_lines": 3
+      }
+    },
+    {
+      "test": "shared_object_serialize_xml_node_unsupported",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 2,
+        "expected_lines": 2,
+        "matching_lines": 2
+      }
+    },
+    {
+      "test": "system_capabilities_player_type",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 2,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "unload_movie_no_target",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 4,
+        "expected_lines": 4,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "unload_movie_removed_clip",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
+        "matching_lines": 5
+      }
+    },
+    {
+      "test": "unload_movie_removed_clip_targets",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 14,
+        "expected_lines": 14,
+        "matching_lines": 12
+      }
+    },
+    {
+      "test": "xml_constructor_stored_ignore_white",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 6
+      }
+    },
+    {
+      "test": "xml_loaded",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 78,
+        "expected_lines": 78,
+        "matching_lines": 50
+      }
+    },
+    {
+      "test": "xml_stringification_error_stops_later_attribute_conversions",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 13,
+        "expected_lines": 13,
+        "matching_lines": 9
       }
     }
   ]
