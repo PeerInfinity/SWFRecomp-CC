@@ -4,9 +4,11 @@
 // serializes its own AMF0 values and hands the byte ranges over, and AVM2's
 // NetConnection will do the same.
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <amf_lso.h>
 #include <amf_packet.h>
 
 void amf_buf_init(AmfBuf* b)
@@ -178,3 +180,200 @@ int amf_packet_parse(const unsigned char* p, size_t n,
 	}
 	return r.bad ? 0 : 1;
 }
+
+// ------------------------------------------------------------------
+// Local shared objects: .sol container, storage key, harness store
+// (see amf_lso.h)
+// ------------------------------------------------------------------
+
+static const unsigned char LSO_SIGNATURE[10] =
+	{ 'T', 'C', 'S', 'O', 0x00, 0x04, 0x00, 0x00, 0x00, 0x00 };
+
+static const char* lso_leaf_name(const char* name)
+{
+	const char* slash = strrchr(name, '/');
+	return (slash != NULL) ? slash + 1 : name;
+}
+
+size_t amf_lso_file_size(const char* name, size_t body_len)
+{
+	// marker + length + signature + name + padding + format
+	return 2 + 4 + sizeof(LSO_SIGNATURE) + 2 + strlen(lso_leaf_name(name))
+	       + 3 + 1 + body_len;
+}
+
+unsigned char* amf_lso_build(const char* name, int format,
+                             const unsigned char* body, size_t body_len,
+                             size_t* out_len)
+{
+	const char* leaf = lso_leaf_name(name);
+	static const unsigned char pad[3] = { 0, 0, 0 };
+	AmfBuf b;
+	amf_buf_init(&b);
+	amf_buf_u16be(&b, 0x00BF);
+	amf_buf_u32be(&b, (unsigned long) (amf_lso_file_size(name, body_len) - 6));
+	amf_buf_put(&b, LSO_SIGNATURE, sizeof(LSO_SIGNATURE));
+	amf_buf_short_str(&b, leaf, strlen(leaf));
+	amf_buf_put(&b, pad, sizeof(pad));
+	amf_buf_u8(&b, (unsigned) format);
+	amf_buf_put(&b, body, body_len);
+	*out_len = b.len;
+	return b.data;
+}
+
+int amf_lso_parse(const unsigned char* p, size_t n, int* format,
+                  const unsigned char** body, size_t* body_len)
+{
+	const size_t name_at = 2 + 4 + sizeof(LSO_SIGNATURE);
+	if (p == NULL || n < name_at + 2) return 0;
+	if (p[0] != 0x00 || p[1] != 0xBF) return 0;
+	if (memcmp(p + 6, LSO_SIGNATURE, sizeof(LSO_SIGNATURE)) != 0) return 0;
+	size_t name_len = ((size_t) p[name_at] << 8) | p[name_at + 1];
+	size_t pos = name_at + 2 + name_len;
+	if (pos + 4 > n) return 0;
+	if (p[pos] != 0 || p[pos + 1] != 0 || p[pos + 2] != 0) return 0;
+	int fmt = p[pos + 3];
+	if (fmt != AMF_LSO_FORMAT_AMF0 && fmt != AMF_LSO_FORMAT_AMF3) return 0;
+	*format = fmt;
+	*body = p + pos + 4;
+	*body_len = n - (pos + 4);
+	return 1;
+}
+
+// Port of Ruffle core/src/shared_object.rs::local_shared_object_key. Rejects:
+// invalid name characters, an empty localPath, a localPath that is not a
+// '/'-bounded prefix of the SWF path, secure from a non-https movie, and any
+// path segment starting with '.'.
+int amf_so_full_key(const char* url, const char* name, const char* local_path,
+                    int secure, int split_localhost, char* out, size_t out_cap)
+{
+	if (strpbrk(name, "~%&\\;:\"',<>?# ") != NULL) return 0;
+	const char* sep = strstr(url, "://");
+	if (sep == NULL) return 0;
+	size_t scheme_len = (size_t) (sep - url);
+	int is_file = scheme_len == 4 && strncmp(url, "file", 4) == 0;
+	int is_https = scheme_len == 5 && strncmp(url, "https", 5) == 0;
+	if (secure && !is_https) return 0;
+	const char* auth = sep + 3;
+	const char* path = auth + strcspn(auth, "/?#");
+	char host[256];
+	snprintf(host, sizeof(host), "%.*s", (int) (path - auth), auth);
+	{
+		// Strip userinfo and port from the authority (url::Url::host_str).
+		char* at = strrchr(host, '@');
+		if (at != NULL) memmove(host, at + 1, strlen(at + 1) + 1);
+		char* colon = strchr(host, ':');
+		if (colon != NULL) *colon = '\0';
+	}
+	size_t plen = strcspn(path, "?#");
+	// Remove leading/trailing slashes.
+	if (plen > 0 && path[0] == '/') { path++; plen--; }
+	if (plen > 0 && path[plen - 1] == '/') plen--;
+	if (is_file)
+	{
+		// Drop a Windows drive letter ("C:/..."), as Ruffle does.
+		if (plen >= 3 && path[1] == ':' && path[2] == '/') { path += 3; plen -= 3; }
+		snprintf(host, sizeof(host), "localhost");
+	}
+	else if (split_localhost && strcmp(host, "localhost") == 0)
+	{
+		snprintf(host, sizeof(host), "#localhost");
+	}
+	const char* lp = path;
+	size_t lplen = plen;
+	if (local_path != NULL)
+	{
+		lp = local_path;
+		lplen = strlen(local_path);
+		if (lplen == 0) return 0;
+		if (lp[lplen - 1] == '/') lplen--;
+		if (lplen > 0 && lp[0] == '/') { lp++; lplen--; }
+		int ok = lplen <= plen && strncmp(path, lp, lplen) == 0
+			&& (lplen == 0 || lplen == plen || path[lplen] == '/');
+		if (!ok) return 0;
+	}
+	int n = snprintf(out, out_cap, "%s/%.*s/%s%s", host, (int) lplen, lp,
+	                 strchr(name, '/') != NULL ? "#" : "", name);
+	if (n < 0 || (size_t) n >= out_cap) return 0;
+	// No path segment may start with '.' (blocks "..").
+	for (const char* s = out; s != NULL; s = strchr(s, '/'))
+	{
+		if (*s == '/') s++;
+		if (*s == '.') return 0;
+	}
+	return 1;
+}
+
+#ifdef __EMSCRIPTEN__
+int amf_so_store_enabled(void) { return 0; }
+unsigned char* amf_so_store_load(const char* key, size_t* out_len)
+{
+	(void) key; *out_len = 0; return NULL;
+}
+int amf_so_store_put(const char* key, const unsigned char* bytes, size_t len)
+{
+	(void) key; (void) bytes; (void) len; return 0;
+}
+void amf_so_store_remove(const char* key) { (void) key; }
+#else
+// Path of `key`'s file, or 0 (no store, or a key too long for one file name).
+// verify_output.py so_store_filename() spells the same encoding.
+static int so_store_path(const char* key, char* out, size_t cap)
+{
+	const char* dir = getenv("SWF_SO_STORE_DIR");
+	if (dir == NULL || dir[0] == '\0') return 0;
+	int n = snprintf(out, cap, "%s/", dir);
+	if (n < 0 || (size_t) n >= cap) return 0;
+	size_t pos = (size_t) n;
+	size_t leaf_at = pos;
+	for (const unsigned char* s = (const unsigned char*) key; *s; s++)
+	{
+		int plain = (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')
+			|| (*s >= '0' && *s <= '9') || *s == '_' || *s == '-' || *s == '.';
+		if (pos + 4 > cap || pos - leaf_at > 250) return 0;
+		if (plain) out[pos++] = (char) *s;
+		else pos += (size_t) snprintf(out + pos, cap - pos, "%%%02X", *s);
+	}
+	out[pos] = '\0';
+	return pos > leaf_at;
+}
+
+int amf_so_store_enabled(void)
+{
+	const char* dir = getenv("SWF_SO_STORE_DIR");
+	return dir != NULL && dir[0] != '\0';
+}
+
+unsigned char* amf_so_store_load(const char* key, size_t* out_len)
+{
+	*out_len = 0;
+	char path[2048];
+	if (!so_store_path(key, path, sizeof(path))) return NULL;
+	FILE* f = fopen(path, "rb");
+	if (f == NULL) return NULL;
+	AmfBuf b;
+	amf_buf_init(&b);
+	char chunk[4096];
+	size_t got;
+	while ((got = fread(chunk, 1, sizeof(chunk), f)) > 0) amf_buf_put(&b, chunk, got);
+	fclose(f);
+	*out_len = b.len;
+	return b.data;
+}
+
+int amf_so_store_put(const char* key, const unsigned char* bytes, size_t len)
+{
+	char path[2048];
+	if (!so_store_path(key, path, sizeof(path))) return 0;
+	FILE* f = fopen(path, "wb");
+	if (f == NULL) return 0;
+	size_t put = fwrite(bytes, 1, len, f);
+	return (fclose(f) == 0) && put == len;
+}
+
+void amf_so_store_remove(const char* key)
+{
+	char path[2048];
+	if (so_store_path(key, path, sizeof(path))) remove(path);
+}
+#endif

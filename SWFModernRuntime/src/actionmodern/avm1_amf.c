@@ -38,6 +38,7 @@
 #include <actionmodern/avm1_amf.h>
 #include <actionmodern/actiondate.h>
 #include <actionmodern/actionregclass.h>
+#include <amf_lso.h>
 #include <amf_packet.h>
 
 // AMF0 markers.
@@ -686,7 +687,8 @@ static void w0_object(Amf0Wr* w, ASObject* obj)
 	// XML serializes as its own markup, re-generated through toString.
 	if (obj->native_type == NATIVE_XML)
 	{
-		if (w0_ref_or_claim(w, obj)) return;
+		// ...and takes no reference slot in a SharedObject file.
+		if (!w->lso_mode && w0_ref_or_claim(w, obj)) return;
 		ActionVar ov = {0};
 		ov.type = ACTION_STACK_VALUE_OBJECT;
 		ov.data.numeric_value = (u64) (uintptr_t) obj;
@@ -854,9 +856,19 @@ unsigned char* avm1AmfWriteLsoBody(SWFAppContext* app_context, ASObject* data,
 	amf_buf_init(&b);
 	if (data != NULL)
 	{
-		// The LSO body is bare name/value pairs, each name a short string and
-		// each value terminated the way a .sol expects: no enclosing object
-		// header, and every pair followed by the 0x09 end marker.
+		// The body is bare name/value pairs, each followed by one 00 byte: no
+		// enclosing object header and no terminator. One reference table spans
+		// the whole body, and `data` itself holds slot 0 although it is never
+		// written (Ruffle new_lso; shared_object_self_ref's Flash-written
+		// RuffleTestRef.sol names `foo` as reference 1).
+		Amf0Wr w;
+		w.app = app_context;
+		w.out = &b;
+		w.lso_mode = 1;
+		w.lc_mode = 0;
+		w.depth = 0;
+		w.refs[0] = data;
+		w.ref_count = 1;
 		for (u32 i = 0; i < data->num_used; i++)
 		{
 			ASProperty* p = &data->properties[i];
@@ -868,16 +880,9 @@ unsigned char* avm1AmfWriteLsoBody(SWFAppContext* app_context, ASObject* data,
 			ActionVar val;
 			amf_prop_value(p, &val);
 			if (val.type == ACTION_STACK_VALUE_FUNCTION) continue;
-			Amf0Wr w;
-			w.app = app_context;
-			w.out = &b;
-			w.lso_mode = 1;
-			w.lc_mode = 0;
-			w.depth = 0;
-			w.ref_count = 0;
 			amf_buf_short_str(&b, name, len);
 			w0_value(&w, &val);
-			amf_buf_u8(&b, M0_OBJEND);
+			amf_buf_u8(&b, 0);
 		}
 	}
 	if (out_len != NULL) *out_len = b.len;
@@ -916,6 +921,8 @@ typedef struct
 	ActionVar refs[AMF_MAX_REFS];
 	int ref_count;
 	int lc_refs;   // LocalConnection: populate the table, sibling rule (below)
+	int so_refs;   // SharedObject .sol body: populate the table, XML takes no slot
+	int so_no_date; // .sol body: no usable Date constructor, Dates read undefined
 } Amf0Rd;
 
 static ActionVar rd0_value(Amf0Rd* r);
@@ -992,7 +999,7 @@ static const unsigned char* rd_bytes(Amf0Rd* r, size_t n)
 // stays visible to every property.
 static int rd_ref_claim(Amf0Rd* r, ActionVar v)
 {
-	if (!r->lc_refs || r->ref_count >= AMF_MAX_REFS) return -1;
+	if (!(r->lc_refs || r->so_refs) || r->ref_count >= AMF_MAX_REFS) return -1;
 	r->refs[r->ref_count] = v;
 	return r->ref_count++;
 }
@@ -1037,7 +1044,7 @@ static u32 rd_name(Amf0Rd* r, char* out, size_t cap)
 // Read name/value pairs terminated by "" + 0x09 into an object.
 static void rd0_pairs_into_object(Amf0Rd* r, ASObject* obj)
 {
-	for (int guard = 0; guard < 4096 && !r->bad; guard++)
+	while (!r->bad)   // every round consumes input or sets `bad`
 	{
 		char name[256];
 		u32 len = rd_name(r, name, sizeof(name));
@@ -1059,7 +1066,7 @@ static void rd0_pairs_into_object(Amf0Rd* r, ASObject* obj)
 // Read name/value pairs into an array, routing index keys to elements.
 static void rd0_pairs_into_array(Amf0Rd* r, ASArray* arr)
 {
-	for (int guard = 0; guard < 4096 && !r->bad; guard++)
+	while (!r->bad)   // every round consumes input or sets `bad`
 	{
 		char name[256];
 		u32 len = rd_name(r, name, sizeof(name));
@@ -1087,7 +1094,10 @@ static void rd0_pairs_into_array(Amf0Rd* r, ASArray* arr)
 		if (canon && amf_key_is_index(name, len, &idx)
 		    && (idx < 1048576UL || idx < arr->capacity))
 		{
-			setArrayElement(r->app, arr, (u32) idx, &v);
+			// The array is being filled for the first time, so past its end the
+			// index is new (65,535 pairs in ..._date_reference_limit).
+			if (idx >= arr->length) setNewArrayElement(r->app, arr, (u32) idx, &v);
+			else setArrayElement(r->app, arr, (u32) idx, &v);
 		}
 		else
 		{
@@ -1235,6 +1245,7 @@ static ActionVar rd0_value(Amf0Rd* r)
 			double millis = rd_f64(r);
 			(void) rd_u16(r);   // timezone: Flash writes 0 and ignores it
 			if (r->bad) break;
+			if (r->so_no_date) { rd_ref_claim(r, out); break; }
 			ActionVar arg = {0};
 			arg.type = ACTION_STACK_VALUE_F64;
 			VAL(double, &arg.data.numeric_value) = millis;
@@ -1261,7 +1272,7 @@ static ActionVar rd0_value(Amf0Rd* r)
 				// LocalConnection (Ruffle `deserialize_lso_value`): an XML value
 				// does NOT take a reference slot on read, although the writer
 				// counted one, so later references shift (f6dd758c2).
-				if (!r->lc_refs) rd_ref_claim(r, out);
+				if (!r->lc_refs && !r->so_refs) rd_ref_claim(r, out);
 			}
 			break;
 		}
@@ -1288,6 +1299,8 @@ ActionVar avm1AmfReadValue(SWFAppContext* app_context,
 	r.depth = 0;
 	r.ref_count = 0;
 	r.lc_refs = 0;
+	r.so_refs = 0;
+	r.so_no_date = 0;
 	ActionVar v = rd0_value(&r);
 	if (r.bad) return rd_undef();
 	return v;
@@ -1306,6 +1319,8 @@ ActionVar avm1AmfDeserializeArg(SWFAppContext* app_context,
 	r.depth = 0;
 	r.ref_count = 0;
 	r.lc_refs = 1;
+	r.so_refs = 0;
+	r.so_no_date = 0;
 	ActionVar v = rd0_value(&r);
 	if (r.bad) return rd_undef();
 	return v;
@@ -1317,15 +1332,14 @@ ActionVar avm1AmfDeserializeArg(SWFAppContext* app_context,
 
 // getLocal returns the SAME instance for the same full name within a run, which
 // is what amf0_serde_suite's "VERIFYING CHANNEL: SharedObject" block reads back
-// — it inspects the live cached object, not a deserialized file. There is no
-// disk: Ruffle's test storage backend is an in-memory map that starts empty, so
-// a `.sol` shipped beside a test is an expected output, never an input.
+// — it inspects the live cached object, not a deserialized file. The first
+// getLocal of a name reads the test harness's store (amf_lso.h) when there is
+// one; flush() writes to it. Everywhere else nothing outlives the run.
 #define AMF_SO_CACHE_MAX 64
 
 typedef struct
 {
-	char key[320];
-	char name[256];
+	char key[AMF_LSO_KEY_MAX];
 	ASObject* so;
 } SoCacheEntry;
 
@@ -1335,17 +1349,6 @@ static int g_so_cache_count;
 static ASFunction g_so_funcs[4];
 static ASObject* g_so_ctor_proto;
 
-// Flash rejects these outright and getLocal returns null.
-static int so_name_is_valid(const char* name)
-{
-	if (name == NULL || name[0] == '\0') return 0;
-	for (const char* p = name; *p; p++)
-	{
-		if (strchr("~%&\\;:\"',<>?# ", *p) != NULL) return 0;
-	}
-	return 1;
-}
-
 static ASObject* so_lookup(const char* key)
 {
 	for (int i = 0; i < g_so_cache_count; i++)
@@ -1353,11 +1356,119 @@ static ASObject* so_lookup(const char* key)
 	return NULL;
 }
 
-static const char* so_name_of(ASObject* so)
+static const char* so_key_of(ASObject* so)
 {
 	for (int i = 0; i < g_so_cache_count; i++)
-		if (g_so_cache[i].so == so) return g_so_cache[i].name;
+		if (g_so_cache[i].so == so) return g_so_cache[i].key;
 	return "";
+}
+
+// --- reading a .sol body ---
+
+// Walk one AMF0 value without building anything. Returns 0 when it is
+// malformed; sets *has_date when it holds a Date at any depth.
+static int so_scan_value(Amf0Rd* r, int* has_date);
+
+static int so_scan_pairs(Amf0Rd* r, int* has_date)
+{
+	while (!r->bad)
+	{
+		unsigned len = rd_u16(r);
+		(void) rd_bytes(r, len);
+		if (r->bad) return 0;
+		if (len == 0 && r->pos < r->n && r->p[r->pos] == M0_OBJEND)
+		{
+			r->pos++;
+			return 1;
+		}
+		if (!so_scan_value(r, has_date)) return 0;
+	}
+	return 0;
+}
+
+static int so_scan_value(Amf0Rd* r, int* has_date)
+{
+	if (r->depth >= AMF_MAX_DEPTH) return 0;
+	r->depth++;
+	int ok = 1;
+	switch (rd_u8(r))
+	{
+		case M0_NUM: (void) rd_bytes(r, 8); break;
+		case M0_BOOL: (void) rd_bytes(r, 1); break;
+		case M0_STR: (void) rd_bytes(r, rd_u16(r)); break;
+		case M0_NULL: case M0_UNDEF: case M0_UNSUPPORTED: break;
+		case M0_REF: (void) rd_bytes(r, 2); break;
+		case M0_LONGSTR: case M0_XML: (void) rd_bytes(r, (size_t) rd_u32(r)); break;
+		case M0_DATE: *has_date = 1; (void) rd_bytes(r, 10); break;
+		case M0_TYPED: (void) rd_bytes(r, rd_u16(r)); ok = so_scan_pairs(r, has_date); break;
+		case M0_OBJECT: ok = so_scan_pairs(r, has_date); break;
+		case M0_ECMA: (void) rd_u32(r); ok = so_scan_pairs(r, has_date); break;
+		case M0_STRICT:
+		{
+			unsigned long count = rd_u32(r);
+			for (unsigned long i = 0; ok && !r->bad && i < count; i++)
+				ok = so_scan_value(r, has_date);
+			break;
+		}
+		default: ok = 0; break;
+	}
+	r->depth--;
+	return ok && !r->bad;
+}
+
+// action.c: how the script-visible `_global.Date` lets a .sol's Dates load.
+int avm1SoDatePolicy(SWFAppContext* app_context);
+
+// Fill `data` from a stored .sol file. 1 = loaded; 0 = not a readable AMF0
+// file (the object starts empty); -1 = Flash refuses the load, and getLocal
+// returns undefined without caching: the file holds a Date and the global Date
+// is a script-defined function
+// (shared_object_deserialize_amf0_date_constructor_fallbacks). `Date` is only
+// looked up when the file holds one, because the lookup can run a getter.
+static int so_read_file_into(SWFAppContext* app_context, ASObject* data,
+                             const unsigned char* bytes, size_t n)
+{
+	int format = 0;
+	const unsigned char* body = NULL;
+	size_t body_len = 0;
+	if (!amf_lso_parse(bytes, n, &format, &body, &body_len)) return 0;
+	if (format != AMF_LSO_FORMAT_AMF0) return 0;
+
+	Amf0Rd r;
+	memset(&r, 0, sizeof(r));
+	r.app = app_context;
+	r.p = body;
+	r.n = body_len;
+	int has_date = 0;
+	while (r.pos < r.n)
+	{
+		(void) rd_bytes(&r, rd_u16(&r));
+		if (r.bad || !so_scan_value(&r, &has_date) || rd_u8(&r) != 0) return 0;
+	}
+	if (r.bad) return 0;
+
+	if (has_date)
+	{
+		int policy = avm1SoDatePolicy(app_context);
+		if (policy < 0) return -1;
+		r.so_no_date = (policy == 0);
+	}
+	r.pos = 0;
+	r.so_refs = 1;
+	ActionVar root = {0};
+	root.type = ACTION_STACK_VALUE_OBJECT;
+	root.data.numeric_value = (u64) (uintptr_t) data;
+	rd_ref_claim(&r, root);   // slot 0, as the writer reserves it
+	while (r.pos < r.n && !r.bad)
+	{
+		unsigned len = rd_u16(&r);
+		const unsigned char* name = rd_bytes(&r, len);
+		ActionVar v = rd0_value(&r);
+		(void) rd_u8(&r);
+		if (r.bad || name == NULL) break;
+		setProperty(app_context, data, (const char*) name, len, &v);
+	}
+	return 1;
 }
 
 static ActionVar builtin_so_getLocal(SWFAppContext* app_context, ActionVar* args,
@@ -1372,40 +1483,48 @@ static ActionVar builtin_so_getLocal(SWFAppContext* app_context, ActionVar* args
 	u32 nlen = 0;
 	char* name = actionVarToUtf8Alloc(app_context, &args[0], &nlen);
 	if (name == NULL) return ret;
-	if (!so_name_is_valid(name)) { free(name); return ret; }
-	// secure === true (only the boolean, never coerced: "true"/1/objects all
-	// create) refuses a movie not served over HTTPS -- which a local test
-	// movie never is -- so getLocal returns null (shared_object_secure,
-	// Ruffle 42a8541b7 / Flash-recorded).
-	if (arg_count > 2 && args[2].type == ACTION_STACK_VALUE_BOOLEAN && args[2].data.numeric_value)
-	{
-		free(name);
-		return ret;
-	}
-
-	char local_path[256];
-	local_path[0] = '\0';
+	char* local_path = NULL;
 	if (arg_count > 1 && args[1].type == ACTION_STACK_VALUE_STRING)
-	{
-		u32 plen = 0;
-		char* lp = actionVarToUtf8Alloc(app_context, &args[1], &plen);
-		if (lp != NULL)
-		{
-			snprintf(local_path, sizeof(local_path), "%s", lp);
-			free(lp);
-		}
-	}
-
-	char key[320];
-	snprintf(key, sizeof(key), "%s/%s", local_path, name);
+		local_path = actionVarToUtf8Alloc(app_context, &args[1], NULL);
+	// secure === true (only the boolean, never coerced: "true"/1/objects all
+	// create) refuses a movie not served over HTTPS (shared_object_secure,
+	// Ruffle 42a8541b7 / Flash-recorded).
+	int secure = arg_count > 2 && args[2].type == ACTION_STACK_VALUE_BOOLEAN
+	             && args[2].data.numeric_value;
+	// The key comes from the calling movie's own URL, so a child loaded over
+	// http stores apart from a local root (shared_object_localhost_network).
+	const char* url = (g_current_context != NULL && g_current_context->url[0] != '\0')
+		? g_current_context->url : root_movieclip.url;
+	char key[AMF_LSO_KEY_MAX];
+	int valid = name[0] != '\0'
+		&& amf_so_full_key(url, name, local_path, secure, 1, key, sizeof(key));
+	free(name);
+	free(local_path);
+	if (!valid) return ret;
 
 	ASObject* so = so_lookup(key);
 	if (so != NULL)
 	{
-		free(name);
 		ret.type = ACTION_STACK_VALUE_OBJECT;
 		ret.data.numeric_value = (u64) (uintptr_t) so;
 		return ret;
+	}
+
+	ASObject* data = allocObject(app_context, 8);
+	retainObject(data);
+	setObjectProto(app_context, data);
+	if (amf_so_store_enabled())
+	{
+		size_t n = 0;
+		unsigned char* bytes = amf_so_store_load(key, &n);
+		int loaded = (bytes != NULL) ? so_read_file_into(app_context, data, bytes, n) : 0;
+		free(bytes);
+		if (loaded < 0)
+		{
+			releaseObject(app_context, data);
+			ret.type = ACTION_STACK_VALUE_UNDEFINED;
+			return ret;
+		}
 	}
 
 	so = allocObject(app_context, 4);
@@ -1423,9 +1542,6 @@ static ActionVar builtin_so_getLocal(SWFAppContext* app_context, ActionVar* args
 		setObjectProto(app_context, so);
 	}
 	// `data` is DontDelete: `delete so.data` fails and the bag survives.
-	ASObject* data = allocObject(app_context, 8);
-	retainObject(data);
-	setObjectProto(app_context, data);
 	ActionVar dv = {0};
 	dv.type = ACTION_STACK_VALUE_OBJECT;
 	dv.data.numeric_value = (u64) (uintptr_t) data;
@@ -1436,10 +1552,8 @@ static ActionVar builtin_so_getLocal(SWFAppContext* app_context, ActionVar* args
 	{
 		SoCacheEntry* e = &g_so_cache[g_so_cache_count++];
 		snprintf(e->key, sizeof(e->key), "%s", key);
-		snprintf(e->name, sizeof(e->name), "%s", name);
 		e->so = so;
 	}
-	free(name);
 
 	ret.type = ACTION_STACK_VALUE_OBJECT;
 	ret.data.numeric_value = (u64) (uintptr_t) so;
@@ -1454,24 +1568,39 @@ static ASObject* so_data_of(ASObject* so)
 	return (ASObject*) (uintptr_t) dv->data.numeric_value;
 }
 
+// flush() writes the .sol file. Flash reports success as `true` (not the
+// "pending" string, which only appears when a disk quota prompt is needed) and
+// writes nothing for an empty object. The body is serialized even when there
+// is no store, because serializing runs script (an XML value's toString).
 static ActionVar builtin_so_flush(SWFAppContext* app_context, ActionVar* args,
                                   u32 arg_count, ActionVar* registers,
                                   void* this_obj)
 {
-	(void) app_context; (void) args; (void) arg_count; (void) registers;
-	(void) this_obj;
-	// Nothing is written anywhere, but the write would have succeeded, and
-	// Flash reports success as `true` (not the "pending" string, which only
-	// appears when a disk quota prompt is needed).
+	(void) args; (void) arg_count; (void) registers;
+	ASObject* so = (ASObject*) this_obj;
+	ASObject* data = so_data_of(so);
+	const char* key = so_key_of(so);
+	if (data != NULL && key[0] != '\0')
+	{
+		size_t body_len = 0, n = 0;
+		unsigned char* body = avm1AmfWriteLsoBody(app_context, data, &body_len);
+		if (body_len > 0 && amf_so_store_enabled())
+		{
+			unsigned char* file = amf_lso_build(key, AMF_LSO_FORMAT_AMF0, body,
+			                                    body_len, &n);
+			amf_so_store_put(key, file, n);
+			free(file);
+		}
+		free(body);
+	}
 	ActionVar ret = {0};
 	ret.type = ACTION_STACK_VALUE_BOOLEAN;
 	ret.data.numeric_value = 1;
 	return ret;
 }
 
-// getSize() is the byte length the full .sol file WOULD have: the AMF0 body
-// plus the LSO header (magic + size + "TCSO" + padding + the u16-prefixed name
-// + the version word).
+// getSize() is the length of the .sol file flush() would write: 0 for an empty
+// object, otherwise header included.
 static ActionVar builtin_so_getSize(SWFAppContext* app_context, ActionVar* args,
                                     u32 arg_count, ActionVar* registers,
                                     void* this_obj)
@@ -1485,10 +1614,8 @@ static ActionVar builtin_so_getSize(SWFAppContext* app_context, ActionVar* args,
 	if (data != NULL)
 	{
 		size_t body = 0;
-		unsigned char* bytes = avm1AmfWriteLsoBody(app_context, data, &body);
-		free(bytes);
-		size_t name_len = strlen(so_name_of(so));
-		size = (double) (body + 10 + (2 + name_len) + 3 + 1 + 6);
+		free(avm1AmfWriteLsoBody(app_context, data, &body));
+		if (body > 0) size = (double) amf_lso_file_size(so_key_of(so), body);
 	}
 	VAL(double, &ret.data.numeric_value) = size;
 	return ret;
@@ -1501,6 +1628,8 @@ static ActionVar builtin_so_clear(SWFAppContext* app_context, ActionVar* args,
 	(void) args; (void) arg_count; (void) registers;
 	ActionVar ret = {0};
 	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	const char* key = so_key_of((ASObject*) this_obj);
+	if (key[0] != '\0') amf_so_store_remove(key);
 	ASObject* data = so_data_of((ASObject*) this_obj);
 	if (data == NULL) return ret;
 	// Emptied IN PLACE: script references to so.data keep pointing at the same

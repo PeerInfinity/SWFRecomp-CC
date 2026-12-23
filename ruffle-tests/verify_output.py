@@ -533,6 +533,11 @@ def resolve_expected_filename(test_dir, suffix_override=None):
 # meaning the same thing; each further variant is its own row
 # `<test>__<variant>` (the `__` join the image axis already uses for its
 # `<subtest>__<cmp>` split), graded against that variant's `output_path`.
+# A third kind (s31 w1-shared-objects):
+#   * named sets, where the subtests differ by preloaded/expected shared objects
+#     (`initialize` writes a .sol, `reload` starts from it) or by
+#     `player_options.runtime` (AIR). Every subtest must have an output_path.
+#     No versions, so the bare row stays the FIRST one (`initialize`, `flash`).
 # Two variants may share an output_path (gnash `output.fp9-14.txt`): they are
 # still separate rows, as Ruffle runs them separately.
 ALLOW_NETWORKING_LEVELS = {"all": 0, "internal": 1, "none": 2}
@@ -547,11 +552,17 @@ def _subtest_version(v):
     return int(ver) if isinstance(ver, (int, float)) else None
 
 
+def _subtest_runtime(v):
+    po = v.get("player_options")
+    return po.get("runtime") if isinstance(po, dict) else None
+
+
 def graded_variants(test_dir):
     """[{name, output_path, level, version}] for a test whose `[subtests]` set
-    is graded per variant (allow_networking or player-version sets, see
+    is graded per variant (allow_networking, player-version or named sets, see
     above), in test.toml order; [] otherwise. `level` is the ALLOW_NETWORKING
-    level or None; `version` the player version or None."""
+    level or None; `version` the player version or None. Named sets add `air`
+    and `shared_objects`."""
     toml_path = test_dir / "test.toml"
     if not toml_path.is_file():
         return []
@@ -581,6 +592,14 @@ def graded_variants(test_dir):
         return net
     if len(subs) >= 2 and len(ver) == len(subs):
         return ver
+    if (len(subs) >= 2 and len(subs) == len(subtests)
+            and any(isinstance(v.get("shared_objects"), dict)
+                    or _subtest_runtime(v) for _, v in subs)):
+        return [{"name": n, "output_path": v["output_path"],
+                 "level": None, "version": None,
+                 "air": _subtest_runtime(v) == "AIR",
+                 "shared_objects": v.get("shared_objects") or {}}
+                for n, v in subs]
     return []
 
 
@@ -641,7 +660,7 @@ def current_row_variant(test_dir):
 
 def variant_defines(test_dir):
     """-D flags for the graded variant's player_options (networking level,
-    player version)."""
+    player version, AIR runtime)."""
     v = current_row_variant(test_dir)
     out = []
     if v is None:
@@ -650,7 +669,87 @@ def variant_defines(test_dir):
         out.append(f"-DALLOW_NETWORKING={v['level']}")
     if v.get("version") is not None:
         out.append(f"-DPLAYER_VERSION={v['version']}")
+    if v.get("air"):
+        out.append("-DSWF_RUNTIME_AIR=1")
     return out
+
+
+# --- Shared objects -------------------------------------------------------
+# `[shared_objects."<storage key>"]` (top level, or inside a subtest) names .sol
+# files in the test dir: `load` is put in the player's storage before the run,
+# `expected` is what the run should leave there. The storage is a directory in
+# the build dir, handed to the runtime as SWF_SO_STORE_DIR (amf_lso.h).
+# `expected` is REPORT-ONLY: the verdict goes in the row's `shared_objects`
+# field and never changes its status, which stays the trace comparison.
+
+def row_shared_objects(test_dir):
+    """{storage key: {load, expected}} for the row now running."""
+    toml_path = test_dir / "test.toml"
+    if not toml_path.is_file():
+        return {}
+    try:
+        with open(toml_path, "rb") as f:
+            base = tomllib.load(f).get("shared_objects")
+    except Exception:
+        return {}
+    out = {}
+    variant = current_row_variant(test_dir) or {}
+    for table in (base, variant.get("shared_objects")):
+        if isinstance(table, dict):
+            for key, cfg in table.items():
+                if isinstance(cfg, dict):
+                    out.setdefault(key, {}).update(cfg)
+    return out
+
+
+def so_store_filename(key):
+    """File name of a storage key; amf_packet.c so_store_path() must agree."""
+    return re.sub(rb"[^A-Za-z0-9_.-]", lambda m: b"%%%02X" % m.group()[0],
+                  key.encode("utf-8")).decode("ascii")
+
+
+def prepare_so_store(test_dir, store, shared_objects):
+    """Create the run's storage directory with its `load` files in place."""
+    shutil.rmtree(store, ignore_errors=True)  # SWF_KEEP_BUILD_DIR reuses the dir
+    store.mkdir()
+    for key, cfg in shared_objects.items():
+        if cfg.get("load"):
+            shutil.copyfile(test_dir / f"{cfg['load']}.sol",
+                            store / so_store_filename(key))
+
+
+def check_so_store(test_dir, store, shared_objects):
+    """{key: {status, ...}} comparing the storage with each `expected` file.
+    status: match | ruffle_match (equals Ruffle's own `<name>.ruffle.sol`) |
+    mismatch (with both lengths and the first differing offset) | missing |
+    no_fixture. `nondeterministic = true` means Flash's file varies between
+    runs and only Ruffle's is shipped, so that one is compared."""
+    report = {}
+    for key, cfg in shared_objects.items():
+        if not cfg.get("expected"):
+            continue
+        ruffle = test_dir / f"{cfg['expected']}.ruffle.sol"
+        want_path = (ruffle if cfg.get("nondeterministic")
+                     else test_dir / f"{cfg['expected']}.sol")
+        if not want_path.is_file():
+            report[key] = {"status": "no_fixture"}
+            continue
+        want = want_path.read_bytes()
+        actual_path = store / so_store_filename(key)
+        if not actual_path.exists():
+            report[key] = {"status": "missing", "expected_size": len(want)}
+            continue
+        got = actual_path.read_bytes()
+        if got == want:
+            report[key] = {"status": "ruffle_match" if want_path == ruffle else "match"}
+        elif ruffle.is_file() and got == ruffle.read_bytes():
+            report[key] = {"status": "ruffle_match"}
+        else:
+            first = next((i for i, (a, b) in enumerate(zip(got, want)) if a != b),
+                         min(len(got), len(want)))
+            report[key] = {"status": "mismatch", "size": len(got),
+                           "expected_size": len(want), "first_diff": first}
+    return report
 
 
 # Platform the per-check `filter` expressions are evaluated against. Ruffle
@@ -5067,6 +5166,11 @@ def main():
                 socket_script = build_dir / "socket_script.txt"
                 preprocess_socket_json(socket_json, socket_script)
                 run_env["SWF_SOCKET_SCRIPT"] = str(socket_script)
+            shared_objects = row_shared_objects(test_dir)
+            so_store = build_dir / "so_store"
+            if shared_objects:
+                prepare_so_store(test_dir, so_store, shared_objects)
+                run_env["SWF_SO_STORE_DIR"] = str(so_store)
             if has_image_cmps and args.uses_dawn:
                 triggers = []
                 main_msaa = get_msaa_samples(test_dir)
@@ -5089,6 +5193,13 @@ def main():
             raw_output, rc, run_stderr = run_binary(build_dir, event_file=event_file,
                                                     extra_env=run_env if run_env else None)
             phase_times["run"] = round(time.perf_counter() - _t, 3)
+            if shared_objects:
+                so_report = check_so_store(test_dir, so_store, shared_objects)
+                if so_report:
+                    entry["shared_objects"] = so_report
+                    if args.verbose:
+                        for _key, _r in so_report.items():
+                            print(f"[shared object {_key}: {json.dumps(_r)}]", end=" ")
             if (raw_output is not None and has_image_cmps and args.uses_dawn
                     and not args.wasm):
                 _rerun_subtest_variants(test_dir, num_frames, build_dir, args,

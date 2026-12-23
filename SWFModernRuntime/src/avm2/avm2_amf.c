@@ -42,6 +42,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <amf_lso.h>
 #include <avm2/avm2_class.h>
 #include <avm2/avm2_e4x.h>
 #include <avm2/avm2_error.h>
@@ -1975,10 +1976,10 @@ static Avm2Value net_get_class_by_alias(Avm2Activation* act)
 
 // ---------------------------------------------------------------------------
 // flash.net.SharedObject (Stage 10). Minimal in-process model: getLocal(name)
-// returns a per-name SharedObject whose `data` is a dynamic Object. Persistence
-// to a .sol file + AMF `size` accounting are NOT modeled (the full shared_object
-// test needs the two-run .sol harness); flush reports "flushed" so the common
-// getLocal/data/flush path works (shared_object_no_root).
+// returns a per-name SharedObject whose `data` is a dynamic Object. `size` is the
+// length of the .sol file flush() would write. The test harness's store
+// (amf_lso.h, SWF_SO_STORE_DIR) is the only place .sol files are read or
+// written; without it flush() only reports "flushed" (shared_object_no_root).
 //
 // HOST HOOK (browser wasm only): when the page installs
 // Module.swfSharedObjectHost = { load, store }, persistence goes through it:
@@ -2214,75 +2215,91 @@ static void so_store_entry(Avm2Context* ctx, SoCacheEntry* e)
 }
 #endif
 
-// Port of Ruffle core/src/shared_object.rs::local_shared_object_key: the
-// storage key "host/localPath/name" for getLocal(name, localPath, secure)
-// from the root movie's URL, or 0 when Flash can't create the shared object
-// (getLocal then throws #2134). Rejects: invalid name characters, an empty
-// localPath, a localPath that is not a '/'-bounded prefix of the SWF path,
-// secure=true from a non-https movie, and any path segment starting with '.'.
 static Avm2Value so_get_or_create(Avm2Context* ctx, const Avm2String* name);
 static Avm2Value so_get_or_create_hooked(Avm2Context* ctx, const Avm2String* name,
                                          const char* as_name, const char* as_path);
 
+// Storage key "host/localPath/name" from the root movie's URL, or 0 when Flash
+// can't create the shared object (getLocal then throws #2134).
 static int so_full_key(const char* name, const char* local_path, int secure,
                        char* out, size_t out_cap)
 {
-	if (strpbrk(name, "~%&\\;:\"',<>?# ") != NULL) return 0;
 #ifdef SWF_URL
 	const char* url = SWF_URL;
 #else
 	const char* url = "file:///test.swf";
 #endif
-	const char* sep = strstr(url, "://");
-	if (sep == NULL) return 0;
-	size_t scheme_len = (size_t) (sep - url);
-	int is_file = scheme_len == 4 && strncmp(url, "file", 4) == 0;
-	int is_https = scheme_len == 5 && strncmp(url, "https", 5) == 0;
-	if (secure && !is_https) return 0;
-	const char* auth = sep + 3;
-	const char* path = auth + strcspn(auth, "/?#");
-	char host[256];
-	snprintf(host, sizeof(host), "%.*s", (int) (path - auth), auth);
+	// The browser host hook is handed this key and pages persist under it, so
+	// that build keeps the plain "localhost" spelling it has always had.
+#ifdef SO_HOST_HOOK
+	int split_localhost = 0;
+#else
+	int split_localhost = 1;
+#endif
+	return amf_so_full_key(url, name, local_path, secure, split_localhost, out, out_cap);
+}
+
+static const char* so_key_of(Avm2Object* obj)
+{
+	for (uint32_t i = 0; i < g_so_cache_count; i++)
+		if (g_so_cache[i].obj == obj) return g_so_cache[i].name;
+	return "";
+}
+
+// The AMF3 body of a .sol file: { name, value, 00 } per enumerable property,
+// functions skipped, one reference-table set for the whole body (Ruffle
+// shared_object.rs new_lso + flash-lso amf3 write_body). malloc'd.
+static unsigned char* so_write_lso_body(Avm2Context* ctx, Avm2Object* data, size_t* out_len)
+{
+	Amf3Wr w;
+	memset(&w, 0, sizeof(w));
+	w.ctx = ctx;
+	w.out.ctx = ctx;
+	for (uint32_t i = avm2_object_next_enumerant(data, 0); i != 0;
+	     i = avm2_object_next_enumerant(data, i))
 	{
-		// Strip userinfo and port from the authority (url::Url::host_str).
-		char* at = strrchr(host, '@');
-		if (at != NULL) memmove(host, at + 1, strlen(at + 1) + 1);
-		char* colon = strchr(host, ':');
-		if (colon != NULL) *colon = '\0';
+		Avm2Value val = avm2_object_enumerant_value(ctx, data, i);
+		if (value_is_function(val)) continue;
+		const Avm2String* k = avm2_coerce_to_string(ctx, avm2_object_enumerant_name(ctx, data, i));
+		w3_str(&w, k->utf8, k->len);
+		w3_value(&w, val);
+		buf_u8(&w.out, 0);
 	}
-	size_t plen = strcspn(path, "?#");
-	// Remove leading/trailing slashes.
-	if (plen > 0 && path[0] == '/') { path++; plen--; }
-	if (plen > 0 && path[plen - 1] == '/') plen--;
-	if (is_file)
+	return amf_copy_out(&w, out_len);
+}
+
+// Fill a fresh `data` from a stored .sol file. A file that does not decode
+// leaves 0, and the caller starts from an empty object (as Ruffle does).
+static int so_read_lso_into(Avm2Context* ctx, Avm2Object* data,
+                            const unsigned char* bytes, size_t n)
+{
+	int format = 0;
+	const unsigned char* body = NULL;
+	size_t body_len = 0;
+	if (!amf_lso_parse(bytes, n, &format, &body, &body_len)) return 0;
+	volatile int ok = 0;
+	Rd r;
+	memset(&r, 0, sizeof(r));
+	r.ctx = ctx;
+	r.p = body;
+	r.n = (uint32_t) body_len;
+	Avm2TryFrame tf;
+	avm2_try_push_catch_all_silent(ctx, &tf);
+	if (setjmp(tf.jb) == 0)
 	{
-		// Drop a Windows drive letter ("C:/..."), as Ruffle does.
-		if (plen >= 3 && path[1] == ':' && path[2] == '/') { path += 3; plen -= 3; }
-		snprintf(host, sizeof(host), "localhost");
+		while (r.pos < r.n)
+		{
+			int amf3 = format == AMF_LSO_FORMAT_AMF3;
+			const Avm2String* k = amf3 ? rd3_str(&r) : rd0_short_str(&r);
+			Avm2Value v = amf3 ? rd3_value(&r) : rd0_value(&r);
+			if (rd_u8(&r) != 0) rd_fail(&r);
+			avm2_set_public_property(ctx, avm2_object_value(data), k->utf8, k->len, v);
+		}
+		ok = 1;
 	}
-	const char* lp = path;
-	size_t lplen = plen;
-	if (local_path != NULL)
-	{
-		lp = local_path;
-		lplen = strlen(local_path);
-		if (lplen == 0) return 0;
-		if (lp[lplen - 1] == '/') lplen--;
-		if (lplen > 0 && lp[0] == '/') { lp++; lplen--; }
-		int ok = lplen <= plen && strncmp(path, lp, lplen) == 0
-			&& (lplen == 0 || lplen == plen || path[lplen] == '/');
-		if (!ok) return 0;
-	}
-	int n = snprintf(out, out_cap, "%s/%.*s/%s%s", host, (int) lplen, lp,
-	                 strchr(name, '/') != NULL ? "#" : "", name);
-	if (n < 0 || (size_t) n >= out_cap) return 0;
-	// No path segment may start with '.' (blocks "..").
-	for (const char* s = out; s != NULL; s = strchr(s, '/'))
-	{
-		if (*s == '/') s++;
-		if (*s == '.') return 0;
-	}
-	return 1;
+	avm2_try_pop_frame(&tf);
+	amf_rd_free(&r);
+	return ok;
 }
 
 static Avm2Value so_get_local(Avm2Activation* act)
@@ -2360,6 +2377,14 @@ static Avm2Value so_get_or_create_hooked(Avm2Context* ctx, const Avm2String* nam
 		g_so_cache[g_so_cache_count].as_name = so_strdup(ctx, as_name);
 		g_so_cache[g_so_cache_count].as_path = so_strdup(ctx, as_path);
 		g_so_cache_count++;
+		if (as_name != NULL && ext != NULL && amf_so_store_enabled())
+		{
+			size_t n = 0;
+			unsigned char* b = amf_so_store_load(copy, &n);
+			if (b != NULL && !so_read_lso_into(ctx, ext->data, b, n))
+				ext->data = so_new_data(ctx);
+			free(b);
+		}
 #ifdef SO_HOST_HOOK
 		// First getLocal of this key in the page's life: ask the host once.
 		// (Later getLocals — including after clear() — hit the cache above.)
@@ -2386,14 +2411,39 @@ static Avm2Value so_get_data(Avm2Activation* act)
 	return avm2_object_value(ext->data);
 }
 
+// The byte length of the .sol file flush() would write; 0 when there is
+// nothing to save.
 static Avm2Value so_get_size(Avm2Activation* act)
 {
-	(void) act;
-	return avm2_uint_value(0);
+	Avm2Object* self = this_obj_amf(act);
+	Avm2SharedObjectExt* ext = so_ext_of(act->ctx, self);
+	if (ext == NULL || ext->data == NULL) return avm2_uint_value(0);
+	size_t body_len = 0;
+	free(so_write_lso_body(act->ctx, ext->data, &body_len));
+	if (body_len == 0) return avm2_uint_value(0);
+	return avm2_uint_value((uint32_t) amf_lso_file_size(so_key_of(self), body_len));
+}
+
+// flush() into the harness store. Flash writes no file for an empty object.
+static void so_store_flush(Avm2Context* ctx, Avm2Object* self)
+{
+	Avm2SharedObjectExt* ext = so_ext_of(ctx, self);
+	const char* key = so_key_of(self);
+	if (ext == NULL || ext->data == NULL || key[0] == '\0') return;
+	size_t body_len = 0, n = 0;
+	unsigned char* body = so_write_lso_body(ctx, ext->data, &body_len);
+	if (body_len > 0)
+	{
+		unsigned char* file = amf_lso_build(key, AMF_LSO_FORMAT_AMF3, body, body_len, &n);
+		amf_so_store_put(key, file, n);
+		free(file);
+	}
+	free(body);
 }
 
 static Avm2Value so_flush(Avm2Activation* act)
 {
+	if (amf_so_store_enabled()) so_store_flush(act->ctx, this_obj_amf(act));
 #ifdef SO_HOST_HOOK
 	if (so_ext_of(act->ctx, this_obj_amf(act)) != NULL && so_host_present())
 	{
@@ -2409,6 +2459,8 @@ static Avm2Value so_clear(Avm2Activation* act)
 {
 	Avm2SharedObjectExt* ext = so_ext_of(act->ctx, this_obj_amf(act));
 	if (ext != NULL) ext->data = so_new_data(act->ctx);
+	if (ext != NULL && amf_so_store_enabled())
+		amf_so_store_remove(so_key_of(this_obj_amf(act)));
 #ifdef SO_HOST_HOOK
 	if (ext != NULL && so_host_present())
 	{

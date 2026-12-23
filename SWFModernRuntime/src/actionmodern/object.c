@@ -1494,6 +1494,8 @@ void printArray(ASArray* arr)
 
 // Track key insertion order for Flash-compatible for-in enumeration.
 // Only adds the key if it's not already in the list (first-write wins).
+static void arrayAppendKey(ASArray* arr, const char* key, u32 key_len);
+
 void arrayTrackKey(ASArray* arr, const char* key, u32 key_len)
 {
 	// Check if already tracked
@@ -1503,7 +1505,12 @@ void arrayTrackKey(ASArray* arr, const char* key, u32 key_len)
 		    memcmp(arr->enum_keys[i], key, key_len) == 0)
 			return;  // Already tracked
 	}
+	arrayAppendKey(arr, key, key_len);
+}
 
+// arrayTrackKey for a key known not to be tracked yet (skips the linear search).
+static void arrayAppendKey(ASArray* arr, const char* key, u32 key_len)
+{
 	// Grow if needed
 	if (arr->enum_count >= arr->enum_capacity)
 	{
@@ -1722,7 +1729,21 @@ ActionVar* getArrayElement(ASArray* arr, u32 index)
 	return &arr->elements[index];
 }
 
+static void setArrayElementImpl(SWFAppContext* app_context, ASArray* arr, u32 index,
+                                ActionVar* value, int key_is_new);
+
 void setArrayElement(SWFAppContext* app_context, ASArray* arr, u32 index, ActionVar* value)
+{
+	setArrayElementImpl(app_context, arr, index, value, 0);
+}
+
+void setNewArrayElement(SWFAppContext* app_context, ASArray* arr, u32 index, ActionVar* value)
+{
+	setArrayElementImpl(app_context, arr, index, value, 1);
+}
+
+static void setArrayElementImpl(SWFAppContext* app_context, ASArray* arr, u32 index,
+                                ActionVar* value, int key_is_new)
 {
 	GC_POISON_ARR(arr, "setArrayElement");
 	if (arr == NULL || value == NULL)
@@ -1811,7 +1832,8 @@ void setArrayElement(SWFAppContext* app_context, ASArray* arr, u32 index, Action
 	{
 		char idx_buf[12];
 		int len = snprintf(idx_buf, sizeof(idx_buf), "%u", index);
-		arrayTrackKey(arr, idx_buf, (u32)len);
+		if (key_is_new) arrayAppendKey(arr, idx_buf, (u32)len);
+		else arrayTrackKey(arr, idx_buf, (u32)len);
 	}
 
 	// Update length if needed

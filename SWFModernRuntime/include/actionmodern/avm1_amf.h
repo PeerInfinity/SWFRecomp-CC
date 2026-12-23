@@ -10,9 +10,8 @@
 //     by LocalConnection.send and NetConnection.call, and the LSO mode used for
 //     SharedObject.getSize()/flush() byte counting. They differ only in how
 //     arrays are shaped (see avm1_amf.c).
-//   * SharedObject — a real same-run getLocal cache. No disk I/O: Ruffle's test
-//     storage backend is an in-memory map that starts empty, so a shipped
-//     `.sol` in a test directory is an expected *output*, never an input.
+//   * SharedObject — a same-run getLocal cache, plus .sol files read and written
+//     through the test harness's store when there is one (amf_lso.h).
 //   * NetConnection.call/addHeader — a per-connection message queue drained
 //     once per tick into a single AMF0 packet (amf_packet.h does the framing),
 //     reported through the Ruffle test-navigator fetch log; scripted response

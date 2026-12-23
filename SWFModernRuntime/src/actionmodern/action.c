@@ -145,7 +145,12 @@ static const uint16_t u16_normal[] = {'n','o','r','m','a','l',0};
 static const uint16_t u16_pixel[] = {'p','i','x','e','l',0};
 static const uint16_t u16_localWithFile[] = {'l','o','c','a','l','W','i','t','h','F','i','l','e',0};
 static const uint16_t u16_localWithNetwork[] = {'l','o','c','a','l','W','i','t','h','N','e','t','w','o','r','k',0};
-static const uint16_t u16_StandAlone[] = {'S','t','a','n','d','A','l','o','n','e',0};
+// System.capabilities.playerType: "Desktop" is Flash's name for the AIR runtime.
+#ifdef SWF_RUNTIME_AIR
+#define PLAYER_TYPE_STR "Desktop"
+#else
+#define PLAYER_TYPE_STR "StandAlone"
+#endif
 // --- Player platform identity -------------------------------------------
 // Real Flash Player reports the HOST OS, so that is the default here. Tests
 // PIN it, exactly as MOCK_DATE_TIME pins the clock: verify_output.py passes
@@ -180,18 +185,21 @@ static const uint16_t u16_player_ver[] = {'W','I','N',' ','3','2',',','0',',','0
 static const uint16_t u16_player_os[] = {'W','i','n','d','o','w','s',' ','X','P',0};
 static const uint16_t u16_player_mfr[] = {'M','a','c','r','o','m','e','d','i','a',' ','W','i','n','d','o','w','s',0};
 #define PLAYER_OS_LEN  10
+#define PLAYER_SRV_IDENT "&V=WIN%2032%2C0%2C0%2C0&M=Macromedia%20Windows", "&OS=Windows%20XP"
 #define PLAYER_MFR_LEN 18
 #elif MOCK_PLATFORM == 2
 static const uint16_t u16_player_ver[] = {'M','A','C',' ','3','2',',','0',',','0',',','0',0};
 static const uint16_t u16_player_os[] = {'M','a','c','O','S',0};
 static const uint16_t u16_player_mfr[] = {'M','a','c','r','o','m','e','d','i','a',' ','M','a','c','i','n','t','o','s','h',0};
 #define PLAYER_OS_LEN  5
+#define PLAYER_SRV_IDENT "&V=MAC%2032%2C0%2C0%2C0&M=Macromedia%20Macintosh", "&OS=MacOS"
 #define PLAYER_MFR_LEN 20
 #else
 static const uint16_t u16_player_ver[] = {'L','N','X',' ','3','2',',','0',',','0',',','0',0};
 static const uint16_t u16_player_os[] = {'L','i','n','u','x',0};
 static const uint16_t u16_player_mfr[] = {'M','a','c','r','o','m','e','d','i','a',' ','L','i','n','u','x',0};
 #define PLAYER_OS_LEN  5
+#define PLAYER_SRV_IDENT "&V=LNX%2032%2C0%2C0%2C0&M=Macromedia%20Linux", "&OS=Linux"
 #define PLAYER_MFR_LEN 16
 #endif
 // "XXX 32,0,0,0" is 12 code units. The previous literal used 13, which counted
@@ -26996,6 +27004,37 @@ static void constructChildURL(char* dest, size_t dest_size, const char* child_fi
 	}
 }
 
+static int urlIsHttp(const char* url)
+{
+	return strncasecmp(url, "http://", 7) == 0 || strncasecmp(url, "https://", 8) == 0;
+}
+
+// The bundled movie a load URL names. A movie "served" over the network is
+// bundled under "<host>/<path>" (Ruffle's test navigator maps
+// http://localhost:8000/a.swf to <test>/localhost/a.swf), so an http(s) URL
+// that is not itself a registered name is looked up that way, port dropped.
+static MovieEntry* findMovieEntryForUrl(const char* url)
+{
+	MovieEntry* entry = findMovieEntry(url);
+	if (entry != NULL || !urlIsHttp(url)) return entry;
+	const char* host = strstr(url, "://") + 3;
+	size_t host_len = strcspn(host, ":/");
+	const char* path = strchr(host, '/');
+	if (path == NULL) return NULL;
+	char rel[512];
+	int n = snprintf(rel, sizeof(rel), "%.*s%s", (int) host_len, host, path);
+	return (n > 0 && (size_t) n < sizeof(rel)) ? findMovieEntry(rel) : NULL;
+}
+
+// The URL of a movie loaded from `requested`: an http(s) URL stays itself;
+// anything else is relative to the root movie.
+static void constructLoadedURL(char* dest, size_t dest_size, const char* requested,
+                               const MovieEntry* entry)
+{
+	if (urlIsHttp(requested)) snprintf(dest, dest_size, "%s", requested);
+	else constructChildURL(dest, dest_size, entry->filename);
+}
+
 static void actionDrainDeferredShellClears(void);
 static unsigned g_direct_load_epoch = 1;
 void actionProcessDeferredFailedLoads(void)
@@ -27028,6 +27067,7 @@ typedef struct {
 	MovieEntry* entry;
 	int is_level;  // 1 if target is a _levelN MC (needs display_list swap)
 	unsigned born; // s27 w2-loaded-shell-land: drain epoch that first saw the entry (stamped lazily)
+	char url[512]; // the URL as requested (query stripped)
 } PendingDirectLoad;
 #define MAX_PENDING_DIRECT_LOADS 16
 // s27 w2-timers-land: growable (was a fixed MAX_PENDING_DIRECT_LOADS = 16:
@@ -28982,7 +29022,7 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 #endif
 
 		// Set child SWF URL, version, movie_id, frame counts, byte_size on target MC
-		constructChildURL(mc->url, sizeof(mc->url), entry->filename);
+		constructLoadedURL(mc->url, sizeof(mc->url), loads[i].url, entry);
 		mc->swf_version = (u16)entry->swf_version;
 		mc->movie_id = entry->movie_id;
 		mc->load_failed = 0;
@@ -42588,7 +42628,7 @@ void actionGetURL(SWFAppContext* app_context, const char* url, const char* targe
 		if (mc != NULL) actionDeferDpropsRelease(app_context, mc);
 		if (mc != NULL) mc->unloaded = 0;
 		parseAndSetFlashVars(app_context, url_mut, mc);
-		MovieEntry* entry = findMovieEntry(url_mut);
+		MovieEntry* entry = findMovieEntryForUrl(url_mut);
 		if (entry != NULL && mc != NULL) {
 			// Defer child init to next frame (async load simulation)
 			if (direct_load_room()) {
@@ -42596,6 +42636,7 @@ void actionGetURL(SWFAppContext* app_context, const char* url, const char* targe
 				pdl->target = mc;
 				pdl->entry = entry;
 				pdl->is_level = 1;
+				snprintf(pdl->url, sizeof(pdl->url), "%s", url_mut);
 			}
 		} else if (mc != NULL) {
 			// Failed load: defer state change to next frame (async load simulation)
@@ -42666,7 +42707,7 @@ void actionGetURL(SWFAppContext* app_context, const char* url, const char* targe
 		if (mc != NULL) actionDeferDpropsRelease(app_context, mc);
 		if (mc != NULL) mc->unloaded = 0;
 		parseAndSetFlashVars(app_context, url_mut2, mc);
-		MovieEntry* entry = findMovieEntry(url_mut2);
+		MovieEntry* entry = findMovieEntryForUrl(url_mut2);
 		if (entry != NULL && mc != NULL) {
 			// Defer child init to next frame (async load simulation)
 			if (direct_load_room()) {
@@ -42674,6 +42715,7 @@ void actionGetURL(SWFAppContext* app_context, const char* url, const char* targe
 				pdl->target = mc;
 				pdl->entry = entry;
 				pdl->is_level = 0;
+				snprintf(pdl->url, sizeof(pdl->url), "%s", url_mut2);
 			}
 		} else if (mc != NULL) {
 			// Failed load: defer state change to next frame (async load simulation)
@@ -43397,7 +43439,7 @@ static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* arg
     parseAndSetFlashVars(app_context, url_utf8, target_mc);
 
     // Look up movie entry and queue for deferred event dispatch at ShowFrame
-    MovieEntry* entry = findMovieEntry(url_utf8);
+    MovieEntry* entry = findMovieEntryForUrl(url_utf8);
 
     // Determine file size for onLoadProgress/getProgress
     int file_size = 0;
@@ -43830,7 +43872,7 @@ void actionFirePendingLoadInits(SWFAppContext* app_context)
         if (loads[i].target != NULL) {
             if (loads[i].entry != NULL) {
                 // Note: dynamic_props clearing already happened in actionLoadClip before FlashVars were set
-                constructChildURL(loads[i].target->url, sizeof(loads[i].target->url), loads[i].entry->filename);
+                constructLoadedURL(loads[i].target->url, sizeof(loads[i].target->url), loads[i].url, loads[i].entry);
                 loads[i].target->swf_version = (u16)loads[i].entry->swf_version;
                 // Image MovieEntry (swf_version==0): set image dimensions
                 if (loads[i].entry->swf_version == 0) {
@@ -49194,7 +49236,14 @@ static void initSystemObject(SWFAppContext* app_context)
 		// hasAudio
 		setProperty(app_context, caps_obj, "hasAudio", 8, &bv_true);
 		// serverString
-		ActionVar ss = makeStringActionVar(app_context, "", 0);
+		// The same facts as the properties around it, URL-encoded. Field names and order are
+		// Flash Player 32's (Linux and Windows captures, 2026-12-23).
+		char srv[512];
+		int srv_len = snprintf(srv, sizeof(srv),
+			"A=t&SA=t&SV=t&EV=t&MP3=t&AE=t&VE=t&ACC=f&PR=t&SP=f&SB=f&DEB=f%s"
+			"&R=1536x864&COL=color&AR=1.0%s&ARCH=x86&L=en&IME=f&PR32=t&PR64=t&CAS=64"
+			"&PT=" PLAYER_TYPE_STR "&AVD=f&LFD=f&WD=f&TLS=t&ML=5.1&DP=72", PLAYER_SRV_IDENT);
+		ActionVar ss = makeStringActionVar(app_context, srv, (u32) srv_len);
 		setProperty(app_context, caps_obj, "serverString", 12, &ss);
 		// version
 		ActionVar ver_val = {0}; ver_val.type = ACTION_STACK_VALUE_STRING;
@@ -49215,8 +49264,8 @@ static void initSystemObject(SWFAppContext* app_context)
 		// isDebugger
 		setProperty(app_context, caps_obj, "isDebugger", 10, &bv_false);
 		// playerType
-		ActionVar pt_val = {0}; pt_val.type = ACTION_STACK_VALUE_STRING;
-		pt_val.str_size = 10; VAL(u64, &pt_val.data.numeric_value) = (u64)u16_StandAlone;
+		ActionVar pt_val = makeStringActionVar(app_context, PLAYER_TYPE_STR,
+		                                       (u32) strlen(PLAYER_TYPE_STR));
 		setProperty(app_context, caps_obj, "playerType", 10, &pt_val);
 		// avHardwareDisable
 		setProperty(app_context, caps_obj, "avHardwareDisable", 17, &bv_false);
@@ -49597,6 +49646,29 @@ static void initArrayProto(SWFAppContext* app_context, ASArray* arr) {
 void avm1AmfInitArrayProto(SWFAppContext* app_context, ASArray* arr)
 {
 	initArrayProto(app_context, arr);
+}
+
+// The Date rule for loading a SharedObject file that holds a Date (avm1_amf.c
+// so_read_file_into; Ruffle shared_object.rs deserialize_lso, Flash-recorded in
+// avm1/shared_object_deserialize_amf0_*): one ordinary read of `_global.Date`,
+// so a getter runs and an ASSetPropFlags-hidden binding is missing.
+//   1  the native Date constructor: Dates load
+//   0  missing, not a function, or another native: each Date reads undefined
+//  -1  a script-defined function: Flash refuses the whole load
+int avm1SoDatePolicy(SWFAppContext* app_context)
+{
+	if (getProperty(global_object, "Date", 4) == NULL) return 0;
+	ASProperty* p = findPropertyRaw(global_object, "Date", 4);
+	if (p == NULL) return 0;
+	ActionVar v = (p->getter != NULL)
+		? invokeVirtualGetter(app_context, p, global_object) : p->value;
+	if (v.type != ACTION_STACK_VALUE_FUNCTION) return 0;
+	ASFunction* fn = (ASFunction*) (uintptr_t) v.data.numeric_value;
+	if (fn == NULL) return 0;
+	if (fn->advanced_func != NULL
+	    && fn->advanced_func == actionDateGetConstructor(app_context)->advanced_func)
+		return 1;
+	return (fn->swf_version != 0) ? -1 : 0;   // only script functions carry a version
 }
 
 // Filter clone method: shallow-copies all own properties to a new filter object
@@ -59520,7 +59592,7 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 			_gu2_query++;
 		}
 
-		MovieEntry* entry = findMovieEntry(url_utf8);
+		MovieEntry* entry = findMovieEntryForUrl(url_utf8);
 		if (entry != NULL) {
 			// Clear dynamic_props when loading new content (Phase 6: variable clearing)
 			if (_gu2_mc != NULL) actionDeferDpropsRelease(app_context, _gu2_mc);
@@ -59572,7 +59644,7 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 					max_depth = 0;
 				}
 				// Set child SWF URL and version on target MC
-				constructChildURL(_gu2_mc->url, sizeof(_gu2_mc->url), entry->filename);
+				constructLoadedURL(_gu2_mc->url, sizeof(_gu2_mc->url), url_utf8, entry);
 				_gu2_mc->swf_version = (u16)entry->swf_version;
 				_gu2_mc->movie_id = entry->movie_id;
 				// Run child synchronously for root replacement
@@ -59604,6 +59676,7 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 					pdl->target = _gu2_mc;
 					pdl->entry = entry;
 					pdl->is_level = 0;
+					snprintf(pdl->url, sizeof(pdl->url), "%s", url_utf8);
 				}
 			}
 		} else if (_gu2_mc != NULL) {
@@ -84827,7 +84900,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					if (mc != NULL) mc->unloaded = 0;
 					// Strip query string (FlashVars) and set on target MC
 					parseAndSetFlashVars(app_context, _lm_url, mc);
-					MovieEntry* entry = findMovieEntry(_lm_url);
+					MovieEntry* entry = findMovieEntryForUrl(_lm_url);
 					if (entry != NULL && mc != NULL) {
 						// Defer child init to next frame (async loading)
 						if (direct_load_room()) {
@@ -84835,6 +84908,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 							pdl->target = mc;
 							pdl->entry = entry;
 							pdl->is_level = 0;
+							snprintf(pdl->url, sizeof(pdl->url), "%s", _lm_url);
 						}
 					} else if (mc != NULL) {
 						// Failed load: defer state change to next frame

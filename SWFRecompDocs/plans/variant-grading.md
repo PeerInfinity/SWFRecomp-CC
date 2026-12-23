@@ -140,3 +140,23 @@ A bare-name prefix match also mislabelled a from_avmplus test whose directory na
 (`ecma3/Boolean/e15_6_4`). Both are fixed. `RUFFLE_COMPARISON.md` was then regenerated from the merged JSONs in a clean `git worktree` at
 HEAD, which has no untracked `_results` dirs or stale mirrors, and committed (`6b6cd147b`). That makes a CI re-run
 unnecessary when only a generator failed; a republish run that had been started was cancelled.
+
+## Named sets: shared objects and the AIR runtime (2026-12-23)
+
+A third kind of set is graded per variant: subtests that differ by their shared objects (`initialize` starts with an
+empty storage and saves; `reload` starts from the saved `.sol`) or by `player_options.runtime`. It qualifies when
+there are two or more subtests, every one has an `output_path`, and any of them has `shared_objects` or a `runtime`.
+None carries a version, so the bare row keeps grading the first one (`initialize`, `flash`), as before. It adds 10 rows:
+
+- avm1 `__reload`: `shared_object`, `shared_object_self_ref`, `shared_object_serialize_xml_node_unsupported`, and
+  `shared_object_deserialize_amf0_` + `date_constructor_fallbacks`, `date_lookup_without_date`,
+  `native_date_constructor_declines`, `native_date_without_constructor`, `strict_array_date_detection`
+- avm2 `__reload`: `shared_object`
+- avm1 `system_capabilities_player_type__air`, built with `-DSWF_RUNTIME_AIR=1`
+
+`[shared_objects."KEY"]` in `test.toml`, at the top level or in a subtest, works for every row, not only these. The
+harness makes a storage directory per run and hands it to the runtime as `SWF_SO_STORE_DIR`
+(`SWFModernRuntime/include/amf_lso.h`). `load = "X"` puts `X.sol` there before the run. `expected = "X"` compares what
+the run left there with `X.sol`. **That comparison is report-only.** It is stored in the row's `shared_objects` field
+(`match`, `ruffle_match`, `mismatch` with sizes and first differing offset, `missing`, `no_fixture`) and does not change
+the row's status, which is still the trace comparison: no summary or diff tool has a status for "trace right, file wrong".

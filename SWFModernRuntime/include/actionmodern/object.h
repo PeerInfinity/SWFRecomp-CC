@@ -318,6 +318,10 @@ ActionVar* getArrayElement(ASArray* arr, u32 index);
 // Set element at index (grows array if needed)
 void setArrayElement(SWFAppContext* app_context, ASArray* arr, u32 index, ActionVar* value);
 
+// setArrayElement for an index that has never been set on this array, such as
+// one past the end while filling a new array. Setting n elements is then linear.
+void setNewArrayElement(SWFAppContext* app_context, ASArray* arr, u32 index, ActionVar* value);
+
 // Track key insertion order for Flash-compatible for-in enumeration
 void arrayTrackKey(ASArray* arr, const char* key, u32 key_len);
 // Remove a key from the enumeration order (compacts the list).
