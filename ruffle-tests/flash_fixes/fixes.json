@@ -561,17 +561,6 @@
     "added": "2026-11-25"
   },
   {
-    "test": "visual/cache_as_bitmap/drawing_api",
-    "file": "output.expected.png",
-    "upstream_sha256": "a4ce7a8f9dcc028ce39a856729f6fb5729eaba88019543b590994acc1a55cd1d",
-    "fix": "visual/cache_as_bitmap/drawing_api/output.expected.png",
-    "kind": "image",
-    "evidence": "Flash Player 32 capture SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__cache_as_bitmap__drawing_api__output.low.png (s28 lowq-recapture, quality=low, wrapper draw())",
-    "reason": "Flash LOW (Linux == Windows draw() within the test tolerance, Linux deterministic x2). Golden is 1798 channels over tol 1 vs Flash LOW (not FP32 at the row's quality). Ours vs Flash: origin/master 1798, with the w2-lowq-sample-point model 603.",
-    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s28 lowq-recapture (quality=LOW golden swaps)",
-    "added": "2026-11-25"
-  },
-  {
     "test": "visual/cache_as_bitmap/nested_rotation",
     "file": "output.expected.png",
     "upstream_sha256": "d6e91705b859d20799a0a399e06b2e7c0b7e1483f272b5c74f47cc86758ee745",
@@ -957,17 +946,6 @@
     "added": "2026-11-27"
   },
   {
-    "test": "from_shumway/acid/acid-gc",
-    "file": "output.expected.png",
-    "upstream_sha256": "20be0aa92b173f732ca3da9144281e66d3b94f01cb9a9d7be4c71663c2998d4b",
-    "fix": "from_shumway/acid/acid-gc/output.expected.png",
-    "kind": "image",
-    "evidence": "Flash Player 32 LOW capture SWFRecomp-CC-history:SWFRecompDocs/plans/session29-fanout-reports/w1-local-oracles/w2-lowq-tsnap/from_shumway__acid__acid-gc.low.png (s29 coordinator, --quality low, wrapper draw(); Windows LOW byte-identical; == the s27 golden-provenance capture)",
-    "reason": "Golden is not Flash LOW. FP32 LOW is platform-stable (WIN == LNX, 0 px) and equals the s27 capture. With s29 TSNAP (1fcf2b1c1) ours == this capture (w2-lowq-tsnap report §5).",
-    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s29 LOW TSNAP golden swaps",
-    "added": "2026-11-27"
-  },
-  {
     "test": "from_shumway/acid/acid-gradient-1",
     "file": "output.expected.png",
     "upstream_sha256": "18852694407f302d4de5bd028386f3eac4bc817bed3031220e98a0ab2fbd9858",
@@ -1031,17 +1009,6 @@
     "evidence": "Flash Player 32 trace SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/avm2_swf_9_goto_in_construct_frame.f6.lnx.txt and .f6r2.lnx.txt (s30 coordinator, LNX, direct pinned, 6 frames; both captures identical over the first 19 lines)",
     "reason": "The 20-line golden ends mid-tick: its last line 'MyContainer enterFrame' opens a third tick whose next line in FP32 is 'MyOtherChild onEnterFrame' (FP's steady state is a 6-line cycle that starts at enterFrame). The fix is the FP32 capture cut at the clean tick boundary after line 19 (= the golden's first 19 lines), which is what num_ticks = 3 covers (Ruffle's own output.ruffle.txt also stops before that enterFrame). num_ticks unchanged.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s30 w2-rm-avm2-land SWF<=9 goto-placed children constructed in the frame-script walk",
-    "added": "2026-11-27"
-  },
-  {
-    "test": "from_shumway/acid/acid-scale",
-    "file": "output.expected.png",
-    "upstream_sha256": "d0e85fedbc37983ca8956ac3083557f42d8e93760465eeaebfceca09dc896e30",
-    "fix": "from_shumway/acid/acid-scale/output.expected.png",
-    "kind": "image",
-    "evidence": "Flash Player 32 capture SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/from_shumway_acid_acid-scale.lnx.low.png (s30 coordinator, Linux, quality=low, 1 tick, wrapper draw(); --screen capture within 3 channels); Windows FP32 from_shumway_acid_acid-scale.win.low.png identical (0 channels)",
-    "reason": "Flash LOW, Linux == Windows. golden (Ruffle) 11 240 ch (t0) from Flash; ours s30 before 1 690, after w2-lowq-land 1 850. Stays fail (limit 0), now graded against Flash.",
-    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s30 w2-lowq-land FP32 LOW grading",
     "added": "2026-11-27"
   },
   {

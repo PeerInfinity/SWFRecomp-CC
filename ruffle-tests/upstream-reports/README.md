@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 1 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 106 are not worth filing one by one: 36 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 1 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 102 are not worth filing one by one: 36 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 66 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -20,16 +20,16 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 ## The rest, by kind
 
 - **Host-dependent or trivial** (36): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
-- **Image** (70): pixel goldens that FP32 renders differently. They are judged separately from trace output.
+- **Image** (66): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**108 reports:**
-- 87 tests with a `flash_fixes` correction (98 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
-- 19 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
+**104 reports:**
+- 84 tests with a `flash_fixes` correction (95 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+- 18 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 20, image 70, nondeterministic 2, trace 16. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 20, image 66, nondeterministic 2, trace 16. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -87,10 +87,8 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_gnash/misc-ming.all/place_object_test2` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test2.md) |
 | `from_shumway/acid/acid-color` | image | image | flash_fixes ×2 | 675 ch over tol 3 (max Δ 6); 2 ch over tol 3 (max Δ 4) |  | [report](from_shumway/acid/acid-color.md) |
 | `from_shumway/acid/acid-filter` | image | image | flash_fixes ×1 | 536 ch over tol 4 (max Δ 255) |  | [report](from_shumway/acid/acid-filter.md) |
-| `from_shumway/acid/acid-gc` | image | image | flash_fixes ×1 | 3,792 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-gc.md) |
 | `from_shumway/acid/acid-gradient-1` | image | image | flash_fixes ×1 | 384 ch over tol 1 (max Δ 255) |  | [report](from_shumway/acid/acid-gradient-1.md) |
 | `from_shumway/acid/acid-large` | image | image | flash_fixes ×1 | 178,720 ch over tol 11 (max Δ 115) |  | [report](from_shumway/acid/acid-large.md) |
-| `from_shumway/acid/acid-scale` | image | image | flash_fixes ×1 | 11,240 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-scale.md) |
 | `from_shumway/gradientTransform` | image | image | flash_fixes ×1 | 9 ch over tol 3 (max Δ 15) |  | [report](from_shumway/gradientTransform.md) |
 | `from_shumway/invalidClipDepth` | image | image | flash_fixes ×1 | 1,800 ch over tol 0 (max Δ 1) |  | [report](from_shumway/invalidClipDepth.md) |
 | `from_shumway/timeline/nav/clipDepth` | config | host-dependent or trivial (harness config: `num_ticks` 3 cuts a 4-tick golden) | flash_fixes ×1 | test.toml +1 / −1 lines | already tracked: [#12142](https://github.com/ruffle-rs/ruffle/issues/12142) | [report](from_shumway/timeline/nav/clipDepth.md) |
@@ -108,7 +106,6 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `visual/blend_modes/overlay` | image | image | flash_fixes ×1 | 10,463 ch over tol 2 (max Δ 251) |  | [report](visual/blend_modes/overlay.md) |
 | `visual/blend_modes/screen` | image | image | flash_fixes ×1 | 5,839 ch over tol 2 (max Δ 255) |  | [report](visual/blend_modes/screen.md) |
 | `visual/blend_modes/subtract` | image | image | flash_fixes ×1 | 5,797 ch over tol 2 (max Δ 255) |  | [report](visual/blend_modes/subtract.md) |
-| `visual/cache_as_bitmap/drawing_api` | image | image | flash_fixes ×1 | 1,798 ch over tol 1 (max Δ 255) |  | [report](visual/cache_as_bitmap/drawing_api.md) |
 | `visual/cache_as_bitmap/nested_rotation` | image | image | flash_fixes ×1 | 387 ch over tol 0 (max Δ 204) |  | [report](visual/cache_as_bitmap/nested_rotation.md) |
 | `visual/definefont4` | image | image | flash_fixes ×1 | 18,993 ch over tol 1 (max Δ 255) |  | [report](visual/definefont4.md) |
 | `visual/drawing_api/cursor` | image | image | flash_fixes ×1 | 798 ch over tol 0 (max Δ 255) |  | [report](visual/drawing_api/cursor.md) |
@@ -136,7 +133,6 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_shumway/acid/acid-text` | image | image | no swap | 18,522 ch over tol 0 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-text.md) |
 | `from_shumway/doubleAndRegister` | image | image | no swap | 772 ch over tol 0 (max Δ 255); no swap |  | [report](from_shumway/doubleAndRegister.md) |
 | `from_shumway/gradient` | image | image | no swap | 15,897 ch over tol 3 (max Δ 9); no swap |  | [report](from_shumway/gradient.md) |
-| `visual/cache_as_bitmap/avm2_button` | image | image | no swap | 826 ch over tol 1 (max Δ 255); no swap |  | [report](visual/cache_as_bitmap/avm2_button.md) |
 | `visual/drawing_api/fills_and_lines` | image | image | no swap | 36,155 ch over tol 2 (max Δ 255); no swap |  | [report](visual/drawing_api/fills_and_lines.md) |
 | `visual/filters/blur_quality` | image | image | no swap | 205,332 ch over tol 6 (max Δ 9); no swap |  | [report](visual/filters/blur_quality.md) |
 | `visual/filters/blur_size_grows` | image | image | no swap | 99,011 ch over tol 3 (max Δ 230); no swap |  | [report](visual/filters/blur_size_grows.md) |
@@ -150,7 +146,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 98 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 95 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -205,50 +201,47 @@ All 98 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wit
 | 49 | `visual/blend_modes/erase_no_layer` | `output.expected.png` | image | 2026-11-25 | [report](visual/blend_modes/erase_no_layer.md) |
 | 50 | `visual/blend_modes/layer_alpha` | `output.expected.png` | image | 2026-11-25 | [report](visual/blend_modes/layer_alpha.md) |
 | 51 | `visual/blend_modes/layer_erase` | `output.expected.png` | image | 2026-11-25 | [report](visual/blend_modes/layer_erase.md) |
-| 52 | `visual/cache_as_bitmap/drawing_api` | `output.expected.png` | image | 2026-11-25 | [report](visual/cache_as_bitmap/drawing_api.md) |
-| 53 | `visual/cache_as_bitmap/nested_rotation` | `output.expected.png` | image | 2026-11-25 | [report](visual/cache_as_bitmap/nested_rotation.md) |
-| 54 | `visual/drawing_api/gradient_focal_point` | `output.expected.png` | image | 2026-11-25 | [report](visual/drawing_api/gradient_focal_point.md) |
-| 55 | `visual/filters/color_matrix` | `output.expected.png` | image | 2026-11-25 | [report](visual/filters/color_matrix.md) |
-| 56 | `visual/fonts/glyph` | `output.expected.png` | image | 2026-11-25 | [report](visual/fonts/glyph.md) |
-| 57 | `visual/simple_shapes/gradients/focal_radial` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/gradients/focal_radial.md) |
-| 58 | `visual/simple_shapes/layers` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/layers.md) |
-| 59 | `visual/simple_shapes/gradients/gradients` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/gradients/gradients.md) |
-| 60 | `visual/simple_shapes/gradients/reflect` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/gradients/reflect.md) |
-| 61 | `visual/simple_shapes/gradients/repeat` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/gradients/repeat.md) |
-| 62 | `visual/opaque_background` | `output.expected.png` | image | 2026-11-25 | [report](visual/opaque_background.md) |
-| 63 | `from_shumway/invalidClipDepth` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/invalidClipDepth.md) |
-| 64 | `from_shumway/acid/acid-filter` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/acid/acid-filter.md) |
-| 65 | `avm2/dependent_strings` | `output.txt` | trace | 2026-11-26 | [report](avm2/dependent_strings.md) |
-| 66 | `visual/simple_shapes/text_field_mask` | `output.expected.png` | image | 2026-11-26 | [report](visual/simple_shapes/text_field_mask.md) |
-| 67 | `from_shumway/gradientTransform` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/gradientTransform.md) |
-| 68 | `from_avmplus/ecma3/Date/e15_9_5_22_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_22_1.md) |
-| 69 | `from_avmplus/ecma3/Date/e15_9_5_28_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_28_1.md) |
-| 70 | `from_avmplus/ecma3/Date/e15_9_5_29_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_29_1.md) |
-| 71 | `from_avmplus/ecma3/Date/e15_9_5_35_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_35_1.md) |
-| 72 | `from_avmplus/ecma3/Date/e15_9_5_10_10` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_10.md) |
-| 73 | `from_avmplus/ecma3/Date/e15_9_5_10_11` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_11.md) |
-| 74 | `from_avmplus/ecma3/Date/e15_9_5_10` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10.md) |
-| 75 | `from_avmplus/ecma3/Date/e15_9_5_11` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_11.md) |
-| 76 | `from_avmplus/ecma3/Date/e15_9_5_12` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_12.md) |
-| 77 | `from_avmplus/ecma3/Date/e15_9_5_13` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_13.md) |
-| 78 | `from_avmplus/ecma3/Date/e15_9_5_15_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_15_1.md) |
-| 79 | `from_avmplus/ecma3/Date/e15_9_5_17_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_17_1.md) |
-| 80 | `from_avmplus/ecma3/Date/e15_9_5_10_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_1.md) |
-| 81 | `from_avmplus/ecma3/Date/e15_9_5_12_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_12_1.md) |
-| 82 | `from_avmplus/ecma3/Date/e15_9_5_4` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_4.md) |
-| 83 | `avm2/try_catch_typed` | `output.txt` | trace | 2026-11-26 | [report](avm2/try_catch_typed.md) |
-| 84 | `avm2/slot_holes_fail` | `output.txt` | trace | 2026-11-26 | [report](avm2/slot_holes_fail.md) |
-| 85 | `avm2/slot_id_exceeds_trait_count` | `output.txt` | trace | 2026-11-26 | [report](avm2/slot_id_exceeds_trait_count.md) |
-| 86 | `from_shumway/acid/acid-color` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-color.md) |
-| 87 | `from_shumway/acid/acid-color` | `frame1.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-color.md) |
-| 88 | `from_shumway/acid/acid-gc` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-gc.md) |
-| 89 | `from_shumway/acid/acid-gradient-1` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-gradient-1.md) |
-| 90 | `visual/drawing_api/drawing_order` | `output.expected.png` | image | 2026-11-27 | [report](visual/drawing_api/drawing_order.md) |
-| 91 | `visual/drawing_api/cursor` | `output.expected.png` | image | 2026-11-27 | [report](visual/drawing_api/cursor.md) |
-| 92 | `from_shumway/acid/acid-large` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-large.md) |
-| 93 | `from_shumway/timeline/nav/clipDepth` | `test.toml` | toml | 2026-11-27 | [report](from_shumway/timeline/nav/clipDepth.md) |
-| 94 | `avm2/swf_9_goto_in_construct_frame` | `output.txt` | trace | 2026-11-27 | [report](avm2/swf_9_goto_in_construct_frame.md) |
-| 95 | `from_shumway/acid/acid-scale` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-scale.md) |
-| 96 | `visual/simple_shapes/overlaps` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/overlaps.md) |
-| 97 | `visual/simple_shapes/heavy_tesselation` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/heavy_tesselation.md) |
-| 98 | `avm1/global_instance_decls` | `test.toml` | toml | 2026-11-27 | [report](avm1/global_instance_decls.md) |
+| 52 | `visual/cache_as_bitmap/nested_rotation` | `output.expected.png` | image | 2026-11-25 | [report](visual/cache_as_bitmap/nested_rotation.md) |
+| 53 | `visual/drawing_api/gradient_focal_point` | `output.expected.png` | image | 2026-11-25 | [report](visual/drawing_api/gradient_focal_point.md) |
+| 54 | `visual/filters/color_matrix` | `output.expected.png` | image | 2026-11-25 | [report](visual/filters/color_matrix.md) |
+| 55 | `visual/fonts/glyph` | `output.expected.png` | image | 2026-11-25 | [report](visual/fonts/glyph.md) |
+| 56 | `visual/simple_shapes/gradients/focal_radial` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/gradients/focal_radial.md) |
+| 57 | `visual/simple_shapes/layers` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/layers.md) |
+| 58 | `visual/simple_shapes/gradients/gradients` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/gradients/gradients.md) |
+| 59 | `visual/simple_shapes/gradients/reflect` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/gradients/reflect.md) |
+| 60 | `visual/simple_shapes/gradients/repeat` | `output.expected.png` | image | 2026-11-25 | [report](visual/simple_shapes/gradients/repeat.md) |
+| 61 | `visual/opaque_background` | `output.expected.png` | image | 2026-11-25 | [report](visual/opaque_background.md) |
+| 62 | `from_shumway/invalidClipDepth` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/invalidClipDepth.md) |
+| 63 | `from_shumway/acid/acid-filter` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/acid/acid-filter.md) |
+| 64 | `avm2/dependent_strings` | `output.txt` | trace | 2026-11-26 | [report](avm2/dependent_strings.md) |
+| 65 | `visual/simple_shapes/text_field_mask` | `output.expected.png` | image | 2026-11-26 | [report](visual/simple_shapes/text_field_mask.md) |
+| 66 | `from_shumway/gradientTransform` | `output.expected.png` | image | 2026-11-26 | [report](from_shumway/gradientTransform.md) |
+| 67 | `from_avmplus/ecma3/Date/e15_9_5_22_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_22_1.md) |
+| 68 | `from_avmplus/ecma3/Date/e15_9_5_28_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_28_1.md) |
+| 69 | `from_avmplus/ecma3/Date/e15_9_5_29_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_29_1.md) |
+| 70 | `from_avmplus/ecma3/Date/e15_9_5_35_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_35_1.md) |
+| 71 | `from_avmplus/ecma3/Date/e15_9_5_10_10` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_10.md) |
+| 72 | `from_avmplus/ecma3/Date/e15_9_5_10_11` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_11.md) |
+| 73 | `from_avmplus/ecma3/Date/e15_9_5_10` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10.md) |
+| 74 | `from_avmplus/ecma3/Date/e15_9_5_11` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_11.md) |
+| 75 | `from_avmplus/ecma3/Date/e15_9_5_12` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_12.md) |
+| 76 | `from_avmplus/ecma3/Date/e15_9_5_13` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_13.md) |
+| 77 | `from_avmplus/ecma3/Date/e15_9_5_15_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_15_1.md) |
+| 78 | `from_avmplus/ecma3/Date/e15_9_5_17_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_17_1.md) |
+| 79 | `from_avmplus/ecma3/Date/e15_9_5_10_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_10_1.md) |
+| 80 | `from_avmplus/ecma3/Date/e15_9_5_12_1` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_12_1.md) |
+| 81 | `from_avmplus/ecma3/Date/e15_9_5_4` | `test.toml` | toml | 2026-11-26 | [report](from_avmplus/ecma3/Date/e15_9_5_4.md) |
+| 82 | `avm2/try_catch_typed` | `output.txt` | trace | 2026-11-26 | [report](avm2/try_catch_typed.md) |
+| 83 | `avm2/slot_holes_fail` | `output.txt` | trace | 2026-11-26 | [report](avm2/slot_holes_fail.md) |
+| 84 | `avm2/slot_id_exceeds_trait_count` | `output.txt` | trace | 2026-11-26 | [report](avm2/slot_id_exceeds_trait_count.md) |
+| 85 | `from_shumway/acid/acid-color` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-color.md) |
+| 86 | `from_shumway/acid/acid-color` | `frame1.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-color.md) |
+| 87 | `from_shumway/acid/acid-gradient-1` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-gradient-1.md) |
+| 88 | `visual/drawing_api/drawing_order` | `output.expected.png` | image | 2026-11-27 | [report](visual/drawing_api/drawing_order.md) |
+| 89 | `visual/drawing_api/cursor` | `output.expected.png` | image | 2026-11-27 | [report](visual/drawing_api/cursor.md) |
+| 90 | `from_shumway/acid/acid-large` | `output.expected.png` | image | 2026-11-27 | [report](from_shumway/acid/acid-large.md) |
+| 91 | `from_shumway/timeline/nav/clipDepth` | `test.toml` | toml | 2026-11-27 | [report](from_shumway/timeline/nav/clipDepth.md) |
+| 92 | `avm2/swf_9_goto_in_construct_frame` | `output.txt` | trace | 2026-11-27 | [report](avm2/swf_9_goto_in_construct_frame.md) |
+| 93 | `visual/simple_shapes/overlaps` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/overlaps.md) |
+| 94 | `visual/simple_shapes/heavy_tesselation` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/heavy_tesselation.md) |
+| 95 | `avm1/global_instance_decls` | `test.toml` | toml | 2026-11-27 | [report](avm1/global_instance_decls.md) |

@@ -269,3 +269,18 @@ From §"s29 w1-disposition-audit / w2-disposition-land: corrections and new Ruff
   its classes. flash_fixes swap for both. With the s29 patch (`URLRequest.digest` stored; `ul_start_load` /
   `ul_deliver` dispatch `SecurityErrorEvent` #2046 and print the #2044 report when unhandled)
   `loader_applicationDomain` passes 3/3; `swz` matches line 1 and misses FP's `[file:line]` stack suffixes (1/3).
+
+## 2026-12-23: three LOW golden swaps retired because upstream now ships Flash goldens
+
+**Tests:** `visual/cache_as_bitmap/drawing_api`, `from_shumway/acid/acid-gc`, `from_shumway/acid/acid-scale`.
+
+> Retired. The three entries said Ruffle's quality=low goldens were not Flash's LOW output, and our `flash_fixes` swapped in
+> FP32 LOW captures. Ruffle has since replaced each golden with Flash Player output at HIGH and changed the test's quality to
+> match (`c59c9f96f`, `8d49031f6`, `15385df78`). A Linux FP32 capture at HIGH on 2026-12-23 equals the new goldens for
+> `drawing_api` and `acid-gc` in every pixel, and `acid-scale` within the test's tolerance (35 px, max 32 of 130). The LOW
+> captures stay valid evidence for the LOW models and are kept in the history repo. The original texts remain in
+> `RUFFLE_VS_FLASH_DIFFERENCES.md` as part of their batch entries (s28 lowq-recapture, s29 LOW TSNAP, s30 w2-lowq-land).
+> Evidence: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/pre-launch-oracles/upstream-images-fp32/`.
+
+`visual/cache_as_bitmap/avm2_button` had an upstream report but no swap (826 channels between Ruffle's golden and FP32). Ruffle
+replaced that golden too (`1c6f7fef2`), and the 2026-12-23 capture equals the new one in every pixel, so its report is dropped.

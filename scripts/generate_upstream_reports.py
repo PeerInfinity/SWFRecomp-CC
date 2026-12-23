@@ -48,6 +48,11 @@ OUT = os.path.join(RT, "upstream-reports")  # committed location: every link is 
 WRITE_DIR = OUT                             # where files are written (--out)
 CAPS = os.path.join(RT, "policy", "captures", "b1")
 # Evidence captures cited from the history repo, copied here (or byte-identical to a flash_fixes swap source).
+# Rows whose golden Ruffle has since replaced with Flash Player output: the capture stays as a record, the report is dropped.
+UPSTREAM_CORRECTED = {
+    "visual/cache_as_bitmap/avm2_button",  # Ruffle 1c6f7fef2 (2026-12-07); FP32 capture of 2026-12-23 equals it exactly
+}
+
 HISTORY_MAP_PATH = os.path.join(RT, "policy", "captures", "reports", "history_map.json")
 with open(HISTORY_MAP_PATH) as _f:
     HISTORY_MAP = json.load(_f)["map"]
@@ -482,7 +487,8 @@ def main():
         rows.append((test, kind, fo[0], write(test, lines), len(by_test[test]), "flash_fixes"))
     with open(os.path.join(CAPS, "u1-images", "metrics.json")) as f:
         metrics = json.load(f)
-    noswap = {t: (m, os.path.join(CAPS, "u1-images", m["file"])) for t, m in metrics.items()}
+    noswap = {t: (m, os.path.join(CAPS, "u1-images", m["file"])) for t, m in metrics.items()
+              if t not in UPSTREAM_CORRECTED}
     noswap["visual/video/colorconversion/h263"] = (None, os.path.join(CAPS, "visual_video_colorconversion_h263.fp32.png"))
     for test in sorted(noswap):
         if test in by_test:

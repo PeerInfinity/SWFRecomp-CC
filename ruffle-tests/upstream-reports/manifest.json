@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 98,
+ "fixes_entries": 95,
  "reports": [
   {
    "test": "avm1/global_instance_decls",
@@ -387,14 +387,6 @@
    "fixes_entries": 1
   },
   {
-   "test": "from_shumway/acid/acid-gc",
-   "source": "flash_fixes",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/acid/acid-gc.md",
-   "fixes_entries": 1
-  },
-  {
    "test": "from_shumway/acid/acid-gradient-1",
    "source": "flash_fixes",
    "kind": "image",
@@ -408,14 +400,6 @@
    "kind": "image",
    "strength": "image",
    "report": "from_shumway/acid/acid-large.md",
-   "fixes_entries": 1
-  },
-  {
-   "test": "from_shumway/acid/acid-scale",
-   "source": "flash_fixes",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/acid/acid-scale.md",
    "fixes_entries": 1
   },
   {
@@ -552,14 +536,6 @@
    "kind": "image",
    "strength": "image",
    "report": "visual/blend_modes/subtract.md",
-   "fixes_entries": 1
-  },
-  {
-   "test": "visual/cache_as_bitmap/drawing_api",
-   "source": "flash_fixes",
-   "kind": "image",
-   "strength": "image",
-   "report": "visual/cache_as_bitmap/drawing_api.md",
    "fixes_entries": 1
   },
   {
@@ -776,14 +752,6 @@
    "kind": "image",
    "strength": "image",
    "report": "from_shumway/gradient.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "visual/cache_as_bitmap/avm2_button",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "visual/cache_as_bitmap/avm2_button.md",
    "fixes_entries": 0
   },
   {
