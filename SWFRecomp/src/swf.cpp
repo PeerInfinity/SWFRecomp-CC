@@ -1483,6 +1483,15 @@ namespace SWFRecomp
 						  << (current_glyph ? glyph_data.str() : "\t0\n")
 						  << "};" << endl
 						  << endl
+						  << "u32 glyph_low_count = " << to_string(current_glyph) << ";" << endl
+						  << "u32 glyph_low_tiers = " << to_string(GLYPH_LOW_TIERS) << ";" << endl
+						  << "float glyph_low_tier[] = { " << [] { std::string t; for (float r : GLYPH_LOW_TIER) t += to_string(r) + "f, "; return t; }() << "};" << endl
+						  << "u32 glyph_low_data[" << to_string(current_glyph ? current_glyph : 1) << "]["
+						  << to_string(1 + 2 * GLYPH_LOW_TIERS) << "] =" << endl
+						  << "{" << endl
+						  << (current_glyph ? glyph_low_data.str() : "\t{ 0 }\n")
+						  << "};" << endl
+						  << endl
 						  << "u32 text_data[" << to_string(current_text ? current_text : 1) << "] =" << endl
 						  << "{" << endl
 						  << (current_text ? text_data.str() : "\t0\n")
@@ -3034,9 +3043,11 @@ namespace SWFRecomp
 				// Collect glyph entries — device font fallback may patch empty ones later
 				std::vector<std::pair<size_t, size_t>> font_glyph_entries;
 				std::vector<std::pair<size_t, size_t>> font_glyph_path_entries;
+				std::vector<std::array<u32, 1 + 2 * GLYPH_LOW_TIERS>> font_glyph_low;   // see glyph_low_data
 				for (u16 i = 0; i < num_entries; ++i)
 				{
 					size_t glyph_start = 3*current_tri;
+					glyph_max_dev = 0.0f;
 
 					cur_pos = offset_table + entry_offsets[i];
 					interpretShape(context, tag);
@@ -3044,6 +3055,22 @@ namespace SWFRecomp
 					size_t glyph_size = 3*current_tri - glyph_start;
 					font_glyph_entries.push_back({glyph_start, glyph_size});
 					font_glyph_path_entries.push_back({0, 0}); // filled by device font fallback
+
+					// s31 w1-lowq-pixels: the LOW tessellations (glyph_low_data).
+					std::array<u32, 1 + 2 * GLYPH_LOW_TIERS> low{};
+					const float max_dev = glyph_max_dev;
+					low[0] = VAL(u32, &max_dev);
+					for (u32 k = 0; glyph_size > 0 && max_dev > 0.0f && k < GLYPH_LOW_TIERS; ++k)
+					{
+						const size_t low_start = 3*current_tri;
+						glyph_low_tol = max_dev / GLYPH_LOW_TIER[k];
+						cur_pos = offset_table + entry_offsets[i];
+						interpretShape(context, tag);
+						low[2*k + 1] = (u32) low_start;
+						low[2*k + 2] = (u32) (3*current_tri - low_start);
+					}
+					glyph_low_tol = -1.0f;
+					font_glyph_low.push_back(low);
 				}
 
 				// Read code table for DefineFont2/3
@@ -3410,6 +3437,10 @@ namespace SWFRecomp
 							   << "\t" << to_string(font_glyph_entries[i].second) << "," << endl
 							   << "\t" << to_string(font_glyph_path_entries.size() > i ? font_glyph_path_entries[i].first : 0) << "," << endl
 							   << "\t" << to_string(font_glyph_path_entries.size() > i ? font_glyph_path_entries[i].second : 0) << "," << endl;
+					glyph_low_data << "\t{ ";
+					for (u32 k = 0; k < 1 + 2 * GLYPH_LOW_TIERS; ++k)
+						glyph_low_data << to_string(font_glyph_low.size() > i ? font_glyph_low[i][k] : 0) << "u, ";
+					glyph_low_data << "}," << endl;
 					current_glyph += 1;
 				}
 
@@ -10014,6 +10045,18 @@ namespace SWFRecomp
 							                           shapeCurveTolTwips(is_font));
 							levien_active = true;
 							num_passes = (levien_params.count < 1) ? 1 : levien_params.count;
+							if (is_font)
+							{
+								float dev_x = (float) control.x - 0.5f * ((float) current.x + (float) anchor.x);
+								float dev_y = (float) control.y - 0.5f * ((float) current.y + (float) anchor.y);
+								float dev = 0.5f * sqrtf(dev_x*dev_x + dev_y*dev_y);
+								glyph_max_dev = std::max(glyph_max_dev, dev);
+								if (glyph_low_tol > 0.0f)
+								{
+									levien_active = false;
+									num_passes = (u32) std::max(1.0f, ceilf(dev / glyph_low_tol - 1e-3f));
+								}
+							}
 						}
 
 						else

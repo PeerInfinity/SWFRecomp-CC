@@ -3544,6 +3544,19 @@ static Avm2Value bd_noop(Avm2Activation* act)
 // re-premultiply.
 static uint32_t color_matrix_pixel(uint32_t straight, const float* m)
 {
+	if ((straight >> 24) == 0)
+	{
+		// s31 w1-lowq-pixels: a transparent pixel takes the offsets, but Flash
+		// adds the GREEN offset into red, wrapping at 256, and leaves green 0
+		// (FP32: visual/filters/color_matrix_transparent, both the Shape and
+		// the BitmapData.applyFilter column).
+		double rg = (double) m[4] + (double) m[9], b = m[14], a = m[19];
+		if (rg >= 256.0) rg -= 256.0 * floor(rg / 256.0);
+		rg = rg < 0.0 ? 0.0 : rg > 255.0 ? 255.0 : rg;
+		b = b < 0.0 ? 0.0 : b > 255.0 ? 255.0 : b;
+		a = a < 0.0 ? 0.0 : a > 255.0 ? 255.0 : a;
+		return ((uint32_t) (a + 0.5) << 24) | ((uint32_t) (rg + 0.5) << 16) | (uint32_t) (b + 0.5);
+	}
 	double c[4];
 	c[0] = (double) CR(straight) / 255.0;
 	c[1] = (double) CG(straight) / 255.0;

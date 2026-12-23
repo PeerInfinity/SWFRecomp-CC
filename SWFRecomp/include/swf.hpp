@@ -253,6 +253,20 @@ namespace SWFRecomp
 		size_t current_bitmap;
 		std::stringstream glyph_data;
 		size_t current_glyph;
+		// s31 w1-lowq-pixels: Flash's LOW rasteriser flattens a glyph's curves
+		// coarsely: a quadratic whose largest deviation from its chord is d
+		// device px becomes ceil(d / 0.5) equal-parameter lines (fit on FP32).
+		// Per glyph: D = its largest d in em units (float bits), then for every
+		// tier r of GLYPH_LOW_TIER a tessellation {shape offset, size} with
+		// ceil(d / (D / r)) lines per curve (r = 1: every curve is its chord).
+		// The runtime takes the first tier fine enough at the drawn size.
+		// glyph_low_tol: D / r of the pass interpretShape is on, < 0 = the
+		// normal flattening.
+		static constexpr u32 GLYPH_LOW_TIERS = 4;
+		static constexpr float GLYPH_LOW_TIER[GLYPH_LOW_TIERS] = { 1.0f, 2.0f, 4.0f, 8.0f };
+		std::stringstream glyph_low_data;
+		float glyph_low_tol = -1.0f;
+		float glyph_max_dev = 0.0f;
 		std::stringstream text_data;
 		std::stringstream text_char_codes;  // parallel to text_data: Unicode code point per glyph
 		size_t current_text;

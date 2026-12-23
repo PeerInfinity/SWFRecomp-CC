@@ -103,6 +103,15 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // Embedded WGSL shader sources
 // ---------------------------------------------------------------------------
 
+// s31 w1-lowq-pixels: WGSL `stage * transform * pos` multiplies the MATRICES
+// first, and stage * transform rounds a huge translation to f32 after scaling
+// it, so geometry drawn back near the origin (visual/mask_far_translation:
+// x = +-1e8 px, FP32) lost its remainder. transform * pos cancels the two
+// exactly, so take that order when the translation is past 1e7 twips (where an
+// f32 ulp reaches a twip); every other draw keeps its bits.
+#define FAR_TRANSLATION_FIX(S) \
+"  if (max(abs(transform[3].x), abs(transform[3].y)) > 1.0e7) { out.position = " S " * (transform * pos); }\n"
+
 // s28 w2-lowq-sample-point: Flash Player's quality=LOW vector rasteriser
 // (Flash 32 captures: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/
 // w1-avm2-vector-flash/lowq_sample_point.low.png and
@@ -182,7 +191,7 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "  let lq_ey = select(abs(lq_eps), 0.0, (in.style.x & 0x10000u) != 0u || transform[2].z > 1.5);\n" \
 "  let lq_ex = select(0.0, lq_ey, lq_eps < 0.0 && (in.style.x & 0x20000u) == 0u);\n" \
 "  lq_stage[2] = vec4f(0.0, 0.0, 1.0, 0.0);\n" \
-"  out.position = lq_stage * transform * pos;\n" \
+"  out.position = lq_stage * transform * pos;\n" FAR_TRANSLATION_FIX("lq_stage") \
 "  var lq_paint = pos;\n" \
 "  if (lq_wh.x > 0.0) {\n" \
 "    let p = out.position;\n" \
@@ -224,7 +233,19 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "    }\n"
 #else
 #define LOWQ_POS_DECL "let"
-#define LOWQ_VS_POSITION "  out.position = stage_transform.matrix * transform * pos;\n"
+// s31 w1-lowq-pixels PROTOTYPE, off (0): Flash's 4x4 HIGH sample grid sits up /
+// left of the pixel centre, ours is centred. Moving every HIGH vertex by this
+// many TWIPS (right and down) takes the difference out on average; edges on
+// the quarter pixel are unaffected below 2.5. 1.25 (= 1/16 px at 1:1) brings
+// 13 of 15 HIGH rows closer. It moves every HIGH row, so it needs a full
+// images run before it becomes the default.
+#ifndef HIGH_SAMPLE_BIAS_TWIPS
+#define HIGH_SAMPLE_BIAS_TWIPS 0.0
+#endif
+#define HSB_STR2(x) #x
+#define HSB_STR(x) HSB_STR2(x)
+#define LOWQ_VS_POSITION "  out.position = stage_transform.matrix * transform * pos;\n" FAR_TRANSLATION_FIX("stage_transform.matrix") \
+"  out.position += vec4f(abs(stage_transform.matrix[0].x), -abs(stage_transform.matrix[1].y), 0.0, 0.0) * " HSB_STR(HIGH_SAMPLE_BIAS_TWIPS) ";\n"
 #define LOWQ_PAINT_POS "pos"
 #define LOWQ_SPREAD_FIX ""
 #endif
@@ -4010,6 +4031,84 @@ static u32 lowq_stroke_tie_bit(void)
 // render_webgpu_stroke_snap (consumed by that draw; cleared by the gradient /
 // bitmap tris draws, which carry no such bit).
 static int g_lowq_stroke_soup_next = 0;
+// s31 w1-lowq-pixels: at HIGH, Flash rounds the corners of a straight stroke
+// segment's OUTLINE to the quarter pixel (visual/cache_as_bitmap/drawing_api,
+// FP32: a 1-px 2:1 diagonal covers 1.25 px per column). Not the points of a
+// join / cap arc, and not a run with a flattened curve in it: Flash rounds the
+// curve's control points, not our chord points (all-vertex rounding loses
+// acid-shapes and seven stroke fixtures). SWF_STROKE_OUTLINE_Q=0 turns it off.
+#if MSAA_SAMPLES > 1
+static u8* stroke_oq = NULL;
+static u32* stroke_oq_hash = NULL;
+static size_t stroke_oq_cap = 0;
+#endif
+static inline void stroke_outline_round(double* x, double* y)
+{
+	*x = floor(4.0 * *x + 0.5) * 0.25;
+	*y = floor(4.0 * *y + 0.5) * 0.25;
+}
+
+// Per soup vertex, 1 = round it; NULL = round none. xy (stride xs floats) and
+// cen (stride 2) are the n vertex positions and their centres in local twips.
+static const u8* stroke_outline_select(const float* xy, int xs, const float* cen, size_t n)
+{
+#if MSAA_SAMPLES > 1
+	static int on = -1;
+	if (on < 0)
+	{
+		const char* e = getenv("SWF_STROKE_OUTLINE_Q");
+		on = !(e != NULL && e[0] == '0');
+	}
+	if (!on || n < 3) return NULL;
+	// Whole-twip centres only: a flattened curve's inner points are not.
+	for (size_t v = 0; v < 2 * n; v++)
+		if (cen[v] != floorf(cen[v])) return NULL;
+	size_t cap = 64;
+	while (cap < 2 * n) cap *= 2;
+	if (cap > stroke_oq_cap)
+	{
+		u8* q = (u8*) realloc(stroke_oq, cap);
+		if (q != NULL) stroke_oq = q;
+		u32* h = (u32*) realloc(stroke_oq_hash, cap * sizeof(u32));
+		if (h != NULL) stroke_oq_hash = h;
+		if (q == NULL || h == NULL) return NULL;
+		stroke_oq_cap = cap;
+	}
+	memset(stroke_oq_hash, 0, cap * sizeof(u32));
+	// Triangle with one centre = join / cap fan; the others are segment quads.
+	#define SOQ_FAN(t) (cen[6*(t)] == cen[6*(t)+2] && cen[6*(t)] == cen[6*(t)+4] \
+	                    && cen[6*(t)+1] == cen[6*(t)+3] && cen[6*(t)+1] == cen[6*(t)+5])
+	#define SOQ_SLOT(v) ((((u32) (s32) cen[2*(v)] * 73856093u) ^ ((u32) (s32) cen[2*(v)+1] * 19349663u)) \
+	                     * 2654435761u >> 7 & (u32) (cap - 1))
+	#define SOQ_SAME(v, w) (cen[2*(w)] == cen[2*(v)] && cen[2*(w)+1] == cen[2*(v)+1] \
+	                        && fabsf(xy[xs*(w)] - xy[xs*(v)]) < 0.05f \
+	                        && fabsf(xy[xs*(w)+1] - xy[xs*(v)+1]) < 0.05f)
+	memset(stroke_oq, 1, n);
+	for (int pass = 0; pass < 2; pass++)
+	{
+		for (size_t t = 0; t < n / 3; t++)
+		{
+			if (SOQ_FAN(t) != pass) continue;
+			for (size_t v = 3 * t; v < 3 * t + 3; v++)
+			{
+				u32 h = SOQ_SLOT(v);
+				while (stroke_oq_hash[h] != 0 && !SOQ_SAME(v, stroke_oq_hash[h] - 1))
+					h = (h + 1) & (u32) (cap - 1);
+				if (pass == 0) { if (stroke_oq_hash[h] == 0) stroke_oq_hash[h] = (u32) v + 1; }
+				else stroke_oq[v] = stroke_oq_hash[h] != 0;  // on a quad corner
+			}
+		}
+	}
+	#undef SOQ_FAN
+	#undef SOQ_SLOT
+	#undef SOQ_SAME
+	return stroke_oq;
+#else
+	(void) xy; (void) xs; (void) cen; (void) n;
+	return NULL;
+#endif
+}
+
 static size_t hairline_restage(WebGPURenderContext* ctx, size_t offset,
                                size_t num_verts, u32 transform_id)
 {
@@ -4166,6 +4265,9 @@ static size_t hairline_restage(WebGPURenderContext* ctx, size_t offset,
 		const double kx = (sdx > 1e-12) ? target_px / (emitted * sdx) : k_uni;
 		const double ky = (sdy > 1e-12) ? target_px / (emitted * sdy) : k_uni;
 
+		const u8* oq = (rs >= offset && rs + rn <= end)
+			? stroke_outline_select((const float*) ctx->shape_data + rs * 4, 4,
+			                        (const float*) hairline_centres + (size_t) hairline_runs[r][2] * 2, rn) : NULL;
 		for (size_t v = 0; v < rn; v++)
 		{
 			const size_t gv = rs + v;
@@ -4219,7 +4321,9 @@ static size_t hairline_restage(WebGPURenderContext* ctx, size_t offset,
 			else
 #endif
 			if (snap_ok) stroke_snap_place(&cdx, &cdy, &odx, &ody, W, fx, fy, sf, hinted);
-			const double ndx = cdx + odx - Cx, ndy = cdy + ody - Cy;
+			double ndx = cdx + odx, ndy = cdy + ody;
+			if (oq != NULL && oq[v]) stroke_outline_round(&ndx, &ndy);
+			ndx -= Cx; ndy -= Cy;
 			// Back to local.
 			vx.f = (float) (( By * ndx - Bx * ndy) / det);
 			vy.f = (float) ((-Ay * ndx + Ax * ndy) / det);
@@ -4372,6 +4476,7 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 	}
 	float* out = (float*) malloc((size_t) src->n * 2 * sizeof(float));
 	if (out == NULL) return NULL;
+	const u8* oq = stroke_outline_select(src->xy, 2, src->cen, src->n);
 	for (unsigned v = 0; v < src->n; v++)
 	{
 		const double vx = src->xy[v * 2], vy = src->xy[v * 2 + 1];
@@ -4418,7 +4523,9 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 		else
 #endif
 		if (snap_ok) stroke_snap_place(&cdx, &cdy, &odx, &ody, W, fx, fy, sf, hinted);
-		const double ndx = cdx + odx - Cx, ndy = cdy + ody - Cy;
+		double ndx = cdx + odx, ndy = cdy + ody;
+		if (oq != NULL && oq[v]) stroke_outline_round(&ndx, &ndy);
+		ndx -= Cx; ndy -= Cy;
 		out[v * 2]     = (float) (( By * ndx - Bx * ndy) / det);
 		out[v * 2 + 1] = (float) ((-Ay * ndx + Ax * ndy) / det);
 	}
@@ -8528,6 +8635,11 @@ static const char* color_matrix_wgsl =
 	"  var s = vec4f(0.0, 0.0, 0.0, src.a);\n"
 	"  if (src.a > 0.0) { s = vec4f(src.rgb / src.a, src.a); }\n"
 	"  var bias = p.bias;\n"
+	// s31 w1-lowq-pixels: on a transparent texel Flash adds the GREEN offset
+	// into red (wrapping at 256) and leaves green 0 (FP32: every cell of
+	// visual/filters/color_matrix_transparent; twin of avm2_bitmap.c
+	// color_matrix_pixel).
+	"  if (src.a <= 0.0) { let rg = bias.x + bias.y; bias.x = rg - 256.0 * max(floor(rg / 256.0), 0.0); bias.y = 0.0; }\n"
 	"  if (bias.w > 32768.0) { bias.w = bias.w - 65536.0; }\n"
 	"  let c = clamp(vec4f(dot(p.r, s), dot(p.g, s), dot(p.b, s), dot(p.a, s))\n"
 	"                + bias / 255.0, vec4f(0.0), vec4f(1.0));\n"

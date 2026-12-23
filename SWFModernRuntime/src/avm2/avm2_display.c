@@ -9188,7 +9188,8 @@ static int gfx_stroke_seam_caps_on(void)
 
 static void gfx_build_stroke(Avm2GfxPath* path, const float* poly,
                              uint32_t poly_count, const uint32_t* cstarts,
-                             uint32_t ccount, int filled, float half_w)
+                             uint32_t ccount, int filled, float half_w,
+                             int keep_first, int keep_last)
 {
 	const uint8_t joints = path->ljoints;
 	const uint8_t caps = path->lcaps;
@@ -9200,7 +9201,8 @@ static void gfx_build_stroke(Avm2GfxPath* path, const float* poly,
 	path->soup_n = 0;
 	path->lemit_twips = 2.0f * half_w;
 	if (poly == NULL || ccount == 0) return;
-	#define _GNEEDCLOSE(cs, ce) (filled && ((ce)-(cs)) >= 3 && ( \
+	#define _GNEEDCLOSE(cs, ce) (filled && ((ce)-(cs)) >= 3 && \
+		!(keep_first && (cs) == cstarts[0]) && !(keep_last && (ce) == poly_count) && ( \
 		fabsf(poly[((ce)-1)*2]   - poly[(cs)*2])   > 0.01f || \
 		fabsf(poly[((ce)-1)*2+1] - poly[(cs)*2+1]) > 0.01f))
 	#define _GEXPLCLOSED(cs, ce) (((ce)-(cs)) >= 3 && \
@@ -9588,13 +9590,42 @@ static void gfx_union_translucent_stroke(Avm2GfxPath* path)
 // which are emitted AFTER the fill) and straight to `paths` otherwise.
 // `to_pending = 0` forces the direct form, which is what gfx_finalize_path
 // wants for the LAST run once it has already emitted the fill.
-static void gfx_flush_stroke_run(Avm2GraphicsExt* g, int to_pending)
+// s31 w1-lowq-pixels: `ends_fill` = the fill itself is being closed. Flash
+// closes an open fill's contour with a LINE from its last point to the
+// contour's start, drawn in the line style current AT THAT MOMENT, however
+// many styles the contour went through; a lineStyle() call by itself closes
+// nothing (FP32: visual/drawing_api/lines_in_open_fill). So a run that ends at
+// a style change leaves its last contour open, and the run in which a contour
+// ends carries the closing edge back to the contour's real start.
+// SWF_AVM2_OPEN_FILL_CLOSE=0 restores the per-run closing (Ruffle).
+static int gfx_open_fill_close_on(void)
+{
+	static int on = -1;
+	if (on < 0) { const char* e = getenv("SWF_AVM2_OPEN_FILL_CLOSE"); on = !(e != NULL && e[0] == '0'); }
+	return on;
+}
+
+static void gfx_flush_stroke_run(Avm2GraphicsExt* g, int to_pending, int ends_fill)
 {
 	uint32_t from = g->stroke_start, to = g->cmd_count;
 	if (from > to) from = to;              // defensive: cmds was reset under us
-	if (g->cur_line && to > from)
+	const int rule = g->cur_fill != 0 && gfx_open_fill_close_on();
+	// The contour open when this run began (its start lies in an earlier run).
+	int carried = 0;
+	float csx = 0.0f, csy = 0.0f, cex = 0.0f, cey = 0.0f;
+	if (rule && from > 0)
 	{
-		int seed = (from > 0 && g->cmds[from].type != 0);
+		uint32_t b = from;
+		while (b > 0 && g->cmds[b - 1].type != 0) b--;
+		if (b > 0) { csx = g->cmds[b - 1].x; csy = g->cmds[b - 1].y; carried = 1; }
+		cex = g->cmds[from - 1].x; cey = g->cmds[from - 1].y;
+	}
+	// A style set after the contour's last edge still draws the closing edge.
+	const int close_only = carried && (cex != csx || cey != csy)
+	                       && ((to > from) ? g->cmds[from].type == 0 : ends_fill);
+	if (g->cur_line && (to > from || close_only))
+	{
+		int seed = to > from && (from > 0 && g->cmds[from].type != 0);
 		float* poly = NULL; uint32_t poly_count = 0;
 		uint32_t* cstarts = NULL, ccount = 0;
 		gfx_flatten_cmds(g, from, to, seed,
@@ -9603,10 +9634,40 @@ static void gfx_flush_stroke_run(Avm2GraphicsExt* g, int to_pending)
 		                 &poly, &poly_count, &cstarts, &ccount);
 		Avm2GfxPath* p = to_pending ? gfx_push_pend(g) : gfx_push_path(g);
 		gfx_snapshot_line(g, p);
+		int keep_first = 0;
+		if (rule && close_only)
+		{
+			// Prepend the two-point closing contour.
+			poly = realloc(poly, (poly_count + 2) * 2 * sizeof(float));
+			cstarts = realloc(cstarts, (ccount + 1) * sizeof(uint32_t));
+			memmove(poly + 4, poly, poly_count * 2 * sizeof(float));
+			memmove(cstarts + 1, cstarts, ccount * sizeof(uint32_t));
+			for (uint32_t i = 1; i <= ccount; i++) cstarts[i] += 2;
+			poly[0] = cex; poly[1] = cey; poly[2] = csx; poly[3] = csy;
+			cstarts[0] = 0; poly_count += 2; ccount++;
+			keep_first = 1;
+		}
+		else if (rule && carried && seed)
+		{
+			// The seeded contour closes to the REAL start, if it ends here.
+			uint32_t ce = ccount > 1 ? cstarts[1] : poly_count;
+			if ((ccount > 1 || ends_fill)
+			    && (poly[(ce - 1) * 2] != csx || poly[(ce - 1) * 2 + 1] != csy))
+			{
+				poly = realloc(poly, (poly_count + 1) * 2 * sizeof(float));
+				memmove(poly + (ce + 1) * 2, poly + ce * 2,
+				        (poly_count - ce) * 2 * sizeof(float));
+				poly[ce * 2] = csx; poly[ce * 2 + 1] = csy;
+				poly_count++;
+				for (uint32_t i = 1; i < ccount; i++) cstarts[i]++;
+			}
+			keep_first = 1;
+		}
 		// `filled` auto-closes each contour, which is what Ruffle's
 		// close_path() does to the current line whenever a fill is open.
 		gfx_build_stroke(p, poly, poly_count, cstarts, ccount,
-		                 g->cur_fill != 0, g->clw * 0.5f * 20.0f);
+		                 g->cur_fill != 0, g->clw * 0.5f * 20.0f,
+		                 keep_first, rule && !ends_fill);
 		gfx_union_translucent_stroke(p);
 		free(poly); free(cstarts);
 	}
@@ -9676,6 +9737,15 @@ static void gfx_finalize_path(Avm2GraphicsExt* g)
 		{
 			tw[i*2] = poly[i*2] * 20.0f; tw[i*2+1] = poly[i*2+1] * 20.0f;
 		}
+		// s31 w1-lowq-pixels: libtess2 finds no triangles at |coord| ~ 2e9
+		// twips (f32 areas; visual/mask_far_translation), so a contour that
+		// far out is tessellated relative to its first vertex. Exact in f32
+		// for nearby vertices; everything nearer keeps its bits.
+		float ox = 0.0f, oy = 0.0f;
+		if (fabsf(tw[0]) > 1.0e7f) ox = tw[0];
+		if (fabsf(tw[1]) > 1.0e7f) oy = tw[1];
+		if (ox != 0.0f || oy != 0.0f)
+			for (uint32_t i = 0; i < poly_count; i++) { tw[i*2] -= ox; tw[i*2+1] -= oy; }
 		TESStesselator* tess = tessNewTess(NULL);
 		if (tess)
 		{
@@ -9704,8 +9774,8 @@ static void gfx_finalize_path(Avm2GraphicsExt* g)
 					for (int j = 0; j < 3; j++)
 					{
 						TESSindex idx = el[i*3 + j];
-						path->fill_verts[i*6 + j*2]   = v[idx*2];
-						path->fill_verts[i*6 + j*2+1] = v[idx*2+1];
+						path->fill_verts[i*6 + j*2]   = v[idx*2] + ox;
+						path->fill_verts[i*6 + j*2+1] = v[idx*2+1] + oy;
 					}
 			}
 			tessDeleteTess(tess);
@@ -9722,7 +9792,7 @@ static void gfx_finalize_path(Avm2GraphicsExt* g)
 	for (uint32_t i = 0; i < g->pend_count; i++)
 		*gfx_push_path(g) = g->pend[i];
 	g->pend_count = 0;
-	gfx_flush_stroke_run(g, 0);
+	gfx_flush_stroke_run(g, 0, 1);
 
 	g->cmd_count = 0;
 	g->stroke_start = 0;
@@ -10243,7 +10313,7 @@ static Avm2Value gfx_line_style(Avm2Activation* act)
 	Avm2Context* ctx = act->ctx;
 	Avm2GraphicsExt* g = gfx_self_ext(act);
 	if (g == NULL) return avm2_undefined();
-	gfx_flush_stroke_run(g, g->cur_fill != 0);
+	gfx_flush_stroke_run(g, g->cur_fill != 0, 0);
 	// A fresh LineStyle: any lineBitmapStyle/lineGradientStyle fill attached to
 	// the previous one is gone (Ruffle set_line_style replaces the whole style).
 	free(g->clsty.bmp_px);
@@ -10813,7 +10883,7 @@ static Avm2Value gfx_line_bitmap_style(Avm2Activation* act)
 	if (!gfx_build_bitmap_style(act->ctx, act->args, act->argc, &st))
 		return avm2_undefined();
 	// Ruffle set_line_fill_style -> set_line_style: a STROKE boundary only.
-	gfx_flush_stroke_run(g, g->cur_fill != 0);
+	gfx_flush_stroke_run(g, g->cur_fill != 0, 0);
 	gfx_commit_line_style(g, &st, 3);
 	return avm2_undefined();
 }
@@ -10827,7 +10897,7 @@ static Avm2Value gfx_line_gradient_style(Avm2Activation* act)
 	if (!gfx_build_gradient_style(act->ctx, act->args, act->argc, &st))
 		return avm2_undefined();
 	// Ruffle set_line_fill_style -> set_line_style: a STROKE boundary only.
-	gfx_flush_stroke_run(g, g->cur_fill != 0);
+	gfx_flush_stroke_run(g, g->cur_fill != 0, 0);
 	gfx_commit_line_style(g, &st, 2);
 	return avm2_undefined();
 }
@@ -10840,7 +10910,7 @@ static Avm2Value gfx_line_fill_style(Avm2Activation* act)
 {
 	Avm2GraphicsExt* g = gfx_self_ext(act);
 	if (g == NULL) return avm2_undefined();
-	gfx_flush_stroke_run(g, g->cur_fill != 0);
+	gfx_flush_stroke_run(g, g->cur_fill != 0, 0);
 	g->cur_line = 0;
 	return avm2_undefined();
 }
@@ -11210,7 +11280,7 @@ static void gfx_append_triangles(Avm2DisplayObjectExt* ext,
 			for (uint32_t k = 0; k < 4; k++)
 				gfx_add_cmd(g, k == 0 ? 0 : 1, tris[(t + k % 3) * 2] / 20.0,
 				            tris[(t + k % 3) * 2 + 1] / 20.0, 0, 0);
-		gfx_flush_stroke_run(g, 0);
+		gfx_flush_stroke_run(g, 0, 1);  // closed triangles
 		g->cmd_count = 0;
 		g->stroke_start = 0;
 		g->pen_x = px; g->pen_y = py; g->pen_set = pen_set;
@@ -11504,7 +11574,7 @@ static void gfx_apply_stroke_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 	// Ruffle's graphicsstroke arm is set_line_style(..): a STROKE boundary,
 	// so a GraphicsStroke between two GraphicsPaths of the same fill must not
 	// split that fill either.
-	gfx_flush_stroke_run(g, g->cur_fill != 0);
+	gfx_flush_stroke_run(g, g->cur_fill != 0, 0);
 	free(g->clsty.bmp_px);
 	memset(&g->clsty, 0, sizeof(g->clsty));
 	if (isnan(th) || fill == NULL)
@@ -21170,6 +21240,35 @@ static double avm2_filter_reach_px(const Avm2FilterVal* const* list,
 	return g + 2.0;
 }
 
+// s31 w1-lowq-pixels: the AVM2 twin of tag.c cm_cache_rect_px. A matrix with an
+// alpha offset paints the EMPTY texels too, but only inside the object's cache
+// bitmap, whose device rect is floor(min)..floor(max) inclusive (FP32:
+// visual/filters/color_matrix_transparent, an 8 px shape at whole px fills
+// 9 x 9). Our layer is the whole stage, so without the rect the offset floods
+// it. `k` = the entry's index: the filters before it have grown the cache.
+// SWF_AVM2_CM_RECT=0 restores the unbounded pass.
+static void avm2_cm_set_cache_rect(Avm2Context* ctx, Avm2Object* obj,
+                                   Avm2DisplayObjectExt* ext, const Mat* parent_world,
+                                   const Avm2FilterVal* const* list, uint32_t k)
+{
+	static int on = -1;
+	if (on < 0) { const char* e = getenv("SWF_AVM2_CM_RECT"); on = !(e != NULL && e[0] == '0'); }
+	if (!on || !(list[k]->cm[19] > 0.0f)) return;
+	renderer_set_cm_keep_empty(context, 1);
+	Mat own = ext_matrix(ext);
+	Mat w = mat_mul(parent_world, &own);
+	Rect acc = { 0, 0, 0, 0, 0 };
+	bounds_with_transform(ctx, obj, &w, &acc);
+	if (!acc.valid) return;
+	double vs = context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0;
+	double grow = k > 0 ? avm2_filter_reach_px(list, k, vs, 0) - 2.0 : 0.0;
+	renderer_set_cm_bias_rect(context,
+		(int) floor(acc.xmin / 20.0 * vs - grow + 1e-6),
+		(int) floor(acc.ymin / 20.0 * vs - grow + 1e-6),
+		(int) floor(acc.xmax / 20.0 * vs + grow + 1e-6),
+		(int) floor(acc.ymax / 20.0 * vs + grow + 1e-6));
+}
+
 // Run ONE filter IN PLACE on the layer already in filter_tex_a, leaving the
 // filtered result there (no framebuffer composite). A composed filter (glow /
 // drop shadow / bevel) snapshots its input as its composite source, blurs,
@@ -21474,6 +21573,7 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 		// legacy blit-back (no composition flags), like a blur.
 		if (f->kind == AVM2_FILTER_COLOR_MATRIX)
 		{
+			avm2_cm_set_cache_rect(ctx, obj, ext, parent_world, list, i);
 			renderer_run_color_matrix(context, f->cm);
 			continue;
 		}

@@ -3821,7 +3821,8 @@ static struct { const DisplayObject* obj; u32 slot; float m[16]; } g_cm_world[CM
 static int g_cm_world_next = 0;
 static void cm_world_note(const DisplayObject* obj, const float composed[16])
 {
-	if (!obj_live_cm_only(obj)) return;
+	// + cached entries with an opaqueBackground (cab_bg_rect_local).
+	if (!obj_live_cm_only(obj) && !(obj->cache_as_bitmap && obj->opaque_bg_set)) return;
 	int k;
 	for (k = 0; k < CM_WORLD_NOTES; k++)
 		if (g_cm_world[k].obj == obj) break;
@@ -4646,7 +4647,28 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 					crop_m[11] = 1.0f;
 					renderer_write_transform(context, crop_slot, crop_m);
 #else
-					renderer_write_transform(context, crop_slot, composed);
+					// s31 w1-lowq-pixels: at HIGH, Flash cuts an unfiltered
+					// cacheAsBitmap clip's scrollRect at whole device pixels
+					// (FP32 visual/cache_as_bitmap/scroll_rect_scaled: crop
+					// origin 33.4 px, edges exactly 33 and 233) while the
+					// content keeps its sub-pixel place (its arc).
+					// SWF_CAB_CROP_SNAP=0 off.
+					float crop_m[16];
+					memcpy(crop_m, composed, sizeof(crop_m));
+					static int crop_snap = -1;
+					if (crop_snap < 0) {
+						const char* e = getenv("SWF_CAB_CROP_SNAP");
+						crop_snap = !(e != NULL && e[0] == '0');
+					}
+					if (crop_snap && obj->cache_as_bitmap && obj->filter_type == 0) {
+						const double px = 20.0 / ((context != NULL && context->stage_scale > 0.0f)
+							? (double) context->stage_scale : 1.0);
+						// Floored, not rounded: an origin at 33.8 also cuts at 33 and
+						// 233 (FP32 crop_snap_probe); an uncached crop is not cut.
+						crop_m[12] = (float) (floor((double) crop_m[12] / px + 1e-4) * px);
+						crop_m[13] = (float) (floor((double) crop_m[13] / px + 1e-4) * px);
+					}
+					renderer_write_transform(context, crop_slot, crop_m);
 #endif
 					have_crop_slot = 1;
 				}
@@ -5110,6 +5132,33 @@ static int opaque_bg_local_bounds(DisplayObject* obj, float* b)
 	return 1;
 }
 
+#if !defined(MSAA_SAMPLES) || MSAA_SAMPLES > 1
+// s31 w1-lowq-pixels: at quality HIGH a cacheAsBitmap entry's background is the
+// CLEAR colour of its cache bitmap, so it fills whole device pixels
+// floor(min)..floor(max) inclusive (FP32 visual/cache_as_bitmap/avm2_button:
+// bounds 12.5..112.5, solid 12..112), the rect cm_cache_rect_px derives for the
+// ColorMatrix pass. Returns the rect in the entry's local twips; axis-aligned
+// matrices only. SWF_CAB_BG_RECT=0 restores the antialiased rect.
+static int cm_cache_rect_px(SWFAppContext* app_context, DisplayObject* obj, int r[4]);
+static const float* entry_world_matrix(SWFAppContext* app_context, DisplayObject* obj);
+static int cab_bg_rect_local(SWFAppContext* app_context, DisplayObject* obj, float b[4])
+{
+	static int on = -1;
+	if (on < 0) { const char* e = getenv("SWF_CAB_BG_RECT"); on = !(e != NULL && e[0] == '0'); }
+	if (!on || !obj->cache_as_bitmap || obj_filter_routed(obj)) return 0;
+	const float* w = entry_world_matrix(app_context, obj);
+	int r[4];
+	if (w == NULL || w[1] != 0.0f || w[4] != 0.0f || w[0] == 0.0f || w[5] == 0.0f) return 0;
+	if (!cm_cache_rect_px(app_context, obj, r)) return 0;
+	double k = 20.0 / (context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0);
+	double x0 = (r[0] * k - w[12]) / w[0], x1 = ((r[2] + 1) * k - w[12]) / w[0];
+	double y0 = (r[1] * k - w[13]) / w[5], y1 = ((r[3] + 1) * k - w[13]) / w[5];
+	b[0] = (float) (x0 < x1 ? x0 : x1); b[1] = (float) (x0 < x1 ? x1 : x0);
+	b[2] = (float) (y0 < y1 ? y0 : y1); b[3] = (float) (y0 < y1 ? y1 : y0);
+	return 1;
+}
+#endif
+
 static void draw_entry_opaque_background(SWFAppContext* app_context,
                                          DisplayObject* obj)
 {
@@ -5118,6 +5167,9 @@ static void draw_entry_opaque_background(SWFAppContext* app_context,
 	if (g_clip_mask_capture) return;
 	float b[4];
 	if (!opaque_bg_local_bounds(obj, b)) return;
+#if !defined(MSAA_SAMPLES) || MSAA_SAMPLES > 1
+	(void) cab_bg_rect_local(app_context, obj, b);
+#endif
 	float w = b[1] - b[0], h = b[3] - b[2];
 	if (w <= 0.0f || h <= 0.0f) return;
 	u32 rgb = obj->opaque_bg_rgb;
@@ -5684,10 +5736,10 @@ static void render_filtered_object(SWFAppContext* app_context, DisplayObject* ob
 // Reads the entry's world matrix back from the renderer's CPU slot mirror.
 // A baked root slot reads transform_data (as cab_snap_root_leaf does); a
 // composed slot the note above (or the renderer's CPU mirror, when present).
-static int cm_cache_rect_px(SWFAppContext* app_context, DisplayObject* obj, int r[4])
+static const float* entry_world_matrix(SWFAppContext* app_context, DisplayObject* obj)
 {
 #if !defined(NO_GRAPHICS)
-	if (context == NULL) return 0;
+	if (context == NULL) return NULL;
 	u32 t = obj->transform_id;
 	u32 baked = (u32)(app_context->transform_data_size / (16 * sizeof(float)));
 	const float* w;
@@ -5701,8 +5753,18 @@ static int cm_cache_rect_px(SWFAppContext* app_context, DisplayObject* obj, int 
 	else if (context->xform_mirror != NULL && context->xform_mirror_valid != NULL
 	         && t < context->xform_slot_count && context->xform_mirror_valid[t])
 		w = &context->xform_mirror[(size_t) t * 16];
-	else
-		return 0;
+	return w;
+#else
+	(void) app_context; (void) obj;
+	return NULL;
+#endif
+}
+
+static int cm_cache_rect_px(SWFAppContext* app_context, DisplayObject* obj, int r[4])
+{
+#if !defined(NO_GRAPHICS)
+	const float* w = entry_world_matrix(app_context, obj);
+	if (w == NULL) return 0;
 	float b[4];
 	if (!opaque_bg_local_bounds(obj, b)) return 0;
 	const float xs[4] = { b[0], b[1], b[0], b[1] };
@@ -9062,6 +9124,36 @@ static float tf_tab_stop(float line_x, s16 ascent, s16 descent, int em, u16 fh, 
 // s30 w2b-lowq-text: the em square of the glyph run being snapped (the
 // caller's run_em), read by the LOW field-local pen arm.
 static int g_tf_low_pen_run_em = 1024;
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// s31 w1-lowq-pixels: at LOW, Flash flattens a glyph's curves coarsely, into
+// ceil(d / 0.5 px) lines for a curve d device px off its chord (FP32: gnash
+// morph_test1's text line, lowq_glyph_probe_df2 / _df3, style_changes_in_html).
+// The recompiler's glyph_low_data holds coarser tessellations per glyph
+// (swf.hpp); weak, so older generated code links. SWF_TF_LOW_GLYPH_TOL = the
+// 0.5 (0 = off).
+extern u32 __attribute__((weak)) glyph_low_data[];
+extern u32 __attribute__((weak)) glyph_low_count;
+extern u32 __attribute__((weak)) glyph_low_tiers;
+extern float __attribute__((weak)) glyph_low_tier[];
+static void tf_low_glyph_soup(size_t global_idx, float px_per_em, size_t* off, size_t* size)
+{
+	static float tol = -1.0f;
+	if (tol < 0.0f) {
+		const char* e = getenv("SWF_TF_LOW_GLYPH_TOL");
+		tol = (e != NULL) ? (float) atof(e) : 0.5f;
+	}
+	if (tol <= 0.0f || &glyph_low_count == NULL || global_idx >= glyph_low_count) return;
+	const u32* row = (const u32*) glyph_low_data + global_idx * (1 + 2 * glyph_low_tiers);
+	union { u32 u; float f; } dev;
+	dev.u = row[0];
+	for (u32 k = 0; k < glyph_low_tiers; k++) {
+		if (row[2 * k + 2] == 0 || dev.f * px_per_em > 1.001f * tol * glyph_low_tier[k]) continue;
+		*off = row[2 * k + 1];
+		*size = row[2 * k + 2];
+		return;
+	}
+}
+#endif
 static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
 	const u32 (*sd)[4], size_t g_offset, size_t g_size, float scale,
 	float x_pos, float y_pos)
@@ -9133,8 +9225,32 @@ static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
 	if (pen_local_on && !info->has_matrix) {
 		const float ox = info->x * 20.0f, oy = info->y * 20.0f;
 		const float sox = rintf(ox / q) * q, soy = rintf(oy / q) * q;
-		dx = sox + rintf((x_pos - ox) / q) * q - x_pos;
-		if (pen_local_y_all || g_tf_low_pen_run_em == 1024)
+		float penx = rintf((x_pos - ox) / q);
+		// s31 w1-lowq-pixels: a DefineFont/DefineFont2 run (em 1024) rounds its
+		// .5 pens UP (FP32: morph_test1's 'a' at 68.5 -> 69, swfver_ceil_probe
+		// v5 / v6); the half-even evidence above is all DefineFont3.
+		// SWF_TF_LOW_PEN_DF2_UP=0 off.
+		static int pen_df2_up = -1;
+		if (pen_df2_up < 0) {
+			const char* e = getenv("SWF_TF_LOW_PEN_DF2_UP");
+			pen_df2_up = !(e != NULL && e[0] == '0');
+		}
+		if (pen_df2_up && g_tf_low_pen_run_em == 1024)
+			penx = floorf((x_pos - ox) / q + 0.5f);
+		dx = sox + penx * q - x_pos;
+		// s31: the field-local y holds up to SWF 9; from SWF 10 a DefineFont3 run
+		// rounds its baseline in world space, whatever its alignment (FP32 LOW,
+		// ypen_justify_probe relabelled SWF 6..15; style_changes_in_html is
+		// SWF 15). DefineFont2 at SWF 10+ is unmeasured and keeps the local y.
+		// SWF_TF_LOW_PEN_WORLD_V10=0 off.
+		extern int g_swf_version;
+		static int pen_world_v10 = -1;
+		if (pen_world_v10 < 0) {
+			const char* e = getenv("SWF_TF_LOW_PEN_WORLD_V10");
+			pen_world_v10 = !(e != NULL && e[0] == '0');
+		}
+		if (pen_world_v10 && g_swf_version >= 10 && g_tf_low_pen_run_em != 1024) { }
+		else if (pen_local_y_all || g_tf_low_pen_run_em == 1024)
 			dy = soy + rintf((y_pos - oy) / q) * q - y_pos;
 	}
 	for (size_t v = 0; v < g_size; v++) {
@@ -9859,6 +9975,12 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		if (_sd == NULL) _sd = (const u32 (*)[4]) shape_data;
 		size_t g_offset = (size_t)_gd[4 * global_idx][0];
 		size_t g_size = (size_t)_gd[4 * global_idx + 1][0];
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+		if (!tf_mm && !info->device_font && !info->csm_advanced)
+			tf_low_glyph_soup(global_idx, scale / 20.0f
+				* ((context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f),
+				&g_offset, &g_size);
+#endif
 
 		if (g_size > 0 && g_size <= TF_GLYPH_MAX_VERTS) {
 			// Transform glyph vertices: scale from EM space + translate to position

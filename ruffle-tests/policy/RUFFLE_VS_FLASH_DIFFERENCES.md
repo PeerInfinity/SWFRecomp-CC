@@ -1747,3 +1747,21 @@ coordinate that is NaN, `null`, a non-numeric string or an accessor (which is no
 copied. Ruffle reads through the prototype chain, calls accessors, takes each coordinate on its own and maps NaN to 0.
 
 **Decision:** match Flash (landed: `action.c` `bitmapDataReadAlphaPoint`). Prune criterion: Ruffle passes the test.
+
+## s31 Render rules measured at HIGH and LOW (s31 w1-lowq-pixels, 2026-12-23)
+
+Ruffle's own render was not run for these; each rule is what FP32 draws. Captures are in
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/`, under `pre-launch-oracles/upstream-images-fp32/` and
+`w1-local-oracles/w1-lowq-pixels/`.
+
+- **ColorMatrix on transparent pixels** (`visual/filters/color_matrix_transparent`): Flash adds the green offset into red modulo 256 and
+  leaves green 0, inside the clip's cache rect only.
+- **Open fill with a line style** (`visual/drawing_api/lines_in_open_fill`): the implicit closing edge is drawn in the style current when
+  the fill closes.
+- **Cached opaqueBackground** (`visual/cache_as_bitmap/avm2_button`): the background covers whole device pixels.
+- **Cached scrollRect** (`visual/cache_as_bitmap/scroll_rect_scaled`, probe `crop_snap_probe`): the crop of a cached clip is floored to whole
+  device pixels (33.4 and 33.8 both cut at 33); an uncached crop is antialiased in place.
+- **LOW text baseline** (probe `ypen_justify_probe`, relabelled SWF 6 to 15): a DefineFont3 baseline rounds in field-local space up to
+  SWF 9 and in world space from SWF 10, whatever the alignment.
+
+**Decision:** match Flash. Prune criterion: Ruffle passes the named rows.
