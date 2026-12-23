@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 1 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 102 are not worth filing one by one: 36 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 66 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 1 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 106 are not worth filing one by one: 40 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 66 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -19,17 +19,17 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## The rest, by kind
 
-- **Host-dependent or trivial** (36): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
+- **Host-dependent or trivial** (40): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
 - **Image** (66): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**104 reports:**
-- 84 tests with a `flash_fixes` correction (95 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**108 reports:**
+- 88 tests with a `flash_fixes` correction (99 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 18 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 20, image 66, nondeterministic 2, trace 16. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 24, image 66, nondeterministic 2, trace 16. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -80,11 +80,15 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_avmplus/ecma3/Date/e15_9_5_29_1` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_29_1.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_35_1` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_35_1.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_4` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_4.md) |
+| `from_gnash/misc-ming.all/action_order/ActionOrderTest3` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest3.md) |
+| `from_gnash/misc-ming.all/action_order/ActionOrderTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest4.md) |
+| `from_gnash/misc-ming.all/action_order/PlaceAndRemove` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/PlaceAndRemove.md) |
 | `from_gnash/misc-ming.all/loop/simple_loop_test` | image | image | flash_fixes ×6 | 6 files: 242 ch over tol 1 (max Δ 255); 482 ch over tol 1 (max Δ 255); … |  | [report](from_gnash/misc-ming.all/loop/simple_loop_test.md) |
 | `from_gnash/misc-ming.all/morph_test1` | image | image | flash_fixes ×6 | 6 files: 393 ch over tol 5 (max Δ 255); 1,563 ch over tol 5 (max Δ 255); … |  | [report](from_gnash/misc-ming.all/morph_test1.md) |
 | `from_gnash/misc-ming.all/path_format_test` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/path_format_test.md) |
 | `from_gnash/misc-ming.all/place_object_test` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test.md) |
 | `from_gnash/misc-ming.all/place_object_test2` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test2.md) |
+| `from_gnash/misc-ming.all/register_class/RegisterClassTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/register_class/RegisterClassTest4.md) |
 | `from_shumway/acid/acid-color` | image | image | flash_fixes ×2 | 675 ch over tol 3 (max Δ 6); 2 ch over tol 3 (max Δ 4) |  | [report](from_shumway/acid/acid-color.md) |
 | `from_shumway/acid/acid-filter` | image | image | flash_fixes ×1 | 536 ch over tol 4 (max Δ 255) |  | [report](from_shumway/acid/acid-filter.md) |
 | `from_shumway/acid/acid-gradient-1` | image | image | flash_fixes ×1 | 384 ch over tol 1 (max Δ 255) |  | [report](from_shumway/acid/acid-gradient-1.md) |
@@ -146,7 +150,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 95 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 99 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -245,3 +249,7 @@ All 95 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wit
 | 93 | `visual/simple_shapes/overlaps` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/overlaps.md) |
 | 94 | `visual/simple_shapes/heavy_tesselation` | `output.expected.png` | image | 2026-11-27 | [report](visual/simple_shapes/heavy_tesselation.md) |
 | 95 | `avm1/global_instance_decls` | `test.toml` | toml | 2026-11-27 | [report](avm1/global_instance_decls.md) |
+| 96 | `from_gnash/misc-ming.all/action_order/ActionOrderTest3` | `test.toml` | toml | 2026-12-23 | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest3.md) |
+| 97 | `from_gnash/misc-ming.all/action_order/ActionOrderTest4` | `test.toml` | toml | 2026-12-23 | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest4.md) |
+| 98 | `from_gnash/misc-ming.all/register_class/RegisterClassTest4` | `test.toml` | toml | 2026-12-23 | [report](from_gnash/misc-ming.all/register_class/RegisterClassTest4.md) |
+| 99 | `from_gnash/misc-ming.all/action_order/PlaceAndRemove` | `test.toml` | toml | 2026-12-23 | [report](from_gnash/misc-ming.all/action_order/PlaceAndRemove.md) |

@@ -375,6 +375,12 @@ typedef struct DisplayObject
 	// 1 on a keep-both heap entry itself (it is drawn by its occupant's
 	// render walk; the root-attached-MC passes must not draw it again).
 	u8 ng_is_under;
+	// This placement already queued its clip's onLoad method
+	// (tag.c queue_placed_mc_onload).
+	u8 onload_queued;
+	// Load clip event waiting for the goto's deferred frame-1 script
+	// (tag.c queue_clip_load_events).
+	u8 load_deferred;
 } DisplayObject;
 
 typedef struct KeyState {

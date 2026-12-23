@@ -1693,3 +1693,20 @@ relabelled 8 to 15 puts the edge at **9**: fallback in every version from 9 up. 
 **Decision:** match Flash. `ng_shared.c` `ng_embeddedFontStyleMissing` applies to `g_swf_version < 9`
 (`NG_EMBED_STYLE_FALLBACK_MIN_SWF`). Not done yet: a field whose text is only partly in a missing style still uses the fallback. Prune
 criterion: Ruffle gates `FontMap::find`'s fallback on the SWF version.
+
+## s31 Gnash recordings cut at another tick (s31 w1-exec-order, 2026-12-23)
+
+**Tests:** gnash `misc-ming.all` `ActionOrderTest3`, `ActionOrderTest4`, `RegisterClassTest4`, `PlaceAndRemove`.
+
+These movies loop forever, and each golden is a finite Flash recording. Ruffle's `num_ticks` runs another number of loops than the
+recording holds. FP32 (Linux and Windows) prints the golden as an exact prefix and then goes on. **Decision:** `flash_fixes` `test.toml`
+entries set `num_ticks` to 10, 10, 8 and 192. **Capture:** `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w1-exec-order/`.
+Prune criterion: upstream changes `num_ticks`.
+
+## s31 A function on a live clip runs on when its calling script's clip is gone (s31 w1-exec-order, 2026-12-23)
+
+**Test:** gnash `misc-ming.all/action_order/action_execution_order_test` and its `__fp9` variant.
+
+A frame script of a clip that is being removed calls `_root.note()`. FP32 runs the function (the canonical golden); Flash Player 9 stops
+the script there (the fp9 golden). **Decision:** match FP32 for every row. The `__fp9` row is a priced loss: the runtime does not read the
+player version (`SWFRecompDocs/plans/variant-grading.md` step 2 is deferred). Prune criterion: that step lands.

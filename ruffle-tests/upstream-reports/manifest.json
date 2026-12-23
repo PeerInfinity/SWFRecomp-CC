@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 95,
+ "fixes_entries": 99,
  "reports": [
   {
    "test": "avm1/global_instance_decls",
@@ -331,6 +331,30 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_gnash/misc-ming.all/action_order/ActionOrderTest3",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/action_order/ActionOrderTest3.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/action_order/ActionOrderTest4",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/action_order/ActionOrderTest4.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/action_order/PlaceAndRemove",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/action_order/PlaceAndRemove.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_gnash/misc-ming.all/loop/simple_loop_test",
    "source": "flash_fixes",
    "kind": "image",
@@ -368,6 +392,14 @@
    "kind": "config",
    "strength": "host-dependent or trivial",
    "report": "from_gnash/misc-ming.all/place_object_test2.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/register_class/RegisterClassTest4",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/register_class/RegisterClassTest4.md",
    "fixes_entries": 1
   },
   {

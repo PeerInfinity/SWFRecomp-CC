@@ -158,6 +158,9 @@ WEAK = {
         "e15_9_5_35_1", "e15_9_5_4")},
     **{f"from_gnash/misc-ming.all/{t}": _LOGW for t in ("path_format_test", "place_object_test", "place_object_test2")},
     "from_shumway/timeline/nav/clipDepth": "harness config: `num_ticks` 3 cuts a 4-tick golden",
+    **{f"from_gnash/misc-ming.all/{t}": "harness config: `num_ticks` does not match the length of a looping movie's recording"
+       for t in ("action_order/ActionOrderTest3", "action_order/ActionOrderTest4", "action_order/PlaceAndRemove",
+                 "register_class/RegisterClassTest4")},
     "avm2/bom": "FP32 `for-in` order is nondeterministic",
     "avm2/loader_load": "FP32 `for-in` order is nondeterministic",
 }

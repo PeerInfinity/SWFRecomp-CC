@@ -23820,7 +23820,8 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 				// Button-state child sprites use bias 16383 (Flash quirk).
 				// See findOrCreateMovieClip site for full rationale.
 				int as_bias_pr = (mc != NULL && mc->is_button_mc) ? 16383 : 16384;
-				child_mc->depth = (int)child_depth - as_bias_pr;
+				if (!child_mc->pending_removal)
+					child_mc->depth = (int)child_depth - as_bias_pr;
 				// Fix parent to actual parent MC (exec_sprite_frame may have registered under root)
 				child_mc->parent = mc;
 				// Link MC to display list entry so actionGetMember can find nested children
@@ -25546,6 +25547,9 @@ static inline int swf_name_first_byte_maybe(const char* a, const char* b) {
 	return x == y;
 }
 
+// Removals vacated by a same-frame Place (tag.c ng_vacate_pending_removal)
+// still in the removed-depth zone; reset when that zone is finalized.
+int g_vacated_removals = 0;
 static MovieClip* findOrCreateMovieClip(SWFAppContext* app_context, const char* instance_name, MovieClip* parent) {
 	(void)app_context;  // used only in NO_GRAPHICS for TextField init
 	MovieClip* mc = NULL;
@@ -25573,6 +25577,11 @@ static MovieClip* findOrCreateMovieClip(SWFAppContext* app_context, const char* 
 			break;
 		}
 	}
+	// s31 w1-exec-order: a clip removed and re-placed at its depth in this tick
+	// leaves two same-named siblings; Flash resolves the name to the lower
+	// depth, the dying one, until the tick ends (ActionOrderTest3, FP32).
+	if (mc != NULL && g_vacated_removals > 0 && !g_skip_pending_removal_mc)
+		mc = mcLowestDepthSameName(mc);
 	if (mc != NULL) {
 		// Check if textfield was re-placed with a different char_id
 		size_t cdepth = ng_findDisplayEntryByName(instance_name);
@@ -26819,6 +26828,7 @@ int actionMCHasOnUnloadProperty(const char* name, int swf_depth)
 void actionFinalizePendingRemovals(SWFAppContext* app_context)
 {
 	(void)app_context;
+	g_vacated_removals = 0;
 	for (int i = 0; i < child_mc_count; i++) {
 		if (child_mc_cache[i] != NULL && child_mc_cache[i]->pending_removal) {
 			MovieClip* _fpr_mc = child_mc_cache[i];
@@ -29571,6 +29581,8 @@ static void queueOwnOnUnload(MovieClip* child)
 			queueOnUnload(func, child);
 	}
 }
+
+void actionQueueOwnOnUnload(MovieClip* mc) { queueOwnOnUnload(mc); }
 
 // Recursively queue onUnload handlers for children of a removed MovieClip.
 // When a parent MC is removed, all its children are also removed and their
@@ -37981,6 +37993,16 @@ int actionBaseClipRemoved(void) {
 	// This is the Ruffle "continue_if_base_clip_exists" check.
 	if (g_current_executing_func != NULL && g_current_executing_func->base_clip != NULL) {
 		if (((MovieClip*)g_current_executing_func->base_clip)->avm1_removed) return 1;
+		// A SWF6+ function defined on a live clip runs to its end, also when the
+		// frame script that called it belongs to a removed clip (gnash
+		// action_execution_order_test: mc_blu's frame 2 calls _root.note, FP32;
+		// Flash Player 9 halted there, see the test's fp9 golden).
+		static int s_func_only = -1;
+#ifdef SWF_FUNC_BASE_HALT_OFF
+		s_func_only = 0;
+#endif
+		if (s_func_only < 0) { const char* e = getenv("SWF_FUNC_BASE_HALT"); s_func_only = !(e && e[0] == '0'); }
+		if (s_func_only && g_swf_version >= 6) return 0;
 	}
 	// Fall back to sprite frame base_clip (set by process_sprite_init_at_depth)
 	if (g_base_clip != NULL && g_base_clip->avm1_removed) return 1;
@@ -45617,6 +45639,37 @@ void actionQueueMCOnLoad(MovieClip* mc)
 	if (mc == NULL) return;
 	actionQueueCallback(NULL, aq_dispatch_mc_onload, (void*)mc,
 	                    AQ_PRIORITY_NORMAL, NULL, /*is_unload=*/0);
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+	// A clip attached by a DoInitAction loads after the frame's scripts, its own
+	// included (registerClassTest2 clip3, FP32).
+	extern int g_in_do_init_action;
+	extern int ng_place_onload_enabled(void);
+	if (g_in_do_init_action > 0 && ng_place_onload_enabled()) actionAQMarkLastLate();
+#endif
+}
+
+// A placed clip's onLoad comes from its own property or its class only: the
+// bare-variable fallback of actionDispatchMCOnLoad finds _root's handler
+// (gnash action_execution_order_test4).
+static void aq_dispatch_placed_onload(SWFAppContext* app_context, void* user)
+{
+	MovieClip* mc = (MovieClip*) user;
+	if (mc == NULL || mc->avm1_removed || mc->pending_removal || mc->depth == INT_MIN) return;
+	if (mc->dynamic_props == NULL) return;
+	ActionVar* ol = getPropertyWithPrototype((ASObject*) mc->dynamic_props, "onLoad", 6);
+	if (ol != NULL && ol->type == ACTION_STACK_VALUE_FUNCTION)
+		actionInvokeMCOnLoadFunc(app_context, mc, (ASFunction*) ol->data.numeric_value);
+}
+
+// The onLoad method of a timeline-placed clip (tag.c queue_placed_mc_onload).
+// late: runs after every script the tick queues (a class clip without clip events).
+void actionQueuePlacedMCOnLoad(MovieClip* mc, int late)
+{
+	if (mc == NULL) return;
+	actionQueueCallbackEx(NULL, aq_dispatch_placed_onload, (void*)mc,
+	                      AQ_PRIORITY_NORMAL, NULL, /*is_unload=*/0,
+	                      late ? AQ_KIND_ONLOAD : AQ_KIND_SCRIPT);
+	if (late) actionAQMarkLastLate();
 }
 
 // Flush all pending onLoad dispatches. Called after frame scripts complete.
@@ -65855,6 +65908,10 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 					}
 				}
 				MovieClip* _early_mc = findOrCreateMovieClip(app_context, _early_name, mc);
+				if (_early_mc != NULL && _early_mc->pending_removal) {
+					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)_early_mc);
+					return;
+				}
 				if (_early_mc != NULL) {
 					_early_mc->depth = (int)_early_depth - 16384;
 					// Mark as button MC if dictionary char is a Button — typeof needs this
@@ -66545,6 +66602,12 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 						return;
 					}
 					MovieClip* child_mc = findOrCreateMovieClip(app_context, child_name_buf, mc);
+					// A dying same-named clip does not own this entry (vacated
+					// removal): do not bind it to the entry's depth.
+					if (child_mc != NULL && child_mc->pending_removal) {
+						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)child_mc);
+						return;
+					}
 					if (child_mc != NULL) {
 						if (!child_mc->depth_swapped) child_mc->depth = (int)_scd - 16384;
 						if (_ctype == CHAR_TYPE_BUTTON) child_mc->is_button_mc = 1;
@@ -66611,6 +66674,10 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 				// Found as nested child of mc -- create MC with parent=mc and correct depth
 				// If depth was changed by swapDepths, don't overwrite from display list
 				MovieClip* child_mc = findOrCreateMovieClip(app_context, child_name_buf, mc);
+				if (child_mc != NULL && child_mc->pending_removal) {
+					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)child_mc);
+					return;
+				}
 				if (child_mc != NULL) {
 					if (!child_mc->depth_swapped) {
 						// Button-state child sprites use bias 16383 (Flash quirk).
@@ -72444,7 +72511,15 @@ static const char* cfPathLastSep(const char* name, u32 len)
 	return last;
 }
 
+static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer);
 void actionCallFunction(SWFAppContext* app_context, char* str_buffer)
+{
+	actionCallFunctionImpl(app_context, str_buffer);
+	if (g_aq_catchup_constructs && g_call_depth == 0 && !g_execution_halted)
+		actionAQDrainGotoConstructs(app_context);
+}
+
+static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 {
 	if (g_execution_halted) return;
 	g_scope_app_context = app_context;

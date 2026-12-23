@@ -111,6 +111,13 @@ void actionAQOrderMark(ActionQueueOrderMark* m);
 void actionAQOrderSortSince(const ActionQueueOrderMark* m);
 // s30 w1-exec-order: per-clip enterFrame before its own queued script.
 int actionAQExecEFEnabled(void);        // SWF_EXEC_ORDER_EF (default 1; needs MERGED)
+void actionAQMarkLastLate(void);
+void actionAQSettleLate(void);
+// Non-zero while a goto-placed clip's construct event may still be queued.
+extern int g_aq_catchup_constructs;
+void actionAQDrainGotoConstructs(SWFAppContext* app_context);
+void actionAQMoveMatchingToBack(void (*fn)(SWFAppContext*, void*),
+                                int (*match)(void* user, void* ud), void* ud);
 int actionAQExecHasPending(void);
 void actionAQRunExecNewer(SWFAppContext* app_context, size_t bound);
 

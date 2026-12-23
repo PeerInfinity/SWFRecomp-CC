@@ -1043,5 +1043,49 @@
     "reason": "The golden's host TZ was +0200 in April 2020 (CEST; any +2 zone prints the same single line). Our default NPT pin prints +0545. Row stays output_mismatch (161 other lines).",
     "rvf": "",
     "added": "2026-11-27"
+  },
+  {
+    "test": "from_gnash/misc-ming.all/action_order/ActionOrderTest3",
+    "file": "test.toml",
+    "upstream_sha256": "3ec2bea767cbe6fc88e029ea64d1e0986de82e1d72931bfe1f3116dfb596724d",
+    "fix": "from_gnash/misc-ming.all/action_order/ActionOrderTest3/test.toml",
+    "kind": "toml",
+    "evidence": "Flash Player 32 traces SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w1-exec-order/ActionOrderTest3.f30.lnx.txt and .f30.win.txt (s31 coordinator, direct): the golden is an exact prefix of both, and Flash keeps printing after it",
+    "reason": "The movie loops forever and the golden is a recording that was cut after a fixed time. Ruffle's num_ticks = 30 does not match that length; num_ticks = 10 prints exactly the golden.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 gnash recordings cut at another tick",
+    "added": "2026-12-23"
+  },
+  {
+    "test": "from_gnash/misc-ming.all/action_order/ActionOrderTest4",
+    "file": "test.toml",
+    "upstream_sha256": "3ec2bea767cbe6fc88e029ea64d1e0986de82e1d72931bfe1f3116dfb596724d",
+    "fix": "from_gnash/misc-ming.all/action_order/ActionOrderTest4/test.toml",
+    "kind": "toml",
+    "evidence": "Flash Player 32 traces SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w1-exec-order/ActionOrderTest4.f30.lnx.txt and .f30.win.txt (s31 coordinator, direct): the golden is an exact prefix of both, and Flash keeps printing after it",
+    "reason": "The movie loops forever and the golden is a recording that was cut after a fixed time. Ruffle's num_ticks = 30 does not match that length; num_ticks = 10 prints exactly the golden.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 gnash recordings cut at another tick",
+    "added": "2026-12-23"
+  },
+  {
+    "test": "from_gnash/misc-ming.all/register_class/RegisterClassTest4",
+    "file": "test.toml",
+    "upstream_sha256": "3ec2bea767cbe6fc88e029ea64d1e0986de82e1d72931bfe1f3116dfb596724d",
+    "fix": "from_gnash/misc-ming.all/register_class/RegisterClassTest4/test.toml",
+    "kind": "toml",
+    "evidence": "Flash Player 32 traces SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w1-exec-order/RegisterClassTest4.f30.lnx.txt and .f30.win.txt (s31 coordinator, direct): the golden is an exact prefix of both, and Flash keeps printing after it",
+    "reason": "The movie loops forever and the golden is a recording that was cut after a fixed time. Ruffle's num_ticks = 30 does not match that length; num_ticks = 8 prints exactly the golden.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 gnash recordings cut at another tick",
+    "added": "2026-12-23"
+  },
+  {
+    "test": "from_gnash/misc-ming.all/action_order/PlaceAndRemove",
+    "file": "test.toml",
+    "upstream_sha256": "b2ace36a9ef35243f2f443ee063599bce0ba129d1c64eef7391896f22142e8a8",
+    "fix": "from_gnash/misc-ming.all/action_order/PlaceAndRemove/test.toml",
+    "kind": "toml",
+    "evidence": "Flash Player 32 traces SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w1-exec-order/PlaceAndRemove.f200.lnx.txt and .f200.win.txt (s31 coordinator, direct): the golden is an exact prefix of both, and Flash keeps printing after it",
+    "reason": "The movie loops forever and the golden is a recording that was cut after a fixed time. Ruffle's num_ticks = 30 does not match that length; num_ticks = 192 prints exactly the golden. Both player-version variants share this num_ticks; 192 fits the fp10 golden.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 gnash recordings cut at another tick",
+    "added": "2026-12-23"
   }
 ]

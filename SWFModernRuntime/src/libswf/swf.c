@@ -329,6 +329,7 @@ void ng_runPendingRootGotoFromEvent(SWFAppContext* app_context)
 
 void ng_executeGotoCatchUp(SWFAppContext* app_context)
 {
+	actionAQSettleLate();  // s31 w1-exec-order
 	if (!goto_from_action || !manual_next_frame) return;
 
 	DisplayObject* saved_sprite_dl = NULL;

@@ -776,6 +776,80 @@ static void process_sprite_needs_init(SWFAppContext* app_context, MovieClip* par
 		process_sprite_init_at_depth(app_context, parent_mc, i);
 }
 
+// s31 w1-exec-order: SWF_PLACE_ONLOAD=0 (browser -DSWF_PLACE_ONLOAD_OFF)
+// restores the old onLoad slot of placed clips.
+int ng_place_onload_enabled(void)
+{
+	static int s = -1;
+#ifdef SWF_PLACE_ONLOAD_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_PLACE_ONLOAD"); s = !(e && e[0] == '0'); }
+	return s;
+}
+
+// s31 w1-exec-order: SWF_NESTED_ONUNLOAD=0 (browser -DSWF_NESTED_ONUNLOAD_OFF)
+// drops the onUnload method of a named nested clip removed with its parent.
+int ng_nested_onunload_enabled(void)
+{
+	static int s = -1;
+#ifdef SWF_NESTED_ONUNLOAD_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_NESTED_ONUNLOAD"); s = !(e && e[0] == '0'); }
+	return s;
+}
+
+// s31 w1-exec-order: SWF_REPLAY_REMOVE=0 (browser -DSWF_REPLAY_REMOVE_OFF)
+// restores the old Remove of a clip placed by the same backward replay.
+int ng_replay_remove_enabled(void)
+{
+	static int s = -1;
+#ifdef SWF_REPLAY_REMOVE_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_REPLAY_REMOVE"); s = !(e && e[0] == '0'); }
+	return s;
+}
+
+// s31 w1-exec-order: SWF_GOTO_LOAD_SLOT=0 (browser -DSWF_GOTO_LOAD_SLOT_OFF)
+// queues every goto-placed clip's load event at its placement again.
+int ng_goto_load_slot_enabled(void)
+{
+	static int s = -1;
+#ifdef SWF_GOTO_LOAD_SLOT_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_GOTO_LOAD_SLOT"); s = !(e && e[0] == '0'); }
+	return s;
+}
+
+// s31 w1-exec-order: SWF_GOTO_CONSTRUCT_EARLY=0 (browser -DSWF_GOTO_CONSTRUCT_EARLY_OFF)
+// leaves a goto-placed clip's construct event to the next ShowFrame.
+int ng_goto_construct_early_enabled(void)
+{
+	static int s = -1;
+#ifdef SWF_GOTO_CONSTRUCT_EARLY_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_GOTO_CONSTRUCT_EARLY"); s = !(e && e[0] == '0'); }
+	return s;
+}
+
+// The clip of a LIVE display entry: a same-named clip waiting in the
+// removed-depth zone never owns one (s31 w1-exec-order).
+int ng_remove_place_vacate_enabled(void);
+static MovieClip* ng_live_entry_mc(SWFAppContext* app_context, const char* name, MovieClip* parent)
+{
+	int saved_skip = g_skip_pending_removal_mc;
+	if (ng_remove_place_vacate_enabled()) g_skip_pending_removal_mc = 1;
+	MovieClip* mc = actionFindOrCreateMovieClip(app_context, name, parent);
+	g_skip_pending_removal_mc = saved_skip;
+	return mc;
+}
+
+static void aq_dispatch_clip_load(SWFAppContext* app_context, void* user);
+static int clip_load_is_for(void* user, void* obj);
 static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* parent_mc, size_t i)
 {
 		DisplayObject* obj = &display_list[i];
@@ -793,7 +867,7 @@ static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* 
 			// _parent preloading and base_clip context work correctly.
 			MovieClip* child_mc = NULL;
 			if (obj->instance_name != NULL)
-				child_mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
+				child_mc = ng_live_entry_mc(app_context, obj->instance_name, parent_mc);
 			else
 			{
 				char anon_name[32];
@@ -865,6 +939,11 @@ static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* 
 			int was_eager_catchup = (obj->sprite_needs_init == 2);
 			int was_eager_normal = (obj->sprite_needs_init == 3);
 			obj->sprite_needs_init = 0;
+			if (obj->load_deferred)
+			{
+				obj->load_deferred = 0;
+				actionAQMoveMatchingToBack(aq_dispatch_clip_load, clip_load_is_for, obj);
+			}
 
 			// Track root DL for inline catch-up (only on outermost sprite init)
 			if (g_sprite_init_depth == 0) {
@@ -991,7 +1070,7 @@ static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* 
 				// expects loadOrder to stay "0+").
 				extern int g_swf_version;
 				extern void* lookupRegisteredClassByCharId(size_t char_id, int swf_version, const char** out_export_name);
-				if (_rc_export != NULL && child_mc != NULL
+				if (_rc_export != NULL && child_mc != NULL && !obj->onload_queued
 				    && lookupRegisteredClassByCharId(obj->char_id, g_swf_version, NULL) != NULL)
 					actionQueueMCOnLoad(child_mc);
 			}
@@ -13239,7 +13318,7 @@ static void aq_dispatch_clip_load(SWFAppContext* app_context, void* user)
 	MovieClip* saved_ctx = g_current_context;
 	if (pcl->obj != NULL && pcl->obj->instance_name != NULL) {
 		MovieClip* parent = pcl->parent_mc ? pcl->parent_mc : &root_movieclip;
-		MovieClip* mc = actionFindOrCreateMovieClip(
+		MovieClip* mc = ng_live_entry_mc(
 			app_context, pcl->obj->instance_name, parent);
 		if (mc) actionSetCurrentContext(mc);
 		sync_sprite_counters_pre_init(pcl->obj, mc);
@@ -13308,9 +13387,61 @@ static void queue_clip_load_events_kind(SWFAppContext* app_context, size_t depth
 // Original signature wrapper used by the gated NO_GRAPHICS||OFFSCREEN_RENDER
 // callers. Browser-WASM uses AQ_KIND_LOAD via queue_clip_load_events_kind
 // directly so the drain happens later (after sprite children are populated).
+static int clip_load_is_for(void* user, void* obj)
+{
+	return user != NULL && (void*)((PendingClipLoad*)user)->obj == obj;
+}
+
 static void queue_clip_load_events(SWFAppContext* app_context, size_t depth)
 {
+	display_list[depth].load_deferred = 0;
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+	// A clip a goto places runs its frame-1 script after the replay; that is
+	// where process_sprite_init_at_depth moves its load event
+	// (action_execution_order_test6 `4+x+5+xx`, FP32). A clip the sweep removes
+	// again keeps the load in its placement slot.
+	extern int actionGotoCatchupActive(void);
+	if (actionGotoCatchupActive() && display_list[depth].sprite_needs_init
+	    && ng_goto_load_slot_enabled())
+	{
+		display_list[depth].load_deferred = 1;
+	}
+#endif
 	queue_clip_load_events_kind(app_context, depth, AQ_KIND_SCRIPT);
+}
+
+// s31 w1-exec-order: the onLoad METHOD of a timeline-placed clip (FP32: gnash
+// registerClassTest2, action_execution_order_extend_test, ActionOrderTest3/4/5).
+//   - A clip with ANY clip event runs its onLoad method in its load event's
+//     slot: right after onClipEvent(load), before its own frame-1 script. The
+//     handler is looked up then, so a root script of the same frame can still
+//     install it.
+//   - A clip without clip events has a load event only when its symbol has a
+//     registered class, and it runs after every script the tick queued.
+// A placement replayed by a goto keeps the old slot (process_sprite_init_at_depth).
+static void queue_placed_mc_onload(SWFAppContext* app_context, size_t depth, size_t char_id)
+{
+	DisplayObject* obj = &display_list[depth];
+	obj->onload_queued = 0;
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+	extern int g_swf_version;
+	extern int actionGotoCatchupActive(void);
+	extern void* lookupRegisteredClassByCharId(size_t char_id, int swf_version, const char** out_export_name);
+	extern void actionQueuePlacedMCOnLoad(MovieClip* mc, int late);
+	if (!ng_place_onload_enabled()) return;
+	if (!obj->sprite_needs_init || obj->instance_name == NULL) return;
+	if (dictionary[char_id].type != CHAR_TYPE_SPRITE) return;
+	if (actionGotoCatchupActive() || (catch_up_mode && g_eager_init_depth == 0)) return;
+	int has_events = obj->clip_action_count > 0;
+	if (!has_events && lookupRegisteredClassByCharId(char_id, g_swf_version, NULL) == NULL) return;
+	MovieClip* mc = actionFindOrCreateMovieClip(app_context, obj->instance_name,
+		g_current_context ? g_current_context : &root_movieclip);
+	if (mc == NULL) return;
+	obj->onload_queued = 1;
+	actionQueuePlacedMCOnLoad(mc, !has_events);
+#else
+	(void)app_context; (void)char_id;
+#endif
 }
 
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER) // reopen gate
@@ -13526,6 +13657,7 @@ static void rewindDropButtonWrapper(SWFAppContext* app_context, size_t depth)
 		actionInvalidateCachedMovieClip(app_context, e->instance_name, (int)depth);
 }
 
+static int ng_vacate_pending_removal(size_t depth);
 void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u32 transform_id, u32 cxform_id, u16 clip_depth, u8 is_replace)
 {
 	// g_tag_skip_mode (a goto's scripts-only target replay): every build since s28
@@ -13541,6 +13673,15 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	// In script_only_mode (Phase 2), placement is already done from Phase 1 — skip entirely.
 	if (g_script_only_mode) {
 		ng_script_only_place(app_context, depth, char_id);
+		return;
+	}
+	if (char_id != 0 && ng_vacate_pending_removal(depth))
+	{
+		// Name lookups made by the placement must not return the dying clip.
+		int saved_skip = g_skip_pending_removal_mc;
+		g_skip_pending_removal_mc = 1;
+		tagPlaceObject2(app_context, depth, char_id, transform_id, cxform_id, clip_depth, 0);
+		g_skip_pending_removal_mc = saved_skip;
 		return;
 	}
 
@@ -14347,6 +14488,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 		MovieClip* _parent_for_mc = g_current_context ? g_current_context : &root_movieclip;
 		actionFindOrCreateMovieClip(app_context, display_list[depth].instance_name, _parent_for_mc);
 	}
+	queue_placed_mc_onload(app_context, depth, char_id);
 
 	// Eagerly execute sprite frame 0 immediately after placement so the sprite's
 	// internal display list is populated BEFORE the parent frame's ActionScript runs.
@@ -14501,6 +14643,16 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	}
 #endif
 	ng_ensureDisplayListSize(app_context, depth);
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+	if (char_id != 0 && ng_vacate_pending_removal(depth))
+	{
+		int saved_skip = g_skip_pending_removal_mc;
+		g_skip_pending_removal_mc = 1;
+		tagPlaceObject2Ratio(app_context, depth, char_id, transform_id, cxform_id, clip_depth, ratio, 0);
+		g_skip_pending_removal_mc = saved_skip;
+		return;
+	}
+#endif
 
 
 	// Phase 3: Refuse Place (move=0, has_character=1) of a DIFFERENT character on
@@ -14906,6 +15058,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 		MovieClip* _parent_for_mc = g_current_context ? g_current_context : &root_movieclip;
 		actionFindOrCreateMovieClip(app_context, display_list[depth].instance_name, _parent_for_mc);
 	}
+	queue_placed_mc_onload(app_context, depth, char_id);
 
 	// Eagerly execute sprite frame 0 immediately after placement so the sprite's
 	// internal display list is populated BEFORE the parent frame's ActionScript runs.
@@ -15182,6 +15335,10 @@ typedef struct {
 	void* queued_dl_array;
 	size_t orig_char_id;
 	char orig_instance_name[64];
+	// s31 w1-exec-order: the removed entry itself, moved out of its slot by a
+	// same-frame Place at the same depth (ng_vacate_pending_removal). NULL
+	// while the entry still sits in its slot.
+	DisplayObject* parked;
 } PendingFinalizeEntry;
 // s28 w1-leads: growable (was a fixed NG_PENDING_FINALIZE_CAP = 256: the 257th
 // handler-bearing removal of one tick was dropped, so its clip was never
@@ -15526,7 +15683,58 @@ static void clear_display_entry(SWFAppContext* app_context, size_t depth);
 int ng_depth_has_pending_finalize(size_t depth)
 {
 	for (int i = 0; i < ng_pending_finalize_count; i++) {
-		if (ng_pending_finalize_entries[i].depth == depth) return 1;
+		if (ng_pending_finalize_entries[i].depth == depth
+		    && ng_pending_finalize_entries[i].parked == NULL) return 1;
+	}
+	return 0;
+}
+
+// s31 w1-exec-order: kill switch for the Remove+Place vacate and the class
+// onLoad slot. SWF_REMOVE_PLACE_VACATE=0 (browser -DSWF_REMOVE_PLACE_VACATE_OFF).
+int ng_remove_place_vacate_enabled(void)
+{
+	static int s = -1;
+#ifdef SWF_REMOVE_PLACE_VACATE_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_REMOVE_PLACE_VACATE"); s = !(e && e[0] == '0'); }
+	return s;
+}
+
+// s31 w1-exec-order: RemoveObject2 of a clip with an unload handler, then a
+// Place at the same depth in the same frame (gnash misc-ming action_order/
+// ActionOrderTest3/4/5, FP32). Flash frees the depth at the Remove: the dying
+// clip moves to the removed-depth zone, where it keeps its own properties and
+// still answers to its name until the end of the tick, and the Place
+// instantiates a NEW clip. We deferred the whole removal, so the Place found
+// the old entry in its slot and merged with it (same clip object, or no new
+// instance at all when the character matched). Moves the entry out of the slot
+// and marks its clip removed; run_pending_finalize releases it.
+// Returns 1 when the slot was vacated.
+static int ng_vacate_pending_removal(size_t depth)
+{
+	if (!ng_remove_place_vacate_enabled()) return 0;
+	for (int i = 0; i < ng_pending_finalize_count; i++) {
+		PendingFinalizeEntry* e = &ng_pending_finalize_entries[i];
+		if (e->depth != depth || e->parked != NULL) continue;
+		if (e->queued_dl_array != (void*)display_list) continue;
+		if (depth > max_depth || display_list[depth].char_id == 0) continue;
+		DisplayObject* p = (DisplayObject*) malloc(sizeof(DisplayObject));
+		if (p == NULL) return 0;
+		*p = display_list[depth];
+		e->parked = p;
+		// The slot no longer owns the child list or the name.
+		display_list[depth].sprite_display_list = NULL;
+		display_list[depth].sprite_max_depth = 0;
+		display_list[depth].sprite_dl_capacity = 0;
+		display_list[depth].instance_name = NULL;
+		display_list[depth].instance_name_owned = 0;
+		display_list[depth].resolved_mc = NULL;
+		display_list[depth].ng_under = NULL;
+		clear_display_entry(NULL, depth);
+		actionMarkMCPendingRemovalDirect(e->mc, e->swf_depth);
+		{ extern int g_vacated_removals; g_vacated_removals++; }
+		return 1;
 	}
 	return 0;
 }
@@ -15547,6 +15755,7 @@ void queue_pending_finalize_mc(MovieClip* mc, int swf_depth, size_t depth)
 	slot->swf_depth = swf_depth;
 	slot->depth = depth;
 	slot->queued_dl_array = (void*)display_list;
+	slot->parked = NULL;
 	slot->orig_char_id = (depth <= max_depth) ? display_list[depth].char_id : 0;
 	slot->orig_instance_name[0] = '\0';
 	if (depth <= max_depth && display_list[depth].instance_name != NULL) {
@@ -15583,6 +15792,23 @@ void run_pending_finalize(SWFAppContext* app_context)
 	for (int i = 0; i < n; i++) {
 		PendingFinalizeEntry* e = &list[i];
 		actionMarkMCPendingRemovalDirect(e->mc, e->swf_depth);
+		if (e->parked != NULL)
+		{
+			// Vacated by a same-frame Place: release the parked entry through
+			// the ordinary clear path, on a one-slot list of its own.
+			DisplayObject* saved_dl = display_list;
+			size_t saved_max = max_depth;
+			size_t saved_cap = display_list_capacity;
+			display_list = e->parked;
+			max_depth = 0;
+			display_list_capacity = 1;
+			clear_display_entry(app_context, 0);
+			display_list = saved_dl;
+			max_depth = saved_max;
+			display_list_capacity = saved_cap;
+			free(e->parked);
+			continue;
+		}
 		// Skip clear_display_entry when the slot has been overwritten by a
 		// same-frame fresh placement under a *different* instance name (a
 		// distinct MovieClip — the new placement's data must survive into the
@@ -15899,7 +16125,20 @@ static void fire_entry_unloads(SWFAppContext* app_context,
 	// The parent's sprite_display_list will be freed by clear_display_entry,
 	// making child MC's display_obj a dangling pointer.
 	if (obj->instance_name != NULL)
+	{
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+		// s31 w1-exec-order: the child's own onUnload METHOD runs too, before its
+		// parent's (gnash action_execution_order_extend_test `mc_blu user-defined
+		// UNLOAD executed`, FP32). The invalidation below hides the clip from
+		// actionQueueDynamicChildUnloads.
+		if (ng_nested_onunload_enabled() && dictionary[obj->char_id].type == CHAR_TYPE_SPRITE)
+		{
+			extern void actionQueueOwnOnUnload(MovieClip* mc);
+			actionQueueOwnOnUnload(actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc));
+		}
+#endif
 		actionInvalidateCachedMovieClip(app_context, obj->instance_name, (int)i);
+	}
 }
 
 static void fire_recursive_child_unloads(SWFAppContext* app_context,
@@ -16027,6 +16266,18 @@ void tagRemoveObject2(SWFAppContext* app_context, size_t depth)
 		// handles its own MarkMCPendingRemoval for replaced entries; here the
 		// entry is just stale state that ng_display_cleanup_unplaced_after will
 		// clear later.
+		// s31 w1-exec-order: a clip this same backward replay PLACED (fresh, not
+		// a survivor) and removes before the target frame is removed for real, as
+		// in a forward sweep: it stays reachable for the rest of the tick, then
+		// its unload runs (gnash loop_test6/7 `movieClip unloaded`, FP32).
+		// Returning early left it on the stage for good. A Remove on the TARGET
+		// frame keeps the old behaviour: action_execution_order_test6 (FP32) goes
+		// 9 -> 5 -> 4 and frame 5's Remove neither unloads nor re-constructs.
+		extern int actionGotoCatchupActive(void);
+		int replay_fresh = catch_up_backward && actionGotoCatchupActive()
+			&& current_frame < catch_up_target
+			&& display_list[depth].sprite_needs_init
+			&& ng_replay_remove_enabled();
 		if (catch_up_mode)
 		{
 			int has_own_unload_cu = 0;
@@ -16065,7 +16316,7 @@ void tagRemoveObject2(SWFAppContext* app_context, size_t depth)
 			// see avm1/unload_nested_child).
 			if (has_own_unload_cu)
 			{
-				if (catch_up_backward) return;
+				if (catch_up_backward && !replay_fresh) return;
 				if (display_list[depth].instance_name != NULL) {
 					MovieClip* _ro2_cu_mc = actionFindOrCreateMovieClip(
 						app_context, display_list[depth].instance_name, &root_movieclip);
@@ -16256,6 +16507,8 @@ void tagDefineSpriteEx(SWFAppContext* app_context, size_t char_id, frame_func* f
 // Rows are allocated lazily (8 KiB per movie that runs an init action).
 static u8* g_init_action_done[256];
 
+// Non-zero while a DoInitAction script runs (action.c actionQueueMCOnLoad).
+int g_in_do_init_action = 0;
 void tagDoInitActionGuarded(SWFAppContext* app_context, size_t char_id, frame_func action)
 {
 	u8 movie = g_current_movie_id;
@@ -16266,7 +16519,9 @@ void tagDoInitActionGuarded(SWFAppContext* app_context, size_t char_id, frame_fu
 		if (row[id >> 3] & (1u << (id & 7))) return;
 		row[id >> 3] |= (u8)(1u << (id & 7));
 	}
+	g_in_do_init_action++;
 	action(app_context);
+	g_in_do_init_action--;
 }
 
 // s27 w1-timers-robustness (landed w2-timers-land): DoInitAction blocks on frames a root

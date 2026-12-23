@@ -21,11 +21,13 @@ typedef struct {
 	ActionQueueKind kind;
 	size_t order_key;       // s29 browser-attach-order: advancing clip's place_seq (0 = none)
 	size_t exec_key;        // s30 w1-exec-order: order_key kept after the block sort (0 = none)
+	int late;               // s31 w1-exec-order: runs after every script the tick queued
 } ActionQueueEntry;
 
 // Read from libswf — global goto-catchup flag set during ng_executeGotoCatchUp.
 extern int catch_up_mode;
 
+int g_aq_catchup_constructs = 0;
 static ActionQueueEntry* g_aq = NULL;
 static size_t g_aq_count = 0;
 static size_t g_aq_cap = 0;
@@ -113,6 +115,58 @@ void actionQueueCallbackEx(SWFAppContext* app_context,
 	e->kind = kind;
 	e->order_key = g_aq_order_key;
 	e->exec_key = 0;
+	e->late = 0;
+	if (kind == AQ_KIND_CLIP_CONSTRUCT && catch_up_mode) g_aq_catchup_constructs = 1;
+}
+
+// s31 w1-exec-order: the constructs of a goto's clips run when the first
+// function the script calls after the goto returns, not at the end of the tick
+// (gnash displaylist_depths_test2: after note(); _test3: after check_equals();
+// both FP32, both a GotoFrame opcode followed by CallFunction).
+void actionAQDrainGotoConstructs(SWFAppContext* app_context)
+{
+	extern int ng_goto_construct_early_enabled(void);
+	g_aq_catchup_constructs = 0;
+	if (ng_goto_construct_early_enabled())
+		actionDrainActionQueueByKind(app_context, AQ_KIND_CLIP_CONSTRUCT);
+}
+
+// s31 w1-exec-order: a class clip placed without clip events (or attached by a
+// DoInitAction) runs its onLoad after every script and attach init of the tick
+// (FP32 registerClassTest2, ActionOrderTest5). The script drains skip a late
+// entry; tagShowFrame's actionFlushPendingOnLoads runs it.
+void actionAQMarkLastLate(void)
+{
+	if (g_aq_count > 0) g_aq[g_aq_count - 1].late = 1;
+}
+
+// Moves every entry of `fn` whose user data matches to the back, in order.
+void actionAQMoveMatchingToBack(void (*fn)(SWFAppContext*, void*),
+                                int (*match)(void* user, void* ud), void* ud)
+{
+	size_t n = g_aq_count;
+	for (size_t i = 0, seen = 0; seen < n; seen++) {
+		if (g_aq[i].fn != fn || !match(g_aq[i].user, ud)) { i++; continue; }
+		ActionQueueEntry t = g_aq[i];
+		memmove(&g_aq[i], &g_aq[i + 1], (n - i - 1) * sizeof(*g_aq));
+		g_aq[n - 1] = t;
+	}
+}
+
+// A goto starting inside a script: the pending loads run before the target
+// frame's scripts (ActionOrderTest5 `dynamic load` before `Frame 2 actions`),
+// so they become ordinary entries at the back of the queue.
+void actionAQSettleLate(void)
+{
+	size_t n = g_aq_count;
+	for (size_t i = 0, seen = 0; seen < n; seen++) {
+		if (!g_aq[i].late) { i++; continue; }
+		ActionQueueEntry t = g_aq[i];
+		memmove(&g_aq[i], &g_aq[i + 1], (n - i - 1) * sizeof(*g_aq));
+		t.late = 0;
+		t.exec_key = 0;
+		g_aq[n - 1] = t;
+	}
 }
 
 void actionQueueCallback(SWFAppContext* app_context,
@@ -195,6 +249,18 @@ static void aq_drain(SWFAppContext* app_context, const DrainFilter* f)
 			|| ((entry.kind == AQ_KIND_CLIP_INIT
 			     || entry.kind == AQ_KIND_REGISTER_CTOR)
 			    && !entry.queued_in_catchup);
+		// ... but not a clip the sweep DESTROYED: with no unload handler it is
+		// gone at once and never constructs (gnash loop_test6 `movieClip1`, FP32).
+		// test6's clips have unload handlers, so they are still pending.
+		extern int ng_replay_remove_enabled(void);
+		if (entry.kind == AQ_KIND_CLIP_CONSTRUCT && entry.queued_in_catchup
+		    && entry.clip && entry.clip->depth == INT_MIN && ng_replay_remove_enabled())
+			continue;
+		// The initialize event follows the same rule (loop_test6 `movieClip2
+		// initialized` for a clip the replay placed and removed).
+		if (entry.kind == AQ_KIND_CLIP_INIT && entry.clip
+		    && entry.clip->depth != INT_MIN && ng_replay_remove_enabled())
+			fires_chronologically = 1;
 		if (!entry.is_unload && entry.clip && !fires_chronologically) {
 			if (entry.clip->avm1_removed || entry.clip->pending_removal) {
 				continue;
@@ -309,7 +375,7 @@ void actionDrainAllInPriorityOrder(SWFAppContext* app_context)
 		int found_script = 0;
 		for (size_t i = 0; i < g_aq_count; i++) {
 			ActionQueueKind k = g_aq[i].kind;
-			if (k == AQ_KIND_ONLOAD || k == AQ_KIND_SCRIPT) {
+			if ((k == AQ_KIND_ONLOAD || k == AQ_KIND_SCRIPT) && !g_aq[i].late) {
 				found_script = 1;
 				break;
 			}
@@ -335,7 +401,7 @@ static int aq_drain_one_onload_or_script(SWFAppContext* app_context)
 	int best_pri = -1;
 	for (size_t i = 0; i < g_aq_count; i++) {
 		ActionQueueEntry* e = &g_aq[i];
-		if (e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) continue;
+		if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
 		int pri = (int)e->priority;
 		if (pri > best_pri) {
 			best_pri = pri;
@@ -486,6 +552,7 @@ int actionAQExecHasPending(void)
 	if (!actionAQExecEFEnabled()) return 0;
 	for (size_t i = 0; i < g_aq_count; i++)
 		if (g_aq[i].exec_key != 0
+		    && !g_aq[i].late
 		    && (g_aq[i].kind == AQ_KIND_ONLOAD || g_aq[i].kind == AQ_KIND_SCRIPT)) return 1;
 	return 0;
 }
@@ -514,7 +581,7 @@ void actionAQRunExecNewer(SWFAppContext* app_context, size_t bound)
 		int best = -1, best_pri = -1;
 		for (size_t i = 0; i < g_aq_count; i++) {
 			const ActionQueueEntry* e = &g_aq[i];
-			if (e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) continue;
+			if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
 			if ((int)e->priority > best_pri) { best_pri = (int)e->priority; best = (int)i; }
 		}
 		if (best < 0 || g_aq[best].exec_key <= bound) break;
@@ -549,7 +616,7 @@ void actionDrainOnloadScriptAbove(SWFAppContext* app_context, size_t floor)
 		int best_pri = -1;
 		for (size_t i = floor; i < g_aq_count; i++) {
 			ActionQueueEntry* e = &g_aq[i];
-			if (e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) continue;
+			if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
 			int pri = (int)e->priority;
 			if (pri > best_pri) {
 				best_pri = pri;
@@ -623,7 +690,7 @@ void actionDrainOnloadAndScript(SWFAppContext* app_context)
 		int best_pri = -1;
 		for (size_t i = 0; i < g_aq_count; i++) {
 			ActionQueueEntry* e = &g_aq[i];
-			if (e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) continue;
+			if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
 			int pri = (int)e->priority;
 			if (pri > best_pri) {
 				best_pri = pri;
