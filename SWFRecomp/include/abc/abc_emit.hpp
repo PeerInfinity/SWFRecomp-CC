@@ -51,6 +51,7 @@ namespace abc
 		bool verified = false;
 		IrMethod ir;
 		std::string verify_error;
+		bool load_error = false;  // the stub for a whole rejected ABC
 	};
 
 	class AbcEmitter

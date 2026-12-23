@@ -284,6 +284,67 @@ static void swf9_goto_cleanup_push(Avm2Context* ctx, Avm2Object* obj,
 	avm2_display_mark_frame_work(ctx, obj);
 }
 
+// SWF<=9 gotos run while the Construct phase walks the display list (an
+// ADDED / ADDED_TO_STAGE handler of a clip the timeline just placed). Flash
+// constructs the children of the new frames at the END of that phase, before
+// frameConstructed, in the order of the gotos and not in display-list order
+// (FP32 goldens avm2/swf_9_goto_in_added_handler{,_order},
+// _added_to_stage_handler). Ruffle constructs them when the walk reaches the
+// clip, or a frame late if it already passed it.
+static Avm2Object** g_swf9_cgoto;
+static uint32_t g_swf9_cgoto_count, g_swf9_cgoto_cap;
+static uint8_t g_swf9_cgoto_walking;  // inside the tick's Construct walk
+
+static void check_has_pending_script(Avm2DisplayObjectExt* ext);
+static void construct_frame_obj(Avm2Context* ctx, Avm2Object* obj);
+
+static void swf9_construct_goto_push(Avm2Context* ctx, Avm2Object* obj,
+                                     Avm2DisplayObjectExt* ext)
+{
+	// A clip still inside its own constructor keeps the constructor-time
+	// rules (Sprite.constructChildren owns its children).
+	if (ctx->frame_phase != PHASE_CONSTRUCT || !ext->initialized) return;
+	if (!g_swf9_cgoto_walking)
+	{
+		// frameConstructed handler: the walk is over, so only the frame
+		// script still has to be armed. The frame-script pass constructs the
+		// children right before it (swf9_construct_goto_children; FP32 golden
+		// avm2/swf_9_goto_in_frame_constructed_handler).
+		check_has_pending_script(ext);
+		return;
+	}
+	if (ext->swf9_goto_construct_queued) return;
+	if (g_swf9_cgoto_count == g_swf9_cgoto_cap)
+	{
+		uint32_t nc = g_swf9_cgoto_cap > 0 ? g_swf9_cgoto_cap * 2 : 8;
+		Avm2Object** grown = avm2_alloc(ctx, nc * sizeof(Avm2Object*));
+		if (g_swf9_cgoto_count > 0)
+			memcpy(grown, g_swf9_cgoto, g_swf9_cgoto_count * sizeof(Avm2Object*));
+		if (g_swf9_cgoto != NULL) heap_free(ctx->app, g_swf9_cgoto);
+		g_swf9_cgoto = grown;
+		g_swf9_cgoto_cap = nc;
+	}
+	g_swf9_cgoto[g_swf9_cgoto_count++] = obj;
+	ext->swf9_goto_construct_queued = 1;
+}
+
+// End of the tick's Construct walk. A constructor run here can goto another
+// clip, which joins the tail, so the bound is re-read.
+static void swf9_construct_goto_drain(Avm2Context* ctx)
+{
+	for (uint32_t i = 0; i < g_swf9_cgoto_count; i++)
+	{
+		Avm2Object* obj = g_swf9_cgoto[i];
+		Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
+		if (ext == NULL) continue;
+		ext->swf9_goto_construct_queued = 0;
+		avm2_display_mark_frame_work(ctx, obj);
+		construct_frame_obj(ctx, obj);
+	}
+	g_swf9_cgoto_count = 0;
+	g_swf9_cgoto_walking = 0;
+}
+
 // Class -> SymbolClass char binding (built at stage build).
 typedef struct SymbolClassMap
 {
@@ -1252,6 +1313,16 @@ static Avm2Object* avm2_root_of(Avm2Context* ctx, Avm2Object* obj)
 		node = ext->parent;
 	}
 	return NULL;
+}
+
+// A Loader-loaded IMAGE is an AVM2 root of its own (`root` and `loaderInfo`,
+// avm2/loader_image_root) but not a movie: it has no stage-space transform and
+// no default PerspectiveProjection.
+static int is_loaded_image_root(Avm2Context* ctx, Avm2Object* obj,
+                                const Avm2DisplayObjectExt* ext)
+{
+	return ext->is_root && ext->loader_info != NULL
+	       && class_is_a(obj->cls, ctx->builtins.bitmap_class);
 }
 
 static Avm2Object* stage_of(Avm2Context* ctx, Avm2Object* obj)
@@ -2435,6 +2506,7 @@ static void enter_frame_obj(Avm2Context* ctx, Avm2Object* obj)
 {
 	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
 	if (ext == NULL) return;
+	ext->nested_script_pass = 0;
 	int skip = ext->skip_next_enter_frame;
 	// Children first, REVERSED render order.
 	for (uint32_t i = ext->render_len; i > 0; i--)
@@ -2548,6 +2620,13 @@ static void construct_frame_obj(Avm2Context* ctx, Avm2Object* obj)
 			// nested construct pass (e.g. a no-op goto inside a child's
 			// ctor) must not construct the remaining children.
 			if (cext != NULL && !cext->constructed && ext->running_construct_frame)
+			{
+				continue;
+			}
+			// Placed by a SWF<=9 goto during this walk: constructed at the end
+			// of the phase (swf9_construct_goto_drain).
+			if (cext != NULL && !cext->constructed
+			    && ext->swf9_goto_construct_queued)
 			{
 				continue;
 			}
@@ -2812,7 +2891,7 @@ static void run_frame_script_cleanup(Avm2Context* ctx)
 {
 	// Ruffle's queue is a VecDeque drained with pop_front, and the drain is
 	// re-entrant: a queued script can run a no-op goto, and
-	// run_inner_goto_frame CLEARS the queue (g_fs_cleanup_count = 0) and then
+	// run_inner_goto_frame EMPTIES the queue (g_fs_cleanup_count = 0) and then
 	// lets the inner walk push fresh entries onto it. A read index into the
 	// array loses those (it is already past the front), so pop from the front
 	// for real.
@@ -2843,6 +2922,17 @@ void avm2_display_inner_goto_frame(Avm2Context* ctx)
 		return;  // caller sets skip_next_enter_frame instead
 	}
 	uint8_t old_phase = ctx->frame_phase;
+	// The nested frame's own script pass runs the clips on the cleanup queue,
+	// even one whose script was REPLACED after it already ran on this frame
+	// (FP32 golden timeline/frame_script_cleanup_replace_then_goto; Ruffle
+	// ec0cb89c2).
+	for (uint32_t i = 0; i < g_fs_cleanup_count; i++)
+	{
+		Avm2DisplayObjectExt* qe = avm2_display_ext_of(ctx, g_fs_cleanup[i]);
+		if (qe == NULL) continue;
+		qe->last_queued_script_frame = -1;
+		avm2_display_mark_frame_work(ctx, g_fs_cleanup[i]);
+	}
 	g_fs_cleanup_count = 0;
 
 	int prof = goto_prof_on();
@@ -3365,6 +3455,7 @@ static void run_goto(Avm2Context* ctx, Avm2Object* obj, uint16_t frame, int is_i
 		{
 			ext->skip_next_enter_frame = 1;
 			swf9_goto_cleanup_push(ctx, obj, ext);
+			swf9_construct_goto_push(ctx, obj, ext);
 		}
 		else
 		{
@@ -3402,7 +3493,10 @@ static void mc_goto_frame(Avm2Context* ctx, Avm2Object* obj, uint16_t frame, int
 		ext->queued_goto_frame = frame;
 		ext->queued_goto_stop = (stop == MC_GOTO_PLAY_FLAG) ? MC_GOTO_PLAY_FLAG
 		                      : (stop ? 1 : 0);
-		if (frame < ext->frame_script_cap
+		// SWF<=9 only: from SWF 10 on the goto's nested frame runs the target
+		// script, and since that frame re-arms every queued clip, queueing the
+		// clip here would make it rerun its script forever (Ruffle ec0cb89c2).
+		if (ctx->swf_version <= 9 && frame < ext->frame_script_cap
 		    && ext->frame_scripts[frame].kind == AVM2_VALUE_OBJECT)
 		{
 			fs_cleanup_push(ctx, obj);
@@ -4006,6 +4100,7 @@ void avm2_display_run_tick(Avm2Context* ctx)
 	timer_run_overdue_pass(ctx);
 
 	ctx->frame_phase = PHASE_CONSTRUCT;
+	g_swf9_cgoto_walking = 1;
 	for (uint32_t i = 0, snap = orphan_walk_bound();
 	     i < snap && i < orphan_walk_bound(); i++)
 	{
@@ -4020,6 +4115,7 @@ void avm2_display_run_tick(Avm2Context* ctx)
 			construct_frame_obj(ctx, sext->render_list[i]);
 		}
 	}
+	swf9_construct_goto_drain(ctx);
 	broadcast_named(ctx, "frameConstructed");
 
 	// Orphans BEFORE the stage, as in the Enter and Construct phases above
@@ -4198,6 +4294,11 @@ void avm2_display_build_stage(Avm2Context* ctx, const char* root_class_name)
 			       " Sprite to link to the root.\n",
 			       (int) bound->name.name_len, bound->name.name);
 		}
+	}
+	else if (root_class_name != NULL && g_avm2_abc_rejected)
+	{
+		printf("ReferenceError: Error #1065: Variable %s is not defined.\n",
+		       root_class_name);
 	}
 
 	g_timeline_instantiation = 1;
@@ -4620,7 +4721,11 @@ static Avm2Value do_hit_test_point(Avm2Activation* act)
 		{
 			Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, n);
 			if (e == NULL) break;
-			if (e->is_root && !e->is_stage) { root = n; break; }
+			if (e->is_root && !e->is_stage && !is_loaded_image_root(ctx, n, e))
+			{
+				root = n;
+				break;
+			}
 			n = e->parent;
 		}
 		Avm2DisplayObjectExt* rext = root != NULL
@@ -5246,6 +5351,9 @@ typedef struct Avm2LoaderInfoExt
 	// inside the loadBytes() call (see loader_deliver). Static storage, so the
 	// conservative native_ext scan can only over-retain it.
 	const Avm2MovieTables* pending_boot;
+	// This loadBytes was issued by an init/complete handler of the exit-frame
+	// flush, so its root boots at the end of that same flush.
+	uint8_t boot_this_flush;
 	// Decoded image content that is NOT the Loader's child yet. Ruffle builds
 	// the Bitmap during movie_loader_data but only calls
 	// `loader.insert_at_index(dobj, 0)` from movie_loader_complete
@@ -6055,6 +6163,7 @@ static void loaderinfo_reset_stream(Avm2LoaderInfoExt* lx)
 	lx->app_domain = NULL;
 	lx->url = NULL;
 	lx->loader_url = NULL;
+	lx->boot_this_flush = 0;
 	lx->pending_boot = NULL;
 	lx->bytes = NULL;
 	lx->bytes_len = 0;
@@ -6717,6 +6826,13 @@ static void loader_deliver(Avm2Context* ctx, Avm2Object* li,
 			if (lext != NULL) lext->content = bmp;
 			// Child 0 only at movie_loader_complete time -- see pending_child.
 			lx->pending_child = bmp;
+			// Its own root, even while the Loader is off the stage.
+			Avm2DisplayObjectExt* bext = avm2_display_ext_of(ctx, bmp);
+			if (bext != NULL)
+			{
+				bext->is_root = 1;
+				bext->loader_info = li;
+			}
 		}
 	}
 
@@ -6838,6 +6954,9 @@ static void avm2_loader_run_pending(Avm2Context* ctx)
 	}
 }
 
+// 1 while the flush below dispatches a child's init/complete.
+static uint8_t g_loader_firing_events;
+
 // Every tracked LoaderInfo whose stream reached Swf fires init and then
 // complete. Entries whose load has not resolved yet stay tracked; errored and
 // completed ones drop out.
@@ -6886,8 +7005,30 @@ static void avm2_loader_run_exit_frame(Avm2Context* ctx)
 			loader_boot_child_swf(ctx, batch[i], lx, t);
 			continue;
 		}
-		if (lx->loaded) loaderinfo_fire_init_and_complete(ctx, batch[i]);
+		if (lx->loaded)
+		{
+			g_loader_firing_events = 1;
+			loaderinfo_fire_init_and_complete(ctx, batch[i]);
+			g_loader_firing_events = 0;
+		}
 		else loader_track_active(batch[i]);
+	}
+	// A loadBytes from one of those handlers queued its boot during the exit
+	// phase, ahead of the post-frame callbacks that run it (Ruffle player.rs
+	// run_frame), so the root is constructed in THIS tick and init follows in
+	// the next one (avm2/loader_applicationDomain: two chained loadBytes in
+	// num_ticks = 4). A loadBytes from a child's constructor is issued by such
+	// a callback and still waits a tick.
+	n = g_active_loader_info_count;
+	memcpy(batch, g_active_loader_infos, n * sizeof(Avm2Object*));
+	for (uint32_t i = 0; i < n; i++)
+	{
+		Avm2LoaderInfoExt* lx = loaderinfo_ext_of(ctx, batch[i]);
+		if (lx == NULL || !lx->boot_this_flush) continue;
+		lx->boot_this_flush = 0;
+		const Avm2MovieTables* t = lx->pending_boot;
+		lx->pending_boot = NULL;
+		if (t != NULL) loader_boot_child_swf(ctx, batch[i], lx, t);
 	}
 }
 
@@ -7101,6 +7242,59 @@ static Avm2Value loader_load(Avm2Activation* act)
 	return avm2_undefined();
 }
 
+// One DER element at d[*pos]: its tag and content range; *pos moves past it.
+static int der_next(const uint8_t* d, uint32_t end, uint32_t* pos,
+                    uint8_t* tag, uint32_t* body, uint32_t* body_end)
+{
+	uint32_t p = *pos;
+	if (p >= end || end - p < 2) return 0;
+	*tag = d[p++];
+	uint32_t len = d[p++];
+	if (len & 0x80)
+	{
+		uint32_t n = len & 0x7F;
+		if (n == 0 || n > 4 || end - p < n) return 0;
+		len = 0;
+		while (n-- > 0) len = (len << 8) | d[p++];
+	}
+	if (len > end - p) return 0;
+	*body = p;
+	*body_end = p + len;
+	*pos = p + len;
+	return 1;
+}
+
+// The SWF inside a signed `.swz` (Adobe RSL): a DER CMS wrapper,
+//   ContentInfo { OID, [0] SignedData { version, digests,
+//                                       { OID, [0] OCTET STRING swf } ... } }
+// (Ruffle swf::read::extract_swz). The signature is not checked: Flash's own
+// check needs a wall clock inside the 2011-2026 certificate. Returns 0 when
+// the bytes are anything else.
+static int swz_unwrap(const uint8_t* d, uint32_t len,
+                      const uint8_t** out, uint32_t* out_len)
+{
+	uint8_t tag;
+	uint32_t pos = 0, b, e;
+	if (d == NULL || !der_next(d, len, &pos, &tag, &b, &e) || tag != 0x30) return 0;
+	pos = b;
+	do { if (!der_next(d, e, &pos, &tag, &b, &pos)) return 0; } while (tag != 0xA0);
+	e = pos; pos = b;
+	if (!der_next(d, e, &pos, &tag, &b, &e) || tag != 0x30) return 0;
+	pos = b;
+	for (int i = 0; i < 3; i++)
+		if (!der_next(d, e, &pos, &tag, &b, &pos)) return 0;
+	if (tag != 0x30) return 0;
+	e = pos; pos = b;
+	for (int i = 0; i < 2; i++)
+		if (!der_next(d, e, &pos, &tag, &b, &pos)) return 0;
+	if (tag != 0xA0) return 0;
+	e = pos; pos = b;
+	if (!der_next(d, e, &pos, &tag, &b, &e) || tag != 0x04) return 0;
+	*out = d + b;
+	*out_len = e - b;
+	return 1;
+}
+
 // flash.display.Loader.loadBytes(bytes, context). No fetch, so no `open` event
 // and no deferral: Flash (and Ruffle) run the whole sequence synchronously —
 // loader_bytes_unknown_content prints every event before the line that follows
@@ -7133,6 +7327,11 @@ static Avm2Value loader_load_bytes(Avm2Activation* act)
 	pl.len = ba->len;
 	pl.url = loader_dynamic_url(ctx, lx != NULL ? lx->loader_url : NULL);
 	pl.content_type = loader_sniff(ba->bytes, ba->len);
+	if (pl.content_type == LI_CT_UNKNOWN
+	    && swz_unwrap(ba->bytes, ba->len, &pl.data, &pl.len))
+	{
+		pl.content_type = loader_sniff(pl.data, pl.len);
+	}
 	// A loadBytes SWF payload carries no filename, so it is matched to a
 	// recompiled sibling movie by its file size — the payload IS one of the
 	// test's own .swf files, embedded (loader_loadbytes_events embeds
@@ -7145,7 +7344,7 @@ static Avm2Value loader_load_bytes(Avm2Activation* act)
 		{
 			MovieEntry* m = getMovieEntryAt(i);
 			if (m == NULL) break;
-			if (m->avm2_tables == NULL || m->file_size != ba->len) continue;
+			if (m->avm2_tables == NULL || m->file_size != pl.len) continue;
 			pl.tables = (const Avm2MovieTables*) m->avm2_tables;
 			pl.swf_bytes = m->swf_bytes;
 			pl.swf_bytes_len = m->swf_bytes_len;
@@ -7155,6 +7354,8 @@ static Avm2Value loader_load_bytes(Avm2Activation* act)
 	pl.app_domain = act->argc > 1 ? loader_context_domain(ctx, act->args[1]) : NULL;
 	pl.scope = act->argc > 1 ? loader_context_scope(ctx, act->args[1]) : NULL;
 	loader_deliver(ctx, cli, &pl, 1);
+	if (lx != NULL && lx->pending_boot != NULL && g_loader_firing_events)
+		lx->boot_this_flush = 1;
 	loader_track_active(cli);   // init/complete still land at the frame's end
 	return avm2_undefined();
 }
@@ -8667,7 +8868,15 @@ static Avm2Value mc_add_frame_script(Avm2Activation* act)
 		ext->frame_scripts[frame_id] = fn;
 		if (fn.kind == AVM2_VALUE_OBJECT && frame_id == ext->current_frame)
 		{
-			if (ctx->frame_phase == PHASE_FRAME_SCRIPTS)
+			if (ctx->frame_phase == PHASE_FRAME_SCRIPTS && ext->nested_script_pass)
+			{
+				// `new Clip()` in a frame script, whose super() built a
+				// button and so already ran a nested frame-script pass:
+				// that pass was this clip's, and it had no script yet.
+				ext->has_pending_script = 0;
+				ext->last_queued_script_frame = (int32_t) frame_id;
+			}
+			else if (ctx->frame_phase == PHASE_FRAME_SCRIPTS)
 			{
 				fs_cleanup_push(ctx, this_obj(act));
 				// The clip now has frame-script work outstanding, so it
@@ -8690,6 +8899,7 @@ static Avm2Value mc_add_frame_script(Avm2Activation* act)
 			}
 		}
 	}
+	ext->nested_script_pass = 0;
 	return avm2_undefined();
 }
 
@@ -13381,6 +13591,7 @@ static int do_pp_get(Avm2Context* ctx, Avm2Object* target,
 	{
 		Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, target);
 		if (ext == NULL || (!ext->is_stage && !ext->is_root)) return 0;
+		if (is_loaded_image_root(ctx, target, ext)) return 0;
 		do_pp_default(ext, fov, cx, cy);
 		do_pp_set(ctx, target, 1, *fov, *cx, *cy);
 		return 1;
@@ -13641,7 +13852,8 @@ static Avm2Value transform_set_perspective_projection(Avm2Activation* act)
 		// 2773-2784) both refuse None and re-mint their per-kind default;
 		// every other display object really does go back to null.
 		Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, target);
-		if (ext != NULL && (ext->is_stage || ext->is_root))
+		if (ext != NULL && (ext->is_stage || ext->is_root)
+		    && !is_loaded_image_root(ctx, target, ext))
 		{
 			double fov, cx, cy;
 			do_pp_default(ext, &fov, &cx, &cy);
@@ -14241,7 +14453,9 @@ static void button_construct_states(Avm2Context* ctx, Avm2Object* button)
 
 	// A MovieClip in the up state (SWF>9) makes avmplus run a NESTED
 	// construct/framescript/exit frame before the button's own ctor —
-	// with the one-shot up/over/down/hit framescript order.
+	// with the one-shot up/over/down/hit framescript order. One frame per
+	// MovieClip: two in the up state run two
+	// (avm2/simplebutton_childevents_multichild).
 	int has_mc = 0;
 	if (ext->btn_up != NULL)
 	{
@@ -14253,7 +14467,7 @@ static void button_construct_states(Avm2Context* ctx, Avm2Object* button)
 				if (class_is_a(uext->render_list[i]->cls,
 				               ctx->builtins.movieclip_class))
 				{
-					has_mc = 1;
+					has_mc++;
 				}
 			}
 		}
@@ -14262,9 +14476,10 @@ static void button_construct_states(Avm2Context* ctx, Avm2Object* button)
 			has_mc = 1;
 		}
 	}
-	if (has_mc && ctx->swf_version > 9 && ctx->stage != NULL)
+	for (int pass = 0; pass < has_mc && ctx->swf_version > 9 && ctx->stage != NULL;
+	     pass++)
 	{
-		ext->btn_weird_order = 1;
+		if (pass == 0) ext->btn_weird_order = 1;
 		uint8_t old_phase = ctx->frame_phase;
 		Avm2DisplayObjectExt* stext = avm2_display_ext_of(ctx, ctx->stage);
 		ctx->frame_phase = PHASE_CONSTRUCT;
@@ -14279,6 +14494,17 @@ static void button_construct_states(Avm2Context* ctx, Avm2Object* button)
 			run_frame_scripts_obj(ctx, stext->render_list[i]);
 		}
 		run_frame_script_cleanup(ctx);
+		// A clip whose constructor is still running (it is what placed this
+		// button) has had its frame-script pass now: a script it registers
+		// afterwards for the current frame never runs
+		// (timeline/frame_script_button_order).
+		for (Avm2Object* p = ext->parent; p != NULL;)
+		{
+			Avm2DisplayObjectExt* pe = display_ext_fast(p);
+			if (pe == NULL) break;
+			if (pe->running_construct_frame) pe->nested_script_pass = 1;
+			p = pe->parent;
+		}
 		ctx->frame_phase = PHASE_EXIT;
 		broadcast_named(ctx, "exitFrame");
 		ctx->frame_phase = old_phase;
@@ -15529,6 +15755,7 @@ void avm2_gc_mark_roots_display(Avm2Context* ctx)
 	// Seedling idle leaked exactly 2 TextFields + 6 strings per tick). Dead
 	// entries are pruned post-mark via avm2_display_gc_prune_dead_orphans().
 	for (uint32_t i = 0; i < g_fs_cleanup_count; i++) avm2_gc_mark_object(g_fs_cleanup[i]);
+	for (uint32_t i = 0; i < g_swf9_cgoto_count; i++) avm2_gc_mark_object(g_swf9_cgoto[i]);
 	avm2_gc_mark_object(g_stage_focus);
 	avm2_gc_mark_object(g_root_loader_info);
 	avm2_gc_mark_object(g_stage_loader_info);

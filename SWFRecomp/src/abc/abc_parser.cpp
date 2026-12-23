@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <abc/abc_parser.hpp>
 
 #include <cstdio>
@@ -558,6 +559,74 @@ namespace abc
 		return body;
 	}
 
+	static bool sameQName(const ConstantPool& pool, u32 a, u32 b)
+	{
+		if (a == b) return true;
+		if (a >= pool.multinames.size() || b >= pool.multinames.size()) return false;
+		const AbcMultiname& ma = pool.multinames[a];
+		const AbcMultiname& mb = pool.multinames[b];
+		return ma.kind == mb.kind && ma.ns == mb.ns && ma.name == mb.name;
+	}
+
+	// avmplus Traits::buildBindings: when a class's whole ancestry is this ABC
+	// plus Object, its slot ids are taken as written, and one past the number of
+	// traits is #1107: the ABC never loads (Flash: avm2/slot_holes_fail,
+	// avm2/slot_id_exceeds_trait_count). Below a class from elsewhere that may
+	// have slots of its own, the ids are ignored instead
+	// (avm2/slots_force_autoassigned), so such classes are not checked.
+	// Only instance traits are checked. The limit is the class's own count: a
+	// subclass numbered on from its parent's slots is rejected too
+	// (slot_id_exceeds_trait_count's C).
+	static void checkInstanceSlotIds(const AbcFile& abc)
+	{
+		for (const AbcInstance& inst : abc.instances)
+		{
+			u32 max_slot = 0;
+			for (const AbcTrait& t : inst.traits)
+			{
+				if (t.kind == TraitKindType::Slot || t.kind == TraitKindType::Const)
+				{
+					max_slot = std::max(max_slot, t.slot_or_disp_id);
+				}
+			}
+			size_t limit = inst.traits.size();
+			if (max_slot <= limit || inst.is_interface) continue;
+
+			const AbcInstance* cur = &inst;
+			bool rooted_in_object = false;
+			for (size_t depth = 0; depth < abc.instances.size(); ++depth)
+			{
+				const AbcInstance* base = nullptr;
+				for (const AbcInstance& other : abc.instances)
+				{
+					if (cur->super_name != 0
+					    && sameQName(abc.pool, other.name, cur->super_name))
+					{
+						base = &other;
+						break;
+					}
+				}
+				if (base == nullptr)
+				{
+					if (cur->super_name != 0
+					    && cur->super_name < abc.pool.multinames.size())
+					{
+						u32 n = abc.pool.multinames[cur->super_name].name;
+						rooted_in_object = n < abc.pool.strings.size()
+							&& abc.pool.strings[n] == "Object";
+					}
+					break;
+				}
+				cur = base;
+			}
+			if (rooted_in_object)
+			{
+				throw AbcError("slot id " + std::to_string(max_slot)
+				               + " exceeds the trait count " + std::to_string(limit));
+			}
+		}
+	}
+
 	void parseAbcFile(AbcReader& r, AbcFile& out)
 	{
 		out.minor_version = r.readU16();
@@ -631,6 +700,8 @@ namespace abc
 			out.methods[body.method].body = (s32) i;
 			out.method_bodies.push_back(body);
 		}
+
+		checkInstanceSlotIds(out);
 	}
 
 	bool parseAbc(const u8* data, size_t len, AbcFile& out, string& error,

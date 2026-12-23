@@ -47,6 +47,12 @@ typedef struct Avm2FilterVal
 	int32_t blur_x, blur_y;             // Fixed16
 	int32_t angle, distance;            // Fixed16 (radians / pixels)
 	int16_t strength;                   // Fixed8
+	// A script-set filter reads back the angle it was given, in degrees; only
+	// a tag-authored one reads back its Fixed16 radians (Flash:
+	// avm2/gradient_values_readback "angle: 45" against
+	// avm2/gradient_bevel_filter's 44.999253346524966).
+	uint8_t has_angle_deg;
+	double angle_deg;
 	uint8_t quality;                    // passes, 0..15
 	uint8_t inner, knockout, on_top, hide_object;
 	uint32_t color;  uint8_t alpha;     // shadow / glow / convolution default

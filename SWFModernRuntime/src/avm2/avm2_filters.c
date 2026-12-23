@@ -246,6 +246,11 @@ static uint8_t passes_of_i32(int32_t quality)
 }
 
 static double deg_of_rad(double r) { return r * (180.0 / 3.14159265358979323846); }
+
+static double readback_angle(const Avm2FilterVal* v)
+{
+	return v->has_angle_deg ? v->angle_deg : deg_of_rad(un_fixed16(v->angle));
+}
 static double rad_of_deg(double d) { return d * (3.14159265358979323846 / 180.0); }
 
 // f32 widening: the graded 0.10000000149011612 / 1.100000023841858 are doubles
@@ -375,8 +380,13 @@ int avm2_filter_from_object(Avm2Context* ctx, Avm2Object* obj, Avm2FilterVal* ou
 	out->blur_x = fixed16(e->blur_x > 0.0 ? e->blur_x : 0.0);
 	out->blur_y = fixed16(e->blur_y > 0.0 ? e->blur_y : 0.0);
 	out->angle = fixed16(rad_of_deg(e->angle));
+	out->has_angle_deg = 1;
+	out->angle_deg = e->angle;
 	out->distance = fixed16(e->distance);
-	out->strength = fixed8(clamp_d(e->strength, 0.0, 255.0));
+	// Past int range the 8.8 conversion yields INT_MIN, whose low half is 0
+	// (avm2/gradient_values_readback "strength huge").
+	out->strength = e->strength * 256.0 >= 2147483648.0
+		? 0 : fixed8(clamp_d(e->strength, 0.0, 255.0));
 	out->color = e->color & 0xFFFFFF;
 	out->alpha = alpha_byte(e->alpha);
 	out->color2 = e->color2 & 0xFFFFFF;
@@ -543,7 +553,7 @@ Avm2Value avm2_filter_to_object(Avm2Context* ctx, const Avm2FilterVal* v)
 			break;
 		case AVM2_FILTER_DROP_SHADOW:
 			args[argc++] = avm2_number(un_fixed16(v->distance));
-			args[argc++] = avm2_number(deg_of_rad(un_fixed16(v->angle)));
+			args[argc++] = avm2_number(readback_angle(v));
 			args[argc++] = avm2_number((double) v->color);
 			args[argc++] = avm2_number(un_alpha(v->alpha));
 			args[argc++] = avm2_number(un_fixed16(v->blur_x));
@@ -566,7 +576,7 @@ Avm2Value avm2_filter_to_object(Avm2Context* ctx, const Avm2FilterVal* v)
 			break;
 		case AVM2_FILTER_BEVEL:
 			args[argc++] = avm2_number(un_fixed16(v->distance));
-			args[argc++] = avm2_number(deg_of_rad(un_fixed16(v->angle)));
+			args[argc++] = avm2_number(readback_angle(v));
 			args[argc++] = avm2_number((double) v->color2);
 			args[argc++] = avm2_number(un_alpha(v->alpha2));
 			args[argc++] = avm2_number((double) v->color);
@@ -623,7 +633,7 @@ Avm2Value avm2_filter_to_object(Avm2Context* ctx, const Avm2FilterVal* v)
 				avm2_array_push(ctx, ratios, avm2_number((double) v->grad_ratios[i]));
 			}
 			args[argc++] = avm2_number(un_fixed16(v->distance));
-			args[argc++] = avm2_number(deg_of_rad(un_fixed16(v->angle)));
+			args[argc++] = avm2_number(readback_angle(v));
 			args[argc++] = avm2_object_value(colors);
 			args[argc++] = avm2_object_value(alphas);
 			args[argc++] = avm2_object_value(ratios);

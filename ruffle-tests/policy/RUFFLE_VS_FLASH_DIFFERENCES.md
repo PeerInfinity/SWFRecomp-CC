@@ -1765,3 +1765,38 @@ Ruffle's own render was not run for these; each rule is what FP32 draws. Capture
   SWF 9 and in world space from SWF 10, whatever the alignment.
 
 **Decision:** match Flash. Prune criterion: Ruffle passes the named rows.
+## s31 AVM2 lifecycle, E4X, filter and text rules where Ruffle's own goldens differ from Ruffle (s31 w1-avm2-lifecycle, 2026-12-23)
+
+Each row's `output.txt` is Ruffle's Flash recording and its `output.ruffle.txt` is what Ruffle prints. None was
+re-captured on our FP32 projector in this session, so anything beyond the golden is marked unverified.
+**Decision for all:** match Flash (landed). Prune criterion: Ruffle deletes the test's `output.ruffle.txt`.
+
+- **SWF ≤ 9 goto during the Construct phase** (`avm2/swf_9_goto_in_{added_handler,added_handler_order,added_to_stage_handler,frame_constructed_handler}`).
+  A goto in an `added`, `addedToStage` or `frameConstructed` handler does not construct its new children on the spot.
+  Flash constructs them after the running Construct walk, in goto order, before `frameConstructed` is broadcast; Ruffle
+  constructs them later or in tree order. Unverified: a goto inside a constructor, and two gotos on one clip (we keep
+  its first place in the order).
+- **Nested frames under a SimpleButton** (`avm2/simplebutton_childevents_multichild`, `timeline/frame_script_button_order`).
+  Flash runs one nested construct/script/exit frame per MovieClip in the up state; Ruffle runs one in all. A clip made
+  with `new` in a frame script, whose `super()` built such a button, has had its script pass by the time it calls
+  `addFrameScript`: its frame 1 script never runs in Flash, and does in Ruffle.
+- **`XML.setNotification`** (`from_avmplus/e4x/XML/setNotification`). Flash also notifies `nodeAdded`, `nodeChanged`,
+  `nodeRemoved`, `textSet`, `attributeRemoved` and `namespaceSet`, and a non-Function argument is TypeError #1034.
+  Unverified: the `value` and `detail` arguments of the node, text and namespace commands (the golden prints only
+  their names).
+- **An overridden `length` getter on an Array subclass** (`from_avmplus/as3/Array/bug_535446`). `join`, `toString`,
+  `concat` and `splice` use the getter's value in Flash and the storage length in Ruffle.
+- **`filters` readback of a script-set filter** (`avm2/gradient_values_readback`; also the exact `45`, `51.23` and
+  `15.5` in `avm2/{drop_shadow,bevel}_filter`). `angle` comes back as the Number given. Only a filter placed by the
+  SWF reads back fixed-point radians (`44.999253346524966`). A `strength` of 1e10 reads back 0. Ruffle rounds every
+  filter through fixed point and saturates the strength.
+- **`TextField.appendText` / `replaceText` / `replaceSelectedText`** (`avm2/edittext_set_text_same_after_edits`). Text
+  added at the end takes the last character's format, not `defaultTextFormat`, and the format at the edit becomes
+  `defaultTextFormat`, even for an empty string. For a field that is not on the stage, `replaceSelectedText` inserts at
+  the start of the selection and removes nothing. Ruffle uses and keeps the default format, and replaces the
+  selection. Text with a line break follows some other rule in Flash (`from_shumway/acid/acid-textfield`,
+  `avm2/edittext_set_html_same`), not worked out; we leave it alone. Unverified: an insertion between two formats, and
+  `replaceSelectedText` on a displayed field.
+- **Slot ids past the trait count** (`avm2/slot_holes_fail`, `avm2/slot_id_exceeds_trait_count`; FP32 captures in the
+  s29 slot-id entry above). Now implemented: the ABC is rejected at load with VerifyError #1107. Classes with an
+  ancestor outside the ABC other than `Object` are not checked (`avm2/slots_force_autoassigned`).

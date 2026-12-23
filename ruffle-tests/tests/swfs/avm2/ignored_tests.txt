@@ -198,12 +198,8 @@ freestanding_superclass
 #    visible. The cluster is live work — see SWFRecompDocs/plans/
 #    SWFRecomp-CC-history:SWFRecompDocs/plans/session20-fanout-reports/w1-drift-report.md ss2.)
 graphics_draw_path
-simplebutton_childevents_multichild
 simplebutton_childevents_script_order
-slot_holes_fail
-slot_id_exceeds_trait_count
 sprite_dropTarget
-swf_9_goto_in_construct_frame
 weird_superinterface_properties
 
 # --- upstream ignore = true in test.toml (Stage 3 audit, 2026-07-11) ---
@@ -218,13 +214,8 @@ weird_superinterface_properties
 # nor `ruffle_matched` is reachable. avm1 ACCEPTED_DIFFS.md Category 14.
 bytearray_oom
 
-# swz, loader_applicationDomain (2026-11-29): the goldens are FP32 (the s28 #2046 capture was the
-# .swz's expired Adobe certificate; SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md), so the
-# flash_fixes swaps and the runtime #2046 path were retired. Both now fail with empty output: loadBytes
-# of the signed .swz needs a CMS unwrap and the inner Flex SWF recompiled as a child movie (missing
-# feature, won't-do for now). ruffle-tests/policy/ACCEPTED_DIFFS.md Category 13. Prune when that lands.
-swz
-loader_applicationDomain
+# swz, loader_applicationDomain: RESOLVED s31 (w1-avm2-lifecycle: loadBytes unwraps the signed .swz and
+# runs its Flex SWF as a recompiled child movie; both pass, entries pruned). ACCEPTED_DIFFS.md Category 13.
 
 # --- 2026-08-06 s13 hygiene: dispositioned won't-dos that were never listed ---
 # Each of these is already ruled unwinnable in a disposition doc; without an
@@ -246,15 +237,11 @@ loader_applicationDomain
 #   "AVM2 for-in order is Flash-nondeterministic" + RVF EOF s29 entry.
 # (dependent_strings removed 2026-11-26, s29 w2-disposition-land: golden swapped to the FP32
 #  capture via flash_fixes; FP32 traces "" for each ruffle::isDependent() call, as we do. pass.)
-# verify_method_info_duplicate: its expected trailing #1065 contradicts the
-#   PASSING sibling verify_method_info_oob, whose output.txt is the VerifyError
-#   alone; both errors come out of the same abc_parser.cpp loop, so emitting the
-#   #1065 flips this test and demotes _oob pass -> ruffle_matched. NOTE: _oob is
-#   deliberately NOT listed here — it passes, and listing a passing test hides a
-#   win (the 2026-08-01 prune criterion). avm1 ACCEPTED_DIFFS.md Category 2.
+# (verify_method_info_duplicate pruned s31: it passes. The #1065 after a rejected ABC is now printed for
+#  every load error except #1027, whose golden, verify_method_info_oob, stops at the VerifyError.
+#  ACCEPTED_DIFFS.md Category 2.)
 loader_load
 bom
-verify_method_info_duplicate
 
 # --- sandbox_type_remote (added 2026-10-16, s22) ---
 # Was ignored only via the root (AVM1) list, which filter_results.py now

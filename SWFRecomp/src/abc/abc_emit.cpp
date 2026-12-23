@@ -2707,7 +2707,8 @@ namespace abc
 
 		if (!body.verified)
 		{
-			out << "\tavm2_verify_error_body(act, \""
+			out << (body.load_error ? "\tavm2_abc_load_error_body(act, \""
+			                        : "\tavm2_verify_error_body(act, \"")
 			    << escapeCString(body.verify_error) << "\");" << endl
 			    << "}" << endl << endl;
 			return;
@@ -4453,6 +4454,7 @@ namespace abc
 
 		std::vector<EmitBody> bodies(1);
 		bodies[0].verified = false;
+		bodies[0].load_error = true;
 		bodies[0].verify_error = message;
 		emitAbcTag(stub, bodies);
 	}

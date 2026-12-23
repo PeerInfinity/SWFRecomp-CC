@@ -13,21 +13,20 @@
 
 - **Ruffle's golden:** [`output.txt`](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/avm2/slot_id_exceeds_trait_count/output.txt) (sha256 `e3b0c44298fc1c14…`)
 - **FP32 capture:** [`flash_fixes/avm2/slot_id_exceeds_trait_count/output.txt`](../../flash_fixes/avm2/slot_id_exceeds_trait_count/output.txt)
-- **Diff:** +4 / −0 lines (Ruffle golden 0 lines, FP32 4 lines).
+- **Diff:** +3 / −0 lines (Ruffle golden 0 lines, FP32 3 lines).
 
 ```diff
 --- a/output.txt (Ruffle golden)
 +++ b/output.txt (FP32)
-@@ -0,0 +1,4 @@
+@@ -0,0 +1,3 @@
 +VerifyError: Error #1107: The ABC data is corrupt, attempt to read out of bounds.
-+
 +ReferenceError: Error #1065: Variable SlotTest is not defined.
 +
 ```
 
 **Capture evidence:** Flash Player 32 trace [`flash_fixes/avm2/slot_id_exceeds_trait_count/output.txt`](../../flash_fixes/avm2/slot_id_exceeds_trait_count/output.txt) ([original](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm2__slot_id_exceeds_trait_count.r1.txt)) (s28 trace-provenance)
 
-**Why the golden is not FP32:** The upstream golden is EMPTY by Ruffle convention (its test.toml: uncaught errors are not compared). FP32 rejects the ABC at load (avmplus Traits::buildBindings: slot_id > the trait block's nameCount) and logs VerifyError #1107 + ReferenceError #1065 (document class SlotTest never defined). Ours does not implement the check yet (O3): stays failing vs Flash.
+**Why the golden is not FP32:** The upstream golden is EMPTY by Ruffle convention (its test.toml: uncaught errors are not compared). FP32 rejects the ABC at load (avmplus Traits::buildBindings: slot_id > the trait block's nameCount) and logs VerifyError #1107 + ReferenceError #1065 (document class SlotTest never defined). The projector log puts a blank line after each uncaught error; the one between the two errors is dropped here, as in every other golden. Ours implements the check since s31 (w1-avm2-lifecycle).
 
 **Cross-reference:** `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` §s29 w2-rm-avm2-land slot-id VerifyError #1107.
 

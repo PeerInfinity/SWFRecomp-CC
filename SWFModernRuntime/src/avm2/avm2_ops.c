@@ -149,6 +149,18 @@ _Noreturn void avm2_verify_error_body(Avm2Activation* act, const char* message)
 	avm2_throw_error(act->ctx, act->ctx->builtins.verify_error_class, "%s", message);
 }
 
+// Set once a rejected ABC has left its classes undefined, so the document
+// class binding reports #1065 (Flash: slot_id_exceeds_trait_count #1107,
+// verify_method_info_duplicate #1121). The one Flash golden that stops after
+// the VerifyError is #1027's verify_method_info_oob.
+int g_avm2_abc_rejected = 0;
+
+_Noreturn void avm2_abc_load_error_body(Avm2Activation* act, const char* message)
+{
+	if (strncmp(message, "Error #1027:", 12) != 0) g_avm2_abc_rejected = 1;
+	avm2_verify_error_body(act, message);
+}
+
 // ---------------------------------------------------------------------------
 // Property resolution engine
 // ---------------------------------------------------------------------------

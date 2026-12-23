@@ -130,7 +130,12 @@ There is no parse-stage property that distinguishes the two SWFs (they differ by
 one patched byte, and both errors come out of the same loop), so no principled
 discriminator exists.
 
-**Decision:** accept the 1-line diff; keep `_oob` Flash-correct. Listed in
+**RESOLVED s31 (2026-12-23).** A third Flash capture of a rejected ABC exists: `avm2/slot_id_exceeds_trait_count`
+(`#1107`, FP32) prints the `#1065`. Two error codes out of three do, so the runtime prints it after every load error
+except `#1027` (`avm2_abc_load_error_body`, `avm2_ops.c`). Both `_duplicate` and `_oob` pass. Why `#1027` differs in
+Flash is unknown. The decision below is kept as history.
+
+**Decision (until s31):** accept the 1-line diff; keep `_oob` Flash-correct. Listed in
 `ruffle-tests/tests/swfs/avm2/ignored_tests.txt` (suite-local — the test has no
 `[[image_comparisons]]` block, so a global entry would wrongly disposition a
 pixel-axis row). **`verify_method_info_oob` is NOT ignore-listed: it passes**, and
@@ -1088,29 +1093,18 @@ and would still leave Ruffle unmatched. Added to
 
 ---
 
-## Category 13: Signed-RSL `.swz` loads (`URLRequest.digest`): **2026-11-29: the goldens are Flash; both rows fail on a missing feature**
+## Category 13: Signed-RSL `.swz` loads (`URLRequest.digest`): **RESOLVED s31 (2026-12-23): both rows pass**
 
-**Current (2026-11-29).** Ruffle's goldens for `avm2/swz` and `avm2/loader_applicationDomain` are FP32 output. FP32
-checks the `.swz`'s signature against the wall clock, and the file's Adobe Flex leaf certificate expired on
-2026-02-25. With the projector's clock inside the validity, FP32 loads the file and prints both goldens byte for byte
+`avm2/swz` and `avm2/loader_applicationDomain` load a signed Flex framework RSL. Ruffle's goldens are FP32 output
 ([`SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md)).
-The s29 `flash_fixes` swaps to the #2046 capture are retired (`RUFFLE_VS_FLASH_RETIRED.md`), and the runtime no
-longer raises #2046: a `URLRequest.digest` is ignored and the file loads, as in Ruffle (#8069).
+`Loader.loadBytes` now unwraps the CMS (PKCS#7) container (`swz_unwrap`, `avm2_display.c`), and the test runner
+extracts the inner 322 640-byte SWF and recompiles it as a child movie (`swz_payload`, `verify_output.py`).
 
-Both rows now fail, and our output is empty. The `URLLoader` delivers the `.swz` bytes, but `Loader.loadBytes` of a
-DER PKCS#7 / CMS wrapper does nothing. Ruffle unwraps it (`swf::read::extract_swz`, called from
-`movie_loader_data` when the content type sniffs as unknown) and runs the inner 322 640-byte Flex framework SWF.
-For us that SWF would also have to be recompiled ahead of time as a child movie. This is a missing feature, not a
-ceiling.
+Two limits remain. The signature and the certificate dates are not checked (Flash refuses an expired certificate with
+`#2046`). `Loader.load()` of a `.swz` URL is not unwrapped, only `loadBytes`.
 
-**Decision: won't-do for now.** Both are listed in `ruffle-tests/tests/swfs/avm2/ignored_tests.txt` (suite-local,
-TRACE axis only; neither test has image comparisons). Prune criterion: SWZ unwrap plus child-movie recompilation of
-the inner SWF lands, or a session prices it as worth doing.
-
-(History: until s29 both rows were filed here as a permanent AOT ceiling. In s28–s29 the FP32 #2046 capture was taken
-as Flash behaviour: `flash_fixes` swaps plus a runtime #2046 path made both rows pass from s29 FINAL (CI run
-45938113471) until 2026-11-29, when the capture turned out to be an expired certificate. The resolved
-`avm2/swz` "[file:line] stack suffixes" subsection that stood here is superseded and removed.)
+(History: filed as a permanent ceiling until s29; passed on a swapped #2046 golden from s29 to 2026-11-29; failed on
+the missing feature until s31.)
 
 ---
 
@@ -1246,13 +1240,13 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | ~~`from_shumway/bitmapdata/getpixel-from-embedded`~~ | ~~JPEG decoder parity (Category 9)~~ | **0** | **RESOLVED 2026-11-24 (s27 `w2-jpeg-flash-decode`): IJG v7+ DCT-scaled chroma + truncating YCbCr reproduce Flash `200d04`; ignore entry pruned** |
 | ~~`visual/simple_shapes/masks`~~ | ~~Graphics: 1-sample rasteriser tie (Category 11)~~ | **0** | **RESOLVED 2026-10-16 (s22 `w2-float-verts`) — vertex quantization, not a tie; image-axis exclusion withdrawn** |
 | ~~`visual/simple_shapes/masks_equal_clipdepth`~~ | ~~Graphics: 1-sample rasteriser tie (Category 11)~~ | **0** | **RESOLVED 2026-10-16 (s22 `w2-float-verts`) — vertex quantization, not a tie; image-axis exclusion withdrawn** |
-| `avm2/verify_method_info_duplicate` | Cross-test inconsistent Flash captures (Category 2) — the trailing `#1065` contradicts the PASSING `verify_method_info_oob` | 1 of 2 | Accept; the +1 is only reachable by keying the error on `1121`, which would demote `_oob` to `ruffle_matched`. Suite-local ignore only |
+| `avm2/verify_method_info_duplicate` | Cross-test inconsistent Flash captures (Category 2): the trailing `#1065`, absent from `verify_method_info_oob` | all lines match | **RESOLVED s31**: a third capture (`slot_id_exceeds_trait_count`, `#1107`) prints the `#1065` too, so it is the rule and `#1027` the exception |
 | ~~`watch_special_recursion_swf7`~~ (= `watch_recursion_swf7`) | ~~Deep watch re-entrancy (SWF7) + o2 addProperty/watch interplay~~ | **0** | **RESOLVED 2026-08-12 — passes 1042/1042. De-listed from `ignored_tests.txt`; see Category 10** |
 | ~~`watch_special_recursion_double_swf7`~~ (= `watch_recursion_double_swf7`) | ~~Deep mutual watch re-entrancy (130-deep, overflows C stack) + o2 interplay~~ | **0** | **RESOLVED 2026-08-12 — passes 3118/3118. De-listed; see Category 10** |
 | `avm2/bom` | FP32 for-in order nondeterministic between runs (Category 12) | 3 of 9 | Accept; the golden is one FP32 run's hash order |
 | `avm2/loader_load` | FP32 for-in order nondeterministic between runs (Category 12) | 2 of 128 | Accept; same mechanism as `bom` |
 | `from_avmplus/ecma3/Statements/eforin_001` | Implementation-defined `for...in` order (Category 12) | 4 of 16 | Accept; every line is `PASSED!` on both sides, only the sequence differs; avmplus, Ruffle and we produce three different orders; ours is `newobject` insertion order (last pair first), not source order |
 | `from_avmplus/ecma3/Statements/eforin_002` | Implementation-defined `for...in` order (Category 12) | 10 of 10 | Accept; ours IS insertion order (the ES2015+ rule); `ruffle_matched` unreachable because Ruffle's order differs from ours too |
-| `avm2/swz`, `avm2/loader_applicationDomain` | Signed `.swz` loadBytes: CMS unwrap + inner Flex SWF as a recompiled child movie not implemented (Category 13) | 2 of 2; 4 of 4 | Accept for now (missing feature, not a ceiling). The s29 #2046 swaps were retired 2026-11-29 (expired certificate) |
+| `avm2/swz`, `avm2/loader_applicationDomain` | Signed `.swz` loadBytes (Category 13) | all lines match | **RESOLVED s31**: CMS unwrap plus the inner SWF as a recompiled child movie |
 | `avm2/number_tostring` | Corrupt upstream oracle: 31 impossible base-N digits in the Flash capture; upstream `ignore = true` (Category 14) | 168 of 1050 | **RESOLVED s28** (w2b-avm2-d2a): the "impossible digits" ARE Flash's base-N printer, and the exact avmplus D2A port reproduces them: passes (168 → 0). Ignore entry pruned |
 | `global_proto_decls_delete`, gnash `argstest-v6/v7` | Host-dependent FP32 member order: `System.capabilities.manufacturer` (Category 15) | 2 each | Accept; WIN golden ≠ LNX (3/3 fresh LNX captures agree with ours); no swap |

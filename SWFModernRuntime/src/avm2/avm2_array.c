@@ -43,6 +43,20 @@ static Avm2Value arg_or_undef(Avm2Activation* act, uint32_t i)
 // the same generic paths apply to writes too, which cannot create a property
 // on a sealed object: #1056. That is the "sealed" column of _swf13.
 
+// The length avmplus's generic Array code sees: `uint(o.length)`, a property
+// read, so a subclass's own `length` getter decides it
+// (from_avmplus as3/Array/bug_535446). A plain Array takes the fast arm.
+static uint32_t array_visible_length(Avm2Context* ctx, Avm2Object* arr)
+{
+	uint32_t own = avm2_array_ext(arr)->length;
+	Avm2Class* base = ctx->builtins.array_class;
+	if (arr->cls == NULL || arr->cls == base || arr->vtable == NULL) return own;
+	const Avm2PropEntry* e = avm2_vtable_find_public(arr->vtable, "length", 6);
+	if (e == NULL || e->defining_class == NULL || e->defining_class == base) return own;
+	return avm2_coerce_to_u32(ctx, avm2_get_public_property(ctx,
+		avm2_object_value(arr), "length", 6, NULL));
+}
+
 // A sealed `extends Array` receiver, and only that: an unrelated sealed
 // builtin borrowing an Array method through .call() keeps the pre-existing
 // neutral-return behaviour (as3/Array/length_mods runs
@@ -176,7 +190,7 @@ static const Avm2String* array_join_inner(Avm2Context* ctx, Avm2Object* arr,
                                           const Avm2String* sep)
 {
 	Avm2ArrayExt* ext = avm2_array_ext(arr);
-	uint32_t n = ext->length;
+	uint32_t n = array_visible_length(ctx, arr);
 	if (n > ARRAY_JOIN_MAX_LEN) n = ext->dense_len;
 	const Avm2String* out = avm2_string_from_literal(ctx, "");
 	for (uint32_t i = 0; i < n; i++)
@@ -379,19 +393,28 @@ static Avm2Value array_reverse(Avm2Activation* act)
 	return act->this_val;
 }
 
+// Append `src`'s elements, holes included, up to its visible length.
+static void concat_append(Avm2Context* ctx, Avm2Object* out, Avm2Object* src)
+{
+	uint32_t n = array_visible_length(ctx, src);
+	Avm2ArrayExt* ext = avm2_array_ext(src);
+	uint32_t dense = ext->dense_len;
+	// Only an overridden getter makes the visible length differ from storage
+	// on purpose; plain (possibly sparse) arrays keep the storage walk.
+	if (n == ext->length || n > ARRAY_JOIN_MAX_LEN) n = dense;
+	Avm2Value hole = { AVM2_VALUE_HOLE, 0, { 0 } };
+	for (uint32_t i = 0; i < n; i++)
+	{
+		avm2_array_push(ctx, out, i < dense ? ext->elems[i] : hole);
+	}
+}
+
 static Avm2Value array_concat(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	Avm2Object* out = avm2_array_new(ctx, 0);
 	Avm2Object* arr = this_array(act);
-	if (arr != NULL)
-	{
-		Avm2ArrayExt* ext = avm2_array_ext(arr);
-		for (uint32_t i = 0; i < ext->dense_len; i++)
-		{
-			avm2_array_push(ctx, out, ext->elems[i]);
-		}
-	}
+	if (arr != NULL) concat_append(ctx, out, arr);
 	for (uint32_t a = 0; a < act->argc; a++)
 	{
 		Avm2Value v = act->args[a];
@@ -399,10 +422,7 @@ static Avm2Value array_concat(Avm2Activation* act)
 			? avm2_array_ext(v.u.obj) : NULL;
 		if (aext != NULL)
 		{
-			for (uint32_t i = 0; i < aext->dense_len; i++)
-			{
-				avm2_array_push(ctx, out, aext->elems[i]);
-			}
+			concat_append(ctx, out, v.u.obj);
 		}
 		else
 		{
@@ -444,6 +464,13 @@ static Avm2Value array_splice(Avm2Activation* act)
 	}
 	if (act->argc == 0) return avm2_undefined();
 	Avm2ArrayExt* ext = avm2_array_ext(arr);
+	// splice writes the length it read back, so an overridden getter that
+	// reports more than storage holds grows the array with holes first.
+	uint32_t seen = array_visible_length(ctx, arr);
+	if (seen > ext->length && seen <= ARRAY_JOIN_MAX_LEN)
+	{
+		avm2_array_set_length(ctx, arr, seen);
+	}
 	uint32_t len = ext->dense_len;
 	uint32_t start = wrap_index(avm2_coerce_to_number(ctx, act->args[0]), len);
 	uint32_t del;

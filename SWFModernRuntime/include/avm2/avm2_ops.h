@@ -763,6 +763,9 @@ _Noreturn void avm2_op_throw(Avm2Activation* act, Avm2Value v);
 _Noreturn void avm2_unimplemented_op(Avm2Activation* act, const char* op_name, uint32_t op_index);
 // VerifyError bodies throw a catchable VerifyError (verify_* tests).
 _Noreturn void avm2_verify_error_body(Avm2Activation* act, const char* message);
+// Same, for the stub that stands in for a whole ABC the parser rejected.
+_Noreturn void avm2_abc_load_error_body(Avm2Activation* act, const char* message);
+extern int g_avm2_abc_rejected;
 _Noreturn void avm2_fatal(const char* fmt, ...);
 
 #endif // AVM2_OPS_H

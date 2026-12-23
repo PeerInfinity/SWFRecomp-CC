@@ -725,6 +725,11 @@ typedef struct Avm2DisplayObjectExt
 	// `__blendShader` dyn slot). blend_mode_id stays 0 for it; the render walk
 	// takes the CPU PixelBender arm (avm2_render_blend_shader) instead.
 	uint8_t blend_shader_on;
+
+	// 1 while a SWF<=9 goto run during the Construct walk waits for the end of
+	// the phase to construct the children it placed (swf9_construct_goto_push).
+	uint8_t swf9_goto_construct_queued;
+	uint8_t nested_script_pass;
 } Avm2DisplayObjectExt;
 
 // Compatibility alias: MovieClip state is the shared display ext.

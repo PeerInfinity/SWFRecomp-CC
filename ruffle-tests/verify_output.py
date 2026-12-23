@@ -1703,6 +1703,43 @@ def embedded_swf_payloads(swf_path):
     return out
 
 
+def swz_payload(data):
+    """The SWF inside a signed `.swz` (a DER CMS SignedData wrapper), or None.
+
+    Mirrors Ruffle's `swf::read::extract_swz` and the runtime's `swz_unwrap`:
+    ContentInfo { OID, [0] SignedData { version, digests, { OID, [0] OCTET
+    STRING } } }. The signature is not checked.
+    """
+    def elements(pos, end):
+        while pos + 2 <= end:
+            tag, length = data[pos], data[pos + 1]
+            pos += 2
+            if length & 0x80:
+                n = length & 0x7F
+                if n == 0 or n > 4 or pos + n > end:
+                    return
+                length = int.from_bytes(data[pos:pos + n], "big")
+                pos += n
+            if pos + length > end:
+                return
+            yield tag, pos, pos + length
+            pos += length
+
+    try:
+        outer = next(elements(0, len(data)))
+        wrap = next(e for e in elements(*outer[1:]) if e[0] == 0xA0)
+        signed = next(elements(*wrap[1:]))
+        content = list(elements(*signed[1:]))[2]
+        explicit = list(elements(*content[1:]))[1]
+        tag, start, end = next(elements(*explicit[1:]))
+    except (StopIteration, IndexError):
+        return None
+    payload = bytes(data[start:end])
+    if tag != 0x04 or payload[:3] not in (b"FWS", b"CWS", b"ZWS"):
+        return None
+    return payload
+
+
 def find_child_swfs(test_dir, extract_dir=None):
     """Find child .swf/.png/.jpg files (non-test.swf) in a test directory.
 
@@ -1758,6 +1795,21 @@ def find_child_swfs(test_dir, extract_dir=None):
                 continue
             on_disk.add(digest)
             out = Path(extract_dir) / f"embedded_binarydata_{char_id}.swf"
+            if not out.exists() or out.read_bytes() != payload:
+                out.write_bytes(payload)
+            children.append(out)
+        # A signed `.swz` beside test.swf: the wrapper itself stays a data file
+        # (URLLoader fetches it), and the SWF inside it is what
+        # Loader.loadBytes runs (avm2/swz, avm2/loader_applicationDomain).
+        for swz in sorted(Path(test_dir).glob("*.swz")):
+            payload = swz_payload(swz.read_bytes())
+            if payload is None:
+                continue
+            digest = hashlib.sha256(payload).hexdigest()
+            if digest in on_disk:
+                continue
+            on_disk.add(digest)
+            out = Path(extract_dir) / f"{swz.stem.replace('.', '_')}_swz.swf"
             if not out.exists() or out.read_bytes() != payload:
                 out.write_bytes(payload)
             children.append(out)
@@ -3653,6 +3705,10 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
             obj = src.with_suffix(".o")
             objects.append(obj)
             _flags = browser_flags if (src.name in browser_tus and "-DOFFSCREEN_RENDER" in common_flags) else common_flags
+            # The Flex framework inside a `.swz` is ~20 MB of generated C in one
+            # file: 187 s at -O2, 45 s at -O0. The tests only look classes up.
+            if "_swz_" in src.name and src.name.endswith("_methods.c"):
+                _flags = [*_flags, "-O0"]
             proc = subprocess.Popen(
                 [*cc, "-c", src.name, *_flags, "-o", obj.name],
                 cwd=str(build_dir),

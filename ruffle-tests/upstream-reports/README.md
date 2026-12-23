@@ -62,7 +62,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `avm2/mouse_pick_dobj_mask` | image | image | flash_fixes ×1 | 177 ch over tol 1 (max Δ 255) |  | [report](avm2/mouse_pick_dobj_mask.md) |
 | `avm2/mouse_pick_non_interactive_dobj_mask` | image | image | flash_fixes ×1 | 168 ch over tol 1 (max Δ 255) |  | [report](avm2/mouse_pick_non_interactive_dobj_mask.md) |
 | `avm2/slot_holes_fail` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +2 / −0 lines |  | [report](avm2/slot_holes_fail.md) |
-| `avm2/slot_id_exceeds_trait_count` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +4 / −0 lines |  | [report](avm2/slot_id_exceeds_trait_count.md) |
+| `avm2/slot_id_exceeds_trait_count` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +3 / −0 lines |  | [report](avm2/slot_id_exceeds_trait_count.md) |
 | `avm2/swf_9_goto_in_construct_frame` | trace | host-dependent or trivial (the golden stops one line into a tick; the fix cuts at the tick boundary) | flash_fixes ×1 | +0 / −1 lines |  | [report](avm2/swf_9_goto_in_construct_frame.md) |
 | `avm2/try_catch_typed` | trace | host-dependent or trivial (debug-player-only `[file:line]` suffixes in stack traces) | flash_fixes ×1 | +2 / −2 lines |  | [report](avm2/try_catch_typed.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_10` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_10.md) |

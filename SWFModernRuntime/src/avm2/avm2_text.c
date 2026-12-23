@@ -823,6 +823,9 @@ struct Avm2EditTextExt
 	// defaultTextFormat setter so the next text/htmlText assignment applies
 	// (re-formatting with the default) even when the text is unchanged.
 	uint8_t force_next_text_update;
+	// replaceSelectedText changed the text: from then on assigning the same
+	// text re-applies the default format every time.
+	uint8_t selection_replaced;
 };
 typedef struct Avm2EditTextExt Avm2EditTextExt;
 
@@ -1116,6 +1119,39 @@ static void spans_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
 	et->text = sb_take(ctx, &sb);
 	et->original_html = NULL;
 	spans_normalize(ctx, et);
+}
+
+// appendText / replaceText / replaceSelectedText (Flash,
+// avm2/edittext_set_text_same_after_edits): text added at the end takes the
+// last character's format, not the default one, and the format at the edit
+// becomes the field's default format, even when nothing was inserted. An
+// empty field keeps its default. Text with a line break keeps the plain rules:
+// there Flash does something else, not worked out (from_shumway acid-textfield
+// appends in the original colour after a closing </p>;
+// avm2/edittext_set_html_same keeps its default). Keyboard and IME input do
+// not come here.
+static void spans_script_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
+                                      uint32_t from, uint32_t to,
+                                      const Avm2String* with)
+{
+	uint32_t len = u16_length(et->text);
+	uint32_t with_len = u16_length(with);
+	int multi_line = memchr(et->text->utf8, '\n', et->text->len) != NULL
+	                 || memchr(et->text->utf8, '\r', et->text->len) != NULL;
+	if (len == 0 || to < from || multi_line || et->style_sheet != NULL)
+	{
+		spans_replace_text(ctx, et, from, to, with);
+		return;
+	}
+	uint32_t at = from < len ? from : len - 1;
+	Avm2TextFormatFields fmt = spans_get_format(et, at, at + 1);
+	spans_replace_text(ctx, et, from, to, with);
+	if (with_len > 0)
+	{
+		if (from >= len) spans_set_format(ctx, et, len, len + with_len, &fmt);
+		else fmt = spans_get_format(et, from, from + 1);
+	}
+	spans_set_default_format(ctx, et, &fmt);
 }
 
 // ===========================================================================
@@ -4514,7 +4550,14 @@ static Avm2Value txt_set_text(Avm2Activation* act)
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
 	uint8_t force_update = et->force_next_text_update;
 	et->force_next_text_update = 0;
-	if (str_eq(et->text, s) && !force_update) return avm2_undefined();
+	if (str_eq(et->text, s))
+	{
+		if (!force_update && !et->selection_replaced) return avm2_undefined();
+	}
+	else
+	{
+		et->selection_replaced = 0;
+	}
 	if (et->style_sheet != NULL)
 	{
 		spans_from_html(act->ctx, et, s, et->multiline, et->condense_white);
@@ -5010,6 +5053,16 @@ static Avm2Value txt_get_selected_text(Avm2Activation* act)
 	return avm2_string(avm2_string_new(act->ctx, et->text->utf8 + bb, eb - bb));
 }
 
+static int et_on_stage(Avm2Context* ctx, Avm2Object* obj)
+{
+	while (obj != NULL && obj != ctx->stage)
+	{
+		Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, obj);
+		obj = e != NULL ? e->parent : NULL;
+	}
+	return obj != NULL;
+}
+
 static Avm2Value txt_replace_selected_text(Avm2Activation* act)
 {
 	Avm2EditTextExt* et = this_et(act);
@@ -5020,8 +5073,14 @@ static Avm2Value txt_replace_selected_text(Avm2Activation* act)
 		throw_2007(act->ctx, "value");
 	}
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
-	spans_replace_text(act->ctx, et, (uint32_t) et->sel_begin,
-	                   (uint32_t) et->sel_end, s);
+	uint32_t begin = (uint32_t) et->sel_begin;
+	uint32_t end = (uint32_t) et->sel_end;
+	// Off the stage the selection is only a caret: the text is inserted at
+	// its start and nothing is removed (same golden).
+	if (et->owner == NULL || !et_on_stage(act->ctx, et->owner)) end = begin;
+	if (begin == end && s->len == 0) return avm2_undefined();
+	spans_script_replace_text(act->ctx, et, begin, end, s);
+	et->selection_replaced = 1;
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
 	return avm2_undefined();
@@ -5151,7 +5210,7 @@ static Avm2Value txt_append_text(Avm2Activation* act)
 	}
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
 	uint32_t len = u16_length(et->text);
-	spans_replace_text(act->ctx, et, len, len, s);
+	spans_script_replace_text(act->ctx, et, len, len, s);
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
 	return avm2_undefined();
@@ -5169,7 +5228,7 @@ static Avm2Value txt_replace_text(Avm2Activation* act)
 		throw_2007(act->ctx, "text");
 	}
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
-	spans_replace_text(act->ctx, et, (uint32_t) begin, (uint32_t) end, s);
+	spans_script_replace_text(act->ctx, et, (uint32_t) begin, (uint32_t) end, s);
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
 	return avm2_undefined();

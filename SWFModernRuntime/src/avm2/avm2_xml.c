@@ -423,6 +423,69 @@ static int name_parses_index(const E4XName* name, uint32_t* out)
 	return 1;
 }
 
+// XML.setNotification: node-level notifications (FP32 golden
+// from_avmplus/e4x/XML/setNotification grades the command names; the
+// value/detail arguments of the node commands are unverified). Building the
+// arguments allocates wrappers, so callers ask xml_notify_needed first.
+static int xml_notify_needed(const E4XNode* node)
+{
+	for (; node != NULL; node = node->parent)
+		if (node->notify != NULL) return 1;
+	return 0;
+}
+
+static Avm2Value xml_node_value(Avm2Context* ctx, E4XNode* node)
+{
+	return avm2_object_value(avm2_xml_object_for_node(ctx, node));
+}
+
+// `value` became a child of `parent`: one nodeAdded per node of a list.
+static void xml_notify_added(Avm2Context* ctx, E4XNode* parent, Avm2Value value)
+{
+	if (!xml_notify_needed(parent)) return;
+	Avm2XmlListExt* vl = avm2_xmllist_ext_of(value);
+	if (vl == NULL)
+	{
+		avm2_xml_notify(ctx, parent, "nodeAdded", value, avm2_undefined());
+		return;
+	}
+	for (uint32_t i = 0; i < vl->count; i++)
+	{
+		avm2_xml_notify(ctx, parent, "nodeAdded",
+		                xml_node_value(ctx, vl->items[i]), avm2_undefined());
+	}
+}
+
+// `value` took the place of `prior` under `parent`.
+static void xml_notify_changed(Avm2Context* ctx, E4XNode* parent,
+                               Avm2Value value, E4XNode* prior)
+{
+	if (!xml_notify_needed(parent)) return;
+	avm2_xml_notify(ctx, parent, "nodeChanged", value, xml_node_value(ctx, prior));
+}
+
+static void xml_notify_text(Avm2Context* ctx, E4XNode* node, const Avm2String* text)
+{
+	if (!xml_notify_needed(node)) return;
+	avm2_xml_notify(ctx, node, "textSet", avm2_string(text), avm2_undefined());
+}
+
+// `node` left `parent`.
+static void xml_notify_removed(Avm2Context* ctx, E4XNode* parent, E4XNode* node)
+{
+	if (!xml_notify_needed(parent)) return;
+	if (node->kind != E4X_ATTRIBUTE)
+	{
+		avm2_xml_notify(ctx, parent, "nodeRemoved", xml_node_value(ctx, node),
+		                avm2_undefined());
+	}
+	else if (node->local != NULL)
+	{
+		avm2_xml_notify(ctx, parent, "attributeRemoved", avm2_string(node->local),
+		                avm2_string(node->text));
+	}
+}
+
 static void xml_set_local(Avm2Context* ctx, Avm2Object* xml_obj, E4XNode* node,
                           const E4XName* name, Avm2Value value)
 {
@@ -534,7 +597,7 @@ static void xml_set_local(Avm2Context* ctx, Avm2Object* xml_obj, E4XNode* node,
 	int primitive_assign = c_is_string && !any_name;
 
 	uint32_t index;
-	E4XNode* first;
+	E4XNode* first = NULL;
 	if (avm2_e4x_remove_matching(ctx, node, name, 0, &index, &first))
 	{
 		avm2_e4x_insert_at(ctx, node, index, first);
@@ -562,11 +625,17 @@ static void xml_set_local(Avm2Context* ctx, Avm2Object* xml_obj, E4XNode* node,
 		{
 			avm2_e4x_replace(ctx, slot, 0, avm2_string(c_str));
 		}
+		if (first != NULL) xml_notify_text(ctx, slot, c_str);
+		else if (xml_notify_needed(node))
+			xml_notify_added(ctx, node, xml_node_value(ctx, slot));
 	}
 	else
 	{
 		Avm2Value cv = c_is_string ? avm2_string(c_str) : c;
 		avm2_e4x_replace(ctx, node, index, cv);
+		if (c_is_string) xml_notify_text(ctx, node, c_str);
+		else if (first != NULL) xml_notify_changed(ctx, node, cv, first);
+		else xml_notify_added(ctx, node, cv);
 	}
 }
 
@@ -594,7 +663,8 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 		if (r == NULL) return;
 	}
 
-	if (index >= list->count)
+	int appended = (index >= list->count);
+	if (appended)
 	{
 		// Appending: reduce r to a single element node.
 		E4XNode* r_node = NULL;
@@ -724,6 +794,8 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 			if (q >= 0)
 			{
 				avm2_e4x_replace(ctx, parent, (uint32_t) q, value);
+				if (appended) xml_notify_added(ctx, parent, value);
+				else xml_notify_changed(ctx, parent, value, child);
 			}
 		}
 		// Splice the list contents in place of items[index].
@@ -750,6 +822,9 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 			{
 				avm2_e4x_replace(ctx, parent, (uint32_t) q, value);
 				list->items[index] = parent->children[q];
+				if (appended) xml_notify_added(ctx, parent, value);
+				else if (vx != NULL) xml_notify_changed(ctx, parent, value, child);
+				else xml_notify_text(ctx, parent, avm2_coerce_to_string(ctx, value));
 				return;
 			}
 		}
@@ -825,10 +900,20 @@ static void xml_delete_local(Avm2Context* ctx, E4XNode* node, const E4XName* nam
 	{
 		uint32_t fi;
 		E4XNode* fn;
+		// The removed nodes, for the notifications below.
+		uint32_t n = xml_notify_needed(node) ? node->attr_count : 0;
+		E4XNode** old = n > 0 ? avm2_alloc(ctx, n * sizeof(E4XNode*)) : NULL;
+		if (n > 0) memcpy(old, node->attributes, n * sizeof(E4XNode*));
 		avm2_e4x_remove_matching(ctx, node, name, 1, &fi, &fn);
+		for (uint32_t i = 0; i < n; i++)
+			if (old[i]->parent == NULL) xml_notify_removed(ctx, node, old[i]);
+		if (old != NULL) heap_free(ctx->app, old);
 		return;
 	}
 	int any_name = (name->local == NULL && !name->is_qname);
+	uint32_t n_old = xml_notify_needed(node) ? node->child_count : 0;
+	E4XNode** old = n_old > 0 ? avm2_alloc(ctx, n_old * sizeof(E4XNode*)) : NULL;
+	if (n_old > 0) memcpy(old, node->children, n_old * sizeof(E4XNode*));
 	uint32_t w = 0;
 	for (uint32_t i = 0; i < node->child_count; i++)
 	{
@@ -845,6 +930,9 @@ static void xml_delete_local(Avm2Context* ctx, E4XNode* node, const E4XName* nam
 		}
 	}
 	node->child_count = w;
+	for (uint32_t i = 0; i < n_old; i++)
+		if (old[i]->parent == NULL) xml_notify_removed(ctx, node, old[i]);
+	if (old != NULL) heap_free(ctx->app, old);
 }
 
 // ---------------------------------------------------------------------------
@@ -992,6 +1080,7 @@ int avm2_xml_delete_name(Avm2Context* ctx, Avm2Value recv, const E4XName* name,
 			list_remove_at(le, idx);
 			if (node->parent != NULL)
 			{
+				E4XNode* old_parent = node->parent;
 				if (node->kind == E4X_ATTRIBUTE)
 				{
 					avm2_e4x_remove_attribute(node->parent, node);
@@ -1005,6 +1094,7 @@ int avm2_xml_delete_name(Avm2Context* ctx, Avm2Value recv, const E4XName* name,
 				// paths already null it via avm2_e4x_remove_matching /
 				// avm2_e4x_delete_by_index) — avm2/xml_list_delete_clear_parent.
 				node->parent = NULL;
+				xml_notify_removed(ctx, old_parent, node);
 			}
 		}
 		*out = avm2_bool(true);
@@ -1686,6 +1776,11 @@ static Avm2Value n_xml_set_namespace(Avm2Activation* act)
 	{
 		avm2_e4x_add_in_scope_namespace(ctx, node, &ns);
 	}
+	if (xml_notify_needed(node))
+	{
+		avm2_xml_notify(ctx, node, "namespaceSet",
+		                avm2_object_value(ns_to_object(ctx, &ns)), avm2_undefined());
+	}
 	return avm2_undefined();
 }
 
@@ -2092,6 +2187,7 @@ static Avm2Value n_xml_prepend_child(Avm2Activation* act)
 	E4XNode* node = this_xml_node(act);
 	Avm2Value child = maybe_escape_child(act, arg_or_undef(act, 0));
 	avm2_e4x_insert_value(ctx, node, 0, child);
+	if (node->kind == E4X_ELEMENT) xml_notify_added(ctx, node, child);
 	return act->this_val;
 }
 
@@ -2122,6 +2218,7 @@ static Avm2Value xml_insert_child(Avm2Activation* act, int after)
 			if (node->children[i] == ref)
 			{
 				avm2_e4x_insert_value(ctx, node, after ? i + 1 : i, child2);
+				xml_notify_added(ctx, node, child2);
 				return act->this_val;
 			}
 		}
@@ -2130,6 +2227,7 @@ static Avm2Value xml_insert_child(Avm2Activation* act, int after)
 	if (child1.kind == AVM2_VALUE_NULL)
 	{
 		avm2_e4x_insert_value(ctx, node, after ? 0 : node->child_count, child2);
+		xml_notify_added(ctx, node, child2);
 		return act->this_val;
 	}
 	return avm2_undefined();
@@ -2658,7 +2756,9 @@ void avm2_xml_notify(Avm2Context* ctx, E4XNode* target, const char* command,
 static Avm2Value n_xml_set_notification(Avm2Activation* act)
 {
 	E4XNode* node = this_xml_node(act);
-	Avm2Value f = arg_or_undef(act, 0);
+	// The parameter is typed Function: anything else is #1034.
+	Avm2Value f = avm2_coerce_to_class(act->ctx, act->ctx->builtins.function_class,
+	                                   arg_or_undef(act, 0));
 	node->notify = (f.kind == AVM2_VALUE_OBJECT) ? f.u.obj : NULL;
 	return avm2_undefined();
 }
