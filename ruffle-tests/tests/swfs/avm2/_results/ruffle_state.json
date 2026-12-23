@@ -1,9 +1,9 @@
 {
 "metadata": {
-"generated": "2026-12-20T09:47:58.493455+00:00",
+"generated": "2026-12-23T21:14:14.901810+00:00",
 "suite": "avm2",
-"ruffle_commit": "2fb92854aeba117f799db562d3abdeca98b8a362",
-"tests": 1372
+"ruffle_commit": "3e5914c74b8000224216487897ad394362b99487",
+"tests": 1389
 },
 "tests": {
 "abstract_classes": {
@@ -686,6 +686,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"bitmapdata_compare": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "bitmapdata_constr": {
 "toml": true,
 "known_failure": null,
@@ -884,6 +889,11 @@
 "bitmapdata_hittest_threshold": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"bitmapdata_merge": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "bitmapdata_opaque": {
@@ -1091,6 +1101,11 @@
 "toml": true,
 "known_failure": null,
 "ignore": true,
+"output_txt": true
+},
+"bytearray_read_write_bytes": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "bytearray_readobject_amf0": {
@@ -1458,9 +1473,19 @@
 "known_failure": null,
 "output_txt": true
 },
+"date_invalid": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "date_parse": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"date_parse_formats": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "date_set_time_out_of_range": {
@@ -1722,6 +1747,21 @@
 "displayobject_rotation": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"displayobject_rotation_fixed_point": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"displayobject_rotation_nan_mirrored": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
+"displayobject_rotation_z": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "displayobject_scale_fixed_point": {
@@ -3182,9 +3222,19 @@
 "known_failure": null,
 "output_txt": true
 },
+"graphics_data_properties": {
+"toml": true,
+"known_failure": "trace",
+"output_txt": true
+},
 "graphics_direct_commands": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"graphics_draw_graphics_data": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "graphics_draw_path": {
@@ -3220,6 +3270,11 @@
 "output_txt": true
 },
 "graphics_path": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"graphics_path_swf_12": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -5123,7 +5178,17 @@
 "known_failure": null,
 "output_txt": true
 },
+"regexp_input_anchors": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "regexp_multiargs": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
+"regexp_split_empty_match": {
 "toml": true,
 "known_failure": null,
 "output_txt": true
@@ -5349,6 +5414,11 @@
 "known_failure": null,
 "output_txt": true
 },
+"simplebutton_properties": {
+"toml": true,
+"known_failure": null,
+"output_txt": true
+},
 "simplebutton_soundtransform": {
 "toml": true,
 "known_failure": null,
@@ -5523,6 +5593,11 @@
 "sprite_dropTarget": {
 "toml": true,
 "known_failure": "trace",
+"output_txt": true
+},
+"sprite_properties": {
+"toml": true,
+"known_failure": null,
 "output_txt": true
 },
 "sprite_with_frames": {
@@ -5701,6 +5776,11 @@
 "stage_access": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"stage_align_scale_mode": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "stage_display_state": {
@@ -6877,6 +6957,11 @@
 "xml_list_enumerate": {
 "toml": true,
 "known_failure": null,
+"output_txt": true
+},
+"xml_list_put": {
+"toml": true,
+"known_failure": "trace",
 "output_txt": true
 },
 "xml_many_namespace_declarations": {

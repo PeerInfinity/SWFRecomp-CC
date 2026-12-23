@@ -1,25 +1,25 @@
 {
   "metadata": {
-    "timestamp": "2026-11-28T07:02:12.418295+00:00",
+    "timestamp": "2026-12-23T21:13:56.635734+00:00",
     "suite": "avm2",
     "stem": "results_graphics",
-    "git_sha": "3dfab12779f578444ee527167da7ee8e759fe388",
+    "git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "46111106971",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/46111106971",
+    "run_id": "51429328803",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51429328803",
     "run_attempt": "1"
   },
-  "tests_with_comparisons": 115,
-  "comparisons": 130,
+  "tests_with_comparisons": 116,
+  "comparisons": 131,
   "ignored": 1,
-  "pass": 107,
+  "pass": 108,
   "fail": 23,
   "skip": 0,
   "no_render": 0,
   "fail_known_failure": 6,
   "ruffle_matched_fail": 0,
-  "pass_rate": 82.3,
+  "pass_rate": 82.4,
   "results": [
     {
       "suite": "avm2",
@@ -28,29 +28,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 1327035 outliers exceed limit of 400, max difference 255",
+      "message": "Image comparison failed: 1326974 outliers exceed limit of 400, max difference 255",
       "reason": "pixel_mismatch",
       "max_diff": 255,
       "expected_source": "repo",
       "width": 960,
       "height": 700,
       "total_channels": 2688000,
-      "diff_channels": 1990881,
-      "mean_diff": 37.4571,
+      "diff_channels": 1991202,
+      "mean_diff": 37.4417,
       "checks": [
         {
           "tolerance": 30,
           "max_outliers": 400,
-          "outliers": 1327035,
+          "outliers": 1326974,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 1327035,
+      "outliers": 1326974,
       "max_outliers": 400,
       "tolerance": 30,
-      "excess_outliers": 1326635
+      "excess_outliers": 1326574
     },
     {
       "suite": "avm2",
@@ -1135,6 +1135,36 @@
       "outliers": 0,
       "max_outliers": 0,
       "tolerance": 0,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "avm2",
+      "test": "displacement_map_filter_disposed_map",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
+      "expected_source": "repo",
+      "width": 550,
+      "height": 400,
+      "total_channels": 880000,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
+      "checks": [
+        {
+          "tolerance": 1,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 1,
       "excess_outliers": 0
     },
     {
