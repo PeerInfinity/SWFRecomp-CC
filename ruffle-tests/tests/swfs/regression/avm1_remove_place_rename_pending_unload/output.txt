@@ -1,0 +1,32 @@
+A f1 a1
+A f1 s
+A f1 n1
+root f1
+a1=movieclip a2=undefined name=undefined v=undefined x=undefined
+s=movieclip s=movieclip name=s v=8 x=0
+n1=movieclip n2=undefined name=undefined v=undefined x=undefined
+root f2
+a1=movieclip a2=undefined name=undefined v=undefined x=undefined
+s=movieclip s=movieclip name=s v=8 x=0
+n1=movieclip n2=undefined name=undefined v=undefined x=undefined
+unload n1 v=9
+B f1 n2 v=undefined
+unload a1 v=7
+B f1 a2 v=undefined
+unload s v=8
+B f1 s v=undefined
+root f3
+a2=movieclip a2=movieclip name=a2 v=undefined x=0.5
+n2=movieclip n2=movieclip name=n2 v=undefined x=1.5
+root f4
+a1=undefined a2=movieclip name=a2 v=undefined x=0.5
+s=movieclip s=movieclip name=s v=undefined x=1
+n1=undefined n2=movieclip name=n2 v=undefined x=1.5
+root f5
+a1=undefined a2=movieclip name=a2 v=undefined x=0.5
+s=movieclip s=movieclip name=s v=undefined x=1
+n1=undefined n2=movieclip name=n2 v=undefined x=1.5
+root f6
+a1=undefined a2=movieclip name=a2 v=undefined x=0.5
+s=movieclip s=movieclip name=s v=undefined x=1
+n1=undefined n2=movieclip name=n2 v=undefined x=1.5

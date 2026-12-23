@@ -1,0 +1,55 @@
+A f1 c1
+A f1 d
+A f1 e1
+A f1 g
+root f1
+c1=movieclip c2=undefined name=undefined v=undefined x=undefined
+d=movieclip d=movieclip name=d v=8 x=0
+e1=movieclip e2=undefined name=undefined v=undefined x=undefined
+g=movieclip g=movieclip name=g v=10 x=0
+old ef g
+old ef e1
+old ef d
+old ef c1
+root f2
+c1=movieclip c2=undefined name=undefined v=undefined x=undefined
+d=movieclip d=movieclip name=d v=8 x=0
+e1=movieclip e2=undefined name=undefined v=undefined x=undefined
+g=movieclip g=movieclip name=g v=10 x=0
+unload c1 v=7
+new load c2
+B f1 c2 v=undefined
+unload d v=8
+new load d
+B f1 d v=undefined
+B f1 e2 v=undefined
+new load g
+B f1 g v=undefined
+root f3
+c2=movieclip c2=movieclip name=c2 v=undefined x=1
+e1=undefined e2=movieclip name=e2 v=undefined x=1
+g=movieclip g=movieclip name=g v=undefined x=1
+new ef g
+new ef d
+new ef c2
+root f4
+c1=undefined c2=movieclip name=c2 v=undefined x=1
+d=movieclip d=movieclip name=d v=undefined x=1
+e1=undefined e2=movieclip name=e2 v=undefined x=1
+g=movieclip g=movieclip name=g v=undefined x=1
+new ef g
+new ef d
+new ef c2
+root f5
+c1=undefined c2=movieclip name=c2 v=undefined x=1
+d=movieclip d=movieclip name=d v=undefined x=1
+e1=undefined e2=movieclip name=e2 v=undefined x=1
+g=movieclip g=movieclip name=g v=undefined x=1
+new ef g
+new ef d
+new ef c2
+root f6
+c1=undefined c2=movieclip name=c2 v=undefined x=1
+d=movieclip d=movieclip name=d v=undefined x=1
+e1=undefined e2=movieclip name=e2 v=undefined x=1
+g=movieclip g=movieclip name=g v=undefined x=1

@@ -567,6 +567,20 @@ static MovieClip* ng_mc_for_sprite_obj(DisplayObject* obj)
 	extern MovieClip* actionFindMovieClipByName(const char* instance_name);
 	if (obj == NULL || obj->instance_name == NULL) return NULL;
 	MovieClip* mc = actionFindMovieClipByName(obj->instance_name);
+	if (mc != NULL && mc->pending_removal) {
+		// A dying clip in the removed-depth zone (ng_vacate_pending_removal)
+		// owns no live entry: prefer the same-named clip placed after it, which
+		// has no display_obj yet when its frame-1 script runs.
+		extern MovieClip* child_mc_cache[];
+		extern int child_mc_count;
+		for (int i = 0; i < child_mc_count; i++) {
+			MovieClip* c = child_mc_cache[i];
+			if (c != NULL && c->depth != INT_MIN && !c->pending_removal
+			    && (c->display_obj == NULL || c->display_obj == (void*)obj)
+			    && strcmp(c->name, obj->instance_name) == 0)
+				return c;
+		}
+	}
 	if (mc != NULL && mc->display_obj != NULL && mc->display_obj != (void*)obj) {
 		extern MovieClip* child_mc_cache[];
 		extern int child_mc_count;

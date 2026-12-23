@@ -5760,37 +5760,14 @@ namespace SWFRecomp
 
 				u16 depth = (u16) tag.fields[0].value;
 
-				// If this depth had clip_actions from a prior placement AND the
-				// next tag is a same-depth PlaceObject2 (replace pattern), buffer
-				// so tagReplaceObject2RatioWithClipActions can accumulate old
-				// clip actions. Otherwise emit inline so the runtime queues the
-				// UNLOAD at the correct tag-stream position (drain in queue-time
-				// FIFO order matches Flash's ActionQueue model — DEFERRED_CLIP_UNLOAD_PLAN).
-				bool should_buffer = false;
-				if (depth_clip_actions.count(depth)) {
-					// Peek next tag header. After parseFields, cur_pos points to the next
-					// tag's header start (assuming this tag had no extra bytes — UI16 fields).
-					char* peek_pos = cur_pos;
-					u16 next_code_and_len = *((u16*)peek_pos);
-					TagType next_code = (TagType)((next_code_and_len >> 6) & 0x3FF);
-					if (next_code == SWF_TAG_PLACE_OBJECT_2 || next_code == SWF_TAG_PLACE_OBJECT_3) {
-						u32 next_len_short = next_code_and_len & 0b111111;
-						char* next_data = peek_pos + 2;
-						if (next_len_short == 0x3F) {
-							next_data += 4;
-						}
-						// PlaceObject2/3: 1 byte flags, then 2 bytes depth (LE).
-						// Read just to compare depth — no broader parsing.
-						u16 next_depth = *((u16*)(next_data + 1));
-						if (next_depth == depth) should_buffer = true;
-					}
-				}
-
-				if (should_buffer) {
-					buffered_removes.insert(depth);
-				} else {
-					context.tag_main << "\t" << "tagRemoveObject2(app_context, " << to_string(depth) << ");" << endl;
-				}
+				// Always emitted inline: the runtime queues the UNLOAD at this
+				// tag-stream position, and a same-frame Place at the depth is a
+				// fresh clip (tag.c ng_vacate_pending_depth). Until s31 a Remove
+				// directly followed by a Place at a depth with clip actions was
+				// folded into one tagReplaceObject2RatioWithClipActions call, or
+				// dropped when the new clip had none (FP32: regression/
+				// avm1_remove_place_clip_actions).
+				context.tag_main << "\t" << "tagRemoveObject2(app_context, " << to_string(depth) << ");" << endl;
 
 				break;
 			}
