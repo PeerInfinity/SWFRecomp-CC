@@ -1700,7 +1700,12 @@ static Avm2Value rd0_value(Rd* r)
 		case M0_REF:
 		{
 			uint16_t idx = rd_u16be(r);
-			if (idx >= r->ref0_count) rd_fail(r);
+			if (idx >= r->ref0_count)
+			{
+				// Not "Invalid object": avm2/amf0_date_xml_reference.
+				avm2_throw_error(ctx, ctx->builtins.range_error_class,
+				                 "Error #2006: The supplied index is out of bounds.");
+			}
 			return r->refs0[idx];
 		}
 		case M0_OBJECT:

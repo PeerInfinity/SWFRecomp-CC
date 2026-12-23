@@ -345,8 +345,8 @@ void actionDrainPendingLoadInits(SWFAppContext* app_context);
 // Same, but for the final tick / loop exit: no next tick exists, so entries
 // queued by THIS tick fire too instead of being dropped.
 void actionDrainPendingLoadInitsFinal(SWFAppContext* app_context);
-// Non-zero while at least one onLoadInit is parked — an exit-condition reason
-// to keep ticking, like a pending MCL load.
+// Non-zero while an onLoadInit is parked or a LocalConnection message is
+// undelivered — an exit-condition reason to keep ticking, like a pending MCL load.
 int actionHasPendingLoadInits(void);
 // ImportAssets: load an imported SWF's init function in the current context
 void actionImportAssets(SWFAppContext* app_context, const char* url);

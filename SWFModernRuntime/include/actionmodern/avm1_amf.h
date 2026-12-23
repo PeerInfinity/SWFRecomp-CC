@@ -6,10 +6,9 @@
 // Three subsystems that all sit on one AMF0 codec, carved out of action.c the
 // same way math.c / date.c / registered_class.c were:
 //
-//   * writer/reader — ActionVar <-> AMF0. Two writer modes: the WIRE mode used
-//     by LocalConnection.send and NetConnection.call, and the LSO mode used for
-//     SharedObject.getSize()/flush() byte counting. They differ only in how
-//     arrays are shaped (see avm1_amf.c).
+//   * writer/reader — ActionVar <-> AMF0, one codec for LocalConnection,
+//     NetConnection and SharedObject. The channels differ in how arrays are
+//     shaped and in how the reference table is scoped (see avm1_amf.c).
 //   * SharedObject — a same-run getLocal cache, plus .sol files read and written
 //     through the test harness's store when there is one (amf_lso.h).
 //   * NetConnection.call/addHeader — a per-connection message queue drained
@@ -30,28 +29,47 @@
 // Writer / reader
 // ------------------------------------------------------------------
 
-typedef enum
+// The first exception an XML attribute conversion raised while a value was
+// being written. The value is completed and queued regardless; the caller then
+// raises the error with avm1Rethrow.
+typedef struct
 {
-	AVM1_AMF_WIRE = 0,   // LocalConnection.send / NetConnection.call
-	AVM1_AMF_LSO = 1,    // SharedObject .sol body (getSize / flush)
-} Avm1AmfMode;
+	int set;
+	ActionVar value;
+} Avm1AmfError;
 
-// Serialize one value. Returns a malloc'd buffer (NULL on failure) and writes
-// its length to *out_len. Each call starts a fresh reference table, which is
-// what Flash does per top-level value.
-unsigned char* avm1AmfWriteValue(SWFAppContext* app_context, ActionVar* v,
-                                 Avm1AmfMode mode, size_t* out_len);
+// Script-defined Dates a read produced, waiting for their constructor.
+typedef struct
+{
+	ASFunction* ctor;
+	ASObject* obj;
+} Avm1AmfDate;
 
-// Serialize the `data` bag of a SharedObject as an LSO body (bare name/value
-// pairs, no object header or terminator).
+typedef struct
+{
+	Avm1AmfDate* items;
+	int count, cap;
+} Avm1AmfDates;
+
+// Serialize the `data` bag of a SharedObject as an LSO body: for each property
+// a u16-prefixed name, the value and a zero byte. Malloc'd. The first form
+// raises an XML attribute error itself; the second leaves it in *err so the
+// caller can store the body first, as flush() does.
 unsigned char* avm1AmfWriteLsoBody(SWFAppContext* app_context, ASObject* data,
                                    size_t* out_len);
+unsigned char* avm1AmfWriteLsoBodyDeferred(SWFAppContext* app_context, ASObject* data,
+                                           size_t* out_len, Avm1AmfError* err);
 
-// Deserialize one value. Malformed input yields UNDEFINED. The reference table
-// starts empty per call, so a reference into an earlier sibling value resolves
-// to undefined — Flash behaves the same way.
-ActionVar avm1AmfReadValue(SWFAppContext* app_context,
-                           const unsigned char* p, size_t n);
+// Read such a body (the bytes after the .sol header) into a new `data` object.
+typedef enum
+{
+	AVM1_AMF_LSO_OK,
+	AVM1_AMF_LSO_MALFORMED,  // treat as if nothing was saved
+	AVM1_AMF_LSO_DECLINED,   // holds a Date while `Date` is a script function:
+	                         // getLocal returns undefined and caches nothing
+} Avm1AmfLsoResult;
+Avm1AmfLsoResult avm1AmfReadLsoBody(SWFAppContext* app_context, const unsigned char* p,
+                                    size_t n, ASObject** out_data);
 
 // ------------------------------------------------------------------
 // SharedObject
@@ -88,8 +106,30 @@ int avm1AmfNetConnectionsPending(void);
 // LocalConnection is a wire channel: arguments are serialized at send() time
 // and deserialized at delivery, so the receiver gets a deep copy with Flash's
 // own type translations (display objects become undefined, functions become
-// plain objects, and so on).
-unsigned char* avm1AmfSerializeArg(SWFAppContext* app_context, ActionVar* v,
-                                   size_t* out_len);
-ActionVar avm1AmfDeserializeArg(SWFAppContext* app_context,
-                                const unsigned char* p, size_t n);
+// plain objects, and so on). Arguments are processed last to first and share
+// one reference table; `shared_refs = 0` gives each its own, which is how the
+// AVM2 half of the registry encodes and decodes them.
+void avm1AmfSerializeArgs(SWFAppContext* app_context, ActionVar* args, int count,
+                          int shared_refs, unsigned char** out, size_t* out_len,
+                          Avm1AmfError* err);
+void avm1AmfDeserializeArgs(SWFAppContext* app_context, unsigned char* const* data,
+                            const size_t* len, int count, int shared_refs,
+                            ActionVar* out, Avm1AmfDates* dates);
+
+// Run the constructors a read deferred, newest first (`run` = 0 only frees
+// them, for when the receiving callback threw).
+void avm1AmfFinishDates(SWFAppContext* app_context, Avm1AmfDates* dates, int run);
+
+// ------------------------------------------------------------------
+// Runtime hooks the codec calls (action.c)
+// ------------------------------------------------------------------
+
+typedef void (*Avm1ProtectedFn)(SWFAppContext* app_context, void* env);
+int avm1ProtectedCall(SWFAppContext* app_context, Avm1ProtectedFn fn, void* env, ActionVar* exc);
+void avm1Rethrow(SWFAppContext* app_context, Avm1AmfError* err);
+void avm1ReportUncaught(SWFAppContext* app_context, ActionVar* exc);
+char* avm1AmfXmlMarkup(SWFAppContext* app_context, ASObject* doc, Avm1AmfError* err, u32* out_len);
+int avm1AmfDateBinding(SWFAppContext* app_context, int ignore_hidden, ActionVar* out, ActionVar* exc);
+int avm1AmfIsNativeFunction(const ASFunction* fn);
+ActionVar avm1AmfConstructNative(SWFAppContext* app_context, ASFunction* ctor);
+int avm1AmfRunDeferredDate(SWFAppContext* app_context, ASFunction* ctor, ASObject* obj);
