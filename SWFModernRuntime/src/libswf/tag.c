@@ -14059,7 +14059,6 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 		return;
 	}
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// Cross-frame sprite-by-sprite REPLACE preservation. When the existing depth holds
 	// a sprite placed by a previous frame, and a different sprite char_id is being
 	// placed by the current frame's PlaceObject2/3 with move=1+has_character=1, Flash/
@@ -14082,6 +14081,8 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	// Required for misc-ming/register_class/RegisterClassTest4 (sprite_2 frame_1:
 	// RemoveObject2(d=1) + PlaceObject2(d=1, char_id=1) — the second Bug ctor must
 	// fire on the fresh placement).
+	// Every build since s31 browser-replace-setname (FP32 fixture
+	// regression/avm1_replace_sprite_keeps_clip).
 	if (display_list[depth].char_id != 0
 	    && display_list[depth].char_id != char_id
 	    && display_list[depth].place_gen != g_place_gen
@@ -14111,7 +14112,6 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 		if (depth > max_depth) max_depth = depth;
 		return;
 	}
-#endif
 
 	// Within-same-frame placement handling, mapped to Ruffle's PlaceObjectAction:
 	//  - PLACE (Move=0, is_replace=0) of a DIFFERENT character at a depth occupied
@@ -14177,6 +14177,13 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	//     REPLACE supplies a new name "static2"; the existing "static1" binding
 	//     must remain and "static2" must NOT be registered.
 	int is_replace_of_existing = display_list[depth].char_id != 0
+#if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+	                              // A pending finalize = the depth was already
+	                              // Removed this frame: a fresh Place, which takes
+	                              // its own name (as in FP32). The CI builds still
+	                              // keep the dying clip's name here.
+	                              && !ng_depth_has_pending_finalize(depth)
+#endif
 	                              && (is_replace
 	                                  || display_list[depth].place_gen != g_place_gen);
 
@@ -14760,7 +14767,6 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 		return;
 	}
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// Cross-frame sprite-by-sprite REPLACE preservation — see tagPlaceObject2 above
 	// for rationale (Ruffle PlaceObjectAction::Replace; replace_with is noop for
 	// MovieClip; apply_place_object updates only matrix/cxform/ratio).
@@ -14793,7 +14799,6 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 		if (depth > max_depth) max_depth = depth;
 		return;
 	}
-#endif
 
 	display_list[depth].char_id = char_id;
 	display_list[depth].transform_id = transform_id;
@@ -15111,6 +15116,9 @@ void tagReplaceObject2RatioWithClipActions(SWFAppContext* app_context, size_t de
 	// EditText child stays in child_mc_cache and keeps rendering "info"
 	// after the transition.
 	invalidate_mc_for_dl_entry(app_context, &display_list[depth]);
+	// The Remove half vacates the depth. Without this, tagPlaceObject2Ratio's
+	// cross-frame sprite REPLACE block would keep the clip just invalidated.
+	display_list[depth].char_id = 0;
 #endif
 
 	// Place the new clip (clears all fields including clip_actions).
@@ -17051,7 +17059,9 @@ void tagSetInstanceName(SWFAppContext* app_context, size_t depth, const char* na
 		g_pending_instance_name = name;
 		return;
 	}
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+	// Every build since s31 browser-replace-setname: the browser used to rename
+	// the occupant in place, whatever the coming PlaceObject did with it.
+	//
 	// Same-frame Remove+Place sequence at this depth with a NAME CHANGE:
 	// the prior tagRemoveObject2 queued a deferred finalize for the existing
 	// MC (it has an UNLOAD handler). display_list[depth] still holds the
@@ -17125,7 +17135,6 @@ void tagSetInstanceName(SWFAppContext* app_context, size_t depth, const char* na
 		g_pending_instance_name = name;
 		return;
 	}
-#endif
 	if (depth <= max_depth)
 	{
 		char* old_name = display_list[depth].instance_name;

@@ -1,0 +1,36 @@
+A p f1
+A r f1
+A n f1
+root f1
+p type=movieclip name=p v=7 x=0.5 cf=1 new=undefined
+r type=movieclip name=r v=8 x=1 cf=1 new=undefined
+n type=movieclip name=n v=9 x=0.25 cf=1 new=undefined
+A n f2
+A r f2
+A p f2
+root f2
+p type=movieclip name=p v=7 x=0.5 cf=2 new=undefined
+r type=movieclip name=r v=8 x=1 cf=2 new=undefined
+n type=movieclip name=n v=9 x=0.25 cf=2 new=undefined
+A n f3
+A r f3
+A p f3
+root f3
+p type=movieclip name=p v=7 x=3 cf=3 new=undefined
+r type=movieclip name=r v=8 x=3.5 cf=3 new=undefined
+n type=movieclip name=n v=9 x=2.75 cf=3 new=undefined
+A n f4
+A r f4
+A p f4
+root f4
+p type=movieclip name=p v=7 x=3 cf=4 new=undefined
+r type=movieclip name=r v=8 x=3.5 cf=4 new=undefined
+n type=movieclip name=n v=9 x=2.75 cf=4 new=undefined
+root f5
+p type=movieclip name=p v=7 x=3 cf=4 new=undefined
+r type=movieclip name=r v=8 x=3.5 cf=4 new=undefined
+n type=movieclip name=n v=9 x=2.75 cf=4 new=undefined
+root f6
+p type=movieclip name=p v=7 x=3 cf=4 new=undefined
+r type=movieclip name=r v=8 x=3.5 cf=4 new=undefined
+n type=movieclip name=n v=9 x=2.75 cf=4 new=undefined
