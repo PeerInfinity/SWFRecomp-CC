@@ -69,7 +69,10 @@ typedef struct Avm2FilterVal
 	// GC: marked by avm2_filter_gc_mark for this kind.
 	int32_t map_x, map_y;
 	Avm2Value map_bitmap;
-	uint8_t comp_x, comp_y, dm_mode;    // dm_mode: 0 wrap, 1 clamp, 2 ignore, 3 color
+	// The WHOLE uint: only exactly 1, 2, 4 and 8 pick a channel, so a narrower
+	// type would alias 257 to 1.
+	uint32_t comp_x, comp_y;
+	uint8_t dm_mode;                    // dm_mode: 0 wrap, 1 clamp, 2 ignore, 3 color
 	float scale_x, scale_y;
 	// Gradient filters.
 	uint8_t grad_count;
@@ -105,6 +108,11 @@ int avm2_filter_from_object(Avm2Context* ctx, Avm2Object* obj, Avm2FilterVal* ou
 // other filter kind.
 Avm2Value avm2_filter_map_bitmap(Avm2Context* ctx, Avm2Object* obj);
 
+// The filter object's `angle` in DEGREES, unquantized (0 for a kind without
+// one). Avm2FilterVal.angle is the truncated Fixed16 radians, which is too
+// coarse for generateFilterRect's whole-pixel offsets.
+double avm2_filter_angle_degrees(Avm2Context* ctx, Avm2Object* obj);
+
 // Quantized native value -> a BRAND NEW AS filter object (fresh every call:
 // `o.filters === o.filters` is false, and mutating what you assigned has no
 // effect on what you read back).
@@ -120,11 +128,5 @@ void avm2_filter_release(Avm2Context* ctx, Avm2FilterVal* v);
 void avm2_filter_copy(Avm2Context* ctx, Avm2FilterVal* dst, const Avm2FilterVal* src);
 // GC: mark the object references a stored filter list holds.
 void avm2_filter_gc_mark(const Avm2FilterVal* v, uint32_t count);
-
-// Ruffle bitmap_data.rs generate_filter_rect: every filter kind except
-// ShaderFilter is a stub that returns the source rect unchanged; ShaderFilter
-// returns the TARGET BitmapData's own rect, ignoring sourceRect entirely.
-// Returns 1 when the filter is a ShaderFilter.
-int avm2_filter_is_shader_filter(Avm2Context* ctx, Avm2Value v);
 
 #endif // AVM2_FILTERS_H

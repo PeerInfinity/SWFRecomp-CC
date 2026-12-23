@@ -57,6 +57,51 @@ void* avm1_fk_alloc(Avm2Context* ctx, uint32_t size)
 	return heap_alloc(ctx->app, size > 0 ? size : 1);
 }
 
+// The params as an Avm2FilterVal, and the displacement map (if any) as a
+// borrowed bitmap in `map`.
+static void fk_from_params(const Avm1FilterKernelParams* p, Avm2FilterVal* out,
+                           Avm2BitmapDataExt* map)
+{
+	memset(out, 0, sizeof(*out));
+	memset(map, 0, sizeof(*map));
+	out->kind = p->kind;
+	out->blur_x = p->blur_x; out->blur_y = p->blur_y;
+	out->angle = p->angle; out->distance = p->distance;
+	out->strength = p->strength; out->quality = p->quality;
+	out->inner = p->inner; out->knockout = p->knockout;
+	out->on_top = p->on_top; out->hide_object = p->hide_object;
+	out->color = p->color & 0xFFFFFF; out->alpha = p->alpha;
+	out->color2 = p->color2 & 0xFFFFFF; out->alpha2 = p->alpha2;
+	out->conv_cols = p->conv_cols; out->conv_rows = p->conv_rows;
+	out->conv_matrix = (float*) p->conv_matrix; out->conv_len = p->conv_len;
+	out->divisor = p->divisor; out->bias = p->bias;
+	out->preserve_alpha = p->preserve_alpha; out->clamp = p->clamp;
+	out->grad_count = p->grad_count > AVM2_FILTER_MAX_GRAD ? AVM2_FILTER_MAX_GRAD : p->grad_count;
+	for (int i = 0; i < out->grad_count; i++)
+	{
+		out->grad_colors[i] = p->grad_colors[i];
+		out->grad_alphas[i] = p->grad_alphas[i];
+		out->grad_ratios[i] = p->grad_ratios[i];
+	}
+	out->map_x = p->map_x; out->map_y = p->map_y;
+	out->comp_x = p->comp_x; out->comp_y = p->comp_y;
+	out->scale_x = p->scale_x; out->scale_y = p->scale_y;
+	out->dm_mode = p->dm_mode;
+	map->pixels = p->map_px;
+	map->width = p->map_width; map->height = p->map_height;
+	map->transparency = p->map_transparent ? 1 : 0;
+	map->disposed = p->map_px == NULL;
+}
+
+void avm1_filter_kernels_rect(uint32_t bmp_w, uint32_t bmp_h, int32_t rect[4],
+                              const Avm1FilterKernelParams* p)
+{
+	Avm2FilterVal fv;
+	Avm2BitmapDataExt map;
+	fk_from_params(p, &fv, &map);
+	bd_filter_rect(bmp_w, bmp_h, rect, &fv, p->angle_deg, &map);
+}
+
 int avm1_filter_kernels_apply(SWFAppContext* app,
                               uint32_t* dst_px, uint32_t dst_w, uint32_t dst_h, int dst_transparent,
                               uint32_t* src_px, uint32_t src_w, uint32_t src_h, int src_transparent,
@@ -65,26 +110,8 @@ int avm1_filter_kernels_apply(SWFAppContext* app,
 {
 	if (dst_px == NULL || src_px == NULL || p == NULL) return 0;
 	Avm2FilterVal fv;
-	memset(&fv, 0, sizeof(fv));
-	fv.kind = p->kind;
-	fv.blur_x = p->blur_x; fv.blur_y = p->blur_y;
-	fv.angle = p->angle; fv.distance = p->distance;
-	fv.strength = p->strength; fv.quality = p->quality;
-	fv.inner = p->inner; fv.knockout = p->knockout;
-	fv.on_top = p->on_top; fv.hide_object = p->hide_object;
-	fv.color = p->color & 0xFFFFFF; fv.alpha = p->alpha;
-	fv.color2 = p->color2 & 0xFFFFFF; fv.alpha2 = p->alpha2;
-	fv.conv_cols = p->conv_cols; fv.conv_rows = p->conv_rows;
-	fv.conv_matrix = (float*) p->conv_matrix; fv.conv_len = p->conv_len;
-	fv.divisor = p->divisor; fv.bias = p->bias;
-	fv.preserve_alpha = p->preserve_alpha; fv.clamp = p->clamp;
-	fv.grad_count = p->grad_count > AVM2_FILTER_MAX_GRAD ? AVM2_FILTER_MAX_GRAD : p->grad_count;
-	for (int i = 0; i < fv.grad_count; i++)
-	{
-		fv.grad_colors[i] = p->grad_colors[i];
-		fv.grad_alphas[i] = p->grad_alphas[i];
-		fv.grad_ratios[i] = p->grad_ratios[i];
-	}
+	Avm2BitmapDataExt map;
+	fk_from_params(p, &fv, &map);
 	const Avm2FilterVal* f = &fv;
 	static Avm2Context kctx;   // the kernels read only ctx->app
 	kctx.app = app;
@@ -126,6 +153,31 @@ int avm1_filter_kernels_apply(SWFAppContext* app,
 	else if (is_conv)
 	{
 		bd_apply_convolution(&kctx, &dst, &src, sx, sy, sw, sh, dx, dy, f);
+	}
+	else if (f->kind == AVM2_FILTER_DISPLACEMENT_MAP)
+	{
+		// bd_apply_filter's displacement arm. No usable map: target untouched.
+		PixelRegion src_region = pr_for_region_i32(sx, sy, sw, sh);
+		pr_clamp(&src_region, src.width, src.height);
+		uint32_t ox = src_region.x_min, oy = src_region.y_min, pitch = pr_w(&src_region);
+		uint32_t* moved = bd_displace_source_region(&kctx, &src, &src_region, f, &map);
+		if (moved != NULL)
+		{
+			PixelRegion dst_region = pr_whole(dst.width, dst.height);
+			pr_clamp_intersection(&dst_region, dx, dy, (int32_t) ox, (int32_t) oy,
+			                      (int32_t) pr_w(&src_region), (int32_t) pr_h(&src_region),
+			                      &src_region);
+			uint32_t rw = pr_w(&dst_region), rh = pr_h(&dst_region);
+			for (uint32_t y = 0; y < rh; y++)
+				for (uint32_t x = 0; x < rw; x++)
+				{
+					uint32_t c = moved[(size_t) (src_region.y_min + y - oy) * pitch
+					                   + (src_region.x_min + x - ox)];
+					bd_set_raw(&dst, dst_region.x_min + x, dst_region.y_min + y,
+					           dst.transparency ? c : with_alpha(c, 0xFF));
+				}
+			heap_free(app, moved);
+		}
 	}
 	else if (f->kind == AVM2_FILTER_GRADIENT_GLOW || f->kind == AVM2_FILTER_GRADIENT_BEVEL
 	         || f->kind == AVM2_FILTER_CONVOLUTION)

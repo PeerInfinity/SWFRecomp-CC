@@ -13929,6 +13929,29 @@ static inline uint32_t copyPixelsUnpremultiplyRound(uint32_t color)
     return (a << 24) | ((uint32_t) r << 16) | ((uint32_t) g << 8) | (uint32_t) b;
 }
 
+static double spvCoerceToF64(SWFAppContext* app_context, ActionVar* value);
+static int32_t clampToI32(double d);
+
+// copyPixels' alphaPoint (Flash goldens of avm1/bitmapdata_copypixels_
+// alpha_point and _alpha_point_properties). Only OWN properties count, and
+// unless both x and y are there the point is (0, 0). A coordinate that is not
+// a finite int32 (NaN, null, a non-numeric string, an accessor, which is not
+// called) lands at INT32_MIN, so no pixel of the mask is in range.
+static void bitmapDataReadAlphaPoint(SWFAppContext* app_context, ActionVar* pt,
+                                     int32_t* out_x, int32_t* out_y)
+{
+    *out_x = 0;
+    *out_y = 0;
+    if (pt->type != ACTION_STACK_VALUE_OBJECT || pt->data.numeric_value == 0) return;
+    ASObject* o = (ASObject*) pt->data.numeric_value;
+    ActionVar* xp = getProperty(o, "x", 1);
+    ActionVar* yp = getProperty(o, "y", 1);
+    if (xp == NULL || yp == NULL) return;
+    ActionVar x = *xp, y = *yp;   // a valueOf below may move the properties
+    *out_x = clampToI32(spvCoerceToF64(app_context, &x));
+    *out_y = clampToI32(spvCoerceToF64(app_context, &y));
+}
+
 static ActionVar bitmapDataCopyPixels(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
     (void)registers;
@@ -13971,17 +13994,11 @@ static ActionVar bitmapDataCopyPixels(SWFAppContext* app_context, ActionVar* arg
     }
     // Parse optional alpha bitmap (arg 3) and alpha point (arg 4)
     BitmapDataNative* alpha_bmp = NULL;
-    int alpha_pt_x = 0, alpha_pt_y = 0;
+    int32_t alpha_pt_x = 0, alpha_pt_y = 0;
     if (arg_count >= 4 && args[3].type == ACTION_STACK_VALUE_OBJECT && args[3].data.numeric_value != 0) {
         ASObject* alpha_obj = (ASObject*) args[3].data.numeric_value;
         alpha_bmp = getBitmapNative(alpha_obj);
-        if (arg_count >= 5 && args[4].type == ACTION_STACK_VALUE_OBJECT && args[4].data.numeric_value != 0) {
-            ASObject* apt = (ASObject*) args[4].data.numeric_value;
-            ActionVar* apx = getProperty(apt, "x", 1);
-            ActionVar* apy = getProperty(apt, "y", 1);
-            alpha_pt_x = apx ? (int)varToDoubleSimple(apx) : 0;
-            alpha_pt_y = apy ? (int)varToDoubleSimple(apy) : 0;
-        }
+        if (arg_count >= 5) bitmapDataReadAlphaPoint(app_context, &args[4], &alpha_pt_x, &alpha_pt_y);
     }
     int mergeAlpha = 0;
     // ToBoolean, not (int)ToNumber: undefined -> NaN -> (int) was nonzero on
@@ -14034,8 +14051,8 @@ static ActionVar bitmapDataCopyPixels(SWFAppContext* app_context, ActionVar* arg
                 if (src_x < 0 || src_x >= src_bmp->width || src_y < 0 || src_y >= src_bmp->height) continue;
                 if (dst_x < 0 || dst_x >= dest_bmp->width || dst_y < 0 || dst_y >= dest_bmp->height) continue;
                 // Skip pixels where alpha bitmap is out of bounds (preserve dest)
-                int abx = alpha_pt_x + sx;
-                int aby = alpha_pt_y + sy;
+                int64_t abx = (int64_t) alpha_pt_x + sx;
+                int64_t aby = (int64_t) alpha_pt_y + sy;
                 if (abx < 0 || abx >= alpha_bmp->width || aby < 0 || aby >= alpha_bmp->height) continue;
                 uint32_t ab_px = alpha_pixels[aby * alpha_bmp->width + abx];
                 uint32_t ab_alpha = (ab_px >> 24) & 0xFF;
@@ -14043,12 +14060,14 @@ static ActionVar bitmapDataCopyPixels(SWFAppContext* app_context, ActionVar* arg
                 // FP32 scales every PREMULTIPLIED channel, alpha included, by
                 // the mask alpha with a >> 8 (opaque 0xff345678 under mask
                 // alpha 0x12 -> 0x112d5a78; Ruffle's unpremultiply / new alpha /
-                // re-premultiply walk gave 0x12395571).
+                // re-premultiply walk gave 0x12395571). A fully opaque mask
+                // pixel is exempt: it leaves the source exact.
                 {
                     uint32_t pa = (src_px >> 24) & 0xFF, pr = (src_px >> 16) & 0xFF;
                     uint32_t pg = (src_px >> 8) & 0xFF, pb = src_px & 0xFF;
                     if (!src_bmp->transparent) pa = 0xFF;
-                    src_px = (((pa * ab_alpha) >> 8) << 24) | (((pr * ab_alpha) >> 8) << 16)
+                    if (ab_alpha == 0xFF) src_px = (src_px & 0x00FFFFFFu) | (pa << 24);
+                    else src_px = (((pa * ab_alpha) >> 8) << 24) | (((pr * ab_alpha) >> 8) << 16)
                            | (((pg * ab_alpha) >> 8) << 8) | ((pb * ab_alpha) >> 8);
                 }
                 if (alpha_blend) {
@@ -15179,7 +15198,7 @@ static ActionVar bitmapDataApplyFilter(SWFAppContext* app_context, ActionVar* ar
     if (filter_type != 6)
     {
         // s27 w2-applyfilter-cm: Blur / DropShadow / Glow / Bevel / Convolution
-        // / GradientGlow / GradientBevel run the AVM2 CPU kernels (Flash's
+        // / GradientGlow / GradientBevel / DisplacementMap run the AVM2 CPU kernels (Flash's
         // blur + glow model, Flash convolution; the gradient kinds are the
         // kernels' copy pass-through), as Ruffle runs one apply_filter for
         // both VMs. Same sourceRect / destPoint reads as the CM arm below.
@@ -16142,32 +16161,51 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
     return r;
 }
 
-// GenerateFilterRect stub
+// generateFilterRect(sourceRect, filter): the area Flash reports for the
+// filter, from the helper AVM2 uses too (avm2_bitmap.c bd_filter_rect). The
+// result is BUILT through the live `flash.geom.Rectangle` (a replaced class
+// runs, a throwing one throws, a non-object `flash.geom` yields -1) like
+// getColorBoundsRect / rectangle (avm1/bitmapdata_custom_rectangle).
+// Error codes: -1 for a disposed bitmap or a sourceRect without all four OWN
+// properties, -2 for anything that is not a filter.
 static ActionVar bitmapDataGenerateFilterRect(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
     (void)registers;
-    ASObject* obj = (ASObject*) this_obj;
-    BitmapDataNative* bmp = getBitmapNative(obj);
-    ActionVar r = {0}; r.type = ACTION_STACK_VALUE_UNDEFINED;
-    if (!bmp || bmp->disposed) { r = makeF64(-1); return r; }
-    // FP32 (avm1/bitmapdata_custom_rectangle, Linux FP32 == golden): a default
-    // (inner) BevelFilter hands back the source rect, BUILT through the live
-    // `flash.geom.Rectangle` (a replaced class runs, a throwing one throws, a
-    // non-object `flash.geom` yields -1) like getColorBoundsRect/rectangle.
-    // PROTOTYPE: only the identity case is modelled; Flash's outset for
-    // blur/glow/drop-shadow/outer filters is unprobed (LOCAL ORACLE REQUEST).
-    if (arg_count < 2 || args[0].type != ACTION_STACK_VALUE_OBJECT || args[0].data.numeric_value == 0)
-        return r;
+    BitmapDataNative* bmp = getBitmapNative((ASObject*) this_obj);
+    if (!bmp || bmp->disposed || arg_count < 2) return makeF64(-1);
+    if (args[0].type != ACTION_STACK_VALUE_OBJECT || args[0].data.numeric_value == 0) return makeF64(-1);
     ASObject* src_rect = (ASObject*) args[0].data.numeric_value;
-    ActionVar* srx = getPropertyWithPrototype(src_rect, "x", 1);
-    ActionVar* sry = getPropertyWithPrototype(src_rect, "y", 1);
-    ActionVar* srw = getPropertyWithPrototype(src_rect, "width", 5);
-    ActionVar* srh = getPropertyWithPrototype(src_rect, "height", 6);
-    if (!srx || !sry || !srw || !srh) return r;
-    double x = tsArgToDouble_ctx(app_context, srx), y = tsArgToDouble_ctx(app_context, sry);
-    double w = tsArgToDouble_ctx(app_context, srw), h = tsArgToDouble_ctx(app_context, srh);
+    ActionVar* p[4] = {
+        getProperty(src_rect, "x", 1), getProperty(src_rect, "y", 1),
+        getProperty(src_rect, "width", 5), getProperty(src_rect, "height", 6)
+    };
+    if (!p[0] || !p[1] || !p[2] || !p[3]) return makeF64(-1);
+    ActionVar v[4] = { *p[0], *p[1], *p[2], *p[3] };
+    double n[4];
+    for (int i = 0; i < 4; i++) n[i] = spvCoerceToF64(app_context, &v[i]);
+    // Truncated edges, INT32_MIN when out of range; the far edge is taken from
+    // the already truncated near one.
+    int32_t r[4];
+    r[0] = clampToI32(n[0]);
+    r[1] = clampToI32(n[1]);
+    r[2] = clampToI32((double) r[0] + n[2]);
+    r[3] = clampToI32((double) r[1] + n[3]);
+
+    ASObject* filter = (args[1].type == ACTION_STACK_VALUE_OBJECT)
+        ? (ASObject*) args[1].data.numeric_value : NULL;
+    int filter_type = avm1FilterTypeOf(filter);
+    if (filter_type == 0) return makeF64(-2);
+    static float conv_buf[256];
+    Avm1FilterKernelParams kp;
+    if (!avm1FilterKernelParams(filter, filter_type, &kp, conv_buf,
+                                (u32)(sizeof(conv_buf) / sizeof(conv_buf[0]))))
+        return makeF64(-2);
+    avm1_filter_kernels_rect((uint32_t) bmp->width, (uint32_t) bmp->height, r, &kp);
     ActionVar rect_var = {0};
-    if (!constructGeomRectDynamic(app_context, x, y, w, h, &rect_var)) { r = makeF64(-1); return r; }
+    if (!constructGeomRectDynamic(app_context, (double) r[0], (double) r[1],
+                                  (double)(int32_t)((u32) r[2] - (u32) r[0]),
+                                  (double)(int32_t)((u32) r[3] - (u32) r[1]), &rect_var))
+        return makeF64(-1);
     return rect_var;
 }
 
@@ -36345,6 +36383,32 @@ static void drawingBeginNewFill(DrawingState* ds)
 	if (ds->pen_set) drawingAddCmd(ds, 0, ds->pen_x, ds->pen_y, 0, 0);
 }
 
+// beginFill(rgb [, alpha]) (Ruffle movie_clip.rs begin_fill). A missing or
+// undefined colour means NO fill, not black; null, NaN and "foo" are black.
+// Both arguments coerce like any number, so a valueOf runs once. An alpha that
+// is passed but undefined is 0. The alpha is a truncated byte (50 -> 127/255).
+static void drawingBeginSolidFill(SWFAppContext* app_context, DrawingState* ds,
+                                  ActionVar* args, u32 num_args)
+{
+	int has_fill = num_args >= 1 && args[0].type != ACTION_STACK_VALUE_UNDEFINED;
+	u32 rgb = 0;
+	double alpha = 100.0;
+	if (has_fill)
+	{
+		rgb = doubleToUint32(varToDoubleSWF(app_context, &args[0], g_swf_version));
+		if (num_args >= 2) alpha = varToDoubleSWF(app_context, &args[1], g_swf_version);
+	}
+	if (!(alpha > 0.0)) alpha = 0.0;        // NaN too
+	if (alpha > 100.0) alpha = 100.0;
+	drawingBeginNewFill(ds);
+	ds->fill_r = ((rgb >> 16) & 0xFF) / 255.0f;
+	ds->fill_g = ((rgb >> 8) & 0xFF) / 255.0f;
+	ds->fill_b = (rgb & 0xFF) / 255.0f;
+	ds->fill_a = (float)(u8)((float) alpha / 100.0f * 255.0f) / 255.0f;
+	ds->has_fill = has_fill;
+	ds->has_gradient = 0;
+}
+
 // Flash's drawing cursor starts at the clip's ORIGIN, not "unset": a lineTo or
 // curveTo issued with no preceding moveTo draws from (0, 0). Ruffle models this
 // as `Drawing::cursor: Point::ZERO` in core/src/drawing.rs, and every path it
@@ -50195,8 +50259,9 @@ int avm1SoDatePolicy(SWFAppContext* app_context)
 // Filter clone method: shallow-copies all own properties to a new filter object
 static ASFunction g_filter_clone_funcs[10]; // one per filter type
 // Filter prototype lookup by type (1=blur, 2=dropshadow, 3=glow, 4=bevel,
-//   5=convolution, 6=colormatrix, 7=gradientglow, 8=gradientbevel)
-static ASObject* g_filter_protos_by_type[9] = {NULL};
+//   5=convolution, 6=colormatrix, 7=gradientglow, 8=gradientbevel,
+//   9=displacementmap)
+static ASObject* g_filter_protos_by_type[10] = {NULL};
 static ASObject* g_filter_subclass_protos[9] = {0}; // All 9 filter subclass prototypes (for flag fixup)
 static ASFunction g_filter_virtual_getter; // Shared getter for all filter virtual properties (returns undefined)
 static ActionVar filterClone(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
@@ -50260,7 +50325,7 @@ static int avm1FilterTypeOf(ASObject* o)
 		if (pv->type != ACTION_STACK_VALUE_OBJECT) break;
 		ASObject* p = (ASObject*)(uintptr_t) pv->data.numeric_value;
 		if (p == NULL) break;
-		for (int t = 1; t <= 8; t++)
+		for (int t = 1; t <= 9; t++)
 			if (g_filter_protos_by_type[t] == p) return t;
 		pv = getProperty(p, "__proto__", 9);
 	}
@@ -50427,9 +50492,9 @@ static int avm1LowerFilterObject(ASObject* o, FilterListEntry* e)
 // units), for BitmapData.applyFilter. Same property reads and clamps as
 // avm1LowerFilterObject; the quantization is Ruffle core/src/avm1/globals/bitmap_filter.rs
 // avm1_to_filter's (Fixed16 blur / angle / distance, Fixed8 strength, alpha
-// as `(a * 255) as u8`, quality clamped 0..15). Returns 0 for a kind the
-// kernels do not take (ColorMatrix has its own arm; DisplacementMap is not
-// an AVM1 filter type here).
+// as `(a * 255) as u8`, quality clamped 0..15). Returns 0 for a non-filter.
+// applyFilter has its own ColorMatrix arm, so for that kind only `kind` is
+// filled in (generateFilterRect needs no more).
 static int32_t avm1FkFixed16(double n)
 {
 	double v = n * 65536.0;
@@ -50469,6 +50534,43 @@ static void avm1FkType(ASObject* o, Avm1FilterKernelParams* p)
 	if (tl == 5 && memcmp(tbuf, "inner", 5) == 0) p->inner = 1;
 	else if (!(tl == 5 && memcmp(tbuf, "outer", 5) == 0)) p->on_top = 1;
 }
+// DisplacementMapFilter: map, map point, components, scales, mode, colour.
+static void avm1FkDisplacement(ASObject* o, Avm1FilterKernelParams* p)
+{
+	ActionVar* mv = getProperty(o, "mapBitmap", 9);
+	BitmapDataNative* map = (mv != NULL && mv->type == ACTION_STACK_VALUE_OBJECT)
+		? getBitmapNative((ASObject*)(uintptr_t) mv->data.numeric_value) : NULL;
+	if (map != NULL && !map->disposed)
+	{
+		p->map_px = map->pixels;
+		p->map_width = (uint32_t) map->width;
+		p->map_height = (uint32_t) map->height;
+		p->map_transparent = map->transparent;
+	}
+	ActionVar* pv = getProperty(o, "mapPoint", 8);
+	if (pv != NULL && pv->type == ACTION_STACK_VALUE_OBJECT && pv->data.numeric_value != 0)
+	{
+		ASObject* pt = (ASObject*)(uintptr_t) pv->data.numeric_value;
+		p->map_x = (int32_t) doubleToUint32(avm1FiltNum(pt, "x", 0.0));
+		p->map_y = (int32_t) doubleToUint32(avm1FiltNum(pt, "y", 0.0));
+	}
+	p->comp_x = doubleToUint32(avm1FiltNum(o, "componentX", 0.0));
+	p->comp_y = doubleToUint32(avm1FiltNum(o, "componentY", 0.0));
+	p->scale_x = (float) avm1FiltNum(o, "scaleX", 0.0);
+	p->scale_y = (float) avm1FiltNum(o, "scaleY", 0.0);
+	p->color = doubleToUint32(avm1FiltNum(o, "color", 0.0)) & 0xFFFFFFu;
+	p->alpha = avm1FkAlpha(avm1FiltClamp(avm1FiltNum(o, "alpha", 0.0), 0.0, 1.0));
+	ActionVar* sv = getProperty(o, "mode", 4);
+	if (sv != NULL && sv->type == ACTION_STACK_VALUE_STRING)
+	{
+		char buf[16];
+		int n = u16_to_utf8((const uint16_t*)(uintptr_t) sv->data.numeric_value,
+		                    sv->str_size, buf, sizeof(buf));
+		if (n == 5 && memcmp(buf, "clamp", 5) == 0) p->dm_mode = 1;
+		else if (n == 6 && memcmp(buf, "ignore", 6) == 0) p->dm_mode = 2;
+		else if (n == 5 && memcmp(buf, "color", 5) == 0) p->dm_mode = 3;
+	}
+}
 static int avm1FilterKernelParams(ASObject* o, int t, Avm1FilterKernelParams* p,
                                   float* conv_buf, u32 conv_cap)
 {
@@ -50483,6 +50585,10 @@ static int avm1FilterKernelParams(ASObject* o, int t, Avm1FilterKernelParams* p,
 	switch (t)
 	{
 		case 1: // BlurFilter
+		case 6: // ColorMatrixFilter
+			return 1;
+		case 9: // DisplacementMapFilter
+			avm1FkDisplacement(o, p);
 			return 1;
 		case 2: // DropShadowFilter
 		case 3: // GlowFilter
@@ -50494,7 +50600,8 @@ static int avm1FilterKernelParams(ASObject* o, int t, Avm1FilterKernelParams* p,
 			{
 				p->hide_object = avm1FiltNum(o, "hideObject", 0.0) != 0.0;
 				p->distance = avm1FkFixed16(avm1FiltNum(o, "distance", 4.0));
-				p->angle = avm1FkFixed16(avm1FiltNum(o, "angle", 45.0) * pi / 180.0);
+				p->angle_deg = avm1FiltNum(o, "angle", 45.0);
+				p->angle = avm1FkFixed16(p->angle_deg * pi / 180.0);
 			}
 			return 1;
 		case 4: // BevelFilter
@@ -50503,7 +50610,8 @@ static int avm1FilterKernelParams(ASObject* o, int t, Avm1FilterKernelParams* p,
 		{
 			p->strength = avm1FkFixed8(avm1FiltClamp(avm1FiltNum(o, "strength", 1.0), 0.0, 255.0));
 			p->distance = avm1FkFixed16(avm1FiltNum(o, "distance", 4.0));
-			p->angle = avm1FkFixed16(avm1FiltNum(o, "angle", 45.0) * pi / 180.0);
+			p->angle_deg = avm1FiltNum(o, "angle", 45.0);
+			p->angle = avm1FkFixed16(p->angle_deg * pi / 180.0);
 			avm1FkType(o, p);
 			if (t == 4)
 			{
@@ -50665,7 +50773,7 @@ static void avm1DynClipCaptureCM(MovieClip* mc, ASArray* arr)
 		if (el->type != ACTION_STACK_VALUE_OBJECT || el->data.numeric_value == 0) continue;
 		ASObject* o = (ASObject*)(uintptr_t) el->data.numeric_value;
 		int t = avm1FilterTypeOf(o);
-		if (t == 0) continue;
+		if (t == 0 || t == 9) continue;   // DisplacementMap is not rendered
 		if (t != 6) { seen_filter = 1; continue; }
 		ActionVar* mv = getProperty(o, "matrix", 6);
 		ASArray* ma = (mv && mv->type == ACTION_STACK_VALUE_ARRAY)
@@ -51197,6 +51305,7 @@ static void initFlashPackage(SWFAppContext* app_context)
 	g_filter_protos_by_type[6] = fc_ColorMatrixFilter.prototype_obj;     // type 6 = ColorMatrix
 	g_filter_protos_by_type[7] = fc_GradientGlowFilter.prototype_obj;   // type 7 = GradientGlow
 	g_filter_protos_by_type[8] = fc_GradientBevelFilter.prototype_obj;   // type 8 = GradientBevel
+	g_filter_protos_by_type[9] = fc_DisplacementMapFilter.prototype_obj; // type 9 = DisplacementMap
 
 	// Register clone() and virtual properties on filter prototypes
 	{
@@ -61017,10 +61126,10 @@ void actionSetMember(SWFAppContext* app_context)
 					// If product == 0, keep old matrix unchanged
 					return; // Already stored via setProperty above
 				}
-				// componentX, componentY (DisplacementMapFilter): truncate to int
+				// componentX, componentY (DisplacementMapFilter): ToInt32
 				else if ((prop_name_len == 10 && memcmp(prop_name, "componentX", 10) == 0) ||
 				         (prop_name_len == 10 && memcmp(prop_name, "componentY", 10) == 0)) {
-					value_var = makeF64((double)(int)dv); handled = 1;
+					value_var = makeF64((double)(int32_t)doubleToUint32(dv)); handled = 1;
 				}
 				// scaleX, scaleY (DisplacementMapFilter): clamp [-65535, 65535]
 				else if ((prop_name_len == 6 && memcmp(prop_name, "scaleX", 6) == 0) ||
@@ -72230,8 +72339,8 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 				setProperty(app_context, obj, "mapPoint", 8, &pv);
 			}
 			// componentX, componentY, scaleX, scaleY: default 0
-			{ ActionVar _fv = makeF64((num_args > 2) ? (double)(int)varToDoubleSimple(&args[2]) : 0.0); setProperty(app_context, obj, "componentX", 10, &_fv); }
-			{ ActionVar _fv = makeF64((num_args > 3) ? (double)(int)varToDoubleSimple(&args[3]) : 0.0); setProperty(app_context, obj, "componentY", 10, &_fv); }
+			{ ActionVar _fv = makeF64((num_args > 2) ? (double)(int32_t)doubleToUint32(varToDoubleSimple(&args[2])) : 0.0); setProperty(app_context, obj, "componentX", 10, &_fv); }
+			{ ActionVar _fv = makeF64((num_args > 3) ? (double)(int32_t)doubleToUint32(varToDoubleSimple(&args[3])) : 0.0); setProperty(app_context, obj, "componentY", 10, &_fv); }
 			{ ActionVar _fv = makeF64((num_args > 4) ? varToDoubleSimple(&args[4]) : 0.0); setProperty(app_context, obj, "scaleX", 6, &_fv); }
 			{ ActionVar _fv = makeF64((num_args > 5) ? varToDoubleSimple(&args[5]) : 0.0); setProperty(app_context, obj, "scaleY", 6, &_fv); }
 			// mode: default "wrap", or args[6] if string
@@ -72714,20 +72823,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 		if (_with_mc != NULL) {
 			int _draw_handled = 1;
 			if (func_name_len == 9 && strncmp(func_name, "beginFill", 9) == 0) {
-				DrawingState* ds = getOrCreateDrawingState(_with_mc);
-				drawingBeginNewFill(ds);
-				u32 rgb = (num_args >= 1) ? (u32)varToDouble(&args[0]) : 0;
-				float alpha = 1.0f;
-				if (num_args >= 2) {
-					alpha = (float)varToDouble(&args[1]) / 100.0f;
-					if (alpha < 0) alpha = 0; if (alpha > 1) alpha = 1;
-				}
-				ds->fill_r = ((rgb >> 16) & 0xFF) / 255.0f;
-				ds->fill_g = ((rgb >> 8) & 0xFF) / 255.0f;
-				ds->fill_b = (rgb & 0xFF) / 255.0f;
-				ds->fill_a = alpha;
-				ds->has_fill = (num_args >= 1) ? 1 : 0;  // s25 PROTOTYPE: beginFill() = no fill
-				ds->has_gradient = 0;
+				drawingBeginSolidFill(app_context, getOrCreateDrawingState(_with_mc), args, num_args);
 			} else if (func_name_len == 7 && strncmp(func_name, "endFill", 7) == 0) {
 				if (_with_mc->drawing_state != NULL) {
 					DrawingState* ds = (DrawingState*)_with_mc->drawing_state;
@@ -84931,22 +85027,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 		{
 			// beginFill(rgb [, alpha]) — start solid fill
 			if (mc != NULL) {
-				DrawingState* ds = getOrCreateDrawingState(mc);
-				drawingBeginNewFill(ds);
-				u32 rgb = 0;
-				float alpha = 1.0f;
-				if (num_args >= 1) rgb = (u32)varToDouble(&args[0]);
-				if (num_args >= 2) {
-					alpha = (float)varToDouble(&args[1]) / 100.0f;
-					if (alpha < 0) alpha = 0; if (alpha > 1) alpha = 1;
-				}
-				ds->fill_r = ((rgb >> 16) & 0xFF) / 255.0f;
-				ds->fill_g = ((rgb >> 8) & 0xFF) / 255.0f;
-				ds->fill_b = (rgb & 0xFF) / 255.0f;
-				ds->fill_a = alpha;
-				// s25 PROTOTYPE: Ruffle begin_fill: no argument = set_fill_style(None).
-				ds->has_fill = (num_args >= 1) ? 1 : 0;
-				ds->has_gradient = 0;  // solid fill clears gradient
+				drawingBeginSolidFill(app_context, getOrCreateDrawingState(mc), args, num_args);
 			}
 			if (args != NULL) FREE(args);
 			pushUndefined(app_context);
@@ -90873,6 +90954,7 @@ void actionGcMarkRoots(void)
 		swfGcMarkObject(g_filter_protos_by_type[i]);
 		swfGcMarkObject(g_filter_subclass_protos[i]);
 	}
+	swfGcMarkObject(g_filter_protos_by_type[9]);
 
 	// --- MovieClip registry: every cached MC's dynamic_props (conservative:
 	// tombstoned entries included — a non-NULL dprops is still owned by the

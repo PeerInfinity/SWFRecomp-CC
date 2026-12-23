@@ -1710,3 +1710,40 @@ Prune criterion: upstream changes `num_ticks`.
 A frame script of a clip that is being removed calls `_root.note()`. FP32 runs the function (the canonical golden); Flash Player 9 stops
 the script there (the fp9 golden). **Decision:** match FP32 for every row. The `__fp9` row is a priced loss: the runtime does not read the
 player version (`SWFRecompDocs/plans/variant-grading.md` step 2 is deferred). Prune criterion: that step lands.
+
+## s31 `BitmapData.merge` multipliers are not clamped, and an out-of-range `destPoint` merges nothing (s31 w1-bitmap-filters, 2026-12-23)
+
+**Test:** `avm2/bitmapdata_merge` (`known_failure` upstream; FP32 == golden, 1235/1235 lines:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/pre-launch-oracles/new-rows-fp32/verdicts.txt`).
+
+FP32 computes each straight channel as `(s * m + d * (256 - m)) >> 8` in wrapping 32-bit arithmetic and keeps the low
+byte, for any `uint` multiplier (257, 513, `-1`, `0x80000000`). Ruffle (`core/src/bitmap/operations.rs` merge) clamps
+the multiplier to 0..256. The rectangle's edges round half to even (NaN is 0, out of range saturates) and a negative
+size swaps them, so `w=-2` merges 2 columns. A `destPoint` coordinate that is NaN, infinite or outside int32 merges
+nothing.
+
+**Decision:** match Flash (landed: `avm2_bitmap.c` `bd_merge`, `merge_channel`, `rect_edges`, `trunc_or_int_min`).
+AVM1's `merge` still clamps like Ruffle; what FP32 does there is unverified. Prune criterion: Ruffle passes the test.
+
+## s31 `generateFilterRect` offsets of drop shadows and bevels straight up or down (s31 w1-bitmap-filters, 2026-12-23)
+
+**Test:** `avm2/bitmapdata_generatefilterrect_offset_up` (`known_failure` upstream; FP32 == golden, 11/11 lines, same
+`verdicts.txt`).
+
+At angle 90 the horizontal offset is exactly 0 in FP32: `x=9, w=27`. Ruffle keeps the angle as Fixed16 radians,
+truncated, so `cos` of it is slightly off zero, and with a large negative distance the rounded offset is a small negative
+number that `floor` takes to -1: `x=8`, one pixel too far left (and a bevel 2 px too wide).
+
+**Decision:** match Flash (landed: `avm2_bitmap.c` `bd_filter_rect` takes the filter's own degrees). The rect is a
+separate rule from how far the filter kernels pad. Prune criterion: Ruffle passes the test.
+
+## s31 AVM1 `copyPixels` alphaPoint reads own data properties only (s31 w1-bitmap-filters, 2026-12-23)
+
+**Test:** `avm1/bitmapdata_copypixels_alpha_point_properties` (`known_failure` upstream; FP32 == golden, 33/33 lines, same
+`verdicts.txt`).
+
+FP32 uses (0, 0) unless the point object has BOTH `x` and `y` as own properties; an inherited pair counts as missing. A
+coordinate that is NaN, `null`, a non-numeric string or an accessor (which is not called) is out of range, so nothing is
+copied. Ruffle reads through the prototype chain, calls accessors, takes each coordinate on its own and maps NaN to 0.
+
+**Decision:** match Flash (landed: `action.c` `bitmapDataReadAlphaPoint`). Prune criterion: Ruffle passes the test.

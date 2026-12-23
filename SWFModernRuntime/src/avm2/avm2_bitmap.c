@@ -3577,7 +3577,7 @@ static uint32_t color_matrix_pixel(uint32_t straight, const float* m)
 //     source texture ("0 wrap is already taken care of by the sampler");
 //   * channels are read AS STORED, i.e. premultiplied. Ruffle's BitmapData
 //     textures are premultiplied too, so un-multiplying here would diverge.
-static double dm_component(uint32_t c, uint8_t comp)
+static double dm_component(uint32_t c, uint32_t comp)
 {
 	switch (comp)
 	{
@@ -4491,6 +4491,164 @@ static int fb_apply_grown(Avm2BitmapDataExt* dst, Avm2BitmapDataExt* src,
 	return 1;
 }
 
+// ---------------------------------------------------------------------------
+// generateFilterRect: the area Flash REPORTS for a filter. This is a separate
+// rule from how far the kernels above pad (fb_*): the numbers differ, and no
+// golden ties them together, so neither may be derived from the other.
+//
+// Structure: Ruffle core/src/bitmap/operations.rs generate_filter_rect. Every
+// constant and rounding below matches all cells of the Flash goldens of
+// avm1 + avm2/bitmapdata_generatefilterrect and avm2/
+// bitmapdata_generatefilterrect_offset_up (400 blur cells, 400 glow cells,
+// 132 offset rows). Ruffle fails the last one: it takes the filter's Fixed16
+// radians, truncated, so an offset that should be a whole number of pixels
+// lands just below it. `angle_deg` is therefore the script's own degrees.
+// ---------------------------------------------------------------------------
+#define FR_NO_OVERLAP ((1 << 27) - 1)
+
+static double fr_growth_per_size(uint8_t quality)
+{
+	static const float per_quality[16] = {
+		0.0f, 1.0f, 2.1f, 2.7f, 3.1f, 3.5f, 3.8f, 4.0f,
+		4.2f, 4.4f, 4.6f, 5.0f, 6.0f, 6.0f, 7.0f, 7.0f
+	};
+	return (double) per_quality[quality > 15 ? 15 : quality];
+}
+
+static double fr_blur_size(int32_t fixed16_size)
+{
+	double size = (double) fixed16_size / 65536.0;
+	return size > 1.0 ? size : 1.0;
+}
+
+static int32_t fr_blur_growth(int32_t size, uint8_t quality)
+{
+	return (int32_t) round(round(fr_blur_size(size) * fr_growth_per_size(quality)) / 2.0);
+}
+
+// Glow, drop shadow, bevel and the gradient filters round differently from blur.
+static int32_t fr_glow_growth(int32_t size, uint8_t quality)
+{
+	return (int32_t) nearbyint(fr_blur_size(size) * fr_growth_per_size(quality) / 2.0 + 0.5);
+}
+
+// Whole pixels, after rounding to 1/256: down, except that an offset below
+// -256 rounds towards zero.
+static int32_t fr_pixel_offset(double offset)
+{
+	offset = round(offset * 256.0) / 256.0;
+	return (int32_t) (offset < -256.0 ? trunc(offset) : floor(offset));
+}
+
+// How far a displacement can reach on one axis: the largest distance of the
+// chosen channel (straight colour) from 128 anywhere in the map, scaled.
+// Only the exact values 1, 2, 4 and 8 choose a channel.
+static int32_t fr_displacement_growth(const Avm2BitmapDataExt* map, uint32_t comp, float scale)
+{
+	if (map == NULL || map->disposed || map->pixels == NULL) return 0;
+	int shift = comp == 1 ? 16 : comp == 2 ? 8 : comp == 4 ? 0 : comp == 8 ? 24 : -1;
+	if (shift < 0) return 0;
+	int32_t dev = 0;
+	size_t n = (size_t) map->width * map->height;
+	for (size_t i = 0; i < n; i++)
+	{
+		uint32_t c = map->transparency ? unmul(map->pixels[i]) : map->pixels[i];
+		int32_t d = (int32_t) ((c >> shift) & 0xFF) - 128;
+		if (d < 0) d = -d;
+		if (d > dev) dev = d;
+	}
+	double s = isnan(scale) ? 0.0 : fabs((double) scale);
+	if (s > 65535.0) s = 65535.0;
+	return (int32_t) floor((double) dev * s / 256.0);
+}
+
+static int32_t fr_wrap_add(int32_t a, int32_t b)
+{
+	return (int32_t) ((uint32_t) a + (uint32_t) b);
+}
+
+// rect = { x_min, y_min, x_max, y_max }.
+static void fr_clip_to_bitmap(int32_t rect[4], uint32_t bw, uint32_t bh)
+{
+	if (rect[0] < 0) rect[0] = 0;
+	if (rect[1] < 0) rect[1] = 0;
+	if (rect[2] > (int32_t) bw) rect[2] = (int32_t) bw;
+	if (rect[3] > (int32_t) bh) rect[3] = (int32_t) bh;
+	if (rect[0] > rect[2] || rect[1] > rect[3])
+		rect[0] = rect[1] = rect[2] = rect[3] = FR_NO_OVERLAP;
+}
+
+// `rect` holds the source edges in whole pixels and receives the result.
+static void bd_filter_rect(uint32_t bw, uint32_t bh, int32_t rect[4],
+                           const Avm2FilterVal* f, double angle_deg,
+                           const Avm2BitmapDataExt* map)
+{
+	int32_t g[4] = { 0, 0, 0, 0 };              // left, top, right, bottom
+	int clip = 0;
+	switch (f->kind)
+	{
+		case AVM2_FILTER_SHADER:                // the whole bitmap, whatever the source
+			rect[0] = (int32_t) (0u - (uint32_t) f->ext_left);
+			rect[1] = (int32_t) (0u - (uint32_t) f->ext_top);
+			rect[2] = fr_wrap_add((int32_t) bw, f->ext_right);
+			rect[3] = fr_wrap_add((int32_t) bh, f->ext_bottom);
+			return;
+		case AVM2_FILTER_BLUR:
+			g[0] = g[2] = fr_blur_growth(f->blur_x, f->quality);
+			g[1] = g[3] = fr_blur_growth(f->blur_y, f->quality);
+			break;
+		case AVM2_FILTER_GLOW:
+			g[0] = g[2] = fr_glow_growth(f->blur_x, f->quality);
+			g[1] = g[3] = fr_glow_growth(f->blur_y, f->quality);
+			clip = f->inner;
+			break;
+		case AVM2_FILTER_DROP_SHADOW:
+		case AVM2_FILTER_GRADIENT_GLOW:
+		case AVM2_FILTER_BEVEL:
+		case AVM2_FILTER_GRADIENT_BEVEL:
+		{
+			double rad = angle_deg * (3.14159265358979323846 / 180.0);
+			double dist = (double) f->distance / 65536.0;
+			int32_t gx = fr_glow_growth(f->blur_x, f->quality);
+			int32_t gy = fr_glow_growth(f->blur_y, f->quality);
+			int32_t ox = isfinite(rad) ? fr_pixel_offset(dist * cos(rad)) : 0;
+			int32_t oy = isfinite(rad) ? fr_pixel_offset(dist * sin(rad)) : 0;
+			if (f->kind == AVM2_FILTER_BEVEL || f->kind == AVM2_FILTER_GRADIENT_BEVEL)
+			{
+				// One copy each way.
+				g[0] = g[2] = gx + abs(ox);
+				g[1] = g[3] = gy + abs(oy);
+			}
+			else
+			{
+				g[0] = gx - ox > 0 ? gx - ox : 0;
+				g[1] = gy - oy > 0 ? gy - oy : 0;
+				g[2] = gx + ox > 0 ? gx + ox : 0;
+				g[3] = gy + oy > 0 ? gy + oy : 0;
+			}
+			clip = f->inner;
+			break;
+		}
+		case AVM2_FILTER_CONVOLUTION:
+			g[0] = g[2] = f->conv_cols / 2;
+			g[1] = g[3] = f->conv_rows / 2;
+			break;
+		case AVM2_FILTER_DISPLACEMENT_MAP:
+			g[0] = g[2] = fr_displacement_growth(map, f->comp_x, f->scale_x);
+			g[1] = g[3] = fr_displacement_growth(map, f->comp_y, f->scale_y);
+			clip = f->dm_mode != 3;             // every mode but "color"
+			break;
+		default:                                // ColorMatrixFilter
+			break;
+	}
+	fr_clip_to_bitmap(rect, bw, bh);
+	rect[0] = fr_wrap_add(rect[0], -g[0]);
+	rect[1] = fr_wrap_add(rect[1], -g[1]);
+	rect[2] = fr_wrap_add(rect[2], g[2]);
+	rect[3] = fr_wrap_add(rect[3], g[3]);
+	if (clip) fr_clip_to_bitmap(rect, bw, bh);
+}
+
 // s27 w2-applyfilter-cm: everything above this line from "applyFilter /
 // generateFilterRect" on is the pixel-kernel block that
 // actionmodern/avm1_filter_kernels.c re-compiles (AVM2_BITMAP_KERNELS_ONLY) for
@@ -4658,22 +4816,127 @@ static Avm2Value bd_apply_filter(Avm2Activation* act)
 	return avm2_undefined();
 }
 
-// generateFilterRect (bitmap_data.rs): every filter kind is a stub that hands
-// back the source rect — EXCEPT ShaderFilter, whose arm returns the target
-// BitmapData's OWN rect and ignores sourceRect entirely.
+// #2007 for a null (or undefined) object parameter.
+static void check_non_null(Avm2Context* ctx, Avm2Value v, const char* name)
+{
+	if (v.kind == AVM2_VALUE_OBJECT && v.u.obj != NULL) return;
+	avm2_throw_error(ctx, ctx->builtins.type_error_class,
+	                 "Error #2007: Parameter %s must be non-null.", name);
+}
+
+// generateFilterRect and merge round the source rect's EDGES half to even;
+// unlike round_to_even above, NaN is 0 and an out-of-range edge saturates.
+static int32_t rect_edge_i32(double v)
+{
+	if (isnan(v)) return 0;
+	v = nearbyint(v);
+	if (v >= 2147483647.0) return INT32_MAX;
+	if (v <= -2147483648.0) return INT32_MIN;
+	return (int32_t) v;
+}
+
+// out = { x_min, y_min, x_max, y_max }, not normalized.
+static void rect_edges(Avm2Context* ctx, Avm2Value rect, int32_t out[4])
+{
+	double x, y, w, h;
+	rect_by_name(ctx, rect, &x, &y, &w, &h);
+	out[0] = rect_edge_i32(x);
+	out[1] = rect_edge_i32(y);
+	out[2] = rect_edge_i32(x + w);
+	out[3] = rect_edge_i32(y + h);
+}
+
 static Avm2Value bd_generate_filter_rect(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	Avm2BitmapDataExt* bd = this_bd(act);
 	check_valid(ctx, bd);
-	if (avm2_filter_is_shader_filter(ctx, arg(act, 1)))
+	Avm2Value rectv = arg(act, 0), fv = arg(act, 1);
+	check_non_null(ctx, rectv, "sourceRect");
+	check_non_null(ctx, fv, "filterObject");
+	int32_t r[4];
+	rect_edges(ctx, rectv, r);
+	Avm2FilterVal f;
+	if (!avm2_filter_from_object(ctx, fv.u.obj, &f)) return avm2_undefined();
+	bd_filter_rect(bd->width, bd->height, r, &f, avm2_filter_angle_degrees(ctx, fv.u.obj),
+	               avm2_bitmapdata_ext_of(ctx, f.map_bitmap));
+	avm2_filter_release(ctx, &f);
+	return avm2_object_value(make_rectangle(ctx, (double) r[0], (double) r[1],
+	                                        (double) fr_wrap_add(r[2], -r[0]),
+	                                        (double) fr_wrap_add(r[3], -r[1])));
+}
+
+// merge(source, sourceRect, destPoint, rMult, gMult, bMult, aMult): each
+// straight channel becomes (s * m + d * (256 - m)) >> 8, in 32-bit wrapping
+// arithmetic, low byte kept. Multipliers are NOT clamped to 0..256 (Ruffle
+// clamps them); the formula matches every cell of the Flash golden of
+// avm2/bitmapdata_merge, whose multipliers include 257, 513, -1 and
+// 0x80000000. In place and in row order, so an overlapping self-merge reads
+// pixels it has already written.
+static uint32_t merge_channel(uint32_t s, uint32_t d, uint32_t m)
+{
+	return ((uint32_t) ((int32_t) (s * m + d * (256u - m)) >> 8)) & 0xFFu;
+}
+
+// Flash's double -> int for merge's destPoint: truncation, with NaN, an
+// infinity or an out-of-range value giving INT32_MIN (nothing is merged then).
+static int32_t trunc_or_int_min(double v)
+{
+	if (!(v > -2147483649.0 && v < 2147483648.0)) return INT32_MIN;
+	return (int32_t) v;
+}
+
+static Avm2Value bd_merge(Avm2Activation* act)
+{
+	Avm2Context* ctx = act->ctx;
+	Avm2BitmapDataExt* dst = this_bd(act);
+	check_valid(ctx, dst);
+	Avm2Value srcv = arg(act, 0), rectv = arg(act, 1), ptv = arg(act, 2);
+	check_non_null(ctx, srcv, "sourceBitmapData");
+	check_non_null(ctx, rectv, "sourceRect");
+	check_non_null(ctx, ptv, "destPoint");
+	Avm2BitmapDataExt* src = avm2_bitmapdata_ext_of(ctx, srcv);
+	check_valid(ctx, src);
+	// A negative size is the same rectangle with its edges swapped.
+	int32_t e[4];
+	rect_edges(ctx, rectv, e);
+	int64_t sx = e[0] < e[2] ? e[0] : e[2], sy = e[1] < e[3] ? e[1] : e[3];
+	int64_t sw = llabs((int64_t) e[2] - e[0]), sh = llabs((int64_t) e[3] - e[1]);
+	int32_t dx = trunc_or_int_min(read_prop_num(ctx, ptv, "x"));
+	int32_t dy = trunc_or_int_min(read_prop_num(ctx, ptv, "y"));
+	// Even when the source starts as far out, so that the two would line up.
+	if (dx == INT32_MIN || dy == INT32_MIN) return avm2_undefined();
+	uint32_t m[4];
+	for (uint32_t i = 0; i < 4; i++) m[i] = avm2_coerce_to_u32(ctx, arg(act, 3 + i));
+	for (int64_t y = 0; y < sh; y++)
 	{
-		return avm2_object_value(make_rectangle(ctx, 0, 0, (double) bd->width,
-		                                        (double) bd->height));
+		int64_t py = sy + y, qy = (int64_t) dy + y;
+		if (py >= (int64_t) src->height || qy >= (int64_t) dst->height) break;
+		if (py < 0 || qy < 0)
+		{
+			int64_t skip = -(py < qy ? py : qy) - 1;
+			y += skip;
+			continue;
+		}
+		for (int64_t x = 0; x < sw; x++)
+		{
+			int64_t px = sx + x, qx = (int64_t) dx + x;
+			if (px >= (int64_t) src->width || qx >= (int64_t) dst->width) break;
+			if (px < 0 || qx < 0)
+			{
+				x += -(px < qx ? px : qx) - 1;
+				continue;
+			}
+			uint32_t s = unmul(bd_get_raw(src, (uint32_t) px, (uint32_t) py));
+			uint32_t d = unmul(bd_get_raw(dst, (uint32_t) qx, (uint32_t) qy));
+			uint32_t mix = CMK(merge_channel(CR(s), CR(d), m[0]),
+			                   merge_channel(CG(s), CG(d), m[1]),
+			                   merge_channel(CB(s), CB(d), m[2]),
+			                   merge_channel(CA(s), CA(d), m[3]));
+			bd_set_raw(dst, (uint32_t) qx, (uint32_t) qy, premul(mix, dst->transparency));
+		}
 	}
-	double x, y, w, h;
-	rect_by_name(ctx, arg(act, 0), &x, &y, &w, &h);
-	return avm2_object_value(make_rectangle(ctx, x, y, w, h));
+	return avm2_undefined();
 }
 
 // ---------------------------------------------------------------------------
@@ -4865,16 +5128,15 @@ static Avm2Value bd_encode(Avm2Activation* act)
 // PROTOTYPE (w1-drift-avm2): compare (Ruffle core/src/avm2/globals/flash/display/bitmap_data.rs compare +
 // core/src/bitmap/operations.rs compare). 0 when every unmultiplied pixel matches, -3/-4 on a
 // width/height mismatch, else a fresh transparent BitmapData of per-pixel
-// differences (RGB delta with alpha 0xFF, or an alpha-only delta splatted to
-// all four channels).
+// differences: the RGB delta with alpha 0xFF, or, when only alpha differs,
+// white at the alpha delta (0xxxFFFFFF; Flash golden of avm2/bitmapdata_compare).
 static Avm2Value bd_compare(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	Avm2BitmapDataExt* bd = this_bd(act);
-	if (bd == NULL) return avm2_integer(-1);
 	check_valid(ctx, bd);
+	check_non_null(ctx, arg(act, 0), "otherBitmapData");
 	Avm2BitmapDataExt* other = avm2_bitmapdata_ext_of(ctx, arg(act, 0));
-	if (other == NULL) return avm2_integer(-2);
 	check_valid(ctx, other);
 	if (bd->width != other->width) return avm2_integer(-3);
 	if (bd->height != other->height) return avm2_integer(-4);
@@ -4896,7 +5158,7 @@ static Avm2Value bd_compare(Avm2Activation* act)
 		else
 		{
 			uint32_t al = (CA(a) - CA(b)) & 0xFF;
-			diff[i] = CMK(al, al, al, al);
+			diff[i] = CMK(255u, 255u, 255u, al);
 		}
 	}
 	if (!different) { free(diff); return avm2_integer(0); }
@@ -4961,6 +5223,11 @@ static Avm2Value bd_copy_channel(Avm2Activation* act)
 // object array is the identity mapping (i << shift). The sum is premultiplied
 // with the TARGET's transparency, so an opaque target keeps alpha 0xFF and the
 // colour as is (avm2/bitmapdata_palettemap_opaque, upstream 31e07df77).
+// Per channel, in the order red, green, blue, alpha: the array's length is
+// taken once, then each entry is read and coerced to uint before the next is
+// read (an entry's valueOf can change the array). A hole reads through
+// Array.prototype; entries past that length are 0 (Flash goldens of
+// avm2/bitmapdata_palettemap_{coercion,index}).
 // Entries are read as arr[i]. Ruffle's AVM2 arm reads get_enumerant_value(i),
 // which is arr[i-1] (and 0 for i == 0); that off-by-one is NOT replicated.
 static Avm2Value bd_palette_map(Avm2Activation* act)
@@ -4981,14 +5248,17 @@ static Avm2Value bd_palette_map(Avm2Activation* act)
 		Avm2Value a = arg(act, 3 + (uint32_t) ch);
 		Avm2Object* o = a.kind == AVM2_VALUE_OBJECT ? a.u.obj : NULL;
 		Avm2Object* arr = (o != NULL && avm2_array_ext(o) != NULL) ? o : NULL;
+		uint32_t len = arr != NULL ? avm2_array_ext(arr)->length : 0;
 		for (uint32_t i = 0; i < 256; i++)
 		{
 			if (o == NULL) { lut[ch][i] = i << shifts[ch]; continue; }
 			Avm2Value v;
 			if (arr != NULL)
 			{
+				if (i >= len) { lut[ch][i] = 0; continue; }
 				v = avm2_array_get(arr, i);
-				if (v.kind == AVM2_VALUE_HOLE) v = avm2_undefined();
+				if (v.kind == AVM2_VALUE_HOLE
+				    && !avm2_array_proto_index(arr, i, &v)) v = avm2_undefined();
 			}
 			else
 			{
@@ -5403,6 +5673,7 @@ BD_MUTATOR(bd_apply_filter)
 BD_MUTATOR(bd_color_transform)
 BD_MUTATOR(bd_copy_channel)
 BD_MUTATOR(bd_copy_pixels)
+BD_MUTATOR(bd_merge)
 BD_MUTATOR(bd_palette_map)
 BD_MUTATOR(bd_dispose)
 BD_MUTATOR(bd_draw)
@@ -5480,7 +5751,7 @@ void avm2_register_bitmap(Avm2Context* ctx)
 	avm2_builtin_add_method(ctx, bd, "drawWithQuality", bd_draw__mut);  // explicit quality "low" honoured for vector sources; draw() itself keeps the s22 Flash AA-at-LOW ruling
 	avm2_builtin_add_method(ctx, bd, "applyFilter", bd_apply_filter__mut);
 	avm2_builtin_add_method(ctx, bd, "generateFilterRect", bd_generate_filter_rect);
-	avm2_builtin_add_method(ctx, bd, "merge", bd_noop__mut);
+	avm2_builtin_add_method(ctx, bd, "merge", bd_merge__mut);
 	avm2_builtin_add_method(ctx, bd, "paletteMap", bd_palette_map__mut);
 	avm2_builtin_add_method(ctx, bd, "perlinNoise", bd_noop__mut);
 

@@ -17,9 +17,12 @@ typedef struct Avm1FilterKernelParams
 {
 	uint8_t kind;                       // Avm2FilterKind: 1 blur, 2 drop shadow,
 	                                    // 3 glow, 4 bevel, 5 convolution,
-	                                    // 7 gradient glow, 8 gradient bevel
+	                                    // 6 color matrix (rect only),
+	                                    // 7 gradient glow, 8 gradient bevel,
+	                                    // 9 displacement map
 	int32_t blur_x, blur_y;             // Fixed16
 	int32_t angle, distance;            // Fixed16 (radians / pixels)
+	double angle_deg;                   // unquantized, for avm1_filter_kernels_rect
 	int16_t strength;                   // Fixed8
 	uint8_t quality;                    // 0..15
 	uint8_t inner, knockout, on_top, hide_object;
@@ -33,6 +36,12 @@ typedef struct Avm1FilterKernelParams
 	uint32_t grad_colors[16];
 	uint8_t grad_alphas[16];
 	uint8_t grad_ratios[16];
+	// Displacement map; map_px is NULL without a usable map (none, disposed).
+	uint32_t* map_px; uint32_t map_width, map_height; int map_transparent;
+	int32_t map_x, map_y;
+	uint32_t comp_x, comp_y;            // only 1, 2, 4 and 8 pick a channel
+	float scale_x, scale_y;
+	uint8_t dm_mode;                    // 0 wrap, 1 clamp, 2 ignore, 3 color
 } Avm1FilterKernelParams;
 
 // Pixels are premultiplied 0xAARRGGBB, row-major (BitmapDataNative storage).
@@ -42,5 +51,10 @@ int avm1_filter_kernels_apply(SWFAppContext* app,
                               uint32_t* src_px, uint32_t src_w, uint32_t src_h, int src_transparent,
                               int32_t sx, int32_t sy, int32_t sw, int32_t sh,
                               int32_t dx, int32_t dy, const Avm1FilterKernelParams* p);
+
+// BitmapData.generateFilterRect: `rect` holds the source edges { x_min, y_min,
+// x_max, y_max } in whole pixels and receives the area the filter affects.
+void avm1_filter_kernels_rect(uint32_t bmp_w, uint32_t bmp_h, int32_t rect[4],
+                              const Avm1FilterKernelParams* p);
 
 #endif

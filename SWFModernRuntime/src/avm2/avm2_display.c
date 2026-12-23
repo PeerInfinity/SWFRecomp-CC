@@ -10012,6 +10012,16 @@ static void gfx_set_solid_fill(Avm2GraphicsExt* g, uint32_t rgb, double a)
 	g->cfa = (float) ((double) (uint8_t) (a * 255.0) / 255.0);
 }
 
+// Flash takes the colour 0xFFFFFFFF as "no fill", in beginFill and in a
+// GraphicsSolidFill that is the current fill; 0xFFFFFFFE is an ordinary white
+// (visual/avm2_fill_u32max). A GraphicsSolidFill in GraphicsStroke.fill has no
+// such rule, so gfx_apply_stroke_fill_carrier does not come through here.
+static void gfx_begin_solid_fill(Avm2GraphicsExt* g, uint32_t rgb, double a)
+{
+	if (rgb == 0xFFFFFFFFu) { g->cur_fill = 0; return; }
+	gfx_set_solid_fill(g, rgb, a);
+}
+
 // beginFill(color:uint, alpha:Number=1): flush the pending subpath, then set a
 // solid current fill.
 static Avm2Value gfx_begin_fill(Avm2Activation* act)
@@ -10021,7 +10031,7 @@ static Avm2Value gfx_begin_fill(Avm2Activation* act)
 	gfx_finalize_path(g);
 	uint32_t rgb = act->argc > 0 ? avm2_coerce_to_u32(act->ctx, act->args[0]) : 0;
 	double a = act->argc > 1 ? avm2_coerce_to_number(act->ctx, act->args[1]) : 1.0;
-	gfx_set_solid_fill(g, rgb, a);
+	gfx_begin_solid_fill(g, rgb, a);
 	return avm2_undefined();
 }
 
@@ -11388,9 +11398,7 @@ static void gfx_apply_fill_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 		Avm2Value av = gfx_prop(o, "alpha", 5);
 		double al = (av.kind == AVM2_VALUE_UNDEFINED)
 			? 1.0 : avm2_coerce_to_number(ctx, av);
-		// Color 0xFFFFFFFF means no fill here (FP32 golden).
-		if (rgb == 0xFFFFFFFFu) g->cur_fill = 0;
-		else gfx_set_solid_fill(g, rgb, al);
+		gfx_begin_solid_fill(g, rgb, al);
 		return;
 	}
 	if (o->cls == g_graphicsgradientfill_class)

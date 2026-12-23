@@ -100,13 +100,6 @@ int avm2_filter_is_filter(Avm2Context* ctx, Avm2Value v)
 	    && filter_kind_of(ctx, v.u.obj) != AVM2_FILTER_NONE;
 }
 
-int avm2_filter_is_shader_filter(Avm2Context* ctx, Avm2Value v)
-{
-	(void) ctx;
-	return v.kind == AVM2_VALUE_OBJECT
-	    && is_kind_of(v.u.obj, avm2_pixelbender_shaderfilter_class());
-}
-
 // ---------------------------------------------------------------------------
 // AS3 slot-type coercions (the classes' declared types do these, not us)
 // ---------------------------------------------------------------------------
@@ -456,8 +449,8 @@ int avm2_filter_from_object(Avm2Context* ctx, Avm2Object* obj, Avm2FilterVal* ou
 		}
 		case AVM2_FILTER_DISPLACEMENT_MAP:
 		{
-			out->comp_x = (uint8_t) e->comp_x;
-			out->comp_y = (uint8_t) e->comp_y;
+			out->comp_x = e->comp_x;
+			out->comp_y = e->comp_y;
 			out->scale_x = (float) e->scale_x;
 			out->scale_y = (float) e->scale_y;
 			// Kept by identity for the RENDER arm only; avm2_filter_to_object
@@ -499,6 +492,14 @@ Avm2Value avm2_filter_map_bitmap(Avm2Context* ctx, Avm2Object* obj)
 		return avm2_null();
 	Avm2FilterObjExt* e = (Avm2FilterObjExt*) obj->native_ext;
 	return e != NULL ? e->map_bitmap : avm2_null();
+}
+
+double avm2_filter_angle_degrees(Avm2Context* ctx, Avm2Object* obj)
+{
+	uint8_t kind = filter_kind_of(ctx, obj);
+	if (kind == AVM2_FILTER_NONE || kind == AVM2_FILTER_SHADER) return 0.0;
+	Avm2FilterObjExt* e = (Avm2FilterObjExt*) obj->native_ext;
+	return e != NULL ? e->angle : 0.0;
 }
 
 // ---------------------------------------------------------------------------
