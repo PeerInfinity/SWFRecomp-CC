@@ -663,6 +663,10 @@ def variant_defines(test_dir):
     player version, AIR runtime)."""
     v = current_row_variant(test_dir)
     out = []
+    # The gnash goldens were recorded in an untrusted player, where a movie on disk
+    # may not use the network; the other suites' were recorded trusted.
+    if "from_gnash" in Path(test_dir).resolve().parts:
+        out.append("-DSWF_SANDBOX_LOCAL_WITH_FILE=1")
     if v is None:
         return out
     if v.get("level"):  # 0 = all = the runtime default; emit only a restriction

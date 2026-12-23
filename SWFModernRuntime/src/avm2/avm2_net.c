@@ -807,6 +807,9 @@ static Avm2Value nc_connect(Avm2Activation* act)
 	{
 		url = avm2_coerce_to_string(ctx, act->args[0]);
 	}
+	// connect(null) is local and always allowed.
+	if (url != NULL)
+		avm2_networking_gate(ctx, AVM2_NET_NONE, "NetConnection.connect", 0);
 
 	if (url == NULL)
 	{
@@ -2637,7 +2640,14 @@ static Avm2Value ns_play(Avm2Activation* act)
 	    || act->args[0].kind == AVM2_VALUE_UNDEFINED)
 		return avm2_undefined();
 	const Avm2String* url = avm2_coerce_to_string(act->ctx, act->args[0]);
+	avm2_networking_gate(act->ctx, AVM2_NET_NONE, "NetStream.play", 0);
 	if (url == NULL || url->len == 0) return avm2_undefined();
+
+#if SWF_LOG_FETCH_ENABLED
+	// Queued and flushed at the load drain like every other AVM2 fetch.
+	swf_log_fetch_queue(url->utf8, (size_t) url->len, "GET", 3, NULL, 0,
+	                    NULL, 0, NULL, 0, 0, 0);
+#endif
 
 	// findDataFile is keyed by the bare filename as well as the relative path.
 	char name[256];

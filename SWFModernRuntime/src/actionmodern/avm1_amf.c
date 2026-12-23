@@ -1478,6 +1478,9 @@ static ActionVar builtin_so_getLocal(SWFAppContext* app_context, ActionVar* args
 	(void) registers; (void) this_obj;
 	ActionVar ret = {0};
 	ret.type = ACTION_STACK_VALUE_NULL;
+#if defined(ALLOW_NETWORKING) && ALLOW_NETWORKING >= 2
+	return ret;  // allowNetworking="none" refuses local storage too
+#endif
 	if (arg_count < 1) return ret;
 
 	u32 nlen = 0;

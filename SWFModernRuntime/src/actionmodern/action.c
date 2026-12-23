@@ -998,6 +998,33 @@ static int accessorReentryLimit(void)
 static ActionVar invokeVirtualGetter(SWFAppContext* app_context, ASProperty* prop, void* this_obj);
 static void invokeVirtualSetter(SWFAppContext* app_context, ASProperty* prop, void* this_obj, ActionVar* value);
 
+// The allowNetworking player parameter (verify_output.py -DALLOW_NETWORKING:
+// 1 = "internal", 2 = "none", unset = "all"). AVM1 never throws for it: a
+// blocked call keeps its ordinary return value where Flash says so
+// (LoadVars.send is still true) and simply makes no request.
+#if defined(ALLOW_NETWORKING) && ALLOW_NETWORKING >= 1
+#define AVM1_NAVIGATE_BLOCKED 1
+#else
+#define AVM1_NAVIGATE_BLOCKED 0
+#endif
+#if defined(ALLOW_NETWORKING) && ALLOW_NETWORKING >= 2
+#define AVM1_FETCH_BLOCKED 1
+#else
+#define AVM1_FETCH_BLOCKED 0
+#endif
+
+// Report a plain GET the player would make. Ruffle spawns every fetch as a
+// future and logs it when the future is first polled, after the frame's
+// scripts, so requests are queued here and flushed in call order by the load
+// drains (processLoadVarsLoads and the callback dispatchers that can run
+// before it). A no-op outside log_fetch builds.
+static void avm1QueueGetFetch(const char* url)
+{
+	if (AVM1_FETCH_BLOCKED || url == NULL || url[0] == '\0') return;
+	swf_log_fetch_queue(url, strlen(url), "GET", 3, NULL, 0, NULL, 0,
+	                    NULL, 0, 0, 0);
+}
+
 // ==================================================================
 // Function Storage and Management
 // ==================================================================
@@ -2672,6 +2699,7 @@ static void aq_dispatch_sound_load(SWFAppContext* app_context, void* user)
 {
 	SoundLoadDeferred* d = (SoundLoadDeferred*) user;
 	if (d == NULL) return;
+	swf_log_fetch_flush();
 	ASObject* sound_obj = d->sound;
 	if (sound_obj != NULL)
 	{
@@ -2759,6 +2787,10 @@ static ActionVar builtin_sound_loadSound(SWFAppContext* app_context, ActionVar* 
 	int is_streaming = 0;
 	if (arg_count >= 2 && args[1].type == ACTION_STACK_VALUE_BOOLEAN)
 		is_streaming = (int) args[1].data.numeric_value;
+
+	// allowNetworking="none": Ruffle returns before touching the sound.
+	if (AVM1_FETCH_BLOCKED) return ret;
+	avm1QueueGetFetch(url);
 
 	// Stop any currently playing instances of this sound
 	soundStopForObject(sound_obj);
@@ -3905,6 +3937,7 @@ static ActionVar builtin_lc_connect(SWFAppContext* app_context, ActionVar* args,
 	ret.data.numeric_value = 0; // false
 
 	ASObject* lc = (ASObject*)this_obj;
+	if (AVM1_FETCH_BLOCKED) return ret;  // allowNetworking="none"
 	if (lc == NULL || arg_count < 1) return ret;
 
 	// Connection name must be a non-empty string
@@ -3943,6 +3976,7 @@ static ActionVar builtin_lc_send(SWFAppContext* app_context, ActionVar* args, u3
 	ret.data.numeric_value = 0; // false
 
 	ASObject* lc = (ASObject*)this_obj;
+	if (AVM1_FETCH_BLOCKED) return ret;  // allowNetworking="none"
 	if (lc == NULL || arg_count < 2) return ret;
 
 	// Channel name must be a non-empty string
@@ -4700,12 +4734,24 @@ extern DataFileEntry* findDataFile(const char* name);
 #endif
 
 static void videoProbeStreamSize(ASObject* ns, const unsigned char* data, int len);
+char* actionVarToUtf8Alloc(SWFAppContext* app_context, ActionVar* v, u32* out_len);
 static ActionVar builtin_ns_play(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
 	(void)registers;
 	ASObject* ns = (ASObject*)this_obj;
 	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_UNDEFINED;
 	if (ns == NULL || arg_count == 0) return ret;
+
+	// play(null) / play(undefined) stops the stream; anything else is a fetch.
+	if (args[0].type != ACTION_STACK_VALUE_NULL && args[0].type != ACTION_STACK_VALUE_UNDEFINED)
+	{
+		if (AVM1_FETCH_BLOCKED) return ret;
+#if SWF_LOG_FETCH_ENABLED
+		char* play_url = actionVarToUtf8Alloc(app_context, &args[0], NULL);
+		avm1QueueGetFetch(play_url);
+		free(play_url);
+#endif
+	}
 
 #ifdef HAS_DATA_FILES
 	// Get URL string
@@ -5015,9 +5061,20 @@ static ActionVar builtin_nc_connect(SWFAppContext* app_context, ActionVar* args,
 	// the attempt is pending — no onStatus fires immediately, but close()
 	// will later report Connect.Closed. A non-URL string (or number) is an
 	// immediate Connect.Failed.
+	// Flash answers true for the pending attempt whatever the URL, and false when
+	// allowNetworking="none" refuses it (avm1/allow_networking). In the
+	// local-with-filesystem sandbox the attempt fails at once instead: false, and
+	// Connect.Failed is reported (Flash Player 32 run without trust; gnash
+	// NetConnection-v5..v8 were recorded there, see verify_output.py).
 	if (strstr(uri_buf, "://") != NULL)
 	{
+#ifdef SWF_SANDBOX_LOCAL_WITH_FILE
+		nc_dispatch_onStatus(app_context, nc, "NetConnection.Connect.Failed", "error");
+#else
+		if (AVM1_FETCH_BLOCKED) return ret;
 		st->has_remote = 1;
+		ret.data.numeric_value = 1;
+#endif
 		return ret;
 	}
 
@@ -22500,6 +22557,7 @@ typedef struct {
 static void aq_dispatch_xml_load(SWFAppContext* app_context, void* user) {
 	XmlLoadDeferred* d = (XmlLoadDeferred*) user;
 	if (d == NULL) return;
+	swf_log_fetch_flush();
 	ASObject* doc = d->doc;
 	if (doc != NULL) {
 		if (d->content != NULL && d->content_length > 0) {
@@ -22615,6 +22673,13 @@ static ActionVar builtin_xml_load(SWFAppContext* app_context, ActionVar* args, u
 			PROPERTY_FLAG_WRITABLE);
 	}
 
+	// The result says whether a request was made, not whether it will succeed:
+	// Flash answers true for a missing file and under allowNetworking="none"
+	// (avm1/allow_networking). A null or absent URL makes no request.
+	ret.data.numeric_value = (arg_count > 0 && args[0].type != ACTION_STACK_VALUE_NULL) ? 1 : 0;
+	if (AVM1_FETCH_BLOCKED) return ret;
+	avm1QueueGetFetch(url_utf8);
+
 	// Look up URL in embedded data file registry
 	extern DataFileEntry* findDataFile(const char* name);
 	DataFileEntry* data = findDataFile(url_utf8);
@@ -22636,7 +22701,18 @@ static ActionVar builtin_xml_load(SWFAppContext* app_context, ActionVar* args, u
 		                      AQ_PRIORITY_NORMAL, NULL, /*is_unload=*/0, AQ_KIND_SCRIPT);
 	}
 
-	ret.data.numeric_value = success ? 1 : 0;
+	return ret;
+}
+
+// XML.send(url [, window [, method]]): the page it would open is not modelled
+// (Ruffle stubs it too, without a navigate); Flash answers true under every
+// allowNetworking value (avm1/allow_networking).
+static ActionVar builtin_xml_send(SWFAppContext* app_context, ActionVar* args, u32 arg_count,
+	ActionVar* registers, void* this_obj)
+{
+	(void)app_context; (void)args; (void)arg_count; (void)registers; (void)this_obj;
+	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_BOOLEAN;
+	ret.data.numeric_value = 1;
 	return ret;
 }
 
@@ -22651,12 +22727,32 @@ static ActionVar builtin_xml_load(SWFAppContext* app_context, ActionVar* args, u
 static ActionVar builtin_xml_sendAndLoad(SWFAppContext* app_context, ActionVar* args, u32 arg_count,
 	ActionVar* registers, void* this_obj)
 {
-	(void)registers; (void)this_obj;
+	(void)registers;
 	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_BOOLEAN;
 	ret.data.numeric_value = 0;
 	if (arg_count < 2 || args[1].type != ACTION_STACK_VALUE_OBJECT) return ret;
 	ASObject* target = (ASObject*) args[1].data.numeric_value;
 	if (target == NULL) return ret;
+
+#if SWF_LOG_FETCH_ENABLED
+	// The document's source text is the POST body.
+	if (!AVM1_FETCH_BLOCKED && this_obj != NULL && args[0].type != ACTION_STACK_VALUE_NULL &&
+	    ((ASObject*) this_obj)->native_type == NATIVE_XML)
+	{
+		char* sal_url = actionVarToUtf8Alloc(app_context, &args[0], NULL);
+		XmlBuf xb = {0};
+		xml_serialize_node(app_context, (ASObject*) this_obj, &xb);
+		if (sal_url != NULL)
+			swf_log_fetch_queue(sal_url, strlen(sal_url), "POST", 4, NULL, 0,
+			                    "application/x-www-form-urlencoded", 33,
+			                    (const unsigned char*) (xb.buf != NULL ? xb.buf : ""),
+			                    xb.buf != NULL ? (size_t) xb.len : 0, 1, 1);
+		free(xb.buf);
+		free(sal_url);
+	}
+#else
+	(void)this_obj;
+#endif
 
 	ActionVar lf = {0}; lf.type = ACTION_STACK_VALUE_BOOLEAN; lf.data.numeric_value = 0;
 	ASProperty* loaded_prop = findPropertyStructWithPrototype(target, "loaded", 6);
@@ -22799,7 +22895,7 @@ static void initXMLPrototype(SWFAppContext* app_context) {
 	xml_init_method(&g_xml_fn_load, "load", builtin_xml_load);
 	xml_init_method(&g_xml_fn_onData, "onData", builtin_xml_onData);
 	xml_init_method(&g_xml_fn_onLoad, "onLoad", (Function2Ptr)builtin_noop_func);
-	xml_init_method(&g_xml_fn_send, "send", (Function2Ptr)builtin_noop_func);
+	xml_init_method(&g_xml_fn_send, "send", (Function2Ptr)builtin_xml_send);
 	xml_init_method(&g_xml_fn_sendAndLoad, "sendAndLoad", builtin_xml_sendAndLoad);
 	xml_init_method(&g_xml_fn_addRequestHeader, "addRequestHeader", builtin_xml_addRequestHeader);
 
@@ -27041,6 +27137,7 @@ void actionProcessDeferredFailedLoads(void)
 {
 	// s27 w2-loaded-shell-land: one end-of-tick pass per tick (both tick
 	// loops call this once, just before the direct-load drain).
+	swf_log_fetch_flush();
 	g_direct_load_epoch++;
 	actionDrainDeferredShellClears();
 	for (int i = 0; i < g_deferred_failed_load_count; i++) {
@@ -42483,36 +42580,34 @@ static int avm1_form_urlencode(const char* in, int in_len, char* out, int out_ca
 	return o;
 }
 
-// The "Navigator::fetch:" block MovieClip.loadVariables(url, method) issues.
-// Ruffle: object_into_request(clip, url, method) — GET appends the clip's own
-// variables to the query string, POST sends them as an
-// application/x-www-form-urlencoded body; no method at all is a bare GET with
-// neither. send_vars_method: 0 = none, 1 = GET, 2 = POST.
-static void avm1_log_form_fetch(SWFAppContext* app_context, MovieClip* mc,
-                                const char* url, u8 send_vars_method)
+// Queue the request Ruffle's Activation::object_into_request builds: GET
+// appends the form values to the query string, POST sends them as an
+// application/x-www-form-urlencoded body, and no method at all is a bare GET
+// with neither. send_vars_method: 0 = none, 1 = GET, 2 = POST.
+static void avm1QueueFormRequest(const char* url, u8 send_vars_method,
+                                 const SwfLogPair* pairs, size_t np)
 {
-	if (url == NULL) return;
+	if (AVM1_FETCH_BLOCKED || url == NULL) return;
 	if (send_vars_method == 0)
 	{
-		swf_log_fetch_queue(url, strlen(url), "GET", 3, NULL, 0, NULL, 0, NULL, 0, 0, 0);
-		swf_log_fetch_flush();
+		avm1QueueGetFetch(url);
 		return;
 	}
 
-	SwfLogPair pairs[AVM1_MAX_NAV_PARAMS];
-	char pbuf[AVM1_NAV_PARAM_BUF];
-	size_t np = avm1_collect_form_values(app_context, mc, pairs,
-	                                     AVM1_MAX_NAV_PARAMS, pbuf, sizeof(pbuf));
-	char q[AVM1_NAV_PARAM_BUF * 3];
+	size_t cap = 8;
+	for (size_t i = 0; i < np; i++)
+		cap += 3 * (pairs[i].name_len + pairs[i].value_len) + 10;
+	char* q = (char*) malloc(cap);
+	if (q == NULL) return;
 	int qn = 0;
 	for (size_t i = 0; i < np; i++)
 	{
-		if (qn > 0 && qn < (int) sizeof(q) - 1) q[qn++] = '&';
+		if (qn > 0) q[qn++] = '&';
 		qn += avm1_form_urlencode(pairs[i].name, (int) pairs[i].name_len,
-		                          q + qn, (int) sizeof(q) - qn);
-		if (qn < (int) sizeof(q) - 1) q[qn++] = '=';
+		                          q + qn, (int) cap - qn);
+		q[qn++] = '=';
 		qn += avm1_form_urlencode(pairs[i].value, (int) pairs[i].value_len,
-		                          q + qn, (int) sizeof(q) - qn);
+		                          q + qn, (int) cap - qn);
 	}
 	q[qn] = '\0';
 
@@ -42524,14 +42619,32 @@ static void avm1_log_form_fetch(SWFAppContext* app_context, MovieClip* mc,
 	}
 	else
 	{
-		char full[1024];
-		const char* sep = (strchr(url, '?') != NULL) ? "&" : "?";
-		int fn = snprintf(full, sizeof(full), "%s%s%s", url, sep, q);
-		if (fn < 0) fn = 0;
-		if (fn > (int) sizeof(full) - 1) fn = (int) sizeof(full) - 1;
-		swf_log_fetch_queue(full, (size_t) fn, "GET", 3, NULL, 0, NULL, 0, NULL, 0, 0, 0);
+		size_t full_cap = strlen(url) + (size_t) qn + 2;
+		char* full = (char*) malloc(full_cap);
+		if (full != NULL)
+		{
+			snprintf(full, full_cap, "%s%s%s", url,
+			         (strchr(url, '?') != NULL) ? "&" : "?", q);
+			avm1QueueGetFetch(full);
+			free(full);
+		}
 	}
-	swf_log_fetch_flush();
+	free(q);
+}
+
+// The request loadMovie / loadVariables issue, with `mc`'s variables as the
+// form values.
+static void avm1_log_form_fetch(SWFAppContext* app_context, MovieClip* mc,
+                                const char* url, u8 send_vars_method)
+{
+	SwfLogPair pairs[AVM1_MAX_NAV_PARAMS];
+	char pbuf[AVM1_NAV_PARAM_BUF];
+	size_t np = 0;
+	if (url == NULL || url[0] == '\0') return;
+	if (send_vars_method != 0)
+		np = avm1_collect_form_values(app_context, mc, pairs,
+		                              AVM1_MAX_NAV_PARAMS, pbuf, sizeof(pbuf));
+	avm1QueueFormRequest(url, send_vars_method, pairs, np);
 }
 
 // send_vars_method: 0 = none (no Method/Param lines), 1 = GET, 2 = POST.
@@ -42553,6 +42666,7 @@ static void avm1_log_navigate(SWFAppContext* app_context, const char* url,
 		                                   AVM1_MAX_NAV_PARAMS, buf,
 		                                   sizeof(buf));
 	}
+	if (AVM1_NAVIGATE_BLOCKED) return;
 	swf_log_navigate(url, strlen(url), target, strlen(target),
 	                 method, method != NULL ? strlen(method) : 0,
 	                 params, nparams);
@@ -42618,6 +42732,9 @@ void actionGetURL(SWFAppContext* app_context, const char* url, const char* targe
 			}
 			return;
 		}
+
+		avm1QueueGetFetch(url);
+		if (AVM1_FETCH_BLOCKED) return;
 
 		// Load SWF into level — make mutable copy for FlashVars parsing
 		char url_mut[512];
@@ -43432,6 +43549,9 @@ static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* arg
     result.type = ACTION_STACK_VALUE_BOOLEAN;
     VAL(u64, &result.data.numeric_value) = 1;
 
+    avm1QueueGetFetch(url_utf8);
+    if (AVM1_FETCH_BLOCKED) return result;
+
     // Clear target MC's dynamic properties (loading replaces the clip's content)
     actionDeferDpropsRelease(app_context, target_mc);
 
@@ -43660,13 +43780,9 @@ static ActionVar builtin_mcl_getProgress(SWFAppContext* app_context, ActionVar* 
 // allowNetworking="none" (verify_output.py -DALLOW_NETWORKING=2): Ruffle
 // movie_clip.rs import_assets returns before the fetch AND before any import
 // registers ("Blocked asset import ... allowNetworking is set to none"), so
-// both the GET block and the import are skipped. AVM1 has no other gate in
-// Ruffle; "internal" changes nothing here.
-#if defined(ALLOW_NETWORKING) && ALLOW_NETWORKING >= 2
-#define AVM1_IMPORT_ASSETS_BLOCKED 1
-#else
-#define AVM1_IMPORT_ASSETS_BLOCKED 0
-#endif
+// both the GET block and the import are skipped. "internal" changes nothing
+// here.
+#define AVM1_IMPORT_ASSETS_BLOCKED AVM1_FETCH_BLOCKED
 
 void actionPreloadImportAssets(SWFAppContext* app_context, const char* url)
 {
@@ -46750,6 +46866,19 @@ static ActionVar builtin_sharedobject_getLocal(SWFAppContext* app_context, Actio
 	return ret;
 }
 
+// SharedObject.getRemote(name, remotePath [, persistence [, secure]]): there is
+// no server to share with, so it hands out the same empty-`data` instance;
+// allowNetworking="none" answers null (avm1/allow_networking).
+static ActionVar builtin_sharedobject_getRemote(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	ActionVar ret = {0};
+	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	if (arg_count < 2) return ret;
+	ret.type = ACTION_STACK_VALUE_NULL;
+	if (AVM1_FETCH_BLOCKED) return ret;
+	return builtin_sharedobject_getLocal(app_context, args, arg_count, registers, this_obj);
+}
+
 // SharedObject: 4 static methods + 7 prototype methods
 static void initSharedObjectPrototype(SWFAppContext* app_context, ASFunction* ctor)
 {
@@ -46792,7 +46921,7 @@ static void initSharedObjectPrototype(SWFAppContext* app_context, ASFunction* ct
 	memset(getRemote_fn, 0, sizeof(ASFunction));
 	strncpy(getRemote_fn->name, "getRemote", 255);
 	getRemote_fn->function_type = 2;
-	getRemote_fn->advanced_func = (Function2Ptr) builtin_stub_method;
+	getRemote_fn->advanced_func = (Function2Ptr) builtin_sharedobject_getRemote;
 	if (function_count < MAX_FUNCTIONS) function_registry[function_count++] = getRemote_fn;
 	fv.data.numeric_value = (u64) getRemote_fn;
 	setProperty(app_context, ctor->own_props, "getRemote", 9, &fv);
@@ -47288,6 +47417,7 @@ static ActionVar builtin_xmlsocket_connect(SWFAppContext* app_context, ActionVar
 	ret.data.numeric_value = 0;
 	ASObject* sock = (ASObject*) this_obj;
 	if (sock == NULL) return ret;
+	if (AVM1_FETCH_BLOCKED) return ret;  // allowNetworking="none": false, no attempt
 	XmlSockState* s = xmlsock_get(sock);
 	if (s == NULL) return ret;
 
@@ -47316,15 +47446,11 @@ static ActionVar builtin_xmlsocket_connect(SWFAppContext* app_context, ActionVar
 	s->handle = swf_socket_connect(host, (int) port, sock, xmlsock_dispatch);
 	if (prev != 0) swf_socket_close(prev);
 
-	// Flash returns false when no connection is established and true
-	// otherwise; Ruffle returns true unconditionally because connecting is
-	// asynchronous and it cannot know yet (xml_socket.rs says so in a
-	// comment). Our transport is a script, so we DO know synchronously —
-	// no script means nothing was ever opened, which is Flash's false.
-	// from_gnash/actionscript.all/XMLSocket-v{5,6,7,8} assert exactly this
-	// (`socketObj.connect(host, port) == false` for an unreachable host) and
-	// are `known_failure` upstream precisely because Ruffle answers true.
-	ret.data.numeric_value = (s->handle != 0) ? 1 : 0;
+	// Connecting is asynchronous: Flash Player 32 answers true for every host,
+	// resolvable or not, and reports the failure through onConnect(false). Only
+	// a port above 65535 is refused at once (gnash XMLSocket-v5..v8 pass
+	// 1090929898). A negative or missing port still answers true.
+	ret.data.numeric_value = (arg_count > 1 && varToDoubleSimple(&args[1]) > 65535.0) ? 0 : 1;
 	return ret;
 }
 
@@ -47619,6 +47745,7 @@ typedef struct FileRefState
 {
 	ASObject* obj;
 	u32 data_len;
+	const char* data;   // downloaded bytes (bundled file, never freed); NULL = the mock's
 } FileRefState;
 static FileRefState g_fileref_state[MAX_FILEREF_STATE];
 static int g_fileref_state_count;
@@ -47640,6 +47767,7 @@ static void filerefStateSet(ASObject* obj, u32 data_len)
 		s->obj = obj;
 	}
 	s->data_len = data_len;
+	s->data = NULL;
 }
 
 // Adopt a simulated file onto a FileReference instance. `name` is the mock's
@@ -47671,6 +47799,99 @@ static void filerefTakeSelection(SWFAppContext* app_context, ASObject* obj,
 {
 	filerefTakeSelectionNamed(app_context, obj, swf_dialog_file_name(name_index),
 	                          SWF_DIALOG_CONTENTS_LEN);
+}
+
+// postData: an own DONT_ENUM accessor on every FileReference (Flash lists it
+// as an own instance property, avm1/global_instance_decls). The setter
+// stores the value as a string; null and anything that converts to an empty
+// string leave the old value in place (avm1/file_reference_post_data). It
+// reads as undefined until first set. The string lives in a side table, not in
+// the property's value slot: actionSetMember overwrites that slot with the raw
+// assigned value after the setter returns.
+typedef struct FileRefPostData
+{
+	ASObject* obj;
+	char* text;     // malloc'd UTF-8, never empty; NULL = unset
+	u32 len;
+} FileRefPostData;
+static FileRefPostData* g_fileref_post_data;
+static size_t g_fileref_post_data_cap;
+static size_t g_fileref_post_data_count;
+
+static FileRefPostData* filerefPostDataFind(ASObject* obj)
+{
+	for (size_t i = 0; i < g_fileref_post_data_count; i++)
+		if (g_fileref_post_data[i].obj == obj) return &g_fileref_post_data[i];
+	return NULL;
+}
+
+static ActionVar filerefPostDataGet(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void) args; (void) arg_count; (void) registers;
+	ActionVar ret = {0};
+	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	FileRefPostData* d = filerefPostDataFind((ASObject*) this_obj);
+	return (d != NULL && d->text != NULL)
+		? makeStringActionVar(app_context, d->text, d->len) : ret;
+}
+
+static ActionVar filerefPostDataSet(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void) registers;
+	ActionVar ret = {0};
+	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	ASObject* obj = (ASObject*) this_obj;
+	if (obj == NULL || arg_count == 0 || args[0].type == ACTION_STACK_VALUE_NULL) return ret;
+	u32 len = 0;
+	char* text = actionVarToUtf8Alloc(app_context, &args[0], &len);
+	if (text == NULL || len == 0) { free(text); return ret; }
+	FileRefPostData* d = filerefPostDataFind(obj);
+	if (d == NULL)
+	{
+		if (g_fileref_post_data_count >= g_fileref_post_data_cap
+		    && !ng_table_grow((void**) &g_fileref_post_data, &g_fileref_post_data_cap,
+		                      sizeof(FileRefPostData), 8))
+		{
+			free(text);
+			return ret;
+		}
+		d = &g_fileref_post_data[g_fileref_post_data_count++];
+		d->obj = obj;
+		d->text = NULL;
+	}
+	free(d->text);
+	d->text = text;
+	d->len = len;
+	return ret;
+}
+
+static ASFunction g_fileref_post_data_get;
+static ASFunction g_fileref_post_data_set;
+static void filerefDefineOwnPostData(SWFAppContext* app_context, ASObject* obj)
+{
+	// A collected instance's address can come back: start this one unset.
+	FileRefPostData* stale = filerefPostDataFind(obj);
+	if (stale != NULL)
+	{
+		free(stale->text);
+		*stale = g_fileref_post_data[--g_fileref_post_data_count];
+	}
+	g_fileref_post_data_get.function_type = 2;
+	g_fileref_post_data_get.advanced_func = (Function2Ptr) filerefPostDataGet;
+	g_fileref_post_data_set.function_type = 2;
+	g_fileref_post_data_set.advanced_func = (Function2Ptr) filerefPostDataSet;
+	setAddPropertyWithFlags(app_context, obj, "postData", 8, &g_fileref_post_data_get,
+	                        &g_fileref_post_data_set, PROPERTY_FLAGS_DONTENUM);
+}
+
+// The current postData as malloc'd UTF-8, or NULL when none was set.
+static char* filerefPostDataAlloc(ASObject* obj)
+{
+	FileRefPostData* d = filerefPostDataFind(obj);
+	if (d == NULL || d->text == NULL) return NULL;
+	char* copy = (char*) malloc((size_t) d->len + 1);
+	if (copy != NULL) memcpy(copy, d->text, (size_t) d->len + 1);
+	return copy;
 }
 
 static void filerefBroadcast(SWFAppContext* app_context, ASObject* obj,
@@ -47718,6 +47939,7 @@ static void filereflistDialogResolve(void* target, int success)
 				setPropertyWithFlags(app_context, fr, "__proto__", 9, &pv,
 				                     PROPERTY_FLAG_WRITABLE);
 			}
+			filerefDefineOwnPostData(app_context, fr);
 			filerefTakeSelection(app_context, fr, i + 1);
 			ActionVar fv = {0};
 			fv.type = ACTION_STACK_VALUE_OBJECT;
@@ -47788,8 +48010,9 @@ static ActionVar builtin_filereflist_browse(SWFAppContext* app_context, ActionVa
 // The transport is the test navigator's three magic query strings
 // (tests/framework/src/backends/navigator.rs): "?debug-success" answers
 // "Hello, World!", "?debug-error-statuscode" is an HttpNotOk with a zero-length
-// body, "?debug-error-dns" an InvalidDomain. Anything else would be a real
-// fetch, which for these two entry points can only fail.
+// body, "?debug-error-dns" an InvalidDomain. Any other URL is a real fetch: a
+// download reads the test's bundled `<host>/<path>` file (filerefDownloadFetch)
+// and an upload can only fail.
 
 enum
 {
@@ -48021,7 +48244,7 @@ static FileRefOp* filerefOpAlloc(void)
 }
 
 static void filerefBroadcastProgress(SWFAppContext* app_context, ASObject* obj,
-                                     u32 loaded, u32 total)
+                                     double loaded, double total)
 {
 	ActionVar bargs[4];
 	bargs[0] = makeStringActionVar(app_context, "onProgress", 10);
@@ -48032,10 +48255,68 @@ static void filerefBroadcastProgress(SWFAppContext* app_context, ASObject* obj,
 	{
 		memset(&bargs[2 + i], 0, sizeof(ActionVar));
 		bargs[2 + i].type = ACTION_STACK_VALUE_F64;
-		double d = (double) (i == 0 ? loaded : total);
+		double d = (i == 0) ? loaded : total;
 		memcpy(&bargs[2 + i].data.numeric_value, &d, sizeof(double));
 	}
 	builtin_broadcaster_broadcastMessage(app_context, bargs, 4, NULL, (void*) obj);
+}
+
+// The number after `name` in the URL, or `dflt` when the URL lacks it.
+static long filerefDebugParam(const char* url, const char* name, long dflt)
+{
+	const char* p = strstr(url, name);
+	return p != NULL ? strtol(p + strlen(name), NULL, 10) : dflt;
+}
+
+// A download the magic debug URLs do not answer. The test navigator serves
+// http://host[:port]/path from the test directory's `host/path`, streams it in
+// `debug-chunk-size=` pieces and breaks off after `debug-chunk-error-after=`
+// bytes. Flash reports progress per chunk (total -1 without a Content-Length),
+// completes a broken download that delivered anything, and treats a response
+// with no data as an I/O error (avm1/file_reference_download_request).
+// Returns 0 when there is no such file.
+static int filerefDownloadFetch(SWFAppContext* app_context, FileRefOp* op)
+{
+	extern DataFileEntry* findDataFile(const char* name);
+	ASObject* obj = op->obj;
+	const char* p = strstr(op->url, "://");
+	if (p == NULL) return 0;
+	p += 3;
+	char key[512];
+	size_t n = 0;
+	while (*p != '\0' && strchr(":/?#", *p) == NULL && n < sizeof(key) - 1) key[n++] = *p++;
+	while (*p != '\0' && strchr("/?#", *p) == NULL) p++;   // port
+	while (*p != '\0' && *p != '?' && *p != '#' && n < sizeof(key) - 1) key[n++] = *p++;
+	key[n] = '\0';
+	DataFileEntry* file = findDataFile(key);
+	if (file == NULL || file->content == NULL) return 0;
+
+	long size = file->content_length;
+	long chunk = filerefDebugParam(op->url, "debug-chunk-size=", size);
+	long stop = filerefDebugParam(op->url, "debug-chunk-error-after=", size);
+	if (chunk <= 0) chunk = size;
+	if (stop < 0 || stop > size) stop = size;
+	double total = (strstr(op->url, "debug-no-content-length") != NULL) ? -1.0 : (double) size;
+
+	filerefBroadcast(app_context, obj, "onOpen");
+	long got = 0;
+	while (got < stop)
+	{
+		got = (stop - got > chunk) ? got + chunk : stop;
+		filerefBroadcastProgress(app_context, obj, (double) got, total);
+	}
+	if (got == 0)
+	{
+		filerefBroadcast(app_context, obj, "onIOError");
+		return 1;
+	}
+	// The reference now stands for the downloaded file: `size` and a later
+	// upload() see its bytes.
+	filerefTakeSelectionNamed(app_context, obj, op->file_name, (u32) got);
+	FileRefState* st = filerefStateFind(obj);
+	if (st != NULL) st->data = file->content;
+	filerefBroadcast(app_context, obj, "onComplete");
+	return 1;
 }
 
 // loader.rs::download_file_dialog. `code` is the mock's dialog verdict.
@@ -48059,6 +48340,21 @@ static void filerefDownloadResolve(void* target, int code)
 	filerefTakeSelectionNamed(app_context, obj, op->file_name,
 	                          SWF_DIALOG_CONTENTS_LEN);
 	filerefBroadcast(app_context, obj, "onSelect");
+
+	// postData is read after onSelect, which may set it: with it the request is
+	// a POST carrying the text unchanged, without it a GET.
+	{
+		char* post_data = filerefPostDataAlloc(obj);
+		if (post_data != NULL)
+			swf_log_fetch_queue(op->url, strlen(op->url), "POST", 4, NULL, 0,
+			                    "application/x-www-form-urlencoded", 33,
+			                    (const unsigned char*) post_data, strlen(post_data), 1, 1);
+		else
+			swf_log_fetch_queue(op->url, strlen(op->url), "GET", 3, NULL, 0,
+			                    NULL, 0, NULL, 0, 0, 0);
+		swf_log_fetch_flush();
+		free(post_data);
+	}
 
 	switch (filerefClassifyUrl(op->url))
 	{
@@ -48087,6 +48383,7 @@ static void filerefDownloadResolve(void* target, int code)
 		filerefBroadcastProgress(app_context, obj, 0, 0);
 		break;
 	default:
+		if (filerefDownloadFetch(app_context, op)) break;
 		filerefBroadcast(app_context, obj, "onOpen");
 		printf("Error opening URL '%s'\n", op->url);
 		filerefBroadcast(app_context, obj, "onIOError");
@@ -48243,19 +48540,7 @@ static ActionVar builtin_fileref_upload(SWFAppContext* app_context, ActionVar* a
 	if (arg_count > 1 && args[1].type != ACTION_STACK_VALUE_UNDEFINED
 	    && args[1].type != ACTION_STACK_VALUE_NULL)
 		filerefCoerceString(app_context, &args[1], field_name, sizeof(field_name));
-	// postData: Ruffle keeps it in a native slot behind a prototype
-	// getter/setter; our prototype shape is Flash's (no postData), so a plain
-	// assignment lands as an ordinary property and is read back here.
-	char* post_data = NULL;
-	{
-		ActionVar* pv = getPropertyWithPrototype(obj, "postData", 8);
-		if (pv != NULL && pv->type != ACTION_STACK_VALUE_UNDEFINED)
-		{
-			post_data = (char*) malloc(8192);
-			if (post_data != NULL)
-				filerefCoerceString(app_context, pv, post_data, 8192);
-		}
-	}
+	char* post_data = filerefPostDataAlloc(obj);
 
 	FileRefOp* op = filerefOpAlloc();
 	if (op == NULL) { free(post_data); return ret; }
@@ -48269,8 +48554,8 @@ static ActionVar builtin_fileref_upload(SWFAppContext* app_context, ActionVar* a
 		                     (const unsigned char*) file_name, strlen(file_name));
 		if (post_data != NULL) hit |= frAddPostData(&b, post_data);
 		hit |= frAddField(&b, field_name, strlen(field_name), file_name,
-		                  (const unsigned char*) SWF_DIALOG_CONTENTS,
-		                  SWF_DIALOG_CONTENTS_LEN);
+		                  (const unsigned char*) (st->data != NULL ? st->data : SWF_DIALOG_CONTENTS),
+		                  st->data != NULL ? st->data_len : SWF_DIALOG_CONTENTS_LEN);
 		hit |= frAddField(&b, "Upload", 6, NULL,
 		                  (const unsigned char*) "Submit Query", 12);
 		frbufLit(&b, "--" FR_FORM_BOUNDARY "--\r\n");
@@ -48329,6 +48614,8 @@ static void filerefDefineOwnListeners(SWFAppContext* app_context, ASObject* obj)
 	lv.type = ACTION_STACK_VALUE_ARRAY;
 	lv.data.numeric_value = (u64) listeners;
 	setPropertyWithFlags(app_context, obj, "_listeners", 10, &lv, PROPERTY_FLAGS_DEFAULT);
+	if (obj->native_type == NATIVE_FILEREF)
+		filerefDefineOwnPostData(app_context, obj);
 }
 
 // ContextMenu.prototype: copy + hideBuiltInItems
@@ -48633,60 +48920,155 @@ static ActionVar builtin_loadvars_getBytesTotal(SWFAppContext* app_context, Acti
 	return ret;
 }
 
-// LoadVars.sendAndLoad(url, target, method?): if target is any OBJECT (Object,
-// XML, LoadVars, Date, etc.), return true and set target.loaded=false as an
-// own property unless the target already inherits `loaded` from its
-// prototype chain (e.g. XML.prototype.loaded). Returns false for primitives
-// (number, string, null, undefined).
-// Our offline implementation never fires onLoad because the "network" never
-// completes.
-static ActionVar builtin_loadvars_load(SWFAppContext* app_context, ActionVar* args, u32 arg_count,
-	ActionVar* registers, void* this_obj);
+// One request's load state on the receiving object, in Flash's order and
+// through setters (avm1/load_vars_allow_networking). An accessor anywhere on
+// the prototype chain takes the write instead of an own property appearing:
+// XML.prototype.loaded is one (gnash LoadVars.as:139, r = new XML).
+static void lvStoreState(SWFAppContext* app_context, ASObject* obj, const char* name,
+                         u32 name_len, ActionVar* v, u8 flags)
+{
+	ASProperty* p = findPropertyStructWithPrototype(obj, name, name_len);
+	if (p != NULL && (p->getter != NULL || p->setter != NULL))
+	{
+		invokeVirtualSetter(app_context, p, (void*) obj, v);
+		return;
+	}
+	setPropertyWithFlags(app_context, obj, name, name_len, v, flags);
+}
+
+static void lvResetLoadState(SWFAppContext* app_context, ASObject* obj)
+{
+	ActionVar lf = {0}; lf.type = ACTION_STACK_VALUE_BOOLEAN;
+	lvStoreState(app_context, obj, "loaded", 6, &lf, PROPERTY_FLAGS_DEFAULT);
+	ActionVar bv = {0}; bv.type = ACTION_STACK_VALUE_F64;
+	VAL(double, &bv.data.numeric_value) = 0.0;
+	lvStoreState(app_context, obj, "_bytesLoaded", 12, &bv, PROPERTY_FLAGS_DONTENUM);
+	ActionVar uv = {0}; uv.type = ACTION_STACK_VALUE_UNDEFINED;
+	lvStoreState(app_context, obj, "_bytesTotal", 11, &uv, PROPERTY_FLAGS_DONTENUM);
+}
+
+// Ruffle's object_into_form_values for a LoadVars: every enumerable own
+// property, newest first, its getter run and the result converted to a string.
+// The caller releases the list with lvFreeFormValues.
+static SwfLogPair* lvCollectFormValues(SWFAppContext* app_context, ASObject* obj, size_t* out_n)
+{
+	*out_n = 0;
+	if (obj == NULL || obj->num_used == 0) return NULL;
+	size_t max = obj->num_used;
+	SwfLogPair* out = (SwfLogPair*) calloc(max, sizeof(SwfLogPair));
+	if (out == NULL) return NULL;
+	size_t n = 0;
+	for (int32_t i = (int32_t) obj->num_used - 1; i >= 0 && n < max; i--)
+	{
+		// A getter may delete properties, so the bound is checked every time.
+		if ((u32) i >= obj->num_used) continue;
+		ASProperty* p = &obj->properties[i];
+		if (p->name == NULL || p->name_length == 0) continue;
+		if (!(p->flags & PROPERTY_FLAG_ENUMERABLE)) continue;
+		if (isPropertyHiddenAtVersion(p->flash_flags)) continue;
+		size_t name_len = p->name_length;
+		char* name = (char*) malloc(name_len + 1);
+		if (name == NULL) break;
+		memcpy(name, p->name, name_len);
+		name[name_len] = '\0';
+		ActionVar v = (p->getter != NULL)
+			? invokeVirtualGetter(app_context, p, (void*) obj) : p->value;
+		u32 value_len = 0;
+		char* value = actionVarToUtf8Alloc(app_context, &v, &value_len);
+		out[n].name = name;
+		out[n].name_len = name_len;
+		if (value == NULL) { free(name); break; }
+		out[n].value = value;
+		out[n].value_len = value_len;
+		n++;
+	}
+	*out_n = n;
+	return out;
+}
+
+static void lvFreeFormValues(SwfLogPair* pairs, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+	{
+		free((void*) pairs[i].name);
+		free((void*) pairs[i].value);
+	}
+	free(pairs);
+}
+
+// The optional method argument of send() / sendAndLoad(): "GET" or, for
+// anything else, POST. Converted even when absent, as Ruffle does.
+static u8 lvMethodArg(SWFAppContext* app_context, ActionVar* args, u32 arg_count)
+{
+	if (arg_count < 3) return 2;
+	char* m = actionVarToUtf8Alloc(app_context, &args[2], NULL);
+	u8 method = (m != NULL && strcasecmp(m, "GET") == 0) ? 1 : 2;
+	free(m);
+	return method;
+}
+
+// LoadVars.send(url [, window [, method]]): opens the URL in a browser window
+// with the object's variables as form values. The variables are read even
+// when there is no URL, which is the only case that answers false; a
+// navigation allowNetworking refuses still answers true.
+static ActionVar builtin_loadvars_send(SWFAppContext* app_context, ActionVar* args, u32 arg_count,
+	ActionVar* registers, void* this_obj)
+{
+	(void)registers;
+	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_BOOLEAN;
+	char* url = arg_count > 0 ? actionVarToUtf8Alloc(app_context, &args[0], NULL) : NULL;
+	char* window = arg_count > 1 ? actionVarToUtf8Alloc(app_context, &args[1], NULL) : NULL;
+	u8 method = lvMethodArg(app_context, args, arg_count);
+	size_t np = 0;
+	SwfLogPair* pairs = lvCollectFormValues(app_context, (ASObject*) this_obj, &np);
+	if (url != NULL)
+	{
+		ret.data.numeric_value = 1;
+		// Outside the log there is no browser page to open here.
+		if (!AVM1_NAVIGATE_BLOCKED)
+			swf_log_navigate(url, strlen(url), window != NULL ? window : "",
+			                 window != NULL ? strlen(window) : 0,
+			                 method == 1 ? "GET" : "POST", method == 1 ? 3 : 4, pairs, np);
+	}
+	lvFreeFormValues(pairs, np);
+	free(url);
+	free(window);
+	return ret;
+}
+
+// LoadVars.sendAndLoad(url, target [, method]): posts this object's variables
+// and loads the reply into `target`, any OBJECT. Everything is converted
+// before the target is checked; a primitive target answers false and makes no
+// request.
+static void lvSpawnFetch(SWFAppContext* app_context, ASObject* lv, const char* url);
 static ActionVar builtin_loadvars_sendAndLoad(SWFAppContext* app_context, ActionVar* args, u32 arg_count,
 	ActionVar* registers, void* this_obj)
 {
-	(void)registers; (void)this_obj;
+	(void)registers;
 	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_BOOLEAN;
-	ret.data.numeric_value = 0;
-	if (arg_count < 2) return ret;
-	if (args[1].type != ACTION_STACK_VALUE_OBJECT) return ret;
-	ASObject* target = (ASObject*) args[1].data.numeric_value;
-	if (target == NULL) return ret;
-
-	// Create an own `loaded = false` on the target unless it already owns one.
-	// Flash sets `loaded` on the receiver after sendAndLoad (XML.as:687 checks
-	// receiver.hasOwnProperty("loaded")). The guard is own-only: XML.prototype's
-	// `loaded` is a virtual accessor that defaults to undefined, so inheriting
-	// it is not enough — the receiver still needs its own boolean.
-	ASProperty* own_loaded = findPropertyRaw(target, "loaded", 6);
-	if (own_loaded == NULL) {
-		ActionVar lf = {0}; lf.type = ACTION_STACK_VALUE_BOOLEAN; lf.data.numeric_value = 0;
-		// s30 w1-rm-avm1-gnash (s28 B18): an INHERITED `loaded` accessor
-		// (an XML target: XML.prototype.loaded) takes the write through its
-		// setter, so the target gets no own `loaded` (FP32 LoadVars.as:139
-		// `!r.hasOwnProperty("loaded")` for r = new XML, typeof boolean :140),
-		// exactly as builtin_xml_sendAndLoad does.
-		ASProperty* inh_loaded = findPropertyStructWithPrototype(target, "loaded", 6);
-		if (inh_loaded != NULL && inh_loaded->setter != NULL)
-			invokeVirtualSetter(app_context, inh_loaded, (void*) target, &lf);
-		else
-			setProperty(app_context, target, "loaded", 6, &lf);
-	}
-	// Initialize _bytesLoaded = 0 / _bytesTotal = 0 on the target so
-	// getBytesLoaded()/getBytesTotal() return numbers instead of undefined.
-	ActionVar bv = {0}; bv.type = ACTION_STACK_VALUE_F64;
-	VAL(double, &bv.data.numeric_value) = 0.0;
-	setPropertyWithFlags(app_context, target, "_bytesLoaded", 12, &bv, PROPERTY_FLAGS_DONTENUM);
-	setPropertyWithFlags(app_context, target, "_bytesTotal", 11, &bv, PROPERTY_FLAGS_DONTENUM);
-	// The response lands in the TARGET exactly like `target.load(url)`: the
-	// fixture's file is the reply (Ruffle loads the URL into the target;
-	// load_vars expects the target's onLoad). XML targets keep the no-op.
-	if (args[0].type == ACTION_STACK_VALUE_STRING && target->native_type != NATIVE_XML)
+	char* url = arg_count > 0 ? actionVarToUtf8Alloc(app_context, &args[0], NULL) : NULL;
+	u8 method = lvMethodArg(app_context, args, arg_count);
+	size_t np = 0;
+	SwfLogPair* pairs = lvCollectFormValues(app_context, (ASObject*) this_obj, &np);
+	ASObject* target = (arg_count > 1 && args[1].type == ACTION_STACK_VALUE_OBJECT)
+		? (ASObject*) args[1].data.numeric_value : NULL;
+	if (url != NULL && target != NULL)
 	{
-		ActionVar la[1]; la[0] = args[0];
-		(void) builtin_loadvars_load(app_context, la, 1, NULL, target);
+		ret.data.numeric_value = 1;
+#if SWF_LOG_FETCH_ENABLED
+		avm1QueueFormRequest(url, method, pairs, np);
+#else
+		(void) method;
+#endif
+		lvResetLoadState(app_context, target);
+		// The response lands in the TARGET exactly like `target.load(url)`: the
+		// fixture's file is the reply (Ruffle loads the URL into the target;
+		// load_vars expects the target's onLoad). XML targets keep the no-op.
+		if (target->native_type != NATIVE_XML)
+			lvSpawnFetch(app_context, target, url);
 	}
-	ret.data.numeric_value = 1;
+	lvFreeFormValues(pairs, np);
+	free(url);
 	return ret;
 }
 
@@ -48806,6 +49188,7 @@ void processLoadVarsLoads(SWFAppContext* app_context)
 	// so a loadVariables issued from inside onData fires on the NEXT tick —
 	// which is what from_gnash actionscript.all/MovieClip-v6's two-round
 	// vars.txt handshake expects.
+	swf_log_fetch_flush();
 	avm1FireFormDataEvents(app_context);
 
 	int guard = 0;
@@ -48904,47 +49287,13 @@ static ActionVar builtin_loadvars_default_onData(SWFAppContext* app_context, Act
 	return ret;
 }
 
-// LoadVars.load(url): set initial state (_bytesLoaded=0, _bytesTotal=undefined,
-// loaded=false), enqueue a deferred dispatch that will fire onData(src) on the
-// next frame-loop tick, and return true. Returns false if no URL was given.
-static ActionVar builtin_loadvars_load(SWFAppContext* app_context, ActionVar* args, u32 arg_count,
-	ActionVar* registers, void* this_obj)
+// Enqueue the deferred dispatch that fires onData(src) on `lv` at the next
+// frame-loop tick. allowNetworking="none" makes no request, so nothing fires.
+static void lvSpawnFetch(SWFAppContext* app_context, ASObject* lv, const char* url)
 {
-	(void)registers;
-	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_BOOLEAN;
-	ret.data.numeric_value = 0;
-	if (this_obj == NULL) return ret;
-	if (arg_count < 1 || args[0].type != ACTION_STACK_VALUE_STRING) return ret;
-	ASObject* lv = (ASObject*) this_obj;
-
-	char url_utf8[512];
-	url_utf8[0] = '\0';
-	{
-		const uint16_t* u16 = varGetU16Ptr(&args[0]);
-		u16_to_utf8(u16, args[0].str_size, url_utf8, sizeof(url_utf8));
-	}
-	if (url_utf8[0] == '\0') return ret;
-
-	// Initial state: _bytesLoaded = 0 (F64), _bytesTotal = undefined, loaded = false.
-	// (Not for StyleSheet.load: a StyleSheet carries no load-state properties.)
-	if (!g_lv_enqueue_ss) {
-	{
-		ActionVar bv = {0}; bv.type = ACTION_STACK_VALUE_F64;
-		VAL(double, &bv.data.numeric_value) = 0.0;
-		setPropertyWithFlags(app_context, lv, "_bytesLoaded", 12, &bv, PROPERTY_FLAGS_DONTENUM);
-	}
-	{
-		ActionVar uv = {0}; uv.type = ACTION_STACK_VALUE_UNDEFINED;
-		setPropertyWithFlags(app_context, lv, "_bytesTotal", 11, &uv, PROPERTY_FLAGS_DONTENUM);
-	}
-	{
-		ActionVar lf = {0}; lf.type = ACTION_STACK_VALUE_BOOLEAN; lf.data.numeric_value = 0;
-		setProperty(app_context, lv, "loaded", 6, &lf);
-	}
-	}
-
+	if (AVM1_FETCH_BLOCKED) return;
 	extern DataFileEntry* findDataFile(const char* name);
-	DataFileEntry* data = findDataFile(url_utf8);
+	DataFileEntry* data = findDataFile(url);
 
 	// Enqueue deferred dispatch.
 	if (lv_load_room()) {
@@ -48976,7 +49325,29 @@ static ActionVar builtin_loadvars_load(SWFAppContext* app_context, ActionVar* ar
 			p->success = 0;
 		}
 	}
+}
 
+// LoadVars.load(url): reset the load state (loaded=false, _bytesLoaded=0,
+// _bytesTotal=undefined), request the URL and return true. Returns false only
+// when no URL was given.
+static ActionVar builtin_loadvars_load(SWFAppContext* app_context, ActionVar* args, u32 arg_count,
+	ActionVar* registers, void* this_obj)
+{
+	(void)registers;
+	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_BOOLEAN;
+	if (this_obj == NULL || arg_count < 1) return ret;
+	// StyleSheet.load shares this function and still wants a non-empty string.
+	if (g_lv_enqueue_ss && (args[0].type != ACTION_STACK_VALUE_STRING || args[0].str_size == 0))
+		return ret;
+	ASObject* lv = (ASObject*) this_obj;
+	char* url = actionVarToUtf8Alloc(app_context, &args[0], NULL);
+	if (url == NULL) return ret;
+
+	avm1QueueGetFetch(url);
+	// A StyleSheet carries no load-state properties.
+	if (!g_lv_enqueue_ss) lvResetLoadState(app_context, lv);
+	lvSpawnFetch(app_context, lv, url);
+	free(url);
 	ret.data.numeric_value = 1;
 	return ret;
 }
@@ -48987,6 +49358,7 @@ static ASFunction g_loadvars_fn_toString;
 static ASFunction g_loadvars_fn_getBytesLoaded;
 static ASFunction g_loadvars_fn_getBytesTotal;
 static ASFunction g_loadvars_fn_sendAndLoad;
+static ASFunction g_loadvars_fn_send;
 static ASFunction g_loadvars_fn_default_onData;
 
 // Helper: register a native ASFunction on a prototype (DONT_ENUM by default
@@ -49032,7 +49404,8 @@ static void initLoadVarsPrototype(SWFAppContext* app_context, ASFunction* ctor)
 		&g_loadvars_fn_getBytesTotal, (Function2Ptr) builtin_loadvars_getBytesTotal, mflags);
 	registerLoadVarsNative(app_context, ctor->prototype_obj, "sendAndLoad", 11,
 		&g_loadvars_fn_sendAndLoad, (Function2Ptr) builtin_loadvars_sendAndLoad, mflags);
-	addStubMethodToProto(app_context, ctor->prototype_obj, "send", 4, mflags);
+	registerLoadVarsNative(app_context, ctor->prototype_obj, "send", 4,
+		&g_loadvars_fn_send, (Function2Ptr) builtin_loadvars_send, mflags);
 	// toString is NOT DONT_ENUM (overrides Object.prototype.toString)
 	registerLoadVarsNative(app_context, ctor->prototype_obj, "toString", 8,
 		&g_loadvars_fn_toString, (Function2Ptr) builtin_loadvars_toString, PROPERTY_FLAGS_DEFAULT);
@@ -59585,6 +59958,11 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 			return;
 		}
 
+		if (_gu2_mc != NULL)
+			avm1_log_form_fetch(app_context, g_current_context ? g_current_context : &root_movieclip,
+			                    url_utf8, send_vars_method);
+		if (AVM1_FETCH_BLOCKED) return;
+
 		// Strip query string from URL before lookup (saves query for FlashVars below)
 		char* _gu2_query = strchr(url_utf8, '?');
 		if (_gu2_query != NULL) {
@@ -59752,7 +60130,9 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 			// MovieClip.loadVariables method form).
 			// Ruffle fires onData for the ActionGetURL2 tag form too — it is
 			// the same load_form_into_object future.
-			if (avm1LoadFormIntoMC(app_context, _lv_mc, url_utf8))
+			avm1_log_form_fetch(app_context, g_current_context ? g_current_context : &root_movieclip,
+			                    url_utf8, send_vars_method);
+			if (!AVM1_FETCH_BLOCKED && avm1LoadFormIntoMC(app_context, _lv_mc, url_utf8))
 				avm1QueueFormDataEvent(_lv_mc);
 		}
 		return;
@@ -84869,12 +85249,17 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 		else if (method_name_len == 9 && strncasecmp(method_name, "loadMovie", 9) == 0)
 		{
 			// mc.loadMovie(url) — load a pre-compiled child SWF into this clip
+			u8 _lm_um = 0;
 			if (mc != NULL) {
 				ActionVar _lm_recv = {0};
 				_lm_recv.type = ACTION_STACK_VALUE_MOVIECLIP;
 				_lm_recv.data.numeric_value = (u64)(uintptr_t) mc;
-				u8 _lm_um = 0;
-				mcInvokeUserMeth(app_context, &_lm_recv, num_args >= 2 ? &args[1] : NULL, &_lm_um);
+				if (!mcInvokeUserMeth(app_context, &_lm_recv, num_args >= 2 ? &args[1] : NULL, &_lm_um)
+				    && num_args >= 2) {
+					char _lm_m[16];
+					varToStringBuf(app_context, &args[1], _lm_m, sizeof(_lm_m));
+					_lm_um = strcasecmp(_lm_m, "GET") == 0 ? 1 : strcasecmp(_lm_m, "POST") == 0 ? 2 : 0;
+				}
 			}
 			if (num_args >= 1 && args[0].type == ACTION_STACK_VALUE_STRING) {
 				char _lm_url[512];
@@ -84895,6 +85280,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						}
 					}
 				} else {
+					if (mc != NULL) avm1_log_form_fetch(app_context, mc, _lm_url, _lm_um);
+					if (AVM1_FETCH_BLOCKED) mc = NULL;  // the request is never made
 					// Clear dynamic_props when loading new content (Phase 6: variable clearing)
 					if (mc != NULL) actionDeferDpropsRelease(app_context, mc);
 					if (mc != NULL) mc->unloaded = 0;
@@ -84963,7 +85350,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				if (_lvm_user_meth) _lvm_method = _lvm_user_method;
 				if (_lvm_url[0] != '\0') {
 					avm1_log_form_fetch(app_context, mc, _lvm_url, _lvm_method);
-					if (avm1LoadFormIntoMC(app_context, mc, _lvm_url))
+					if (!AVM1_FETCH_BLOCKED && avm1LoadFormIntoMC(app_context, mc, _lvm_url))
 						avm1QueueFormDataEvent(mc);
 				}
 			}
