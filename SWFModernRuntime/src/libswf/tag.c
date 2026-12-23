@@ -13949,6 +13949,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 		ng_script_only_place(app_context, depth, char_id);
 		return;
 	}
+#endif
 	if (char_id != 0 && ng_vacate_pending_removal(depth))
 	{
 		// Name lookups made by the placement must not return the dying clip.
@@ -13958,6 +13959,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 		g_skip_pending_removal_mc = saved_skip;
 		return;
 	}
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 
 	// Button-state-change preservation: when ng_update_button_states_in_dl
 	// is re-running a state function and this (depth, char_id) matches the
@@ -14594,13 +14596,6 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	//     REPLACE supplies a new name "static2"; the existing "static1" binding
 	//     must remain and "static2" must NOT be registered.
 	int is_replace_of_existing = display_list[depth].char_id != 0
-#if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
-	                              // A pending finalize = the depth was already
-	                              // Removed this frame: a fresh Place, which takes
-	                              // its own name (as in FP32). The CI builds still
-	                              // keep the dying clip's name here.
-	                              && !ng_depth_has_pending_finalize(depth)
-#endif
 	                              && (is_replace
 	                                  || display_list[depth].place_gen != g_place_gen);
 
@@ -14927,7 +14922,6 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	}
 #endif
 	ng_ensureDisplayListSize(app_context, depth);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	if (char_id != 0 && ng_vacate_pending_removal(depth))
 	{
 		int saved_skip = g_skip_pending_removal_mc;
@@ -14936,7 +14930,6 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 		g_skip_pending_removal_mc = saved_skip;
 		return;
 	}
-#endif
 
 
 	// Phase 3: Refuse Place (move=0, has_character=1) of a DIFFERENT character on
