@@ -3923,6 +3923,9 @@ static float et_device_font_scale_x(Avm2Context* ctx, const Avm2EditTextExt* et)
 		a = na; b = nb; c = nc; d = nd;
 		p = pe->parent;
 	}
+	// Turned by exactly 90 degrees a and d are 0 (16.16 rotation), and the
+	// y-to-x scale ratio is in the other two terms.
+	if (a == 0.0f && d == 0.0f && b != 0.0f) { a = b; d = -c; }
 	if (a == 0.0f) return 1.0f;  // Ruffle would divide by zero; stay inert
 	float s = d / a;
 	if (!isfinite(s) || s == 0.0f) return 1.0f;

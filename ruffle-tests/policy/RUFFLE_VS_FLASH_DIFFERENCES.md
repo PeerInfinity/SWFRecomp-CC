@@ -1643,3 +1643,32 @@ FP32 SWF6: `ASnative(901,0) == MovieClip.prototype.createEmptyMovieClip` is **fa
 compared are **false**; SWF5 prints true/true. Ruffle's side was not checked (no corpus row grades it); this is an
 ours≠Flash record more than a Ruffle≠Flash one. **Decision:** match Flash (landed: `actionMCNativeByASnativeId` returns a fresh wrapper
 of the stub at SWF6+, mapped back by `actionMCNativeStubOf`). Prune criterion: none.
+
+## s31 AVM2 `rotation = NaN` on a mirrored unit matrix (s31 w1-avm2-transform, 2026-12-23)
+
+**Test:** `avm2/displayobject_rotation_nan_mirrored` (`output.txt` is the Flash recording; Ruffle's own output is
+`output.ruffle.txt`).
+
+```
+Flash:         -1,0,0,1 -> -65536 0 0 65536      (matrix left alone)
+Ruffle, ours:  -1,0,0,1 -> 65536 0 0 -65536      (rebuilt with rotation 0)
+```
+
+The other two lines agree: `1,0,0,-1` is left alone and `-2,0,0,3` becomes `131072 0 0 -196608` in both. Three points do
+not determine Flash's rule, so ours follows Ruffle. **Decision:** `ruffle_matched`. Completion: the
+probe `rotation_nan_probe` in the s31 `w1-avm2-transform` report's oracle requests. Prune criterion: that capture is in and the rule landed.
+
+## s31 `drawGraphicsData` carriers (s31 w1-avm2-transform, 2026-12-23)
+
+**Test:** `avm2/graphics_draw_graphics_data` (`output.txt` is the Flash recording).
+
+Flash, matched by ours and not by Ruffle:
+- a `GraphicsStroke` with a null `fill` clears the line; with a user class or `GraphicsEndFill` as `fill` it leaves the
+  previous line in force. Ruffle strokes black for all three.
+- a stroke of thickness 0.5 adds nothing to the bounds (Ruffle: 0.25 px each side).
+- a `GraphicsShaderFill` with a null shader throws #2007, and the #2007 traces show the inner `beginFillObject()` /
+  `beginStrokeObject()` frames.
+
+Flash, matched by neither: a stroke of 255 px around a 40 px square with no fill is **not** hit at the square's centre
+(6 lines, `hit=false`). The rule behind it is not known. **Decision:** `ruffle_matched`; completion is the probe
+`thick_stroke_hit_probe` in the same report. Prune criterion: Ruffle adopts the rules above.

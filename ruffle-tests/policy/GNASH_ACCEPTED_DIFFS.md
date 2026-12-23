@@ -685,39 +685,12 @@ output. Under Flash 9 all 15 assertions pass; under Flash 10 five of gnash's
 assertions fail *in Flash itself*, so the expected `FAILED:` lines are Flash
 10's real values.
 
-**Status:** 12/18 (was 10/18; +2 in s26 P3). The `_x`/`_y` lines now match:
-the script sets `mc1._x = 1073741823` (`_y = 1073741568`), ≈ 2.1e10 twips,
-out of i32 range. FP9 wraps mod 2³²; FP10 stores **INT32_MIN**
-(`-107374182.4`, x86 `cvttsd2si` "integer indefinite", for positive
-overflow too). We used to saturate to INT32_MAX (`107374182.35`); out of
-range on either side now stores INT32_MIN.
-
-**Example diff (remaining 6/18 lines):**
-```
-- PASSED: mc1._xscale == 4294967295
-+ FAILED: mc1._xscale: expected: "4294967295" , obtained: "4294967296"
-```
-The other residual lines are Flash 10's `_width` (`3276800`) and `_height`
-(`983040`) `FAILED:` lines, which we do not reproduce, and the knock-on
-`#passed`/`#failed` totals.
-
-**Root cause of the residual:** `_xscale = 4294967295` reads back
-`4294967296` because our scale is stored as `float` (fixing it changes the
-storage type on `MovieClip`: M, wide). The `_width`/`_height` values
-`3276800`/`983040` are Flash 10's matrix internals at extreme scale; the
-model is unknown and Ruffle panics on this row. A full flip is L.
-
-**Why not RM-eligible:** `test.toml` declares
-`known_failure.panic = "attempt to subtract with overflow"` — Ruffle
-*panics* on this test and ships **no** `output.ruffle.txt` sidecar, so there
-is no Ruffle diff to subset-match against.
-
-**Decision:** Accept. The remaining lines need a float→double scale storage
-change plus an unknown Flash 10 extreme-scale matrix model, which no
-real-world SWF exercises. Added to
-`from_gnash/misc-swfc.all/ignored_tests.txt`. (The older decision doc,
-`SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/complete/MATRIX_ACCURACY_TEST1_DECISION.md` — previously cited under a
-wrong `incomplete/` path — predates the s26 oracle correction.)
+**Status: RESOLVED (s31), 18/18.** Rebuilding the matrix in 16.16 the way Flash
+does (`SWFModernRuntime/include/fixed16_matrix.h`) and storing the scale that was
+set as a double produces Flash 10's `_xscale`, `_width` (`3276800`) and `_height`
+(`983040`) lines exactly. The test is no longer in `ignored_tests.txt`; the
+`__fp9` row is `ruffle_matched`. Kept here because the s26 oracle correction
+above is cited elsewhere.
 
 ---
 
@@ -836,5 +809,5 @@ means reimplementing Flash hairline hinting at disproportionate risk.
 | argstest-v6 (actionscript.all) | 5000+ | Native objects walked by the test (PrintJob, MovieClipLoader, …) are unimplemented / carry placeholder prototypes; recursive for-in descent multiplies the divergence (2644 actual vs 2192 expected). Ruffle under-emits (~1298 lines), so our diff is not a subset. | Enumeration coverage/order divergence, not a callable-API bug | ECMA-262 §12.6.4 (enumeration order unspecified) |
 | argstest-v7 (actionscript.all) | 5000+ | Same as argstest-v6 (2644 actual vs 2061 expected). | Same | Same |
 | argstest-v8 (actionscript.all) | 5000+ | Same as argstest-v6 (8093 actual vs 2434 expected). | Same | Same |
-| matrix_accuracy_test1 (misc-swfc) | 6 (was 8) | Twips arithmetic at INT_MIN/INT_MAX boundaries. Oracle is a Flash 10 capture (`output.fp10.txt`; FP9 passes all 15). `_x`/`_y` INT32_MIN overflow fixed s26; residual is float `_xscale` (`2³²` vs `2³²−1`) and Flash 10 extreme-scale `_width`/`_height`. Ruffle panics on this test, no `output.ruffle.txt`, so no subset-match. | Float scale storage + unknown FP10 matrix internals | Twips fixed-point; Flash 10 capture (s26 w1-trace-tail-audit §3) |
+| matrix_accuracy_test1 (misc-swfc) | 0 (was 6) | RESOLVED s31: the 16.16 matrix rebuild reproduces the Flash 10 capture (`output.fp10.txt`) exactly | — | No longer ignored |
 | register_class/RegisterClassTest4 (misc-ming) | 25 | Flash-quirky construct/load/unload cycle. Ruffle itself diverges from Flash by 33+ lines (continues the cycle past the dejagnu summary). Both we and Ruffle reorder `load` differently from Flash, but at different indices, so subset_match cannot promote. Multiple structural attempts at the underlying sprite-rewind / inter-tag UNLOAD machinery have regressed RCT4 itself by ~10 lines with no plan-target gain (see `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md` and `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md` 2026-05-03 entries). | Differently-divergent from Ruffle (load ordering opposite direction; we additionally lose per-cycle counter and drop the trailing post-summary block) | `gnash/testsuite/misc-ming.all/RegisterClassTest4.c` |

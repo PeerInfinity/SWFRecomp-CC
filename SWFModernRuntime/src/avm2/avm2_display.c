@@ -32,6 +32,7 @@
 #include <tesselator.h>  // T4 Part B: runtime Graphics tessellation (libtess2)
 #include <curve_flatten.h>  // w2-gfx-flatten: lyon/Levien quadratic flattening
 #include <stroke_snap.h>    // s28 n-drawapi-stroke-snap: Flash device-space stroke rule
+#include <fixed16_matrix.h>  // 16.16 transform setters + matrix inverse, shared with AVM1
 #include <gradient_ramp.h>  // w2-gfx-gradient: Ruffle CommonGradient::new ramp walk
 #include <memory/heap.h>
 
@@ -673,34 +674,22 @@ static double scale_percent_roundtrip(double unit)
 static void cache_scale_rotation(Avm2DisplayObjectExt* ext)
 {
 	if (ext->scale_rot_cached) return;
-	double a = ext->mtx_a, b = ext->mtx_b, c = ext->mtx_c, d = ext->mtx_d;
-	double rotation_x = atan2(b, a);
-	double rotation_y = atan2(-c, d);
-	ext->scale_x = scale_percent_roundtrip(sqrt(a * a + b * b));
-	ext->scale_y = scale_percent_roundtrip(sqrt(c * c + d * d));
-	ext->rotation_deg = rotation_x * (180.0 / M_PI);
-	ext->skew = rotation_y - rotation_x;
+	transform_decompose(ext->mtx_a, ext->mtx_b, ext->mtx_c, ext->mtx_d,
+	                    &ext->scale_x, &ext->scale_y, &ext->rotation_deg,
+	                    &ext->skew);
+	// Flash Player 32 reads (a<0, 0, 0, 1) as a mirrored x scale, not as a half
+	// turn with a mirrored y. Any other d takes the half turn, 0.5 and 2 included.
+	if (ext->mtx_a < 0.0f && ext->mtx_b == 0.0f && ext->mtx_c == 0.0f
+	    && ext->mtx_d == 1.0f)
+	{
+		ext->scale_x = ext->mtx_a;
+		ext->scale_y = 1.0;
+		ext->rotation_deg = 0.0;
+		ext->skew = 0.0;
+	}
+	ext->scale_x = scale_percent_roundtrip(ext->scale_x);
+	ext->scale_y = scale_percent_roundtrip(ext->scale_y);
 	ext->scale_rot_cached = 1;
-}
-
-// A display object's matrix is SWF 16.16 fixed point (swf::Fixed16 in Ruffle's
-// swf/src/types/matrix.rs), and Fixed16::from_f64 is a *saturating* i32 cast.
-// So a/b/c/d top out at i32::MAX/65536 = 32767.999984741211 no matter how big
-// the requested scale is. `scaleX`/`scaleY` are a separate cached double that
-// never round-trips through the matrix, which is why `Video.width = 16777215`
-// reads back scaleX = 52428.8 but width = 320 * 32768 = 10485760: the bounds
-// are transformed by the CAPPED matrix. Only the saturation is modelled here,
-// not the 1/65536 quantization — our mtx_* fields are already floats and the
-// quantization would perturb every rotated matrix in the corpus.
-#define AVM2_FIXED16_MAX 32767.999984741211
-#define AVM2_FIXED16_MIN (-32768.0)
-
-static double clamp_fixed16(double v)
-{
-	if (isnan(v)) return 0.0;  // Rust's float->int cast maps NaN to 0
-	if (v > AVM2_FIXED16_MAX) return AVM2_FIXED16_MAX;
-	if (v < AVM2_FIXED16_MIN) return AVM2_FIXED16_MIN;
-	return v;
 }
 
 // Ruffle DisplayObjectBase::set_transformed_by_script(true). Sticky flag: an
@@ -712,47 +701,48 @@ static inline void mark_transformed_by_script(Avm2DisplayObjectExt* ext)
 	if (ext != NULL) ext->transformed_by_script = 1;
 }
 
-static void set_rotation_internal(Avm2DisplayObjectExt* ext, double deg)
+// The scale and rotation setters all rewrite a, b, c and d in 16.16 fixed point
+// (fixed16_matrix.h). scale_x/scale_y/rotation_deg keep the value that was set,
+// NaN and out-of-range ones included: that is what the getters report. So
+// `Video.width = 16777215` reads back scaleX = 52428.8, but its box is 32768
+// times the intrinsic one.
+static void rebuild_matrix_fixed16(Avm2DisplayObjectExt* ext)
 {
-	// Ruffle display_object.rs:511 marks BEFORE the NaN early-return below,
-	// so a NaN rotation still counts as a script transform.
+	float m[4];
+	fixed16_matrix_rebuild(ext->scale_x, ext->scale_y, ext->rotation_deg,
+	                       ext->skew, m);
+	ext->mtx_a = m[0];
+	ext->mtx_b = m[1];
+	ext->mtx_c = m[2];
+	ext->mtx_d = m[3];
+}
+
+// Setting the value the property already has leaves the matrix alone (NaN is
+// never equal to itself, so it always rebuilds).
+static void set_transform_component(Avm2DisplayObjectExt* ext, double* field,
+                                    double value)
+{
 	mark_transformed_by_script(ext);
 	cache_scale_rotation(ext);
-	ext->rotation_deg = deg;
-	double rad = deg * (M_PI / 180.0);
-	if (isnan(rad)) return;  // NaN rotation leaves the matrix untouched
-	double cos_x = cos(rad), sin_x = sin(rad);
-	double cos_y = cos(rad + ext->skew), sin_y = sin(rad + ext->skew);
-	ext->mtx_a = (float) clamp_fixed16(ext->scale_x * cos_x);
-	ext->mtx_b = (float) clamp_fixed16(ext->scale_x * sin_x);
-	ext->mtx_c = (float) clamp_fixed16(ext->scale_y * -sin_y);
-	ext->mtx_d = (float) clamp_fixed16(ext->scale_y * cos_y);
+	if (*field == value) return;
+	*field = value;
+	rebuild_matrix_fixed16(ext);
+}
+
+// `deg` is kept as given and normalised by the getter, so 360 after 0 rebuilds.
+static void set_rotation_internal(Avm2DisplayObjectExt* ext, double deg)
+{
+	set_transform_component(ext, &ext->rotation_deg, deg);
 }
 
 static void set_scale_x_internal(Avm2DisplayObjectExt* ext, double unit)
 {
-	mark_transformed_by_script(ext);
-	cache_scale_rotation(ext);
-	unit = scale_percent_roundtrip(unit);   // Percent::from_unit / .unit()
-	ext->scale_x = unit;  // NaN stored verbatim (getter reports it)
-	double calc = isnan(unit) ? 0.0 : unit;
-	double rot = ext->rotation_deg * (M_PI / 180.0);
-	if (isnan(rot)) rot = 0.0;
-	ext->mtx_a = (float) clamp_fixed16(cos(rot) * calc);
-	ext->mtx_b = (float) clamp_fixed16(sin(rot) * calc);
+	set_transform_component(ext, &ext->scale_x, scale_percent_roundtrip(unit));
 }
 
 static void set_scale_y_internal(Avm2DisplayObjectExt* ext, double unit)
 {
-	mark_transformed_by_script(ext);
-	cache_scale_rotation(ext);
-	unit = scale_percent_roundtrip(unit);   // Percent::from_unit / .unit()
-	ext->scale_y = unit;
-	double calc = isnan(unit) ? 0.0 : unit;
-	double rot = ext->rotation_deg * (M_PI / 180.0);
-	if (isnan(rot)) rot = 0.0;
-	ext->mtx_c = (float) clamp_fixed16(-sin(rot + ext->skew) * calc);
-	ext->mtx_d = (float) clamp_fixed16(cos(rot + ext->skew) * calc);
+	set_transform_component(ext, &ext->scale_y, scale_percent_roundtrip(unit));
 }
 
 // ---------------------------------------------------------------------------
@@ -805,6 +795,15 @@ static Mat mat_mul(const Mat* m, const Mat* n)  // m * n
 	r.b = m->b * n->a + m->d * n->b;
 	r.c = m->a * n->c + m->c * n->d;
 	r.d = m->b * n->c + m->d * n->d;
+	// Two pure scales stay a pure scale: Flash does not let 0 * NaN or 0 * inf
+	// leak off the diagonal (avm2/displayobject_globaltolocal "a 1 d NaN").
+	if (m->b == 0 && m->c == 0 && n->b == 0 && n->c == 0)
+	{
+		r.a = m->a * n->a;
+		r.b = 0;
+		r.c = 0;
+		r.d = m->d * n->d;
+	}
 	r.tx = round_twips_f32((float) ((float) m->a * (float) n->tx
 	                                + (float) m->c * (float) n->ty)) + m->tx;
 	r.ty = round_twips_f32((float) ((float) m->b * (float) n->tx
@@ -4436,19 +4435,29 @@ static void avm2_commit_scroll_rects(Avm2Context* ctx, Avm2Object* obj)
 	}
 }
 
-// Invert an affine Mat (a b c d tx ty).
+// Invert an affine Mat in float32, by Flash's rule (transform_invert). Returns 0
+// and leaves *out as the identity when the matrix cannot be inverted.
+static int mat_try_invert(const Mat* m, Mat* out)
+{
+	float in[4] = { (float) m->a, (float) m->b, (float) m->c, (float) m->d };
+	int32_t t[2] = { (int32_t) (int64_t) m->tx, (int32_t) (int64_t) m->ty };
+	float r[4];
+	int32_t rt[2];
+	*out = mat_identity();
+	if (!transform_invert(in, t, r, rt)) return 0;
+	out->a = r[0];
+	out->b = r[1];
+	out->c = r[2];
+	out->d = r[3];
+	out->tx = rt[0];
+	out->ty = rt[1];
+	return 1;
+}
+
 static Mat mat_invert(const Mat* m)
 {
-	Mat r = mat_identity();
-	double det = (double) m->a * m->d - (double) m->b * m->c;
-	if (det == 0.0) return r;
-	double ia = m->d / det, ib = -m->b / det, ic = -m->c / det, id = m->a / det;
-	r.a = (float) ia;
-	r.b = (float) ib;
-	r.c = (float) ic;
-	r.d = (float) id;
-	r.tx = (int32_t) nearbyint(-(ia * m->tx + ic * m->ty));
-	r.ty = (int32_t) nearbyint(-(ib * m->tx + id * m->ty));
+	Mat r;
+	mat_try_invert(m, &r);
 	return r;
 }
 
@@ -8888,12 +8897,13 @@ static void draw_union_point(Avm2DisplayObjectExt* ext, double x_px, double y_px
 
 // Ruffle `stretch_bounds`: `let radius = stroke_width / 2;` — Twips integer
 // division, so a hairline (thickness 0, and thickness < 0.1 px generally) has
-// radius 0 and contributes nothing. `Twips::from_pixels` truncates, matching
-// twips_from_pixels above.
+// radius 0 and contributes nothing. Flash declares an AVM2 stroke in whole
+// pixels (see ldecl_twips), a 0.5 one as 0: it adds nothing to the bounds
+// (FP32 golden, avm2/graphics_draw_graphics_data), hence the half-to-even.
 static int32_t gfx_stroke_radius_tw(const Avm2GraphicsExt* g)
 {
 	if (g == NULL || !g->cur_line) return 0;
-	int32_t w = twips_from_pixels((double) g->clw_bnd);
+	int32_t w = twips_from_pixels(nearbyint((double) g->clw_bnd));
 	if (w < 0) w = 0;
 	return w / 2;
 }
@@ -10015,31 +10025,32 @@ static Avm2Value gfx_begin_fill(Avm2Activation* act)
 	return avm2_undefined();
 }
 
-// Read an Array/Vector arg's numeric elements into out[max]; returns count.
-static uint32_t gfx_read_num_array(Avm2Context* ctx, Avm2Value v, double* out,
-                                   uint32_t max)
+// Length of a gradient array argument (Array or Vector), at most `max`.
+static uint32_t gfx_num_array_length(Avm2Context* ctx, Avm2Value v, uint32_t max)
 {
 	if (v.kind != AVM2_VALUE_OBJECT || v.u.obj == NULL) return 0;
 	Avm2VectorExt* vec = avm2_vector_ext(v.u.obj);
-	uint32_t n = 0;
-	if (vec != NULL)
-	{
-		for (uint32_t i = 0; i < vec->length && n < max; i++)
-			out[n++] = avm2_coerce_to_number(ctx, vec->elems[i]);
-		return n;
-	}
-	// Plain Array: read numeric-index length + elements.
+	if (vec != NULL) return vec->length < max ? vec->length : max;
 	double len = avm2_coerce_to_number(ctx,
 		avm2_get_public_property(ctx, v, "length", 6, NULL));
 	uint32_t ln = (len > 0 && len < (double) max) ? (uint32_t) len : max;
 	for (uint32_t i = 0; i < ln; i++)
 	{
 		char idx[16]; int il = snprintf(idx, sizeof(idx), "%u", i);
-		Avm2Value e = avm2_get_public_property(ctx, v, idx, (uint32_t) il, NULL);
-		if (e.kind == AVM2_VALUE_UNDEFINED) break;
-		out[n++] = avm2_coerce_to_number(ctx, e);
+		if (avm2_get_public_property(ctx, v, idx, (uint32_t) il, NULL).kind
+		    == AVM2_VALUE_UNDEFINED) return i;
 	}
-	return n;
+	return ln;
+}
+
+static double gfx_num_array_at(Avm2Context* ctx, Avm2Value v, uint32_t i)
+{
+	Avm2VectorExt* vec = avm2_vector_ext(v.u.obj);
+	if (vec != NULL)
+		return i < vec->length ? avm2_coerce_to_number(ctx, vec->elems[i]) : 0.0;
+	char idx[16]; int il = snprintf(idx, sizeof(idx), "%u", i);
+	return avm2_coerce_to_number(ctx,
+		avm2_get_public_property(ctx, v, idx, (uint32_t) il, NULL));
 }
 
 // Build a gradient style from the beginGradientFill argument tuple —
@@ -10066,13 +10077,21 @@ static int gfx_build_gradient_style(Avm2Context* ctx, const Avm2Value* a,
 	                 && a[2].u.obj != NULL;
 	int has_ratios = n > 3 && a[3].kind == AVM2_VALUE_OBJECT
 	                 && a[3].u.obj != NULL;
-	uint32_t nc = gfx_read_num_array(ctx, a[1], colv, 64);
-	uint32_t na = has_alphas ? gfx_read_num_array(ctx, a[2], alpv, 64) : 0;
-	uint32_t nr = has_ratios ? gfx_read_num_array(ctx, a[3], ratv, 64) : 0;
+	uint32_t nc = gfx_num_array_length(ctx, a[1], 64);
+	uint32_t na = has_alphas ? gfx_num_array_length(ctx, a[2], 64) : 0;
+	uint32_t nr = has_ratios ? gfx_num_array_length(ctx, a[3], 64) : 0;
 	uint32_t ns = nc;
 	if (has_alphas && na < ns) ns = na;
 	if (has_ratios && nr < ns) ns = nr;
 	if (ns == 0) return 0;
+	// Flash coerces stop by stop: color0, alpha0, ratio0, color1, ... (FP32
+	// golden, avm2/graphics_draw_graphics_data).
+	for (uint32_t i = 0; i < ns; i++)
+	{
+		colv[i] = gfx_num_array_at(ctx, a[1], i);
+		if (has_alphas) alpv[i] = gfx_num_array_at(ctx, a[2], i);
+		if (has_ratios) ratv[i] = gfx_num_array_at(ctx, a[3], i);
+	}
 	uint32_t cols[64]; float alps[64]; uint8_t rats[64];
 	for (uint32_t i = 0; i < ns; i++)
 	{
@@ -11099,7 +11118,10 @@ static int gfx_culling_mode(const Avm2String* c)
 	return 0;
 }
 
-static void gfx_append_triangles(Avm2GraphicsExt* g, Avm2Context* ctx,
+// The triangles count towards the bounds even with no fill or line, and the
+// current line strokes each one (FP32 golden, avm2/graphics_draw_graphics_data).
+static void gfx_append_triangles(Avm2DisplayObjectExt* ext,
+                                 Avm2GraphicsExt* g, Avm2Context* ctx,
                                  Avm2VectorExt* verts, Avm2VectorExt* indices,
                                  int culling)
 {
@@ -11152,19 +11174,50 @@ static void gfx_append_triangles(Avm2GraphicsExt* g, Avm2Context* ctx,
 		vc = kept;
 	}
 	if (vc < 3) { free(out); return; }
-	Avm2GfxPath* p = gfx_new_fill_path(g);
-	p->fill_verts = out;
-	p->fill_vert_count = vc;
+	if (ext != NULL)
+		for (uint32_t i = 0; i < vc; i++)
+			draw_union_stroke(ext, g, out[i*2] / 20.0, out[i*2+1] / 20.0);
+	float* tris = NULL;
+	if (g->cur_line)
+	{
+		// Close what was drawn before, so the outlines are a run of their own.
+		gfx_finalize_path(g);
+		tris = malloc(vc * 2 * sizeof(float));
+		memcpy(tris, out, vc * 2 * sizeof(float));
+	}
+	if (g->cur_fill != 0)
+	{
+		Avm2GfxPath* p = gfx_new_fill_path(g);
+		p->fill_verts = out;
+		p->fill_vert_count = vc;
+	}
+	else free(out);
+	if (tris != NULL)
+	{
+		float px = g->pen_x, py = g->pen_y;
+		int pen_set = g->pen_set;
+		for (uint32_t t = 0; t < vc; t += 3)
+			for (uint32_t k = 0; k < 4; k++)
+				gfx_add_cmd(g, k == 0 ? 0 : 1, tris[(t + k % 3) * 2] / 20.0,
+				            tris[(t + k % 3) * 2 + 1] / 20.0, 0, 0);
+		gfx_flush_stroke_run(g, 0);
+		g->cmd_count = 0;
+		g->stroke_start = 0;
+		g->pen_x = px; g->pen_y = py; g->pen_set = pen_set;
+		free(tris);
+	}
 }
 
 // drawPath command decode: append pen commands (moveTo/lineTo/curveTo) mirroring
 // Ruffle process_commands. data is pixels. Cubic curves are flattened to lines.
-static void gfx_decode_path(Avm2GraphicsExt* g, Avm2Context* ctx,
+// Every point joins the bounds, as the pen methods' points do, fill or not.
+static void gfx_decode_path(Avm2DisplayObjectExt* ext,
+                            Avm2GraphicsExt* g, Avm2Context* ctx,
                             Avm2VectorExt* commands, Avm2VectorExt* data)
 {
 	uint32_t di = 0, nd = data != NULL ? data->length : 0;
 	// Ruffle stores every path coordinate as Twips::from_pixels(v), whose
-	// `as i32` cast maps NaN to 0 (the same Rust rule clamp_fixed16 models).
+	// `as i32` cast maps NaN to 0 (the same Rust rule twips_from_pixels follows).
 	// A NaN coordinate therefore makes ONE subpath degenerate — it does NOT
 	// discard the rest of the path, which is what dropping the whole command
 	// stream used to do (avm2/graphics_draw_path case 6 "Non-integer coord":
@@ -11182,15 +11235,28 @@ static void gfx_decode_path(Avm2GraphicsExt* g, Avm2Context* ctx,
 		switch (cmd)
 		{
 			case 0: break;                                  // NO_OP
-			case 1: _GRDPT(x, y); gfx_add_cmd(g, 0, x, y, 0, 0); break;
-			case 2: _GRDPT(x, y); gfx_add_cmd(g, 1, x, y, 0, 0); break;
+			case 4: di += 2;                                // WIDE_MOVE_TO
+			// fallthrough
+			case 1: _GRDPT(x, y);
+				if (ext != NULL) draw_union_stroke(ext, g, x, y);
+				gfx_add_cmd(g, 0, x, y, 0, 0); break;
+			case 5: di += 2;                                // WIDE_LINE_TO
+			// fallthrough
+			case 2: _GRDPT(x, y);
+				if (ext != NULL) draw_union_stroke(ext, g, x, y);
+				gfx_add_cmd(g, 1, x, y, 0, 0); break;
 			case 3: _GRDPT(cx, cy); _GRDPT(x, y);
+				if (ext != NULL) draw_union_quad(ext, g, cx, cy, x, y);
 				gfx_add_cmd(g, 2, x, y, cx, cy); break;
-			case 4: di += 2; _GRDPT(x, y); gfx_add_cmd(g, 0, x, y, 0, 0); break;
-			case 5: di += 2; _GRDPT(x, y); gfx_add_cmd(g, 1, x, y, 0, 0); break;
 			case 6:                                         // CUBIC (lyon)
 			{
 				_GRDPT(cx, cy); _GRDPT(c2x, c2y); _GRDPT(x, y);
+				if (ext != NULL)
+				{
+					draw_union_stroke(ext, g, cx, cy);
+					draw_union_stroke(ext, g, c2x, c2y);
+					draw_union_stroke(ext, g, x, y);
+				}
 				if (!g->pen_set) gfx_add_cmd(g, 0, 0, 0, 0, 0);
 				gfx_add_cubic(g, cx, cy, c2x, c2y, x, y);
 				break;
@@ -11230,7 +11296,7 @@ static Avm2Value gfx_draw_path(Avm2Activation* act)
 	{
 		gfx_finalize_path(g);
 		g->cur_winding = gfx_str_is(w, "nonZero") ? 1 : 0;
-		gfx_decode_path(g, ctx, commands, data);
+		gfx_decode_path(graphics_owner_ext(act), g, ctx, commands, data);
 		gfx_finalize_path(g);
 		g->cur_winding = 0;
 	}
@@ -11254,8 +11320,8 @@ static Avm2Value gfx_draw_triangles(Avm2Activation* act)
 	// Part B: build an explicit-triangle fill path (no tessellation) with the
 	// current fill. Winding/culling honoured only as far as the fill covers.
 	Avm2GraphicsExt* g = gfx_self_ext(act);
-	if (g != NULL && g->cur_fill != 0 && verts != NULL)
-		gfx_append_triangles(g, ctx, verts, indices, gfx_culling_mode(culling));
+	if (g != NULL && verts != NULL)
+		gfx_append_triangles(graphics_owner_ext(act), g, ctx, verts, indices, gfx_culling_mode(culling));
 	return avm2_undefined();
 }
 
@@ -11289,6 +11355,27 @@ static void gfx_bmp_tuple(Avm2Object* o, Avm2Value* a)
 	a[3] = gfx_prop(o, "smooth", 6);
 }
 
+// FP's playerglobal routes a carrier through begin{Fill,Stroke}Object and the
+// drawing method it stands for; both frames show in the #2007 trace (FP32
+// golden, avm2/graphics_draw_graphics_data). `owner` / `method` are those two.
+static void gfx_carrier_require(Avm2Context* ctx, Avm2Object* o,
+                                const char* prop, uint32_t plen,
+                                const Avm2MethodRef* owner,
+                                const Avm2MethodRef* method, const char* pname)
+{
+	Avm2Value v = gfx_prop(o, prop, plen);
+	if (v.kind == AVM2_VALUE_OBJECT && v.u.obj != NULL) return;
+	avm2_callstack_push(ctx, owner, NULL);
+	avm2_callstack_push(ctx, method, NULL);
+	avm2_throw_error(ctx, ctx->builtins.type_error_class,
+	                 "Error #2007: Parameter %s must be non-null.", pname);
+}
+
+static const Avm2MethodRef g_begin_fill_object =
+	{ NULL, NULL, "flash.display::Graphics/beginFillObject", 0, 0 };
+static const Avm2MethodRef g_begin_stroke_object =
+	{ NULL, NULL, "flash.display::Graphics/beginStrokeObject", 0, 0 };
+
 // Ruffle handle_igraphics_data's fill arms: apply an IGraphicsFill carrier as
 // the CURRENT FILL. GraphicsEndFill / GraphicsShaderFill / anything unknown
 // mean "no fill" (Ruffle sets the style to None for both).
@@ -11301,11 +11388,16 @@ static void gfx_apply_fill_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 		Avm2Value av = gfx_prop(o, "alpha", 5);
 		double al = (av.kind == AVM2_VALUE_UNDEFINED)
 			? 1.0 : avm2_coerce_to_number(ctx, av);
-		gfx_set_solid_fill(g, rgb, al);
+		// Color 0xFFFFFFFF means no fill here (FP32 golden).
+		if (rgb == 0xFFFFFFFFu) g->cur_fill = 0;
+		else gfx_set_solid_fill(g, rgb, al);
 		return;
 	}
 	if (o->cls == g_graphicsgradientfill_class)
 	{
+		static const Avm2MethodRef m =
+			{ NULL, NULL, "flash.display::Graphics/beginGradientFill", 0, 0 };
+		gfx_carrier_require(ctx, o, "colors", 6, &g_begin_fill_object, &m, "colors");
 		Avm2Value a[8];
 		gfx_grad_tuple(o, a);
 		Avm2GfxStyle st;
@@ -11316,6 +11408,9 @@ static void gfx_apply_fill_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 	}
 	if (o->cls == g_graphicsbitmapfill_class)
 	{
+		static const Avm2MethodRef m =
+			{ NULL, NULL, "flash.display::Graphics/beginBitmapFill", 0, 0 };
+		gfx_carrier_require(ctx, o, "bitmapData", 10, &g_begin_fill_object, &m, "bitmap");
 		Avm2Value a[4];
 		gfx_bmp_tuple(o, a);
 		Avm2GfxStyle st;
@@ -11323,6 +11418,12 @@ static void gfx_apply_fill_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 		if (gfx_build_bitmap_style(ctx, a, 4, &st)) gfx_commit_bitmap_fill(g, &st);
 		else g->cur_fill = 0;
 		return;
+	}
+	if (o->cls == g_graphicsshaderfill_class)
+	{
+		static const Avm2MethodRef m =
+			{ NULL, NULL, "flash.display::Graphics/beginShaderFill", 0, 0 };
+		gfx_carrier_require(ctx, o, "shader", 6, &g_begin_fill_object, &m, "shader");
 	}
 	g->cur_fill = 0;
 }
@@ -11349,6 +11450,9 @@ static void gfx_apply_stroke_fill_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 	}
 	if (o->cls == g_graphicsgradientfill_class)
 	{
+		static const Avm2MethodRef m =
+			{ NULL, NULL, "flash.display::Graphics/lineGradientStyle", 0, 0 };
+		gfx_carrier_require(ctx, o, "colors", 6, &g_begin_stroke_object, &m, "colors");
 		Avm2Value a[8];
 		gfx_grad_tuple(o, a);
 		Avm2GfxStyle st;
@@ -11358,6 +11462,9 @@ static void gfx_apply_stroke_fill_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 	}
 	if (o->cls == g_graphicsbitmapfill_class)
 	{
+		static const Avm2MethodRef m =
+			{ NULL, NULL, "flash.display::Graphics/lineBitmapStyle", 0, 0 };
+		gfx_carrier_require(ctx, o, "bitmapData", 10, &g_begin_stroke_object, &m, "bitmap");
 		Avm2Value a[4];
 		gfx_bmp_tuple(o, a);
 		Avm2GfxStyle st;
@@ -11365,7 +11472,7 @@ static void gfx_apply_stroke_fill_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 		if (gfx_build_bitmap_style(ctx, a, 4, &st)) gfx_commit_line_style(g, &st, 3);
 		return;
 	}
-	// GraphicsEndFill / GraphicsShaderFill / unknown: keep the default black.
+	// GraphicsShaderFill: keep the default black.
 }
 
 // A GraphicsStroke carrier -> the current line style (Ruffle's
@@ -11375,13 +11482,24 @@ static void gfx_apply_stroke_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
                                      Avm2Object* o)
 {
 	double th = avm2_coerce_to_number(ctx, gfx_prop(o, "thickness", 9));
+	Avm2Value fv = gfx_prop(o, "fill", 4);
+	Avm2Object* fill = fv.kind == AVM2_VALUE_OBJECT ? fv.u.obj : NULL;
+	// A NaN thickness or a null fill is no line; a fill that is not a paint
+	// (GraphicsEndFill, a user class) leaves the previous line in force (FP32
+	// golden, avm2/graphics_draw_graphics_data; Ruffle strokes black for both).
+	if (!isnan(th) && fill != NULL
+	    && fill->cls != g_graphicssolidfill_class
+	    && fill->cls != g_graphicsgradientfill_class
+	    && fill->cls != g_graphicsbitmapfill_class
+	    && fill->cls != g_graphicsshaderfill_class)
+		return;
 	// Ruffle's graphicsstroke arm is set_line_style(..): a STROKE boundary,
 	// so a GraphicsStroke between two GraphicsPaths of the same fill must not
 	// split that fill either.
 	gfx_flush_stroke_run(g, g->cur_fill != 0);
 	free(g->clsty.bmp_px);
 	memset(&g->clsty, 0, sizeof(g->clsty));
-	if (isnan(th))
+	if (isnan(th) || fill == NULL)
 	{
 		g->cur_line = 0;
 		return;
@@ -11402,9 +11520,7 @@ static void gfx_apply_stroke_carrier(Avm2Context* ctx, Avm2GraphicsExt* g,
 		double ml = avm2_coerce_to_number(ctx, gfx_prop(o, "miterLimit", 10));
 		if (!isnan(ml) && ml > 0.0) g->clmiter = (float) ml;
 	}
-	Avm2Value fv = gfx_prop(o, "fill", 4);
-	if (fv.kind == AVM2_VALUE_OBJECT && fv.u.obj != NULL)
-		gfx_apply_stroke_fill_carrier(ctx, g, fv.u.obj);
+	gfx_apply_stroke_fill_carrier(ctx, g, fill);
 }
 
 // Graphics.drawGraphicsData(graphicsData:Vector.<IGraphicsData>) — dispatch each
@@ -11421,6 +11537,7 @@ static Avm2Value gfx_draw_graphics_data(Avm2Activation* act)
 	Avm2VectorExt* items = gfx_vec_arg(act, 0);
 	if (items == NULL) return avm2_undefined();
 	Avm2GraphicsExt* g = gfx_self_ext(act);
+	Avm2DisplayObjectExt* ext = graphics_owner_ext(act);
 	for (uint32_t i = 0; i < items->length; i++)
 	{
 		Avm2Value it = items->elems[i];
@@ -11450,7 +11567,7 @@ static Avm2Value gfx_draw_graphics_data(Avm2Activation* act)
 			const Avm2String* ws =
 				avm2_coerce_to_string(ctx, gfx_prop(o, "_winding", 8));
 			g->cur_winding = gfx_str_is(ws, "nonZero") ? 1 : 0;
-			gfx_decode_path(g, ctx, cv, dv);
+			gfx_decode_path(ext, g, ctx, cv, dv);
 			gfx_finalize_path(g);
 			g->cur_winding = 0;
 		}
@@ -11459,8 +11576,8 @@ static Avm2Value gfx_draw_graphics_data(Avm2Activation* act)
 			Avm2VectorExt* vv = gfx_vec_prop(o, "vertices", 8);
 			Avm2VectorExt* iv = gfx_vec_prop(o, "indices", 7);
 			gfx_validate_triangles(ctx, vv, iv);
-			if (g != NULL && g->cur_fill != 0 && vv != NULL)
-				gfx_append_triangles(g, ctx, vv, iv, gfx_culling_mode(
+			if (g != NULL && vv != NULL)
+				gfx_append_triangles(ext, g, ctx, vv, iv, gfx_culling_mode(
 					avm2_coerce_to_string(ctx, gfx_prop(o, "culling", 7))));
 		}
 		else if (o->cls == g_graphicsstroke_class)
@@ -15664,8 +15781,10 @@ static int has_pick_geometry(Avm2DisplayObjectExt* ext)
 	if (ext->graphics_obj != NULL)
 	{
 		Avm2GraphicsExt* g = (Avm2GraphicsExt*) ext->graphics_obj->native_ext;
+		// draw_valid: a drawing made with no fill and no line has bounds but
+		// nothing to hit (FP32 golden, avm2/graphics_draw_graphics_data).
 		if (g != NULL && (g->path_count > 0 || g->cmd_count > 0
-		                  || g->pend_count > 0)) return 1;
+		                  || g->pend_count > 0 || ext->draw_valid)) return 1;
 	}
 	return 0;
 }
@@ -15760,7 +15879,8 @@ static int point_in_self(Avm2Context* ctx, Avm2Object* obj, double px, double py
 	int morph_pick = ext->is_morph_shape && ext->shape_vert_count > 0;
 	if (!self.valid && !morph_pick) return 0;
 	Mat m = display_l2g_matrix(ctx, obj);
-	Mat inv = mat_invert(&m);
+	Mat inv;
+	if (!mat_try_invert(&m, &inv)) return 0;
 	double lx = inv.a * px + inv.c * py + inv.tx;
 	double ly = inv.b * px + inv.d * py + inv.ty;
 	if (!morph_pick
@@ -15859,8 +15979,8 @@ static int pk_in_scroll_rect(Avm2Context* ctx, Avm2Object* obj,
 {
 	if (!ext->sr_committed) return 1;
 	Mat m = display_l2g_matrix(ctx, obj);
-	if (m.a * m.d - m.b * m.c == 0.0) return 0;
-	Mat inv = mat_invert(&m);
+	Mat inv;
+	if (!mat_try_invert(&m, &inv)) return 0;
 	double lx = inv.a * px + inv.c * py + inv.tx;
 	double ly = inv.b * px + inv.d * py + inv.ty;
 	return lx >= ext->csr_xmin && lx <= ext->csr_xmax
@@ -15976,10 +16096,11 @@ static Pk mouse_pick(Avm2Context* ctx, Avm2Object* obj, double px, double py)
 			bounds_with_transform(ctx, hit, &idm, &hb);  // subtree in hit-local
 			if (hb.valid)
 			{
-				Mat inv = mat_invert(&hw);
+				Mat inv;
+				int invertible = mat_try_invert(&hw, &inv);
 				double lx = inv.a * px + inv.c * py + inv.tx;
 				double ly = inv.b * px + inv.d * py + inv.ty;
-				if (lx >= hb.xmin && lx <= hb.xmax
+				if (invertible && lx >= hb.xmin && lx <= hb.xmax
 				    && ly >= hb.ymin && ly <= hb.ymax)
 					return ext->mouse_enabled ? pk_make(PK_HIT, obj)
 					                          : pk_make(PK_PROP, NULL);

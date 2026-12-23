@@ -9,6 +9,7 @@
 #include <tag.h>
 #include <swf.h>
 #include <common.h>
+#include <fixed16_matrix.h>
 #include <action.h>
 #include <object.h>
 #include <heap.h>
@@ -500,6 +501,8 @@ MovieClip* ng_attachMovie(SWFAppContext* app_context, size_t char_id, const char
 	new_mc->xscale = 100.0f;
 	new_mc->yscale = 100.0f;
 	new_mc->rotation = 0.0f;
+	new_mc->skew = 0.0;
+	new_mc->has_exact_matrix = 0;
 	new_mc->alpha = 100.0f;
 	new_mc->visible = 1;
 	new_mc->width = 0.0f;
@@ -1881,7 +1884,7 @@ int ng_getTransformScaleRotation(size_t depth, float* out_xscale, float* out_ysc
 	return 1;
 }
 
-int ng_getTransformScaleRotationSkew(size_t depth, float* out_xscale, float* out_yscale, float* out_rotation, float* out_skew)
+int ng_getTransformScaleRotationSkew(size_t depth, double* out_xscale, double* out_yscale, double* out_rotation, double* out_skew)
 {
 	if (depth > max_depth || display_list[depth].char_id == 0) return 0;
 	u32 tid = display_list[depth].transform_id;
@@ -1890,12 +1893,12 @@ int ng_getTransformScaleRotationSkew(size_t depth, float* out_xscale, float* out
 	float m10 = td[tid][1];
 	float m01 = td[tid][4];
 	float m11 = td[tid][5];
-	float rot_x = atan2f(m10, m00);
-	float rot_y = atan2f(-m01, m11);
-	if (out_xscale)  *out_xscale  = sqrtf(m00*m00 + m10*m10) * 100.0f;
-	if (out_yscale)  *out_yscale  = sqrtf(m01*m01 + m11*m11) * 100.0f;
-	if (out_rotation) *out_rotation = rot_x * 180.0f / 3.14159265358979323846f;
-	if (out_skew)     *out_skew     = rot_y - rot_x;
+	double xs, ys, rot, skew;
+	transform_decompose(m00, m10, m01, m11, &xs, &ys, &rot, &skew);
+	if (out_xscale)  *out_xscale  = xs * 100.0;
+	if (out_yscale)  *out_yscale  = ys * 100.0;
+	if (out_rotation) *out_rotation = rot;
+	if (out_skew)     *out_skew     = skew;
 	return 1;
 }
 
@@ -2811,9 +2814,7 @@ MovieClip* ng_cloneSprite(SWFAppContext* app_context, const char* source_name,
 	{
 		clone_mc->x       = src_mc->x;
 		clone_mc->y       = src_mc->y;
-		clone_mc->xscale  = src_mc->xscale;
-		clone_mc->yscale  = src_mc->yscale;
-		clone_mc->rotation = src_mc->rotation;
+		mc_copy_scale_rotation(clone_mc, src_mc);
 		clone_mc->alpha   = src_mc->alpha;
 		// Clones are born visible. Ruffle's clone_sprite copies only the matrix
 		// and color transform, never _visible — a duplicate of a clip the script
@@ -3081,9 +3082,7 @@ MovieClip* ng_cloneSpriteFromMC(SWFAppContext* app_context, MovieClip* src_mc,
 
 	clone_mc->x       = src_mc->x;
 	clone_mc->y       = src_mc->y;
-	clone_mc->xscale  = src_mc->xscale;
-	clone_mc->yscale  = src_mc->yscale;
-	clone_mc->rotation = src_mc->rotation;
+	mc_copy_scale_rotation(clone_mc, src_mc);
 	clone_mc->alpha   = src_mc->alpha;
 	// Clones are born visible (see ng_cloneSprite) — Ruffle's clone_sprite never
 	// copies _visible, so a duplicate of a hidden clip is still shown.
@@ -3272,9 +3271,7 @@ MovieClip* ng_duplicateMovieClip(SWFAppContext* app_context, const char* source_
 	{
 		clone_mc->x       = src_mc->x;
 		clone_mc->y       = src_mc->y;
-		clone_mc->xscale  = src_mc->xscale;
-		clone_mc->yscale  = src_mc->yscale;
-		clone_mc->rotation = src_mc->rotation;
+		mc_copy_scale_rotation(clone_mc, src_mc);
 		clone_mc->alpha   = src_mc->alpha;
 		// Clones are born visible. Ruffle's clone_sprite copies only the matrix
 		// and color transform, never _visible — a duplicate of a clip the script

@@ -13,11 +13,5 @@
 # (s26: `sound` pruned — the ignore reason was wrong; it was SWF6 case-insensitive
 # `gotoandPlay` dispatch, fixed in actionCallFunction. w1-trace-tail-audit report §1.)
 
-# matrix_accuracy_test1 — MovieClip transform values at INT_MIN/INT_MAX twip
-# boundaries. The graded oracle is a Flash 10 capture (output.fp10.txt; FP9
-# passes all 15), not Gnash's own output (s26 correction). _x/_y INT32_MIN
-# overflow fixed s26 (12/18); residual is float _xscale (2^32 vs 2^32-1) and
-# Flash 10 extreme-scale _width/_height. Ruffle panics on this test
-# (known_failure.panic) and ships no output.ruffle.txt, so no ruffle_matched
-# promotion path exists. See ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md Category 4.
-matrix_accuracy_test1
+# (s31: `matrix_accuracy_test1` pruned — it matches its Flash 10 capture now
+# that MovieClip transforms are rebuilt in 16.16 like Flash's.)

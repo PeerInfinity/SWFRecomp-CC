@@ -10,6 +10,7 @@
 #include "tesselator.h"
 #include <curve_flatten.h>  // w2-gfx-flatten: lyon/Levien quadratic flattening
 #include <stroke_snap.h>    // s28 n-drawapi-stroke-snap: Flash device-space stroke rule
+#include <fixed16_matrix.h>  // 16.16 transform setters + matrix inverse, shared with AVM2
 #include <gradient_ramp.h>  // w2-gfx-gradient: Ruffle CommonGradient::new ramp walk
 #include <html_img.h>       // w2-htmltext: shared AVM1/AVM2 htmlText <img> rules
 
@@ -10191,10 +10192,12 @@ static ActionVar ctToString(SWFAppContext* app_context, ActionVar* args, u32 arg
 // Forward declarations for functions used by transform helpers/getters before their definitions
 static double propToDouble(ASObject* obj, const char* name, u32 name_len);
 static ASObject* createRectObj(SWFAppContext* app_context, ActionVar* x, ActionVar* y, ActionVar* w, ActionVar* h);
-static float normalizeRotation(float r) {
-	r = fmodf(r, 360.0f);
-	if (r > 180.0f) r -= 360.0f;
-	else if (r < -180.0f) r += 360.0f;
+// What `_rotation` reads for a stored rotation: within [-180, 180], NaN for an
+// infinity.
+static double normalizeRotation(double r) {
+	r = fmod(r, 360.0);
+	if (r > 180.0) r -= 360.0;
+	else if (r < -180.0) r += 360.0;
 	return r;
 }
 static void setAddProperty(SWFAppContext* app_context, ASObject* obj, const char* name, u32 nlen, ASFunction* getter, ASFunction* setter);
@@ -10516,6 +10519,29 @@ static int resolveMCDisplayList(MovieClip* mc, DisplayObject** out_dl, size_t* o
 	return 1;
 }
 
+// a/b/c/d of a clip from its own fields: the matrix the last scale/rotation
+// setter or `transform.matrix =` stored while that is live, else composed from
+// the scale, rotation and skew.
+static void mcFieldsMatrix(const MovieClip* mc, double* a, double* b, double* c, double* d)
+{
+	if (mc_exact_matrix_live(mc)) {
+		*a = mc->exact_m_a; *b = mc->exact_m_b;
+		*c = mc->exact_m_c; *d = mc->exact_m_d;
+		return;
+	}
+	double xs = mc->xscale / 100.0;
+	double ys = mc->yscale / 100.0;
+	double rot = mc->rotation * 3.14159265358979323846 / 180.0;
+	double cr_x = cos(rot), sr_x = sin(rot);
+	double cr_y = cos(rot + mc->skew), sr_y = sin(rot + mc->skew);
+	// Exact 0 at multiples of 90 degrees (C's cos(M_PI/2) is ~6.12e-17).
+	if (fabs(cr_x) < 1e-12) cr_x = 0.0;
+	if (fabs(sr_x) < 1e-12) sr_x = 0.0;
+	if (fabs(cr_y) < 1e-12) cr_y = 0.0;
+	if (fabs(sr_y) < 1e-12) sr_y = 0.0;
+	*a = xs*cr_x; *b = xs*sr_x; *c = -(ys*sr_y); *d = ys*cr_y;
+}
+
 // Get local matrix (in pixels) for a MC.
 // Uses ng_getMatrixFromEntry as the base (from transform_data), then overlays any
 // AS-set fields (xscale/yscale/rotation via as_set_flags bits 4/8/16, tx/ty via bits 1/2).
@@ -10528,49 +10554,62 @@ static void getLocalMatrixForMC(MovieClip* mc,
 	int has_base = (entry != NULL) && ng_getMatrixFromObj(entry, &ba, &bb, &bc, &bd, &btx, &bty);
 	if (!has_base) {
 		// Fall back to AS-set values (or defaults)
-		double xs = (double)mc->xscale / 100.0;
-		double ys = (double)mc->yscale / 100.0;
-		double rot = (double)mc->rotation * 3.14159265358979323846 / 180.0;
-		double skew = (double)mc->skew;
-		double cr_x = cos(rot), sr_x = sin(rot);
-		double cr_y = cos(rot + skew), sr_y = sin(rot + skew);
-		// Snap to exact 0/±1 at multiples of 90° — C's cos(M_PI/2)
-		// returns ~6.12e-17 which surfaces as `a=6.12323399573677e-17`
-		// in Matrix.toString. Flash uses exact 0 at 90° multiples.
-		if (fabs(cr_x) < 1e-12) cr_x = 0.0;
-		if (fabs(sr_x) < 1e-12) sr_x = 0.0;
-		if (fabs(cr_y) < 1e-12) cr_y = 0.0;
-		if (fabs(sr_y) < 1e-12) sr_y = 0.0;
-		ba = xs*cr_x; bb = xs*sr_x; bc = -(ys*sr_y); bd = ys*cr_y;
 		btx = (double)mc->x; bty = (double)mc->y;
 	}
-	// Apply AS overrides for scale/rotation (bits 4|8|16) and translation (bits 1|2)
-	if (mc->as_set_flags & (4|8|16)) {
-		// If a direct `transform.matrix =` assignment is still in effect (the
-		// decomposed scale/rotation/skew the getter snapshotted have not been
-		// touched by a later _xscale/_yscale/_rotation setter), return the
-		// exact assigned a/b/c/d instead of recomposing — avoids round-trip
-		// float drift (Transform-v8: a=3 vs a=2.99999996073879).
-		if (mc_exact_matrix_live(mc)) {
-			ba = mc->exact_m_a; bb = mc->exact_m_b;
-			bc = mc->exact_m_c; bd = mc->exact_m_d;
-		} else {
-		double xs = (double)mc->xscale / 100.0;
-		double ys = (double)mc->yscale / 100.0;
-		double rot = (double)mc->rotation * 3.14159265358979323846 / 180.0;
-		double skew = (double)mc->skew;
-		double cr_x = cos(rot), sr_x = sin(rot);
-		double cr_y = cos(rot + skew), sr_y = sin(rot + skew);
-		if (fabs(cr_x) < 1e-12) cr_x = 0.0;
-		if (fabs(sr_x) < 1e-12) sr_x = 0.0;
-		if (fabs(cr_y) < 1e-12) cr_y = 0.0;
-		if (fabs(sr_y) < 1e-12) sr_y = 0.0;
-		ba = xs*cr_x; bb = xs*sr_x; bc = -(ys*sr_y); bd = ys*cr_y;
-		}
-	}
+	if (!has_base || (mc->as_set_flags & (4|8|16)))
+		mcFieldsMatrix(mc, &ba, &bb, &bc, &bd);
 	if (mc->as_set_flags & 1) btx = (double)mc->x;
 	if (mc->as_set_flags & 2) bty = (double)mc->y;
 	*a = ba; *b = bb; *c = bc; *d = bd; *tx = btx; *ty = bty;
+}
+
+// Makes the scale/rotation/skew fields and the exact matrix describe the matrix
+// the clip has now, before a setter changes one of them.
+static void mcSyncFieldsFromMatrix(MovieClip* mc)
+{
+	if ((mc->as_set_flags & (4|8|16)) && mc_exact_matrix_live(mc)) return;
+	double a, b, c, d, tx, ty;
+	getLocalMatrixForMC(mc, &a, &b, &c, &d, &tx, &ty);
+	if (!(mc->as_set_flags & (4|8|16))) {
+		// Still placed by the timeline: read the fields back from its matrix.
+		double fa, fb, fc, fd;
+		mcFieldsMatrix(mc, &fa, &fb, &fc, &fd);
+		if (fa != a || fb != b || fc != c || fd != d) {
+			double sx, sy;
+			transform_decompose(a, b, c, d, &sx, &sy, &mc->rotation, &mc->skew);
+			mc->xscale = sx * 100.0;
+			mc->yscale = sy * 100.0;
+		}
+	}
+	mc_store_exact_matrix(mc, a, b, c, d);
+}
+
+// `transform.matrix =`: scale and rotation are read back from the new matrix.
+static void mcAssignMatrix(MovieClip* mc, double a, double b, double c, double d)
+{
+	double sx, sy;
+	transform_decompose(a, b, c, d, &sx, &sy, &mc->rotation, &mc->skew);
+	mc->xscale = sx * 100.0;
+	mc->yscale = sy * 100.0;
+	mc_store_exact_matrix(mc, a, b, c, d);
+}
+
+// Setting _xscale (4), _yscale (8) or _rotation (16) in Flash rewrites the
+// whole a/b/c/d in 16.16 fixed point (fixed16_matrix.h); setting the value the
+// property already has leaves the matrix alone. The result is kept as the
+// clip's exact matrix, which every matrix reader and the renderer use. The
+// fields keep the value that was set, the rotation unnormalised.
+static void mcSetScaleRotation(MovieClip* mc, u8 which, double value)
+{
+	mcSyncFieldsFromMatrix(mc);
+	mc->as_set_flags |= which;
+	double* field = which == 4 ? &mc->xscale : which == 8 ? &mc->yscale : &mc->rotation;
+	if (*field == value) return;
+	*field = value;
+	float m[4];
+	fixed16_matrix_rebuild(mc->xscale / 100.0, mc->yscale / 100.0,
+	                       mc->rotation, mc->skew, m);
+	mc_store_exact_matrix(mc, m[0], m[1], m[2], m[3]);
 }
 
 // Variant returning f32 a/b/c/d and i32 twips tx/ty (matches Ruffle render Matrix)
@@ -10599,30 +10638,13 @@ static void getLocalMatrixForMC_render(MovieClip* mc,
 		ng_getMatrixFromObj_render(entry, &ba, &bb, &bc, &bd, &btx, &bty);
 #endif
 	if (!has_base) {
-		double xs = (double)mc->xscale / 100.0;
-		double ys = (double)mc->yscale / 100.0;
-		double rot = (double)mc->rotation * 3.14159265358979323846 / 180.0;
-		double skew = (double)mc->skew;
-		double cr_x = cos(rot), sr_x = sin(rot);
-		double cr_y = cos(rot + skew), sr_y = sin(rot + skew);
-		ba = (float)(xs*cr_x); bb = (float)(xs*sr_x); bc = (float)(-(ys*sr_y)); bd = (float)(ys*cr_y);
 		btx = (int32_t)rintf((float)mc->x * 20.0f);
 		bty = (int32_t)rintf((float)mc->y * 20.0f);
 	}
-	if (mc->as_set_flags & (4|8|16)) {
-		if (mc_exact_matrix_live(mc)) {
-			// s21 w2-px-b: exact f32 matrix from transform.matrix (see action.h).
-			ba = (float)mc->exact_m_a; bb = (float)mc->exact_m_b;
-			bc = (float)mc->exact_m_c; bd = (float)mc->exact_m_d;
-		} else {
-		double xs = (double)mc->xscale / 100.0;
-		double ys = (double)mc->yscale / 100.0;
-		double rot = (double)mc->rotation * 3.14159265358979323846 / 180.0;
-		double skew = (double)mc->skew;
-		double cr_x = cos(rot), sr_x = sin(rot);
-		double cr_y = cos(rot + skew), sr_y = sin(rot + skew);
-		ba = (float)(xs*cr_x); bb = (float)(xs*sr_x); bc = (float)(-(ys*sr_y)); bd = (float)(ys*cr_y);
-		}
+	if (!has_base || (mc->as_set_flags & (4|8|16))) {
+		double da, db, dc, dd;
+		mcFieldsMatrix(mc, &da, &db, &dc, &dd);
+		ba = (float)da; bb = (float)db; bc = (float)dc; bd = (float)dd;
 	}
 	if (mc->as_set_flags & 1) btx = (int32_t)rintf((float)mc->x * 20.0f);
 	if (mc->as_set_flags & 2) bty = (int32_t)rintf((float)mc->y * 20.0f);
@@ -10772,15 +10794,9 @@ static void mc_get_local_mouse(SWFAppContext* app_context, MovieClip* mc,
 	int32_t cty = (int32_t)rintf(fty_tw * S);
 
 	// Step 3: Invert the composite matrix
-	float det = ca * cd - cb * cc;
-	if (fabsf(det) > 1.1920929e-7f) {
-		float ia =  cd / det;
-		float ib =  cb / -det;
-		float ic =  cc / -det;
-		float id =  ca / det;
-		float fctx = (float)ctx, fcty = (float)cty;
-		int32_t itx = (int32_t)rintf((cd * fctx - cc * fcty) / -det);
-		int32_t ity = (int32_t)rintf((cb * fctx - ca * fcty) / det);
+	float inv[4];
+	int32_t inv_t[2];
+	if (transform_invert((float[4]){ ca, cb, cc, cd }, (int32_t[2]){ ctx, cty }, inv, inv_t)) {
 		// Step 4: Apply inverse to global_device_pixels
 		// global_device_pixels = twips_to_device_pixels * mouse_twips
 		//   = scale(pixel_ratio/20) * (mouse_twips_x, mouse_twips_y)
@@ -10791,8 +10807,8 @@ static void mc_get_local_mouse(SWFAppContext* app_context, MovieClip* mc,
 		// device_pixels = TWIPS_TO_PIXELS * device_twips = round(pixel_ratio * mouse_tw / 20)
 		float gpx = (float)((int32_t)rintf(pixel_ratio * (float)mouse_tw_x / 20.0f));
 		float gpy = (float)((int32_t)rintf(pixel_ratio * (float)mouse_tw_y / 20.0f));
-		int32_t lx_tw = (int32_t)rintf(ia * gpx + ic * gpy) + itx;
-		int32_t ly_tw = (int32_t)rintf(ib * gpx + id * gpy) + ity;
+		int32_t lx_tw = transform_add_twips(transform_round_twips(inv[0] * gpx + inv[2] * gpy), inv_t[0]);
+		int32_t ly_tw = transform_add_twips(transform_round_twips(inv[1] * gpx + inv[3] * gpy), inv_t[1]);
 		*out_x = (double)lx_tw / 20.0;
 		*out_y = (double)ly_tw / 20.0;
 	} else {
@@ -11018,16 +11034,6 @@ static ActionVar transformMatrixGetter(SWFAppContext* app_context, ActionVar* ar
 	if (!flashGeomClassAvailable("Matrix", 6)) return r;
 	double a, b, c, d, tx, ty;
 	getLocalMatrixForMC(mc, &a, &b, &c, &d, &tx, &ty);
-	// FP32 (regression/avm1_rotation_matrix_fixed): a matrix Flash rebuilt
-	// from _rotation/_xscale/_yscale holds 16.16 fixed-point a/b/c/d
-	// (cos 30 deg -> 0.86602783203125, 90 deg multiples exact). Read-back
-	// only; the renderer keeps its float matrix.
-	if ((mc->as_set_flags & (4|8|16)) && !mc_exact_matrix_live(mc)) {
-		a = round(a * 65536.0) / 65536.0;
-		b = round(b * 65536.0) / 65536.0;
-		c = round(c * 65536.0) / 65536.0;
-		d = round(d * 65536.0) / 65536.0;
-	}
 	ASObject* mat = makeMatrixObject(app_context, a, b, c, d, tx, ty);
 	r.type = ACTION_STACK_VALUE_OBJECT;
 	r.data.numeric_value = (u64) mat;
@@ -11058,27 +11064,10 @@ static ActionVar transformMatrixSetter(SWFAppContext* app_context, ActionVar* ar
 	if (isnan(tx)) tx = 0.0; if (isnan(ty)) ty = 0.0;
 	mc->x = (float)tx;
 	mc->y = (float)ty;
-	double rot_x = atan2(b, a);
-	double rot_y = atan2(-c, d);
-	double xs = sqrt(a*a + b*b);
-	double ys = sqrt(c*c + d*d);
-	mc->xscale = xs * 100.0;
-	mc->yscale = ys * 100.0;
-	mc->rotation = normalizeRotation((float)(rot_x * 180.0 / 3.14159265358979323846));
-	mc->skew = (float)(rot_y - rot_x);
 	mc->as_set_flags |= (1|2|4|8|16);
-	// Preserve the exact assigned matrix so reading transform.matrix back is
-	// lossless. Snapshot the decomposed scale/rotation/skew the getter will
-	// compare against — any later _xscale/_yscale/_rotation setter changes one
-	// of these and the getter self-invalidates. (Transform-v8 lines 199/200/210.)
-	// Flash stores DisplayObject matrix components at f32 precision — round
-	// through float so reading back yields e.g. (float)0.3 = 0.300000011920929
-	// (Transform.as:210), not the exact double 0.3.
-	mc->exact_m_a = (double)(float)a; mc->exact_m_b = (double)(float)b;
-	mc->exact_m_c = (double)(float)c; mc->exact_m_d = (double)(float)d;
-	mc->exact_m_xs = mc->xscale; mc->exact_m_ys = mc->yscale;
-	mc->exact_m_rot = mc->rotation; mc->exact_m_skew = mc->skew;
-	mc->has_exact_matrix = 1;
+	// Flash stores the assigned a/b/c/d at f32 precision (Transform.as:210) and
+	// reads scale and rotation back from that.
+	mcAssignMatrix(mc, (float)a, (float)b, (float)c, (float)d);
 	markTransformedByScript(mc);
 	return undef;
 }
@@ -15931,19 +15920,9 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
                                     stencil, stencil_write_value, stencil_out, cx);
         }
         if (child == NULL) break;
-        // Child local transform: translate (x, y) then scale (xscale%, yscale%)
-        // then rotate (rotation degrees). Flash's convention is S*R*T (scale
-        // and rotate about origin, then translate).
-        double sx = child->xscale / 100.0;
-        double sy = child->yscale / 100.0;
-        double rot = child->rotation * (3.14159265358979323846 / 180.0);
-        double cr = cos(rot), sr = sin(rot);
-        // Include the decomposed skew (Ruffle's rotation_y = rotation + skew).
-        // Without it a sheared timeline child (gnash BitmapDataDraw's mc5
-        // under mc4) lands on the wrong pixels.
-        double ry = rot + (double) child->skew;
-        double la = sx * cr,  lb = sx * sr;
-        double lc = -sy * sin(ry), ld = sy * cos(ry);
+        // Child local transform: a/b/c/d (with skew), then translate (x, y).
+        double la, lb, lc, ld;
+        mcFieldsMatrix(child, &la, &lb, &lc, &ld);
         double ltx = child->x, lty = child->y;
         double ca = ma * la + mc_ * lb;
         double cb = mb * la + md  * lb;
@@ -16058,12 +16037,8 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
             size_t sbytes = (size_t)dest_bmp->width * (size_t)dest_bmp->height;
             stencil_buf = (uint8_t*) calloc(sbytes, 1);
             if (stencil_buf != NULL) {
-                double sx = mask_mc->xscale / 100.0;
-                double sy = mask_mc->yscale / 100.0;
-                double rot = mask_mc->rotation * (3.14159265358979323846 / 180.0);
-                double cr = cos(rot), sr = sin(rot);
-                double la = sx * cr,  lb = sx * sr;
-                double lc = -sy * sr, ld = sy * cr;
+                double la, lb, lc, ld;
+                mcFieldsMatrix(mask_mc, &la, &lb, &lc, &ld);
                 double ltx = mask_mc->x, lty = mask_mc->y;
                 double ca = ma * la + mcc * lb;
                 double cb = mb * la + md  * lb;
@@ -25891,7 +25866,7 @@ static MovieClip* findOrCreateMovieClip(SWFAppContext* app_context, const char* 
 				mc->x = init_x;
 				mc->y = init_y;
 			}
-			float init_xs, init_ys, init_rot, init_skew;
+			double init_xs, init_ys, init_rot, init_skew;
 			if (ng_getTransformScaleRotationSkew(depth, &init_xs, &init_ys, &init_rot, &init_skew)) {
 				mc->xscale = init_xs;
 				mc->yscale = init_ys;
@@ -29895,7 +29870,7 @@ void actionRenameMovieClip(const char* old_name, const char* new_name)
 					}
 				}
 				if (!(mc->as_set_flags & (4|8|16))) {
-					float init_xs, init_ys, init_rot, init_skew;
+					double init_xs, init_ys, init_rot, init_skew;
 					if (ng_getTransformScaleRotationSkew(depth, &init_xs, &init_ys, &init_rot, &init_skew)) {
 						mc->xscale = init_xs;
 						mc->yscale = init_ys;
@@ -32984,12 +32959,12 @@ static void syncTransformFromDisplayObj(MovieClip* mc) {
 	if (obj->transform_id == mc->last_transform_id) return;
 	if (!(mc->as_set_flags & 1)) mc->x = obj->place_tx / 20.0f;
 	if (!(mc->as_set_flags & 2)) mc->y = obj->place_ty / 20.0f;
-	float rot_x = atan2f(b, a);
-	float rot_y = atan2f(-c, d);
-	if (!(mc->as_set_flags & 4))  mc->xscale = sqrtf(a*a + b*b) * 100.0f;
-	if (!(mc->as_set_flags & 8))  mc->yscale = sqrtf(c*c + d*d) * 100.0f;
-	if (!(mc->as_set_flags & 16)) mc->rotation = normalizeRotation(rot_x * 180.0f / 3.14159265358979323846f);
-	if (!(mc->as_set_flags & (4|8|16))) mc->skew = rot_y - rot_x;
+	double sx, sy, rotation, skew;
+	transform_decompose(a, b, c, d, &sx, &sy, &rotation, &skew);
+	if (!(mc->as_set_flags & 4))  mc->xscale = sx * 100.0;
+	if (!(mc->as_set_flags & 8))  mc->yscale = sy * 100.0;
+	if (!(mc->as_set_flags & 16)) mc->rotation = rotation;
+	if (!(mc->as_set_flags & (4|8|16))) mc->skew = skew;
 	mc->last_transform_id = obj->transform_id;
 }
 
@@ -33017,11 +32992,11 @@ static void syncTransformIfNeeded(MovieClip* mc) {
 		if (!(mc->as_set_flags & 1)) mc->x = tx;
 		if (!(mc->as_set_flags & 2)) mc->y = ty;
 	}
-	float xscale, yscale, rotation, skew;
+	double xscale, yscale, rotation, skew;
 	if (ng_getTransformScaleRotationSkew(depth, &xscale, &yscale, &rotation, &skew)) {
 		if (!(mc->as_set_flags & 4))  mc->xscale = xscale;
 		if (!(mc->as_set_flags & 8))  mc->yscale = yscale;
-		if (!(mc->as_set_flags & 16)) mc->rotation = normalizeRotation(rotation);
+		if (!(mc->as_set_flags & 16)) mc->rotation = rotation;
 		// Skew has no separate AS-set flag — only follow timeline if all of
 		// xscale/yscale/rotation are still timeline-driven (Ruffle parity:
 		// individual scale/rotation setters preserve the cached skew).
@@ -37528,11 +37503,11 @@ static void mcGetEffectiveSize(MovieClip* mc, double* eff_w, double* eff_h)
 	// For sprites/shapes, it uses ng_getDisplayEntryBounds.
 	mcGetOriginalBounds(mc, &nat_w, &nat_h);
 
-	// When the MC's transform comes from the timeline (no AS-set scale/rotation),
-	// use the actual matrix from transform_data — which preserves skew that
-	// xscale/yscale/rotation lose under decomposition. Round each transformed
-	// corner to twips before taking max-min (matches Ruffle's Matrix * Rectangle).
-	if (!(mc->as_set_flags & (4|8|16))) {
+	// Use the clip's actual matrix: it has the skew, and the 16.16 rounding of a
+	// scale or rotation set by script, which xscale/yscale/rotation lose. Round
+	// each transformed corner to twips before taking max-min (matches Ruffle's
+	// Matrix * Rectangle).
+	if (!(mc->as_set_flags & (4|8|16)) || !MC_IS_TEXTFIELD(mc)) {
 		double a, b, c, d, tx, ty;
 		getLocalMatrixForMC(mc, &a, &b, &c, &d, &tx, &ty);
 		(void)tx; (void)ty;
@@ -37554,7 +37529,10 @@ static void mcGetEffectiveSize(MovieClip* mc, double* eff_w, double* eff_h)
 			double _es_xmin, _es_ymin, _es_xmax, _es_ymax;
 			if (resolveMCDisplayList(mc, &_es_dl, &_es_dl_max)
 			    && ng_localBoundsOfDL(_es_dl, _es_dl_max, &_es_xmin, &_es_ymin, &_es_xmax, &_es_ymax)
-			    && (_es_xmax > _es_xmin || _es_ymax > _es_ymin)) {
+			    && (_es_xmax > _es_xmin || _es_ymax > _es_ymin)
+			    // Not when the natural size has more in it (a runtime drawing).
+			    && fabs((_es_xmax - _es_xmin) - bxmax_t) < 1.5
+			    && fabs((_es_ymax - _es_ymin) - bymax_t) < 1.5) {
 				// Skip degenerate (zero-extent) results — see mcGetOriginalBounds
 				// (issue_2084); the default (0,0,nat_w,nat_h) box from the
 				// fallback-derived nat_w/nat_h is used instead.
@@ -37641,15 +37619,15 @@ static void mcSetEffectiveWidth(SWFAppContext* app_context, MovieClip* mc, doubl
 	mcGetOriginalBounds(mc, &nat_w, &nat_h);
 	if (nat_w < 0.001 && nat_h < 0.001) {
 		// Empty clip: scales become 0 (Flash/Ruffle behavior — NaN clamped to 0)
-		mc->xscale = 0.0f;
-		mc->yscale = 0.0f;
-		mc->as_set_flags |= 4 | 8;
+		mcSetScaleRotation(mc, 4, 0.0);
+		mcSetScaleRotation(mc, 8, 0.0);
 		markTransformedByScript(mc);
 		return;
 	}
 	// Flash resets a negative scale to positive on a _width/_height write
 	// (gnash MovieClip.as:1517-1529, FP32: _yscale -50 -> 50 after
 	// `_width = 10`); Ruffle keeps the sign.
+	mcSyncFieldsFromMatrix(mc);
 	double prev_sx = fabs((double)mc->xscale) / 100.0;  // unit scale
 	double prev_sy = fabs((double)mc->yscale) / 100.0;
 	double rot_rad = (double)mc->rotation * 3.14159265358979323846 / 180.0;
@@ -37672,9 +37650,8 @@ static void mcSetEffectiveWidth(SWFAppContext* app_context, MovieClip* mc, doubl
 	}
 	if (!isfinite(new_sx)) new_sx = 0.0;
 	if (!isfinite(new_sy)) new_sy = 0.0;
-	mc->xscale = new_sx * 100.0;
-	mc->yscale = new_sy * 100.0;
-	mc->as_set_flags |= 4 | 8;  // mark both as AS-set
+	mcSetScaleRotation(mc, 4, new_sx * 100.0);
+	mcSetScaleRotation(mc, 8, new_sy * 100.0);
 	markTransformedByScript(mc);
 }
 
@@ -37694,15 +37671,15 @@ static void mcSetEffectiveHeight(SWFAppContext* app_context, MovieClip* mc, doub
 	mcGetOriginalBounds(mc, &nat_w, &nat_h);
 	if (nat_w < 0.001 && nat_h < 0.001) {
 		// Empty clip: scales become 0 (Flash/Ruffle behavior — NaN clamped to 0)
-		mc->xscale = 0.0f;
-		mc->yscale = 0.0f;
-		mc->as_set_flags |= 4 | 8;
+		mcSetScaleRotation(mc, 4, 0.0);
+		mcSetScaleRotation(mc, 8, 0.0);
 		markTransformedByScript(mc);
 		return;
 	}
 	// Flash resets a negative scale to positive on a _width/_height write
 	// (gnash MovieClip.as:1517-1529, FP32: _yscale -50 -> 50 after
 	// `_width = 10`); Ruffle keeps the sign.
+	mcSyncFieldsFromMatrix(mc);
 	double prev_sx = fabs((double)mc->xscale) / 100.0;  // unit scale
 	double prev_sy = fabs((double)mc->yscale) / 100.0;
 	double rot_rad = (double)mc->rotation * 3.14159265358979323846 / 180.0;
@@ -37725,9 +37702,8 @@ static void mcSetEffectiveHeight(SWFAppContext* app_context, MovieClip* mc, doub
 	}
 	if (!isfinite(new_sx)) new_sx = 0.0;
 	if (!isfinite(new_sy)) new_sy = 0.0;
-	mc->xscale = new_sx * 100.0;
-	mc->yscale = new_sy * 100.0;
-	mc->as_set_flags |= 4 | 8;  // mark both as AS-set
+	mcSetScaleRotation(mc, 4, new_sx * 100.0);
+	mcSetScaleRotation(mc, 8, new_sy * 100.0);
 	markTransformedByScript(mc);
 }
 
@@ -55120,7 +55096,7 @@ check_special_vars:
 			if (strcasecmp(var_name, "_y") == 0) { double v = spvTwipsQuantizePixels((double)mc->y); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(var_name, "_xscale") == 0) { double v = mc->xscale; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(var_name, "_yscale") == 0) { double v = mc->yscale; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
-			if (strcasecmp(var_name, "_rotation") == 0) { float v = mc->rotation; PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
+			if (strcasecmp(var_name, "_rotation") == 0) { double v = normalizeRotation(mc->rotation); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(var_name, "_alpha") == 0) { float v = mcReadAlpha(mc); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
 			if (strcasecmp(var_name, "_visible") == 0) { u64 v = mc->visible ? 1 : 0; PUSH(ACTION_STACK_VALUE_BOOLEAN, v); return; }
 			if (strcasecmp(var_name, "_width") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_ew)); return; }
@@ -55727,13 +55703,11 @@ void actionSetVariable(SWFAppContext* app_context)
 		// → no-op; +/-Infinity DOES pass and is handled per-property below, exactly
 		// as in actionSetProperty. Mirrors Ruffle stage_object.rs:property_coerce_to_number.
 		double dval = NAN;
-		float fval = 0.0f;
 		int num_resolved = 0, num_ok = 0;
 		#define RESOLVE_NUM_PROP() do { \
 			if (!num_resolved) { \
 				num_resolved = 1; \
 				num_ok = spvPropertyCoerceToNumber(app_context, &value_var, &dval); \
-				if (num_ok) fval = (float) dval; \
 			} \
 		} while (0)
 		// Browser-WASM: SetMember `_x`/`_y`/`_xscale`/`_yscale`/`_rotation` must mark
@@ -55755,20 +55729,17 @@ void actionSetVariable(SWFAppContext* app_context)
 			mc->as_set_flags |= 2; markTransformedByScript(mc);
 #endif
 			} handled = 1; }
-		else if (strcasecmp(var_name, "_xscale") == 0) { RESOLVE_NUM_PROP(); if (num_ok) { mc->xscale = dval;
-			mc->as_set_flags |= 4;
+		else if (strcasecmp(var_name, "_xscale") == 0) { RESOLVE_NUM_PROP(); if (num_ok) { mcSetScaleRotation(mc, 4, dval);
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
 			markTransformedByScript(mc);
 #endif
 			} handled = 1; }
-		else if (strcasecmp(var_name, "_yscale") == 0) { RESOLVE_NUM_PROP(); if (num_ok) { mc->yscale = dval;
-			mc->as_set_flags |= 8;
+		else if (strcasecmp(var_name, "_yscale") == 0) { RESOLVE_NUM_PROP(); if (num_ok) { mcSetScaleRotation(mc, 8, dval);
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
 			markTransformedByScript(mc);
 #endif
 			} handled = 1; }
-		else if (strcasecmp(var_name, "_rotation") == 0) { RESOLVE_NUM_PROP(); if (num_ok) { mc->rotation = normalizeRotation(fval);
-			mc->as_set_flags |= 16;
+		else if (strcasecmp(var_name, "_rotation") == 0) { RESOLVE_NUM_PROP(); if (num_ok) { mcSetScaleRotation(mc, 16, dval);
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
 			markTransformedByScript(mc);
 #endif
@@ -56935,8 +56906,8 @@ void actionGetProperty(SWFAppContext* app_context)
 			break;
 		case 10: // _rotation
 			if (mc) syncTransformIfNeeded(mc);
-			value = mc ? mc->rotation : 0.0f;
-			break;
+			{ double _r = mc ? normalizeRotation(mc->rotation) : 0.0; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_r)); }
+			return;
 		case 11: // _target
 			str_value = mc ? mc->target : "";
 			is_string = 1;
@@ -62038,13 +62009,11 @@ void actionSetMember(SWFAppContext* app_context)
 				// the setter (which maps it per-property just below). Resolved
 				// lazily so a non-numeric property never runs a `valueOf` script.
 				double pdval = NAN;
-				float pfval = 0.0f;
 				int pnum_resolved = 0, pnum_ok = 0;
 				#define SM_RESOLVE_NUM_PROP() do { \
 					if (!pnum_resolved) { \
 						pnum_resolved = 1; \
 						pnum_ok = spvPropertyCoerceToNumber(app_context, &value_var, &pdval); \
-						if (pnum_ok) pfval = (float) pdval; \
 					} \
 				} while (0)
 				if (strcasecmp(prop_name, "_x") == 0) {
@@ -62071,30 +62040,25 @@ void actionSetMember(SWFAppContext* app_context)
 					SM_RESOLVE_NUM_PROP();
 					if (!pnum_ok) return;
 
-					mc->as_set_flags |= 4;
+					mcSetScaleRotation(mc, 4, pdval);
 					markTransformedByScript(mc);
-
-					mc->xscale = pdval; return;
+					return;
 				}
 				if (strcasecmp(prop_name, "_yscale") == 0) {
 					SM_RESOLVE_NUM_PROP();
 					if (!pnum_ok) return;
 
-					mc->as_set_flags |= 8;
+					mcSetScaleRotation(mc, 8, pdval);
 					markTransformedByScript(mc);
-
-					mc->yscale = pdval; return;
+					return;
 				}
 				if (strcasecmp(prop_name, "_rotation") == 0) {
 					SM_RESOLVE_NUM_PROP();
 					if (!pnum_ok) return;
 
-					mc->as_set_flags |= 16;
+					mcSetScaleRotation(mc, 16, pdval);
 					markTransformedByScript(mc);
-
-					// fmodf(+/-Infinity, 360) is NaN, which is what Ruffle's
-					// `degrees %= 360.0` produces for an infinity too.
-					mc->rotation = normalizeRotation(pfval); return;
+					return;
 				}
 				if (strcasecmp(prop_name, "_alpha") == 0) {
 					SM_RESOLVE_NUM_PROP();
@@ -63552,9 +63516,7 @@ void actionSetMember(SWFAppContext* app_context)
 						if (src_mc)
 						{
 							mc->x = src_mc->x; mc->y = src_mc->y;
-							mc->xscale = src_mc->xscale; mc->yscale = src_mc->yscale;
-							mc->rotation = src_mc->rotation;
-							mc->skew = src_mc->skew;
+							mc_copy_scale_rotation(mc, src_mc);
 							mc->as_set_flags |= (1|2|4|8|16);
 							s16 sra, sga, sba, saa, srb, sgb, sbb, sab;
 							getLocalCTRaw(src_mc, &sra, &sga, &sba, &saa, &srb, &sgb, &sbb, &sab);
@@ -66148,7 +66110,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				syncTransformIfNeeded(mc);
 #endif
-				float v = mc->rotation; PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
+				double v = normalizeRotation(mc->rotation); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(prop_name, "_alpha") == 0) { float v = mcReadAlpha(mc); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
 			if (strcasecmp(prop_name, "_visible") == 0) { u64 v = mc->visible ? 1 : 0; PUSH(ACTION_STACK_VALUE_BOOLEAN, v); return; }
 			if (strcasecmp(prop_name, "_width") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_ew)); return; }
@@ -66273,6 +66235,13 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			// array by reference (gnash MovieClip.as:1126-1157).
 			if (prop != NULL && prop_name_len == 7 && strncmp(prop_name, "filters", 7) == 0
 			    && prop->type == ACTION_STACK_VALUE_ARRAY)
+				prop = NULL;
+			// MovieClip.prototype.transform holds an undefined placeholder; an
+			// attached clip that captured the prototype would read that instead
+			// of the native property below (avm1/rotation_table "new clip").
+			if (prop != NULL && g_swf_version >= 8 && prop_name_len == 9
+			    && strncmp(prop_name, "transform", 9) == 0
+			    && prop->type == ACTION_STACK_VALUE_UNDEFINED)
 				prop = NULL;
 			if (prop != NULL)
 			{
@@ -69754,13 +69723,11 @@ void actionSetProperty(SWFAppContext* app_context)
 			markTransformedByScript(mc);
 			break;
 		case 2:  // _xscale
-			mc->xscale = dnum;
-			mc->as_set_flags |= 4;
+			mcSetScaleRotation(mc, 4, dnum);
 			markTransformedByScript(mc);
 			break;
 		case 3:  // _yscale
-			mc->yscale = dnum;
-			mc->as_set_flags |= 8;
+			mcSetScaleRotation(mc, 8, dnum);
 			markTransformedByScript(mc);
 			break;
 		case 6: { // _alpha
@@ -69801,8 +69768,7 @@ void actionSetProperty(SWFAppContext* app_context)
 			markTransformedByScript(mc);
 			break;
 		case 10: // _rotation
-			mc->rotation = normalizeRotation(num_value);
-			mc->as_set_flags |= 16;
+			mcSetScaleRotation(mc, 16, dnum);
 			markTransformedByScript(mc);
 			break;
 		case 13: { // _name
@@ -70652,7 +70618,7 @@ static int getMCBuiltinProperty(MovieClip* mc, const char* name, u32 name_len, A
 	if (strcasecmp(name, "_y") == 0) { double v = spvTwipsQuantizePixels((double)mc->y); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
 	if (strcasecmp(name, "_xscale") == 0) { double v = mc->xscale; result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
 	if (strcasecmp(name, "_yscale") == 0) { double v = mc->yscale; result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
-	if (strcasecmp(name, "_rotation") == 0) { float v = mc->rotation; result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
+	if (strcasecmp(name, "_rotation") == 0) { double v = normalizeRotation(mc->rotation); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
 	if (strcasecmp(name, "_alpha") == 0) { float v = mcReadAlpha(mc); result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
 	if (strcasecmp(name, "_visible") == 0) { result->type = ACTION_STACK_VALUE_BOOLEAN; result->data.numeric_value = mc->visible ? 1 : 0; return 1; }
 	if (strcasecmp(name, "_width") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &_ew, 8); return 1; }
@@ -70682,13 +70648,11 @@ static int setMCBuiltinProperty(SWFAppContext* app_context, MovieClip* mc, const
 	// inside a property arm, so a name this helper does not handle never runs a
 	// `valueOf` script (`varToDoubleSimple` had no side effects; this does).
 	double dval = NAN;
-	float fval = 0.0f;
 	int num_resolved = 0, num_ok = 0;
 	#define MCB_RESOLVE_NUM_PROP() do { \
 		if (!num_resolved) { \
 			num_resolved = 1; \
 			num_ok = spvPropertyCoerceToNumber(app_context, value, &dval); \
-			if (num_ok) fval = (float) dval; \
 		} \
 	} while (0)
 
@@ -70714,21 +70678,21 @@ static int setMCBuiltinProperty(SWFAppContext* app_context, MovieClip* mc, const
 	}
 	if (strcasecmp(name, "_xscale") == 0) {
 		MCB_RESOLVE_NUM_PROP(); if (!num_ok) return 1;
-		mc->as_set_flags |= 4;
+		mcSetScaleRotation(mc, 4, dval);
 		markTransformedByScript(mc);
-		mc->xscale = dval; return 1;
+		return 1;
 	}
 	if (strcasecmp(name, "_yscale") == 0) {
 		MCB_RESOLVE_NUM_PROP(); if (!num_ok) return 1;
-		mc->as_set_flags |= 8;
+		mcSetScaleRotation(mc, 8, dval);
 		markTransformedByScript(mc);
-		mc->yscale = dval; return 1;
+		return 1;
 	}
 	if (strcasecmp(name, "_rotation") == 0) {
 		MCB_RESOLVE_NUM_PROP(); if (!num_ok) return 1;
-		mc->as_set_flags |= 16;
+		mcSetScaleRotation(mc, 16, dval);
 		markTransformedByScript(mc);
-		mc->rotation = normalizeRotation(fval); return 1;
+		return 1;
 	}
 	if (strcasecmp(name, "_alpha") == 0) {
 		MCB_RESOLVE_NUM_PROP(); if (!num_ok) return 1;
@@ -78532,8 +78496,8 @@ static void htSwapFields(MovieClip* mc)
 	HT_SWAP(float, mc->y, mc->ht_r_y);
 	HT_SWAP(double, mc->xscale, mc->ht_r_xscale);
 	HT_SWAP(double, mc->yscale, mc->ht_r_yscale);
-	HT_SWAP(float, mc->rotation, mc->ht_r_rotation);
-	HT_SWAP(float, mc->skew, mc->ht_r_skew);
+	HT_SWAP(double, mc->rotation, mc->ht_r_rotation);
+	HT_SWAP(double, mc->skew, mc->ht_r_skew);
 	HT_SWAP(u8, mc->as_set_flags, mc->ht_r_as_set_flags);
 	HT_SWAP(u8, mc->has_exact_matrix, mc->ht_r_has_exact);
 	HT_SWAP(double, mc->exact_m_a, mc->ht_r_exact[0]);
@@ -78542,8 +78506,8 @@ static void htSwapFields(MovieClip* mc)
 	HT_SWAP(double, mc->exact_m_d, mc->ht_r_exact[3]);
 	HT_SWAP(double, mc->exact_m_xs, mc->ht_r_exact[4]);
 	HT_SWAP(double, mc->exact_m_ys, mc->ht_r_exact[5]);
-	HT_SWAP(float, mc->exact_m_rot, mc->ht_r_exact_rot);
-	HT_SWAP(float, mc->exact_m_skew, mc->ht_r_exact_skew);
+	HT_SWAP(double, mc->exact_m_rot, mc->ht_r_exact_rot);
+	HT_SWAP(double, mc->exact_m_skew, mc->ht_r_exact_skew);
 #undef HT_SWAP
 }
 
@@ -84154,18 +84118,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						double cpx[2] = { child->draw_xmin * 20.0, child->draw_xmax * 20.0 };
 						double cpy[2] = { child->draw_ymin * 20.0, child->draw_ymax * 20.0 };
 						// Child local matrix from struct fields
-						double cxs = (double)child->xscale / 100.0;
-						double cys = (double)child->yscale / 100.0;
-						double crot = (double)child->rotation * 3.14159265358979323846 / 180.0;
-						double cskew = (double)child->skew;
-						double ccr = cos(crot), csr = sin(crot);
-						double ccs = cos(crot + cskew), css = sin(crot + cskew);
-						if (fabs(ccr) < 1e-12) ccr = 0.0;
-						if (fabs(csr) < 1e-12) csr = 0.0;
-						if (fabs(ccs) < 1e-12) ccs = 0.0;
-						if (fabs(css) < 1e-12) css = 0.0;
-						double ca = cxs * ccr, cb = cxs * csr;
-						double cc = -(cys * css), cd = cys * ccs;
+						double ca, cb, cc, cd;
+						mcFieldsMatrix(child, &ca, &cb, &cc, &cd);
 						double ctx = (double)child->x * 20.0;
 						double cty = (double)child->y * 20.0;
 						for (int corner = 0; corner < 4; corner++) {
@@ -84282,18 +84236,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 									_lc = (double)_wtd[_tid][4]; _ld = (double)_wtd[_tid][5]; \
 									_ltx = (double)_wtd[_tid][12]; _lty = (double)_wtd[_tid][13]; \
 									if (_step_mc != NULL && (_step_mc->as_set_flags & (4|8|16))) { \
-										double _xs = (double)_step_mc->xscale / 100.0; \
-										double _ys = (double)_step_mc->yscale / 100.0; \
-										double _rot = (double)_step_mc->rotation * 3.14159265358979323846 / 180.0; \
-										double _skew = (double)_step_mc->skew; \
-										double _crx = cos(_rot), _srx = sin(_rot); \
-										double _cry = cos(_rot + _skew), _sry = sin(_rot + _skew); \
-										if (fabs(_crx) < 1e-12) _crx = 0.0; \
-										if (fabs(_srx) < 1e-12) _srx = 0.0; \
-										if (fabs(_cry) < 1e-12) _cry = 0.0; \
-										if (fabs(_sry) < 1e-12) _sry = 0.0; \
-										_la = _xs * _crx; _lb = _xs * _srx; \
-										_lc = -(_ys * _sry); _ld = _ys * _cry; \
+										mcFieldsMatrix(_step_mc, &_la, &_lb, &_lc, &_ld); \
 									} \
 									if (_step_mc != NULL && (_step_mc->as_set_flags & 1)) _ltx = (double)_step_mc->x * 20.0; \
 									if (_step_mc != NULL && (_step_mc->as_set_flags & 2)) _lty = (double)_step_mc->y * 20.0; \
@@ -84303,18 +84246,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 									/* Textfields are excluded: their _x/_y is already baked */ \
 									/* into the local-bounds block above, so adding it to the */ \
 									/* world matrix here would double-count the position. */ \
-									double _xs = (double)_step_mc->xscale / 100.0; \
-									double _ys = (double)_step_mc->yscale / 100.0; \
-									double _rot = (double)_step_mc->rotation * 3.14159265358979323846 / 180.0; \
-									double _skew = (double)_step_mc->skew; \
-									double _crx = cos(_rot), _srx = sin(_rot); \
-									double _cry = cos(_rot + _skew), _sry = sin(_rot + _skew); \
-									if (fabs(_crx) < 1e-12) _crx = 0.0; \
-									if (fabs(_srx) < 1e-12) _srx = 0.0; \
-									if (fabs(_cry) < 1e-12) _cry = 0.0; \
-									if (fabs(_sry) < 1e-12) _sry = 0.0; \
-									_la = _xs * _crx; _lb = _xs * _srx; \
-									_lc = -(_ys * _sry); _ld = _ys * _cry; \
+									mcFieldsMatrix(_step_mc, &_la, &_lb, &_lc, &_ld); \
 									_ltx = (double)_step_mc->x * 20.0; _lty = (double)_step_mc->y * 20.0; \
 								} else { \
 									break; \
@@ -85172,21 +85104,16 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						_gtl_a = _na; _gtl_b = _nb; _gtl_c = _nc; _gtl_d = _nd;
 						_gtl_tx = _ntx; _gtl_ty = _nty;
 					}
-					// Invert (ruffle_render::matrix::Matrix::inverse)
-					float _det = _gtl_a * _gtl_d - _gtl_b * _gtl_c;
-					if (fabsf(_det) > 1.1920929e-7f) { // f32 EPSILON
-						float _ia =  _gtl_d / _det;
-						float _ib =  _gtl_b / -_det;
-						float _ic =  _gtl_c / -_det;
-						float _id =  _gtl_a / _det;
-						float _ftx = (float)_gtl_tx, _fty = (float)_gtl_ty;
-						int32_t _itx = (int32_t)rintf((_gtl_d * _ftx - _gtl_c * _fty) / -_det);
-						int32_t _ity = (int32_t)rintf((_gtl_b * _ftx - _gtl_a * _fty) / _det);
+					// Invert; a matrix Flash refuses leaves the point unchanged.
+					float _inv[4];
+					int32_t _inv_t[2];
+					if (transform_invert((float[4]){ _gtl_a, _gtl_b, _gtl_c, _gtl_d },
+					                     (int32_t[2]){ _gtl_tx, _gtl_ty }, _inv, _inv_t)) {
 						// Apply inverse to point: pixels→twips, transform, twips→pixels
 						float _ptx = (float)((int32_t)(_gtl_px * 20.0));
 						float _pty = (float)((int32_t)(_gtl_py * 20.0));
-						int32_t _lx_tw = (int32_t)rintf(_ia * _ptx + _ic * _pty) + _itx;
-						int32_t _ly_tw = (int32_t)rintf(_ib * _ptx + _id * _pty) + _ity;
+						int32_t _lx_tw = transform_add_twips(transform_round_twips(_inv[0] * _ptx + _inv[2] * _pty), _inv_t[0]);
+						int32_t _ly_tw = transform_add_twips(transform_round_twips(_inv[1] * _ptx + _inv[3] * _pty), _inv_t[1]);
 						double _lx = (double)_lx_tw / 20.0;
 						double _ly = (double)_ly_tw / 20.0;
 						ActionVar _gtl_rv = {0};

@@ -878,3 +878,7 @@ from_shumway/MaskTest-3                             # AS3 mask removed by Remove
 #   LOW arm) + LOW vertex tie bias. FP32 LOW glyph probe (DefineFont3, x phases).
 # tier=1
 regression/lowq_glyph_probe_df3                     # LOW pen local / origin snap        1 cmp
+# s31 w1-avm2-transform: drawGraphicsData styles/bounds, and scripted scale + rotation writes
+visual/avm2_fill_u32max
+visual/scale_rotation_cache
+from_shumway/acid/acid-image

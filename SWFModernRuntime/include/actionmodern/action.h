@@ -30,7 +30,7 @@ struct MovieClip {
 	// double (s27 n-l2l4-pixel-pass): Flash/Ruffle keep an AS-set _xscale/_yscale
 	// exact (82.99999999 reads back 82.99999999, floor 82); f32 read 83.
 	double xscale, yscale;
-	float rotation;
+	double rotation;       // degrees as set, not normalised (the getters normalise)
 	float alpha;
 	float width, height;
 	int visible;
@@ -79,17 +79,15 @@ struct MovieClip {
 	// Cached skew (radians), preserved across _xscale/_yscale/_rotation setters (Ruffle parity).
 	// Decomposed from any direct `transform.matrix =` assignment or timeline PlaceObject2 matrix.
 	// 0 for the common rotation-only case.
-	float skew;
-	// Exact matrix from a direct `transform.matrix =` assignment, preserved
-	// verbatim so reading transform.matrix back doesn't lose precision to the
-	// xscale/yscale/rotation/skew decompose→recompose round-trip. The getter
-	// uses these only while the MC's live xscale/yscale/rotation/skew still
-	// bit-match the snapshot taken at assignment time — any later _xscale /
-	// _yscale / _rotation setter writes a different value, the snapshot stops
-	// matching, and the getter self-invalidates back to recomposition.
+	double skew;
+	// The clip's a/b/c/d as Flash holds it: assigned through `transform.matrix =`,
+	// or rebuilt in 16.16 by a _xscale/_yscale/_rotation setter (action.c
+	// mcSetScaleRotation). Live only while xscale/yscale/rotation/skew still
+	// match the snapshot taken with it (mc_exact_matrix_live): a timeline sync
+	// writes other values, and the matrix is composed from the fields again.
 	double exact_m_a, exact_m_b, exact_m_c, exact_m_d;
 	double exact_m_xs, exact_m_ys;
-	float exact_m_rot, exact_m_skew;
+	double exact_m_rot, exact_m_skew;
 	u8 has_exact_matrix;
 	// Drawing API bounds tracking (updated by moveTo/lineTo calls)
 	float draw_xmin, draw_xmax, draw_ymin, draw_ymax;
@@ -204,23 +202,51 @@ struct MovieClip {
 	u32 ht_query_epoch;
 	double ht_r_xscale, ht_r_yscale;
 	double ht_r_exact[6];          // exact_m_a, _b, _c, _d, _xs, _ys
-	float ht_r_x, ht_r_y, ht_r_rotation, ht_r_skew;
-	float ht_r_exact_rot, ht_r_exact_skew;
+	double ht_r_rotation, ht_r_skew, ht_r_exact_rot, ht_r_exact_skew;
+	float ht_r_x, ht_r_y;
 	u8 ht_r_as_set_flags, ht_r_has_exact;
 	double ht_query_world[6];
 };
 
-// s21 w2-px-b: 1 while a `transform.matrix =` assignment's exact f32 a/b/c/d
-// is still authoritative (no later _xscale/_yscale/_rotation setter changed the
-// decomposed snapshot). Ruffle's Transform stores the matrix and only CACHES
-// scale/rotation; rebuilding a/b/c/d from f32 degrees loses ~1e-4 relative,
-// which near-cancelling nested matrices amplify (small_shear: b 0.0102 vs
-// 0.001). Shared by getLocalMatrixForMC{,_render} and tag.c::apply_as_transform.
+static inline int mc_same_number(double a, double b)
+{
+	return a == b || (a != a && b != b);  // a NaN scale still matches itself
+}
+
+// 1 while the stored a/b/c/d is authoritative. Rebuilding it from the scale and
+// rotation loses the 16.16 rounding and the bits of an assigned matrix, which
+// near-cancelling nested matrices amplify (small_shear: b 0.0102 vs 0.001).
+// Shared by action.c mcFieldsMatrix and tag.c::apply_as_transform.
 static inline int mc_exact_matrix_live(const MovieClip* mc)
 {
 	return mc->has_exact_matrix &&
-		mc->xscale == mc->exact_m_xs && mc->yscale == mc->exact_m_ys &&
-		mc->rotation == mc->exact_m_rot && mc->skew == mc->exact_m_skew;
+		mc_same_number(mc->xscale, mc->exact_m_xs) &&
+		mc_same_number(mc->yscale, mc->exact_m_ys) &&
+		mc_same_number(mc->rotation, mc->exact_m_rot) &&
+		mc_same_number(mc->skew, mc->exact_m_skew);
+}
+
+static inline void mc_store_exact_matrix(MovieClip* mc, double a, double b, double c, double d)
+{
+	mc->exact_m_a = a; mc->exact_m_b = b;
+	mc->exact_m_c = c; mc->exact_m_d = d;
+	mc->exact_m_xs = mc->xscale; mc->exact_m_ys = mc->yscale;
+	mc->exact_m_rot = mc->rotation; mc->exact_m_skew = mc->skew;
+	mc->has_exact_matrix = 1;
+}
+
+// Copies what a clip's scale, rotation and skew read, and its matrix.
+static inline void mc_copy_scale_rotation(MovieClip* dst, const MovieClip* src)
+{
+	int live = mc_exact_matrix_live(src);
+	dst->xscale = src->xscale;
+	dst->yscale = src->yscale;
+	dst->rotation = src->rotation;
+	dst->skew = src->skew;
+	dst->has_exact_matrix = 0;
+	if (live)
+		mc_store_exact_matrix(dst, src->exact_m_a, src->exact_m_b,
+		                      src->exact_m_c, src->exact_m_d);
 }
 
 // Global root MovieClip
