@@ -1113,6 +1113,14 @@ void ng_on_place_object2(SWFAppContext* app_context, size_t depth, size_t char_i
 		}
 	}
 
+	// Button display object: the Button constructor defines tabIndex on the
+	// prototype it gets (action.c actionOnButtonPlaced).
+	if (is_button)
+	{
+		extern void actionOnButtonPlaced(SWFAppContext* app_context, const char* instance_name);
+		actionOnButtonPlaced(app_context, obj->instance_name);
+	}
+
 	// Buttons also get a display list for their child sprites (up-state children).
 	// tagShowFrame will initialize the button's up-state by running button_state_funcs[0].
 	if (is_button)

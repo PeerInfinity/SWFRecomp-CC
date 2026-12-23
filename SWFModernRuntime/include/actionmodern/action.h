@@ -54,6 +54,7 @@ struct MovieClip {
 	u8 lockroot;           // _lockroot property (0 = false, 1 = true)
 	u8 blend_mode;         // blendMode as integer (0=default→"normal", 1="normal", 2="layer", ...14="hardlight")
 	u8 is_button_mc;       // 1 if this MC represents a SWF button (affects _parent resolution in SWF5)
+	u8 unload_with_parent; // 1 = existed when an ancestor was asked to unload; removed when that deferred unload runs
 	int depth;             // ActionScript display depth (-16384 for _root, SWF_depth-16384 for timeline clips, AS-space for dynamic clips)
 	u8 depth_swapped;      // 1 if depth was changed by swapDepths (prevents display list overwrite in actionGetMember)
 	u8 unloaded;           // 1 if unloadMovie was called on this MC (frame/bytes properties return 0)

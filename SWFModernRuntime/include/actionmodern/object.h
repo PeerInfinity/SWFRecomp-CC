@@ -95,6 +95,10 @@ typedef struct ASObject
 
 	// Native backing type (0 = pure ActionScript object, >0 = native-backed)
 	u8 native_type;
+	// 1 once a native constructor (or placement) has defined its lazy prototype
+	// members on this object: at most once per object, whatever the class
+	// (action.c lazyProtoDefine; avm1/lazy_prototype_shared).
+	u8 lazy_props_defined;
 
 	// --- Memory-reclamation instrumentation (Stage 0 of
 	// SWFRecomp-CC-history:SWFRecompDocs/plans/memory-reclamation-plan.md). Also the sweep

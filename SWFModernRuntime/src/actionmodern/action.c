@@ -18492,6 +18492,100 @@ static int isNativeTextFieldProperty(const char* name, u32 len) {
 	return 0;
 }
 
+// ---- Lazily defined native prototype members ----
+// (Ruffle property_decl::define_lazy_proto_properties.) Flash does not define
+// the accessor members of TextFormat, TextField, Button, XML, NetStream,
+// PrintJob and Video on the class prototype at startup. The native constructor
+// (or the placement of a display object) defines them on whatever object is the
+// new instance's `__proto__` at that moment, replacing what is there; at most
+// once per prototype object, whatever the class (avm1/lazy_prototype_shared), so
+// a deleted member stays deleted. A primitive prototype gets nothing, anywhere
+// (avm1/lazy_prototype_primitive).
+typedef void (*LazyProtoDefineFn)(SWFAppContext* app_context, ASObject* proto);
+static ASObject* g_button_stock_proto = NULL;  // Button.prototype as built at startup
+
+// The object holding the properties of a prototype VALUE: an object itself, the
+// non-index bag of an Array, the own properties of a function; NULL otherwise.
+static ASObject* lazyProtoHolder(SWFAppContext* app_context, const ActionVar* pv)
+{
+	if (pv == NULL || pv->data.numeric_value == 0) return NULL;
+	if (pv->type == ACTION_STACK_VALUE_OBJECT)
+		return (ASObject*)(uintptr_t) pv->data.numeric_value;
+	if (pv->type == ACTION_STACK_VALUE_ARRAY) {
+		ASArray* arr = (ASArray*)(uintptr_t) pv->data.numeric_value;
+		if (arr->props == NULL) { arr->props = allocObject(app_context, 4); retainObject(arr->props); }
+		return arr->props;
+	}
+	if (pv->type == ACTION_STACK_VALUE_FUNCTION) {
+		ASFunction* fn = (ASFunction*)(uintptr_t) pv->data.numeric_value;
+		if (fn->own_props == NULL) { fn->own_props = allocObject(app_context, 4); retainObject(fn->own_props); }
+		return fn->own_props;
+	}
+	return NULL;
+}
+
+static void lazyProtoDefine(SWFAppContext* app_context, const ActionVar* pv, LazyProtoDefineFn define)
+{
+	ASObject* proto = lazyProtoHolder(app_context, pv);
+	if (proto == NULL || proto->lazy_props_defined) return;
+	proto->lazy_props_defined = 1;
+	define(app_context, proto);
+}
+
+// The value a new instance of the native constructor `ctor` gets as `__proto__`:
+// `ctor.prototype` as it is now, verbatim (a primitive, null or undefined that
+// the script assigned included). `builtin` is the class's own constructor: the
+// other SWF-version group's copy of it (createConstructorCopy) shares the
+// built-in prototype until a script gives the copy one of its own. NULL when
+// `ctor` is already the constructor to use.
+static ActionVar nativeCtorPrototypeValue(SWFAppContext* app_context, ASFunction* ctor, ASFunction* builtin)
+{
+	ActionVar v = {0};
+	ActionVar* stored = NULL;
+	if (ctor->prototype_obj == NULL && ctor->own_props != NULL)
+		stored = getProperty(ctor->own_props, "prototype", 9);
+	if (builtin != NULL && ctor != builtin && stored == NULL) {
+		// GetMember materializes a copy's `prototype` as an empty object whose
+		// `constructor` is the copy; that is not a script's prototype either.
+		ActionVar* back = (ctor->prototype_obj != NULL)
+			? getProperty(ctor->prototype_obj, "constructor", 11) : NULL;
+		if (ctor->prototype_obj == NULL ||
+		    (back != NULL && back->type == ACTION_STACK_VALUE_FUNCTION &&
+		     (ASFunction*)(uintptr_t) back->data.numeric_value == ctor))
+			return nativeCtorPrototypeValue(app_context, builtin, NULL);
+	}
+	if (stored != NULL && stored->type != ACTION_STACK_VALUE_OBJECT)
+		return *stored;
+	if (ctor->prototype_obj == NULL) {
+		ctor->prototype_obj = allocObject(app_context, 4);
+		retainObject(ctor->prototype_obj);
+		setObjectProto(app_context, ctor->prototype_obj);
+		ActionVar cv = {0};
+		cv.type = ACTION_STACK_VALUE_FUNCTION;
+		cv.data.numeric_value = (u64)(uintptr_t) ctor;
+		setProperty(app_context, ctor->prototype_obj, "constructor", 11, &cv);
+	}
+	v.type = ACTION_STACK_VALUE_OBJECT;
+	v.data.numeric_value = (u64)(uintptr_t) ctor->prototype_obj;
+	return v;
+}
+
+// Data members that stand for a class's native accessors, defined as inert
+// `undefined` slots in reverse of Flash's for..in order (ours yields the newest
+// slot first).
+static void lazyProtoDefineUndefined(SWFAppContext* app_context, ASObject* proto,
+                                     const char* const* names, int count, u8 flags)
+{
+	ActionVar undef_val = {0};
+	undef_val.type = ACTION_STACK_VALUE_UNDEFINED;
+	for (int i = count - 1; i >= 0; i--) {
+		u32 l = (u32) strlen(names[i]);
+		setPropertyWithFlags(app_context, proto, names[i], l, &undef_val, flags);
+		ASProperty* p = findPropertyRaw(proto, names[i], l);
+		if (p != NULL) { p->getter = NULL; p->setter = NULL; p->flags = flags; }
+	}
+}
+
 static void initStyleSheetPrototype(SWFAppContext* app_context); // forward decl
 static ASFunction g_stylesheet_constructor_global; // forward decl
 static void installAsBroadcaster(SWFAppContext* app_context, ASObject* obj); // forward decl
@@ -18561,40 +18655,22 @@ static void initTextFieldPrototype(SWFAppContext* app_context)
 	setObjectProto(app_context, proto);
 	tfHideProtoLinkV5(proto);
 
-	// Add 35 enumerable properties in the exact order Flash enumerates them.
-	// All start as undefined on the prototype; instances shadow them with real values.
+	// The five SWF8 members are on TextField.prototype from startup (FP32
+	// avm1/global_proto_decls and the v6/v7/v8 captures). The other 30 are
+	// lazy: gnash TextField.as:86-112 `!TextField.prototype.hasOwnProperty(
+	// 'background')` before the first instantiation, :175-200 true after
+	// (textFieldDefineLazyProps).
+	static const char* const tf_startup_names[5] = {
+		"filters", "sharpness", "thickness", "antiAliasType", "gridFitType"
+	};
+	// SWF8: FP32 dumps them READ_ONLY (avm1/global_proto_decls). Below their
+	// version they are plain members that a field's own write shadows
+	// (avm1/textfield_props_swf6, _swf7).
+	lazyProtoDefineUndefined(app_context, proto, tf_startup_names, 5,
+	                         g_swf_version >= 8 ? (PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE)
+	                                            : PROPERTY_FLAGS_DEFAULT);
 	ActionVar undef_val = {0};
 	undef_val.type = ACTION_STACK_VALUE_UNDEFINED;
-
-	static const char* tf_prop_names[] = {
-		"styleSheet", "mouseWheelEnabled", "condenseWhite", "restrict",
-		"textHeight", "textWidth", "bottomScroll", "length",
-		"selectable", "multiline", "password", "wordWrap",
-		"background", "border", "html", "embedFonts",
-		"maxChars", "maxhscroll", "hscroll", "variable",
-		"htmlText", "type", "text", "autoSize",
-		"tabIndex", "textColor", "backgroundColor", "borderColor",
-		"maxscroll", "scroll", "filters", "sharpness",
-		"thickness", "antiAliasType", "gridFitType"
-	};
-	static const u32 tf_prop_lens[] = {
-		10, 17, 13, 8,
-		10, 9, 12, 6,
-		10, 9, 8, 8,
-		10, 6, 4, 10,
-		8, 10, 7, 8,
-		8, 4, 4, 8,
-		8, 9, 15, 11,
-		9, 6, 7, 9,
-		9, 13, 11
-	};
-
-	// The 35 native props are NOT defined here: Flash adds them to
-	// TextField.prototype on the first TextField instantiation (gnash
-	// TextField.as:86-112 `!TextField.prototype.hasOwnProperty('background')`
-	// before, :175-200 true after createTextField). See
-	// textFieldDefineProtoProps, called from installTextFieldBroadcaster.
-	(void) tf_prop_names; (void) tf_prop_lens;
 
 	// Add 8 method functions (DontEnum — they don't show up in for..in)
 	struct {
@@ -18698,18 +18774,11 @@ static void initTextFieldPrototype(SWFAppContext* app_context)
 	g_textfield_constructor_init = 2; // full SWF6+ init complete
 }
 
-// First-instantiation definition of the 35 native TextField properties on
-// TextField.prototype (see initTextFieldPrototype). One-shot, SWF6+.
-static int g_tf_proto_props_defined = 0;
-static void textFieldDefineProtoProps(SWFAppContext* app_context)
+// The lazy TextField members (avm1/text_field_prototype_lazy), in FP32's for..in
+// order. Our fields keep their values on the instance, so these are inert.
+static void textFieldDefineLazyProps(SWFAppContext* app_context, ASObject* proto)
 {
-	if (g_tf_proto_props_defined || g_swf_version < 6) return;
-	initTextFieldPrototype(app_context);
-	if (g_textfield_constructor_init < 2) return;
-	ASObject* proto = g_textfield_constructor.prototype_obj;
-	if (proto == NULL) return;
-	g_tf_proto_props_defined = 1;
-	static const char* names[] = {
+	static const char* const names[30] = {
 		"styleSheet", "mouseWheelEnabled", "condenseWhite", "restrict",
 		"textHeight", "textWidth", "bottomScroll", "length",
 		"selectable", "multiline", "password", "wordWrap",
@@ -18717,21 +18786,30 @@ static void textFieldDefineProtoProps(SWFAppContext* app_context)
 		"maxChars", "maxhscroll", "hscroll", "variable",
 		"htmlText", "type", "text", "autoSize",
 		"tabIndex", "textColor", "backgroundColor", "borderColor",
-		"maxscroll", "scroll", "filters", "sharpness",
-		"thickness", "antiAliasType", "gridFitType"
+		"maxscroll", "scroll"
 	};
-	ActionVar undef_val = {0};
-	undef_val.type = ACTION_STACK_VALUE_UNDEFINED;
-	// Register in REVERSE order so that for-in enumeration (LIFO stack) yields forward order.
-	for (int i = 34; i >= 0; i--)
-	{
-		u32 l = (u32) strlen(names[i]);
-		// A script may already have assigned one of these names on the
-		// prototype; Flash's native definition would replace it, but keep
-		// the conservative behaviour of not clobbering user data.
-		if (findPropertyRaw(proto, names[i], l) != NULL) continue;
-		setProperty(app_context, proto, names[i], l, &undef_val);
-	}
+	lazyProtoDefineUndefined(app_context, proto, names, 30, PROPERTY_FLAGS_DEFAULT);
+}
+
+// The script function `_global.TextField` was replaced with, or NULL while it is
+// the native constructor (or not a function at all).
+static ASFunction* tfReplacedGlobalCtor(void)
+{
+	ASObject* g = getActiveGlobal();
+	if (g == NULL) return NULL;
+	ActionVar* cv = getProperty(g, "TextField", 9);
+	if (cv == NULL || cv->type != ACTION_STACK_VALUE_FUNCTION) return NULL;
+	ASFunction* f = (ASFunction*)(uintptr_t) cv->data.numeric_value;
+	if (f == NULL || (f->simple_func == NULL && f->advanced_func == NULL)) return NULL;
+	return f;
+}
+
+// Link a text field's property bag to the native TextField.prototype of now.
+static void tfLinkFieldProto(SWFAppContext* app_context, ASObject* props)
+{
+	initTextFieldPrototype(app_context);
+	ActionVar pv = nativeCtorPrototypeValue(app_context, &g_textfield_constructor, NULL);
+	setPropertyWithFlags(app_context, props, "__proto__", 9, &pv, PROPERTY_FLAGS_DONTENUM);
 }
 
 // createTextField constructs the new field through the CURRENT
@@ -18743,12 +18821,8 @@ static void textFieldDefineProtoProps(SWFAppContext* app_context)
 static void tfCallGlobalCtorOnField(SWFAppContext* app_context, MovieClip* field)
 {
 	if (field == NULL || g_swf_version < 6) return;
-	ASObject* g = getActiveGlobal();
-	if (g == NULL) return;
-	ActionVar* cv = getProperty(g, "TextField", 9);
-	if (cv == NULL || cv->type != ACTION_STACK_VALUE_FUNCTION) return;
-	ASFunction* f = (ASFunction*)(uintptr_t) cv->data.numeric_value;
-	if (f == NULL || f == &g_textfield_constructor) return;
+	ASFunction* f = tfReplacedGlobalCtor();
+	if (f == NULL) return;
 	// The field is built on the replaced constructor's prototype (Ruffle
 	// `constr.prototype()` then `new_with_native(proto)`): avm1
 	// globals_monkeypatch `new MyTextField() called!` / `className:
@@ -18802,26 +18876,6 @@ static ASFunction g_ss_methods[8]; // transform, setStyle, getStyle, getStyleNam
 static void initTextFormatPrototype(SWFAppContext* app_context); // forward decl
 static ASFunction g_textformat_constructor; // forward decl
 
-// lazily-defined native prototype properties
-// (Ruffle property_decl::define_lazy_proto_properties). ONE player-wide set of
-// prototype objects, shared by every class (Video width/height, TextFormat
-// fields): a prototype that got one class's lazy properties never gets
-// another's (avm1/lazy_prototype_shared). Returns 1 when newly marked.
-#define MAX_LAZY_PROTOS 128
-static ASObject* g_lazy_protos[MAX_LAZY_PROTOS];
-static int g_lazy_proto_count = 0;
-static int lazyProtoMarkInitialized(ASObject* proto)
-{
-	if (proto == NULL) return 0;
-	for (int i = 0; i < g_lazy_proto_count; i++)
-		if (g_lazy_protos[i] == proto) return 0;
-	if (g_lazy_proto_count >= MAX_LAZY_PROTOS) return 0;
-	// Keep the object alive so its address can never be reused by a fresh
-	// prototype that would then be wrongly treated as already recorded.
-	retainObject(proto);
-	g_lazy_protos[g_lazy_proto_count++] = proto;
-	return 1;
-}
 static const char* const g_tf_lazy_names[17] = {
 	"font", "size", "color", "url", "target", "bold", "italic",
 	"underline", "align", "leftMargin", "rightMargin", "indent",
@@ -18834,7 +18888,6 @@ static const char* const g_tf_lazy_names[17] = {
 // TextFormat, whose own data slots ARE its fields (an accessor would read them).
 static void textFormatDefineLazyProps(SWFAppContext* app_context, ASObject* proto)
 {
-	if (!lazyProtoMarkInitialized(proto)) return;
 	ActionVar undef_val = {0};
 	undef_val.type = ACTION_STACK_VALUE_UNDEFINED;
 	for (int i = 0; i < 17; i++) {
@@ -18845,20 +18898,22 @@ static void textFormatDefineLazyProps(SWFAppContext* app_context, ASObject* prot
 	}
 }
 
+static int tfIsLazyFieldName(const char* name, u32 len)
+{
+	for (int i = 0; i < 17; i++)
+		if (strlen(g_tf_lazy_names[i]) == len && memcmp(g_tf_lazy_names[i], name, len) == 0) return 1;
+	return 0;
+}
+
 // s25 w1 PROTOTYPE: 1 when `name` is a TextFormat field that `obj` holds as an
 // own slot but no object on its __proto__ chain carries any more (the
 // prototype accessor Flash reads it through is gone).
 static int tfLazyFieldHidden(ASObject* obj, const char* name, u32 len)
 {
-	int is_field = 0;
-	for (int i = 0; i < 17; i++) {
-		if (strlen(g_tf_lazy_names[i]) == len && memcmp(g_tf_lazy_names[i], name, len) == 0) { is_field = 1; break; }
-	}
-	if (!is_field || findPropertyRaw(obj, name, len) == NULL) return 0;
+	if (!tfIsLazyFieldName(name, len) || findPropertyRaw(obj, name, len) == NULL) return 0;
 	// A TextFormat that itself got the lazy props (used as a prototype) holds
 	// the accessor on itself; its own slot stands for it.
-	for (int i = 0; i < g_lazy_proto_count; i++)
-		if (g_lazy_protos[i] == obj) return 0;
+	if (obj->lazy_props_defined) return 0;
 	ActionVar* pv = getProperty(obj, "__proto__", 9);
 	int guard = 0;
 	while (pv != NULL && (pv->type == ACTION_STACK_VALUE_OBJECT || pv->type == ACTION_STACK_VALUE_ARRAY)
@@ -18896,7 +18951,7 @@ static ASObject* createBlankTextFormat(SWFAppContext* app_context) {
 		// instantiate_class_as_script("TextFormat"), i.e. the real
 		// constructor, which defines the lazy fields on the prototype. The
 		// s25 accessor read gate (tfLazyFieldHidden) depends on it.
-		textFormatDefineLazyProps(app_context, g_textformat_constructor.prototype_obj);
+		lazyProtoDefine(app_context, &pv, textFormatDefineLazyProps);
 	}
 	// Initialize all properties to null
 	ActionVar null_val = {0};
@@ -20354,7 +20409,14 @@ static void initTextFormatPrototype(SWFAppContext* app_context);
 // If is_new_text_format is true, always populates all properties (getNewTextFormat behavior).
 // If is_new_text_format is false, only populates if field has text (getTextFormat behavior).
 // override_align: -1 = use tag-defined alignment; 0-3 = force left/right/center/justify.
-static int textFormatLinkProto(SWFAppContext* app_context, ASObject* tf_obj);
+// Link a new TextFormat to the current TextFormat.prototype (DontEnum
+// `__proto__`) and define the lazy fields there.
+static void textFormatLinkProto(SWFAppContext* app_context, ASObject* tf_obj)
+{
+	ActionVar pv = nativeCtorPrototypeValue(app_context, &g_textformat_constructor, NULL);
+	lazyProtoDefine(app_context, &pv, textFormatDefineLazyProps);
+	setPropertyWithFlags(app_context, tf_obj, "__proto__", 9, &pv, PROPERTY_FLAGS_DONTENUM);
+}
 static void textFormatInstallGetTextExtent(SWFAppContext* app_context, ASObject* tf_obj);
 static ASObject* createTextFormatFromFieldImpl(SWFAppContext* app_context, int tf_idx, int has_text, int is_new_text_format, int override_align);
 // getTextFormat()/getNewTextFormat() results are new native TextFormats: like
@@ -20730,48 +20792,6 @@ static void textFormatInstallGetTextExtent(SWFAppContext* app_context, ASObject*
 	setProperty(app_context, tf_obj, "getTextExtent", 13, &v);
 }
 
-// Define the lazy fields on a prototype VALUE: an object, or an Array (whose
-// non-index bag gets them, as for Video in actionOnVideoPlaced).
-static void textFormatDefineLazyPropsOnValue(SWFAppContext* app_context, const ActionVar* pv)
-{
-	if (pv == NULL || pv->data.numeric_value == 0) return;
-	if (pv->type == ACTION_STACK_VALUE_OBJECT)
-		textFormatDefineLazyProps(app_context, (ASObject*)(uintptr_t) pv->data.numeric_value);
-	else if (pv->type == ACTION_STACK_VALUE_ARRAY) {
-		ASArray* arr = (ASArray*)(uintptr_t) pv->data.numeric_value;
-		if (arr->props == NULL) { arr->props = allocObject(app_context, 4); retainObject(arr->props); }
-		textFormatDefineLazyProps(app_context, arr->props);
-	}
-}
-
-// Link a new TextFormat to the current TextFormat.prototype (DONTENUM
-// __proto__) and define the lazy fields there. An Array prototype lives in the
-// constructor's own_props (prototype_obj is NULL then); the instance __proto__
-// keeps the ARRAY type. Returns 0 if there is no object/array prototype.
-static int textFormatLinkProto(SWFAppContext* app_context, ASObject* tf_obj)
-{
-	ActionVar pv = {0};
-	if (g_textformat_constructor.prototype_obj != NULL) {
-		pv.type = ACTION_STACK_VALUE_OBJECT;
-		pv.data.numeric_value = (u64) g_textformat_constructor.prototype_obj;
-	} else if (g_textformat_constructor.own_props != NULL) {
-		ActionVar* own = getProperty(g_textformat_constructor.own_props, "prototype", 9);
-		if (own != NULL && own->type == ACTION_STACK_VALUE_ARRAY && own->data.numeric_value != 0)
-			pv = *own;
-	}
-	if (pv.type != ACTION_STACK_VALUE_OBJECT && pv.type != ACTION_STACK_VALUE_ARRAY)
-		return 0;
-	textFormatDefineLazyPropsOnValue(app_context, &pv);
-	setProperty(app_context, tf_obj, "__proto__", 9, &pv);
-	for (u32 i = 0; i < tf_obj->num_used; i++) {
-		if (strcmp(tf_obj->properties[i].name, "__proto__") == 0) {
-			tf_obj->properties[i].flags &= ~PROPERTY_FLAG_ENUMERABLE;
-			break;
-		}
-	}
-	return 1;
-}
-
 // The instance part of the constructor: all fields null except
 // display = "block", plus the own getTextExtent.
 static void textFormatInitInstanceFields(SWFAppContext* app_context, ASObject* tf_obj)
@@ -20888,20 +20908,17 @@ static void textFormatStoreCtorArgs(SWFAppContext* app_context, ASObject* tf_obj
 			setProperty(app_context, tf_obj, tf_ctor_arg_names[i], tf_ctor_arg_lens[i], &conv[i]);
 }
 
-// `new TextFormat(...)`.
-static ASObject* textFormatConstructNew(SWFAppContext* app_context, ActionVar* args, u32 num_args)
+// `new TextFormat(...)` on an instance already linked to its prototype.
+static void textFormatConstructNew(SWFAppContext* app_context, ASObject* tf_obj, ActionVar* args, u32 num_args)
 {
 	initTextFormatPrototype(app_context);
 	ActionVar conv[TF_CTOR_ARGS];
 	int has[TF_CTOR_ARGS];
 	textFormatConvertCtorArgs(app_context, args, num_args, conv, has);
-	ASObject* tf_obj = allocObject(app_context, 24);
 	tf_obj->native_type = NATIVE_TEXTFORMAT;
-	if (!textFormatLinkProto(app_context, tf_obj))
-		setObjectProto(app_context, tf_obj);
+	lazyProtoDefine(app_context, getProperty(tf_obj, "__proto__", 9), textFormatDefineLazyProps);
 	textFormatInitInstanceFields(app_context, tf_obj);
 	textFormatStoreCtorArgs(app_context, tf_obj, conv, has);
-	return tf_obj;
 }
 
 // super(...) into TextFormat on an existing `this`. The arguments are always
@@ -20916,7 +20933,7 @@ static void textFormatConstructSuper(SWFAppContext* app_context, ASObject* obj, 
 	textFormatConvertCtorArgs(app_context, args, num_args, conv, has);
 	if (obj->native_type != NATIVE_NONE) return;
 	obj->native_type = NATIVE_TEXTFORMAT;
-	textFormatDefineLazyPropsOnValue(app_context, getProperty(obj, "__proto__", 9));
+	lazyProtoDefine(app_context, getProperty(obj, "__proto__", 9), textFormatDefineLazyProps);
 	textFormatInitInstanceFields(app_context, obj);
 	textFormatStoreCtorArgs(app_context, obj, conv, has);
 }
@@ -20957,7 +20974,6 @@ static ASFunction g_xml_fn_addRequestHeader;
 // XML_XMLNODE_PLAN). Installed lazily on first `new XML()`.
 static ASFunction g_xml_fn_status_get, g_xml_fn_status_set;
 static ASFunction g_xml_fn_loaded_get, g_xml_fn_loaded_set;
-static int g_xml_proto_props_installed = 0;
 
 // Check if obj is an XML/XMLNode instance (walks __proto__ chain)
 static int isXMLNodeInstance(ASObject* obj) {
@@ -21075,6 +21091,11 @@ static int avm1XmlOwnSlotIsNative(ASObject* obj, const char* n, u32 len) {
 			return 1;
 		return 0;
 	}
+	// TextFormat: the fields are accessors on the prototype, our values own
+	// slots, whatever the prototype is (avm1/lazy_prototype_primitive). An
+	// instance that serves as a prototype and got the members itself has them.
+	if (obj->native_type == NATIVE_TEXTFORMAT)
+		return !obj->lazy_props_defined && tfIsLazyFieldName(n, len);
 	return xml_is_native_slot_name(n, len) && xml_obj_has_native_slots(obj);
 }
 
@@ -21198,12 +21219,13 @@ static ActionVar xml_status_getter(SWFAppContext* app_context, ActionVar* args, 
                                    ActionVar* registers, void* this_obj) {
 	(void)app_context; (void)args; (void)arg_count; (void)registers;
 	ASObject* obj = (ASObject*) this_obj;
-	if (obj != NULL) {
+	// Only a native XML answers: XML.prototype itself, a plain object that
+	// inherits from it and a subclass instance that never called super() read
+	// undefined (avm1/xml_loaded).
+	if (obj != NULL && obj->native_type == NATIVE_XML) {
 		ASProperty* p = findPropertyRaw(obj, "__xml_status", 12);
 		if (p != NULL) return p->value;
 	}
-	// No hidden slot (e.g. read off XML.prototype itself) → undefined.
-	// Instances get the slot defaulted to 0 at construction time.
 	ActionVar undef = {0}; undef.type = ACTION_STACK_VALUE_UNDEFINED;
 	return undef;
 }
@@ -21213,7 +21235,7 @@ static ActionVar xml_status_setter(SWFAppContext* app_context, ActionVar* args, 
 	(void)registers;
 	ActionVar undef = {0}; undef.type = ACTION_STACK_VALUE_UNDEFINED;
 	ASObject* obj = (ASObject*) this_obj;
-	if (obj == NULL || arg_count == 0) return undef;
+	if (obj == NULL || obj->native_type != NATIVE_XML || arg_count == 0) return undef;
 	// AVM1 ToNumber: objects coerce via valueOf only (no toString fallback),
 	// so a plain object or a toString-only object yields NaN. NaN / out-of-int32
 	// values clamp to INT_MIN; in-range values truncate toward zero (ToInt32).
@@ -21231,7 +21253,7 @@ static ActionVar xml_loaded_getter(SWFAppContext* app_context, ActionVar* args, 
                                    ActionVar* registers, void* this_obj) {
 	(void)app_context; (void)args; (void)arg_count; (void)registers;
 	ASObject* obj = (ASObject*) this_obj;
-	if (obj != NULL) {
+	if (obj != NULL && obj->native_type == NATIVE_XML) {
 		ASProperty* p = findPropertyRaw(obj, "__xml_loaded", 12);
 		if (p != NULL) return p->value;
 	}
@@ -21244,8 +21266,10 @@ static ActionVar xml_loaded_setter(SWFAppContext* app_context, ActionVar* args, 
 	(void)registers;
 	ActionVar undef = {0}; undef.type = ACTION_STACK_VALUE_UNDEFINED;
 	ASObject* obj = (ASObject*) this_obj;
-	if (obj == NULL || arg_count == 0) return undef;
+	if (obj == NULL || obj->native_type != NATIVE_XML || arg_count == 0) return undef;
 	ActionVar* v = &args[0];
+	// Writing undefined leaves the value as it is (avm1/xml_loaded).
+	if (v->type == ACTION_STACK_VALUE_UNDEFINED) return undef;
 	int b = 0;
 	switch (v->type) {
 		case ACTION_STACK_VALUE_BOOLEAN:
@@ -21271,7 +21295,7 @@ static ActionVar xml_loaded_setter(SWFAppContext* app_context, ActionVar* args, 
 		case ACTION_STACK_VALUE_FUNCTION:
 		case ACTION_STACK_VALUE_MOVIECLIP:
 			b = 1; break;
-		default: // null / undefined
+		default: // null
 			b = 0; break;
 	}
 	xml_store_loaded(app_context, obj, b);
@@ -23138,61 +23162,43 @@ static void xml_init_method(ASFunction* fn, const char* name, Function2Ptr func)
 	fn->param_count = 0;
 }
 
-// Phase 2+3+4 of XML_XMLNODE_PLAN: install XML.prototype's constructor-time
-// properties. Flash's XML constructor adds docTypeDecl/xmlDecl/contentType/
-// ignoreWhite as own data props and status/loaded as virtual accessors onto
-// XML.prototype the first time `new XML()` runs — not at prototype-init time
-// (XML.as:108-129 check their absence before the first construction;
-// XML.as:184-189 check presence after).
-static void xml_install_construct_proto_props(SWFAppContext* app_context) {
-	if (g_xml_proto_props_installed) return;
-	g_xml_proto_props_installed = 1;
-	ASObject* xml_proto = g_xml_constructor.prototype_obj;
-	if (xml_proto == NULL) return;
-
-	// s30 w2-native-instance: FP32 order (reverse for..in) contentType,
-	// docTypeDecl, ignoreWhite, loaded, status, xmlDecl; all enumerable
-	// (avm1/global_instance_decls, gnash ExternalInterface.as:265).
-	ActionVar undef = {0}; undef.type = ACTION_STACK_VALUE_UNDEFINED;
-	if (findPropertyRaw(xml_proto, "contentType", 11) == NULL) {
-		ActionVar ct = {0};
-		ct.type = ACTION_STACK_VALUE_STRING;
-		u32 ct_u16_len = 0;
-		uint16_t* ct_u16 = utf8_to_u16(app_context,
-			"application/x-www-form-urlencoded", 33, &ct_u16_len);
-		ct.str_size = ct_u16_len;
-		ct.data.numeric_value = (u64) ct_u16;
-		setPropertyWithFlags(app_context, xml_proto, "contentType", 11, &ct, PROPERTY_FLAGS_DEFAULT);
+// The lazy XML members (avm1/xml_prototype_lazy): contentType / docTypeDecl /
+// ignoreWhite / xmlDecl as data and loaded / status as accessors, on the new
+// document's prototype (XML.as:108-129 check their absence before the first
+// construction, :184-189 their presence after). They replace what a script put
+// there (avm1/xml_loaded: `XML.prototype.loaded = 5` before the first XML).
+// Order = reverse of FP32's for..in (avm1/global_instance_decls, gnash
+// ExternalInterface.as:265).
+static void xmlDefineLazyProps(SWFAppContext* app_context, ASObject* proto) {
+	static const char* const doctype[] = { "docTypeDecl" };
+	static const char* const xmldecl[] = { "xmlDecl" };
+	if (g_xml_fn_status_get.advanced_func == NULL) {
+		g_xml_fn_status_get.function_type = 2;
+		g_xml_fn_status_get.advanced_func = (Function2Ptr) xml_status_getter;
+		g_xml_fn_status_set.function_type = 2;
+		g_xml_fn_status_set.advanced_func = (Function2Ptr) xml_status_setter;
+		g_xml_fn_loaded_get.function_type = 2;
+		g_xml_fn_loaded_get.advanced_func = (Function2Ptr) xml_loaded_getter;
+		g_xml_fn_loaded_set.function_type = 2;
+		g_xml_fn_loaded_set.advanced_func = (Function2Ptr) xml_loaded_setter;
 	}
-	if (findPropertyRaw(xml_proto, "docTypeDecl", 11) == NULL)
-		setPropertyWithFlags(app_context, xml_proto, "docTypeDecl", 11, &undef, PROPERTY_FLAGS_DEFAULT);
-	if (findPropertyRaw(xml_proto, "ignoreWhite", 11) == NULL) {
-		ActionVar iw = {0}; iw.type = ACTION_STACK_VALUE_BOOLEAN;
-		setPropertyWithFlags(app_context, xml_proto, "ignoreWhite", 11, &iw, PROPERTY_FLAGS_DEFAULT);
-	}
-
-	// status / loaded virtual accessors
-	memset(&g_xml_fn_status_get, 0, sizeof(ASFunction));
-	g_xml_fn_status_get.function_type = 2;
-	g_xml_fn_status_get.advanced_func = (Function2Ptr) xml_status_getter;
-	memset(&g_xml_fn_status_set, 0, sizeof(ASFunction));
-	g_xml_fn_status_set.function_type = 2;
-	g_xml_fn_status_set.advanced_func = (Function2Ptr) xml_status_setter;
-	memset(&g_xml_fn_loaded_get, 0, sizeof(ASFunction));
-	g_xml_fn_loaded_get.function_type = 2;
-	g_xml_fn_loaded_get.advanced_func = (Function2Ptr) xml_loaded_getter;
-	memset(&g_xml_fn_loaded_set, 0, sizeof(ASFunction));
-	g_xml_fn_loaded_set.function_type = 2;
-	g_xml_fn_loaded_set.advanced_func = (Function2Ptr) xml_loaded_setter;
-
-	if (findPropertyRaw(xml_proto, "loaded", 6) == NULL)
-		setAddPropertyWithFlags(app_context, xml_proto, "loaded", 6,
-			&g_xml_fn_loaded_get, &g_xml_fn_loaded_set, PROPERTY_FLAGS_DEFAULT);
-	if (findPropertyRaw(xml_proto, "status", 6) == NULL)
-		setAddPropertyWithFlags(app_context, xml_proto, "status", 6,
-			&g_xml_fn_status_get, &g_xml_fn_status_set, PROPERTY_FLAGS_DEFAULT);
-	if (findPropertyRaw(xml_proto, "xmlDecl", 7) == NULL)
-		setPropertyWithFlags(app_context, xml_proto, "xmlDecl", 7, &undef, PROPERTY_FLAGS_DEFAULT);
+	ActionVar ct = {0};
+	ct.type = ACTION_STACK_VALUE_STRING;
+	u32 ct_u16_len = 0;
+	uint16_t* ct_u16 = utf8_to_u16(app_context,
+		"application/x-www-form-urlencoded", 33, &ct_u16_len);
+	ct.str_size = ct_u16_len;
+	ct.data.numeric_value = (u64) ct_u16;
+	setPropertyWithFlags(app_context, proto, "contentType", 11, &ct, PROPERTY_FLAGS_DEFAULT);
+	lazyProtoDefineUndefined(app_context, proto, doctype, 1, PROPERTY_FLAGS_DEFAULT);
+	ActionVar iw = {0};
+	iw.type = ACTION_STACK_VALUE_BOOLEAN;
+	setPropertyWithFlags(app_context, proto, "ignoreWhite", 11, &iw, PROPERTY_FLAGS_DEFAULT);
+	setAddPropertyWithFlags(app_context, proto, "loaded", 6,
+		&g_xml_fn_loaded_get, &g_xml_fn_loaded_set, PROPERTY_FLAGS_DEFAULT);
+	setAddPropertyWithFlags(app_context, proto, "status", 6,
+		&g_xml_fn_status_get, &g_xml_fn_status_set, PROPERTY_FLAGS_DEFAULT);
+	lazyProtoDefineUndefined(app_context, proto, xmldecl, 1, PROPERTY_FLAGS_DEFAULT);
 }
 
 static void initXMLPrototype(SWFAppContext* app_context) {
@@ -23346,7 +23352,7 @@ static void initXMLPrototype(SWFAppContext* app_context) {
 	// Note: docTypeDecl / xmlDecl / contentType / ignoreWhite / status / loaded
 	// are NOT installed here — Flash's XML constructor installs them on
 	// XML.prototype at first construction time. See
-	// xml_install_construct_proto_props (Phases 2+3+4 of XML_XMLNODE_PLAN).
+	// xmlDefineLazyProps.
 
 	#undef INSTALL_METHOD
 	#undef INSTALL_METHOD_ON
@@ -23357,40 +23363,49 @@ static void initXMLPrototype(SWFAppContext* app_context) {
 	g_xml_constructor_init = 1;
 }
 
-// Create a new XML document object
-static ASObject* xml_create_document(SWFAppContext* app_context) {
-	initXMLPrototype(app_context);
-	// Flash's XML constructor installs docTypeDecl/xmlDecl/contentType/
-	// ignoreWhite/status/loaded onto XML.prototype on first construction.
-	xml_install_construct_proto_props(app_context);
-	ASObject* doc = xml_create_node(app_context, 1, NULL, 0, NULL, 0);
+// Make `doc` a native XML document that already has its `__proto__`: parse the
+// source, then define the lazy members on that prototype. In this order,
+// because the parser reads `ignoreWhite` from the prototype before it is
+// replaced (avm1/xml_prototype_lazy).
+static void xmlInitDocument(SWFAppContext* app_context, ASObject* doc, const char* utf8, u32 len) {
+	doc->native_type = NATIVE_XML;
 
-	// Override __proto__ to XML.prototype (not XMLNode.prototype)
-	if (g_xml_constructor.prototype_obj != NULL) {
-		ActionVar pv = {0};
-		pv.type = ACTION_STACK_VALUE_OBJECT;
-		pv.data.numeric_value = (u64) g_xml_constructor.prototype_obj;
-		setProperty(app_context, doc, "__proto__", 9, &pv);
-	}
-
-	// XML-specific properties
-	// Note: ignoreWhite is NOT set as own property — it inherits from XML.prototype
-	// (default false). Tests set XML.prototype.ignoreWhite = true to affect all instances.
-
+	// ignoreWhite and contentType are inherited from the prototype (s30
+	// w2-native-instance: an own contentType enumerated as an own member,
+	// gnash ExternalInterface.as:265).
 	ASObject* idmap = allocObject(app_context, 4);
 	xml_set_obj(app_context, doc, "idMap", 5, idmap);
 
-	// s30 w2-native-instance: no own contentType — FP32 reads it from
-	// XML.prototype (xml_install_construct_proto_props); an own copy made it
-	// enumerate as an own member (gnash ExternalInterface.as:265).
-
-	// status is a virtual accessor on XML.prototype (see
-	// xml_install_construct_proto_props) — no own data prop here, otherwise it
-	// would shadow the coercing setter. The instance carries a hidden slot
-	// (__xml_status, DontEnum) defaulted to 0 that the getter reads; the
-	// prototype itself has no slot so XML.prototype.status reads undefined.
+	// status is an accessor on the prototype; the instance keeps the value in a
+	// hidden slot (__xml_status, DontEnum) that starts at 0.
 	xml_store_status(app_context, doc, 0.0);
 
+	if (utf8 != NULL && len > 0)
+		xml_parse_into(app_context, doc, utf8, len);
+	lazyProtoDefine(app_context, getProperty(doc, "__proto__", 9), xmlDefineLazyProps);
+}
+
+// xmlInitDocument with the constructor's arguments: a string source is parsed.
+static void xmlInitDocumentFromArgs(SWFAppContext* app_context, ASObject* doc, ActionVar* args, u32 num_args) {
+	if (num_args == 0 || args[0].type != ACTION_STACK_VALUE_STRING) {
+		xmlInitDocument(app_context, doc, NULL, 0);
+		return;
+	}
+	int cap = (int) args[0].str_size * 4 + 1;
+	char* buf = (char*) malloc((size_t) cap);
+	if (buf == NULL) { xmlInitDocument(app_context, doc, NULL, 0); return; }
+	int n = u16_to_utf8(varGetU16Ptr(&args[0]), args[0].str_size, buf, cap);
+	xmlInitDocument(app_context, doc, buf, n > 0 ? (u32) n : 0);
+	free(buf);
+}
+
+// Create a new XML document object on the built-in XML class.
+static ASObject* xml_create_document(SWFAppContext* app_context, const char* utf8, u32 len) {
+	initXMLPrototype(app_context);
+	ASObject* doc = xml_create_node(app_context, 1, NULL, 0, NULL, 0);
+	ActionVar pv = nativeCtorPrototypeValue(app_context, &g_xml_constructor, NULL);
+	setProperty(app_context, doc, "__proto__", 9, &pv);
+	xmlInitDocument(app_context, doc, utf8, len);
 	return doc;
 }
 
@@ -25896,18 +25911,8 @@ static MovieClip* findOrCreateMovieClip(SWFAppContext* app_context, const char* 
 				// Set __proto__ to TextField.prototype (SWF6+ only — in SWF5,
 				// MC textfields are not instanceof TextField).
 				initTextFieldPrototype(app_context);
-				if (g_swf_version >= 6 && !tfIsSwf5Sourced(mc) && g_textfield_constructor.prototype_obj != NULL) {
-					ActionVar proto_val = {0};
-					proto_val.type = ACTION_STACK_VALUE_OBJECT;
-					proto_val.data.numeric_value = (u64) g_textfield_constructor.prototype_obj;
-					setProperty(app_context, props, "__proto__", 9, &proto_val);
-					for (u32 pi = 0; pi < props->num_used; pi++) {
-						if (strcmp(props->properties[pi].name, "__proto__") == 0) {
-							props->properties[pi].flags &= ~PROPERTY_FLAG_ENUMERABLE;
-							break;
-						}
-					}
-				}
+				if (g_swf_version >= 6 && !tfIsSwf5Sourced(mc))
+					tfLinkFieldProto(app_context, props);
 				mc->ng_textfield_idx = tf_idx;
 				// Set width/height from the EditText bounds so
 				// actionIterateTextFieldGlyphs builds the right stencil mask
@@ -26161,19 +26166,8 @@ static MovieClip* findOrCreateMovieClip(SWFAppContext* app_context, const char* 
 				// Set __proto__ to TextField.prototype (SWF6+ only — in SWF5,
 				// MC textfields are not instanceof TextField).
 				initTextFieldPrototype(app_context);
-				if (g_swf_version >= 6 && !tfIsSwf5Sourced(mc) && g_textfield_constructor.prototype_obj != NULL) {
-					ActionVar proto_val = {0};
-					proto_val.type = ACTION_STACK_VALUE_OBJECT;
-					proto_val.data.numeric_value = (u64) g_textfield_constructor.prototype_obj;
-					setProperty(app_context, props, "__proto__", 9, &proto_val);
-					// Mark __proto__ as DontEnum
-					for (u32 pi = 0; pi < props->num_used; pi++) {
-						if (strcmp(props->properties[pi].name, "__proto__") == 0) {
-							props->properties[pi].flags &= ~PROPERTY_FLAG_ENUMERABLE;
-							break;
-						}
-					}
-				}
+				if (g_swf_version >= 6 && !tfIsSwf5Sourced(mc))
+					tfLinkFieldProto(app_context, props);
 
 				int tf_idx = ng_getTextFieldIdx(depth);
 				mc->ng_textfield_idx = tf_idx;
@@ -26591,18 +26585,8 @@ void actionInitDynTextFieldClone(SWFAppContext* app_context, MovieClip* mc) {
 
 	// In SWF5, MC textfields (including clones) are not instanceof TextField.
 	initTextFieldPrototype(app_context);
-	if (g_swf_version >= 6 && g_textfield_constructor.prototype_obj != NULL) {
-		ActionVar proto_val = {0};
-		proto_val.type = ACTION_STACK_VALUE_OBJECT;
-		proto_val.data.numeric_value = (u64) g_textfield_constructor.prototype_obj;
-		setProperty(app_context, props, "__proto__", 9, &proto_val);
-		for (u32 pi = 0; pi < props->num_used; pi++) {
-			if (strcmp(props->properties[pi].name, "__proto__") == 0) {
-				props->properties[pi].flags &= ~PROPERTY_FLAG_ENUMERABLE;
-				break;
-			}
-		}
-	}
+	if (g_swf_version >= 6)
+		tfLinkFieldProto(app_context, props);
 
 	// Default string properties
 	ActionVar sval = {0};
@@ -27373,12 +27357,47 @@ static int deferred_unload_room(void)
 		                 sizeof(MovieClip*), MAX_DEFERRED_UNLOADS);
 }
 
+// Unloading a movie removes the clips below it. Mark them when the script asks
+// for the unload; the ones marked go when the deferred unload runs, so a clip
+// created in between stays.
+static int clipIsBelow(MovieClip* ch, MovieClip* mc)
+{
+	int hops = 0;
+	for (MovieClip* p = ch->parent; p != NULL && hops < 64; p = p->parent, hops++)
+		if (p == mc) return 1;
+	return 0;
+}
+static SWFAppContext* g_deferred_unload_app = NULL;  // set with every mark
+static void markDescendantsForUnload(SWFAppContext* app_context, MovieClip* mc)
+{
+	g_deferred_unload_app = app_context;
+	for (int i = 0; i < child_mc_count; i++) {
+		MovieClip* ch = child_mc_cache[i];
+		if (ch != NULL && ch->depth != INT_MIN && clipIsBelow(ch, mc)) ch->unload_with_parent = 1;
+	}
+}
+static void removeDescendantsMarkedForUnload(SWFAppContext* app_context, MovieClip* mc)
+{
+	for (int i = 0; i < child_mc_count; i++) {
+		MovieClip* ch = child_mc_cache[i];
+		if (ch == NULL || ch->depth == INT_MIN || !ch->unload_with_parent || !clipIsBelow(ch, mc)) continue;
+		actionUnregisterTextFieldBindings(ch);
+		actionUnboundTextFieldsDrop(ch);
+		ch->avm1_removed = 1;
+		mcDropParentInstanceBinding(app_context, ch);
+		actionDeferDpropsRelease(app_context, ch);
+		ch->ng_textfield_idx = -1;
+		ch->depth = INT_MIN;
+	}
+}
+
 void actionProcessDeferredUnloads(void)
 {
 	for (int i = 0; i < g_deferred_unload_mc_count; i++) {
 		if (g_deferred_unload_mcs[i] != NULL) {
 			MovieClip* umc = g_deferred_unload_mcs[i];
 			umc->unloaded = 1;
+			if (umc != &root_movieclip) removeDescendantsMarkedForUnload(g_deferred_unload_app, umc);
 			// Reset MC properties to pre-load state
 			umc->currentframe = 0;
 			umc->framesloaded = 0;
@@ -33283,6 +33302,9 @@ static void syncTransformIfNeeded(MovieClip* mc) {
 // Static textfields have ng_textfield_idx >= 0 (index into metadata table).
 // Dynamic textfields (createTextField) have ng_textfield_idx == -2.
 #define MC_IS_TEXTFIELD(mc) ((mc)->ng_textfield_idx >= 0 || (mc)->ng_textfield_idx == -2)
+// _currentframe/_totalframes/_framesloaded are MovieClip-only: undefined on a
+// button (avm1/button_nested) and on a text field.
+#define MC_HAS_FRAMES(mc) (!(mc)->is_button_mc && !MC_IS_TEXTFIELD(mc))
 
 // Forward declaration for AS2 handler dispatch (defined later in this file)
 static void mc_call_as2_handler_ng(SWFAppContext* app_context, MovieClip* mc,
@@ -38301,6 +38323,15 @@ static void setCurrentContext(MovieClip* mc) {
 int g_settarget_context_changed = 0;
 // Saves the natural g_current_context before SetTarget changed it.
 MovieClip* g_settarget_saved_context = NULL;
+
+// 1 when the clip whose script is running has been removed. Event handlers run
+// without a base clip; theirs is the context they started with.
+static int scriptClipRemoved(void)
+{
+	MovieClip* c = g_base_clip;
+	if (c == NULL) c = g_settarget_context_changed ? g_settarget_saved_context : g_current_context;
+	return c != NULL && (c->avm1_removed || c->depth == INT_MIN);
+}
 
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 // Set when actionSetTarget() explicitly redirects to root ("_root" or "").
@@ -46183,6 +46214,25 @@ static void installAsBroadcaster(SWFAppContext* app_context, ASObject* obj)
     setPropertyWithFlags(app_context, obj, "broadcastMessage", 16, &fv, method_flags);
 }
 
+// The TextField and MovieClipLoader constructors give each instance its OWN
+// `_listeners` Array, holding the instance itself, DontEnum + DontDelete (Ruffle
+// edit_text.rs initialize_listeners; gnash TextField.as:169-171). The methods
+// are inherited from the prototype, which AsBroadcaster.initialize ran on.
+// Idempotent: listeners a script already added are kept.
+static void installOwnListeners(SWFAppContext* app_context, ASObject* props, const ActionVar* self)
+{
+    if (getProperty(props, "_listeners", 10) != NULL) return;
+    ASArray* la = allocArray(app_context, 4);
+    ActionVar entry = *self;
+    setArrayElement(app_context, la, 0, &entry);
+    ActionVar lv = {0};
+    lv.type = ACTION_STACK_VALUE_ARRAY;
+    lv.data.numeric_value = (u64)(uintptr_t) la;
+    // Not even an ASSetPropFlags unhide lists it (avm1/global_instance_decls).
+    setPropertyWithFlags(app_context, props, "_listeners", 10, &lv,
+                         PROPERTY_FLAG_WRITABLE | PROPERTY_FLAG_PERM_DONTENUM);
+}
+
 // See the forward declaration above initTextFieldPrototype.
 static void installTextFieldBroadcaster(SWFAppContext* app_context, MovieClip* mc)
 {
@@ -46198,29 +46248,19 @@ static void installTextFieldBroadcaster(SWFAppContext* app_context, MovieClip* m
     // Dejagnu.swf's _xtrace_win) is an SWF5 field: no TextField surface and
     // no first-instantiation prototype definition (TextField.as:42-45, 86).
     if (tfIsSwf5Sourced(mc)) return;
-    textFieldDefineProtoProps(app_context);
-    if (getProperty(props, "_listeners", 10) != NULL) return;
-
-    // Only `_listeners` is own on the instance (Ruffle edit_text.rs
-    // initialize_listeners; gnash TextField.as:169-171
-    // `!tf.hasOwnProperty('broadcastMessage')`): the methods are inherited
-    // from TextField.prototype, which AsBroadcaster.initialize ran on.
+    // createTextField under a replaced `_global.TextField` leaves both to that
+    // constructor (avm1/text_field_movie_clip_loader_own_listeners).
+    if (mc->ng_textfield_idx == -2 && tfReplacedGlobalCtor() != NULL) return;
+    initTextFieldPrototype(app_context);
     {
-        ASArray* la = allocArray(app_context, 4);
-        ActionVar lv = {0};
-        lv.type = ACTION_STACK_VALUE_ARRAY;
-        lv.data.numeric_value = (u64)(uintptr_t) la;
-        setPropertyWithFlags(app_context, props, "_listeners", 10, &lv, PROPERTY_FLAG_WRITABLE);
+        ActionVar pv = nativeCtorPrototypeValue(app_context, &g_textfield_constructor, NULL);
+        lazyProtoDefine(app_context, &pv, textFieldDefineLazyProps);
     }
 
-    ActionVar* lp = getProperty(props, "_listeners", 10);
-    if (lp == NULL || lp->type != ACTION_STACK_VALUE_ARRAY) return;
-    ASArray* arr = (ASArray*) (uintptr_t) lp->data.numeric_value;
-    if (arr == NULL) return;
     ActionVar self = {0};
     self.type = ACTION_STACK_VALUE_MOVIECLIP;
-    VAL(u64, &self.data.numeric_value) = (u64) mc;
-    setArrayElement(app_context, arr, 0, &self);
+    self.data.numeric_value = (u64)(uintptr_t) mc;
+    installOwnListeners(app_context, props, &self);
 }
 
 // Mark AsBroadcaster methods as SWF6+ (hidden in SWF5 via flash_flags).
@@ -46347,12 +46387,7 @@ char* actionVarToUtf8Alloc(SWFAppContext* app_context, ActionVar* v, u32* out_le
 
 ASObject* actionCreateXmlDocument(SWFAppContext* app_context, const char* utf8, u32 len)
 {
-	initXMLPrototype(app_context);
-	ASObject* doc = xml_create_document(app_context);
-	doc->native_type = NATIVE_XML;
-	if (utf8 != NULL && len > 0)
-		xml_parse_into(app_context, doc, utf8, len);
-	return doc;
+	return xml_create_document(app_context, utf8, len);
 }
 
 // AMF0 XML read (avm1_amf.c). Ruffle amf.rs `instantiate_amf0_xml` (f6dd758c2):
@@ -46506,7 +46541,7 @@ static int g_global_init_done = 0;
 
 // PrintJob.prototype:
 //   Method stubs (DONT_ENUM, WRITABLE, DONT_DELETE) only on SWF7+: start, addPage, send
-//   Numeric properties (orientation, etc.) are instance-only, NOT on prototype.
+//   Numeric properties (orientation, etc.) are lazy: printJobDefineLazyProps.
 //
 // Note: actionEnumerate2 uses LIFO stack, so properties are yielded in REVERSE insertion order.
 // constructor is set FIRST so it appears LAST in for-in; __proto__ set second.
@@ -46538,27 +46573,27 @@ static void initPrintJobPrototype(SWFAppContext* app_context, ASFunction* ctor)
 		setPropertyWithFlags(app_context, ctor->prototype_obj, "toString", 8, &ts_var, PROPERTY_FLAGS_DONTENUM);
 	}
 
-	// Numeric properties: SWF<=7 only (not present in SWF8+ per global_proto_decls test)
-	// Inserted in REVERSE of desired for-in order (LIFO enumeration reverses insertion order):
-	// Desired: orientation, pageWidth, pageHeight, paperWidth, paperHeight
-	// Insert:  paperHeight, paperWidth, pageHeight, pageWidth, orientation
-	if (g_swf_version < 8) {
-		ActionVar num_val = {0};
-		num_val.type = ACTION_STACK_VALUE_F64;
-		num_val.data.numeric_value = 0; // 0.0 as double
-		setPropertyWithFlags(app_context, ctor->prototype_obj, "paperHeight", 11, &num_val, PROPERTY_FLAG_ENUMERABLE);
-		setPropertyWithFlags(app_context, ctor->prototype_obj, "paperWidth", 10, &num_val, PROPERTY_FLAG_ENUMERABLE);
-		setPropertyWithFlags(app_context, ctor->prototype_obj, "pageHeight", 10, &num_val, PROPERTY_FLAG_ENUMERABLE);
-		setPropertyWithFlags(app_context, ctor->prototype_obj, "pageWidth", 9, &num_val, PROPERTY_FLAG_ENUMERABLE);
-		setPropertyWithFlags(app_context, ctor->prototype_obj, "orientation", 11, &num_val, PROPERTY_FLAG_ENUMERABLE);
-	}
-
 	// Method stubs: SWF7+ only (DONT_ENUM + DONT_DELETE = WRITABLE only)
 	if (g_swf_version >= 7) {
 		addStubMethodToProto(app_context, ctor->prototype_obj, "start", 5, PROPERTY_FLAG_WRITABLE);
 		addStubMethodToProto(app_context, ctor->prototype_obj, "addPage", 7, PROPERTY_FLAG_WRITABLE);
 		addStubMethodToProto(app_context, ctor->prototype_obj, "send", 4, PROPERTY_FLAG_WRITABLE);
 	}
+}
+
+// The lazy PrintJob members (avm1/print_job_prototype_lazy): read-only numbers.
+// Insertion = reverse of for..in (orientation, pageWidth, pageHeight,
+// paperWidth, paperHeight).
+static void printJobDefineLazyProps(SWFAppContext* app_context, ASObject* proto)
+{
+	static const char* const names[5] = {
+		"paperHeight", "paperWidth", "pageHeight", "pageWidth", "orientation"
+	};
+	ActionVar num_val = {0};
+	num_val.type = ACTION_STACK_VALUE_F64; // 0.0
+	for (int i = 0; i < 5; i++)
+		setPropertyWithFlags(app_context, proto, names[i], (u32) strlen(names[i]), &num_val,
+		                     PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE);
 }
 
 // Sound.prototype:
@@ -47106,7 +47141,8 @@ static ActiveNetStream* nsFindActive(ASObject* obj)
 }
 
 enum { NS_PROP_BUFFER_LENGTH, NS_PROP_BUFFER_TIME, NS_PROP_BYTES_LOADED,
-       NS_PROP_BYTES_TOTAL, NS_PROP_TIME, NS_PROP_CURRENT_FPS, NS_PROP_LIVE_DELAY };
+       NS_PROP_BYTES_TOTAL, NS_PROP_TIME, NS_PROP_CURRENT_FPS, NS_PROP_LIVE_DELAY,
+       NS_PROP_UNKNOWN };
 
 static ActionVar nsNativeGet(void* this_obj, int which)
 {
@@ -47132,6 +47168,9 @@ static ActionVar nsNativeGet(void* this_obj, int which)
 		v = (a && a->playing) ? a->elapsed_ms / 1000.0 : 0.0;
 		break;
 	}
+	// decodedFrames / videocodec / audiocodec: FP32 defines them, their values
+	// have not been measured.
+	case NS_PROP_UNKNOWN: return r;
 	default: v = 0.0; break;  // currentFps / liveDelay: no live decode rate
 	}
 	r.type = ACTION_STACK_VALUE_F64;
@@ -47149,6 +47188,7 @@ NS_GETTER(nsGetBytesTotal,   NS_PROP_BYTES_TOTAL)
 NS_GETTER(nsGetTime,         NS_PROP_TIME)
 NS_GETTER(nsGetCurrentFps,   NS_PROP_CURRENT_FPS)
 NS_GETTER(nsGetLiveDelay,    NS_PROP_LIVE_DELAY)
+NS_GETTER(nsGetUnknown,      NS_PROP_UNKNOWN)
 #undef NS_GETTER
 
 // NetStream.prototype.setBufferTime(t) — Ruffle netstream.rs set_buffer_time:
@@ -47175,30 +47215,49 @@ static ActionVar builtin_ns_setBufferTime(SWFAppContext* app_context, ActionVar*
 }
 
 static ASFunction g_ns_set_buffer_time_func;
-static ASFunction g_ns_prop_getter_funcs[7];
+static ASFunction g_ns_prop_getter_funcs[10];
 
-// Install the getter-only native properties on NetStream.prototype (idempotent).
-static void nsInstallNativeProps(SWFAppContext* app_context, ASObject* proto)
+// The lazy NetStream members (avm1/netstream_prototype_lazy), getter-only.
+// Insertion = reverse of FP32's for..in order (audiocodec first .. time last).
+static void netStreamDefineLazyProps(SWFAppContext* app_context, ASObject* proto)
 {
-	static const struct { const char* name; u32 len; Function2Ptr fn; } props[7] = {
-		{ "currentFps",   10, (Function2Ptr) nsGetCurrentFps },
-		{ "bufferLength", 12, (Function2Ptr) nsGetBufferLength },
-		{ "bufferTime",   10, (Function2Ptr) nsGetBufferTime },
-		{ "liveDelay",     9, (Function2Ptr) nsGetLiveDelay },
-		{ "time",          4, (Function2Ptr) nsGetTime },
-		{ "bytesLoaded",  11, (Function2Ptr) nsGetBytesLoaded },
-		{ "bytesTotal",   10, (Function2Ptr) nsGetBytesTotal },
+	static const struct { const char* name; Function2Ptr fn; } props[10] = {
+		{ "time",          (Function2Ptr) nsGetTime },
+		{ "currentFps",    (Function2Ptr) nsGetCurrentFps },
+		{ "bufferTime",    (Function2Ptr) nsGetBufferTime },
+		{ "bufferLength",  (Function2Ptr) nsGetBufferLength },
+		{ "liveDelay",     (Function2Ptr) nsGetLiveDelay },
+		{ "bytesLoaded",   (Function2Ptr) nsGetBytesLoaded },
+		{ "bytesTotal",    (Function2Ptr) nsGetBytesTotal },
+		{ "decodedFrames", (Function2Ptr) nsGetUnknown },
+		{ "videocodec",    (Function2Ptr) nsGetUnknown },
+		{ "audiocodec",    (Function2Ptr) nsGetUnknown },
 	};
-	if (proto == NULL || hasPropertyRaw(proto, "bufferTime", 10)) return;
-	for (int i = 0; i < 7; i++) {
+	for (int i = 0; i < 10; i++) {
 		ASFunction* g = &g_ns_prop_getter_funcs[i];
-		memset(g, 0, sizeof(ASFunction));
-		snprintf(g->name, sizeof(g->name), "get %s", props[i].name);
-		g->function_type = 2;
-		g->advanced_func = props[i].fn;
-		// A pre-existing plain slot (never expected) is replaced by the accessor.
-		setAddProperty(app_context, proto, props[i].name, props[i].len, g, NULL);
+		if (g->advanced_func == NULL) {
+			snprintf(g->name, sizeof(g->name), "get %s", props[i].name);
+			g->function_type = 2;
+			g->advanced_func = props[i].fn;
+		}
+		setAddProperty(app_context, proto, props[i].name, (u32) strlen(props[i].name), g, NULL);
 	}
+}
+
+// 1 when the constructor's first argument is a connected NetConnection. Only
+// then does the NetStream constructor do anything.
+static int nsArgIsConnected(const ActionVar* args, u32 num_args)
+{
+	extern ASFunction g_stub_ctors[];
+	if (num_args == 0 || args[0].type != ACTION_STACK_VALUE_OBJECT || args[0].data.numeric_value == 0)
+		return 0;
+	ASObject* nc = (ASObject*)(uintptr_t) args[0].data.numeric_value;
+	ActionVar* pv = getProperty(nc, "__proto__", 9);
+	if (pv == NULL || pv->type != ACTION_STACK_VALUE_OBJECT ||
+	    (ASObject*)(uintptr_t) pv->data.numeric_value != g_stub_ctors[10].prototype_obj)
+		return 0;
+	ActionVar* conn = getProperty(nc, "isConnected", 11);
+	return conn != NULL && conn->type == ACTION_STACK_VALUE_BOOLEAN && conn->data.numeric_value != 0;
 }
 
 // NetStream.prototype: 13 methods + 3 READ_ONLY undefined
@@ -47657,7 +47716,6 @@ static ActionVar videoAttachVideo(SWFAppContext* app_context, ActionVar* args, u
 
 static void videoDefineLazyProps(SWFAppContext* app_context, ASObject* proto)
 {
-	if (!lazyProtoMarkInitialized(proto)) return;
 	if (g_video_width_getter.advanced_func == NULL)
 	{
 		g_video_width_getter.function_type = 2;
@@ -47720,9 +47778,7 @@ void actionOnVideoPlaced(SWFAppContext* app_context, const char* instance_name, 
 			{
 				// an Array prototype gets the lazy props
 				// in its non-index bag; the instance __proto__ keeps ARRAY type.
-				ASArray* arr = (ASArray*)(uintptr_t) pv.data.numeric_value;
-				if (arr->props == NULL) { arr->props = allocObject(app_context, 4); retainObject(arr->props); }
-				videoDefineLazyProps(app_context, arr->props);
+				lazyProtoDefine(app_context, &pv, videoDefineLazyProps);
 				if (mc != NULL && mcIsTimelineVideo(mc))
 				{
 					if (mc->dynamic_props == NULL)
@@ -47738,7 +47794,12 @@ void actionOnVideoPlaced(SWFAppContext* app_context, const char* instance_name, 
 		}
 	}
 	if (proto == NULL) return;
-	videoDefineLazyProps(app_context, proto);
+	{
+		ActionVar proto_v = {0};
+		proto_v.type = ACTION_STACK_VALUE_OBJECT;
+		proto_v.data.numeric_value = (u64)(uintptr_t) proto;
+		lazyProtoDefine(app_context, &proto_v, videoDefineLazyProps);
+	}
 	if (mc != NULL && mcIsTimelineVideo(mc))
 	{
 		if (mc->dynamic_props == NULL)
@@ -47752,6 +47813,180 @@ void actionOnVideoPlaced(SWFAppContext* app_context, const char* instance_name, 
 		memset(st, 0, sizeof(*st));
 		st->mc = mc;
 	}
+}
+
+// The lazy Button member (avm1/button_prototype_lazy): SWF6+, like Video's.
+static void buttonDefineLazyProps(SWFAppContext* app_context, ASObject* proto)
+{
+	static const char* const names[1] = { "tabIndex" };
+	lazyProtoDefineUndefined(app_context, proto, names, 1, PROPERTY_FLAGS_DEFAULT);
+	ASProperty* p = findPropertyRaw(proto, "tabIndex", 8);
+	if (p != NULL) p->flash_flags = 0x0080;
+}
+
+// ---- The native constructors that work on the new object's prototype ----
+typedef enum {
+	LAZY_CTOR_NONE = 0, LAZY_CTOR_TEXTFORMAT, LAZY_CTOR_TEXTFIELD, LAZY_CTOR_BUTTON,
+	LAZY_CTOR_XML, LAZY_CTOR_NETSTREAM, LAZY_CTOR_PRINTJOB, LAZY_CTOR_MOVIECLIPLOADER
+} LazyCtorKind;
+
+static LazyCtorKind lazyCtorKind(const ASFunction* f)
+{
+	static const struct { const char* name; LazyCtorKind kind; } table[] = {
+		{ "TextFormat", LAZY_CTOR_TEXTFORMAT },
+		{ "TextField", LAZY_CTOR_TEXTFIELD },
+		{ "Button", LAZY_CTOR_BUTTON },
+		{ "XML", LAZY_CTOR_XML },
+		{ "NetStream", LAZY_CTOR_NETSTREAM },
+		{ "PrintJob", LAZY_CTOR_PRINTJOB },
+		{ "MovieClipLoader", LAZY_CTOR_MOVIECLIPLOADER },
+	};
+	if (f == NULL || f->simple_func != NULL || f->advanced_func != NULL) return LAZY_CTOR_NONE;
+	for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+		if (strcmp(f->name, table[i].name) == 0) return table[i].kind;
+	return LAZY_CTOR_NONE;
+}
+
+// The body of the native constructor, on an object that already has its
+// `__proto__`: a `new` instance, or the `this` of a super() call. `self` is what
+// a listener array holds for it (the MovieClip of a registered-class instance).
+// TextFormat and XML have their own super() entry points.
+static void nativeCtorInit(SWFAppContext* app_context, LazyCtorKind kind, ASObject* obj,
+                           const ActionVar* self, ActionVar* args, u32 num_args)
+{
+	const ActionVar* proto = getProperty(obj, "__proto__", 9);
+	u8 native = NATIVE_NONE;
+	switch (kind) {
+	case LAZY_CTOR_TEXTFORMAT:
+		textFormatConstructNew(app_context, obj, args, num_args);
+		return;
+	case LAZY_CTOR_XML:
+		xmlInitDocumentFromArgs(app_context, obj, args, num_args);
+		return;
+	case LAZY_CTOR_TEXTFIELD:
+		native = NATIVE_TEXTFIELD;
+		lazyProtoDefine(app_context, proto, textFieldDefineLazyProps);
+		installOwnListeners(app_context, obj, self);
+		break;
+	case LAZY_CTOR_BUTTON:
+		native = NATIVE_BUTTON;
+		lazyProtoDefine(app_context, proto, buttonDefineLazyProps);
+		break;
+	case LAZY_CTOR_PRINTJOB:
+		native = NATIVE_PRINTJOB;
+		lazyProtoDefine(app_context, proto, printJobDefineLazyProps);
+		break;
+	case LAZY_CTOR_MOVIECLIPLOADER:
+		native = NATIVE_MOVIECLIPLOADER;
+		installOwnListeners(app_context, obj, self);
+		break;
+	case LAZY_CTOR_NETSTREAM:
+		if (nsArgIsConnected(args, num_args))
+			lazyProtoDefine(app_context, proto, netStreamDefineLazyProps);
+		break;
+	default:
+		break;
+	}
+	if (native != NATIVE_NONE && obj->native_type == NATIVE_NONE)
+		obj->native_type = native;
+}
+
+// `new ctor(args)` for those constructors, whatever expression named `ctor`.
+// Returns 0 (nothing done) for any other function.
+static int nativeConstruct(SWFAppContext* app_context, ASFunction* ctor,
+                           ActionVar* args, u32 num_args, ActionVar* out)
+{
+	LazyCtorKind kind = lazyCtorKind(ctor);
+	if (kind == LAZY_CTOR_NONE) return 0;
+	// An SWF5 TextField instance has its members itself (actionNewObject).
+	if (kind == LAZY_CTOR_TEXTFIELD && g_swf_version < 6) return 0;
+
+	ASFunction* builtin = NULL;
+	ASObject* obj;
+	switch (kind) {
+	case LAZY_CTOR_TEXTFORMAT:
+		initTextFormatPrototype(app_context);
+		builtin = &g_textformat_constructor;
+		obj = allocObject(app_context, 24);
+		break;
+	case LAZY_CTOR_TEXTFIELD:
+		initTextFieldPrototype(app_context);
+		builtin = &g_textfield_constructor;
+		obj = allocObject(app_context, 8);
+		break;
+	case LAZY_CTOR_XML:
+		initXMLPrototype(app_context);
+		builtin = &g_xml_constructor;
+		obj = xml_create_node(app_context, 1, NULL, 0, NULL, 0);
+		break;
+	default:
+		obj = allocObject(app_context, 8);
+		break;
+	}
+
+	ActionVar pv = nativeCtorPrototypeValue(app_context, ctor, builtin);
+	setPropertyWithFlags(app_context, obj, "__proto__", 9, &pv, PROPERTY_FLAGS_DONTENUM);
+	// super() finds the native constructor through `__constructor__` when an
+	// instance serves as a subclass's prototype (avm1/xml_loaded).
+	ActionVar cv = {0};
+	cv.type = ACTION_STACK_VALUE_FUNCTION;
+	cv.data.numeric_value = (u64)(uintptr_t) ctor;
+	if (g_swf_version < 7)
+		setPropertyWithFlags(app_context, obj, "constructor", 11, &cv, PROPERTY_FLAGS_DONTENUM);
+	setPropertyWithFlags(app_context, obj, "__constructor__", 15, &cv, PROPERTY_FLAGS_DONTENUM);
+
+	out->type = ACTION_STACK_VALUE_OBJECT;
+	out->str_size = 0;
+	out->data.numeric_value = (u64)(uintptr_t) obj;
+	nativeCtorInit(app_context, kind, obj, out, args, num_args);
+	return 1;
+}
+
+// The constructor a bare `new Name()` of a built-in class uses: the native
+// function `_global` has under that name now, else the built-in one.
+static ASFunction* nativeCtorByName(const char* name, ASFunction* builtin)
+{
+	ASObject* g = getActiveGlobal();
+	ActionVar* v = (g != NULL) ? getProperty(g, name, (u32) strlen(name)) : NULL;
+	if (v != NULL && v->type == ACTION_STACK_VALUE_FUNCTION) {
+		ASFunction* f = (ASFunction*)(uintptr_t) v->data.numeric_value;
+		if (f != NULL && strcmp(f->name, name) == 0 && lazyCtorKind(f) != LAZY_CTOR_NONE) return f;
+	}
+	return builtin;
+}
+
+// A Button display object was placed: the Button constructor runs for it, so
+// the prototype `_global.Button` has now gets tabIndex. Its clip keeps that
+// prototype, whatever is assigned to Button.prototype later; the wrapper is only
+// built here for a prototype a script assigned, as the stock one is what a
+// wrapper without `__proto__` falls back to. Before the globals exist (no script
+// ran yet) the definition waits for ensureGlobalInit.
+static int g_button_globals_ready = 0;       // ensureGlobalInit has finished
+static int g_button_placed_before_init = 0;
+void actionOnButtonPlaced(SWFAppContext* app_context, const char* instance_name)
+{
+	extern MovieClip root_movieclip;
+	extern ASFunction g_stub_ctors[];
+	if (!g_button_globals_ready) { g_button_placed_before_init = 1; return; }
+	ActionVar pv = nativeCtorPrototypeValue(app_context, &g_stub_ctors[1], NULL);
+	int is_stock = (pv.type == ACTION_STACK_VALUE_OBJECT &&
+	                (ASObject*)(uintptr_t) pv.data.numeric_value == g_button_stock_proto);
+	if (!is_stock && instance_name != NULL)
+	{
+		MovieClip* parent = g_current_context ? g_current_context : &root_movieclip;
+		MovieClip* mc = findOrCreateMovieClip(app_context, instance_name, parent);
+		if (mc != NULL)
+		{
+			if (mc->dynamic_props == NULL)
+				mc->dynamic_props = (void*) allocDynamicProps(app_context, 8);
+			// A clip that already has its prototype is a live Button being
+			// moved (this runs for in-place modifies too), not a new one.
+			if (getProperty((ASObject*) mc->dynamic_props, "__proto__", 9) != NULL) return;
+			setPropertyWithFlags(app_context, (ASObject*) mc->dynamic_props, "__proto__", 9, &pv,
+			                     PROPERTY_FLAGS_DONTENUM);
+		}
+	}
+	lazyProtoDefine(app_context, &pv, buttonDefineLazyProps);
 }
 
 // ---------------------------------------------------------------------------
@@ -47982,9 +48217,7 @@ static ActionVar builtin_xmlsocket_onData(SWFAppContext* app_context, ActionVar*
 	ASObject* sock = (ASObject*) this_obj;
 	if (sock == NULL) return ret;
 
-	initXMLPrototype(app_context);
-	ASObject* doc = xml_create_document(app_context);
-	doc->native_type = NATIVE_XML;
+	ASObject* doc = NULL;
 	if (arg_count > 0 && args[0].type == ACTION_STACK_VALUE_STRING)
 	{
 		const uint16_t* u16 = varGetU16Ptr(&args[0]);
@@ -47993,10 +48226,11 @@ static ActionVar builtin_xmlsocket_onData(SWFAppContext* app_context, ActionVar*
 		if (buf != NULL)
 		{
 			u32 utf8_len = (u32) u16_to_utf8(u16, u16_len, buf, u16_len * 4 + 1);
-			xml_parse_into(app_context, doc, buf, utf8_len);
+			doc = xml_create_document(app_context, buf, utf8_len);
 			free(buf);
 		}
 	}
+	if (doc == NULL) doc = xml_create_document(app_context, NULL, 0);
 	ActionVar xv = {0};
 	xv.type = ACTION_STACK_VALUE_OBJECT;
 	xv.data.numeric_value = (u64) doc;
@@ -49883,6 +50117,7 @@ static void initButtonPrototype(SWFAppContext* app_context, ASFunction* ctor)
 	if (ctor->prototype_obj != NULL) return;
 	ctor->prototype_obj = allocObject(app_context, 20);
 	retainObject(ctor->prototype_obj);
+	if (ctor == &g_stub_ctors[1]) g_button_stock_proto = ctor->prototype_obj;
 	// constructor first (enumerated last in LIFO)
 	ActionVar ctor_var = {0};
 	ctor_var.type = ACTION_STACK_VALUE_FUNCTION;
@@ -49915,8 +50150,7 @@ static void initButtonPrototype(SWFAppContext* app_context, ASFunction* ctor)
 	setPropertyWithFlags(app_context, ctor->prototype_obj, "filters", 7, &undef_val, PROPERTY_FLAG_ENUMERABLE);
 	setPropertyWithFlags(app_context, ctor->prototype_obj, "cacheAsBitmap", 13, &undef_val, PROPERTY_FLAG_ENUMERABLE);
 	setPropertyWithFlags(app_context, ctor->prototype_obj, "blendMode", 9, &undef_val, PROPERTY_FLAG_ENUMERABLE);
-	// tabIndex: enumerable by default on buttons (shows up in for..in even before being set)
-	setProperty(app_context, ctor->prototype_obj, "tabIndex", 8, &undef_val);
+	// tabIndex is lazy: buttonDefineLazyProps.
 }
 
 // Color.prototype: 4 methods (DONT_ENUM + READ_ONLY)
@@ -53035,7 +53269,7 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 	}
 
 	// Fix Object constructor (g_ctors[0]) own_props: reorder + set READ_ONLY flags.
-	// Expected LIFO enum: registerClass(DONT_ENUM+READ_ONLY), __proto__(READ_ONLY), constructor(READ_ONLY), prototype(DONT_ENUM+READ_ONLY)
+	// Expected LIFO enum: registerClass, __proto__, constructor, prototype, all DONT_ENUM+READ_ONLY
 	// Current insertion order: registerClass, prototype, constructor, __proto__
 	// Need to rebuild with: prototype, constructor, __proto__, registerClass (reverse of expected LIFO)
 	if (g_ctors[0].own_props != NULL) {
@@ -53049,20 +53283,20 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 			pv.data.numeric_value = (u64)g_ctors[0].prototype_obj;
 			setPropertyWithFlags(app_context, new_props, "prototype", 9, &pv, PROPERTY_FLAG_CONFIGURABLE);
 		}
-		// constructor (READ_ONLY = ENUMERABLE + CONFIGURABLE = 0x05)
+		// constructor (DONT_ENUM + READ_ONLY: FP32 lists nothing for `for (k in Object)`)
 		{
 			ActionVar* ex = getProperty(old, "constructor", 11);
 			if (ex) setPropertyWithFlags(app_context, new_props, "constructor", 11, ex,
-				PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE);
+				PROPERTY_FLAG_CONFIGURABLE);
 		}
-		// __proto__ (READ_ONLY = 0x05)
+		// __proto__ (DONT_ENUM + READ_ONLY)
 		{
 			ASProperty* exp_ = findPropertyRaw(old, "__proto__", 9);
 			ActionVar* ex = exp_ ? &exp_->value : NULL;
 			if (ex) {
 				u16 ff = exp_->flash_flags;
 				setPropertyWithFlags(app_context, new_props, "__proto__", 9, ex,
-					PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE);
+					PROPERTY_FLAG_CONFIGURABLE);
 				// B6: keep the SWF6 flag (Object.__proto__ is undefined in
 				// SWF5 until ASSetPropFlags(Object, null, 8, 129), Object.as:33)
 				ASProperty* np_ = findPropertyRaw(new_props, "__proto__", 9);
@@ -53089,8 +53323,11 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 	}
 	avm1NativeStubsInstall(app_context);
 	// FP32-golden native-object reconcile (s30 W2-a): attributes, for..in order and
-	// `.prototype` presence of every native member. Must stay the last step.
+	// `.prototype` presence of every native member. Must stay the last step
+	// that builds a class.
 	avm1NativeTableApply(app_context);
+	g_button_globals_ready = 1;
+	if (g_button_placed_before_init) actionOnButtonPlaced(app_context, NULL);
 }
 
 // ---- AVM1 native-object table (s30 w1-native-table / W2-a): FP32-golden-driven reconcile ----
@@ -55476,8 +55713,10 @@ check_special_vars:
 			// root (per gnash opcode_guard_test: "getVariable will ascend to _root!").
 			// Ruffle: target_clip_or_root() falls back to root for variable lookups
 			// when target_clip is None, so _target reads root's "/" path.
+			// In a script whose own clip was removed even _target is undefined
+			// (avm1/unload_movie_removed_clip_targets).
 			extern int g_settarget_invalid;
-			if (g_settarget_invalid && strcasecmp(var_name, "_target") != 0) {
+			if (g_settarget_invalid && (strcasecmp(var_name, "_target") != 0 || scriptClipRemoved())) {
 				PUSH(ACTION_STACK_VALUE_UNDEFINED, 0);
 				return;
 			}
@@ -57092,6 +57331,20 @@ void actionSetTarget2(SWFAppContext* app_context)
 		} else {
 			// NULL or removed MovieClip → reset to base clip
 			MovieClip* base = g_base_clip ? g_base_clip : &root_movieclip;
+			if (scriptClipRemoved()) {
+				// The script's own clip is gone too: no target at all, the
+				// state a failed tellTarget leaves (actionSetTarget).
+				extern int g_settarget_explicit_root;
+				extern int g_settarget_invalid;
+				extern int g_settarget_none;
+				if (!g_settarget_context_changed) g_settarget_saved_context = g_current_context;
+				g_settarget_context_changed = 1;
+				setCurrentContext(&root_movieclip);
+				g_settarget_explicit_root = 0;
+				g_settarget_invalid = 1;
+				g_settarget_none = 1;
+				return;
+			}
 			if (base->depth == INT_MIN) base = &root_movieclip;
 			setCurrentContext(base);
 			picked = base;
@@ -57279,9 +57532,11 @@ void actionGetProperty(SWFAppContext* app_context)
 			{ double _s = mc ? mc->yscale : 100.0; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_s)); }
 			return;
 		case 4:  // _currentframe
+			if (mc && !MC_HAS_FRAMES(mc)) { PUSH(ACTION_STACK_VALUE_UNDEFINED, 0); return; }
 			value = mc ? (float)mc->currentframe : 1.0f;
 			break;
 		case 5:  // _totalframes
+			if (mc && !MC_HAS_FRAMES(mc)) { PUSH(ACTION_STACK_VALUE_UNDEFINED, 0); return; }
 			value = mc ? (float)mc->totalframes : 1.0f;
 			break;
 		case 6:  // _alpha
@@ -57305,6 +57560,7 @@ void actionGetProperty(SWFAppContext* app_context)
 			is_string = 1;
 			break;
 		case 12: // _framesloaded
+			if (mc && !MC_HAS_FRAMES(mc)) { PUSH(ACTION_STACK_VALUE_UNDEFINED, 0); return; }
 			value = mc ? (mc->load_failed ? -1.0f : (float)mc->framesloaded) : 1.0f;
 			break;
 		case 13: // _name
@@ -60320,12 +60576,29 @@ int actionCall(SWFAppContext* app_context)
  * @param load_target_flag Target type: 0=window, 1=sprite
  * @param load_variables_flag Load type: 0=content, 1=variables
  */
+// The clip an empty target path stands for in loadMovie / unloadMovie /
+// loadVariables: the current target. NULL when there is none, i.e. after a
+// failed tellTarget or once the script's own clip was removed (Ruffle
+// activation.rs action_get_url_2; avm1/unload_movie_removed_clip_targets).
+static MovieClip* gu2EmptyPathTarget(void)
+{
+	extern int g_settarget_none;
+	if (g_settarget_none) return NULL;
+	if (!g_settarget_context_changed && scriptClipRemoved()) return NULL;
+	MovieClip* mc = (g_current_context != NULL) ? g_current_context : &root_movieclip;
+	return (mc->avm1_removed || mc->depth == INT_MIN) ? NULL : mc;
+}
+
 void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_target_flag, u8 load_variables_flag)
 {
 	// Pop target from stack — save MC pointer before convertString destroys it
 	MovieClip* _gu2_target_mc = NULL;
 	if (STACK_TOP_TYPE == ACTION_STACK_VALUE_MOVIECLIP) {
 		_gu2_target_mc = (MovieClip*) VAL(u64, &STACK_TOP_VALUE);
+		// A reference to a removed clip is its (empty) path.
+		if (_gu2_target_mc != NULL &&
+		    (_gu2_target_mc->avm1_removed || _gu2_target_mc->depth == INT_MIN))
+			_gu2_target_mc = NULL;
 	}
 	char target_str[17];
 	ActionVar target_var;
@@ -60382,6 +60655,8 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 
 		// Resolve target MC: prefer direct MC pointer, then _root/_level, then name lookup
 		MovieClip* _gu2_mc = _gu2_target_mc;
+		if (_gu2_mc == NULL && target_utf8[0] == '\0')
+			_gu2_mc = gu2EmptyPathTarget();
 		if (_gu2_mc == NULL && target_utf8[0] != '\0') {
 			// Check _root / _level0 / _levelN
 			if (strcmp(target_utf8, "_root") == 0 || strcmp(target_utf8, "_level0") == 0) {
@@ -60432,6 +60707,7 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 				// Defer marking MC as unloaded until next frame (Flash defers unload state)
 				if (deferred_unload_room()) {
 					g_deferred_unload_mcs[g_deferred_unload_mc_count++] = _gu2_mc;
+					if (_gu2_mc != &root_movieclip) markDescendantsForUnload(app_context, _gu2_mc);
 				}
 			}
 			return;
@@ -60588,8 +60864,10 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 				// form, and the reload was silently dropped.
 				extern MovieClip root_movieclip;
 				_lv_mc = &root_movieclip;
-			} else if (strcmp(target_utf8, "this") == 0 || strcmp(target_utf8, "") == 0) {
-				// "this" or empty → current context (root)
+			} else if (target_utf8[0] == '\0') {
+				_lv_mc = gu2EmptyPathTarget();
+			} else if (strcmp(target_utf8, "this") == 0) {
+				// "this" → current context (root)
 				extern MovieClip root_movieclip;
 				_lv_mc = (g_current_context != NULL) ? g_current_context : &root_movieclip;
 			} else {
@@ -66556,9 +66834,9 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			if (strcasecmp(prop_name, "_height") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_eh)); return; }
 			// _currentframe/_totalframes/_framesloaded are MovieClip-only; on a
 			// TextField they are undefined (TextField.as:615-625) — fall through.
-			if (strcasecmp(prop_name, "_currentframe") == 0 && !MC_IS_TEXTFIELD(mc)) { float v = mc->unloaded ? 0.0f : (float)mc->currentframe; PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
-			if (strcasecmp(prop_name, "_totalframes") == 0 && !MC_IS_TEXTFIELD(mc)) { float v = mc->unloaded ? 0.0f : (mc->load_failed ? 0.0f : (float)mc->totalframes); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
-			if (strcasecmp(prop_name, "_framesloaded") == 0 && !MC_IS_TEXTFIELD(mc)) { float v = mc->unloaded ? 0.0f : (mc->load_failed ? -1.0f : (float)mc->framesloaded); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
+			if (strcasecmp(prop_name, "_currentframe") == 0 && MC_HAS_FRAMES(mc)) { float v = mc->unloaded ? 0.0f : (float)mc->currentframe; PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
+			if (strcasecmp(prop_name, "_totalframes") == 0 && MC_HAS_FRAMES(mc)) { float v = mc->unloaded ? 0.0f : (mc->load_failed ? 0.0f : (float)mc->totalframes); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
+			if (strcasecmp(prop_name, "_framesloaded") == 0 && MC_HAS_FRAMES(mc)) { float v = mc->unloaded ? 0.0f : (mc->load_failed ? -1.0f : (float)mc->framesloaded); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
 			if (strcasecmp(prop_name, "_name") == 0) {
 				if (isLevelRootMC(mc)) { PUSH_STR("", 0); return; }
 				PUSH_STR(mc->name, strlen(mc->name));
@@ -68412,33 +68690,22 @@ void actionNewObject(SWFAppContext* app_context)
 				return;
 			}
 		}
-		// Creates an empty object with __proto__ set to TextField.prototype
-		ASObject* tf_obj = allocObject(app_context, 4);
-		tf_obj->native_type = NATIVE_TEXTFIELD;
-		initTextFieldPrototype(app_context);
-		// `new TextField()` is a first instantiation too (Flash-authored
-		// avm1/textfield_props_swf6 enumerates the native props on
-		// TextField.prototype right after it).
-		textFieldDefineProtoProps(app_context);
-		if (g_textfield_constructor.prototype_obj != NULL)
 		{
-			ActionVar proto_var = {0};
-			proto_var.type = ACTION_STACK_VALUE_OBJECT;
-			proto_var.data.numeric_value = (u64) g_textfield_constructor.prototype_obj;
-			setProperty(app_context, tf_obj, "__proto__", 9, &proto_var);
-			// Mark __proto__ as DontEnum
-			for (u32 i = 0; i < tf_obj->num_used; i++) {
-				if (strcmp(tf_obj->properties[i].name, "__proto__") == 0) {
-					tf_obj->properties[i].flags &= ~PROPERTY_FLAG_ENUMERABLE;
-					break;
-				}
+			ActionVar _tf_out = {0};
+			if (nativeConstruct(app_context, nativeCtorByName("TextField", &g_textfield_constructor),
+			                    args, num_args, &_tf_out))
+			{
+				pushVar(app_context, &_tf_out);
+				return;
 			}
 		}
-		else
+		// SWF5: an object linked to TextField.prototype, with the members its own.
+		initTextFieldPrototype(app_context);
+		ASObject* tf_obj = allocObject(app_context, 4);
+		tf_obj->native_type = NATIVE_TEXTFIELD;
 		{
-			// Prototype init was skipped (shouldn't happen — initTextFieldPrototype
-			// always creates a prototype object). Fall back to Object.prototype.
-			setObjectProto(app_context, tf_obj);
+			ActionVar proto_var = nativeCtorPrototypeValue(app_context, &g_textfield_constructor, NULL);
+			setPropertyWithFlags(app_context, tf_obj, "__proto__", 9, &proto_var, PROPERTY_FLAGS_DONTENUM);
 		}
 		if (g_swf_version < 6)
 		{
@@ -68485,26 +68752,19 @@ void actionNewObject(SWFAppContext* app_context)
 	else if (strcmp(ctor_name, "TextFormat") == 0)
 	{
 		// Handle TextFormat constructor — new TextFormat(font?, size?, color?, bold?, italic?, underline?, url?, target?, align?, leftMargin?, rightMargin?, indent?, leading?)
-		ASObject* tf_obj = textFormatConstructNew(app_context, args, num_args);
-		new_obj = tf_obj;
-		PUSH(ACTION_STACK_VALUE_OBJECT, (u64) new_obj);
+		ActionVar _tfmt_out = {0};
+		(void) nativeConstruct(app_context, nativeCtorByName("TextFormat", &g_textformat_constructor),
+		                       args, num_args, &_tfmt_out);
+		pushVar(app_context, &_tfmt_out);
 		return;
 	}
 	else if (strcmp(ctor_name, "XML") == 0)
 	{
 		// Handle XML constructor — new XML(source?)
-		initXMLPrototype(app_context);
-		ASObject* xml_doc = xml_create_document(app_context);
-		xml_doc->native_type = NATIVE_XML;
-		if (num_args > 0 && args[0].type == ACTION_STACK_VALUE_STRING)
-		{
-			char _xml_ctor_buf[4096];
-			const uint16_t* _xml_ctor_u16 = varGetU16Ptr(&args[0]);
-			u16_to_utf8(_xml_ctor_u16, args[0].str_size, _xml_ctor_buf, sizeof(_xml_ctor_buf));
-			u32 src_len = (u32)strlen(_xml_ctor_buf);
-			xml_parse_into(app_context, xml_doc, _xml_ctor_buf, src_len);
-		}
-		PUSH(ACTION_STACK_VALUE_OBJECT, (u64) xml_doc);
+		ActionVar _xml_out = {0};
+		(void) nativeConstruct(app_context, nativeCtorByName("XML", &g_xml_constructor),
+		                       args, num_args, &_xml_out);
+		pushVar(app_context, &_xml_out);
 		return;
 	}
 	else if (strcmp(ctor_name, "XMLNode") == 0)
@@ -68839,21 +69099,16 @@ void actionNewObject(SWFAppContext* app_context)
 			pushBitmapDataConstruct(app_context, args, num_args);
 			return;
 		}
-		// s30 w2-native-instance: an alias of the XML constructor
-		// (`var C = eval("_global.XML"); new C(src)`, avm1/global_instance_decls)
-		// builds a real XML document, same as the named `new XML(src)` arm.
-		if (ctor_func != NULL && g_xml_constructor_init && ctor_func == &g_xml_constructor)
+		// Native constructors that work on the new object's prototype, also
+		// under an alias (`var C = eval("_global.XML"); new C(src)`,
+		// avm1/global_instance_decls).
 		{
-			ASObject* xml_doc = xml_create_document(app_context);
-			xml_doc->native_type = NATIVE_XML;
-			if (num_args > 0 && args[0].type == ACTION_STACK_VALUE_STRING)
+			ActionVar _nc_out = {0};
+			if (nativeConstruct(app_context, ctor_func, args, num_args, &_nc_out))
 			{
-				char _xml_alias_buf[4096];
-				u16_to_utf8(varGetU16Ptr(&args[0]), args[0].str_size, _xml_alias_buf, sizeof(_xml_alias_buf));
-				xml_parse_into(app_context, xml_doc, _xml_alias_buf, (u32)strlen(_xml_alias_buf));
+				pushVar(app_context, &_nc_out);
+				return;
 			}
-			PUSH(ACTION_STACK_VALUE_OBJECT, (u64) xml_doc);
-			return;
 		}
 
 		// An alias of the Array constructor (`var A = Array; new A(2)`) builds a
@@ -68893,9 +69148,6 @@ void actionNewObject(SWFAppContext* app_context)
 				}
 				else if (strcmp(_nat_name, "LoadVars") == 0) obj->native_type = NATIVE_LOADVARS;
 				else if (strcmp(_nat_name, "LocalConnection") == 0) obj->native_type = NATIVE_LOCALCONNECTION;
-				else if (strcmp(_nat_name, "MovieClipLoader") == 0) obj->native_type = NATIVE_MOVIECLIPLOADER;
-				else if (strcmp(_nat_name, "PrintJob") == 0) obj->native_type = NATIVE_PRINTJOB;
-				else if (strcmp(_nat_name, "Button") == 0) obj->native_type = NATIVE_BUTTON;
 				else if (_nat_alias && (
 					strcmp(_nat_name, "BevelFilter") == 0 ||
 					strcmp(_nat_name, "BlurFilter") == 0 ||
@@ -69136,44 +69388,8 @@ void actionNewObject(SWFAppContext* app_context)
 
 			popSuperContext();
 
-			// MovieClipLoader constructor: auto-add self as first listener
-			if (ctor_func == &g_stub_ctors[9]) {
-				ASArray* listeners = allocArray(app_context, 4);
-				ActionVar self_var = {0};
-				self_var.type = ACTION_STACK_VALUE_OBJECT;
-				self_var.data.numeric_value = (u64)new_obj;
-				setArrayElement(app_context, listeners, 0, &self_var);
-				ActionVar arr_var = {0};
-				arr_var.type = ACTION_STACK_VALUE_ARRAY;
-				arr_var.data.numeric_value = (u64)listeners;
-				setProperty(app_context, (ASObject*)new_obj, "_listeners", 10, &arr_var);
-			}
-
 			// (ContextMenu / ContextMenuItem: their bodies run as the constructors'
 			// advanced_func above — builtin_contextmenu_ctor / _item_ctor.)
-
-			// NetStream constructor: install native data properties on prototype
-			// when constructed with a connected NetConnection argument.
-			// Flash lazily registers properties like currentFps on the prototype
-			// the first time a NetStream is created with a connected NC.
-			if (ctor_func == &g_stub_ctors[11] && num_args >= 1 &&
-			    args[0].type == ACTION_STACK_VALUE_OBJECT && args[0].data.numeric_value != 0) {
-				ASObject* nc_obj = (ASObject*)(uintptr_t)args[0].data.numeric_value;
-				// Verify it's a real NetConnection (not a plain object)
-				ActionVar* nc_proto = getProperty(nc_obj, "__proto__", 9);
-				if (nc_proto != NULL && nc_proto->type == ACTION_STACK_VALUE_OBJECT &&
-				    (ASObject*)(uintptr_t)nc_proto->data.numeric_value == g_stub_ctors[10].prototype_obj) {
-					// Check if the NetConnection is connected
-					ActionVar* is_conn = getProperty(nc_obj, "isConnected", 11);
-					if (is_conn != NULL && is_conn->type == ACTION_STACK_VALUE_BOOLEAN &&
-					    is_conn->data.numeric_value != 0) {
-						// Install the getter-only native data properties
-						// (currentFps, bufferLength, bufferTime, liveDelay,
-						// time, bytesLoaded, bytesTotal) on the prototype.
-						nsInstallNativeProps(app_context, ctor_func->prototype_obj);
-					}
-				}
-			}
 
 			PUSH(ACTION_STACK_VALUE_OBJECT, (u64) new_obj);
 			return;
@@ -69332,6 +69548,17 @@ void actionNewMethod(SWFAppContext* app_context)
 					setBitmapNative(bmp, native);
 					PUSH(ACTION_STACK_VALUE_OBJECT, (u64) bmp);
 					return;
+				}
+
+				// `new C()` with C in a register or parameter compiles to this
+				// form too (avm1/*_prototype_lazy).
+				{
+					ActionVar _nc_out = {0};
+					if (nativeConstruct(app_context, func, args, num_args, &_nc_out))
+					{
+						pushVar(app_context, &_nc_out);
+						return;
+					}
 				}
 
 				// Create new object for 'this' context
@@ -69605,6 +69832,15 @@ void actionNewMethod(SWFAppContext* app_context)
 
 	// 6. Create new object based on constructor name
 	void* new_obj = NULL;
+
+	{
+		ActionVar _nc_out = {0};
+		if (nativeConstruct(app_context, user_ctor_func, args, num_args, &_nc_out))
+		{
+			pushVar(app_context, &_nc_out);
+			return;
+		}
+	}
 
 	if (ctor_name != NULL && strcmp(ctor_name, "Array") == 0)
 	{
@@ -69963,9 +70199,6 @@ void actionNewMethod(SWFAppContext* app_context)
 			}
 			else if (strcmp(ctor_name, "LoadVars") == 0) new_obj_inst->native_type = NATIVE_LOADVARS;
 			else if (strcmp(ctor_name, "LocalConnection") == 0) new_obj_inst->native_type = NATIVE_LOCALCONNECTION;
-			else if (strcmp(ctor_name, "MovieClipLoader") == 0) new_obj_inst->native_type = NATIVE_MOVIECLIPLOADER;
-			else if (strcmp(ctor_name, "PrintJob") == 0) new_obj_inst->native_type = NATIVE_PRINTJOB;
-			else if (strcmp(ctor_name, "Button") == 0) new_obj_inst->native_type = NATIVE_BUTTON;
 			else if (strcmp(ctor_name, "FileReference") == 0) {
 				new_obj_inst->native_type = NATIVE_FILEREF;
 				filerefDefineOwnListeners(app_context, new_obj_inst);
@@ -71095,9 +71328,16 @@ static int getMCBuiltinProperty(MovieClip* mc, const char* name, u32 name_len, A
 	if (strcasecmp(name, "_width") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &_ew, 8); return 1; }
 	if (strcasecmp(name, "_height") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &_eh, 8); return 1; }
 	// Frame properties are MovieClip-only — undefined on a TextField.
-	if (strcasecmp(name, "_currentframe") == 0 && !MC_IS_TEXTFIELD(mc)) { float v = (float)mc->currentframe; result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
-	if (strcasecmp(name, "_totalframes") == 0 && !MC_IS_TEXTFIELD(mc)) { float v = mc->load_failed ? 0.0f : (float)mc->totalframes; result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
-	if (strcasecmp(name, "_framesloaded") == 0 && !MC_IS_TEXTFIELD(mc)) { float v = mc->load_failed ? -1.0f : (float)mc->framesloaded; result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
+	if (mc->is_button_mc && (strcasecmp(name, "_currentframe") == 0 ||
+	    strcasecmp(name, "_totalframes") == 0 || strcasecmp(name, "_framesloaded") == 0)) {
+		// Resolved here, not further out: the lookup must not reach _root's.
+		result->type = ACTION_STACK_VALUE_UNDEFINED;
+		result->data.numeric_value = 0;
+		return 1;
+	}
+	if (strcasecmp(name, "_currentframe") == 0 && MC_HAS_FRAMES(mc)) { float v = (float)mc->currentframe; result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
+	if (strcasecmp(name, "_totalframes") == 0 && MC_HAS_FRAMES(mc)) { float v = mc->load_failed ? 0.0f : (float)mc->totalframes; result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
+	if (strcasecmp(name, "_framesloaded") == 0 && MC_HAS_FRAMES(mc)) { float v = mc->load_failed ? -1.0f : (float)mc->framesloaded; result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
 	if (strcasecmp(name, "_name") == 0) { result->type = ACTION_STACK_VALUE_STRING; /* caller must handle string push */ return 2; }
 	if (strcasecmp(name, "_target") == 0) { result->type = ACTION_STACK_VALUE_STRING; return 3; }
 	return 0;
@@ -72423,6 +72663,26 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 		return 1;
 	}
 
+	// --- TextField, Button, PrintJob, NetStream, MovieClipLoader ---
+	{
+		LazyCtorKind kind = lazyCtorKind(ctor);
+		if (kind != LAZY_CTOR_NONE && kind != LAZY_CTOR_TEXTFORMAT && kind != LAZY_CTOR_XML) {
+			if (kind == LAZY_CTOR_TEXTFIELD && g_swf_version < 6) return 1;
+			// A registered-class instance runs on its clip's property bag.
+			MovieClip* mc = (MovieClip*) getSuperMC();
+			ActionVar self = {0};
+			if (mc != NULL && mc->dynamic_props == (void*) obj) {
+				self.type = ACTION_STACK_VALUE_MOVIECLIP;
+				self.data.numeric_value = (u64)(uintptr_t) mc;
+			} else {
+				self.type = ACTION_STACK_VALUE_OBJECT;
+				self.data.numeric_value = (u64)(uintptr_t) obj;
+			}
+			nativeCtorInit(app_context, kind, obj, &self, args, num_args);
+			return 1;
+		}
+	}
+
 	// --- TextFormat ---
 	if (strcmp(name, "TextFormat") == 0) {
 		textFormatConstructSuper(app_context, obj, args, num_args);
@@ -72466,8 +72726,6 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 	// --- XML ---
 	if (strcmp(name, "XML") == 0) {
 		initXMLPrototype(app_context);
-		xml_install_construct_proto_props(app_context);
-		obj->native_type = NATIVE_XML;
 		// Initialize XML document properties on the existing object
 		ActionVar nt = makeF64(1.0);
 		setProperty(app_context, obj, "nodeType", 8, &nt);
@@ -72486,20 +72744,7 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 			PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE);
 		ASObject* attrs = allocObject(app_context, 4);
 		xml_set_obj(app_context, obj, "attributes", 10, attrs);
-		ASObject* idmap = allocObject(app_context, 4);
-		xml_set_obj(app_context, obj, "idMap", 5, idmap);
-		// s30 w2-native-instance: contentType inherits from XML.prototype.
-		// status is a virtual accessor on XML.prototype; the instance carries a
-		// hidden __xml_status slot defaulted to 0 (no own "status" data prop).
-		xml_store_status(app_context, obj, 0.0);
-		// Parse source string if provided
-		if (num_args > 0 && args[0].type == ACTION_STACK_VALUE_STRING) {
-			char xml_buf[4096];
-			const uint16_t* xml_u16 = varGetU16Ptr(&args[0]);
-			u16_to_utf8(xml_u16, args[0].str_size, xml_buf, sizeof(xml_buf));
-			u32 src_len = (u32)strlen(xml_buf);
-			xml_parse_into(app_context, obj, xml_buf, src_len);
-		}
+		xmlInitDocumentFromArgs(app_context, obj, args, num_args);
 		out_result->type = ACTION_STACK_VALUE_OBJECT;
 		out_result->data.numeric_value = (u64)obj;
 		return 1;
@@ -74260,18 +74505,8 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 			// In SWF5, createTextField's MC textfield is NOT instanceof TextField —
 			// only `new TextField()` instances are. So skip hooking up TextField.prototype.
 			initTextFieldPrototype(app_context);
-			if (g_swf_version >= 6 && g_textfield_constructor.prototype_obj != NULL) {
-				ActionVar proto_val = {0};
-				proto_val.type = ACTION_STACK_VALUE_OBJECT;
-				proto_val.data.numeric_value = (u64) g_textfield_constructor.prototype_obj;
-				setProperty(app_context, props, "__proto__", 9, &proto_val);
-				for (u32 pi = 0; pi < props->num_used; pi++) {
-					if (strcmp(props->properties[pi].name, "__proto__") == 0) {
-						props->properties[pi].flags &= ~PROPERTY_FLAG_ENUMERABLE;
-						break;
-					}
-				}
-			}
+			if (g_swf_version >= 6)
+				tfLinkFieldProto(app_context, props);
 
 			// Set default properties for dynamic text fields
 			ActionVar sval = {0};
@@ -74601,15 +74836,9 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 						}
 						if (attached->is_button_mc) {
 							// Button symbols: __proto__ = Button.prototype (ignore registered class)
-							ASFunction* btn_ctor = &g_stub_ctors[1]; // Button is index 1
-							if (btn_ctor->prototype_obj == NULL)
-								initButtonPrototype(app_context, btn_ctor);
-							if (btn_ctor->prototype_obj != NULL) {
-								ActionVar proto_var = {0};
-								proto_var.type = ACTION_STACK_VALUE_OBJECT;
-								proto_var.data.numeric_value = (u64) btn_ctor->prototype_obj;
-								setProperty(app_context, (ASObject*)attached->dynamic_props, "__proto__", 9, &proto_var);
-							}
+							ActionVar proto_var = nativeCtorPrototypeValue(app_context, &g_stub_ctors[1], NULL);
+							lazyProtoDefine(app_context, &proto_var, buttonDefineLazyProps);
+							setPropertyWithFlags(app_context, (ASObject*)attached->dynamic_props, "__proto__", 9, &proto_var, PROPERTY_FLAGS_DONTENUM);
 						} else {
 							// Use the export's defining SWF version for registerClass registry lookup
 							// (Ruffle: self.movie().version() — the SWF that defines the symbol)
@@ -80277,6 +80506,11 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			// Get function object
 			ASFunction* func = lookupFunctionFromVar(method_prop);
 
+			// NetStream is the one lazy class whose constructor also works
+			// without `new` (avm1/netstream_prototype_lazy).
+			if (lazyCtorKind(func) == LAZY_CTOR_NETSTREAM)
+				nativeCtorInit(app_context, LAZY_CTOR_NETSTREAM, obj, &obj_var, args, num_args);
+
 			if (func != NULL && g_call_depth >= g_max_call_depth - 1)
 			{
 				// Recursion depth limit reached - halt all script execution
@@ -82584,21 +82818,15 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					setProperty(app_context, props, "_tf_visualOffY", 14, &_voy);
 				}
 
+				// Own `_listeners` and the lazy prototype members, as in the
+				// function form.
+				installTextFieldBroadcaster(app_context, child);
+
 				// Set __proto__ to TextField.prototype (SWF6+ only — SWF5 MC
 				// textfields are not instanceof TextField).
 				initTextFieldPrototype(app_context);
-				if (g_swf_version >= 6 && g_textfield_constructor.prototype_obj != NULL) {
-					ActionVar proto_val = {0};
-					proto_val.type = ACTION_STACK_VALUE_OBJECT;
-					proto_val.data.numeric_value = (u64) g_textfield_constructor.prototype_obj;
-					setProperty(app_context, props, "__proto__", 9, &proto_val);
-					for (u32 pi = 0; pi < props->num_used; pi++) {
-						if (strcmp(props->properties[pi].name, "__proto__") == 0) {
-							props->properties[pi].flags &= ~PROPERTY_FLAG_ENUMERABLE;
-							break;
-						}
-					}
-				}
+				if (g_swf_version >= 6)
+					tfLinkFieldProto(app_context, props);
 
 				// Set default properties for dynamic text fields
 				ActionVar sval = {0};
@@ -82792,15 +83020,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 							}
 							if (attached->is_button_mc) {
 								// Button symbols: __proto__ = Button.prototype (ignore registered class)
-								ASFunction* btn_ctor = &g_stub_ctors[1]; // Button is index 1
-								if (btn_ctor->prototype_obj == NULL)
-									initButtonPrototype(app_context, btn_ctor);
-								if (btn_ctor->prototype_obj != NULL) {
-									ActionVar proto_var = {0};
-									proto_var.type = ACTION_STACK_VALUE_OBJECT;
-									proto_var.data.numeric_value = (u64) btn_ctor->prototype_obj;
-									setProperty(app_context, (ASObject*)attached->dynamic_props, "__proto__", 9, &proto_var);
-								}
+								ActionVar proto_var = nativeCtorPrototypeValue(app_context, &g_stub_ctors[1], NULL);
+								lazyProtoDefine(app_context, &proto_var, buttonDefineLazyProps);
+								setPropertyWithFlags(app_context, (ASObject*)attached->dynamic_props, "__proto__", 9, &proto_var, PROPERTY_FLAGS_DONTENUM);
 							} else {
 								// Use the export's defining SWF version for registerClass registry lookup
 								int _am_exp_ver3 = ng_lookupExportVersionForMovie(linkage_id, mc->movie_id);

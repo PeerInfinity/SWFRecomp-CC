@@ -505,6 +505,7 @@ ASObject* allocObject(SWFAppContext* app_context, u32 initial_capacity)
 
 	// Initialize native type (NATIVE_NONE = pure ActionScript object)
 	obj->native_type = NATIVE_NONE;
+	obj->lazy_props_defined = 0;
 
 	// Allocate property array
 	if (initial_capacity > 0)
