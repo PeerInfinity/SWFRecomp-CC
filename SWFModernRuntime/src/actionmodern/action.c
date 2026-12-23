@@ -644,6 +644,24 @@ static void* getSuperMC(void) {
 	return g_super_stack_pos > 0 ? g_super_mc_stack[g_super_stack_pos - 1] : NULL;
 }
 
+// s31 w1-rm-avm1-gnash (B17): where the callee's own `super` starts after `super.m()` found m
+// `found` levels above the current super proto (`cur` = depth of the running `super`).
+//   SWF5/6: always one level, wherever m was found, so a class that inherits m runs it again
+//           (gnash Inheritance.as:255 "A.B.B", :286 "FAAC", :331 "FFFC").
+//   SWF7+:  the level that owns m; but when the gap is 2 or more, the level just below the owner
+//           (Inheritance.as:337 "undefinedFFC": F's myName runs twice). A gap of 3+ is unprobed.
+// All goldens are FP32; gnash as_super::get_super states the same three cases.
+static u8 superCalleeDepth(u8 cur, u8 found) {
+	if (g_swf_version <= 6) return (u8)(cur + 1);
+	return (u8)(found <= 1 ? cur + found + 1 : cur + found);
+}
+
+// Same section: an ordinary `obj.m()` in SWF5/6 runs m with `super` one level above the object,
+// wherever m was found; SWF7+ uses the level that owns m.
+static u8 methodCalleeDepth(u8 found) {
+	return (g_swf_version <= 6 && found > 1) ? 1 : found;
+}
+
 // Forward declare resolveProtoVar (defined below walkProtoChain)
 void* resolveProtoVar(ActionVar* proto_var);
 
@@ -16460,6 +16478,21 @@ static void initBitmapDataPrototype(SWFAppContext* app_context)
 static inline void switchToFunctionVersion(ASFunction* func, int* saved_ver, ASObject** saved_global, int* saved_movie_idx);
 static inline void restoreFunctionVersion(int saved_ver, ASObject* saved_global, int saved_movie_idx);
 
+// s31 w1-rm-avm1-gnash: a SWF5 object whose chain is cut by a version-hidden __proto__ link
+// (`new TextField()`) has no visible valueOf; its primitive is undefined and an own toString is
+// not consulted (FP32: gnash toString_valueOf.as:331-336).
+static int objValueOfHiddenV5(ASObject* obj)
+{
+	if (g_swf_version >= 6) return 0;
+	for (int d = 0; obj != NULL && d < 16; d++) {
+		ASProperty* pp = findPropertyRaw(obj, "__proto__", 9);
+		if (pp == NULL || pp->value.type != ACTION_STACK_VALUE_OBJECT) return 0;
+		if (isPropertyHiddenAtVersion(pp->flash_flags)) return 1;
+		obj = (ASObject*)(uintptr_t) pp->value.data.numeric_value;
+	}
+	return 0;
+}
+
 // Call just valueOf on an object. Returns the raw result (even if non-primitive).
 // Sets *found=1 if valueOf was found and called, 0 otherwise.
 // If the input is not an object, returns it unchanged with *found=0.
@@ -16593,6 +16626,13 @@ static ActionVar objectCallValueOf(SWFAppContext* app_context, ActionVar* obj_va
 			undef.type = ACTION_STACK_VALUE_UNDEFINED;
 			return undef;
 		}
+	}
+	if (valueOf_prop == NULL && obj_var->type == ACTION_STACK_VALUE_OBJECT && objValueOfHiddenV5(obj))
+	{
+		*found = 1;
+		ActionVar undef = {0};
+		undef.type = ACTION_STACK_VALUE_UNDEFINED;
+		return undef;
 	}
 	return *obj_var;  // No valueOf found, return original
 }
@@ -16906,6 +16946,13 @@ static ActionVar objectToPrimitive(SWFAppContext* app_context, ActionVar* obj_va
 		{
 			return *valueOf_prop;
 		}
+	}
+
+	else if (obj_var->type == ACTION_STACK_VALUE_OBJECT && objValueOfHiddenV5(obj))
+	{
+		ActionVar undef = {0};
+		undef.type = ACTION_STACK_VALUE_UNDEFINED;
+		return undef;
 	}
 
 	// No valueOf found at all — try toString as last resort
@@ -17235,6 +17282,37 @@ static void b6FlagFnProto(ASObject* own_props)
 	ASObject* v = (ASObject*)(uintptr_t) pp->value.data.numeric_value;
 	if (v == g_function_proto_legacy || v == g_function_proto_modern)
 		pp->flash_flags |= 0x80;
+}
+
+// s31 w1-rm-avm1-gnash: `new F` stamps the instance with its constructor. `constructor` is an own
+// property below SWF7. `__constructor__` is ALWAYS stored, but carries the SWF6 visibility flag
+// (0x80): SWF5 reads undefined until ASSetPropFlags clears 128 (FP32 goldens: gnash Object.as:151-156
+// for `new Object`, Function.as:719 and Instance.as:55 for other constructors). One helper for every
+// user / native `new` site.
+static void avm1StampInstanceCtor(SWFAppContext* app_context, ASObject* obj, ActionVar* ctor)
+{
+	if (g_swf_version < 7)
+		setProperty(app_context, obj, "constructor", 11, ctor);
+	setPropertyWithFlags(app_context, obj, "__constructor__", 15, ctor, PROPERTY_FLAGS_DONTENUM);
+	ASProperty* p = findPropertyRaw(obj, "__constructor__", 15);
+	if (p != NULL) p->flash_flags |= 0x80;
+}
+
+// s31 w1-rm-avm1-gnash (B6 rest): in SWF5 a function's creation-time __proto__ (-> Function.prototype)
+// is hidden, so CallMethod cannot reach the methods it would inherit: `f.toString()` is a call of
+// undefined (FP32: gnash Function.as:689). An own method or an un-hidden own __proto__ still resolves.
+static int avm1FuncInheritedMethodHiddenV5(ASFunction* func, const char* name, u32 len)
+{
+	static const char* const k_inherited[] = { "toString", "valueOf", "toLocaleString", "call", "apply", NULL };
+	if (g_swf_version >= 6 || func == NULL) return 0;
+	int known = 0;
+	for (int i = 0; k_inherited[i] != NULL; i++)
+		if (strlen(k_inherited[i]) == len && strncasecmp(k_inherited[i], name, len) == 0) known = 1;
+	if (!known) return 0;
+	if (func->own_props == NULL) return 1;
+	if (getProperty(func->own_props, name, len) != NULL) return 0;
+	ASProperty* pp = findPropertyRaw(func->own_props, "__proto__", 9);
+	return pp == NULL || isPropertyHiddenAtVersion(pp->flash_flags);
 }
 
 // Flash wires a freshly created function object to `_global.Function` at
@@ -18271,7 +18349,14 @@ ASFunction* actionMCNativeStubOf(ASFunction* f)
 // TextField constructor function and prototype
 static ASFunction g_textfield_constructor;
 static int g_textfield_constructor_init = 0;
-static ASFunction g_tf_type_toString_func; // [type Object] toString for SWF < 7
+// s31 w1-rm-avm1-gnash: TextField.prototype's own __proto__ carries the SWF6 visibility flag, so a
+// SWF5 `new TextField()` inherits nothing from Object.prototype: no toString / valueOf, primitive
+// undefined (FP32: gnash toString_valueOf.as:306-336).
+static void tfHideProtoLinkV5(ASObject* proto)
+{
+	ASProperty* p = proto ? findPropertyRaw(proto, "__proto__", 9) : NULL;
+	if (p != NULL) p->flash_flags |= 0x80;
+}
 // TextField prototype method stubs (static storage)
 static ASFunction g_tf_getTextFormat_func;
 static ASFunction g_tf_setTextFormat_func;
@@ -18396,6 +18481,7 @@ static void initTextFieldPrototype(SWFAppContext* app_context)
 			ActionVar* _tf_pp = getProperty(_tf_proto, "__proto__", 9);
 			if (_tf_pp == NULL || _tf_pp->type == ACTION_STACK_VALUE_UNDEFINED) {
 				setObjectProto(app_context, _tf_proto);
+				tfHideProtoLinkV5(_tf_proto);
 			}
 		}
 		g_textfield_constructor_init = 1; // stage 1 only — allow later SWF6+ upgrade
@@ -18406,6 +18492,7 @@ static void initTextFieldPrototype(SWFAppContext* app_context)
 
 	// Set __proto__ to Object.prototype
 	setObjectProto(app_context, proto);
+	tfHideProtoLinkV5(proto);
 
 	// Add 35 enumerable properties in the exact order Flash enumerates them.
 	// All start as undefined on the prototype; instances shadow them with real values.
@@ -41594,6 +41681,29 @@ void actionGoToLabel(SWFAppContext* app_context, const char* label)
 	// If label not found, ignore (per Flash spec - no action taken)
 }
 
+// The clip named by the container of a dotted (`_root.mc1.frame5`) or mixed
+// (`_root.mc1:frame6`, `_root:mc1:4`) frame path, with *frame_part moved past the
+// right-most ':' or '.' (Ruffle resolve_variable_path; gnash misc-ming.all/
+// path_format_test). NULL leaves the caller's `/a/b:frame` parse alone; that
+// covers a dotted LABEL too (its prefix names no clip).
+static MovieClip* framePathClip(SWFAppContext* app_context, const char* str, const char** frame_part)
+{
+	const char* sep = NULL;
+	int dots = 0, colons = 0;
+	for (const char* p = str; *p; p++) {
+		if (*p == '.') { dots++; sep = p; }
+		else if (*p == ':') { colons++; sep = p; }
+	}
+	if (sep == NULL || sep == str || (dots == 0 && colons < 2)) return NULL;
+	PUSH_STR(str, (u32)(sep - str));
+	actionGetVariable(app_context);
+	ActionVar v;
+	popVar(app_context, &v);
+	if (v.type != ACTION_STACK_VALUE_MOVIECLIP) return NULL;
+	*frame_part = sep + 1;
+	return (MovieClip*)(uintptr_t)v.data.numeric_value;
+}
+
 /**
  * ActionGotoFrame2 - Stack-based frame navigation
  *
@@ -41733,6 +41843,8 @@ void actionGotoFrame2(SWFAppContext* app_context, u8 play_flag, u16 scene_bias)
 			}
 			frame_part = colon + 1;
 		}
+		MovieClip* path_clip = framePathClip(app_context, frame_str, &frame_part);
+		if (path_clip != NULL) target = frame_str;
 
 		// Target path support: resolve "/path/:frame" or "path:frame" to a sprite
 		// MovieClip and navigate that sprite. Mirrors actionCall's target-path
@@ -41744,7 +41856,8 @@ void actionGotoFrame2(SWFAppContext* app_context, u8 play_flag, u16 scene_bias)
 			extern Character* dictionary;
 			extern int ng_findSpriteLabelFrame(size_t char_id, const char* label);
 			MovieClip* start_mc_for_resolve = (target[0] == '/') ? &root_movieclip : (g_current_context ? g_current_context : &root_movieclip);
-			MovieClip* target_mc = resolveSlashPathToMC(app_context, target, (u32)strlen(target), start_mc_for_resolve);
+			MovieClip* target_mc = path_clip != NULL ? path_clip
+				: resolveSlashPathToMC(app_context, target, (u32)strlen(target), start_mc_for_resolve);
 			if (target_mc != NULL && target_mc != &root_movieclip &&
 			    target_mc->depth != INT_MIN && target_mc->display_obj != NULL) {
 				DisplayObject* dobj = (DisplayObject*)target_mc->display_obj;
@@ -59728,6 +59841,8 @@ int actionCall(SWFAppContext* app_context)
 				frame_part = colon + 1;  // Frame label/number after the colon
 			}
 		}
+		MovieClip* path_clip = framePathClip(app_context, frame_str, &frame_part);
+		if (path_clip != NULL) target = frame_str;
 
 		// Resolve target MC if path specified
 		frame_func* target_funcs = call_funcs;
@@ -59738,7 +59853,8 @@ int actionCall(SWFAppContext* app_context)
 		if (target) {
 			// Resolve slash path to MovieClip
 			MovieClip* start_mc_for_resolve = (target[0] == '/') ? &root_movieclip : (call_ctx ? call_ctx : &root_movieclip);
-			MovieClip* target_mc = resolveSlashPathToMC(app_context, target, (u32)strlen(target), start_mc_for_resolve);
+			MovieClip* target_mc = path_clip != NULL ? path_clip
+				: resolveSlashPathToMC(app_context, target, (u32)strlen(target), start_mc_for_resolve);
 			call_target_mc = target_mc;
 			if (target_mc != NULL && target_mc != &root_movieclip &&
 			    target_mc->depth != INT_MIN && target_mc->display_obj != NULL) {
@@ -60476,6 +60592,42 @@ static void asArrayObjectAfterSet(SWFAppContext* app_context, ASObject* obj,
 			deleteProperty(app_context, obj, pr->name, pr->name_length);
 		}
 	}
+}
+
+// s31 w1-rm-avm1-gnash (B20a): SWF5/6 array key "digits.digits" -> its integer part counts as an
+// index for `length` (FP32: gnash array.as:442-444; SWF7+ ignores it). Exponent spellings unprobed.
+static int arrayFractionalKeyIndexV6(const char* name, u32 len, u32* out_idx)
+{
+	if (g_swf_version >= 7) return 0;
+	u32 i = 0;
+	u64 v = 0;
+	while (i < len && name[i] >= '0' && name[i] <= '9' && v <= 2147483647ULL) v = v * 10 + (u64)(name[i++] - '0');
+	if (i == 0 || v >= 2147483647ULL || i + 1 >= len || name[i] != '.') return 0;
+	for (i++; i < len; i++)
+		if (name[i] < '0' || name[i] > '9') return 0;
+	*out_idx = (u32) v;
+	return 1;
+}
+
+// Same section: Array.addProperty(index, ...) past the end extends `length`.
+static void arrayExtendLengthForIndexKey(ASArray* arr, const char* name, u32 len)
+{
+	if (len == 0 || len > 9 || !isCanonicalIndexStr(name)) return;
+	for (u32 i = 0; i < len; i++)
+		if (name[i] < '0' || name[i] > '9') return;
+	u32 need = (u32) strtoul(name, NULL, 10) + 1;
+	if (arr->length > 2147483647u || need <= arr->length) return;
+	if (need > arr->capacity && need < 1048576) {
+		ActionVar* e = (ActionVar*) realloc(arr->elements, sizeof(ActionVar) * need);
+		if (e == NULL) return;
+		for (u32 i = arr->capacity; i < need; i++) {
+			memset(&e[i], 0, sizeof(ActionVar));
+			e[i].type = ACTION_STACK_VALUE_HOLE;
+		}
+		arr->elements = e;
+		arr->capacity = need;
+	}
+	arr->length = need;
 }
 
 void actionSetMember(SWFAppContext* app_context)
@@ -61711,6 +61863,11 @@ void actionSetMember(SWFAppContext* app_context)
 						}
 					}
 				}
+
+				// SWF5/6: a fractional key bumps `length` by its integer part (`c = []; c[2.2] = 2`
+				// leaves length 3) while the key itself stays a named property.
+				if (!has_index)
+					has_index = arrayFractionalKeyIndexV6(prop_name, prop_name_len, &idx_u32);
 
 				// Check if this index is marked read-only via ASSetPropFlags
 				// (PROPERTY_FLAG_WRITABLE cleared in arr->props["<idx>"]).
@@ -67890,19 +68047,6 @@ void actionNewObject(SWFAppContext* app_context)
 				                       (PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE);
 				setPropertyWithFlags(app_context, tf_obj, swf5_tf_prop_names[i], swf5_tf_prop_lens[i], &undef_val, flags);
 			}
-			// SWF5 TextField instances trace as "[type Object]" — install toString override
-			{
-				memset(&g_tf_type_toString_func, 0, sizeof(ASFunction));
-				strncpy(g_tf_type_toString_func.name, "toString", 255);
-				g_tf_type_toString_func.function_type = 1;
-				g_tf_type_toString_func.simple_func = (SimpleFunctionPtr) builtin_type_object_toString;
-				if (function_count < MAX_FUNCTIONS)
-					function_registry[function_count++] = &g_tf_type_toString_func;
-				ActionVar ts_var = {0};
-				ts_var.type = ACTION_STACK_VALUE_FUNCTION;
-				ts_var.data.numeric_value = (u64) &g_tf_type_toString_func;
-				setPropertyWithFlags(app_context, tf_obj, "toString", 8, &ts_var, PROPERTY_FLAGS_DONTENUM);
-			}
 		}
 		new_obj = tf_obj;
 		PUSH(ACTION_STACK_VALUE_OBJECT, (u64) new_obj);
@@ -68376,10 +68520,7 @@ void actionNewObject(SWFAppContext* app_context)
 				ctor_inst_var.type = ACTION_STACK_VALUE_FUNCTION;
 				ctor_inst_var.str_size = 0;
 				ctor_inst_var.data.numeric_value = (u64) ctor_func;
-				if (g_swf_version < 7) {
-					setProperty(app_context, obj, "constructor", 11, &ctor_inst_var);
-				}
-				setPropertyWithFlags(app_context, obj, "__constructor__", 15, &ctor_inst_var, PROPERTY_FLAGS_DONTENUM);
+				avm1StampInstanceCtor(app_context, obj, &ctor_inst_var);
 			}
 
 			// Push super context for constructor call (depth=1, matching Ruffle).
@@ -68799,10 +68940,7 @@ void actionNewMethod(SWFAppContext* app_context)
 					ctor_iv.type = ACTION_STACK_VALUE_FUNCTION;
 					ctor_iv.str_size = 0;
 					ctor_iv.data.numeric_value = (u64) func;
-					if (g_swf_version < 7) {
-						setProperty(app_context, new_obj, "constructor", 11, &ctor_iv);
-					}
-					setPropertyWithFlags(app_context, new_obj, "__constructor__", 15, &ctor_iv, PROPERTY_FLAGS_DONTENUM);
+					avm1StampInstanceCtor(app_context, new_obj, &ctor_iv);
 				}
 
 				// Push super context for constructor call (depth=1, matching Ruffle)
@@ -69334,12 +69472,7 @@ void actionNewMethod(SWFAppContext* app_context)
 			ActionVar ctor_inst_v = {0};
 			ctor_inst_v.type = ACTION_STACK_VALUE_FUNCTION;
 			ctor_inst_v.data.numeric_value = (u64) user_ctor_func;
-			if (g_swf_version < 7) {
-				setProperty(app_context, new_obj_inst, "constructor", 11, &ctor_inst_v);
-			}
-			if (g_swf_version >= 6) {
-				setPropertyWithFlags(app_context, new_obj_inst, "__constructor__", 15, &ctor_inst_v, PROPERTY_FLAGS_DONTENUM);
-			}
+			avm1StampInstanceCtor(app_context, new_obj_inst, &ctor_inst_v);
 
 			ActionVar _nnc_ret = {0};
 			if (user_ctor_func->advanced_func != NULL) {
@@ -69427,10 +69560,7 @@ void actionNewMethod(SWFAppContext* app_context)
 			ctor_inst_v.type = ACTION_STACK_VALUE_FUNCTION;
 			ctor_inst_v.str_size = 0;
 			ctor_inst_v.data.numeric_value = (u64) user_ctor_func;
-			if (g_swf_version < 7) {
-				setProperty(app_context, new_obj_inst, "constructor", 11, &ctor_inst_v);
-			}
-			setPropertyWithFlags(app_context, new_obj_inst, "__constructor__", 15, &ctor_inst_v, PROPERTY_FLAGS_DONTENUM);
+			avm1StampInstanceCtor(app_context, new_obj_inst, &ctor_inst_v);
 		}
 
 		// Push super context for constructor call (depth=1, matching Ruffle)
@@ -70109,11 +70239,11 @@ void actionRemoveSprite(SWFAppContext* app_context)
 				break;
 			}
 		}
-		// Only clips at removable AS depths [0, 2130690032) can be removed.
-		#ifndef AVM_MAX_REMOVE_DEPTH
-		#define AVM_MAX_REMOVE_DEPTH 2130690032
-		#endif
-		if (_rs_mc != NULL && _rs_mc->depth >= 0 && _rs_mc->depth < AVM_MAX_REMOVE_DEPTH) {
+		// s31 w1-rm-avm1-gnash: the RemoveSprite OPCODE only removes clips at AS depth
+		// [0, 1048575] (FP32: gnash displaylist_depths_test.c:310-311, 1048575 goes and 1048576
+		// stays). The removeMovieClip METHOD reaches 2130690031 (FP32: avm1/remove_movie_clip).
+		#define AVM_MAX_REMOVE_SPRITE_DEPTH 1048576
+		if (_rs_mc != NULL && _rs_mc->depth >= 0 && _rs_mc->depth < AVM_MAX_REMOVE_SPRITE_DEPTH) {
 			// Clear focus if the removed MC (or one of its children) is focused
 			if (g_focused_mc != NULL) {
 				// Check if focused MC IS the removed MC
@@ -72289,6 +72419,18 @@ static void mcSuperOnDemandCall(SWFAppContext* app_context, MovieClip* mc, Actio
 	popSuperContext();
 }
 
+// The separator that splits a CallFunction path into container + member: the
+// right-most ':' or '.' ('.' is a separator from SWF5 on). '/' never separates
+// the member (`/mc1/mc11/gotoAndStop` names a clip, not a method): Ruffle
+// activation.rs get_variable; gnash misc-ming.all/callFunction_test.
+static const char* cfPathLastSep(const char* name, u32 len)
+{
+	const char* last = NULL;
+	for (u32 i = 0; i < len; i++)
+		if (name[i] == ':' || (name[i] == '.' && g_swf_version >= 5)) last = name + i;
+	return last;
+}
+
 void actionCallFunction(SWFAppContext* app_context, char* str_buffer)
 {
 	if (g_execution_halted) return;
@@ -74113,11 +74255,8 @@ void actionCallFunction(SWFAppContext* app_context, char* str_buffer)
 		u32 _mc_nav_name_len = func_name_len;
 		u32 _mc_nav_container_len = 0;
 
-		// For dot/slash paths, extract method name (after last dot/slash)
-		const char* _mc_last_sep = NULL;
-		for (const char* _mcp = func_name; _mcp < func_name + func_name_len; _mcp++) {
-			if (*_mcp == '.' || *_mcp == '/') _mc_last_sep = _mcp;
-		}
+		// For target paths, extract method name (after the last '.' or ':')
+		const char* _mc_last_sep = cfPathLastSep(func_name, func_name_len);
 		if (_mc_last_sep != NULL) {
 			_mc_nav_container_len = (u32)(_mc_last_sep - func_name);
 			_mc_nav_name = _mc_last_sep + 1;
@@ -74364,7 +74503,7 @@ void actionCallFunction(SWFAppContext* app_context, char* str_buffer)
 
 		// Try dot-path or slash-path resolution: _root.foo -> resolve path to function variable
 		if (func == NULL && !cf_var_found_not_func &&
-		    (memchr(func_name, '.', func_name_len) != NULL || memchr(func_name, '/', func_name_len) != NULL))
+		    cfPathLastSep(func_name, func_name_len) != NULL)
 		{
 			// Resolve the full path via GetVariable (handles dots recursively)
 			PUSH_STR(func_name, func_name_len);
@@ -74378,11 +74517,8 @@ void actionCallFunction(SWFAppContext* app_context, char* str_buffer)
 				// Resolve container as callable_this for MC method dispatch
 				if (!has_callable_this) {
 					// Find last dot or slash to split container.method
-					const char* _dp_last = func_name;
-					for (const char* _dp = func_name; _dp < func_name + func_name_len; _dp++) {
-						if (*_dp == '.' || *_dp == '/') _dp_last = _dp;
-					}
-					if (_dp_last > func_name) {
+					const char* _dp_last = cfPathLastSep(func_name, func_name_len);
+					if (_dp_last != NULL && _dp_last > func_name) {
 						u32 _dp_clen = (u32)(_dp_last - func_name);
 						PUSH_STR(func_name, _dp_clen);
 						actionGetVariable(app_context);
@@ -74409,15 +74545,10 @@ void actionCallFunction(SWFAppContext* app_context, char* str_buffer)
 		// on the path prefix. The first scope-chain GetVariable above resolves
 		// the full path but does not set g_last_callable_this for member
 		// accesses, so the receiver is resolved explicitly here.
-		if (func != NULL && !has_callable_this && func_name_len > 0 &&
-		    (memchr(func_name, '.', func_name_len) != NULL ||
-		     memchr(func_name, '/', func_name_len) != NULL))
+		if (func != NULL && !has_callable_this && func_name_len > 0)
 		{
-			const char* _cp_last = func_name;
-			for (const char* _cp = func_name; _cp < func_name + func_name_len; _cp++) {
-				if (*_cp == '.' || *_cp == '/') _cp_last = _cp;
-			}
-			if (_cp_last > func_name) {
+			const char* _cp_last = cfPathLastSep(func_name, func_name_len);
+			if (_cp_last != NULL && _cp_last > func_name) {
 				u32 _cp_clen = (u32)(_cp_last - func_name);
 				PUSH_STR(func_name, _cp_clen);
 				actionGetVariable(app_context);
@@ -77036,6 +77167,40 @@ static ASArray* objectToTempArray(SWFAppContext* app_context, ASObject* obj, u32
 	return arr;
 }
 
+// s31 w1-rm-avm1-gnash (B20a): Array.prototype.sort / sortOn on a plain Object assigns only the
+// slots whose element MOVED, each by delete + re-add (ascending), so for-in lists those keys first
+// and a slot that keeps its element keeps its place. A slot the sort leaves empty is assigned
+// undefined. FP32: gnash array.as:1628-1636 (SWF7 leaves "3", SWF6 leaves the absent "0").
+static int arrayElemSameSlot(const ActionVar* a, const ActionVar* b)
+{
+	if (a->type != b->type) return 0;
+	if (a->type == ACTION_STACK_VALUE_HOLE || a->type == ACTION_STACK_VALUE_UNDEFINED ||
+	    a->type == ACTION_STACK_VALUE_NULL) return 1;
+	if (a->type == ACTION_STACK_VALUE_STRING) {
+		if (a->str_size != b->str_size) return 0;
+		const uint16_t* pa = varGetU16Ptr((ActionVar*) a);
+		const uint16_t* pb = varGetU16Ptr((ActionVar*) b);
+		return pa == pb || (pa != NULL && pb != NULL && memcmp(pa, pb, a->str_size * sizeof(uint16_t)) == 0);
+	}
+	return a->data.numeric_value == b->data.numeric_value;
+}
+
+static void syncArraySortMoved(SWFAppContext* app_context, ASArray* temp, ASObject* obj,
+                               const ActionVar* before, u32 n)
+{
+	for (u32 i = 0; i < n && i < temp->length; i++) {
+		if (arrayElemSameSlot(&before[i], &temp->elements[i])) continue;
+		char k[16]; u32 kl = (u32) snprintf(k, sizeof(k), "%u", i);
+		ActionVar v = temp->elements[i];
+		if (v.type == ACTION_STACK_VALUE_HOLE) {
+			memset(&v, 0, sizeof(v));
+			v.type = ACTION_STACK_VALUE_UNDEFINED;
+		}
+		deleteProperty(app_context, obj, k, kl);
+		setProperty(app_context, obj, k, kl, &v);
+	}
+}
+
 // Helper: sync a temporary ASArray back to an array-like ASObject.
 // When update_length is 0, leaves obj.length untouched (Ruffle's shift/pop/
 // unshift only set_length if `this` is a real Array).
@@ -77159,6 +77324,13 @@ static ActionVar builtin_array_method(SWFAppContext* app_context, ActionVar* arg
 		ASObject* obj = (ASObject*) this_obj;
 		u32 old_length = 0;
 		ASArray* temp = objectToTempArray(app_context, obj, &old_length);
+		int is_sort = (method_name_len == 4 && strncmp(method_name, "sort", 4) == 0) ||
+		              (method_name_len == 6 && strncmp(method_name, "sortOn", 6) == 0);
+		ActionVar* sort_before = NULL;
+		if (is_sort && old_length > 0) {
+			sort_before = (ActionVar*) HALLOC(sizeof(ActionVar) * old_length);
+			memcpy(sort_before, temp->elements, sizeof(ActionVar) * old_length);
+		}
 		int handled = callArrayMethod(app_context, temp, method_name, method_name_len, args, arg_count);
 		if (handled) {
 			// Sync mutating methods back to the object
@@ -77177,7 +77349,10 @@ static ActionVar builtin_array_method(SWFAppContext* app_context, ActionVar* arg
 				int is_reorder = (method_name_len == 5 && strncmp(method_name, "shift", 5) == 0) ||
 				                 (method_name_len == 7 && strncmp(method_name, "unshift", 7) == 0) ||
 				                 (method_name_len == 7 && strncmp(method_name, "reverse", 7) == 0);
-				if (is_reorder) {
+				if (is_sort) {
+					if (sort_before != NULL)
+						syncArraySortMoved(app_context, temp, obj, sort_before, old_length);
+				} else if (is_reorder) {
 					syncArrayMethodReorder(app_context, temp, obj, old_length, method_name, method_name_len);
 				} else {
 					// pop only updates length on real Array `this`
@@ -77190,10 +77365,12 @@ static ActionVar builtin_array_method(SWFAppContext* app_context, ActionVar* arg
 					syncArrayToObject(app_context, temp, obj, old_length, skip_length ? 0 : 1, delete_excess);
 				}
 			}
+			if (sort_before != NULL) FREE(sort_before);
 			ActionVar result;
 			popVar(app_context, &result);
 			return result;
 		}
+		if (sort_before != NULL) FREE(sort_before);
 	}
 
 	return undef;
@@ -78425,6 +78602,25 @@ static void htPrevWorldMatrix(MovieClip* mc,
 	*tx = mc->ht_query_world[4]; *ty = mc->ht_query_world[5];
 }
 
+// s31 w1-rm-avm1-gnash: a duplicated Button is a Button (typeof "object", Button.prototype), and
+// takes no initObj (FP32: gnash duplicate_movie_clip_test.c:149-154). Same proto as attachMovie's
+// button arm.
+static void buttonCloneFinish(SWFAppContext* app_context, MovieClip* clone)
+{
+	clone->is_button_mc = 1;
+	if (clone->dynamic_props == NULL)
+		clone->dynamic_props = (void*) allocDynamicProps(app_context, 8);
+	ASFunction* btn_ctor = &g_stub_ctors[1];
+	if (btn_ctor->prototype_obj == NULL)
+		initButtonPrototype(app_context, btn_ctor);
+	if (btn_ctor->prototype_obj != NULL && clone->dynamic_props != NULL) {
+		ActionVar pv = {0};
+		pv.type = ACTION_STACK_VALUE_OBJECT;
+		pv.data.numeric_value = (u64) btn_ctor->prototype_obj;
+		setProperty(app_context, (ASObject*) clone->dynamic_props, "__proto__", 9, &pv);
+	}
+}
+
 void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 {
 	if (g_execution_halted) return;
@@ -78641,8 +78837,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 
 		if (method_func != NULL)
 		{
-			// new depth = depth + found_depth + 1
-			pushSuperContext(this_obj, depth + found_depth + 1);
+			pushSuperContext(this_obj, superCalleeDepth(depth, found_depth));
 
 			ActionVar result = {0};
 			result.type = ACTION_STACK_VALUE_UNDEFINED;
@@ -78796,7 +78991,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			}
 
 			if (method_func != NULL) {
-				u8 new_depth = super_depth + found_depth + 1;
+				u8 new_depth = superCalleeDepth(super_depth, found_depth);
 				// Propagate the companion MC so nested super.method()/super() calls
 				// inside the dispatched method keep resolving `this` to the MovieClip.
 				if (super_mc != NULL)
@@ -79493,7 +79688,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// nor padding — see regression/method_type1_args.
 				InvokeOpts opts = {
 					.flags = (INV_SUPER_CTX | INV_CAPTURED_SCOPE | INV_LOCAL_SCOPE | INV_EXEC_FUNC),
-					.super_depth = (u16)method_search_depth,
+					.super_depth = (u16)methodCalleeDepth(method_search_depth),
 					.act_flags = (u8)(INV_ACT_THIS | INV_ACT_ARGUMENTS | INV_ACT_SUPER),
 					// advanced_func receives the raw receiver, NULL included; this_var
 					// above only drives the scope / this-stack binding.
@@ -79656,6 +79851,10 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				getter = (ASFunction*) args[1].data.numeric_value;
 				if (args[2].type == ACTION_STACK_VALUE_FUNCTION)
 					setter = (ASFunction*) args[2].data.numeric_value;
+
+				// s31 w1-rm-avm1-gnash (B20a): an index accessor past the end extends `length`,
+				// like an ordinary element (FP32: gnash array.as:1393-1394).
+				arrayExtendLengthForIndexKey(arr, prop_name_ap, prop_name_ap_len);
 
 				// Ensure arr->props exists
 				if (arr->props == NULL) {
@@ -80142,6 +80341,13 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 		// Object.prototype methods; a method that is not own is undefined (FP32).
 		if (avm1FuncHasNoProto(func) && method_name_len > 0 &&
 		    (func->own_props == NULL || getProperty(func->own_props, method_name, method_name_len) == NULL))
+		{
+			if (args != NULL) FREE(args);
+			pushUndefined(app_context);
+			return;
+		}
+
+		if (avm1FuncInheritedMethodHiddenV5(func, method_name, method_name_len))
 		{
 			if (args != NULL) FREE(args);
 			pushUndefined(app_context);
@@ -82331,11 +82537,13 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					// Source not in ng_display (script-created MC): direct clone via MC
 					clone_mc = ng_cloneSpriteFromMC(app_context, mc, tgt_name, depth_val);
 				}
+				int _dmc_button = mc->is_button_mc && clone_mc != NULL;
+				if (_dmc_button) buttonCloneFinish(app_context, clone_mc);
 
 				// Apply initObject properties (args[2]) to the clone — via
 				// applyInitObjectPropToMC so MC builtins (_x/_y/_width/_height…)
 				// and prototype-chain addProperty setters route correctly.
-				if (clone_mc != NULL && num_args >= 3 &&
+				if (clone_mc != NULL && !_dmc_button && num_args >= 3 &&
 				    args[2].type == ACTION_STACK_VALUE_OBJECT && args[2].data.numeric_value != 0) {
 					ASObject* init_obj = (ASObject*)(uintptr_t)args[2].data.numeric_value;
 					for (u32 _ip = 0; _ip < init_obj->num_used; _ip++) {
@@ -83509,6 +83717,14 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			// once shifted into the removed-depth zone, the depth is fixed).
 			// gnash misc-swfc movieclip_destruction_test2 lines 130-137.
 			if (mc->avm1_removed || mc->pending_removal) {
+				if (args != NULL) FREE(args);
+				pushUndefined(app_context);
+				return;
+			}
+			// s31 w1-rm-avm1-gnash: a clip that already sits outside the valid range
+			// [-16384, 2130690044] (createEmptyMovieClip accepts any depth) cannot be moved
+			// (FP32: gnash displaylist_depths_test.c:343-346, depths 2130690045 and -30000).
+			if (mc->depth < -16384 || mc->depth > 2130690044) {
 				if (args != NULL) FREE(args);
 				pushUndefined(app_context);
 				return;
@@ -85723,10 +85939,11 @@ _mc_user_dispatch: ;
 			// under ANOTHER name (`_root.mk = ASnative(901, 0)`,
 			// `mc.gd = MovieClip.prototype.getDepth`) is still that native: run
 			// its builtin arm on this clip instead of the stub's undefined.
-			// Not on a Button receiver: Flash duplicates a button as a button
-			// and ignores initObj (gnash duplicate_movie_clip_test.c:149-154);
-			// our MC arm would build a movieclip, so buttons keep the stub.
-			if (_mc_user_func != NULL && mc != NULL && !mc->is_button_mc &&
+			// On a Button receiver only duplicateMovieClip is known to work: Flash
+			// duplicates a button as a button and ignores initObj (gnash
+			// duplicate_movie_clip_test.c:149-154); the other natives keep the stub.
+			if (_mc_user_func != NULL && mc != NULL &&
+			    (!mc->is_button_mc || strcmp(_mc_user_func->name, "duplicateMovieClip") == 0) &&
 			    actionMCNativeStubOf(_mc_user_func) != NULL &&
 			    _mc_user_func->advanced_func == NULL && _mc_user_func->simple_func == NULL &&
 			    !cfIsTimelineNavName(_mc_user_func->name) &&

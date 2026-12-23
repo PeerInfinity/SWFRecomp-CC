@@ -1197,7 +1197,9 @@ static int ng_loopback_entry_survives(const DisplayObject* e, size_t swf_depth,
 		extern int ng_depth_has_pending_finalize(size_t);
 		if (ng_depth_has_pending_finalize(swf_depth)) return 0;
 	}
-	int existing_is_mc = (e->sprite_display_list != NULL);
+	// Buttons own a sprite_display_list too; only a clip survives an id change.
+	int existing_is_mc = (e->sprite_display_list != NULL)
+	                     && dictionary[e->char_id].type != CHAR_TYPE_BUTTON;
 	for (u16 k = 0; k < f0_count; k++)
 	{
 		if (f0[k].is_remove) continue;
@@ -13512,6 +13514,18 @@ DisplayObject* ng_findUnderEntryByName(const char* name, int* out_scriptable)
 	return NULL;
 }
 
+// A button the forward timeline replaced does not survive a backward goto: drop
+// its cached wrapper so the re-placed button starts without the old one's script
+// properties (gnash misc-ming.all/replace_buttons1test, `static1.name`).
+static void rewindDropButtonWrapper(SWFAppContext* app_context, size_t depth)
+{
+	extern void actionInvalidateCachedMovieClip(SWFAppContext*, const char*, int);
+	DisplayObject* e = &display_list[depth];
+	if (e->instance_name != NULL && e->char_id != 0
+	    && dictionary[e->char_id].type == CHAR_TYPE_BUTTON)
+		actionInvalidateCachedMovieClip(app_context, e->instance_name, (int)depth);
+}
+
 void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u32 transform_id, u32 cxform_id, u16 clip_depth, u8 is_replace)
 {
 	// g_tag_skip_mode (a goto's scripts-only target replay): every build since s28
@@ -13809,7 +13823,10 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 			// `avm1_clone_target.is_some()` returns false from
 			// survives_rewind so the clone is removed and the static MC
 			// is freshly re-placed (re-firing CONSTRUCT etc).
-			int existing_is_mc = (display_list[depth].sprite_display_list != NULL);
+			// A button also owns a sprite_display_list (its state children) but is
+			// not a MovieClip: it survives only when the id matches.
+			int existing_is_mc = (display_list[depth].sprite_display_list != NULL)
+			                     && dictionary[display_list[depth].char_id].type != CHAR_TYPE_BUTTON;
 			int is_clone_replaced = display_list[depth].clone_replaced;
 			int survives = (display_list[depth].ratio == 0)
 			               && !is_clone_replaced
@@ -13955,6 +13972,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 							actionInvalidateCachedMovieClip(app_context, display_list[depth].instance_name, (int)depth);
 						}
 					}
+					rewindDropButtonWrapper(app_context, depth);
 					if (display_list[depth].sprite_display_list != NULL)
 					{
 						ng_freeSpriteDL(app_context, display_list[depth].sprite_display_list,
@@ -14600,7 +14618,10 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 			// required; other types additionally need id_equals. See the
 			// matching comment in tagPlaceObject2 above. Phase 6: clones
 			// (clone_replaced=1) never survive — see tagPlaceObject2.
-			int existing_is_mc = (display_list[depth].sprite_display_list != NULL);
+			// A button also owns a sprite_display_list (its state children) but is
+			// not a MovieClip: it survives only when the id matches.
+			int existing_is_mc = (display_list[depth].sprite_display_list != NULL)
+			                     && dictionary[display_list[depth].char_id].type != CHAR_TYPE_BUTTON;
 			int is_clone_replaced = display_list[depth].clone_replaced;
 			int survives = (display_list[depth].ratio == ratio)
 			               && !is_clone_replaced
@@ -14701,6 +14722,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 							actionInvalidateCachedMovieClip(app_context, display_list[depth].instance_name, (int)depth);
 						}
 					}
+					rewindDropButtonWrapper(app_context, depth);
 					if (display_list[depth].sprite_display_list != NULL)
 					{
 						ng_freeSpriteDL(app_context, display_list[depth].sprite_display_list,
