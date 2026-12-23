@@ -1726,6 +1726,30 @@ static Avm2Value global_decode_uri_component(Avm2Activation* act)
 
 // --- flash.utils.getQualifiedClassName / getDefinitionByName ---
 
+// "ns::Name", or the bare name in the public namespace. `drop_dollar` removes
+// one trailing '$' from the name.
+static Avm2Value qualified_class_name(Avm2Context* ctx, const Avm2Class* cls,
+                                      int drop_dollar)
+{
+	uint32_t name_len = cls->name.name_len;
+	if (drop_dollar && name_len > 0 && cls->name.name[name_len - 1] == '$')
+	{
+		name_len--;
+	}
+	char buf[256];
+	if (cls->name.ns_len > 0)
+	{
+		snprintf(buf, sizeof(buf), "%.*s::%.*s",
+		         (int) cls->name.ns_len, cls->name.ns_uri,
+		         (int) name_len, cls->name.name);
+	}
+	else
+	{
+		snprintf(buf, sizeof(buf), "%.*s", (int) name_len, cls->name.name);
+	}
+	return avm2_string(avm2_string_from_literal(ctx, buf));
+}
+
 // avmplus reports value classes: integral i32-representable numbers are
 // "int" (the Integer/Number duality is observable here).
 static Avm2Value global_get_qualified_class_name(Avm2Activation* act)
@@ -1761,21 +1785,15 @@ static Avm2Value global_get_qualified_class_name(Avm2Activation* act)
 	{
 		return avm2_string(avm2_string_from_literal(ctx, simple));
 	}
-	Avm2Class* cls = (v.u.obj->kind == AVM2_OBJ_CLASS)
-		? v.u.obj->class_ref : avm2_value_class(ctx, v);
-	char buf[256];
-	if (cls->name.ns_len > 0)
+	// avmplus takes the name of the object's traits. A class object's traits are
+	// named "C$" and an instance's "C", and one trailing '$' is dropped from
+	// either, so an instance of a class that is really called "Base$" reports
+	// "Base" while the class object itself keeps its name.
+	if (v.u.obj->kind == AVM2_OBJ_CLASS)
 	{
-		snprintf(buf, sizeof(buf), "%.*s::%.*s",
-		         (int) cls->name.ns_len, cls->name.ns_uri,
-		         (int) cls->name.name_len, cls->name.name);
+		return qualified_class_name(ctx, v.u.obj->class_ref, 0);
 	}
-	else
-	{
-		snprintf(buf, sizeof(buf), "%.*s",
-		         (int) cls->name.name_len, cls->name.name);
-	}
-	return avm2_string(avm2_string_from_literal(ctx, buf));
+	return qualified_class_name(ctx, avm2_value_class(ctx, v), 1);
 }
 
 // Splits "pkg::Name"/"pkg.Name"/"Name" into a public-package key.
@@ -2005,20 +2023,7 @@ static Avm2Value global_get_qualified_superclass_name(Avm2Activation* act)
 		cls = avm2_value_class(ctx, v);
 	}
 	if (cls == NULL || cls->super_class == NULL) return avm2_null();
-	char buf[256];
-	Avm2Class* sc = cls->super_class;
-	if (sc->name.ns_len > 0)
-	{
-		snprintf(buf, sizeof(buf), "%.*s::%.*s",
-		         (int) sc->name.ns_len, sc->name.ns_uri,
-		         (int) sc->name.name_len, sc->name.name);
-	}
-	else
-	{
-		snprintf(buf, sizeof(buf), "%.*s",
-		         (int) sc->name.name_len, sc->name.name);
-	}
-	return avm2_string(avm2_string_from_literal(ctx, buf));
+	return qualified_class_name(ctx, cls->super_class, 1);
 }
 
 static Avm2Value global_describe_type(Avm2Activation* act);

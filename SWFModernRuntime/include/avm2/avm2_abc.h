@@ -602,6 +602,7 @@ typedef struct Avm2ButtonData
 	uint16_t char_id;
 	uint32_t record_count;
 	const Avm2ButtonRecordData* records;
+	uint8_t track_as_menu;  // DefineButton2's TrackAsMenu flag
 } Avm2ButtonData;
 
 // Embedded bitmap (DefineBitsLossless/2), decoded at recompile time to

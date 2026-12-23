@@ -957,6 +957,7 @@ struct ButtonRec
 struct ButtonDef
 {
 	uint16_t char_id;
+	bool track_as_menu = false;
 	std::vector<ButtonRec> records;
 };
 
@@ -1109,7 +1110,7 @@ struct Scanner
 		bd.char_id = r.u16();
 		if (tag_code == TAG_DEFINE_BUTTON2)
 		{
-			r.u8();   // flags (track as menu)
+			bd.track_as_menu = (r.u8() & 1) != 0;
 			r.u16();  // action offset
 		}
 		while (r.ok(1))
@@ -2255,7 +2256,7 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			out << "\t{ " << bd.char_id << ", " << bd.records.size() << ", "
 			    << (bd.records.empty() ? std::string("NULL")
 			                           : ("btn_" + std::to_string(i) + "_recs"))
-			    << " },\n";
+			    << ", " << (bd.track_as_menu ? 1 : 0) << " },\n";
 		}
 		out << "};\n";
 	}

@@ -292,9 +292,12 @@ static void list_reevaluate_target(Avm2Context* ctx, Avm2XmlListExt* list)
 	E4XNode* last = list->items[list->count - 1];
 	if (last->parent != NULL)
 	{
+		// The last item's parent replaces a target that is an XML. A list with
+		// no target (x..item) stays without one, so an appended item is
+		// detached (avm2/xml_list_put).
 		Avm2XmlExt* cur = (list->target_object != NULL)
 			? avm2_xml_ext_of(avm2_object_value(list->target_object)) : NULL;
-		if (cur == NULL || cur->node != last->parent)
+		if (cur != NULL && cur->node != last->parent)
 		{
 			list->target_object = avm2_xml_object_for_node(ctx, last->parent);
 		}
@@ -310,6 +313,7 @@ static void list_reevaluate_target(Avm2Context* ctx, Avm2XmlListExt* list)
 		n.local = last->local;
 		n.single_uri = last->has_ns ? last->ns.uri : lit(ctx, "");
 		n.single_is_real = 1;
+		n.is_attribute = last->kind == E4X_ATTRIBUTE;
 		list->target_prop = n;
 		list->has_target_prop = 1;
 	}
@@ -391,6 +395,27 @@ static int name_namespace(Avm2Context* ctx, const E4XName* name, E4XNamespace* o
 		return 1;
 	}
 	return 0;
+}
+
+// The namespace [[Put]] on an XMLList gives an item it creates for `name`, the
+// list's [[TargetProperty]]. Unlike an XML's own [[Put]], an unqualified name
+// that still carries its compiler namespace set takes the first namespace of
+// that set, which in a class body is the class's own ("Test" in
+// avm2/xml_list_put).
+static int target_prop_namespace(Avm2Context* ctx, const E4XName* name,
+                                 E4XNamespace* out)
+{
+	if (name_namespace(ctx, name, out)) return 1;
+	if (name->single_uri != NULL || name->data == NULL) return 0;
+	const Avm2AbcFileData* data = name->data;
+	const Avm2AbcNsSet* set = &data->ns_sets[name->ns_set];
+	if (set->count == 0) return 0;
+	const Avm2String* uri =
+		&data->strings[data->namespaces[set->ns_indices[0]].name];
+	if (uri->len == 0) return 0;
+	out->uri = uri;
+	out->prefix = NULL;
+	return 1;
 }
 
 // Joins an XMLList's item strings with spaces (attribute-value coercion).
@@ -696,7 +721,10 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 				Avm2XmlListExt* ee = avm2_xmllist_ext_of(existing);
 				if (ee != NULL && ee->count > 0) return;
 			}
-			y = avm2_e4x_attribute(ctx, NULL, list->target_prop.local,
+			E4XNamespace ns;
+			E4XNamespace* nsp =
+				target_prop_namespace(ctx, &list->target_prop, &ns) ? &ns : NULL;
+			y = avm2_e4x_attribute(ctx, nsp, list->target_prop.local,
 			                       lit(ctx, ""), r_node);
 		}
 		else if (!list->has_target_prop || list->target_prop.local == NULL
@@ -709,7 +737,7 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 		{
 			E4XNamespace ns;
 			E4XNamespace* nsp =
-				name_namespace(ctx, &list->target_prop, &ns) ? &ns : NULL;
+				target_prop_namespace(ctx, &list->target_prop, &ns) ? &ns : NULL;
 			y = avm2_e4x_element(ctx, nsp, list->target_prop.local, r_node);
 		}
 
@@ -723,6 +751,10 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 				if (ci >= 0) j = (uint32_t) ci + 1;
 			}
 			avm2_e4x_insert_at(ctx, r_node, j, y);
+		}
+		if (y->kind != E4X_ATTRIBUTE)
+		{
+			// The value names the new item, with or without a parent.
 			if (vx != NULL && vx->node->local != NULL)
 			{
 				y->local = vx->node->local;
@@ -736,12 +768,11 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 				    && vl->target_prop.local != NULL)
 				{
 					y->local = vl->target_prop.local;
-					if (vl->target_prop.single_uri != NULL
-					    && vl->target_prop.single_uri->len > 0)
+					E4XNamespace ns;
+					if (target_prop_namespace(ctx, &vl->target_prop, &ns))
 					{
 						y->has_ns = 1;
-						y->ns.uri = vl->target_prop.single_uri;
-						y->ns.prefix = NULL;
+						y->ns = ns;
 					}
 				}
 			}
@@ -782,6 +813,15 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 			an.single_is_real = 1;
 			xml_set_local(ctx, avm2_xml_object_for_node(ctx, parent), parent,
 			              &an, value);
+			// The put may have created the node the document now holds.
+			for (uint32_t i = 0; i < parent->attr_count; i++)
+			{
+				if (avm2_e4x_matches_name(parent->attributes[i], &an))
+				{
+					list->items[index] = parent->attributes[i];
+					break;
+				}
+			}
 		}
 		return;
 	}

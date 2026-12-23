@@ -568,7 +568,24 @@ static char* re_preprocess(Avm2Context* ctx, const Avm2String* src,
 	// affected patterns match nothing today. (from_avmplus recursion/pcre_*)
 	int has_backref = 0;
 	int demote = (re_count_captures(s, len, &has_backref) >= RE_MAX_CAPTURES) && !has_backref;
-	char* out = avm2_alloc(ctx, (demote ? len * 3 : len) + 1);
+	// \A and \z have no ES spelling, and libregexp reads them as the letters.
+	// They become lookarounds (not ^ and $, which /m would change). PCRE
+	// refuses a quantifier after either, so the regex then never matches;
+	// libregexp allows one after a lookahead but not after a lookbehind, hence
+	// the empty lookbehind closing \z (avm2/regexp_input_anchors).
+	static const char subject_start[] = "(?<![\\s\\S])";
+	static const char subject_end[] = "(?![\\s\\S])(?<=)";
+	uint32_t anchors = 0;
+	for (uint32_t k = 0; k + 1 < len; k++)
+	{
+		if (s[k] == '\\')
+		{
+			k++;
+			if (s[k] == 'A' || s[k] == 'z') anchors++;
+		}
+	}
+	char* out = avm2_alloc(ctx, (demote ? len * 3 : len)
+	                            + anchors * (uint32_t) sizeof(subject_end) + 1);
 	uint32_t n = 0;
 	int in_class = 0;
 	uint32_t i = 0;
@@ -577,6 +594,15 @@ static char* re_preprocess(Avm2Context* ctx, const Avm2String* src,
 		char c = s[i];
 		if (c == '\\' && i + 1 < len)
 		{
+			if (!in_class && (s[i + 1] == 'A' || s[i + 1] == 'z'))
+			{
+				const char* sub = s[i + 1] == 'A' ? subject_start : subject_end;
+				size_t sub_len = strlen(sub);
+				memcpy(out + n, sub, sub_len);
+				n += (uint32_t) sub_len;
+				i += 2;
+				continue;
+			}
 			out[n++] = c;
 			out[n++] = s[i + 1];
 			i += 2;
@@ -1333,7 +1359,9 @@ static Avm2Value string_split_regex(Avm2Activation* act)
 	ReMatch m;
 	while (re_find(ctx, re, &t, start, &m))
 	{
-		if ((uint32_t) m.g[1] == start) break;
+		// An empty match ends the split, wherever it is: the rest of the text
+		// becomes the last part (avm2/regexp_split_empty_match).
+		if (m.g[0] == m.g[1]) break;
 		avm2_array_push(ctx, arr, avm2_string(
 			retext_sub(ctx, &t, start, (uint32_t) m.g[0])));
 		count++;

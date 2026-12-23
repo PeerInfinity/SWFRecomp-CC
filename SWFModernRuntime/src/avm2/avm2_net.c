@@ -328,19 +328,8 @@ static Avm2Value socket_set_endian(Avm2Activation* act)
 	Avm2Context* ctx = act->ctx;
 	Avm2SocketExt* e = socket_ext(act);
 	if (e == NULL) return avm2_undefined();
-	const Avm2String* s = act->argc > 0 ? avm2_coerce_to_string(ctx, act->args[0])
-	                                    : NULL;
-	int little;
-	if (s != NULL && s->len == 12 && memcmp(s->utf8, "littleEndian", 12) == 0)
-		little = 1;
-	else if (s != NULL && s->len == 9 && memcmp(s->utf8, "bigEndian", 9) == 0)
-		little = 0;
-	else
-	{
-		avm2_throw_error(ctx, ctx->builtins.argument_error_class,
-		                 "Error #2008: Parameter endian must be one of the "
-		                 "accepted values.");
-	}
+	int little = avm2_enum_param(ctx, AVM2_ENUM_ENDIAN,
+	                             act->argc > 0 ? act->args[0] : avm2_undefined());
 	// Mirrored into both halves: the shared ByteArray bodies read it off
 	// whichever ext the direction resolved to.
 	e->in_buf.endian_little = (uint8_t) little;

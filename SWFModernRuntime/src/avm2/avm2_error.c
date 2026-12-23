@@ -175,6 +175,73 @@ void avm2_callstack_push_throwerror(Avm2Context* ctx)
 	avm2_callstack_push(ctx, &throwerror, NULL);
 }
 
+// ---------------------------------------------------------------------------
+// Enum-string parameters
+// ---------------------------------------------------------------------------
+//
+// Pinned by the FP32 goldens of avm2/enum_string_values,
+// avm2/graphics_data_properties and avm2/stage_align_scale_mode. (URLStream has
+// no golden of its own; it shares ByteArray's row.)
+
+typedef struct
+{
+	const char* null_name;  // name in #2007; NULL = checked in playerglobal's
+	                        // ActionScript, where null is one more bad value and
+	                        // the throw goes through Error.throwError
+	const char* name;       // name in #2008
+	const char* values[5];  // accepted values, NULL-terminated
+} EnumParamRow;
+
+static const EnumParamRow ENUM_PARAMS[AVM2_ENUM_COUNT] = {
+	// The setter's parameter is called `type`, and #2008 says so.
+	[AVM2_ENUM_ENDIAN] = { "endian", "type", { "bigEndian", "littleEndian" } },
+	[AVM2_ENUM_STAGE_SCALE_MODE] = { "scaleMode", "scaleMode",
+		{ "showAll", "exactFit", "noBorder", "noScale" } },
+	[AVM2_ENUM_STAGE_DISPLAY_STATE] = { "displayState", "displayState",
+		{ "normal", "fullScreen", "fullScreenInteractive" } },
+	[AVM2_ENUM_STROKE_SCALE_MODE] = { NULL, "scaleMode",
+		{ "normal", "none", "horizontal", "vertical" } },
+	[AVM2_ENUM_STROKE_CAPS] = { NULL, "caps", { "none", "square", "round" } },
+	[AVM2_ENUM_STROKE_JOINTS] = { NULL, "joints", { "miter", "bevel", "round" } },
+	[AVM2_ENUM_GRADIENT_TYPE] = { NULL, "type", { "linear", "radial" } },
+	[AVM2_ENUM_GRADIENT_SPREAD] = { NULL, "spreadMethod",
+		{ "pad", "reflect", "repeat" } },
+	[AVM2_ENUM_GRADIENT_INTERPOLATION] = { NULL, "interpolationMethod",
+		{ "rgb", "linearRGB" } },
+	[AVM2_ENUM_PATH_WINDING] = { NULL, "winding", { "evenOdd", "nonZero" } },
+	[AVM2_ENUM_TRIANGLE_CULLING] = { NULL, "culling",
+		{ "none", "positive", "negative" } },
+};
+
+int avm2_enum_param(Avm2Context* ctx, Avm2EnumParam which, Avm2Value v)
+{
+	const EnumParamRow* row = &ENUM_PARAMS[which];
+	if (v.kind != AVM2_VALUE_NULL && v.kind != AVM2_VALUE_UNDEFINED)
+	{
+		const Avm2String* s = avm2_coerce_to_string(ctx, v);
+		for (int i = 0; s != NULL && row->values[i] != NULL; i++)
+		{
+			if (strlen(row->values[i]) == s->len
+			    && memcmp(row->values[i], s->utf8, s->len) == 0) return i;
+		}
+	}
+	else if (row->null_name != NULL)
+	{
+		avm2_throw_error(ctx, ctx->builtins.type_error_class,
+		                 "Error #2007: Parameter %s must be non-null.",
+		                 row->null_name);
+	}
+	if (row->null_name == NULL) avm2_callstack_push_throwerror(ctx);
+	avm2_throw_error(ctx, ctx->builtins.argument_error_class,
+	                 "Error #2008: Parameter %s must be one of the accepted values.",
+	                 row->name);
+}
+
+const char* avm2_enum_name(Avm2EnumParam which, int index)
+{
+	return ENUM_PARAMS[which].values[index];
+}
+
 // See avm2_error.h: a nameless native frame, rendered as an empty line.
 void avm2_callstack_push_unnamed(Avm2Context* ctx)
 {

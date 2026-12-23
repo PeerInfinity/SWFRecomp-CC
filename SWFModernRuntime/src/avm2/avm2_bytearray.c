@@ -768,19 +768,8 @@ static Avm2Value ba_get_endian(Avm2Activation* act)
 static Avm2Value ba_set_endian(Avm2Activation* act)
 {
 	Avm2ByteArrayExt* ba = this_ba(act);
-	const Avm2String* s = arg_string_non_null(act, 0, "endian");
-	if (s->len == 9 && memcmp(s->utf8, "bigEndian", 9) == 0)
-	{
-		ba->endian_little = 0;
-	}
-	else if (s->len == 12 && memcmp(s->utf8, "littleEndian", 12) == 0)
-	{
-		ba->endian_little = 1;
-	}
-	else
-	{
-		throw_2008(act->ctx, "endian");
-	}
+	ba->endian_little = (uint8_t) avm2_enum_param(act->ctx, AVM2_ENUM_ENDIAN,
+	                                              arg_or_undef(act, 0));
 	return avm2_undefined();
 }
 
@@ -1170,7 +1159,7 @@ static int parse_algorithm(Avm2Activation* act, const Avm2String* s)
 	throw_2058(act->ctx);
 }
 
-static Avm2Value ba_compress(Avm2Activation* act)
+static Avm2Value ba_compress_body(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	Avm2ByteArrayExt* ba = this_ba(act);
@@ -1245,7 +1234,7 @@ static Avm2Value ba_compress(Avm2Activation* act)
 	return avm2_undefined();
 }
 
-static Avm2Value ba_uncompress(Avm2Activation* act)
+static Avm2Value ba_uncompress_body(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	Avm2ByteArrayExt* ba = this_ba(act);
@@ -1321,6 +1310,29 @@ static Avm2Value ba_uncompress(Avm2Activation* act)
 	heap_free(ctx->app, out);  // scratch: copied in above
 	ba->position = 0;
 	return avm2_undefined();
+}
+
+// playerglobal's compress/deflate and uncompress/inflate are wrappers around
+// the native _compress/_uncompress, whose frame tops the stack trace of
+// everything they throw (avm2/enum_string_values).
+static Avm2Value ba_compress(Avm2Activation* act)
+{
+	static const Avm2MethodRef ref =
+		{ NULL, NULL, "flash.utils::ByteArray/_compress", 0, 0 };
+	avm2_callstack_push(act->ctx, &ref, NULL);
+	Avm2Value r = ba_compress_body(act);
+	avm2_callstack_pop(act->ctx);
+	return r;
+}
+
+static Avm2Value ba_uncompress(Avm2Activation* act)
+{
+	static const Avm2MethodRef ref =
+		{ NULL, NULL, "flash.utils::ByteArray/_uncompress", 0, 0 };
+	avm2_callstack_push(act->ctx, &ref, NULL);
+	Avm2Value r = ba_uncompress_body(act);
+	avm2_callstack_pop(act->ctx);
+	return r;
 }
 
 static Avm2Value ba_deflate(Avm2Activation* act)

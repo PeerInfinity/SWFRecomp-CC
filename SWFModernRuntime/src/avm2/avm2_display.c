@@ -7787,16 +7787,8 @@ static Avm2Value us_get_endian(Avm2Activation* act)
 static Avm2Value us_set_endian(Avm2Activation* act)
 {
 	Avm2UrlStreamExt* ext = url_stream_ext_of(this_obj(act));
-	const Avm2String* s = act->argc > 0
-		? avm2_coerce_to_string(act->ctx, act->args[0]) : NULL;
-	int little = s != NULL && s->len == 12 && memcmp(s->utf8, "littleEndian", 12) == 0;
-	int big = s != NULL && s->len == 9 && memcmp(s->utf8, "bigEndian", 9) == 0;
-	if (!little && !big)
-	{
-		avm2_throw_error(act->ctx, act->ctx->builtins.argument_error_class,
-		                 "Error #2008: Parameter endian must be one of the "
-		                 "accepted values.");
-	}
+	int little = avm2_enum_param(act->ctx, AVM2_ENUM_ENDIAN,
+	                             act->argc > 0 ? act->args[0] : avm2_undefined());
 	if (ext != NULL) ext->buf.endian_little = (uint8_t) little;
 	return avm2_undefined();
 }
@@ -11325,18 +11317,6 @@ static _Noreturn void gfx_throw_2008(Avm2Context* ctx, const char* param)
 	                 param);
 }
 
-// #2008 as FP's playerglobal throws it: through Error.throwError, which shows as
-// an "Error$/throwError()" frame atop the trace. The synthetic native frame
-// (bound_class NULL + file NULL => debug_name printed verbatim by
-// avm2_callstack_frame_name) is discarded by the longjmp that unwinds call_depth
-// back to the nearest try frame, so no explicit pop is needed.
-static _Noreturn void gfx_throw_2008_via_throwerror(Avm2Context* ctx, const char* param)
-{
-	static const Avm2MethodRef throwerror = { NULL, NULL, "Error$/throwError", 0 };
-	avm2_callstack_push(ctx, &throwerror, NULL);
-	gfx_throw_2008(ctx, param);
-}
-
 // TriangleData::new validation (Ruffle graphics.rs) — throws #2004; empty /
 // out-of-bounds inputs produce no triangles (no throw). Part A: validation only.
 static void gfx_validate_triangles(Avm2Context* ctx, Avm2VectorExt* verts,
@@ -11888,6 +11868,47 @@ static Avm2Value gfx_draw_graphics_data(Avm2Activation* act)
 	return avm2_undefined();
 }
 
+static Avm2Value gfx_carrier_str(Avm2Context* ctx, const char* lit)
+{
+	return avm2_string(avm2_string_from_literal(ctx, lit));
+}
+
+// The enum-string properties of the IGraphicsData classes are accessors in
+// playerglobal and check what they are given, in the constructor too. The value
+// lives in a dynamic slot the accessor shadows, so drawGraphicsData still reads
+// it with gfx_prop.
+static void gfx_enum_store(Avm2Context* ctx, Avm2Object* self, const char* slot,
+                           Avm2EnumParam which, Avm2Value v)
+{
+	const char* name = avm2_enum_name(which, avm2_enum_param(ctx, which, v));
+	if (self == NULL) return;
+	avm2_object_set_dynamic(ctx, self, slot, (uint32_t) strlen(slot),
+	                        gfx_carrier_str(ctx, name))->dont_enum = 1;
+}
+
+#define GFX_ENUM_ACCESSOR(fn, slot, which)                                     \
+	static Avm2Value fn##_get(Avm2Activation* act)                             \
+	{                                                                          \
+		Avm2Object* self = this_obj(act);                                      \
+		return self != NULL ? gfx_prop(self, slot, (uint32_t) strlen(slot))    \
+		                    : avm2_undefined();                                \
+	}                                                                          \
+	static Avm2Value fn##_set(Avm2Activation* act)                             \
+	{                                                                          \
+		gfx_enum_store(act->ctx, this_obj(act), slot, which,                   \
+		               act->argc > 0 ? act->args[0] : avm2_undefined());       \
+		return avm2_undefined();                                               \
+	}
+
+GFX_ENUM_ACCESSOR(gtp_culling,         "culling",      AVM2_ENUM_TRIANGLE_CULLING)
+GFX_ENUM_ACCESSOR(ggrad_type,          "type",         AVM2_ENUM_GRADIENT_TYPE)
+GFX_ENUM_ACCESSOR(ggrad_spread,        "spreadMethod", AVM2_ENUM_GRADIENT_SPREAD)
+GFX_ENUM_ACCESSOR(ggrad_interpolation, "interpolationMethod",
+                  AVM2_ENUM_GRADIENT_INTERPOLATION)
+GFX_ENUM_ACCESSOR(gstrk_scale_mode,    "scaleMode",    AVM2_ENUM_STROKE_SCALE_MODE)
+GFX_ENUM_ACCESSOR(gstrk_caps,          "caps",         AVM2_ENUM_STROKE_CAPS)
+GFX_ENUM_ACCESSOR(gstrk_joints,        "joints",       AVM2_ENUM_STROKE_JOINTS)
+
 // GraphicsPath(commands = null, data = null, winding = "evenOdd"). Stores
 // commands/data as public dynamic vars; validates winding inline (NOT via the
 // `set winding` setter, so no "set winding" frame appears — matching FP's ctor
@@ -11901,12 +11922,9 @@ static Avm2Value graphicspath_init(Avm2Activation* act)
 	                        act->argc > 0 ? act->args[0] : avm2_null());
 	avm2_object_set_dynamic(ctx, self, "data", 4,
 	                        act->argc > 1 ? act->args[1] : avm2_null());
-	const Avm2String* w = (act->argc > 2)
-		? avm2_coerce_to_string(ctx, act->args[2])
-		: avm2_string_from_literal(ctx, "evenOdd");
-	if (!gfx_str_is(w, "evenOdd") && !gfx_str_is(w, "nonZero"))
-		gfx_throw_2008_via_throwerror(ctx, "winding");
-	avm2_object_set_dynamic(ctx, self, "_winding", 8, avm2_string(w))->dont_enum = 1;
+	gfx_enum_store(ctx, self, "_winding", AVM2_ENUM_PATH_WINDING,
+	               act->argc > 2 ? act->args[2]
+	                             : gfx_carrier_str(ctx, "evenOdd"));
 	return avm2_undefined();
 }
 
@@ -11931,6 +11949,19 @@ static void gp_push(Avm2Activation* act, Avm2Object* self, const char* prop,
 		vecobj = avm2_vector_new(ctx, vec_class, 0, 0);
 		avm2_object_set_dynamic(ctx, self, prop, plen,
 		                        avm2_object_value(vecobj));
+	}
+	if (n > 0 && avm2_vector_ext(vecobj)->fixed)
+	{
+		// The append is Vector.push, and its frame shows
+		// (avm2/graphics_data_properties).
+		static const Avm2MethodRef push_int =
+			{ NULL, NULL, "Vector$int/http://adobe.com/AS3/2006/builtin::push", 0, 0 };
+		static const Avm2MethodRef push_double =
+			{ NULL, NULL, "Vector$double/http://adobe.com/AS3/2006/builtin::push", 0, 0 };
+		avm2_callstack_push(ctx, vec_class == ctx->builtins.vector_int_class
+		                         ? &push_int : &push_double, NULL);
+		avm2_throw_error(ctx, ctx->builtins.range_error_class,
+		                 "Error #1126: Cannot change the length of a fixed Vector.");
 	}
 	// Re-read the ext each round: appending may reallocate the backing store.
 	for (uint32_t i = 0; i < n; i++)
@@ -11976,6 +12007,30 @@ static Avm2Value graphicspath_wide_move_to(Avm2Activation* act)
 static Avm2Value graphicspath_wide_line_to(Avm2Activation* act)
 { static const double z[2] = { 0, 0 }; return gp_emit(act, 5, z, 2, 2); }
 
+// `commands` and `data` are plain typed vars in playerglobal; the accessors let
+// the class be sealed, as it is in FP, over the dynamic slots gp_push and
+// drawGraphicsData read.
+#define GP_VECTOR_ACCESSOR(fn, slot)                                           \
+	static Avm2Value fn##_get(Avm2Activation* act)                             \
+	{                                                                          \
+		Avm2Object* self = this_obj(act);                                      \
+		return self != NULL ? gfx_prop(self, slot, (uint32_t) strlen(slot))    \
+		                    : avm2_undefined();                                \
+	}                                                                          \
+	static Avm2Value fn##_set(Avm2Activation* act)                             \
+	{                                                                          \
+		Avm2Object* self = this_obj(act);                                      \
+		Avm2Value v = act->argc > 0 ? act->args[0] : avm2_null();              \
+		if (v.kind == AVM2_VALUE_UNDEFINED) v = avm2_null();                   \
+		if (self != NULL)                                                      \
+			avm2_object_set_dynamic(act->ctx, self, slot,                      \
+			                        (uint32_t) strlen(slot), v);               \
+		return avm2_undefined();                                               \
+	}
+
+GP_VECTOR_ACCESSOR(gp_commands, "commands")
+GP_VECTOR_ACCESSOR(gp_data,     "data")
+
 static Avm2Value graphicspath_get_winding(Avm2Activation* act)
 {
 	Avm2Object* self = this_obj(act);
@@ -11988,14 +12043,8 @@ static Avm2Value graphicspath_set_winding(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	Avm2Object* self = this_obj(act);
-	const Avm2String* w = act->argc > 0
-		? avm2_coerce_to_string(ctx, act->args[0])
-		: avm2_string_from_literal(ctx, "");
-	if (!gfx_str_is(w, "evenOdd") && !gfx_str_is(w, "nonZero"))
-		gfx_throw_2008_via_throwerror(ctx, "winding");
-	if (self != NULL)
-		avm2_object_set_dynamic(ctx, self, "_winding", 8,
-		                        avm2_string(w))->dont_enum = 1;
+	gfx_enum_store(ctx, self, "_winding", AVM2_ENUM_PATH_WINDING,
+	               act->argc > 0 ? act->args[0] : avm2_undefined());
 	return avm2_undefined();
 }
 
@@ -12005,12 +12054,6 @@ static Avm2Value graphicstrianglepath_init(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	Avm2Object* self = this_obj(act);
-	const Avm2String* culling = (act->argc > 3)
-		? avm2_coerce_to_string(ctx, act->args[3])
-		: avm2_string_from_literal(ctx, "none");
-	if (!gfx_str_is(culling, "none") && !gfx_str_is(culling, "positive")
-	    && !gfx_str_is(culling, "negative"))
-		gfx_throw_2008(ctx, "culling");
 	if (self != NULL)
 	{
 		avm2_object_set_dynamic(ctx, self, "vertices", 8,
@@ -12019,8 +12062,9 @@ static Avm2Value graphicstrianglepath_init(Avm2Activation* act)
 		                        act->argc > 1 ? act->args[1] : avm2_null());
 		avm2_object_set_dynamic(ctx, self, "uvtData", 7,
 		                        act->argc > 2 ? act->args[2] : avm2_null());
-		avm2_object_set_dynamic(ctx, self, "culling", 7, avm2_string(culling));
 	}
+	gfx_enum_store(ctx, self, "culling", AVM2_ENUM_TRIANGLE_CULLING,
+	               act->argc > 3 ? act->args[3] : gfx_carrier_str(ctx, "none"));
 	return avm2_undefined();
 }
 
@@ -12043,11 +12087,6 @@ static void gfx_carrier_store(Avm2Activation* act, Avm2Object* self,
 	               && act->args[argi].kind != AVM2_VALUE_UNDEFINED)
 		? act->args[argi] : dflt;
 	avm2_object_set_dynamic(act->ctx, self, name, nlen, v);
-}
-
-static Avm2Value gfx_carrier_str(Avm2Context* ctx, const char* lit)
-{
-	return avm2_string(avm2_string_from_literal(ctx, lit));
 }
 
 // GraphicsSolidFill(color:uint = 0, alpha:Number = 1.0)
@@ -12076,13 +12115,27 @@ static Avm2Value graphicsgradientfill_init(Avm2Activation* act)
 	gfx_carrier_store(act, self, "colors", 6, 1, avm2_null());
 	avm2_object_set_dynamic(ctx, self, "focalPointRatio", 15, avm2_number(
 		act->argc > 7 ? avm2_coerce_to_number(ctx, act->args[7]) : 0.0));
+	// The parameter is untyped and the property a Matrix, so a wrong object
+	// fails inside the constructor.
+	Avm2Value mv = act->argc > 4 ? act->args[4] : avm2_null();
+	if (mv.kind != AVM2_VALUE_NULL && mv.kind != AVM2_VALUE_UNDEFINED)
+	{
+		int found = 0;
+		Avm2Value cv = avm2_find_definition(ctx, "flash.geom.Matrix", 17, &found);
+		if (found && cv.kind == AVM2_VALUE_OBJECT && cv.u.obj != NULL
+		    && cv.u.obj->kind == AVM2_OBJ_CLASS)
+		{
+			(void) avm2_coerce_to_class(ctx, cv.u.obj->class_ref, mv);
+		}
+	}
 	gfx_carrier_store(act, self, "matrix", 6, 4, avm2_null());
 	gfx_carrier_store(act, self, "ratios", 6, 3, avm2_null());
-	gfx_carrier_store(act, self, "interpolationMethod", 19, 6,
-	                  gfx_carrier_str(ctx, "rgb"));
-	gfx_carrier_store(act, self, "spreadMethod", 12, 5,
-	                  gfx_carrier_str(ctx, "pad"));
-	gfx_carrier_store(act, self, "type", 4, 0, gfx_carrier_str(ctx, "linear"));
+	gfx_enum_store(ctx, self, "interpolationMethod", AVM2_ENUM_GRADIENT_INTERPOLATION,
+	               act->argc > 6 ? act->args[6] : gfx_carrier_str(ctx, "rgb"));
+	gfx_enum_store(ctx, self, "spreadMethod", AVM2_ENUM_GRADIENT_SPREAD,
+	               act->argc > 5 ? act->args[5] : gfx_carrier_str(ctx, "pad"));
+	gfx_enum_store(ctx, self, "type", AVM2_ENUM_GRADIENT_TYPE,
+	               act->argc > 0 ? act->args[0] : gfx_carrier_str(ctx, "linear"));
 	return avm2_undefined();
 }
 
@@ -12113,10 +12166,12 @@ static Avm2Value graphicsstroke_init(Avm2Activation* act)
 		act->argc > 0 ? avm2_coerce_to_number(ctx, act->args[0]) : NAN));
 	avm2_object_set_dynamic(ctx, self, "pixelHinting", 12,
 		avm2_bool(act->argc > 1 ? gfx_val_bool(act->args[1]) : 0));
-	gfx_carrier_store(act, self, "scaleMode", 9, 2,
-	                  gfx_carrier_str(ctx, "normal"));
-	gfx_carrier_store(act, self, "caps", 4, 3, gfx_carrier_str(ctx, "none"));
-	gfx_carrier_store(act, self, "joints", 6, 4, gfx_carrier_str(ctx, "round"));
+	gfx_enum_store(ctx, self, "scaleMode", AVM2_ENUM_STROKE_SCALE_MODE,
+	               act->argc > 2 ? act->args[2] : gfx_carrier_str(ctx, "normal"));
+	gfx_enum_store(ctx, self, "caps", AVM2_ENUM_STROKE_CAPS,
+	               act->argc > 3 ? act->args[3] : gfx_carrier_str(ctx, "none"));
+	gfx_enum_store(ctx, self, "joints", AVM2_ENUM_STROKE_JOINTS,
+	               act->argc > 4 ? act->args[4] : gfx_carrier_str(ctx, "round"));
 	avm2_object_set_dynamic(ctx, self, "miterLimit", 10, avm2_number(
 		act->argc > 5 ? avm2_coerce_to_number(ctx, act->args[5]) : 3.0));
 	gfx_carrier_store(act, self, "fill", 4, 6, avm2_null());
@@ -12199,12 +12254,20 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 	                                       object_class, 10);
 	gp->instance_init.fn = graphicspath_init;
 	gp->instance_init.debug_name = "GraphicsPath";
+	gp->flags |= AVM2_CLASS_FLAG_SEALED | AVM2_CLASS_FLAG_FINAL;
+	avm2_builtin_add_getset(ctx, gp, "commands", gp_commands_get, gp_commands_set);
+	avm2_builtin_add_getset(ctx, gp, "data", gp_data_get, gp_data_set);
 	avm2_builtin_add_getset(ctx, gp, "winding", graphicspath_get_winding,
 	                        graphicspath_set_winding);
 	avm2_builtin_add_method(ctx, gp, "moveTo", graphicspath_move_to);
 	avm2_builtin_add_method(ctx, gp, "lineTo", graphicspath_line_to);
 	avm2_builtin_add_method(ctx, gp, "curveTo", graphicspath_curve_to);
-	avm2_builtin_add_method(ctx, gp, "cubicCurveTo", graphicspath_cubic_curve_to);
+	// [API("674")]: a SWF below version 13 gets #1069 (avm2/graphics_path_swf_12).
+	if (ctx->swf_version >= 13)
+	{
+		avm2_builtin_add_method(ctx, gp, "cubicCurveTo",
+		                        graphicspath_cubic_curve_to);
+	}
 	avm2_builtin_add_method(ctx, gp, "wideMoveTo", graphicspath_wide_move_to);
 	avm2_builtin_add_method(ctx, gp, "wideLineTo", graphicspath_wide_line_to);
 	disp_implements(ctx, gp, igd, igpath);
@@ -12215,6 +12278,7 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 	                                        object_class, 10);
 	gtp->instance_init.fn = graphicstrianglepath_init;
 	gtp->instance_init.debug_name = "GraphicsTrianglePath";
+	avm2_builtin_add_getset(ctx, gtp, "culling", gtp_culling_get, gtp_culling_set);
 	disp_implements(ctx, gtp, igd, igpath);
 	g_graphicstrianglepath_class = gtp;
 
@@ -12235,6 +12299,10 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 	disp_implements(ctx, ggrad, igd, igfill);
 	ggrad->instance_init.fn = graphicsgradientfill_init;
 	ggrad->instance_init.debug_name = "GraphicsGradientFill";
+	avm2_builtin_add_getset(ctx, ggrad, "type", ggrad_type_get, ggrad_type_set);
+	avm2_builtin_add_getset(ctx, ggrad, "spreadMethod", ggrad_spread_get, ggrad_spread_set);
+	avm2_builtin_add_getset(ctx, ggrad, "interpolationMethod", ggrad_interpolation_get,
+	           ggrad_interpolation_set);
 	g_graphicsgradientfill_class = ggrad;
 
 	Avm2Class* gstrk = avm2_builtin_class_api(ctx, "flash.display",
@@ -12243,6 +12311,10 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 	disp_implements(ctx, gstrk, igd, igstroke);
 	gstrk->instance_init.fn = graphicsstroke_init;
 	gstrk->instance_init.debug_name = "GraphicsStroke";
+	avm2_builtin_add_getset(ctx, gstrk, "scaleMode", gstrk_scale_mode_get,
+	           gstrk_scale_mode_set);
+	avm2_builtin_add_getset(ctx, gstrk, "caps", gstrk_caps_get, gstrk_caps_set);
+	avm2_builtin_add_getset(ctx, gstrk, "joints", gstrk_joints_get, gstrk_joints_set);
 	g_graphicsstroke_class = gstrk;
 
 	// GraphicsShaderFill: a drawGraphicsData carrier like the five above, and
@@ -14696,7 +14768,23 @@ static void button_clip_state(Avm2Context* ctx, Avm2Object* obj, uint8_t st)
 
 STUB_GETSET(btn_enabled, "__enabled", avm2_bool(true))
 STUB_GETSET(btn_handcursor, "__useHandCursor", avm2_bool(true))
-STUB_GETSET(btn_trackasmenu, "__trackAsMenu", avm2_bool(false))
+STUB_GETSET(sprite_hitarea, "__hitArea", avm2_null())
+
+// Defaults to the DefineButton2 tag's TrackAsMenu flag, which is there before
+// the constructor runs (avm2/simplebutton_properties).
+static Avm2Value btn_trackasmenu_get(Avm2Activation* act)
+{
+	Avm2DisplayObjectExt* ext = this_display(act);
+	const Avm2ButtonData* bd =
+		ext != NULL ? button_data_for_char(ext->char_id) : NULL;
+	return dyn_prop_get(act, "__trackAsMenu",
+	                    avm2_bool(bd != NULL && bd->track_as_menu));
+}
+static Avm2Value btn_trackasmenu_set(Avm2Activation* act)
+{
+	dyn_prop_set(act, "__trackAsMenu");
+	return avm2_undefined();
+}
 
 // SimpleButton(upState, overState, downState, hitTestState) constructor.
 static Avm2Value simplebutton_init(Avm2Activation* act)
@@ -14909,33 +14997,6 @@ static const char* stage_display_state_str(int st)
 	return "normal";
 }
 
-// StageDisplayState::from_str — `s.to_ascii_lowercase()` against the three
-// names, anything else is a parse error (-> #2008 at the AS3 setter).
-static int stage_display_state_parse(const Avm2String* s, int* out)
-{
-	static const struct { const char* lower; int st; } names[] = {
-		{ "fullscreen",            STAGE_DS_FULL_SCREEN },
-		{ "fullscreeninteractive", STAGE_DS_FULL_SCREEN_INTERACTIVE },
-		{ "normal",                STAGE_DS_NORMAL },
-	};
-	if (s == NULL) return 0;
-	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
-	{
-		const char* n = names[i].lower;
-		size_t len = strlen(n);
-		if (s->len != len) continue;
-		size_t j = 0;
-		for (; j < len; j++)
-		{
-			unsigned char c = (unsigned char) s->utf8[j];
-			if (c >= 'A' && c <= 'Z') c = (unsigned char) (c + 32);
-			if (c != (unsigned char) n[j]) break;
-		}
-		if (j == len) { *out = names[i].st; return 1; }
-	}
-	return 0;
-}
-
 static int stage_ds_is_fullscreen(int st)
 {
 	return st == STAGE_DS_FULL_SCREEN || st == STAGE_DS_FULL_SCREEN_INTERACTIVE;
@@ -14950,16 +15011,11 @@ static Avm2Value stage_get_display_state(Avm2Activation* act)
 static Avm2Value stage_set_display_state(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
-	const Avm2String* s = avm2_coerce_to_string(
-		ctx, act->argc > 0 ? act->args[0] : avm2_undefined());
-	int want = STAGE_DS_NORMAL;
-	if (!stage_display_state_parse(s, &want))
-	{
-		// make_error_2008(activation, "displayState").
-		avm2_throw_error(ctx, ctx->builtins.argument_error_class,
-		                 "Error #2008: Parameter displayState must be one of "
-		                 "the accepted values.");
-	}
+	// In the order of the accepted-value list.
+	static const int states[] = { STAGE_DS_NORMAL, STAGE_DS_FULL_SCREEN,
+	                              STAGE_DS_FULL_SCREEN_INTERACTIVE };
+	int want = states[avm2_enum_param(ctx, AVM2_ENUM_STAGE_DISPLAY_STATE,
+		act->argc > 0 ? act->args[0] : avm2_undefined())];
 	// "It's not entirely clear why when setting to FullScreen, desktop flash
 	// player at least will set its value to FullScreenInteractive."
 	// (globals/flash/display/stage.rs:160-164) — this rewrite is the AS3
@@ -15061,8 +15117,16 @@ static Avm2Value stage_get_align(Avm2Activation* act)
 
 static Avm2Value stage_set_align(Avm2Activation* act)
 {
-	if (act->argc < 1) return avm2_undefined();
-	const Avm2String* s = avm2_coerce_to_string(act->ctx, act->args[0]);
+	Avm2Context* ctx = act->ctx;
+	if (act->argc < 1 || act->args[0].kind == AVM2_VALUE_NULL
+	    || act->args[0].kind == AVM2_VALUE_UNDEFINED)
+	{
+		avm2_throw_error(ctx, ctx->builtins.type_error_class,
+		                 "Error #2007: Parameter %s must be non-null.", "align");
+	}
+	// Not an enum: any string is accepted, and only the letters T, B, L and R
+	// count, in either case.
+	const Avm2String* s = avm2_coerce_to_string(ctx, act->args[0]);
 	int align = 0;
 	for (uint32_t i = 0; s != NULL && i < s->len; i++)
 	{
@@ -15130,38 +15194,20 @@ static Avm2Value stage_set_color_correction(Avm2Activation* act)
 
 static Avm2Value stage_get_scale_mode(Avm2Activation* act)
 {
-	static const char* const names[] = { "showAll", "exactFit", "noBorder", "noScale" };
-	return avm2_string(avm2_string_from_literal(act->ctx, names[g_stage_scale_mode]));
+	return avm2_string(avm2_string_from_literal(
+		act->ctx, avm2_enum_name(AVM2_ENUM_STAGE_SCALE_MODE, g_stage_scale_mode)));
 }
 
-// Case-insensitive match (stage.rs FromWStr for StageScaleMode). Ruffle throws
-// ArgumentError #2008 on anything else; we keep the previous mode silently
-// (no corpus test sets an invalid mode).
+// The accepted-value list is in AVM2_SCALE_* order.
 static Avm2Value stage_set_scale_mode(Avm2Activation* act)
 {
-	if (act->argc < 1) return avm2_undefined();
-	const Avm2String* s = avm2_coerce_to_string(act->ctx, act->args[0]);
-	static const char* const names[] = { "showall", "exactfit", "noborder", "noscale" };
-	for (int m = 0; s != NULL && m < 4; m++)
-	{
-		size_t len = strlen(names[m]);
-		if (s->len != len) continue;
-		uint32_t i = 0;
-		for (; i < len; i++)
-		{
-			char c = s->utf8[i];
-			if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a');
-			if (c != names[m][i]) break;
-		}
-		if (i == len)
-		{
-			g_stage_scale_mode = m;
-			avm2_stage_view_apply(act->ctx);
-			break;
-		}
-	}
+	g_stage_scale_mode = avm2_enum_param(act->ctx, AVM2_ENUM_STAGE_SCALE_MODE,
+		act->argc > 0 ? act->args[0] : avm2_undefined());
+	avm2_stage_view_apply(act->ctx);
 	return avm2_undefined();
 }
+
+STUB_GETSET(stage_showdefaultmenu, "__showDefaultContextMenu", avm2_bool(true))
 
 static Avm2Value stage_get_focus(Avm2Activation* act)
 {
@@ -18878,6 +18924,7 @@ void avm2_register_display(Avm2Context* ctx)
 	avm2_builtin_add_getter(ctx, sprite, "dropTarget", do_get_drop_target);
 	add_getset(ctx, sprite, "buttonMode", do_get_button_mode, do_set_button_mode);
 	add_getset(ctx, sprite, "useHandCursor", do_get_use_hand, do_set_use_hand);
+	add_getset(ctx, sprite, "hitArea", sprite_hitarea_get, sprite_hitarea_set);
 	// `graphics` MUST be registered on Sprite before MovieClip is derived
 	// (below) so MovieClip and its subclasses inherit it (Ruffle: graphics is
 	// on Sprite). The Graphics class itself (g_graphics_class) is created later
@@ -19252,6 +19299,8 @@ void avm2_register_display(Avm2Context* ctx)
 	           stage_set_stage_focus_rect);
 	add_getset(ctx, stage, "align", stage_get_align, stage_set_align);
 	add_getset(ctx, stage, "scaleMode", stage_get_scale_mode, stage_set_scale_mode);
+	add_getset(ctx, stage, "showDefaultContextMenu", stage_showdefaultmenu_get,
+	           stage_showdefaultmenu_set);
 	add_getset(ctx, stage, "focus", stage_get_focus, stage_set_focus);
 	add_getset(ctx, stage, "tabChildren", stage_get_tab_children,
 	           stage_set_tab_children);

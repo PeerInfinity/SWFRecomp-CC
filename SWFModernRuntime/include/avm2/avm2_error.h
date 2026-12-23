@@ -179,6 +179,31 @@ _Noreturn void avm2_throw_1069(Avm2Context* ctx, const char* name, uint32_t name
                                Avm2Class* cls);
 _Noreturn void avm2_throw_1065(Avm2Context* ctx, const char* name, uint32_t name_len);
 
+// String parameters that accept only a fixed list of values. One table
+// (avm2_error.c) holds each parameter's list, its name in the two errors and
+// whether playerglobal's ActionScript or the native code does the check.
+typedef enum
+{
+	AVM2_ENUM_ENDIAN,                  // ByteArray / Socket / URLStream
+	AVM2_ENUM_STAGE_SCALE_MODE,
+	AVM2_ENUM_STAGE_DISPLAY_STATE,
+	AVM2_ENUM_STROKE_SCALE_MODE,       // GraphicsStroke
+	AVM2_ENUM_STROKE_CAPS,
+	AVM2_ENUM_STROKE_JOINTS,
+	AVM2_ENUM_GRADIENT_TYPE,           // GraphicsGradientFill
+	AVM2_ENUM_GRADIENT_SPREAD,
+	AVM2_ENUM_GRADIENT_INTERPOLATION,
+	AVM2_ENUM_PATH_WINDING,            // GraphicsPath
+	AVM2_ENUM_TRIANGLE_CULLING,        // GraphicsTrianglePath
+	AVM2_ENUM_COUNT
+} Avm2EnumParam;
+// Coerce `v` to String and return its index in the parameter's list. The match
+// is exact, case included. Anything else throws: null and undefined #2007 from
+// a native check, everything else #2008.
+int avm2_enum_param(Avm2Context* ctx, Avm2EnumParam which, Avm2Value v);
+// The accepted value at `index`.
+const char* avm2_enum_name(Avm2EnumParam which, int index);
+
 // allowNetworking (s27 w2-allow-networking-subtests). The HTML/container
 // parameter is a build-time knob, like MOCK_PLATFORM: verify_output.py passes
 // -DALLOW_NETWORKING=1 (internal) or 2 (none) for a test.toml

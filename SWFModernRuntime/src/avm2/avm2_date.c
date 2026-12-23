@@ -447,98 +447,96 @@ typedef enum
 	SET_MS,     // ms
 } SetKind;
 
-static Avm2Value date_set_fields(Avm2Activation* act, SetKind kind, int utc)
+// `helper` is the frame name of the private playerglobal method behind the
+// setter: avmplus implements setX(...args) as `_setX.apply(this, args)`, and an
+// argument whose valueOf throws is coerced under both frames
+// (avm2/date_invalid).
+static Avm2Value date_set_fields(Avm2Activation* act, SetKind kind, int utc,
+                                 const Avm2MethodRef* helper)
 {
+	static const Avm2MethodRef apply_ref =
+		{ NULL, NULL, "Function/http://adobe.com/AS3/2006/builtin::apply", 0, 0 };
+	Avm2Context* ctx = act->ctx;
 	double t = this_millis(act);
 
+	// With no argument FP sets nothing and returns the time value.
+	if (act->argc == 0) return avm2_number(t);
+
+	int invalid = 0;
 	// §15.9.5.40/.41: setFullYear alone rebuilds from +0 when the time value
 	// is NaN. Every other setter propagates NaN.
 	if (isnan(t))
 	{
-		if (kind != SET_YEAR)
-		{
-			// The arguments are still coerced (they can have side effects).
-			for (uint32_t i = 0; i < act->argc; i++) (void) arg_num(act, i);
-			return avm2_number(store_millis(act, NAN));
-		}
-		t = 0.0;
+		if (kind == SET_YEAR) t = 0.0;
+		else invalid = 1;
 	}
 	else if (!utc)
 	{
 		t = local_time(t);
 	}
 
-	double year = year_from_time(t);
-	double month = (double) month_from_time(t);
-	double date = date_from_time(t);
-	double hours = hour_from_time(t);
-	double minutes = min_from_time(t);
-	double seconds = sec_from_time(t);
-	double millis = ms_from_time(t);
-
-	uint32_t i = 0;
-	switch (kind)
+	// year, month, date, hours, minutes, seconds, milliseconds
+	double f[7] = { NAN, NAN, NAN, NAN, NAN, NAN, NAN };
+	if (!invalid)
 	{
-		case SET_YEAR:
-			year = to_integer(arg_num(act, i++));
-			if (i < act->argc) month = to_integer(arg_num(act, i++));
-			if (i < act->argc) date = to_integer(arg_num(act, i++));
-			break;
-		case SET_MONTH:
-			month = to_integer(arg_num(act, i++));
-			if (i < act->argc) date = to_integer(arg_num(act, i++));
-			break;
-		case SET_DATE:
-			date = to_integer(arg_num(act, i++));
-			break;
-		case SET_HOURS:
-			hours = to_integer(arg_num(act, i++));
-			if (i < act->argc) minutes = to_integer(arg_num(act, i++));
-			if (i < act->argc) seconds = to_integer(arg_num(act, i++));
-			if (i < act->argc) millis = to_integer(arg_num(act, i++));
-			break;
-		case SET_MIN:
-			minutes = to_integer(arg_num(act, i++));
-			if (i < act->argc) seconds = to_integer(arg_num(act, i++));
-			if (i < act->argc) millis = to_integer(arg_num(act, i++));
-			break;
-		case SET_SEC:
-			seconds = to_integer(arg_num(act, i++));
-			if (i < act->argc) millis = to_integer(arg_num(act, i++));
-			break;
-		case SET_MS:
-			millis = to_integer(arg_num(act, i++));
-			break;
+		f[0] = year_from_time(t);
+		f[1] = (double) month_from_time(t);
+		f[2] = date_from_time(t);
+		f[3] = hour_from_time(t);
+		f[4] = min_from_time(t);
+		f[5] = sec_from_time(t);
+		f[6] = ms_from_time(t);
 	}
-	// Coerce any surplus arguments too, for side-effect parity.
-	for (; i < act->argc; i++) (void) arg_num(act, i);
+	static const uint8_t first[] = { 0, 1, 2, 3, 4, 5, 6 };
+	static const uint8_t last[] = { 2, 2, 2, 6, 6, 6, 6 };
 
-	double newv = make_date(make_day(year, month, date),
-	                        make_time(hours, minutes, seconds, millis));
+	// Arguments are coerced in order, surplus ones included, up to the first
+	// that is NaN: that one settles the result and the rest never run.
+	avm2_callstack_push(ctx, &apply_ref, NULL);
+	avm2_callstack_push(ctx, helper, NULL);
+	for (uint32_t i = 0; i < act->argc; i++)
+	{
+		double v = arg_num(act, i);
+		if (isnan(v))
+		{
+			invalid = 1;
+			break;
+		}
+		uint32_t at = first[kind] + i;
+		if (at <= last[kind]) f[at] = to_integer(v);
+	}
+	avm2_callstack_pop(ctx);
+	avm2_callstack_pop(ctx);
+	if (invalid) return avm2_number(store_millis(act, NAN));
+
+	double newv = make_date(make_day(f[0], f[1], f[2]),
+	                        make_time(f[3], f[4], f[5], f[6]));
 	if (!utc) newv = utc_time(newv);
 	return avm2_number(store_millis(act, time_clip(newv)));
 }
 
-#define DATE_SETTER(fn_name, kind, utc)                                        \
+#define DATE_SETTER(fn_name, kind, utc, helper)                                \
 	static Avm2Value fn_name(Avm2Activation* act)                              \
 	{                                                                          \
-		return date_set_fields(act, kind, utc);                                \
+		static const Avm2MethodRef ref =                                       \
+			{ NULL, NULL, "Date/" helper, 0, 0 };                              \
+		return date_set_fields(act, kind, utc, &ref);                          \
 	}
 
-DATE_SETTER(date_set_full_year,        SET_YEAR,  0)
-DATE_SETTER(date_set_month,            SET_MONTH, 0)
-DATE_SETTER(date_set_date,             SET_DATE,  0)
-DATE_SETTER(date_set_hours,            SET_HOURS, 0)
-DATE_SETTER(date_set_minutes,          SET_MIN,   0)
-DATE_SETTER(date_set_seconds,          SET_SEC,   0)
-DATE_SETTER(date_set_milliseconds,     SET_MS,    0)
-DATE_SETTER(date_set_utc_full_year,    SET_YEAR,  1)
-DATE_SETTER(date_set_utc_month,        SET_MONTH, 1)
-DATE_SETTER(date_set_utc_date,         SET_DATE,  1)
-DATE_SETTER(date_set_utc_hours,        SET_HOURS, 1)
-DATE_SETTER(date_set_utc_minutes,      SET_MIN,   1)
-DATE_SETTER(date_set_utc_seconds,      SET_SEC,   1)
-DATE_SETTER(date_set_utc_milliseconds, SET_MS,    1)
+DATE_SETTER(date_set_full_year,        SET_YEAR,  0, "_setFullYear")
+DATE_SETTER(date_set_month,            SET_MONTH, 0, "_setMonth")
+DATE_SETTER(date_set_date,             SET_DATE,  0, "_setDate")
+DATE_SETTER(date_set_hours,            SET_HOURS, 0, "_setHours")
+DATE_SETTER(date_set_minutes,          SET_MIN,   0, "_setMinutes")
+DATE_SETTER(date_set_seconds,          SET_SEC,   0, "_setSeconds")
+DATE_SETTER(date_set_milliseconds,     SET_MS,    0, "_setMilliseconds")
+DATE_SETTER(date_set_utc_full_year,    SET_YEAR,  1, "_setUTCFullYear")
+DATE_SETTER(date_set_utc_month,        SET_MONTH, 1, "_setUTCMonth")
+DATE_SETTER(date_set_utc_date,         SET_DATE,  1, "_setUTCDate")
+DATE_SETTER(date_set_utc_hours,        SET_HOURS, 1, "_setUTCHours")
+DATE_SETTER(date_set_utc_minutes,      SET_MIN,   1, "_setUTCMinutes")
+DATE_SETTER(date_set_utc_seconds,      SET_SEC,   1, "_setUTCSeconds")
+DATE_SETTER(date_set_utc_milliseconds, SET_MS,    1, "_setUTCMilliseconds")
 
 static Avm2Value date_set_time(Avm2Activation* act)
 {
@@ -659,39 +657,31 @@ static Avm2Value date_value_of(Avm2Activation* act)
 }
 
 // ---------------------------------------------------------------------------
-// Date.parse — Flash's whitespace-token parser
+// Date.parse — Flash's character scanner
 // ---------------------------------------------------------------------------
 //
-// Not the ECMA-262 format: Flash splits on whitespace and classifies each
-// token independently (date, HH:MM:SS, weekday name, month name, GMT/UTC
-// offset, or a bare number that is a year when >= 70 and a day otherwise).
-// Setting the same field twice is an error, but a month name may overwrite an
-// earlier month name — "Sat Jan Oct 30 77" parses as October. Year, month and
-// day must all end up set. This mirrors Ruffle's parse_full_date (core/src/avm2/globals/date.rs), which was
-// reverse-engineered from Flash Player; the avm2 suite's `date_parse` test
-// pins every branch.
-
-typedef struct
-{
-	double year, month, day, hour, minute, second;
-	int has_year, has_month, has_day, has_time;
-	int has_zone;
-	double zone_ms;  // offset east of UTC, in ms
-	int ampm;        // 0 none, 1 AM, 2 PM
-} ParsedDate;
-
-static int parse_uint_exact(const char* s, size_t len, unsigned* out)
-{
-	if (len == 0) return 0;
-	unsigned v = 0;
-	for (size_t i = 0; i < len; i++)
-	{
-		if (s[i] < '0' || s[i] > '9') return 0;
-		v = v * 10u + (unsigned) (s[i] - '0');
-	}
-	*out = v;
-	return 1;
-}
+// Not the ECMA-262 format. The string is read left to right as words and
+// numbers, and what a number means depends on the separator before it, the
+// separator after it and the fields already set. Whitespace and commas only
+// separate; '/', ':', '+' and '-' are remembered until the next number or word,
+// so "GMT + 5" is still an offset. Pinned by the FP32 goldens of
+// avm2/date_parse_formats and avm2/date_parse:
+//
+//  * words match exactly, and any other word is an error. A weekday is
+//    ignored, a month name overwrites an earlier one ("Sat Jan Oct 30 77" is
+//    October), AM/PM applies to the hour read so far, UTC is a zero offset, and GMT
+//    does nothing by itself.
+//  * a number after '+' or '-' is the zone offset, hours when below 24 and
+//    HHMM otherwise; only a zero offset may be replaced.
+//  * a number of 70 or more is the year, wherever it stands.
+//  * a number followed by '/' is the month, then the day; by ':' the hour,
+//    then the minute.
+//  * any other number is the first missing one of: minute (once there is an
+//    hour), second (after ':'), year (after '/', once month and day are set),
+//    day of the month.
+//  * a year below 100 is 19xx, so "04/18/06" is 1906.
+//
+// Year, month and day must all end up set. Out-of-range fields normalise.
 
 static int month_index(const char* s, size_t len)
 {
@@ -713,199 +703,136 @@ static int is_day_name(const char* s, size_t len)
 	return 0;
 }
 
-// YYYY/MM/DD, MM/DD/YYYY or Mon/DD/YYYY. Field widths are exact.
-static int parse_slash_date(const char* s, size_t len, ParsedDate* out)
+static int date_is_separator(char c)
 {
-	const char* part[4];
-	size_t plen[4];
-	int n = 0;
-	size_t start = 0;
-	for (size_t i = 0; i <= len; i++)
-	{
-		if (i == len || s[i] == '/')
-		{
-			if (n == 4) return 0;
-			part[n] = s + start;
-			plen[n] = i - start;
-			n++;
-			start = i + 1;
-		}
-	}
-	if (n != 3) return 0;
-
-	unsigned a, b, c;
-	if (plen[0] == 4)
-	{
-		if (plen[1] != 2 || plen[2] != 2) return 0;
-		if (!parse_uint_exact(part[0], 4, &a)) return 0;
-		if (!parse_uint_exact(part[1], 2, &b) || b == 0) return 0;
-		if (!parse_uint_exact(part[2], 2, &c)) return 0;
-		out->year = (double) a;
-		out->month = (double) (b - 1);
-		out->day = (double) c;
-	}
-	else if (plen[0] == 2 || plen[0] == 1)
-	{
-		// M/D/YYYY with 1- or 2-digit month and day: FP accepts
-		// '1/1/1999 12:30 AM' (ecma3/Date/e15_9_4_2_1, FP32 golden).
-		if ((plen[1] != 2 && plen[1] != 1) || plen[2] != 4) return 0;
-		if (!parse_uint_exact(part[0], plen[0], &a) || a == 0) return 0;
-		if (!parse_uint_exact(part[1], plen[1], &b)) return 0;
-		if (!parse_uint_exact(part[2], 4, &c)) return 0;
-		out->year = (double) c;
-		out->month = (double) (a - 1);
-		out->day = (double) b;
-	}
-	else if (plen[0] == 3)
-	{
-		int mon = month_index(part[0], 3);
-		if (mon < 0) return 0;
-		if (plen[1] != 2 || plen[2] != 4) return 0;
-		if (!parse_uint_exact(part[1], 2, &b)) return 0;
-		if (!parse_uint_exact(part[2], 4, &c)) return 0;
-		out->year = (double) c;
-		out->month = (double) mon;
-		out->day = (double) b;
-	}
-	else
-	{
-		return 0;
-	}
-	return 1;
-}
-
-// HH:MM:SS, each component exactly two digits.
-static int parse_hms(const char* s, size_t len, ParsedDate* out)
-{
-	// H:MM / HH:MM (no seconds) -- FP accepts '12:30' next to AM/PM
-	// (ecma3/Date/e15_9_4_2_1).
-	if ((len == 4 && s[1] == ':') || (len == 5 && s[2] == ':'))
-	{
-		size_t hl = len - 3;
-		unsigned h, m;
-		if (!parse_uint_exact(s, hl, &h)) return 0;
-		if (!parse_uint_exact(s + hl + 1, 2, &m)) return 0;
-		out->hour = (double) h;
-		out->minute = (double) m;
-		out->second = 0.0;
-		return 1;
-	}
-	if (len != 8 || s[2] != ':' || s[5] != ':') return 0;
-	unsigned h, m, sec;
-	if (!parse_uint_exact(s, 2, &h)) return 0;
-	if (!parse_uint_exact(s + 3, 2, &m)) return 0;
-	if (!parse_uint_exact(s + 6, 2, &sec)) return 0;
-	out->hour = (double) h;
-	out->minute = (double) m;
-	out->second = (double) sec;
-	return 1;
+	return (unsigned char) c <= ' ' || c == ',' || c == '/' || c == ':'
+	       || c == '+' || c == '-';
 }
 
 static double parse_full_date(const char* s, size_t slen)
 {
-	ParsedDate p;
-	memset(&p, 0, sizeof(p));
+	// Negative = not set yet.
+	double year = -1, month = -1, day = -1, hour = -1, minute = -1, second = -1;
+	int has_zone = 0;
+	double zone_min = 0.0;  // minutes east of UTC
+	char prev = 0;          // last of '/' ':' '+' '-' not yet used
 
 	size_t i = 0;
 	while (i < slen)
 	{
-		while (i < slen && (unsigned char) s[i] <= ' ') i++;
-		if (i >= slen) break;
-		size_t start = i;
-		while (i < slen && (unsigned char) s[i] > ' ') i++;
-		const char* tok = s + start;
-		size_t len = i - start;
-
-		ParsedDate scratch = p;
-		if (parse_slash_date(tok, len, &scratch))
+		char c = s[i];
+		if ((unsigned char) c <= ' ' || c == ',')
 		{
-			if (p.has_year || p.has_month || p.has_day) return NAN;
-			p.year = scratch.year;
-			p.month = scratch.month;
-			p.day = scratch.day;
-			p.has_year = p.has_month = p.has_day = 1;
+			i++;
+			continue;
 		}
-		else if (parse_hms(tok, len, &scratch))
+		if (c == '/' || c == ':' || c == '+' || c == '-')
 		{
-			if (p.has_time) return NAN;
-			p.hour = scratch.hour;
-			p.minute = scratch.minute;
-			p.second = scratch.second;
-			p.has_time = 1;
+			prev = c;
+			i++;
+			continue;
 		}
-		else if (len == 2 && (memcmp(tok, "AM", 2) == 0 || memcmp(tok, "PM", 2) == 0))
+		if (c < '0' || c > '9')
 		{
-			if (p.ampm) return NAN;
-			p.ampm = tok[0] == 'A' ? 1 : 2;
-		}
-		else if (is_day_name(tok, len))
-		{
-			// Weekday names carry no information.
-		}
-		else if (month_index(tok, len) >= 0)
-		{
-			// A second month name overwrites the first — deliberately no
-			// duplicate check here (Flash quirk, pinned by date_parse).
-			p.month = (double) month_index(tok, len);
-			p.has_month = 1;
-		}
-		else if (len >= 3 && (memcmp(tok, "GMT", 3) == 0
-		                      || memcmp(tok, "UTC", 3) == 0))
-		{
-			if (p.has_zone) return NAN;
-			if (len == 3)
+			size_t start = i;
+			while (i < slen && !date_is_separator(s[i])
+			       && !(s[i] >= '0' && s[i] <= '9')) i++;
+			const char* w = s + start;
+			size_t len = i - start;
+			prev = 0;
+			if (is_day_name(w, len)) continue;
+			if (month_index(w, len) >= 0)
 			{
-				p.zone_ms = 0.0;
+				month = (double) month_index(w, len);
 			}
-			else if (len == 8)
+			else if (len == 2 && (memcmp(w, "AM", 2) == 0
+			                      || memcmp(w, "PM", 2) == 0))
 			{
-				unsigned hh, mm;
-				if (!parse_uint_exact(tok + 4, 2, &hh)) return NAN;
-				if (!parse_uint_exact(tok + 6, 2, &mm)) return NAN;
-				double off = (double) hh * MS_PER_HOUR
-				           + (double) mm * MS_PER_MINUTE;
-				if (tok[3] == '-') p.zone_ms = -off;
-				else if (tok[3] == '+') p.zone_ms = off;
-				else return NAN;
+				if (hour < 0 || hour > 12) return NAN;
+				if (hour == 12) hour = 0;
+				if (w[0] == 'P') hour += 12;
+			}
+			else if (len == 3 && memcmp(w, "GMT", 3) == 0)
+			{
+				// Only introduces an offset: "Apr 12 2006 GMT" is local time.
+			}
+			else if (len == 3 && memcmp(w, "UTC", 3) == 0)
+			{
+				has_zone = 1;
+				zone_min = 0.0;
 			}
 			else
 			{
 				return NAN;
 			}
-			p.has_zone = 1;
+			continue;
+		}
+
+		double n = 0;
+		while (i < slen && s[i] >= '0' && s[i] <= '9')
+		{
+			n = n * 10.0 + (double) (s[i] - '0');
+			i++;
+		}
+		char next = i < slen ? s[i] : ' ';
+		if (!date_is_separator(next) || next == '+') return NAN;
+
+		if (prev == '+' || prev == '-')
+		{
+			if (has_zone && zone_min != 0.0) return NAN;
+			double off = n < 24 ? n * 60.0
+			                    : fmod(n, 100.0) + floor(n / 100.0) * 60.0;
+			zone_min = prev == '-' ? -off : off;
+			has_zone = 1;
+		}
+		else if (n >= 70)
+		{
+			if (year >= 0) return NAN;
+			year = n;
+		}
+		else if (next == '/')
+		{
+			// "00/.." leaves the month at -1, i.e. still unset.
+			if (month < 0) month = n - 1;
+			else if (day < 0) day = n;
+			else return NAN;
+		}
+		else if (next == ':')
+		{
+			if (hour < 0) hour = n;
+			else if (minute < 0) minute = n;
+			else return NAN;
+		}
+		else if (hour >= 0 && minute < 0)
+		{
+			minute = n;
+		}
+		else if (prev == ':')
+		{
+			if (minute < 0 || second >= 0) return NAN;
+			second = n;
+		}
+		else if (prev == '/' && month >= 0 && day >= 0 && year < 0)
+		{
+			year = n;
+		}
+		else if (day < 0)
+		{
+			day = n;
 		}
 		else
 		{
-			unsigned num;
-			if (!parse_uint_exact(tok, len, &num)) return NAN;
-			if (num >= 70)
-			{
-				if (p.has_year) return NAN;
-				if (num < 100) num += 1900;
-				p.year = (double) num;
-				p.has_year = 1;
-			}
-			else
-			{
-				if (p.has_day) return NAN;
-				p.day = (double) num;
-				p.has_day = 1;
-			}
+			return NAN;
 		}
+		prev = 0;
 	}
 
-	if (!p.has_year || !p.has_month || !p.has_day) return NAN;
-	if (p.ampm)
-	{
-		// 12-hour clock: '13:30 AM' / '13:30 PM' are Invalid Date in FP.
-		if (p.hour > 12.0) return NAN;
-		if (p.hour == 12.0) p.hour = 0.0;
-		if (p.ampm == 2) p.hour += 12.0;
-	}
-
-	double t = make_date(make_day(p.year, p.month, p.day),
-	                     make_time(p.hour, p.minute, p.second, 0.0));
-	if (p.has_zone) t -= p.zone_ms;
+	if (year < 0 || month < 0 || day < 0) return NAN;
+	if (year < 100) year += 1900;
+	double t = make_date(make_day(year, month, day),
+	                     make_time(hour < 0 ? 0 : hour, minute < 0 ? 0 : minute,
+	                               second < 0 ? 0 : second, 0.0));
+	if (has_zone) t -= zone_min * MS_PER_MINUTE;
 	else t = utc_time(t);
 	return time_clip(t);
 }
@@ -1115,6 +1042,15 @@ void avm2_register_date(Avm2Context* ctx)
 	{
 		const DateMethod* m = &DATE_METHODS[i];
 		avm2_builtin_add_method_n(ctx, date, m->name, m->fn, m->arity);
+		if (strncmp(m->name, "set", 3) == 0)
+		{
+			// The AS3 trait's frame carries its namespace (avm2/date_invalid).
+			static const char prefix[] = "http://adobe.com/AS3/2006/builtin::";
+			size_t n = sizeof(prefix) + strlen(m->name);
+			char* frame = avm2_alloc(ctx, n);
+			snprintf(frame, n, "%s%s", prefix, m->name);
+			avm2_builtin_set_debug_name(ctx, date, m->name, frame);
+		}
 		avm2_proto_add_function_n(ctx, date->prototype_obj, m->name, m->fn,
 		                          m->arity);
 	}
