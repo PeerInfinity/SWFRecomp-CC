@@ -54221,26 +54221,29 @@ static int avm1MinSwfOpenForWrite(ASObject* obj, const char* name, u32 len)
 // slot (observers.v5..v8: `i.__proto__ = Stage; i.fullScreenWidth = "W"` makes Stage.fullScreenWidth a
 // string). The other hidden members the capture writes this way (TextField.prototype.sharpness,
 // textRenderer.maxLevel, the methods) stay undefined, so this is limited to Stage's three SWF9
-// members and wmodeGPU.
-static void avm1MinSwfInheritedWrite(SWFAppContext* app_context, ASObject* obj, const char* name, u32 len,
+// members and wmodeGPU. Only the first write lands there: it returns 1, and the writing object gets no own
+// property. The slot is then an ordinary one, and later writes create own properties (FP32, SWF 6 to 9).
+static int avm1MinSwfInheritedWrite(SWFAppContext* app_context, ASObject* obj, const char* name, u32 len,
                                      ActionVar* value)
 {
-	if (g_swf_version >= 10 || name == NULL || !((len >= 15 && (name[0] | 0x20) == 'f') || (len == 8 && (name[0] | 0x20) == 'w'))) return;
+	if (g_swf_version >= 10 || name == NULL || !((len >= 15 && (name[0] | 0x20) == 'f') || (len == 8 && (name[0] | 0x20) == 'w'))) return 0;
 	const Avm1MinSwfTag* t = NULL;
 	for (int i = 0; i < g_avm1_min_swf_ntags && t == NULL; i++)
 		if (strcmp(g_avm1_min_swf_tags[i].row->path, "_global.Stage") == 0 && g_avm1_min_swf_tags[i].row->opens &&
 		    strlen(g_avm1_min_swf_tags[i].row->name) == len && swf_name_match(g_avm1_min_swf_tags[i].row->name, name))
 			t = &g_avm1_min_swf_tags[i];
-	if (t == NULL || obj == NULL || findPropertyRaw(obj, name, len) != NULL) return;
+	if (t == NULL || obj == NULL || findPropertyRaw(obj, name, len) != NULL) return 0;
 	ASObject* cur = obj;
 	for (int guard = 0; guard < 64; guard++) {
 		ActionVar* pv = getProperty(cur, "__proto__", 9);
-		if (pv == NULL || pv->type != ACTION_STACK_VALUE_OBJECT || pv->data.numeric_value == 0) return;
+		if (pv == NULL || pv->type != ACTION_STACK_VALUE_OBJECT || pv->data.numeric_value == 0) return 0;
 		cur = (ASObject*)(uintptr_t) pv->data.numeric_value;
 		if (findPropertyRaw(cur, name, len) == NULL) continue;
-		if (avm1MinSwfOpenForWrite(cur, name, len)) setProperty(app_context, cur, t->row->name, len, value);
-		return;
+		if (!avm1MinSwfOpenForWrite(cur, name, len)) return 0;
+		setProperty(app_context, cur, t->row->name, len, value);
+		return 1;
 	}
+	return 0;
 }
 
 // Tag every listed member of `path` that `o` has. Members we lack are not created. Also the hook for a
@@ -62132,7 +62135,7 @@ void actionSetMember(SWFAppContext* app_context)
 	if (obj_var.type == ACTION_STACK_VALUE_OBJECT) {
 		ASObject* _ms_o = (ASObject*)(uintptr_t) obj_var.data.numeric_value;
 		avm1MinSwfOpenForWrite(_ms_o, prop_name, prop_name_len);
-		avm1MinSwfInheritedWrite(app_context, _ms_o, prop_name, prop_name_len, &value_var);
+		if (avm1MinSwfInheritedWrite(app_context, _ms_o, prop_name, prop_name_len, &value_var)) return;
 	}
 	else if (obj_var.type == ACTION_STACK_VALUE_FUNCTION && obj_var.data.numeric_value != 0)
 		avm1MinSwfOpenForWrite(((ASFunction*)(uintptr_t) obj_var.data.numeric_value)->own_props, prop_name, prop_name_len);
@@ -64013,7 +64016,7 @@ void actionSetMember(SWFAppContext* app_context)
 			}
 			// TextField antiAliasType setter: validate
 			if (!_v8_hidden && prop_name_len == 13 && strncmp(prop_name, "antiAliasType", 13) == 0
-				&& mc->ng_textfield_idx >= 0)
+				&& (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2))
 			{
 				if (value_var.type == ACTION_STACK_VALUE_STRING) {
 					const uint16_t* _aa_u16 = varGetU16Ptr(&value_var);
@@ -64033,7 +64036,7 @@ void actionSetMember(SWFAppContext* app_context)
 			}
 			// TextField gridFitType setter: validate
 			if (!_v8_hidden && prop_name_len == 11 && strncmp(prop_name, "gridFitType", 11) == 0
-				&& mc->ng_textfield_idx >= 0)
+				&& (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2))
 			{
 				if (value_var.type == ACTION_STACK_VALUE_STRING) {
 					const uint16_t* _gf_u16 = varGetU16Ptr(&value_var);
@@ -64056,8 +64059,8 @@ void actionSetMember(SWFAppContext* app_context)
 			if (!_v8_hidden && prop_name_len == 9 &&
 			    (strncmp(prop_name, "sharpness", 9) == 0 || strncmp(prop_name, "thickness", 9) == 0))
 			{
-				if (mc->ng_textfield_idx >= 0 || (mc->dynamic_props != NULL &&
-					getPropertyWithPrototype((ASObject*)mc->dynamic_props, prop_name, prop_name_len) != NULL))
+				// Text fields only (-2 = created by script): a clip's own `sharpness` keeps any value (FP32).
+				if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2)
 				{
 					double d;
 					switch (value_var.type) {
