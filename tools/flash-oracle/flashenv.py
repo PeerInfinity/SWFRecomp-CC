@@ -33,8 +33,9 @@ def toml_fonts(test_dir, toml):
 
 
 class PlayerEnv:
-    def __init__(self, log_warnings=False, trust_paths=(), fonts=()):
-        """fonts: font files installed into the temp HOME's ~/.fonts, so the
+    def __init__(self, log_warnings=False, trust_paths=(), fonts=(), fonts_conf=None):
+        """fonts_conf: a fontconfig file for the temp HOME (a test's own fonts.conf).
+        fonts: font files installed into the temp HOME's ~/.fonts, so the
         Linux projector (fontconfig) finds them as device fonts the way Ruffle's
         runner injects a test.toml's [fonts.*]."""
         self.root = tempfile.mkdtemp(prefix="flashoracle-")
@@ -43,6 +44,10 @@ class PlayerEnv:
             os.makedirs(fdir, exist_ok=True)
             for p in fonts:
                 shutil.copy(p, fdir)
+        if fonts_conf:
+            cdir = os.path.join(self.root, ".config/fontconfig")
+            os.makedirs(cdir, exist_ok=True)
+            shutil.copy(fonts_conf, os.path.join(cdir, "fonts.conf"))
         cfg = "TraceOutputFileEnable=1\n"
         if log_warnings:
             cfg += "ErrorReportingEnable=1\n"

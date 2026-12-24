@@ -69,7 +69,7 @@ def type_trigger(marker, text, delay_ms=150):
 
 
 def run_direct(test_dir, swf, frames, rate, log_warnings, max_duration=None, max_idle=None,
-               windows=False, triggers=(), pin=True, quality=None, fonts=(), overrun=None):
+               windows=False, triggers=(), pin=True, quality=None, fonts=(), overrun=None, fonts_conf=None):
     """pin: start from capture/PinStub.swf, which loads the test into _level0
     only once the drawing area is 1:1 (README "Direct-mode window pin").
     overrun: seconds the run may continue past the cap while flashlog is
@@ -100,7 +100,8 @@ def run_direct(test_dir, swf, frames, rate, log_warnings, max_duration=None, max
         else:
             root = flashenv.pinned_root(swf, test_dir, quality=quality) if pin else os.path.abspath(swf)
             gate = flashenv.PinGate(test_dir) if pin else None
-            env = flashenv.PlayerEnv(log_warnings=log_warnings, trust_paths=[test_dir], fonts=fonts)
+            env = flashenv.PlayerEnv(log_warnings=log_warnings, trust_paths=[test_dir], fonts=fonts,
+                                     fonts_conf=fonts_conf)
             log = env.run(root, max_duration=md, max_idle=mi, cwd=test_dir, triggers=triggers,
                           pin_gate=gate, overrun=ov)
     finally:
@@ -163,6 +164,8 @@ def main():
                     "--type-after appears in the log (Linux direct mode)")
     ap.add_argument("--type-after", default="", help="log marker that triggers --type (default: first trace)")
     ap.add_argument("--type-delay-ms", type=int, default=150)
+    ap.add_argument("--fonts-conf", action="store_true",
+                    help="use the test's own fonts.conf (Linux direct mode)")
     ap.add_argument("--log-warnings", action="store_true",
                     help="ErrorReportingEnable=1 (Ruffle sets it only for log_warnings tests)")
     a = ap.parse_args()
@@ -201,7 +204,8 @@ def main():
             log, reason = run_direct(d, swf, frames, info["rate"], lw, a.max_duration, a.max_idle,
                                      triggers=trig, pin=not a.no_pin,
                                      quality=run_image.toml_quality(toml),
-                                     fonts=flashenv.toml_fonts(d, toml), overrun=a.overrun)
+                                     fonts=flashenv.toml_fonts(d, toml), overrun=a.overrun,
+                                     fonts_conf=os.path.join(d, "fonts.conf") if a.fonts_conf else None)
     if a.output:
         with open(a.output, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
             f.write(log)
