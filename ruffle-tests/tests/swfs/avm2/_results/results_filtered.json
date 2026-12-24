@@ -6,19 +6,19 @@
     "total_available": 1391,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 23,
+    "ignored_count": 21,
     "filtered": true
   },
-  "total": 1368,
+  "total": 1370,
   "pass": 1350,
-  "ruffle_matched": 12,
-  "fail": 6,
-  "pass_rate": 98.7,
-  "effective_pass": 1362,
-  "effective_pass_rate": 99.6,
+  "ruffle_matched": 13,
+  "fail": 7,
+  "pass_rate": 98.5,
+  "effective_pass": 1363,
+  "effective_pass_rate": 99.5,
   "breakdown": {
-    "output_mismatch": 6,
-    "ruffle_matched": 12
+    "output_mismatch": 7,
+    "ruffle_matched": 13
   },
   "tests": [
     {
@@ -7320,6 +7320,25 @@
       },
       "duration": 7.01,
       "status": "pass"
+    },
+    {
+      "test": "edittext_tab_stops",
+      "phases": {
+        "recomp": 0.084,
+        "compile": 7.217,
+        "run": 0.005
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 60,
+        "expected_lines": 60,
+        "matching_lines": 54
+      },
+      "duration": 7.31,
+      "ruffle_diff_count": 6,
+      "ours_diff_count": 6,
+      "status": "ruffle_matched",
+      "detail": "diffs 6 \u2286 ruffle 6"
     },
     {
       "test": "edittext_tag_indent",
@@ -16299,6 +16318,25 @@
       },
       "duration": 7.66,
       "status": "pass"
+    },
+    {
+      "test": "sandbox_type_remote",
+      "phases": {
+        "recomp": 0.006,
+        "compile": 8.469,
+        "run": 0.005
+      },
+      "num_frames": 2,
+      "lines": {
+        "actual_lines": 1,
+        "expected_lines": 3,
+        "matching_lines": 1
+      },
+      "duration": 8.49,
+      "status": "output_mismatch",
+      "detail": "2 line(s) differ (actual=1, expected=3)",
+      "actual_output": "Current sandbox type: localWithNetwork",
+      "expected_output": "Current sandbox type: localWithNetwork\n[Network] Current sandbox type: remote\n[No network] Current sandbox type: remote"
     },
     {
       "test": "scene_constr",

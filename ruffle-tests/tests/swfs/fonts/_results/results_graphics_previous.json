@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T01:56:51.335559+00:00",
-    "git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
-    "duration_seconds": 222.58,
+    "timestamp": "2026-12-24T02:57:08.378856+00:00",
+    "git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
+    "duration_seconds": 211.94,
     "total_available": 11,
     "shards": 30,
     "expected_shards": 30
@@ -19,9 +19,9 @@
     {
       "test": "device_font_glyph_fallback",
       "phases": {
-        "recomp": 0.014,
-        "compile": 32.536,
-        "run": 0.408
+        "recomp": 0.008,
+        "compile": 25.469,
+        "run": 0.316
       },
       "num_frames": 1,
       "lines": {
@@ -29,15 +29,15 @@
         "expected_lines": 36,
         "matching_lines": 36
       },
-      "duration": 32.97,
+      "duration": 25.8,
       "status": "pass"
     },
     {
       "test": "device_font_kerning",
       "phases": {
-        "recomp": 0.007,
-        "compile": 27.046,
-        "run": 0.953
+        "recomp": 0.013,
+        "compile": 29.356,
+        "run": 1.016
       },
       "num_frames": 1,
       "lines": {
@@ -45,7 +45,7 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 28.03,
+      "duration": 30.41,
       "image_comparisons": {
         "embedded__output": {
           "status": "pass",
@@ -56,30 +56,7 @@
           ],
           "known_failure": false,
           "subtest": "embedded",
-          "png_name": "output",
-          "stats": {
-            "width": 100,
-            "height": 50,
-            "total_channels": 20000,
-            "max_diff": 0,
-            "diff_channels": 0,
-            "mean_diff": 0.0,
-            "checks": [
-              {
-                "tolerance": 0,
-                "max_outliers": 0,
-                "outliers": 0,
-                "passed": true
-              }
-            ],
-            "applicable_checks": 1,
-            "failed_checks": 0,
-            "outliers": 0,
-            "max_outliers": 0,
-            "tolerance": 0,
-            "excess_outliers": 0
-          },
-          "expected_source": "repo"
+          "png_name": "output"
         },
         "freetype__output": {
           "status": "ignored",
@@ -92,30 +69,7 @@
           "would_pass": true,
           "ignored_upstream": "device_font_renderer = freetype",
           "subtest": "freetype",
-          "png_name": "output",
-          "stats": {
-            "width": 100,
-            "height": 50,
-            "total_channels": 20000,
-            "max_diff": 0,
-            "diff_channels": 0,
-            "mean_diff": 0.0,
-            "checks": [
-              {
-                "tolerance": 0,
-                "max_outliers": 0,
-                "outliers": 0,
-                "passed": true
-              }
-            ],
-            "applicable_checks": 1,
-            "failed_checks": 0,
-            "outliers": 0,
-            "max_outliers": 0,
-            "tolerance": 0,
-            "excess_outliers": 0
-          },
-          "expected_source": "repo"
+          "png_name": "output"
         }
       },
       "status": "pass"
@@ -123,9 +77,9 @@
     {
       "test": "device_font_list",
       "phases": {
-        "recomp": 0.009,
-        "compile": 26.332,
-        "run": 0.343
+        "recomp": 0.017,
+        "compile": 28.691,
+        "run": 0.381
       },
       "num_frames": 1,
       "lines": {
@@ -133,15 +87,15 @@
         "expected_lines": 64,
         "matching_lines": 64
       },
-      "duration": 26.69,
+      "duration": 29.1,
       "status": "pass"
     },
     {
       "test": "device_font_name_case",
       "phases": {
-        "recomp": 0.013,
-        "compile": 2.082,
-        "run": 0.441
+        "recomp": 0.007,
+        "compile": 1.369,
+        "run": 0.339
       },
       "num_frames": 1,
       "lines": {
@@ -149,15 +103,15 @@
         "expected_lines": 13,
         "matching_lines": 13
       },
-      "duration": 2.54,
+      "duration": 1.72,
       "status": "pass"
     },
     {
       "test": "device_font_no_ink",
       "phases": {
-        "recomp": 0.014,
-        "compile": 28.775,
-        "run": 0.368
+        "recomp": 0.007,
+        "compile": 26.723,
+        "run": 0.345
       },
       "num_frames": 1,
       "lines": {
@@ -165,7 +119,7 @@
         "expected_lines": 18,
         "matching_lines": 4
       },
-      "duration": 29.18,
+      "duration": 27.1,
       "image_comparisons": {
         "embedded__output": {
           "status": "pass",
@@ -176,30 +130,7 @@
           ],
           "known_failure": false,
           "subtest": "embedded",
-          "png_name": "output",
-          "stats": {
-            "width": 100,
-            "height": 50,
-            "total_channels": 20000,
-            "max_diff": 0,
-            "diff_channels": 0,
-            "mean_diff": 0.0,
-            "checks": [
-              {
-                "tolerance": 0,
-                "max_outliers": 0,
-                "outliers": 0,
-                "passed": true
-              }
-            ],
-            "applicable_checks": 1,
-            "failed_checks": 0,
-            "outliers": 0,
-            "max_outliers": 0,
-            "tolerance": 0,
-            "excess_outliers": 0
-          },
-          "expected_source": "repo"
+          "png_name": "output"
         },
         "freetype__output": {
           "status": "ignored",
@@ -212,30 +143,7 @@
           "would_pass": true,
           "ignored_upstream": "device_font_renderer = freetype",
           "subtest": "freetype",
-          "png_name": "output",
-          "stats": {
-            "width": 100,
-            "height": 50,
-            "total_channels": 20000,
-            "max_diff": 0,
-            "diff_channels": 0,
-            "mean_diff": 0.0,
-            "checks": [
-              {
-                "tolerance": 0,
-                "max_outliers": 0,
-                "outliers": 0,
-                "passed": true
-              }
-            ],
-            "applicable_checks": 1,
-            "failed_checks": 0,
-            "outliers": 0,
-            "max_outliers": 0,
-            "tolerance": 0,
-            "excess_outliers": 0
-          },
-          "expected_source": "repo"
+          "png_name": "output"
         }
       },
       "ruffle_diff_count": 14,
@@ -246,9 +154,9 @@
     {
       "test": "embed_matching/fallback_preferences",
       "phases": {
-        "recomp": 0.478,
-        "compile": 34.164,
-        "run": 1.495
+        "recomp": 0.281,
+        "compile": 24.257,
+        "run": 0.884
       },
       "num_frames": 1,
       "lines": {
@@ -256,7 +164,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 36.62,
+      "duration": 25.71,
       "image_comparisons": {
         "output": {
           "status": "fail",
@@ -265,31 +173,7 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": false,
-          "stats": {
-            "width": 550,
-            "height": 1000,
-            "total_channels": 2200000,
-            "max_diff": 255,
-            "diff_channels": 4155,
-            "mean_diff": 0.4816,
-            "checks": [
-              {
-                "tolerance": 3,
-                "max_outliers": 6,
-                "outliers": 4155,
-                "passed": false
-              }
-            ],
-            "applicable_checks": 1,
-            "failed_checks": 1,
-            "outliers": 4155,
-            "max_outliers": 6,
-            "tolerance": 3,
-            "excess_outliers": 4149
-          },
-          "expected_source": "repo",
-          "reason": "pixel_mismatch"
+          "known_failure": false
         }
       },
       "status": "pass"
@@ -297,9 +181,9 @@
     {
       "test": "embed_matching/match_style",
       "phases": {
-        "recomp": 0.029,
-        "compile": 26.163,
-        "run": 0.97
+        "recomp": 0.05,
+        "compile": 35.331,
+        "run": 1.52
       },
       "num_frames": 1,
       "lines": {
@@ -307,7 +191,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 27.3,
+      "duration": 37.12,
       "image_comparisons": {
         "output": {
           "status": "fail",
@@ -316,31 +200,7 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": false,
-          "stats": {
-            "width": 550,
-            "height": 400,
-            "total_channels": 880000,
-            "max_diff": 255,
-            "diff_channels": 552,
-            "mean_diff": 0.16,
-            "checks": [
-              {
-                "tolerance": 3,
-                "max_outliers": 0,
-                "outliers": 552,
-                "passed": false
-              }
-            ],
-            "applicable_checks": 1,
-            "failed_checks": 1,
-            "outliers": 552,
-            "max_outliers": 0,
-            "tolerance": 3,
-            "excess_outliers": 552
-          },
-          "expected_source": "repo",
-          "reason": "pixel_mismatch"
+          "known_failure": false
         }
       },
       "status": "pass"
@@ -348,9 +208,9 @@
     {
       "test": "embed_matching/no_font_found",
       "phases": {
-        "recomp": 0.008,
-        "compile": 6.714,
-        "run": 0.322
+        "recomp": 0.006,
+        "compile": 7.015,
+        "run": 0.36
       },
       "num_frames": 1,
       "lines": {
@@ -358,7 +218,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 7.13,
+      "duration": 7.47,
       "image_comparisons": {
         "output": {
           "status": "pass",
@@ -367,30 +227,7 @@
           "trigger": [
             "last_frame"
           ],
-          "known_failure": true,
-          "stats": {
-            "width": 550,
-            "height": 400,
-            "total_channels": 880000,
-            "max_diff": 0,
-            "diff_channels": 0,
-            "mean_diff": 0.0,
-            "checks": [
-              {
-                "tolerance": 0,
-                "max_outliers": 0,
-                "outliers": 0,
-                "passed": true
-              }
-            ],
-            "applicable_checks": 1,
-            "failed_checks": 0,
-            "outliers": 0,
-            "max_outliers": 0,
-            "tolerance": 0,
-            "excess_outliers": 0
-          },
-          "expected_source": "repo"
+          "known_failure": true
         }
       },
       "status": "pass"
@@ -398,9 +235,9 @@
     {
       "test": "embed_name_font_info_brute_force",
       "phases": {
-        "recomp": 0.008,
-        "compile": 2.04,
-        "run": 0.36
+        "recomp": 0.009,
+        "compile": 1.981,
+        "run": 0.323
       },
       "num_frames": 1,
       "lines": {
@@ -408,15 +245,15 @@
         "expected_lines": 801,
         "matching_lines": 801
       },
-      "duration": 2.41,
+      "duration": 2.32,
       "status": "pass"
     },
     {
       "test": "embed_name_font_info_priority",
       "phases": {
         "recomp": 0.006,
-        "compile": 2.184,
-        "run": 0.461
+        "compile": 2.131,
+        "run": 0.418
       },
       "num_frames": 1,
       "lines": {
@@ -424,15 +261,15 @@
         "expected_lines": 10,
         "matching_lines": 10
       },
-      "duration": 2.66,
+      "duration": 2.56,
       "status": "pass"
     },
     {
       "test": "embed_name_lookup",
       "phases": {
-        "recomp": 0.021,
-        "compile": 26.049,
-        "run": 0.57
+        "recomp": 0.018,
+        "compile": 21.741,
+        "run": 0.49
       },
       "num_frames": 1,
       "lines": {
@@ -440,7 +277,7 @@
         "expected_lines": 242,
         "matching_lines": 242
       },
-      "duration": 26.65,
+      "duration": 22.26,
       "status": "pass"
     }
   ]

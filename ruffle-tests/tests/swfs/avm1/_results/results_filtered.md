@@ -6,26 +6,26 @@
 
 **Run Duration**: 76m 21s
 
-**Filtered**: 11 tests ignored out of 882 available
+**Filtered**: 10 tests ignored out of 882 available
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 871 |
-| Passing | **861** (98.9%) |
+| Total tests | 872 |
+| Passing | **861** (98.7%) |
 | Ruffle-matched | 5 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **866** (99.4%) |
-| Failing | 5 |
-| Total expected lines | 128453 |
-| Matching lines | 125300 (97.5%) |
-| Mismatched lines | 3153 |
+| Effective pass | **866** (99.3%) |
+| Failing | 6 |
+| Total expected lines | 128456 |
+| Matching lines | 125301 (97.5%) |
+| Mismatched lines | 3155 |
 
 ### Failure Breakdown
 
 | Category | Count | % of Failures |
 |----------|-------|---------------|
-| Output Mismatch | 5 | 100.0% |
+| Output Mismatch | 6 | 100.0% |
 
 ## Passing Tests
 
@@ -932,15 +932,16 @@ No timeouts.
 
 ## All Output Mismatches
 
-**5 tests** with output mismatch, sorted by match rate (best first)
+**6 tests** with output mismatch, sorted by match rate (best first)
 
 | # | Test | Match Rate | Matching/Total | Actual | Expected | Notes |
 |---|------|------------|----------------|--------|----------|-------|
 | 1 | `date` | 99.3% | 6289/6335 | 6335 | 6335 | [26](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/DATE_PLAN.md) |
 | 2 | `jump_to_unknown_tag` | 50.0% | 1/2 | 1 | 2 |  |
-| 3 | `set_property_values/swf4` | 19.9% | 346/1743 | 1743 | 1571 |  |
-| 4 | `globals_monkeypatch` | 16.0% | 49/306 | 222 | 306 |  |
-| 5 | `external_interface_monkeypatch` | 2.9% | 4/139 | 65 | 139 |  |
+| 3 | `sandbox_type_remote` | 33.3% | 1/3 | 2 | 3 | [110](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/UNCOVERED_SMALL_TESTS_PLAN.md) |
+| 4 | `set_property_values/swf4` | 19.9% | 346/1743 | 1743 | 1571 |  |
+| 5 | `globals_monkeypatch` | 16.0% | 49/306 | 222 | 306 |  |
+| 6 | `external_interface_monkeypatch` | 2.9% | 4/139 | 65 | 139 |  |
 
 ## Investigation Documents
 
@@ -1055,7 +1056,7 @@ No timeouts.
 | 107 | [TRY_CATCH_FINALLY_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TRY_CATCH_FINALLY_PLAN.md) | 5 | 5 | 0 |
 | 108 | [TRY_CATCH_STACK_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TRY_CATCH_STACK_PLAN.md) | 1 | 1 | 0 |
 | 109 | [TYPE_COERCION_ADVANCED_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/TYPE_COERCION_ADVANCED_PLAN.md) | 2 | 2 | 0 |
-| 110 | [UNCOVERED_SMALL_TESTS_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/UNCOVERED_SMALL_TESTS_PLAN.md) | 15 | 15 | 0 |
+| 110 | [UNCOVERED_SMALL_TESTS_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/UNCOVERED_SMALL_TESTS_PLAN.md) | 16 | 15 | 1 |
 | 111 | [UNLOAD_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/UNLOAD_PLAN.md) | 12 | 12 | 0 |
 | 112 | [VECTOR_PATH_HITTEST_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/VECTOR_PATH_HITTEST_PLAN.md) | 0 | 0 | 0 |
 | 113 | [WITH_SCOPE_GRADIENT_FILL_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/WITH_SCOPE_GRADIENT_FILL_PLAN.md) | 0 | 0 | 0 |

@@ -14,8 +14,8 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | Suite | Pass | ruffle_matched | Fail | Total | Rate | Effective | Report |
 |-------|-----:|-----:|-----:|------:|-----:|-----:|--------|
 | audio | 4 | 0 | 1 | 5 | 80.0% | 80.0% | [details](../tests/swfs/audio/_results/results_filtered.md) |
-| avm1 | 861 | 5 | 5 | 871 | 98.9% | 99.4% | [details](../tests/swfs/avm1/_results/results_filtered.md) |
-| avm2 | 1350 | 12 | 6 | 1368 | 98.7% | 99.6% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
+| avm1 | 861 | 5 | 6 | 872 | 98.7% | 99.3% | [details](../tests/swfs/avm1/_results/results_filtered.md) |
+| avm2 | 1350 | 13 | 7 | 1370 | 98.5% | 99.5% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
 | fonts | 10 | 1 | 0 | 11 | 90.9% | 100% | [details](../tests/swfs/fonts/_results/results_filtered.md) |
 | from_avmplus | 1569 | 3 | 0 | 1572 | 99.8% | 100% | [details](../tests/swfs/from_avmplus/_results/results_filtered.md) |
 | from_gnash/actionscript.all | 208 | 101 | 43 | 352 | 59.1% | 87.8% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_filtered.md) |
@@ -33,20 +33,20 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 12 | 0 | 0 | 12 | 100% | 100% | [details](../tests/swfs/text/_results/results_filtered.md) |
 | timeline | 21 | 0 | 0 | 21 | 100% | 100% | [details](../tests/swfs/timeline/_results/results_filtered.md) |
 | visual | 155 | 2 | 0 | 157 | 98.7% | 100% | [details](../tests/swfs/visual/_results/results_filtered.md) |
-| **Upstream corpus** (all but regression) | **4578** | **158** | **63** | **4799** | **95.4%** | **98.7%** | |
-| **Total** (upstream + this project's own suite) | **4930** | **158** | **64** | **5152** | **95.7%** | **98.8%** | |
+| **Upstream corpus** (all but regression) | **4578** | **159** | **65** | **4802** | **95.3%** | **98.6%** | |
+| **Total** (upstream + this project's own suite) | **4930** | **159** | **66** | **5155** | **95.6%** | **98.7%** | |
 
 *Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
-*62 tests ignored.*
+*59 tests ignored.*
 
 ## Line-Level Accuracy
 
 | Suite | Matching | Expected | Accuracy |
 |-------|--------:|---------:|---------:|
 | audio | 18 | 24 | 75.0% |
-| avm1 | 125,300 | 128,453 | 97.5% |
-| avm2 | 163,062 | 173,211 | 94.1% |
+| avm1 | 125,301 | 128,456 | 97.5% |
+| avm2 | 163,117 | 173,274 | 94.1% |
 | fonts | 1,174 | 1,188 | 98.8% |
 | from_avmplus | 85,961 | 85,970 | 99.99% |
 | from_gnash/actionscript.all | 78,271 | 82,021 | 95.4% |
@@ -64,15 +64,15 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 979 | 979 | 100% |
 | timeline | 432 | 432 | 100% |
 | visual | 366 | 415 | 88.2% |
-| **Total** | **468,463** | **486,470** | **96.3%** |
+| **Total** | **468,519** | **486,536** | **96.3%** |
 
 ## Failure Breakdown
 
 | Suite | output_mismatch | ruffle_matched |
 |-------|-----------------:|----------------:|
 | audio | 1 | - |
-| avm1 | 5 | 5 |
-| avm2 | 6 | 12 |
+| avm1 | 6 | 5 |
+| avm2 | 7 | 13 |
 | fonts | - | 1 |
 | from_avmplus | - | 3 |
 | from_gnash/actionscript.all | 43 | 101 |
@@ -90,7 +90,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | - | - |
 | timeline | - | - |
 | visual | - | 2 |
-| **Total** | **64** | **158** |
+| **Total** | **66** | **159** |
 
 ## Near-Passing Tests (≥80% line match)
 
@@ -166,19 +166,19 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 
 ### avm1
 
-- **Pass:** 861/871 (98.9%)
-- **Ignored:** 11 tests
+- **Pass:** 861/872 (98.7%)
+- **Ignored:** 10 tests
 - **Duration:** 1h16m20s across 30 shards
-- **Lines:** 125,300/128,453 matching (97.5%)
+- **Lines:** 125,301/128,456 matching (97.5%)
 - **Avg test duration:** 5.2s — slowest: `system_capabilities_player_type` (57.7s)
 
 ### avm2
 
-- **Pass:** 1350/1368 (98.7%)
-- **Ignored:** 23 tests
+- **Pass:** 1350/1370 (98.5%)
+- **Ignored:** 21 tests
 - **Duration:** 4h06m09s across 30 shards
-- **Lines:** 163,062/173,211 matching (94.1%)
-- **Avg test duration:** 10.6s — slowest: `away3d_advanced_shallow_water_demo` (81.6s)
+- **Lines:** 163,117/173,274 matching (94.1%)
+- **Avg test duration:** 10.5s — slowest: `away3d_advanced_shallow_water_demo` (81.6s)
 
 ### fonts
 
