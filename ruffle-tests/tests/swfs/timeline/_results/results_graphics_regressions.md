@@ -1,15 +1,12 @@
 # Graphics vs Trace Mode Differences
 
-Trace: 21/21 passing | Graphics: 19/21 passing
+Trace: 21/21 passing | Graphics: 21/21 passing
 
-## Graphics Regressions (2 tests)
+## Graphics Regressions (0 tests)
 
 Tests that **pass** in trace mode but **fail** in graphics mode.
 
-| # | Test | Graphics Status | Detail |
-|---|------|-----------------|--------|
-| 1 | `frame_script_button_order` | Ruffle Matched | 13/15 lines match |
-| 2 | `frame_script_cleanup_replace_then_goto` | Output Mismatch | 9/15 lines match |
+No regressions.
 
 ## Graphics Improvements (0 tests)
 

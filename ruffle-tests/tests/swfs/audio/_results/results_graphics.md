@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-24 01:56 UTC
+**Date**: 2026-12-24 02:57 UTC
 
-**Git SHA**: `0d4c9e000d`
+**Git SHA**: `a6c2271e39`
 
-**Run Duration**: 2m 7s
+**Run Duration**: 1m 56s
 
 ## Summary
 
@@ -23,11 +23,11 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `aac` | 18 | 31.8s |  |
-| 2 | `g711` | 6 | 25.5s |  |
-| 3 | `g711_event_alaw` | 0 | 20.0s |  |
-| 4 | `g711_event_mulaw` | 0 | 26.5s |  |
-| 5 | `stream_incomplete_loop` | 0 | 22.9s |  |
+| 1 | `aac` | 18 | 24.8s |  |
+| 2 | `g711` | 6 | 27.5s |  |
+| 3 | `g711_event_alaw` | 0 | 21.3s |  |
+| 4 | `g711_event_mulaw` | 0 | 20.8s |  |
+| 5 | `stream_incomplete_loop` | 0 | 21.6s |  |
 
 ## Near-Passing Tests
 
