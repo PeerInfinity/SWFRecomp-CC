@@ -62,6 +62,7 @@ int decodeAndAttachImageToMC(MovieClip* mc, const unsigned char* data, int data_
 	mc->attached_bitmap_pixels = argb;
 	mc->attached_bitmap_width = (uint16_t)w;
 	mc->attached_bitmap_height = (uint16_t)h;
+	mc->attached_bitmap_sampling = 0;
 	mc->loaded_image_width = (uint16_t)w;
 	mc->loaded_image_height = (uint16_t)h;
 	return 1;

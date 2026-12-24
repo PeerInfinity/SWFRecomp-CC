@@ -37803,6 +37803,8 @@ static MovieClip* dynFilterRootOf(MovieClip* mc)
 	return fr;
 }
 
+int actionDynamicClipInFilter(void* mc) { return dynFilterRootOf((MovieClip*) mc) != NULL; }
+
 // 1 when the filter root's Drawing-API subtree has any geometry. A root with
 // none (an empty dynamic clip, or a TIMELINE sprite whose runtime filters
 // already render through its display entry) gets no filter pass at all.
@@ -38041,6 +38043,7 @@ static void fillAttachedBitmapInfo(MovieClip* mc, AttachedBitmapInfo* info)
 	info->pixels = mc->attached_bitmap_pixels;
 	info->width = mc->attached_bitmap_width;
 	info->height = mc->attached_bitmap_height;
+	info->sampling = mc->attached_bitmap_sampling;
 	info->x_twips = mc->x * 20.0f;
 	info->y_twips = mc->y * 20.0f;
 	info->xform_slot = mc->dynamic_xform_slot;
@@ -38118,6 +38121,7 @@ int actionIterateAttachedBitmaps(AttachedBitmapCallback cb, void* user_data)
 		info.pixels = mc->attached_bitmap_pixels;
 		info.width = mc->attached_bitmap_width;
 		info.height = mc->attached_bitmap_height;
+		info.sampling = mc->attached_bitmap_sampling;
 		// Position in stage coordinates (pixels → twips). Only used when there
 		// is no per-tick transform slot for this MC (as_set_flags == 0); the
 		// slot already bakes _x/_y in, so the renderer draws at local origin.
@@ -84152,6 +84156,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					mc->attached_bitmap_pixels = bmp->pixels;
 					mc->attached_bitmap_width = (u16)bmp->width;
 					mc->attached_bitmap_height = (u16)bmp->height;
+					mc->attached_bitmap_sampling = (num_args >= 4 && as_truthy(app_context, &args[3])) ? 2 : 1;
 				}
 			}
 			if (args != NULL) FREE(args);

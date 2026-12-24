@@ -917,3 +917,7 @@ regression/avm2_turned_query
 regression/avm2_turned_paint                        # avm2_w3_grow, quad_turned     1 cmp
 regression/avm2_hole_ties
 regression/avm2_curve_split                         # stroke_pts_quad               1 cmp
+
+# s31 w3-attach-bitmap: AVM1 attachBitmap (sampler, origin snap, hard edges at HIGH)
+regression/avm1_attach_bitmap_high                  # smoothing argument, mips, HIGH  1 cmp
+regression/avm1_attach_bitmap_low                   # the same at LOW                 1 cmp

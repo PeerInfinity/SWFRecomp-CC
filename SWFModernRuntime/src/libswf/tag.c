@@ -3305,6 +3305,7 @@ static void dyn_mc_compose_parent_chain(float xform[16], const MovieClip* mc)
 	}
 }
 
+static inline int cab_snaps(const DisplayObject* obj);
 static int cab_snap_delta(DisplayObject* obj, const float world[16],
                           float* dx, float* dy);
 // s25 w2-dynclip-cxform: the colour channel of a DYNAMIC clip. Color.setRGB /
@@ -3403,6 +3404,8 @@ static int dyn_mc_world_cxform(float out[20], const MovieClip* mc, int self_post
 	return !dyn_cx_is_identity(out);
 }
 
+int lowq_tsnap_on(void);
+double lowq_tsnap_round(double t);
 static void apply_dynamic_mc_transforms(SWFAppContext* app_context)
 {
 	g_placed_anchor_app = app_context;
@@ -3461,6 +3464,7 @@ static void apply_dynamic_mc_transforms(SWFAppContext* app_context)
 		extern int actionGetPlacedAncestorWorldMatrix(void* mc_v, double out[6]);
 		double placed_w[6];
 		int has_placed = actionGetPlacedAncestorWorldMatrix(mc, placed_w);
+		int cached = 0;   // inside a cacheAsBitmap / filter layer, which snaps as a whole
 		if (mc->as_set_flags == 0 && !chain_xf && !has_placed) continue;  // identity — fall through to last_transform_id
 
 		u32 new_slot = g_next_dynamic_xform_slot;
@@ -3504,6 +3508,22 @@ static void apply_dynamic_mc_transforms(SWFAppContext* app_context)
 				if (cab_snap_delta((DisplayObject*)pa->display_obj, pw, &sdx, &sdy)) {
 					xform[12] += sdx; xform[13] += sdy;
 				}
+				if (cab_snaps((DisplayObject*)pa->display_obj)) cached = 1;
+			}
+		}
+		// s31 w3-attach-bitmap: a clip holding an attachBitmap snaps to Flash's grid
+		// (whole px at LOW, 1/4 px at HIGH; regression/avm1_attach_bitmap_*). Clips
+		// with a drawing are left alone: this is the clip's own level only, on the
+		// composed translation; a dynamic parent is not snapped first.
+		if (mc->attached_bitmap_pixels != NULL && mc->attached_bitmap_sampling != 0
+		    && mc->drawing_state == NULL && !cached
+		    && lowq_tsnap_on() && !actionDynamicClipInFilter(mc)) {
+			const double k = 20.0 / ((context != NULL && context->stage_scale > 0.0f)
+			                         ? (double) context->stage_scale : 1.0);
+			const double tx = xform[12] / k, ty = xform[13] / k;
+			if (fabs(tx) < 1e8 && fabs(ty) < 1e8) {
+				xform[12] = (float) (lowq_tsnap_round(tx) * k);
+				xform[13] = (float) (lowq_tsnap_round(ty) * k);
 			}
 		}
 
@@ -10477,8 +10497,12 @@ static void attached_bitmap_render_cb(const AttachedBitmapInfo* info, void* user
 				cx_slot = slot;
 			}
 		}
-		renderer_draw_bitmap_quad(context, info->pixels, info->width,
-			info->height, 0.0f, 0.0f, info->xform_slot, cx_slot);
+		if (info->sampling != 0)
+			renderer_draw_bitmap_object(context, info->pixels, info->width,
+				info->height, info->sampling == 2, 1, info->xform_slot, cx_slot);
+		else
+			renderer_draw_bitmap_quad(context, info->pixels, info->width,
+				info->height, 0.0f, 0.0f, info->xform_slot, cx_slot);
 		return;
 	}
 	renderer_draw_bitmap_quad(context, info->pixels, info->width, info->height,

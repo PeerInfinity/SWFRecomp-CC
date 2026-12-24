@@ -134,6 +134,7 @@ struct MovieClip {
 	uint32_t* attached_bitmap_pixels;   // ARGB premultiplied pixel data (NULL if none)
 	u16 attached_bitmap_width;
 	u16 attached_bitmap_height;
+	u8 attached_bitmap_sampling;        // AttachedBitmapInfo.sampling
 	// Phase C: TextField bindings registered against this MC's property scope.
 	// Lazily allocated; freed when the MC is unloaded (also pushes TFs back to
 	// the unbound retry queue, mirroring Ruffle's unregister_bindings).
@@ -984,10 +985,15 @@ typedef struct AttachedBitmapInfo {
 	// pass can fold its own _alpha on top without double-applying.
 	u32 cxform_slot;
 	const float* cxform;
+	// 1 / 2: attachBitmap, smoothing off / on. 0: an image loaded into the clip
+	// (no Flash capture of how it is sampled; drawn nearest at full size).
+	int sampling;
 } AttachedBitmapInfo;
 
 typedef void (*AttachedBitmapCallback)(const AttachedBitmapInfo* info, void* user_data);
 int actionIterateAttachedBitmaps(AttachedBitmapCallback cb, void* user_data);
+// 1 when a dynamic clip or one of its dynamic ancestors has runtime filters.
+int actionDynamicClipInFilter(void* mc);
 // The attachBitmap bitmaps of one AVM1 dynamic filter root's subtree (drawn
 // into its filter layer; the global pass then skips them).
 int actionIterateDynamicSubtreeBitmaps(void* root_mc, AttachedBitmapCallback cb, void* user_data);

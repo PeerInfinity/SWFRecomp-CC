@@ -1,0 +1,11 @@
+# FP32 Linux capture at quality low. Everything is exact but the outline of the
+# four turned bitmaps.
+# See regression/README.md.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 306
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

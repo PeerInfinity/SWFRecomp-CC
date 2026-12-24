@@ -303,8 +303,8 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // - The sample is the pixel centre moved by (wu - |A| - |C|) / 2 texels in u and
 //   likewise in v. That is 0 for an axis-aligned bitmap.
 // This path serves draws whose slot.z has bit 8. Enlarged smoothed ones at HIGH and
-// enlarged Bitmap objects read level 0 through the plain samplers; video and AVM1
-// attachBitmap keep slot.z = 0 (no capture). Kill switch: SWF_BITMAP_MIP=0.
+// enlarged Bitmap objects read level 0 through the plain samplers; video and images
+// loaded by AVM1 keep slot.z = 0 (no capture). Kill switch: SWF_BITMAP_MIP=0.
 // Enlarged fills take the integer path where they are nearest (the plain sampler
 // loses exact ties to f32 noise, x1.5 in avm2_bitmap_objects_*); HIGH smoothed ones
 // have no ties to lose. Bitmap objects decide on the CPU (draw_bitmap_object).
@@ -6368,6 +6368,7 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	const uint32_t* argb_pixels, u32 src_w, u32 src_h,
 	u32 dst_w, u32 dst_h,
 	float x_twips, float y_twips, u32 mips, u32 mip_word, int smooth,
+	const float* rect,   // the area to paint (x0, y0, x1, y1), NULL = the bitmap's own
 	u32 transform_id, u32 cxform_id)
 {
 	if (!ctx->renderer_ok || argb_pixels == NULL) return;
@@ -6469,16 +6470,18 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	// style_type = 0x43 (clipped bitmap fill, no repeat), 0x41 when smoothed
 	// style_id = bitmap slot (lower 16) | inv_mat_id (upper 16)
 	//
-	// attachBitmap and the video fallback carry no smoothing information and
-	// Flash's default for both is false, so they ask for the Nearest sampler.
+	// Video and AVM1 loaded images carry no smoothing information and ask for the
+	// Nearest sampler.
 	float w_twips = (float)dst_w * 20.0f;
 	float h_twips = (float)dst_h * 20.0f;
 
 	union { float f; u32 u; } x0, y0, x1, y1;
 	x0.f = x_twips;            y0.f = y_twips;
 	x1.f = x_twips + w_twips;  y1.f = y_twips + h_twips;
+	if (rect != NULL) { x0.f = rect[0]; y0.f = rect[1]; x1.f = rect[2]; y1.f = rect[3]; }
 
-	u32 sx = render_webgpu_bitmap_fill_style_word(0, smooth) | 0x1000u;
+	u32 sx = render_webgpu_bitmap_fill_style_word(0, smooth)
+	       | ((mip_word & 0x200u) ? 0u : 0x1000u);
 	u32 sy = (bmp_slot & 0xFFFF) | ((inv_mat_id & 0xFFFF) << 16);
 
 	u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
@@ -6510,7 +6513,7 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 	u32 transform_id, u32 cxform_id)
 {
 	draw_bitmap_quad(ctx, argb_pixels, src_w, src_h, dst_w, dst_h,
-		x_twips, y_twips, 0, 0, 0, transform_id, cxform_id);
+		x_twips, y_twips, 0, 0, 0, NULL, transform_id, cxform_id);
 }
 
 // A Bitmap with a 3D property. Flash Player 32 (regression/avm2_turned_paint) maps
@@ -6529,13 +6532,13 @@ void render_webgpu_draw_bitmap_quad_turned(WebGPURenderContext* ctx,
 		memcpy(px + (size_t) (y + 2) * pw + 2, argb_pixels + (size_t) y * w, (size_t) w * 4);
 	g_quad_turned = 1;
 	draw_bitmap_quad(ctx, px, pw, ph, pw, ph,
-		x_twips - 40.0f, y_twips - 40.0f, 0, 0, 1, transform_id, cxform_id);
+		x_twips - 40.0f, y_twips - 40.0f, 0, 0, 1, NULL, transform_id, cxform_id);
 	g_quad_turned = 0;
 	free(px);
 }
 
 // Unscaled wrapper — quad geometry matches source dims (no GPU sample-stretch).
-// Used by attachBitmap and the video render fallback when declared bounds are 0.
+// Used by AVM1 loaded images and the video render fallback when declared bounds are 0.
 void render_webgpu_draw_bitmap_quad(WebGPURenderContext* ctx,
 	const uint32_t* argb_pixels, u32 bmp_width, u32 bmp_height,
 	float x_twips, float y_twips,
@@ -6568,17 +6571,22 @@ static u32 bitmap_mips_needed(const WebGPURenderContext* ctx, u32 transform_id,
 	return n;
 }
 
-// An AVM2 Bitmap object, by Flash's sampler (BITMAP_MIP_VS). Bitmap objects are
+// An AVM2 Bitmap object or an AVM1 attachBitmap, by Flash's sampler (BITMAP_MIP_VS). Bitmap objects are
 // the main draw of blitting games, so the draw only leaves the plain nearest quad
 // when the sampler can show: shrunk, or smoothed (HIGH only) and not lying 1:1 on
 // whole pixels. Mips are built only for a level the draw reads (shrunk by 2 or more).
+// `avm1`: an attachBitmap. Flash does not antialias its edges at HIGH when it is
+// scaled, as it does an AVM2 Bitmap's (regression/avm1_attach_bitmap_high).
 void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
-	const uint32_t* argb_pixels, u32 w, u32 h, int smooth,
+	const uint32_t* argb_pixels, u32 w, u32 h, int smooth, int avm1,
 	u32 transform_id, u32 cxform_id)
 {
 	static const float unit[6] = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
 	u32 mips = 0, word = 0;
 	double k[7];
+	float rect[4];
+	const float* area = NULL;
+	const int hard_edges = avm1 && MSAA_SAMPLES > 1;   // LOW has no others
 #if MSAA_SAMPLES == 1
 	smooth = 0;
 #endif
@@ -6598,14 +6606,33 @@ void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
 		else if (det > 1e-12)
 		{
 			const double wu = sqrt(c * c + d * d) / det, wv = sqrt(a * a + b * b) / det;
-			if ((wu < wv ? wu : wv) > 1.0 + eps)
+			const int straight = fabs(b) < eps && fabs(c) < eps;
+			// A turned bitmap needs the integer path at any scale: Flash moves its samples.
+			if (!straight || (wu < wv ? wu : wv) > 1.0 + eps)
 			{
 				mips = bitmap_mips_needed(ctx, transform_id, unit, w, h);
-				word = 0x100u | mips;
+				word = 0x100u | mips | (MSAA_SAMPLES == 1 && !straight ? 0x200u : 0u);
+			}
+			// The plain sampler loses exact ties to f32 noise (x1.5).
+			if (avm1 && !smooth) word |= 0x100u;
+			if (hard_edges && straight)
+			{
+				// Whole pixels: those whose centre lies in the area, its edges
+				// on the 1/4-px grid and included.
+				for (int i = 0; i < 2; i++)
+				{
+					const double m = i ? d : a, o = k[i ? 5 : 2];
+					const double e = o + m * (i ? h : w);
+					double lo = nearbyint((e < o ? e : o) * 4.0) / 4.0, hi = nearbyint((e < o ? o : e) * 4.0) / 4.0;
+					lo = ceil(lo - 0.5); hi = floor(hi + 0.5);
+					rect[i] = (float) (((m < 0 ? hi : lo) - o) / m * 20.0);
+					rect[i + 2] = (float) (((m < 0 ? lo : hi) - o) / m * 20.0);
+					if (fabs(lo - (e < o ? e : o)) > 1e-3 || fabs(hi - (e < o ? o : e)) > 1e-3) area = rect;
+				}
 			}
 		}
 	}
-	draw_bitmap_quad(ctx, argb_pixels, w, h, w, h, 0.0f, 0.0f, mips, word, smooth,
+	draw_bitmap_quad(ctx, argb_pixels, w, h, w, h, 0.0f, 0.0f, mips, word, smooth, area,
 		transform_id, cxform_id);
 }
 
