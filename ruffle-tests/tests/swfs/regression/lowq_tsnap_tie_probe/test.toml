@@ -9,10 +9,10 @@ num_ticks = 1
 # 3152 channels at s29 w2-lowq-tsnap (master 5102; row 3 alone was 234 px
 # under a WORLD-translation snap).
 # s31 w3-low-residues: 183 channels with the LOW scan (render_webgpu.c lowq_scan);
-# the budget was 3152.
+# the budget was 3152. s32 w1-lowq-caps: 36 channels (round caps and joins).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 190
+max_outliers = 36
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

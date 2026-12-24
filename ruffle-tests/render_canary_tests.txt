@@ -926,3 +926,8 @@ regression/avm1_attach_bitmap_low                   # the same at LOW           
 # tier=1
 regression/lowq_curve_probe                         # one curve per cell, LOW           1 cmp
 regression/lowq_join_probe                          # round joins / caps, LOW           1 cmp
+
+# s32 w1-lowq-caps: round caps in every direction at LOW (render_webgpu.c lqs_side,
+#   lqs_cap, lqs_fan). FP32 LOW capture.
+# tier=1
+regression/lowq_cap_probe                           # round caps, LOW                 1 cmp

@@ -1,0 +1,12 @@
+num_ticks = 1
+
+# Golden = Flash Player 32 quality LOW (Linux capture).
+# One 28 px leg with round caps every 7.5 degrees over the full circle, widths
+# 6, 8, 10 and 12 (render_webgpu.c lqs_side, lqs_cap, lqs_fan).
+# Budget = the measured residual, 30 px (90 channels) over 384 caps.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 90
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

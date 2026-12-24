@@ -5326,13 +5326,24 @@ static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const doub
 //           the unmasked avm1/movieclip_setmask squares, a Flash golden;
 //           LQS_FULL_JOIN);
 //   W >= 4  the outline of half width h = W / 2 (integer division: 5 draws as
-//           4), every offset vector rounded to whole px; round caps and joins
-//           are 45-degree arcs, their points rounded too (exact in most cells of
-//           regression/lowq_join_probe where the leg is a multiple of 45
-//           degrees; caps at other angles are not solved). At
-//           h = 2 an axis-aligned or 45-degree line has no caps.
+//           4). See "Thick strokes" below. At h = 2 an axis-aligned or
+//           45-degree line has no caps.
 // (regression/lowq_stroke_probe, Flash Player 32.) The segments are one
 // non-zero union, so a translucent stroke paints each pixel once.
+//
+// Thick strokes, all in whole px (Flash Player 32, regression/lowq_cap_probe
+// and lowq_join_probe):
+//   - a straight leg is a curve whose control point is its floored midpoint, so
+//     its direction is (dx >> 1, dy >> 1): (26, 11) runs along (13, 5), and
+//     (-26, -11) along (-13, -6);
+//   - the side offset T is h times the normal of that direction, rounded;
+//   - a round cap is four arcs from T to -T. Their control points lie on the
+//     circle of radius round(h / cos 22.5) (h up to 6, 8 for 7, 11 for 10),
+//     22.5 + 45 k degrees from the angle of T (the rounded one), and round to
+//     whole px; two arcs meet at the floored midpoint of their control points. An arc that turns back in y is halved, floored too;
+//   - a round join is the same between the T of its two legs, in
+//     ceil(sweep / 45 degrees) equal parts (nearest instead of ceil at h <= 4,
+//     which is fitted); at h = 2 it is a bevel.
 #define LQS_FULL_JOIN 0x40u   // stroke style bit, renderer_lowq_stroke_path
 
 static void lqs_poly(const double (*P)[2], int n)
@@ -5370,48 +5381,80 @@ static void lqs_arc_pt(double cx, double cy, double h, double a, double out[2])
 	out[1] = lqs_rhe(cy + h * sin(a));
 }
 
-// Fan from angle a0 over sweep (signed): arcs of 45 degrees from a0, the last
-// one shorter, each a curve whose three points round to whole px.
-static void lqs_fan(double cx, double cy, double h, double a0, double sweep)
+// One arc of a round cap or join, whole-px points.
+static void lqs_fan_arc(const double p[2], const double c[2], const double q[2], int w)
+{
+	if ((c[1] - p[1]) * (q[1] - c[1]) >= 0.0)
+	{
+		lqs_quad(p[0], p[1], c[0], c[1], q[0], q[1], w);
+		return;
+	}
+	const double l[2] = { floor(0.5 * (p[0] + c[0])), floor(0.5 * (p[1] + c[1])) };
+	const double r[2] = { floor(0.5 * (c[0] + q[0])), floor(0.5 * (c[1] + q[1])) };
+	const double m[2] = { floor(0.5 * (l[0] + r[0])), floor(0.5 * (l[1] + r[1])) };
+	lqs_quad(p[0], p[1], l[0], l[1], m[0], m[1], w);
+	lqs_quad(m[0], m[1], r[0], r[1], q[0], q[1], w);
+}
+
+// Fan of n arcs around (cx, cy), from offset A to offset B over sweep (signed).
+static void lqs_fan(double cx, double cy, double h, const double A[2], const double B[2], double sweep, int n)
 {
 	const int w = sweep > 0.0 ? 1 : -1;
-	const int m = (int) ceil(fabs(sweep) / (LQS_PI / 4.0) - 1e-6);
-	double a = a0, p[2], c[2], q[2];
-	lqs_arc_pt(cx, cy, h, a0, p);
+	const double a0 = atan2(A[1], A[0]);
+	const double R = lqs_rhe(h / cos(LQS_PI / 8.0));
+	double p[2] = { cx + A[0], cy + A[1] }, c[2], d[2] = { 0.0, 0.0 }, q[2];
 	lqs_line(cx, cy, p[0], p[1], w);
-	for (int i = 1; i <= m; i++)
+	lqs_arc_pt(cx, cy, R, a0 + sweep * 0.5 / n, c);
+	for (int i = 1; i <= n; i++)
 	{
-		const double b = i == m ? a0 + sweep : a0 + w * i * (LQS_PI / 4.0);
-		lqs_arc_pt(cx, cy, h / cos(0.5 * (b - a)), 0.5 * (a + b), c);
-		lqs_arc_pt(cx, cy, h, b, q);
-		lqs_quad(p[0], p[1], c[0], c[1], q[0], q[1], w);
+		q[0] = cx + B[0]; q[1] = cy + B[1];
+		if (i < n)
+		{
+			lqs_arc_pt(cx, cy, R, a0 + sweep * (i + 0.5) / n, d);
+			q[0] = floor(0.5 * (c[0] + d[0])); q[1] = floor(0.5 * (c[1] + d[1]));
+		}
+		lqs_fan_arc(p, c, q, w);
 		p[0] = q[0]; p[1] = q[1];
-		a = b;
+		c[0] = d[0]; c[1] = d[1];
 	}
 	lqs_line(p[0], p[1], cx, cy, w);
 }
 
 typedef struct { double x0, y0, cx, cy, x1, y1; int curve; } LqsSeg;
 
-static void lqs_dirs(const LqsSeg* s, double d0[2], double d1[2])
+// Directions at the two ends: [0], [1] the true one, [2], [3] the one a thick
+// stroke is offset from (a straight leg: towards its floored midpoint).
+static void lqs_dirs(const LqsSeg* s, double d0[4], double d1[4])
 {
 	d0[0] = d1[0] = s->x1 - s->x0; d0[1] = d1[1] = s->y1 - s->y0;
-	if (!s->curve) return;
-	if (s->cx != s->x0 || s->cy != s->y0) { d0[0] = s->cx - s->x0; d0[1] = s->cy - s->y0; }
-	if (s->cx != s->x1 || s->cy != s->y1) { d1[0] = s->x1 - s->cx; d1[1] = s->y1 - s->cy; }
+	if (s->curve)
+	{
+		if (s->cx != s->x0 || s->cy != s->y0) { d0[0] = s->cx - s->x0; d0[1] = s->cy - s->y0; }
+		if (s->cx != s->x1 || s->cy != s->y1) { d1[0] = s->x1 - s->cx; d1[1] = s->y1 - s->cy; }
+	}
+	d0[2] = d0[0]; d0[3] = d0[1]; d1[2] = d1[0]; d1[3] = d1[1];
+	const double hx = floor(0.5 * d0[0]), hy = floor(0.5 * d0[1]);
+	if (s->curve || (hx == 0.0 && hy == 0.0)) return;
+	d0[2] = d1[2] = hx; d0[3] = d1[3] = hy;
+}
+
+// T: the whole-px offset to the left of travel (y down).
+static void lqs_side(const double d[4], double h, double T[2])
+{
+	const double L = sqrt(d[2] * d[2] + d[3] * d[3]);
+	T[0] = L > 0.0 ? lqs_rhe(h * d[3] / L) : 0.0;
+	T[1] = L > 0.0 ? lqs_rhe(-h * d[2] / L) : 0.0;
 }
 
 static void lqs_seg_thick(const LqsSeg* s, double h, int depth)
 {
-	double d0[2], d1[2];
+	double d0[4], d1[4], T0[2], T1[2];
 	lqs_dirs(s, d0, d1);
+	lqs_side(d0, h, T0);
+	lqs_side(d1, h, T1);
 	const double a0 = atan2(d0[1], d0[0]), a1 = atan2(d1[1], d1[0]);
-	double l0[2], l1[2], r0[2], r1[2];
-	const double q = LQS_PI / 2.0;
-	lqs_arc_pt(s->x0, s->y0, h, a0 - q, l0);
-	lqs_arc_pt(s->x0, s->y0, h, a0 + q, r0);
-	lqs_arc_pt(s->x1, s->y1, h, a1 - q, l1);
-	lqs_arc_pt(s->x1, s->y1, h, a1 + q, r1);
+	const double l0[2] = { s->x0 + T0[0], s->y0 + T0[1] }, r0[2] = { s->x0 - T0[0], s->y0 - T0[1] };
+	const double l1[2] = { s->x1 + T1[0], s->y1 + T1[1] }, r1[2] = { s->x1 - T1[0], s->y1 - T1[1] };
 	if (!s->curve)
 	{
 		const double P[4][2] = { { l0[0], l0[1] }, { l1[0], l1[1] }, { r1[0], r1[1] }, { r0[0], r0[1] } };
@@ -5464,7 +5507,7 @@ static void lqs_seg_thin(const LqsSeg* s, int W)
 	}
 }
 
-static void lqs_join(double x, double y, const double din[2], const double dout[2], int W, int h, int join, double miter, int full)
+static void lqs_join(double x, double y, const double din[4], const double dout[4], int W, int h, int join, double miter, int full)
 {
 	if (W <= 3)
 	{
@@ -5490,39 +5533,56 @@ static void lqs_join(double x, double y, const double din[2], const double dout[
 	while (turn < -LQS_PI) turn += 2.0 * LQS_PI;
 	if (fabs(turn) < 1e-9) return;
 	const double n0 = a0 + (turn > 0.0 ? -LQS_PI / 2.0 : LQS_PI / 2.0);   // outer side
-	if (join == 0) { lqs_fan(x, y, h, n0, turn); return; }
+	const double o = turn > 0.0 ? 1.0 : -1.0;
+	double A[2], B[2];
+	lqs_side(din, h, A);
+	lqs_side(dout, h, B);
+	A[0] *= o; A[1] *= o; B[0] *= o; B[1] *= o;
+	double sweep = o * (atan2(B[1], B[0]) - atan2(A[1], A[0]));
+	while (sweep < -1e-9) sweep += 2.0 * LQS_PI;
+	if (join == 0 && h > 2 && sweep > 1e-9 && sweep < 1.5 * LQS_PI)
+	{
+		const double part = sweep / (LQS_PI / 4.0);
+		const int m = h <= 4 ? (int) floor(part + 0.5) : (int) ceil(part - 1e-6);
+		lqs_fan(x, y, h, A, B, o * sweep, m < 1 ? 1 : m);
+		return;
+	}
 	double P[4][2];
 	int n = 0;
 	P[n][0] = x; P[n][1] = y; n++;
-	lqs_arc_pt(x, y, h, n0, P[n]); n++;
+	P[n][0] = x + A[0]; P[n][1] = y + A[1]; n++;
 	const double ch = cos(0.5 * turn);
 	if (join == 2 && ch > 1e-6 && 1.0 / ch <= miter)
 	{
 		lqs_arc_pt(x, y, h / ch, n0 + 0.5 * turn, P[n]);
 		n++;
 	}
-	lqs_arc_pt(x, y, h, n0 + turn, P[n]); n++;
+	P[n][0] = x + B[0]; P[n][1] = y + B[1]; n++;
 	lqs_poly((const double (*)[2]) P, n);
 }
 
-static void lqs_cap(double x, double y, const double d[2], int h, int cap, int start)
+static void lqs_cap(double x, double y, const double d[4], int h, int cap, int start)
 {
 	const double a = atan2(d[1], d[0]);
 	const double n0 = a + (start ? LQS_PI / 2.0 : -LQS_PI / 2.0);
 	if (cap == 1) return;
+	double A[2], B[2];
+	lqs_side(d, h, A);
+	if (start) { A[0] = -A[0]; A[1] = -A[1]; }
+	B[0] = -A[0]; B[1] = -A[1];
 	if (cap == 2)
 	{
 		const double r = h * 1.4142135623730951;
 		double P[4][2];
-		lqs_arc_pt(x, y, h, n0, P[0]);
+		P[0][0] = x + A[0]; P[0][1] = y + A[1];
 		lqs_arc_pt(x, y, r, n0 + LQS_PI / 4.0, P[1]);
 		lqs_arc_pt(x, y, r, n0 + 3.0 * LQS_PI / 4.0, P[2]);
-		lqs_arc_pt(x, y, h, n0 + LQS_PI, P[3]);
+		P[3][0] = x + B[0]; P[3][1] = y + B[1];
 		lqs_poly((const double (*)[2]) P, 4);
 		return;
 	}
 	if (h == 2 && (d[0] == 0.0 || d[1] == 0.0 || fabs(d[0]) == fabs(d[1]))) return;
-	lqs_fan(x, y, h, n0, LQS_PI);
+	lqs_fan(x, y, h, A, B, LQS_PI, 4);
 }
 
 // The stroke of one path (edges in path_data commands, start point x0 / y0 in
@@ -5538,7 +5598,7 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		else { X = lqs_rhe(X); Y = lqs_rhe(Y); } } while (0)
 	const int h = W / 2, join = (int) ((style >> 4) & 3u);
 	const double miter = (double) (style >> 16) / 256.0;
-	double x, y, cx = 0.0, cy = 0.0, first[2] = { 0 }, prev[2] = { 0 }, sx, sy;
+	double x, y, cx = 0.0, cy = 0.0, first[4] = { 0 }, prev[4] = { 0 }, sx, sy;
 	double lx = x0, ly = y0;
 	int have = 0, any = 0;
 	LQS_ST(x0, y0, x, y);
@@ -5570,13 +5630,13 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		LqsSeg s = { x, y, cx, cy, nx, ny, cmd == 4.0f };
 		if (s.curve && ((cx == x && cy == y) || (cx == nx && cy == ny))) s.curve = 0;
 		if (x == nx && y == ny && !s.curve) continue;
-		double d0[2], d1[2];
+		double d0[4], d1[4];
 		lqs_dirs(&s, d0, d1);
 		if (have) lqs_join(x, y, prev, d0, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
-		else { first[0] = d0[0]; first[1] = d0[1]; }
+		else memcpy(first, d0, sizeof(first));
 		if (W <= 3) lqs_seg_thin(&s, W);
 		else lqs_seg_thick(&s, h, 0);
-		prev[0] = d1[0]; prev[1] = d1[1];
+		memcpy(prev, d1, sizeof(prev));
 		have = any = 1;
 		x = nx; y = ny;
 	}
