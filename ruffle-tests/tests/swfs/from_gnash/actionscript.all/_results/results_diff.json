@@ -1,257 +1,49 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-20T09:47:39.466185+00:00",
-    "old_git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
-    "new_timestamp": "2026-12-24T00:35:24.739620+00:00",
-    "new_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
+    "old_timestamp": "2026-12-24T00:35:24.739620+00:00",
+    "old_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
+    "new_timestamp": "2026-12-24T01:57:13.723599+00:00",
+    "new_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 198,
-    "old_ruffle_matched": 111,
+    "old_pass": 208,
+    "old_ruffle_matched": 101,
     "old_effective_pass": 309,
     "old_total": 371,
-    "old_pass_rate": 53.4,
+    "old_pass_rate": 56.1,
     "new_pass": 208,
     "new_ruffle_matched": 101,
     "new_effective_pass": 309,
     "new_total": 371,
     "new_pass_rate": 56.1,
-    "old_mismatched_lines": 44433,
-    "new_mismatched_lines": 44227,
-    "increased_mismatches": 30,
-    "decreased_mismatches": 236,
+    "old_mismatched_lines": 44227,
+    "new_mismatched_lines": 44377,
+    "increased_mismatches": 301,
+    "decreased_mismatches": 151,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 10,
-    "unchanged": 322,
+    "status_changed": 0,
+    "unchanged": 352,
     "added": 0,
     "removed": 0
   },
   "changes": [
-    {
-      "test": "Function-v5",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 158,
-        "expected_lines": 158,
-        "matching_lines": 154
-      },
-      "new_lines": {
-        "actual_lines": 158,
-        "expected_lines": 158,
-        "matching_lines": 158
-      }
-    },
-    {
-      "test": "Function-v5__fp13",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 158,
-        "expected_lines": 158,
-        "matching_lines": 154
-      },
-      "new_lines": {
-        "actual_lines": 158,
-        "expected_lines": 158,
-        "matching_lines": 158
-      }
-    },
-    {
-      "test": "Function-v5__fp14",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 158,
-        "expected_lines": 158,
-        "matching_lines": 148
-      },
-      "new_lines": {
-        "actual_lines": 158,
-        "expected_lines": 158,
-        "matching_lines": 150
-      }
-    },
-    {
-      "test": "Function-v5__fp9",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 158,
-        "expected_lines": 158,
-        "matching_lines": 148
-      },
-      "new_lines": {
-        "actual_lines": 158,
-        "expected_lines": 158,
-        "matching_lines": 150
-      }
-    },
-    {
-      "test": "Inheritance-v6",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 182,
-        "expected_lines": 181,
-        "matching_lines": 173
-      },
-      "new_lines": {
-        "actual_lines": 182,
-        "expected_lines": 181,
-        "matching_lines": 181
-      }
-    },
-    {
-      "test": "Inheritance-v7",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 182,
-        "expected_lines": 181,
-        "matching_lines": 177
-      },
-      "new_lines": {
-        "actual_lines": 182,
-        "expected_lines": 181,
-        "matching_lines": 181
-      }
-    },
-    {
-      "test": "Inheritance-v8",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 182,
-        "expected_lines": 181,
-        "matching_lines": 177
-      },
-      "new_lines": {
-        "actual_lines": 182,
-        "expected_lines": 181,
-        "matching_lines": 181
-      }
-    },
-    {
-      "test": "NetConnection-v6",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 122
-      },
-      "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 126
-      }
-    },
-    {
-      "test": "NetConnection-v6__fp9",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 119
-      },
-      "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 121
-      }
-    },
-    {
-      "test": "NetConnection-v7",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 122
-      },
-      "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 126
-      }
-    },
-    {
-      "test": "NetConnection-v7__fp9",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 119
-      },
-      "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 121
-      }
-    },
-    {
-      "test": "NetConnection-v8",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 122
-      },
-      "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 126
-      }
-    },
-    {
-      "test": "NetConnection-v8__fp9",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 119
-      },
-      "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 121
-      }
-    },
     {
       "test": "argstest-v6",
       "change_type": "changed",
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2192,
         "matching_lines": 75
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2192,
-        "matching_lines": 75
+        "matching_lines": 51
       }
     },
     {
@@ -260,14 +52,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2184,
         "matching_lines": 89
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2184,
-        "matching_lines": 89
+        "matching_lines": 86
       }
     },
     {
@@ -276,14 +68,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2231,
         "matching_lines": 94
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2231,
-        "matching_lines": 94
+        "matching_lines": 115
       }
     },
     {
@@ -292,14 +84,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2191,
         "matching_lines": 77
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2191,
-        "matching_lines": 77
+        "matching_lines": 64
       }
     },
     {
@@ -308,14 +100,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2231,
         "matching_lines": 94
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2231,
-        "matching_lines": 94
+        "matching_lines": 115
       }
     },
     {
@@ -324,14 +116,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2191,
         "matching_lines": 77
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2191,
-        "matching_lines": 77
+        "matching_lines": 64
       }
     },
     {
@@ -340,14 +132,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2114,
         "matching_lines": 100
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2114,
-        "matching_lines": 100
+        "matching_lines": 45
       }
     },
     {
@@ -356,14 +148,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2061,
         "matching_lines": 71
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2061,
-        "matching_lines": 71
+        "matching_lines": 67
       }
     },
     {
@@ -372,14 +164,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2058,
         "matching_lines": 95
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2058,
-        "matching_lines": 95
+        "matching_lines": 84
       }
     },
     {
@@ -388,14 +180,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2102,
         "matching_lines": 83
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2102,
-        "matching_lines": 83
+        "matching_lines": 113
       }
     },
     {
@@ -404,14 +196,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2060,
         "matching_lines": 101
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2060,
-        "matching_lines": 101
+        "matching_lines": 53
       }
     },
     {
@@ -420,14 +212,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2102,
         "matching_lines": 83
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2102,
-        "matching_lines": 83
+        "matching_lines": 113
       }
     },
     {
@@ -436,14 +228,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 2060,
         "matching_lines": 101
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 2060,
-        "matching_lines": 101
+        "matching_lines": 53
       }
     },
     {
@@ -452,14 +244,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3307,
+        "actual_lines": 3303,
         "expected_lines": 1996,
         "matching_lines": 51
       },
       "new_lines": {
-        "actual_lines": 3303,
+        "actual_lines": 3358,
         "expected_lines": 1996,
-        "matching_lines": 51
+        "matching_lines": 100
       }
     },
     {
@@ -468,14 +260,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3659,
-        "expected_lines": 2434,
-        "matching_lines": 72
-      },
-      "new_lines": {
         "actual_lines": 3657,
         "expected_lines": 2434,
         "matching_lines": 83
+      },
+      "new_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2434,
+        "matching_lines": 37
       }
     },
     {
@@ -484,14 +276,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3659,
-        "expected_lines": 2479,
-        "matching_lines": 42
-      },
-      "new_lines": {
         "actual_lines": 3657,
         "expected_lines": 2479,
         "matching_lines": 95
+      },
+      "new_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2479,
+        "matching_lines": 83
       }
     },
     {
@@ -500,14 +292,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3659,
-        "expected_lines": 2433,
-        "matching_lines": 60
-      },
-      "new_lines": {
         "actual_lines": 3657,
         "expected_lines": 2433,
         "matching_lines": 45
+      },
+      "new_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2433,
+        "matching_lines": 39
       }
     },
     {
@@ -516,14 +308,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3659,
-        "expected_lines": 2479,
-        "matching_lines": 42
-      },
-      "new_lines": {
         "actual_lines": 3657,
         "expected_lines": 2479,
         "matching_lines": 95
+      },
+      "new_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2479,
+        "matching_lines": 83
       }
     },
     {
@@ -532,286 +324,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 3659,
-        "expected_lines": 2433,
-        "matching_lines": 60
-      },
-      "new_lines": {
         "actual_lines": 3657,
         "expected_lines": 2433,
         "matching_lines": 45
-      }
-    },
-    {
-      "test": "array-v5",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 560,
-        "expected_lines": 560,
-        "matching_lines": 555
       },
       "new_lines": {
-        "actual_lines": 560,
-        "expected_lines": 560,
-        "matching_lines": 560
-      }
-    },
-    {
-      "test": "array-v6",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 638
-      },
-      "new_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 644
-      }
-    },
-    {
-      "test": "array-v6__fp13",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 637
-      },
-      "new_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 641
-      }
-    },
-    {
-      "test": "array-v6__fp14",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 629
-      },
-      "new_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 633
-      }
-    },
-    {
-      "test": "array-v6__fp17",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 637
-      },
-      "new_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 641
-      }
-    },
-    {
-      "test": "array-v6__fp9",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 629
-      },
-      "new_lines": {
-        "actual_lines": 644,
-        "expected_lines": 644,
-        "matching_lines": 633
-      }
-    },
-    {
-      "test": "array-v7",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 649
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 654
-      }
-    },
-    {
-      "test": "array-v7__fp13",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 648
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 651
-      }
-    },
-    {
-      "test": "array-v7__fp14",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 640
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 643
-      }
-    },
-    {
-      "test": "array-v7__fp17",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 648
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 651
-      }
-    },
-    {
-      "test": "array-v7__fp9",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 640
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 643
-      }
-    },
-    {
-      "test": "array-v8",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 649
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 654
-      }
-    },
-    {
-      "test": "array-v8__fp13",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 648
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 651
-      }
-    },
-    {
-      "test": "array-v8__fp14",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 640
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 643
-      }
-    },
-    {
-      "test": "array-v8__fp17",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 648
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 651
-      }
-    },
-    {
-      "test": "array-v8__fp9",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 640
-      },
-      "new_lines": {
-        "actual_lines": 654,
-        "expected_lines": 654,
-        "matching_lines": 643
-      }
-    },
-    {
-      "test": "toString_valueOf-v5",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 137,
-        "expected_lines": 137,
-        "matching_lines": 125
-      },
-      "new_lines": {
-        "actual_lines": 137,
-        "expected_lines": 137,
-        "matching_lines": 137
+        "actual_lines": 3712,
+        "expected_lines": 2433,
+        "matching_lines": 39
       }
     }
   ]

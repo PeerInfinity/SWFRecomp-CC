@@ -1,19 +1,21 @@
 # Ruffle Test Results Diff
 
-**Previous:** `12953aa24a8f` (2026-12-24T00:32:33.350661+00:00)
-**Current:** `0d4c9e000d0e` (2026-12-24T01:56:51.355498+00:00)
+**Previous:** `0d4c9e000d0e` (2026-12-24T01:56:51.355498+00:00)
+**Current:** `a6c2271e396e` (2026-12-24T02:57:08.392405+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 348 | 349 | +1 |
-| Total | 349 | 350 | +1 |
+| Passing | 349 | 352 | +3 |
+| Total | 350 | 353 | +3 |
 | Pass rate | 99.7% | 99.7% | 0% |
 | Mismatched lines | 1 | 1 | 0 |
 
-## Added Tests (1)
+## Added Tests (3)
 
 | Test | Status | Lines |
 |------|--------|-------|
-| `avm1_replace_sprite_keeps_clip` | pass | 36/36 |
+| `avm1_native_residue_probe_swf5` | pass | 24/24 |
+| `avm1_native_residue_probe_swf6` | pass | 24/24 |
+| `avm1_native_residue_probe_swf8` | pass | 24/24 |

@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T00:35:24.685803+00:00",
-    "git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
-    "duration_seconds": 174.12,
+    "timestamp": "2026-12-24T01:57:13.692152+00:00",
+    "git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
+    "duration_seconds": 176.9,
     "total_available": 11,
     "shards": 30,
     "expected_shards": 30
@@ -20,7 +20,7 @@
       "test": "device_font_glyph_fallback",
       "phases": {
         "recomp": 0.014,
-        "compile": 32.144,
+        "compile": 26.617,
         "run": 0.005
       },
       "num_frames": 1,
@@ -29,15 +29,15 @@
         "expected_lines": 36,
         "matching_lines": 36
       },
-      "duration": 32.17,
+      "duration": 26.64,
       "status": "pass"
     },
     {
       "test": "device_font_kerning",
       "phases": {
-        "recomp": 0.011,
-        "compile": 21.759,
-        "run": 0.004
+        "recomp": 0.014,
+        "compile": 33.792,
+        "run": 0.006
       },
       "num_frames": 1,
       "lines": {
@@ -45,14 +45,14 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 21.78,
+      "duration": 33.83,
       "status": "pass"
     },
     {
       "test": "device_font_list",
       "phases": {
         "recomp": 0.009,
-        "compile": 24.968,
+        "compile": 25.108,
         "run": 0.004
       },
       "num_frames": 1,
@@ -61,14 +61,14 @@
         "expected_lines": 64,
         "matching_lines": 64
       },
-      "duration": 24.99,
+      "duration": 25.13,
       "status": "pass"
     },
     {
       "test": "device_font_name_case",
       "phases": {
-        "recomp": 0.012,
-        "compile": 1.405,
+        "recomp": 0.014,
+        "compile": 1.566,
         "run": 0.004
       },
       "num_frames": 1,
@@ -77,15 +77,15 @@
         "expected_lines": 13,
         "matching_lines": 13
       },
-      "duration": 1.43,
+      "duration": 1.59,
       "status": "pass"
     },
     {
       "test": "device_font_no_ink",
       "phases": {
-        "recomp": 0.01,
-        "compile": 20.172,
-        "run": 0.004
+        "recomp": 0.013,
+        "compile": 27.17,
+        "run": 0.005
       },
       "num_frames": 1,
       "lines": {
@@ -93,7 +93,7 @@
         "expected_lines": 18,
         "matching_lines": 4
       },
-      "duration": 20.19,
+      "duration": 27.2,
       "ruffle_diff_count": 14,
       "ours_diff_count": 14,
       "status": "ruffle_matched",
@@ -102,9 +102,9 @@
     {
       "test": "embed_matching/fallback_preferences",
       "phases": {
-        "recomp": 0.513,
-        "compile": 34.765,
-        "run": 0.006
+        "recomp": 0.322,
+        "compile": 26.824,
+        "run": 0.004
       },
       "num_frames": 1,
       "lines": {
@@ -112,15 +112,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 35.3,
+      "duration": 27.16,
       "status": "pass"
     },
     {
       "test": "embed_matching/match_style",
       "phases": {
-        "recomp": 0.029,
-        "compile": 6.288,
-        "run": 0.003
+        "recomp": 0.03,
+        "compile": 6.445,
+        "run": 0.004
       },
       "num_frames": 1,
       "lines": {
@@ -128,15 +128,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 6.32,
+      "duration": 6.48,
       "status": "pass"
     },
     {
       "test": "embed_matching/no_font_found",
       "phases": {
-        "recomp": 0.01,
-        "compile": 8.389,
-        "run": 0.006
+        "recomp": 0.009,
+        "compile": 7.105,
+        "run": 0.005
       },
       "num_frames": 1,
       "lines": {
@@ -144,15 +144,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 8.41,
+      "duration": 7.13,
       "status": "pass"
     },
     {
       "test": "embed_name_font_info_brute_force",
       "phases": {
-        "recomp": 0.008,
-        "compile": 1.697,
-        "run": 0.022
+        "recomp": 0.009,
+        "compile": 1.561,
+        "run": 0.023
       },
       "num_frames": 1,
       "lines": {
@@ -160,14 +160,14 @@
         "expected_lines": 801,
         "matching_lines": 801
       },
-      "duration": 1.73,
+      "duration": 1.6,
       "status": "pass"
     },
     {
       "test": "embed_name_font_info_priority",
       "phases": {
-        "recomp": 0.006,
-        "compile": 1.566,
+        "recomp": 0.008,
+        "compile": 1.296,
         "run": 0.004
       },
       "num_frames": 1,
@@ -176,15 +176,15 @@
         "expected_lines": 10,
         "matching_lines": 10
       },
-      "duration": 1.58,
+      "duration": 1.31,
       "status": "pass"
     },
     {
       "test": "embed_name_lookup",
       "phases": {
-        "recomp": 0.013,
-        "compile": 19.817,
-        "run": 0.008
+        "recomp": 0.014,
+        "compile": 18.416,
+        "run": 0.01
       },
       "num_frames": 1,
       "lines": {
@@ -192,7 +192,7 @@
         "expected_lines": 242,
         "matching_lines": 242
       },
-      "duration": 19.84,
+      "duration": 18.45,
       "status": "pass"
     }
   ]
