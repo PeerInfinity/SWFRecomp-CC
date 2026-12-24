@@ -1219,5 +1219,192 @@
     "reason": "The golden is not Flash output: 4,119 channels from Flash Player 32 at the test's own quality. The row fails either way; ours against Flash: 111 px at s31.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 seven LOW goldens that are not Flash",
     "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Camera-v6",
+    "file": "output.txt",
+    "upstream_sha256": "5890e1e5974b065b08cf0c5bb7f0390e276e01bee6f07e20c431891137fd5d18",
+    "fix": "from_gnash/actionscript.all/Camera-v6/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Camera-v6.r1.txt",
+    "reason": "Both files are real Flash output from different machines: recorded with a camera attached; Flash without one answers null from Camera.get(). We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Camera-v7",
+    "file": "output.txt",
+    "upstream_sha256": "be0b479e4c31a1291c3d121f6eed71f732b87ee7f6fc09600881a8b55d02c0cf",
+    "fix": "from_gnash/actionscript.all/Camera-v7/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Camera-v7.r1.txt",
+    "reason": "Both files are real Flash output from different machines: recorded with a camera attached; Flash without one answers null from Camera.get(). We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Camera-v8",
+    "file": "output.txt",
+    "upstream_sha256": "e3ee565cdcfc3a05586e3757959aa36975caf32c8cd1266f5fd771ddfdf8f54e",
+    "fix": "from_gnash/actionscript.all/Camera-v8/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Camera-v8.r1.txt",
+    "reason": "Both files are real Flash output from different machines: recorded with a camera attached; Flash without one answers null from Camera.get(). We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Microphone-v6",
+    "file": "output.txt",
+    "upstream_sha256": "380fbefb1adc018d23a2e63a40839e6b157878460a47c381e178118722ece0eb",
+    "fix": "from_gnash/actionscript.all/Microphone-v6/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Microphone-v6.r1.txt; on Windows: from_gnash__actionscript.all__Microphone-v6.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: recorded with a microphone attached; Flash without one answers null from Microphone.get(). We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Microphone-v7",
+    "file": "output.txt",
+    "upstream_sha256": "af92b19b29543209d74c77c9408ba944b57cb373a3112bfcae458c129eec38eb",
+    "fix": "from_gnash/actionscript.all/Microphone-v7/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Microphone-v7.r1.txt; on Windows: from_gnash__actionscript.all__Microphone-v7.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: recorded with a microphone attached; Flash without one answers null from Microphone.get(). We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Microphone-v8",
+    "file": "output.txt",
+    "upstream_sha256": "d48a07530748527b0c92de2e750a1675dc2d93f03183afd1ce551dbbe174400d",
+    "fix": "from_gnash/actionscript.all/Microphone-v8/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Microphone-v8.r1.txt; on Windows: from_gnash__actionscript.all__Microphone-v8.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: recorded with a microphone attached; Flash without one answers null from Microphone.get(). We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Math-v5",
+    "file": "output.txt",
+    "upstream_sha256": "f45a034359946bc325c167fc8678a181eb1375e565dbe98ced9ce4ee23201f2b",
+    "fix": "from_gnash/actionscript.all/Math-v5/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Math-v5.r1.txt; on Windows: from_gnash__actionscript.all__Math-v5.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: Windows Flash gives other last digits for pow; Linux Flash gives ours. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Math-v6",
+    "file": "output.txt",
+    "upstream_sha256": "c7854947770b65549e6eb80acc59a5bedc4d0256f4d28abf94f272e06427c54a",
+    "fix": "from_gnash/actionscript.all/Math-v6/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Math-v6.r1.txt; on Windows: from_gnash__actionscript.all__Math-v6.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: Windows Flash gives other last digits for pow; Linux Flash gives ours. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Math-v7",
+    "file": "output.txt",
+    "upstream_sha256": "6e33ed8eb2c2a68e68c4cfd2b3520b672fc06eea5b362bb9ba591040b90e025e",
+    "fix": "from_gnash/actionscript.all/Math-v7/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Math-v7.r1.txt; on Windows: from_gnash__actionscript.all__Math-v7.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: Windows Flash gives other last digits for pow; Linux Flash gives ours. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/Math-v8",
+    "file": "output.txt",
+    "upstream_sha256": "7d08dda11d2a5959f16da476eedd3dcaf55e84b54de6b56f50d10984eabf43f3",
+    "fix": "from_gnash/actionscript.all/Math-v8/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Math-v8.r1.txt; on Windows: from_gnash__actionscript.all__Math-v8.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: Windows Flash gives other last digits for pow; Linux Flash gives ours. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/ASnative-v5",
+    "file": "output.txt",
+    "upstream_sha256": "6a752126448e6abdc0c54f7f34179768f8e1274eace3dd690f8468f4e21f0db4",
+    "fix": "from_gnash/actionscript.all/ASnative-v5/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__ASnative-v5.r1.txt; on Windows: from_gnash__actionscript.all__ASnative-v5.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: Windows Flash gives another last digit for asin(0.3); Linux Flash gives ours. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/ASnative-v6",
+    "file": "output.txt",
+    "upstream_sha256": "6351a82a8254657a8dfa8e05cad042887df5ea9cc55767288d0dfd8471d636a7",
+    "fix": "from_gnash/actionscript.all/ASnative-v6/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__ASnative-v6.r1.txt; on Windows: from_gnash__actionscript.all__ASnative-v6.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: Windows Flash gives another last digit for asin(0.3); Linux Flash gives ours. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/ASnative-v7",
+    "file": "output.txt",
+    "upstream_sha256": "7129bd2794c87e49ae725eff7ad213c5c6666b847b0d2a1b9eb180edc54ee329",
+    "fix": "from_gnash/actionscript.all/ASnative-v7/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__ASnative-v7.r1.txt; on Windows: from_gnash__actionscript.all__ASnative-v7.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: Windows Flash gives another last digit for asin(0.3); Linux Flash gives ours. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/ASnative-v8",
+    "file": "output.txt",
+    "upstream_sha256": "1de4fc0214313b253a0bea0c883df23dbff39c6fef34b259c9064abf83948453",
+    "fix": "from_gnash/actionscript.all/ASnative-v8/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__ASnative-v8.r1.txt; on Windows: from_gnash__actionscript.all__ASnative-v8.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: Windows Flash gives another last digit for asin(0.3); Linux Flash gives ours. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_avmplus/as3/Types/Number/cos",
+    "file": "output.txt",
+    "upstream_sha256": "5951673dfb1fa816678b01c6af5111d365939b187351f50d20734349659f3ec4",
+    "fix": "from_avmplus/as3/Types/Number/cos/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_avmplus__as3__Types__Number__cos.r1.txt; on Windows: from_avmplus__as3__Types__Number__cos.win1.txt beside it",
+    "reason": "Both files are real Flash output from different machines: cos(Number.MAX_VALUE) follows the C library of the host; Linux Flash passes the check, Windows Flash fails it. We imitate a Linux machine without devices, so the row is graded against that recording (ruling of the maintainer, 2026-12-24). The upstream recording is kept as output.recorded-on-another-host.txt beside the fix.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "avm2/error_1034_debug_string",
+    "file": "test.toml",
+    "upstream_sha256": "b76797946f3e7a888e22b98e21e9947eda5f1d795a3d292debad219a62a87aca",
+    "fix": "avm2/error_1034_debug_string/test.toml",
+    "kind": "toml",
+    "evidence": "The golden prints GMT+0100 for a winter date, so it was recorded in Central European Time. SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/w1-platform-rows-report.md (row B1)",
+    "reason": "mock_timezone set to the zone the golden was recorded in (maintainer, 2026-12-24).",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "avm2/soundchannel_soundcomplete",
+    "file": "test.toml",
+    "upstream_sha256": "3eafd05f77752c515dff97d3a562a8863cafe9cc08e64f38e339c8b07f940d74",
+    "fix": "avm2/soundchannel_soundcomplete/test.toml",
+    "kind": "toml",
+    "evidence": "The golden reports both sounds complete; the second lasts 1044.9 ms, 25.08 frames. SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/w1-platform-rows-report.md (row B4)",
+    "reason": "with_audio on and num_ticks 25 to 27, as the recording ran (maintainer, 2026-12-24).",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
+    "added": "2026-12-24"
   }
 ]

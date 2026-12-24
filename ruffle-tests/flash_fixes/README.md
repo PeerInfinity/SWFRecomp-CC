@@ -34,13 +34,14 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
 3. **Grade the move by name in the next CI run.** A swap changes what the row is graded against. A row can go
    pass → fail when it only ever matched Ruffle; that is the honest residual (Flash over Ruffle), not a regression.
 4. **Fix only what Flash proves.** Platform- or host-dependent goldens (device fonts, ClearType text) stay as they
-   are. Give them a disposition instead.
+   are. Give them a disposition instead. Exception by ruling (the maintainer, 2026-12-24): the 15 rows of the s32
+   host batch below, where Linux Flash without devices is the machine we imitate.
 
 ## Entries
 
 Every entry has an upstream report, a self-contained write-up for the Ruffle developers (test, Ruffle's golden, the
 FP32 capture, the diff, the capture method): see the **[upstream reports index](../upstream-reports/README.md)**, which
-also lists all 111 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
+also lists all 128 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
 `python3 ruffle-tests/apply_flash_fixes.py --check` enforces the coverage (it exits 1 while an entry's test has no
 report, a report outlives its entry, or the index counts disagree; no download needed), and the weekly full CI run
 reports any drift from a fresh generation in its job summary. The table below groups entries by batch and is not exhaustive;
@@ -76,6 +77,8 @@ reports any drift from a fresh generation in its job summary. The table below gr
 | `avm2/symbol_class_conflict` | `output.expected.png` | 2026-12-23 | same | stays fail; golden (Ruffle) 5 293 ch from Flash, ours 449 | [symbol_class_conflict](../upstream-reports/avm2/symbol_class_conflict.md) |
 | `from_shumway/acid/acid-bitmap-fill` | `output.expected.png`, `test.toml` | 2026-12-24 | s31 minified-bitmap (FP32 HIGH; LNX == WIN within 4 channels). The upstream golden is an FP32 LOW recording | stays pass, now against Flash at the test's own quality with budgets of 54 over tolerance 2 and 0 over 12 | [acid-bitmap-fill](../upstream-reports/from_shumway/acid/acid-bitmap-fill.md) |
 | `from_shumway/{doubleAndRegister,MaskTest}`, `from_shumway/acid/{acid-gradient-2,acid-blend}`, `avm2/displayobject_opaque_background`, `visual/simple_shapes/{masks,masks_equal_clipdepth}` | `output.expected.png` | 2026-12-24 | s32 coordinator FP32 LOW, Linux and Windows (`SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/`; 0 to 25 channels apart; `acid-blend` from `--screen`) | all stay fail; we are closer to Flash than to the old goldens | [index](../upstream-reports/README.md) |
+| host batch: gnash `Camera-v6..8`, `Microphone-v6..8`, `Math-v5..8`, `ASnative-v5..8`; `from_avmplus/as3/Types/Number/cos` | `output.txt` | 2026-12-24 | s28 trace-provenance `*.r1.txt` (FP32 Linux). The upstream files are real Flash too, from Windows or a machine with a device; they are kept as `output.recorded-on-another-host.txt` | 15 × `ruffle_matched` → pass | [index](../upstream-reports/README.md) |
+| `avm2/error_1034_debug_string`, `avm2/soundchannel_soundcomplete` | `test.toml` | 2026-12-24 | s32 w1-platform-rows report | time zone of the recording; sound on and 27 ticks. 2 × `ruffle_matched` → pass (sound: graphics mode only) | [index](../upstream-reports/README.md) |
 
 **Graded** in run `45547012629` at `7c3cfdcb7` (results `e1425f417`) vs `cb14cd063`: 0 status moves in either axis.
 Excess channels vs the new Flash goldens:

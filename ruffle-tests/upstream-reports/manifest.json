@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 111,
+ "fixes_entries": 128,
  "reports": [
   {
    "test": "avm1/form_loader_encoding_2",
@@ -155,6 +155,14 @@
    "fixes_entries": 1
   },
   {
+   "test": "avm2/error_1034_debug_string",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "avm2/error_1034_debug_string.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "avm2/graphics_bad_direct_commands",
    "source": "flash_fixes",
    "kind": "image",
@@ -211,6 +219,14 @@
    "fixes_entries": 1
   },
   {
+   "test": "avm2/soundchannel_soundcomplete",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "avm2/soundchannel_soundcomplete.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "avm2/swf_9_goto_in_construct_frame",
    "source": "flash_fixes",
    "kind": "trace",
@@ -232,6 +248,14 @@
    "kind": "trace",
    "strength": "host-dependent or trivial",
    "report": "avm2/try_catch_typed.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_avmplus/as3/Types/Number/cos",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_avmplus/as3/Types/Number/cos.md",
    "fixes_entries": 1
   },
   {
@@ -352,6 +376,118 @@
    "kind": "config",
    "strength": "host-dependent or trivial",
    "report": "from_avmplus/ecma3/Date/e15_9_5_4.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/ASnative-v5",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/ASnative-v5.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/ASnative-v6",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/ASnative-v6.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/ASnative-v7",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/ASnative-v7.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/ASnative-v8",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/ASnative-v8.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Camera-v6",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Camera-v6.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Camera-v7",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Camera-v7.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Camera-v8",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Camera-v8.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Math-v5",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Math-v5.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Math-v6",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Math-v6.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Math-v7",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Math-v7.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Math-v8",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Math-v8.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Microphone-v6",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Microphone-v6.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Microphone-v7",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Microphone-v7.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Microphone-v8",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Microphone-v8.md",
    "fixes_entries": 1
   },
   {

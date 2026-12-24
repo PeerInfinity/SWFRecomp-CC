@@ -143,7 +143,15 @@ def upstream_text(test):
 _MCL = "host I/O: Windows fires `onLoadProgress` twice, Linux once more per 4096-byte read"
 _TZ = "capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference"
 _LOGW = "harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)"
+_HOST = ("both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade "
+         "against the Linux recording because that is the machine we imitate")
 WEAK = {
+    **{f"from_gnash/actionscript.all/{t}": _HOST for t in (
+        "Camera-v6", "Camera-v7", "Camera-v8", "Microphone-v6", "Microphone-v7", "Microphone-v8", "Math-v5", "Math-v6",
+        "Math-v7", "Math-v8", "ASnative-v5", "ASnative-v6", "ASnative-v7", "ASnative-v8")},
+    "from_avmplus/as3/Types/Number/cos": _HOST,
+    "avm2/error_1034_debug_string": "capture-host time zone in one `Date` line",
+    "avm2/soundchannel_soundcomplete": "the golden was recorded with a sound device and ran two ticks longer",
     "avm1/global_instance_decls": "capture-host time zone in one `Date` line",
     **{f"avm1/{t}": _MCL for t in ("mcl_loadclip", "mcl_mislabeled_target", "mcl_target_gif87a", "mcl_target_gif89a",
                                    "mcl_target_jpg", "mcl_target_png", "mcl_unloadclip")},

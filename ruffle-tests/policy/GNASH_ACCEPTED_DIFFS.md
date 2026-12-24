@@ -772,10 +772,10 @@ means reimplementing Flash hairline hinting at disproportionate risk.
 |------|-----------|------------|-------------|------|
 | simple_loop_test (misc-ming/loop) **frames 1–2 only** — **STALE, now 0 px** | ~~121–724 img px/frame~~ | Flash hairline (≤1px stroke) pixel-snapping; MSAA antialiases the sub-pixel-straddling hairline instead | Matches Ruffle (us-vs-Ruffle=0); both differ from Flash | Flash pixel-hinting for hairlines (Ruffle doesn't implement it either) |
 | simple_loop_test **frames 3–7** — **STALE, now 0 px** | ~~7442–21600 img px/frame~~ | ~~**NOT accepted** — timeline loop phase off-by-one~~; all 7 comparisons pass at baseline `1f8396f57` (see the status note above) | Resolved | — |
-| Math-v5 | 5 | Platform split (Windows FP32 golden; Linux FP32 == ours). Was "Gnash pow/SQRT bugs" (stale, s28) | Correct (== Linux FP32) | RvF "Platform splits" |
-| Math-v6 | 5 | Platform split (Windows FP32 golden; Linux FP32 == ours). Was "Gnash pow/SQRT bugs" (stale, s28) | Correct (== Linux FP32) | RvF "Platform splits" |
-| Math-v7 | 5 | Platform split (Windows FP32 golden; Linux FP32 == ours). Was "Gnash pow/SQRT bugs" (stale, s28) | Correct (== Linux FP32) | RvF "Platform splits" |
-| Math-v8 | 5 | Platform split (Windows FP32 golden; Linux FP32 == ours). Was "Gnash pow/SQRT bugs" (stale, s28) | Correct (== Linux FP32) | RvF "Platform splits" |
+| Math-v5 | 5 | Closed 2026-12-24: graded against Linux FP32 (== ours) through `flash_fixes`. Was a platform split. Was "Gnash pow/SQRT bugs" (stale, s28) | Correct (== Linux FP32) | RvF "Platform splits" |
+| Math-v6 | 5 | Closed 2026-12-24: graded against Linux FP32 (== ours) through `flash_fixes`. Was a platform split. Was "Gnash pow/SQRT bugs" (stale, s28) | Correct (== Linux FP32) | RvF "Platform splits" |
+| Math-v7 | 5 | Closed 2026-12-24: graded against Linux FP32 (== ours) through `flash_fixes`. Was a platform split. Was "Gnash pow/SQRT bugs" (stale, s28) | Correct (== Linux FP32) | RvF "Platform splits" |
+| Math-v8 | 5 | Closed 2026-12-24: graded against Linux FP32 (== ours) through `flash_fixes`. Was a platform split. Was "Gnash pow/SQRT bugs" (stale, s28) | Correct (== Linux FP32) | RvF "Platform splits" |
 | ~~ops-v8~~ | ~~7~~ | ~~Platform NaN bit patterns~~ RESOLVED s28 w2b-gnash-holds: real gap (Flash NaN atom identity + `"" <` ordering), now PASS (ops-v5..v8) | NOW PASS | FP32 Linux golden; regression/avm1_gnash_flash_probes P4/P5 |
 | TextSnapshot-v6 | ~10 | Gnash expects string from empty native TS | Correct (matches Ruffle/Flash) | Ruffle avm1 text_snapshot.rs |
 | TextSnapshot-v7 | ~10 | Gnash expects string from empty native TS | Correct (matches Ruffle/Flash) | Ruffle avm1 text_snapshot.rs |

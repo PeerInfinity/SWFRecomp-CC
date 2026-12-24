@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 2 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 110 are not worth filing one by one: 41 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 69 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 2 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 127 are not worth filing one by one: 58 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 69 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -20,17 +20,17 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## The rest, by kind
 
-- **Host-dependent or trivial** (41): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
+- **Host-dependent or trivial** (58): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
 - **Image** (69): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**113 reports:**
-- 99 tests with a `flash_fixes` correction (111 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**130 reports:**
+- 116 tests with a `flash_fixes` correction (128 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 12 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 24, image 69, image/toml 1, nondeterministic 2, trace 17. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 26, image 69, image/toml 1, nondeterministic 2, trace 32. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -59,6 +59,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `avm2/displayobject_mask` | image | image | flash_fixes ×1 | 56 ch over tol 0 (max Δ 255) |  | [report](avm2/displayobject_mask.md) |
 | `avm2/displayobject_opaque_background` | image | image | flash_fixes ×1 | 484 ch over tol 1 (max Δ 255) |  | [report](avm2/displayobject_opaque_background.md) |
 | `avm2/displayobject_scrollrect` | image | image | flash_fixes ×1 | 428 ch over tol 0 (max Δ 255) |  | [report](avm2/displayobject_scrollrect.md) |
+| `avm2/error_1034_debug_string` | config | host-dependent or trivial (capture-host time zone in one `Date` line) | flash_fixes ×1 | test.toml +2 / −0 lines |  | [report](avm2/error_1034_debug_string.md) |
 | `avm2/graphics_bad_direct_commands` | image | image | flash_fixes ×1 | 588 ch over tol 1 (max Δ 255) |  | [report](avm2/graphics_bad_direct_commands.md) |
 | `avm2/graphics_draw_path` | image | image | flash_fixes ×1 | 56 ch over tol 0 (max Δ 255) |  | [report](avm2/graphics_draw_path.md) |
 | `avm2/loader_loadbytes_events` | image | image | flash_fixes ×1 | 188 ch over tol 0 (max Δ 255) |  | [report](avm2/loader_loadbytes_events.md) |
@@ -66,9 +67,11 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `avm2/mouse_pick_non_interactive_dobj_mask` | image | image | flash_fixes ×1 | 168 ch over tol 1 (max Δ 255) |  | [report](avm2/mouse_pick_non_interactive_dobj_mask.md) |
 | `avm2/slot_holes_fail` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +2 / −0 lines |  | [report](avm2/slot_holes_fail.md) |
 | `avm2/slot_id_exceeds_trait_count` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +3 / −0 lines |  | [report](avm2/slot_id_exceeds_trait_count.md) |
+| `avm2/soundchannel_soundcomplete` | config | host-dependent or trivial (the golden was recorded with a sound device and ran two ticks longer) | flash_fixes ×1 | test.toml +6 / −1 lines |  | [report](avm2/soundchannel_soundcomplete.md) |
 | `avm2/swf_9_goto_in_construct_frame` | trace | host-dependent or trivial (the golden stops one line into a tick; the fix cuts at the tick boundary) | flash_fixes ×1 | +0 / −1 lines |  | [report](avm2/swf_9_goto_in_construct_frame.md) |
 | `avm2/symbol_class_conflict` | image | image | flash_fixes ×1 | 5,293 ch over tol 0 (max Δ 255) |  | [report](avm2/symbol_class_conflict.md) |
 | `avm2/try_catch_typed` | trace | host-dependent or trivial (debug-player-only `[file:line]` suffixes in stack traces) | flash_fixes ×1 | +2 / −2 lines |  | [report](avm2/try_catch_typed.md) |
+| `from_avmplus/as3/Types/Number/cos` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +1 / −1 lines |  | [report](from_avmplus/as3/Types/Number/cos.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_10` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_10.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_10_1` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_10_1.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_10_10` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_10_10.md) |
@@ -84,6 +87,20 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_avmplus/ecma3/Date/e15_9_5_29_1` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_29_1.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_35_1` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_35_1.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_4` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_4.md) |
+| `from_gnash/actionscript.all/ASnative-v5` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +5 / −5 lines |  | [report](from_gnash/actionscript.all/ASnative-v5.md) |
+| `from_gnash/actionscript.all/ASnative-v6` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +5 / −5 lines |  | [report](from_gnash/actionscript.all/ASnative-v6.md) |
+| `from_gnash/actionscript.all/ASnative-v7` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +5 / −5 lines |  | [report](from_gnash/actionscript.all/ASnative-v7.md) |
+| `from_gnash/actionscript.all/ASnative-v8` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +5 / −5 lines |  | [report](from_gnash/actionscript.all/ASnative-v8.md) |
+| `from_gnash/actionscript.all/Camera-v6` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +57 / −57 lines |  | [report](from_gnash/actionscript.all/Camera-v6.md) |
+| `from_gnash/actionscript.all/Camera-v7` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +57 / −57 lines |  | [report](from_gnash/actionscript.all/Camera-v7.md) |
+| `from_gnash/actionscript.all/Camera-v8` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +57 / −57 lines |  | [report](from_gnash/actionscript.all/Camera-v8.md) |
+| `from_gnash/actionscript.all/Math-v5` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +5 / −5 lines |  | [report](from_gnash/actionscript.all/Math-v5.md) |
+| `from_gnash/actionscript.all/Math-v6` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +5 / −5 lines |  | [report](from_gnash/actionscript.all/Math-v6.md) |
+| `from_gnash/actionscript.all/Math-v7` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +5 / −5 lines |  | [report](from_gnash/actionscript.all/Math-v7.md) |
+| `from_gnash/actionscript.all/Math-v8` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +5 / −5 lines |  | [report](from_gnash/actionscript.all/Math-v8.md) |
+| `from_gnash/actionscript.all/Microphone-v6` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +31 / −31 lines |  | [report](from_gnash/actionscript.all/Microphone-v6.md) |
+| `from_gnash/actionscript.all/Microphone-v7` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +31 / −31 lines |  | [report](from_gnash/actionscript.all/Microphone-v7.md) |
+| `from_gnash/actionscript.all/Microphone-v8` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +31 / −31 lines |  | [report](from_gnash/actionscript.all/Microphone-v8.md) |
 | `from_gnash/misc-ming.all/action_order/ActionOrderTest3` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest3.md) |
 | `from_gnash/misc-ming.all/action_order/ActionOrderTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest4.md) |
 | `from_gnash/misc-ming.all/action_order/PlaceAndRemove` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/PlaceAndRemove.md) |
@@ -156,7 +173,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 111 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 128 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -271,3 +288,20 @@ All 111 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 109 | `avm2/displayobject_opaque_background` | `output.expected.png` | image | 2026-12-24 | [report](avm2/displayobject_opaque_background.md) |
 | 110 | `visual/simple_shapes/masks` | `output.expected.png` | image | 2026-12-24 | [report](visual/simple_shapes/masks.md) |
 | 111 | `visual/simple_shapes/masks_equal_clipdepth` | `output.expected.png` | image | 2026-12-24 | [report](visual/simple_shapes/masks_equal_clipdepth.md) |
+| 112 | `from_gnash/actionscript.all/Camera-v6` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Camera-v6.md) |
+| 113 | `from_gnash/actionscript.all/Camera-v7` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Camera-v7.md) |
+| 114 | `from_gnash/actionscript.all/Camera-v8` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Camera-v8.md) |
+| 115 | `from_gnash/actionscript.all/Microphone-v6` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Microphone-v6.md) |
+| 116 | `from_gnash/actionscript.all/Microphone-v7` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Microphone-v7.md) |
+| 117 | `from_gnash/actionscript.all/Microphone-v8` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Microphone-v8.md) |
+| 118 | `from_gnash/actionscript.all/Math-v5` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Math-v5.md) |
+| 119 | `from_gnash/actionscript.all/Math-v6` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Math-v6.md) |
+| 120 | `from_gnash/actionscript.all/Math-v7` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Math-v7.md) |
+| 121 | `from_gnash/actionscript.all/Math-v8` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Math-v8.md) |
+| 122 | `from_gnash/actionscript.all/ASnative-v5` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/ASnative-v5.md) |
+| 123 | `from_gnash/actionscript.all/ASnative-v6` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/ASnative-v6.md) |
+| 124 | `from_gnash/actionscript.all/ASnative-v7` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/ASnative-v7.md) |
+| 125 | `from_gnash/actionscript.all/ASnative-v8` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/ASnative-v8.md) |
+| 126 | `from_avmplus/as3/Types/Number/cos` | `output.txt` | trace | 2026-12-24 | [report](from_avmplus/as3/Types/Number/cos.md) |
+| 127 | `avm2/error_1034_debug_string` | `test.toml` | toml | 2026-12-24 | [report](avm2/error_1034_debug_string.md) |
+| 128 | `avm2/soundchannel_soundcomplete` | `test.toml` | toml | 2026-12-24 | [report](avm2/soundchannel_soundcomplete.md) |

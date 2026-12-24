@@ -107,9 +107,9 @@
 # computeSpectrum a with_audio harness mixer tap (test.toml `with_audio = true`
 # -> -DSWF_HARNESS_WITH_AUDIO=1, exactly Ruffle's TestAudioBackend selection).
 # audio_computespectrum stays failing in no-graphics (no mixer there; same
-# documented gap as audio/aac). The two below stay ruffle_matched.
+# documented gap as audio/aac). The one below stays ruffle_matched.
+# soundchannel_soundcomplete removed 2026-12-24 (s32): flash_fixes gives it a sound device and 27 ticks.
 soundchannel_position
-soundchannel_soundcomplete
 
 # RE-TRIAGED 2026-08-14 (s16 wave-2 `ignore-bucket`, board lead L4). The heading
 # this bucket used to carry -- "Image-comparison tests (need the graphics

@@ -732,7 +732,8 @@ decision for the coordinator:
 - `avm2/swz`, `avm2/loader_applicationDomain`: retired 2026-11-29 (the #2046 was an expired certificate); see [`RUFFLE_VS_FLASH_RETIRED.md`](RUFFLE_VS_FLASH_RETIRED.md).
 - `avm2/verify_method_info_duplicate`: equal except for the blank line Flash logs after each uncaught error.
 
-**Platform splits (the golden is Windows FP32; Linux FP32 differs).** No fix: the golden is a Flash target.
+**Platform splits (the golden is Windows FP32; Linux FP32 differs).** No fix: the golden is a Flash target. (Since 2026-12-24 `cos`,
+`Math`, `ASnative`, `Camera` and `Microphone` are graded against Linux FP32: s32 entry at the end of this file.)
 - `from_avmplus/as3/Types/Number/cos`: `cos(Number.MAX_VALUE)` follows the host libm. Linux == `output.ruffle.txt`.
 - avmplus `e15_9_5_10_10`, `e15_9_5_10_11`, `e15_9_5_35_1`: for pre-2007 dates, Windows FP32 applies current US DST
   rules and Linux applies historical tz rules.
@@ -2026,3 +2027,19 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre
 
 **Decision:** match Flash; `flash_fixes` replaces the seven images. Every row failed before and still fails. `from_shumway/acid/acid-color-0`, `acid-gradient-0` and `from_shumway/gradient` were captured too: Windows and Linux differ
 there, so their goldens stay. **Prune criterion:** upstream ships an FP32 image for the row.
+
+## s32 tests recorded on Windows or with a device, graded against Linux Flash (s32 w1-platform-rows, 2026-12-24)
+
+Flash Player 32 itself answers differently on two machines. We imitate a Linux machine without a camera or a microphone.
+**Decision** (⚖ the maintainer 2026-12-24): these 15 rows are graded against our FP32 Linux recordings through `flash_fixes`; the upstream recordings are
+kept beside them as `output.recorded-on-another-host.txt`. A future camera or microphone object would have no graded row, and those files are where to start.
+
+| rows | what the upstream recording shows |
+|---|---|
+| gnash `Camera-v6..8`, `Microphone-v6..8` | a device is present; Linux FP32 without one returns `null` from `get()` |
+| gnash `Math-v5..8` | Windows: other last digits of `pow(2, .5)` and `pow(2, -.5)`, and another `pow(1, undefined)` |
+| gnash `ASnative-v5..8` | Windows: another last digit of `asin(0.3)`, and a count that follows from it |
+| `from_avmplus/as3/Types/Number/cos` | Windows: `cos(Number.MAX_VALUE)` = 0.9057811022070704 |
+
+Settings only (same ruling): `avm2/error_1034_debug_string` gets the time zone of its recording, `avm2/soundchannel_soundcomplete` a sound device and two more ticks.
+**Prune criterion:** upstream records these tests on Linux, or we start to imitate a Windows machine.

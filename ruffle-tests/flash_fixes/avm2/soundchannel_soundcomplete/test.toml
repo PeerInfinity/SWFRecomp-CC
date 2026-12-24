@@ -1,0 +1,7 @@
+# SWFRecomp flash_fixes (s32): the golden was recorded with a sound device, and
+# runs until the second sound (1045 ms at 24 fps) has ended. Upstream: 25 ticks.
+num_ticks = 27
+known_failure = true
+
+[player_options]
+with_audio = true
