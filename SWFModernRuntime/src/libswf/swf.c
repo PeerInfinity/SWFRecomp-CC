@@ -631,6 +631,13 @@ void tagMain(SWFAppContext* app_context)
 			// alive the same way an active NetStream does — the socket tick
 			// further down is what would deliver it. Mirrors swf_core.c.
 			if (quit_swf
+#ifndef OFFSCREEN_RENDER
+			    // Browser-WASM: the user can still click. Leaving here ends in the
+			    // post-quit loop below, which dispatches no script mouse or key
+			    // event, so a one-frame movie with only an onPress went dead
+			    // (avm1/mouse_hover_events_while_dragging, string_paths_eval).
+			    && 0
+#endif
 			    && events_drained
 			    && !actionHasEnterFrameHandlers()
 			    && !hasPlayingSprites()
