@@ -1,0 +1,13 @@
+Error: timer
+	at Test/onTimer()
+	at flash.utils::Timer/_timerDispatch()
+	at flash.utils::Timer/tick()
+Error: timer
+	at Test/onTimer()
+	at flash.utils::Timer/_timerDispatch()
+	at flash.utils::Timer/tick()
+Error: complete
+	at Test/onComplete()
+	at flash.events::EventDispatcher/dispatchEventFunction()
+	at flash.events::EventDispatcher/dispatchEvent()
+	at flash.utils::Timer/tick()

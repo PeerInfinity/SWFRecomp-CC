@@ -3934,6 +3934,23 @@ static const Avm2String* g_mouse_custom_cursor;
 static const Avm2String* g_mouse_custom_cursors[MOUSE_CUSTOM_CURSOR_MAX];
 static uint32_t g_mouse_custom_cursor_count;
 
+// Both dispatches happen inside AS3 methods of Timer in Flash, so a listener's
+// stack trace shows them (FP32 trace of a listener that prints getStackTrace()).
+static void timer_dispatch(Avm2Context* ctx, Avm2Object* timer, Avm2Object* ev, int complete)
+{
+	static const Avm2MethodRef tick = { NULL, NULL, "flash.utils::Timer/tick", 0 };
+	static const Avm2MethodRef timer_frame = { NULL, NULL, "flash.utils::Timer/_timerDispatch", 0 };
+	static const Avm2MethodRef dispatch = { NULL, NULL, "flash.events::EventDispatcher/dispatchEvent", 0 };
+	static const Avm2MethodRef dispatch_fn = { NULL, NULL, "flash.events::EventDispatcher/dispatchEventFunction", 0 };
+	avm2_callstack_push(ctx, &tick, NULL);
+	avm2_callstack_push(ctx, complete ? &dispatch : &timer_frame, NULL);
+	if (complete) avm2_callstack_push(ctx, &dispatch_fn, NULL);
+	avm2_dispatch_event(ctx, timer, ev);
+	if (complete) avm2_callstack_pop(ctx);
+	avm2_callstack_pop(ctx);
+	avm2_callstack_pop(ctx);
+}
+
 // One Timer tick: currentCount++, dispatch TimerEvent.TIMER; on the final
 // repeat clear running (so a TIMER_COMPLETE handler reads running==false) and
 // dispatch TimerEvent.TIMER_COMPLETE. Returns 1 to cancel the list entry.
@@ -3943,12 +3960,12 @@ static int timer_on_update(Avm2Context* ctx, Avm2Object* timer)
 	if (ext == NULL) return 1;
 	ext->current_count += 1;
 	Avm2Object* ev = avm2_timer_event_new(ctx, g_str_timer, 0, 0);
-	avm2_dispatch_event(ctx, timer, ev);
+	timer_dispatch(ctx, timer, ev, 0);
 	if (ext->repeat_count != 0 && ext->current_count >= ext->repeat_count)
 	{
 		ext->timer_entry_seq = 0;  // running == false during TIMER_COMPLETE
 		Avm2Object* ev2 = avm2_timer_event_new(ctx, g_str_timer_complete, 0, 0);
-		avm2_dispatch_event(ctx, timer, ev2);
+		timer_dispatch(ctx, timer, ev2, 1);
 		return 1;
 	}
 	return 0;

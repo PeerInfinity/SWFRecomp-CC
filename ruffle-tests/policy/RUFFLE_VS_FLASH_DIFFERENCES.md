@@ -2254,10 +2254,12 @@ calls unverified. Ruffle was not run on them. **Decision for all:** match Flash.
 - **`BitmapData.draw` with a blend mode** (`regression/avm2_blend_alpha`, 1,100 pixels, all equal): on premultiplied bytes each channel is
   `(s (255 - da) + d (255 - sa) + T) / 255`, truncated once; T is `s d` for multiply, max / min of `s da` and `d sa` for lighten / darken, their distance for
   difference, `(da - d) sa` with s = sa for invert, and for overlay / hardlight `2 s d` or `sa da - 2 (da - d)(sa - s) - 1`. Subtract adds the alphas.
-  UNVERIFIED: a destination of alpha 0 (the formula is extrapolated from alpha 1).
+  Alpha 0 and 1 on either side follow it too (`regression/avm2_blend_transparent_ends`); with a transparent source OVERLAY still takes one off a bright channel.
 - **Integer atoms in the 64-bit player are the int range**, not 53 bits: 2^31 - 1 is one and 2^31 is a double. The 32-bit player's limit is 2^28
-  (`regression/avm2_sort_int_atoms`, `_32bit`, the latter against the Windows capture). UNVERIFIED: -2^31 itself.
+  (`regression/avm2_sort_int_atoms`, `_32bit`, the latter against the Windows capture). The int range includes -2^31 (FP32 LNX, `wave-1-captures/w2-avm2-rules/atom_min.lnx.txt`).
 - **Weak `Dictionary` keys** (`regression/avm2_weak_dictionary_keys`): an unreachable `new Object()` is gone by the first `enterFrame` with nothing allocated; an
   unreachable `Sprite` stays for all 120 frames and 192,000 allocations. That fits reference counting plus a rare full collection, which is our reading and
   not a measurement. Ours drops plain keys at its next collection (every 512 KB), so later than Flash, and keeps display objects while the heap is below 8 MB.
 - **A centred `TextField` with `autoSize`** rounds its left edge half up to the twip: seven widths, both parities (`regression/avm2_autosize_center_tie` is one).
+- **A `Timer` listener's stack trace shows `Timer/_timerDispatch` and `Timer/tick`**, and a `timerComplete` listener's `dispatchEventFunction`, `dispatchEvent` and `Timer/tick`
+  (`regression/avm2_timer_stack_trace`): Flash's `Timer` is AS3 code. Ruffle was not run on it.

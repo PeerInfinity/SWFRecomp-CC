@@ -1,0 +1,2 @@
+# Built with mxmlc -target-player=11.1 -swf-version=15 -omit-trace-statements=false. Golden = FP32 LNX, two equal runs.
+num_ticks = 10

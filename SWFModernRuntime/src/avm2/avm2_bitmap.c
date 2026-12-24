@@ -243,11 +243,12 @@ static uint32_t blend_complex_channel(int mode, int s, int d, int sa, int da)
 	return (uint32_t) (v > 255 ? 255 : v);
 }
 
-// src.a == 0 leaves the destination alone.
+// src.a == 0 leaves the destination alone, except in OVERLAY, whose - 1 still
+// takes one off a bright channel (FP32: 0xFFFF4080 becomes 0xFFFE407F).
 static uint32_t blend_complex(int mode, uint32_t dst, uint32_t src)
 {
 	int sa = (int) CA(src), da = (int) CA(dst);
-	if (sa == 0) return dst;
+	if (sa == 0 && mode != BM_OVERLAY) return dst;
 	return CMK(blend_complex_channel(mode, (int) CR(src), (int) CR(dst), sa, da),
 	           blend_complex_channel(mode, (int) CG(src), (int) CG(dst), sa, da),
 	           blend_complex_channel(mode, (int) CB(src), (int) CB(dst), sa, da),
