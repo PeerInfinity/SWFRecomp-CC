@@ -6,18 +6,18 @@
     "total_available": 882,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 10,
+    "ignored_count": 9,
     "filtered": true
   },
-  "total": 872,
+  "total": 873,
   "pass": 864,
   "ruffle_matched": 4,
-  "fail": 4,
-  "pass_rate": 99.1,
+  "fail": 5,
+  "pass_rate": 99.0,
   "effective_pass": 868,
-  "effective_pass_rate": 99.5,
+  "effective_pass_rate": 99.4,
   "breakdown": {
-    "output_mismatch": 4,
+    "output_mismatch": 5,
     "ruffle_matched": 4
   },
   "tests": [
@@ -1729,6 +1729,25 @@
       },
       "duration": 2.33,
       "status": "pass"
+    },
+    {
+      "test": "bitmap_data_thorough/pixelDissolve",
+      "phases": {
+        "recomp": 0.006,
+        "compile": 1.828,
+        "run": 0.042
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 1371,
+        "expected_lines": 1371,
+        "matching_lines": 1351
+      },
+      "duration": 1.88,
+      "status": "output_mismatch",
+      "detail": "20 line(s) differ (actual=1371, expected=1371)",
+      "actual_output": "... (325 lines before) ...\n0x12395571 0x12395571 0xaabbccdc\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n--\n\n// pixelDissolve(transparentBmd, rect, point, null, 40, 2557891634)\n1\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, undefined, 40, 2557891634)\n1\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, {}, 40, 2557891634)\n1\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, objLooksLikeNum, 40, 2557891634)\n3\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, -1, 40, 2557891634)\n0\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, -2, 40, 2557891634)\n3\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n... (996 lines after) ...",
+      "expected_output": "... (325 lines before) ...\n0x12395571 0x12395571 0xaabbccdc\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n--\n\n// pixelDissolve(transparentBmd, rect, point, null, 40, 2557891634)\n2\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, undefined, 40, 2557891634)\n2\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, {}, 40, 2557891634)\n2\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, objLooksLikeNum, 40, 2557891634)\n1\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, -1, 40, 2557891634)\n2\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n--\n\n// pixelDissolve(transparentBmd, rect, point, -2, 40, 2557891634)\n1\n--\n0xaabbccdc 0xaabbccdc 0xaabbccdc\n0xaabbccdc 0x12395571 0x12395571\n0xaabbccdc 0x12395571 0x12395571\n... (996 lines after) ..."
     },
     {
       "test": "bitmap_data_thorough/scroll",

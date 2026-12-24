@@ -1,25 +1,25 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T06:54:19.535226+00:00",
+    "timestamp": "2026-12-24T09:22:03.186626+00:00",
     "suite": "regression",
     "stem": "results_graphics",
-    "git_sha": "4335a51ebc08490bee8fb269921888f860f5a502",
+    "git_sha": "da3470847531210aefad7c813e9b5310f53c1b04",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51522882586",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51522882586",
+    "run_id": "51544458697",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51544458697",
     "run_attempt": "1"
   },
-  "tests_with_comparisons": 108,
-  "comparisons": 108,
+  "tests_with_comparisons": 121,
+  "comparisons": 121,
   "ignored": 0,
-  "pass": 103,
+  "pass": 116,
   "fail": 2,
   "skip": 3,
   "no_render": 0,
   "fail_known_failure": 0,
   "ruffle_matched_fail": 0,
-  "pass_rate": 95.4,
+  "pass_rate": 95.9,
   "results": [
     {
       "suite": "regression",
@@ -454,25 +454,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 2418 outliers (limit 2800), max difference 127",
-      "max_diff": 127,
+      "message": "Image check passed: 2424 outliers (limit 2800), max difference 143",
+      "max_diff": 143,
       "expected_source": "repo",
       "width": 450,
       "height": 220,
       "total_channels": 396000,
-      "diff_channels": 3519,
-      "mean_diff": 0.2267,
+      "diff_channels": 3525,
+      "mean_diff": 0.2269,
       "checks": [
         {
           "tolerance": 2,
           "max_outliers": 2800,
-          "outliers": 2418,
+          "outliers": 2424,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 2418,
+      "outliers": 2424,
       "max_outliers": 2800,
       "tolerance": 2,
       "excess_outliers": 0
@@ -484,25 +484,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 11190 outliers (limit 14000), max difference 176",
-      "max_diff": 176,
+      "message": "Image check passed: 11085 outliers (limit 14000), max difference 144",
+      "max_diff": 144,
       "expected_source": "repo",
       "width": 480,
       "height": 360,
       "total_channels": 691200,
-      "diff_channels": 12636,
-      "mean_diff": 0.5909,
+      "diff_channels": 12549,
+      "mean_diff": 0.5714,
       "checks": [
         {
           "tolerance": 2,
           "max_outliers": 14000,
-          "outliers": 11190,
+          "outliers": 11085,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 11190,
+      "outliers": 11085,
       "max_outliers": 14000,
       "tolerance": 2,
       "excess_outliers": 0
@@ -1049,6 +1049,42 @@
     },
     {
       "suite": "regression",
+      "test": "avm1_minified_bitmap_timeline_high",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 392 outliers (limit 392), max difference 2 (2 checks)",
+      "max_diff": 2,
+      "expected_source": "repo",
+      "width": 550,
+      "height": 400,
+      "total_channels": 880000,
+      "diff_channels": 62957,
+      "mean_diff": 0.072,
+      "checks": [
+        {
+          "tolerance": 1,
+          "max_outliers": 392,
+          "outliers": 392,
+          "passed": true
+        },
+        {
+          "tolerance": 2,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 2,
+      "failed_checks": 0,
+      "outliers": 392,
+      "max_outliers": 392,
+      "tolerance": 1,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
       "test": "avm1_morph_instances_ratio",
       "comparison": "output",
       "trace_status": "pass",
@@ -1570,25 +1606,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 7008 outliers (limit 7300), max difference 97",
+      "message": "Image check passed: 6816 outliers (limit 7300), max difference 97",
       "max_diff": 97,
       "expected_source": "repo",
       "width": 400,
       "height": 300,
       "total_channels": 480000,
-      "diff_channels": 7632,
-      "mean_diff": 0.4946,
+      "diff_channels": 7440,
+      "mean_diff": 0.4932,
       "checks": [
         {
           "tolerance": 2,
           "max_outliers": 7300,
-          "outliers": 7008,
+          "outliers": 6816,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 7008,
+      "outliers": 6816,
       "max_outliers": 7300,
       "tolerance": 2,
       "excess_outliers": 0
@@ -1720,25 +1756,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 1869 outliers (limit 1900), max difference 255",
+      "message": "Image check passed: 1866 outliers (limit 1900), max difference 255",
       "max_diff": 255,
       "expected_source": "repo",
       "width": 290,
       "height": 280,
       "total_channels": 324800,
-      "diff_channels": 1899,
+      "diff_channels": 1896,
       "mean_diff": 0.3364,
       "checks": [
         {
           "tolerance": 2,
           "max_outliers": 1900,
-          "outliers": 1869,
+          "outliers": 1866,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 1869,
+      "outliers": 1866,
       "max_outliers": 1900,
       "tolerance": 2,
       "excess_outliers": 0
@@ -1805,6 +1841,138 @@
     },
     {
       "suite": "regression",
+      "test": "avm1_textfield_scripted_edits_render",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 32",
+      "max_diff": 32,
+      "expected_source": "repo",
+      "width": 200,
+      "height": 210,
+      "total_channels": 168000,
+      "diff_channels": 2361,
+      "mean_diff": 0.0538,
+      "checks": [
+        {
+          "tolerance": 32,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 32,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm1_thick_stroke",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 542 outliers (limit 688), max difference 159 (2 checks)",
+      "max_diff": 159,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 400,
+      "total_channels": 640000,
+      "diff_channels": 3516,
+      "mean_diff": 0.2161,
+      "checks": [
+        {
+          "tolerance": 16,
+          "max_outliers": 2644,
+          "outliers": 2476,
+          "passed": true
+        },
+        {
+          "tolerance": 64,
+          "max_outliers": 688,
+          "outliers": 542,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 2,
+      "failed_checks": 0,
+      "outliers": 542,
+      "max_outliers": 688,
+      "tolerance": 64,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm2_bitmap_paint_snap",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
+      "max_diff": 1,
+      "expected_source": "repo",
+      "width": 500,
+      "height": 320,
+      "total_channels": 640000,
+      "diff_channels": 2277,
+      "mean_diff": 0.0036,
+      "checks": [
+        {
+          "tolerance": 1,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 1,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm2_curve_split",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 6004 outliers (limit 6100), max difference 255 (2 checks)",
+      "max_diff": 255,
+      "expected_source": "repo",
+      "width": 800,
+      "height": 600,
+      "total_channels": 1920000,
+      "diff_channels": 18032,
+      "mean_diff": 0.7765,
+      "checks": [
+        {
+          "tolerance": 16,
+          "max_outliers": 13400,
+          "outliers": 13096,
+          "passed": true
+        },
+        {
+          "tolerance": 64,
+          "max_outliers": 6100,
+          "outliers": 6004,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 2,
+      "failed_checks": 0,
+      "outliers": 6004,
+      "max_outliers": 6100,
+      "tolerance": 64,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
       "test": "avm2_definetext_matrix",
       "comparison": "output",
       "trace_status": "pass",
@@ -1840,14 +2008,14 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 2532 outliers (limit 2950), max difference 127",
-      "max_diff": 127,
+      "message": "Image check passed: 2532 outliers (limit 2950), max difference 143",
+      "max_diff": 143,
       "expected_source": "repo",
       "width": 450,
       "height": 220,
       "total_channels": 396000,
       "diff_channels": 3639,
-      "mean_diff": 0.2484,
+      "mean_diff": 0.249,
       "checks": [
         {
           "tolerance": 2,
@@ -2267,6 +2435,138 @@
     },
     {
       "suite": "regression",
+      "test": "avm2_minified_bitmap_high",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 855 outliers (limit 855), max difference 62 (2 checks)",
+      "max_diff": 62,
+      "expected_source": "repo",
+      "width": 550,
+      "height": 400,
+      "total_channels": 880000,
+      "diff_channels": 92431,
+      "mean_diff": 0.1217,
+      "checks": [
+        {
+          "tolerance": 2,
+          "max_outliers": 855,
+          "outliers": 855,
+          "passed": true
+        },
+        {
+          "tolerance": 64,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 2,
+      "failed_checks": 0,
+      "outliers": 855,
+      "max_outliers": 855,
+      "tolerance": 2,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm2_minified_bitmap_low",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 486 outliers (limit 486), max difference 241",
+      "max_diff": 241,
+      "expected_source": "repo",
+      "width": 550,
+      "height": 400,
+      "total_channels": 880000,
+      "diff_channels": 486,
+      "mean_diff": 0.0732,
+      "checks": [
+        {
+          "tolerance": 0,
+          "max_outliers": 486,
+          "outliers": 486,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 486,
+      "max_outliers": 486,
+      "tolerance": 0,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm2_minified_bitmap_timeline_high",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 392 outliers (limit 392), max difference 2 (2 checks)",
+      "max_diff": 2,
+      "expected_source": "repo",
+      "width": 550,
+      "height": 400,
+      "total_channels": 880000,
+      "diff_channels": 62957,
+      "mean_diff": 0.072,
+      "checks": [
+        {
+          "tolerance": 1,
+          "max_outliers": 392,
+          "outliers": 392,
+          "passed": true
+        },
+        {
+          "tolerance": 2,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 2,
+      "failed_checks": 0,
+      "outliers": 392,
+      "max_outliers": 392,
+      "tolerance": 1,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm2_minified_bitmap_timeline_low",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
+      "expected_source": "repo",
+      "width": 550,
+      "height": 400,
+      "total_channels": 880000,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
+      "checks": [
+        {
+          "tolerance": 0,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 0,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
       "test": "avm2_morph",
       "comparison": "output",
       "trace_status": "pass",
@@ -2307,50 +2607,86 @@
     },
     {
       "suite": "regression",
+      "test": "avm2_pen_rounding",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 318 outliers (limit 318), max difference 192 (2 checks)",
+      "max_diff": 192,
+      "expected_source": "repo",
+      "width": 200,
+      "height": 200,
+      "total_channels": 160000,
+      "diff_channels": 468,
+      "mean_diff": 0.148,
+      "checks": [
+        {
+          "tolerance": 16,
+          "max_outliers": 318,
+          "outliers": 318,
+          "passed": true
+        },
+        {
+          "tolerance": 64,
+          "max_outliers": 122,
+          "outliers": 122,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 2,
+      "failed_checks": 0,
+      "outliers": 318,
+      "max_outliers": 318,
+      "tolerance": 16,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
       "test": "avm2_stroke_curve_scale_s16_w16_k0",
       "comparison": "output",
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 22565 outliers (limit 22568), max difference 215 (4 checks)",
+      "message": "Image check passed: 25870 outliers (limit 25870), max difference 215 (4 checks)",
       "max_diff": 215,
       "expected_source": "repo",
       "width": 800,
       "height": 900,
       "total_channels": 2880000,
-      "diff_channels": 28820,
-      "mean_diff": 1.3041,
+      "diff_channels": 25870,
+      "mean_diff": 1.1361,
       "checks": [
         {
           "tolerance": 0,
-          "max_outliers": 28876,
-          "outliers": 28820,
+          "max_outliers": 25870,
+          "outliers": 25870,
           "passed": true
         },
         {
           "tolerance": 16,
-          "max_outliers": 27899,
-          "outliers": 27824,
+          "max_outliers": 24854,
+          "outliers": 24854,
           "passed": true
         },
         {
           "tolerance": 64,
-          "max_outliers": 22568,
-          "outliers": 22565,
+          "max_outliers": 19672,
+          "outliers": 19672,
           "passed": true
         },
         {
           "tolerance": 128,
-          "max_outliers": 13964,
-          "outliers": 13956,
+          "max_outliers": 11948,
+          "outliers": 11948,
           "passed": true
         }
       ],
       "applicable_checks": 4,
       "failed_checks": 0,
-      "outliers": 22565,
-      "max_outliers": 22568,
-      "tolerance": 64,
+      "outliers": 25870,
+      "max_outliers": 25870,
+      "tolerance": 0,
       "excess_outliers": 0
     },
     {
@@ -2360,45 +2696,45 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 8652 outliers (limit 8658), max difference 215 (4 checks)",
+      "message": "Image check passed: 16501 outliers (limit 16501), max difference 215 (4 checks)",
       "max_diff": 215,
       "expected_source": "repo",
       "width": 800,
       "height": 900,
       "total_channels": 2880000,
-      "diff_channels": 19431,
-      "mean_diff": 0.8266,
+      "diff_channels": 16501,
+      "mean_diff": 0.6579,
       "checks": [
         {
           "tolerance": 0,
-          "max_outliers": 19494,
-          "outliers": 19431,
+          "max_outliers": 16501,
+          "outliers": 16501,
           "passed": true
         },
         {
           "tolerance": 16,
-          "max_outliers": 18421,
-          "outliers": 18345,
+          "max_outliers": 15372,
+          "outliers": 15372,
           "passed": true
         },
         {
           "tolerance": 64,
-          "max_outliers": 14313,
-          "outliers": 14272,
+          "max_outliers": 11365,
+          "outliers": 11365,
           "passed": true
         },
         {
           "tolerance": 128,
-          "max_outliers": 8658,
-          "outliers": 8652,
+          "max_outliers": 6648,
+          "outliers": 6648,
           "passed": true
         }
       ],
       "applicable_checks": 4,
       "failed_checks": 0,
-      "outliers": 8652,
-      "max_outliers": 8658,
-      "tolerance": 128,
+      "outliers": 16501,
+      "max_outliers": 16501,
+      "tolerance": 0,
       "excess_outliers": 0
     },
     {
@@ -2408,44 +2744,44 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 10110 outliers (limit 10110), max difference 215 (4 checks)",
+      "message": "Image check passed: 10086 outliers (limit 10086), max difference 215 (4 checks)",
       "max_diff": 215,
       "expected_source": "repo",
       "width": 800,
       "height": 800,
       "total_channels": 2560000,
-      "diff_channels": 10110,
-      "mean_diff": 0.3488,
+      "diff_channels": 10086,
+      "mean_diff": 0.347,
       "checks": [
         {
           "tolerance": 0,
-          "max_outliers": 10110,
-          "outliers": 10110,
+          "max_outliers": 10086,
+          "outliers": 10086,
           "passed": true
         },
         {
           "tolerance": 16,
-          "max_outliers": 9143,
-          "outliers": 9143,
+          "max_outliers": 9109,
+          "outliers": 9109,
           "passed": true
         },
         {
           "tolerance": 64,
-          "max_outliers": 5249,
-          "outliers": 5249,
+          "max_outliers": 5214,
+          "outliers": 5214,
           "passed": true
         },
         {
           "tolerance": 128,
-          "max_outliers": 2680,
-          "outliers": 2680,
+          "max_outliers": 2664,
+          "outliers": 2664,
           "passed": true
         }
       ],
       "applicable_checks": 4,
       "failed_checks": 0,
-      "outliers": 10110,
-      "max_outliers": 10110,
+      "outliers": 10086,
+      "max_outliers": 10086,
       "tolerance": 0,
       "excess_outliers": 0
     },
@@ -2504,45 +2840,45 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 2658 outliers (limit 2672), max difference 215 (4 checks)",
+      "message": "Image check passed: 18110 outliers (limit 18110), max difference 215 (4 checks)",
       "max_diff": 215,
       "expected_source": "repo",
       "width": 900,
       "height": 700,
       "total_channels": 2520000,
-      "diff_channels": 18870,
-      "mean_diff": 0.473,
+      "diff_channels": 18110,
+      "mean_diff": 0.4238,
       "checks": [
         {
           "tolerance": 0,
-          "max_outliers": 18932,
-          "outliers": 18870,
+          "max_outliers": 18110,
+          "outliers": 18110,
           "passed": true
         },
         {
           "tolerance": 16,
-          "max_outliers": 15117,
-          "outliers": 15006,
+          "max_outliers": 13958,
+          "outliers": 13958,
           "passed": true
         },
         {
           "tolerance": 64,
-          "max_outliers": 6787,
-          "outliers": 6749,
+          "max_outliers": 5905,
+          "outliers": 5905,
           "passed": true
         },
         {
           "tolerance": 128,
-          "max_outliers": 2672,
-          "outliers": 2658,
+          "max_outliers": 2216,
+          "outliers": 2216,
           "passed": true
         }
       ],
       "applicable_checks": 4,
       "failed_checks": 0,
-      "outliers": 2658,
-      "max_outliers": 2672,
-      "tolerance": 128,
+      "outliers": 18110,
+      "max_outliers": 18110,
+      "tolerance": 0,
       "excess_outliers": 0
     },
     {
@@ -2559,7 +2895,7 @@
       "height": 200,
       "total_channels": 240000,
       "diff_channels": 2601,
-      "mean_diff": 0.1619,
+      "mean_diff": 0.1625,
       "checks": [
         {
           "tolerance": 0,
@@ -2570,7 +2906,7 @@
         {
           "tolerance": 16,
           "max_outliers": 969,
-          "outliers": 876,
+          "outliers": 882,
           "passed": true
         },
         {
@@ -2595,38 +2931,122 @@
     },
     {
       "suite": "regression",
-      "test": "avm2_thick_stroke_paint",
+      "test": "avm2_thick_curve_paint",
       "comparison": "output",
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 4574 outliers (limit 4574), max difference 255 (2 checks)",
+      "message": "Image check passed: 2592 outliers (limit 2722), max difference 255 (2 checks)",
       "max_diff": 255,
       "expected_source": "repo",
-      "width": 400,
-      "height": 400,
-      "total_channels": 640000,
-      "diff_channels": 5318,
-      "mean_diff": 0.9338,
+      "width": 600,
+      "height": 600,
+      "total_channels": 1440000,
+      "diff_channels": 11966,
+      "mean_diff": 0.3979,
       "checks": [
         {
           "tolerance": 16,
-          "max_outliers": 4574,
-          "outliers": 4574,
+          "max_outliers": 8836,
+          "outliers": 8682,
           "passed": true
         },
         {
           "tolerance": 64,
-          "max_outliers": 2644,
-          "outliers": 2644,
+          "max_outliers": 2722,
+          "outliers": 2592,
           "passed": true
         }
       ],
       "applicable_checks": 2,
       "failed_checks": 0,
-      "outliers": 4574,
-      "max_outliers": 4574,
-      "tolerance": 16,
+      "outliers": 2592,
+      "max_outliers": 2722,
+      "tolerance": 64,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm2_thick_stroke_paint",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 582 outliers (limit 728), max difference 159 (2 checks)",
+      "max_diff": 159,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 400,
+      "total_channels": 640000,
+      "diff_channels": 3484,
+      "mean_diff": 0.2187,
+      "checks": [
+        {
+          "tolerance": 16,
+          "max_outliers": 2632,
+          "outliers": 2464,
+          "passed": true
+        },
+        {
+          "tolerance": 64,
+          "max_outliers": 728,
+          "outliers": 582,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 2,
+      "failed_checks": 0,
+      "outliers": 582,
+      "max_outliers": 728,
+      "tolerance": 64,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm2_tight_quadratics",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 13371 outliers (limit 13371), max difference 255 (4 checks)",
+      "max_diff": 255,
+      "expected_source": "repo",
+      "width": 900,
+      "height": 620,
+      "total_channels": 2232000,
+      "diff_channels": 13371,
+      "mean_diff": 0.4488,
+      "checks": [
+        {
+          "tolerance": 0,
+          "max_outliers": 13371,
+          "outliers": 13371,
+          "passed": true
+        },
+        {
+          "tolerance": 16,
+          "max_outliers": 10383,
+          "outliers": 10383,
+          "passed": true
+        },
+        {
+          "tolerance": 64,
+          "max_outliers": 4440,
+          "outliers": 4440,
+          "passed": true
+        },
+        {
+          "tolerance": 128,
+          "max_outliers": 2064,
+          "outliers": 2064,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 4,
+      "failed_checks": 0,
+      "outliers": 13371,
+      "max_outliers": 13371,
+      "tolerance": 0,
       "excess_outliers": 0
     },
     {
@@ -2697,6 +3117,42 @@
       "outliers": 0,
       "max_outliers": 0,
       "tolerance": 255,
+      "excess_outliers": 0
+    },
+    {
+      "suite": "regression",
+      "test": "avm2_turned_paint",
+      "comparison": "output",
+      "trace_status": "pass",
+      "known_failure": false,
+      "status": "pass",
+      "message": "Image check passed: 262 outliers (limit 300), max difference 131 (2 checks)",
+      "max_diff": 131,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 400,
+      "total_channels": 640000,
+      "diff_channels": 45533,
+      "mean_diff": 0.4944,
+      "checks": [
+        {
+          "tolerance": 16,
+          "max_outliers": 6400,
+          "outliers": 6125,
+          "passed": true
+        },
+        {
+          "tolerance": 64,
+          "max_outliers": 300,
+          "outliers": 262,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 2,
+      "failed_checks": 0,
+      "outliers": 262,
+      "max_outliers": 300,
+      "tolerance": 64,
       "excess_outliers": 0
     },
     {

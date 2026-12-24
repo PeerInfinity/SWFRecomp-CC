@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-24T06:55:29.877797+00:00",
+"generated": "2026-12-24T09:23:48.221320+00:00",
 "suite": "from_shumway",
 "ruffle_commit": "a2040c9aea45a91f73cfef708bf5f8a9b74446a4",
 "tests": 229
@@ -60,7 +60,11 @@
 "acid/acid-bitmap-fill": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png",
+"test.toml"
+]
 },
 "acid/acid-bitmap-fill-2": {
 "toml": true,
