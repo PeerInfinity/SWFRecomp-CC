@@ -186,7 +186,7 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
   clip whose playhead does not move now gets `onEnterFrame` on every tick, in all builds (`363f5cc96`; the native build called it once).
 - **s32 (local ladder, slice 1):** the slash-path and variable resolvers, the unload of children a looping sprite drops, and dragging:
   `startDrag` now moves the clip in the browser and `_droptarget` is written. A one-frame movie that only waits for a click no longer goes dead.
-- **Gate inventory:** triaged. 360 sites, 95 flagged: 5 `OPEN`, 72 closed, 18 unprobed. A gate can hide in a macro that the
+- **Gate inventory:** triaged. 357 sites, 95 flagged: 5 `OPEN`, 72 closed, 18 unprobed. A gate can hide in a macro that the
   browser defines as `0`; the scan does not see those.
 - **Status:** ACTIVE. It is a local ladder between sessions.
 - **Next steps, in order:** (1) the two memory-safety gates, `dlr_rebase_queue_cb` and `dlr_scrub_queue_cb` (`tag.c`): a display list
