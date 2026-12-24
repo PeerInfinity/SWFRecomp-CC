@@ -9544,6 +9544,7 @@ typedef struct
 	float    ldecl_twips;           // declared width, AVM2 rule (whole px, rounded)
 	float    lemit_twips;           // full width the soup was built at
 	uint8_t  lflags;                // STROKE_FLAG_*
+	LowqRawPath raw;                // raw commands, quality=LOW only (stroke_snap.h)
 	StrokeOutline outline;          // of a stroke wider than what it goes round
 } Avm2GfxPath;
 
@@ -9741,6 +9742,7 @@ static void gfx_free_path(Avm2GfxPath* p)
 	free(p->soup_cen); p->soup_cen = NULL;
 	free(p->soup_sf); p->soup_sf = NULL;
 	p->soup_n = 0;
+	lowq_raw_free(&p->raw);
 	stroke_outline_free(&p->outline);
 	free(p->bmp_px); p->bmp_px = NULL; p->bmp_w = p->bmp_h = 0;
 	free(p->lsty.bmp_px); p->lsty.bmp_px = NULL;
@@ -10229,6 +10231,37 @@ static void gfx_flatten_cmds(const Avm2GraphicsExt* g, uint32_t from, uint32_t t
 	*out_cstarts = cstarts; *out_ccount = ccount;
 }
 
+// The raw commands [from, to), as gfx_flatten_cmds walks them (seed = begin
+// with a contour at (sx, sy), pixels); close = close every contour.
+static void gfx_raw_cmds(const Avm2GraphicsExt* g, uint32_t from, uint32_t to,
+                         int seed, float sx, float sy, int close, LowqRawPath* out)
+{
+#ifdef LOWQ_RAW_PATH
+	int open = seed;
+	if (seed) lowq_raw_add(out, 5.0f, sx * 20.0f, sy * 20.0f);
+	for (uint32_t i = from; i < to; i++)
+	{
+		const Avm2GfxCmd* c = &g->cmds[i];
+		if (c->type == 0 || !open)
+		{
+			if (close && open) lowq_raw_close(out);
+			const int curve0 = c->type == 2 || c->type == 3;
+			if (curve0)
+				lowq_raw_add(out, 5.0f, i > 0 ? g->cmds[i-1].x * 20.0f : 0.0f,
+				             i > 0 ? g->cmds[i-1].y * 20.0f : 0.0f);
+			else lowq_raw_add(out, 5.0f, c->x * 20.0f, c->y * 20.0f);
+			open = 1;
+			if (!curve0) continue;
+		}
+		if (c->type == 2 || c->type == 3) lowq_raw_add(out, 3.0f, c->cx * 20.0f, c->cy * 20.0f);
+		lowq_raw_add(out, c->type == 2 || c->type == 3 ? 4.0f : 2.0f, c->x * 20.0f, c->y * 20.0f);
+	}
+	if (close && open) lowq_raw_close(out);
+#else
+	(void) g; (void) from; (void) to; (void) seed; (void) sx; (void) sy; (void) close; (void) out;
+#endif
+}
+
 // Append a zeroed Avm2GfxPath to `paths` / `pend`.
 static Avm2GfxPath* gfx_push_path(Avm2GraphicsExt* g)
 {
@@ -10438,6 +10471,33 @@ static void gfx_flush_stroke_run(Avm2GraphicsExt* g, int to_pending, int ends_fi
 			}
 			keep_first = 1;
 		}
+#ifdef LOWQ_RAW_PATH
+		// The same contours as the polyline's, curves kept.
+		if (rule && close_only)
+		{
+			lowq_raw_add(&p->raw, 5.0f, cex * 20.0f, cey * 20.0f);
+			lowq_raw_add(&p->raw, 2.0f, csx * 20.0f, csy * 20.0f);
+		}
+		{
+			uint32_t at = from;
+			int first = 1;
+			while (at < to)
+			{
+				uint32_t next = at + 1;
+				while (next < to && g->cmds[next].type != 0) next++;
+				const int sd = first && seed, last = next == to;
+				gfx_raw_cmds(g, at, next, sd, sd ? g->cmds[from-1].x : 0.0f,
+				             sd ? g->cmds[from-1].y : 0.0f, 0, &p->raw);
+				if (rule && carried && sd)
+				{
+					if (!last || ends_fill) { p->raw.sx = csx * 20.0f; p->raw.sy = csy * 20.0f; lowq_raw_close(&p->raw); }
+				}
+				else if (g->cur_fill != 0 && !(last && rule && !ends_fill)) lowq_raw_close(&p->raw);
+				first = 0;
+				at = next;
+			}
+		}
+#endif
 		// `filled` auto-closes each contour, which is what Ruffle's
 		// close_path() does to the current line whenever a fill is open.
 		gfx_build_stroke(p, poly, poly_count, cstarts, ccount,
@@ -10513,6 +10573,7 @@ static void gfx_finalize_path(Avm2GraphicsExt* g)
 	// Avm2GfxPath emitted after this one, so that a lineStyle() change inside
 	// the fill can give each run its own style without splitting the fill.
 	path->winding = g->cur_winding;
+	gfx_raw_cmds(g, 0, g->cmd_count, 0, 0.0f, 0.0f, 1, &path->raw);
 
 	if (poly_count >= 3 && ccount > 0)
 	{
@@ -10750,6 +10811,7 @@ static void gfx_dup_path_owned(Avm2GfxPath* p)
 		free(p->soup); free(p->soup_cen); free(p->soup_sf);
 		p->soup = NULL; p->soup_cen = NULL; p->soup_sf = NULL; p->soup_n = 0;
 	}
+	lowq_raw_dup(&p->raw);
 	StrokeOutline* ol = &p->outline;
 	ol->pts = (float*) gfx_dup_buf(ol->pts, (size_t) ol->n * 2 * sizeof(float));
 	ol->ends = (uint32_t*) gfx_dup_buf(ol->ends, (size_t) ol->count * sizeof(uint32_t));
@@ -21073,6 +21135,9 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 	for (uint32_t i = 0; i < g->path_count; i++)
 	{
 		Avm2GfxPath* p = &g->paths[i];
+		if (p->fill_vert_count >= 3)
+			renderer_lowq_fill_path(context, (const float (*)[3]) p->raw.v, p->raw.n,
+			                        p->winding, p->fill_vert_count);
 		if (p->fill_kind == 1 && p->fill_vert_count >= 3)
 			renderer_draw_tris(context, p->fill_verts, p->fill_vert_count,
 			                   p->fr, p->fg, p->fb, p->fa, xid, cxid);
@@ -21113,6 +21178,13 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 				uint32_t sn = 0;
 				const float* sv = renderer_stroke_snap(context, &src, xid, &sn);
 				if (sv != NULL && sn > 0) { lv = sv; ln = sn; }
+				// A holed outline (stroke_outline.h) is painted as built.
+				if (!p->outline.hole)
+				renderer_lowq_stroke_path(context, (const float (*)[3]) p->raw.v, p->raw.n,
+				                          p->ldecl_twips, p->lflags,
+				                          p->lcaps * 5u | (p->ljoints == 1 ? 2u : p->ljoints == 2 ? 1u : 0u) << 4
+				                          | (uint32_t) ((p->lmiter > 0.0f ? p->lmiter > 255.0f ? 255.0f : p->lmiter : 3.0f) * 256.0f) << 16,
+				                          ln);
 			}
 			// The stroke's own fill style (lineGradientStyle / lineBitmapStyle
 			// / a GraphicsStroke carrying an IGraphicsFill). kind 0 is the

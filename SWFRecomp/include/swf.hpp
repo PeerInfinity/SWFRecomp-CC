@@ -88,6 +88,9 @@ namespace SWFRecomp
 		u32 line_style;
 		bool self_closed;
 		bool backward;
+		// This path's edges in path_data: [path_entry, path_entry_end).
+		size_t path_entry = 0;
+		size_t path_entry_end = 0;
 		Node* front;
 		Node* back;
 	};
@@ -267,6 +270,12 @@ namespace SWFRecomp
 		static constexpr float GLYPH_LOW_TIER[GLYPH_LOW_TIERS] = { 1.0f, 2.0f, 4.0f, 8.0f };
 		std::stringstream glyph_low_data;
 		float glyph_low_tol = -1.0f;
+		// s31 w3-low-residues: each glyph's raw outline ({5, x, y} moveTo,
+		// {2, ..} lineTo, {3, ..} control, {4, ..} anchor) for the LOW scan
+		// (render_webgpu.c lowq_scan), and its {start, count} per glyph.
+		std::stringstream glyph_path_data;
+		std::stringstream glyph_path_index;
+		size_t current_glyph_path = 0;
 		float glyph_max_dev = 0.0f;
 		std::stringstream text_data;
 		std::stringstream text_char_codes;  // parallel to text_data: Unicode code point per glyph
@@ -291,6 +300,15 @@ namespace SWFRecomp
 		std::stringstream stroke_run_flags;
 		std::stringstream stroke_snap_data;
 		size_t current_stroke_run = 0;
+		// Timeline fill runs {vert_start, vert_count, path_start, path_count,
+		// layer << 16 | fill index, nonzero winding}: which path_data edges
+		// bound each tessellated fill. The LOW runtime scan-converts the raw
+		// path instead of drawing the triangles (render_webgpu.c, lowq_scan).
+		std::stringstream fill_run_data;
+		size_t current_fill_run = 0;
+		// Per stroke run {path_start, path_count, x, y (float bits of the start
+		// point), cap / join codes}: the raw centreline for the same pass.
+		std::stringstream stroke_path_data;
 		size_t current_stroke_centre = 0;
 
 		std::stringstream morph_end_shape_data;

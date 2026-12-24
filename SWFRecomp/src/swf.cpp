@@ -1554,6 +1554,16 @@ namespace SWFRecomp
 						  << "{" << endl
 						  << (current_glyph ? glyph_low_data.str() : "\t{ 0 }\n")
 						  << "};" << endl
+						  << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1" << endl
+						  << "u32 glyph_path_index[" << to_string(current_glyph ? current_glyph : 1) << "][2] =" << endl
+						  << "{" << endl
+						  << (current_glyph ? glyph_path_index.str() : "\t{ 0 }\n")
+						  << "};" << endl
+						  << "float glyph_path_data[" << to_string(current_glyph_path ? current_glyph_path : 1) << "][3] =" << endl
+						  << "{" << endl
+						  << (current_glyph_path ? glyph_path_data.str() : "\t{ 0 }\n")
+						  << "};" << endl
+						  << "#endif" << endl
 						  << endl
 						  << "u32 text_data[" << to_string(current_text ? current_text : 1) << "] =" << endl
 						  << "{" << endl
@@ -1607,6 +1617,18 @@ namespace SWFRecomp
 						  << "{" << endl
 						  << (current_stroke_centre ? stroke_centre_data.str() : "\t{0}\n")
 						  << "};" << endl;
+		// Raw paths of the fill and stroke runs, for quality=LOW builds only
+		// (see SWF::fill_run_data); weak in the runtime.
+		context.out_draws << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1" << endl
+						  << "u32 fill_run_count = " << to_string(current_fill_run) << ";" << endl
+						  << "u32 fill_run_data[" << to_string(current_fill_run ? current_fill_run : 1) << "][6] =" << endl
+						  << "{" << endl
+						  << (current_fill_run ? fill_run_data.str() : "\t{0}\n")
+						  << "};" << endl;
+		context.out_draws << "u32 stroke_path_data[" << to_string(current_stroke_run ? current_stroke_run : 1) << "][5] =" << endl
+						  << "{" << endl
+						  << (current_stroke_run ? stroke_path_data.str() : "\t{0}\n")
+						  << "};" << endl << "#endif" << endl;
 		context.out_draws << "u32 stroke_run_flags[" << to_string(current_stroke_run ? current_stroke_run : 1) << "] =" << endl
 						  << "{" << endl
 						  << (current_stroke_run ? stroke_run_flags.str() : "\t0\n")
@@ -3108,7 +3130,10 @@ namespace SWFRecomp
 					glyph_max_dev = 0.0f;
 
 					cur_pos = offset_table + entry_offsets[i];
+					const size_t glyph_path_start = current_glyph_path;
 					interpretShape(context, tag);
+					glyph_path_index << "\t{ " << glyph_path_start << "u, "
+					                 << (current_glyph_path - glyph_path_start) << "u },\n";
 
 					size_t glyph_size = 3*current_tri - glyph_start;
 					font_glyph_entries.push_back({glyph_start, glyph_size});
@@ -9592,6 +9617,12 @@ namespace SWFRecomp
 				std::vector<std::array<float, 3>> morph_end_geo_buf;
 
 				auto emitPath = [&](float cmd, float a, float b) {
+					if (is_font && glyph_low_tol < 0.0f && cmd >= 2.0f)
+					{
+						glyph_path_data << "\t{" << std::fixed << std::setprecision(1)
+						                << cmd << "f, " << a << "f, " << b << "f},\n";
+						current_glyph_path++;
+					}
 					if (!path_recording) return;
 					if (is_morph) {
 						morph_start_buf.push_back({cmd, a, b});
@@ -10133,6 +10164,7 @@ namespace SWFRecomp
 					if (state_flags == 0)
 					{
 						// EndShapeRecord
+						if (paths.size() > 0) paths.back().path_entry_end = current_path_entry;
 						emitPath(0.0f, 0.0f, 0.0f);  // End marker for path data
 						break;
 					}
@@ -10322,6 +10354,8 @@ namespace SWFRecomp
 							paths.pop_back();
 						}
 
+						if (paths.size() > 0) paths.back().path_entry_end = current_path_entry;
+
 						paths.push_back(Path());
 						current_path = &paths.back();
 
@@ -10367,6 +10401,9 @@ namespace SWFRecomp
 							float my = (float)(FRAME_HEIGHT - last_y);
 							emitPath(5.0f, mx, my);
 						}
+						else if (is_font && state_move_to)
+							emitPath(5.0f, (float) last_x, (float) (FRAME_HEIGHT - last_y));
+						current_path->path_entry = current_path_entry;
 					}
 
 					last_fill_style_0 = fill_style_0;
@@ -11490,6 +11527,18 @@ namespace SWFRecomp
 
 						tessellateContours(g.contours, winding_rule, tris, true);
 
+						if (path_recording && !is_morph && !tris.empty())
+						{
+							fill_run_data << "\t{ " << std::dec
+							              << (size_t) 3*(current_tri + tris_size) << "u, "
+							              << (size_t) 3*tris.size() << "u, "
+							              << path_start << "u, "
+							              << (current_path_entry - path_start) << "u, "
+							              << ((g.fsl << 16) | g.inner_fill) << "u, "
+							              << (shape_uses_nonzero_winding ? 1 : 0) << "u }," << endl;
+							current_fill_run += 1;
+						}
+
 						tris_size += tris.size();
 
 						FillStyle& fs = all_fill_styles[g.fsl][g.inner_fill - 1];
@@ -11615,6 +11664,18 @@ namespace SWFRecomp
 								                << to_string(emitted_width) << " }," << endl;
 
 								current_stroke_run += 1;
+
+								{
+									const float sx_f = (float) strokeX(paths[i].verts[0]);
+									const float sy_f = (float) ((double) FRAME_HEIGHT - strokeY(paths[i].verts[0]));
+									stroke_path_data << "\t{ " << std::dec << paths[i].path_entry << "u, "
+									                 << (paths[i].path_entry_end - paths[i].path_entry) << "u, 0x"
+									                 << std::hex << std::uppercase << VAL(u32, &sx_f) << ", 0x"
+									                 << VAL(u32, &sy_f) << std::dec << ", "
+									                 << (line_style.start_cap | (line_style.end_cap << 2) | (line_style.line_join << 4)
+									                     | ((u32) (line_style.miter_limit * 256.0) << 16))
+									                 << "u }," << endl;
+								}
 
 								stroke_run_flags << "\t" << std::dec << (u32) line_style.scale_flags << "," << endl;
 

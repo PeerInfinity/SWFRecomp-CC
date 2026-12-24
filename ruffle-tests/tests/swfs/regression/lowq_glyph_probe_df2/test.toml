@@ -11,9 +11,11 @@ num_ticks = 1
 # s30 w2b-lowq-text: 12891 with the DefineFont2 ceil(advance px) rule, now on
 # for SWF >= 7 (this SWF is version 8). The rest: glyph raster (chords) and
 # the 48 px row's baseline, which sits 1 px lower in Flash.
+# s31 w3-low-residues: 5673 channels with the LOW scan (render_webgpu.c lowq_scan);
+# the budget was 12891.
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 12891
+max_outliers = 5700
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

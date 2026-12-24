@@ -1,5 +1,9 @@
 #pragma once
 
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
 // Drawing-API stroke snapping (s28 n-drawapi-stroke-snap).
 //
 // Flash Player 32 rasterises EVERY stroke, timeline or runtime, by one device-
@@ -72,6 +76,63 @@ typedef struct StrokeSnapSrc {
 	// Receives a malloc'd array it may replace (free the old one).
 	void (*post)(float** xy, unsigned* n);
 } StrokeSnapSrc;
+
+// s31 w3-low-residues: at quality=LOW (MSAA_SAMPLES == 1) the renderer scan-
+// converts drawing-API fills and strokes from their RAW commands
+// (render_webgpu.c lowq_scan), so each finalized path keeps them: rows of
+// { 5, x, y } moveTo, { 2, x, y } lineTo, { 3, x, y } control + { 4, x, y }
+// anchor, local twips (the path_data commands of a timeline shape).
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+#define LOWQ_RAW_PATH 1
+#endif
+typedef struct LowqRawPath {
+	float (*v)[3];
+	unsigned n, cap;
+	float sx, sy;               // start of the open contour
+} LowqRawPath;
+
+static inline void lowq_raw_add(LowqRawPath* p, float cmd, float x, float y)
+{
+#ifdef LOWQ_RAW_PATH
+	if (p->n == p->cap)
+	{
+		const unsigned cap = p->cap ? p->cap * 2 : 16;
+		float (*v)[3] = (float (*)[3]) realloc(p->v, cap * sizeof(*v));
+		if (v == NULL) return;
+		p->v = v;
+		p->cap = cap;
+	}
+	if (cmd == 5.0f) { p->sx = x; p->sy = y; }
+	p->v[p->n][0] = cmd; p->v[p->n][1] = x; p->v[p->n][2] = y;
+	p->n++;
+#else
+	(void) p; (void) cmd; (void) x; (void) y;
+#endif
+}
+
+// Closes the open contour with a line (none if it already ends at its start).
+static inline void lowq_raw_close(LowqRawPath* p)
+{
+	if (p->n == 0) return;
+	const float* e = p->v[p->n - 1];
+	if (e[0] != 5.0f && (e[1] != p->sx || e[2] != p->sy)) lowq_raw_add(p, 2.0f, p->sx, p->sy);
+}
+
+static inline void lowq_raw_free(LowqRawPath* p)
+{
+	free(p->v);
+	p->v = NULL;
+	p->n = p->cap = 0;
+}
+
+static inline void lowq_raw_dup(LowqRawPath* p)
+{
+	float (*v)[3] = p->n ? (float (*)[3]) malloc(p->n * sizeof(*v)) : NULL;
+	if (v != NULL) memcpy(v, p->v, p->n * sizeof(*v));
+	else p->n = 0;
+	p->v = v;
+	p->cap = p->n;
+}
 
 // Soup generation ids (cache keys must never repeat). The counter is per
 // translation unit, so each caller passes its own tag (AVM1 1, AVM2 2) into

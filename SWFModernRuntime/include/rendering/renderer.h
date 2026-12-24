@@ -37,6 +37,8 @@ typedef WebGPURenderContext RenderContext;
 #define renderer_fit_dynamic_bitmap(ctx, w, h) render_webgpu_fit_dynamic_bitmap(ctx, w, h)
 // Drawing-API stroke snap (stroke_snap.h): restaged soup or NULL.
 #define renderer_stroke_snap(ctx, src, t, n) render_webgpu_stroke_snap(ctx, src, t, n)
+#define renderer_lowq_fill_path(ctx, p, n, nz, vc) render_webgpu_lowq_fill_path(ctx, p, n, nz, vc)
+#define renderer_lowq_stroke_path(ctx, p, n, w, f, st, vc) render_webgpu_lowq_stroke_path(ctx, p, n, w, f, st, vc)
 #define renderer_begin_clip_mask(ctx)              render_webgpu_begin_clip_mask(ctx)
 #define renderer_end_clip_mask(ctx)                render_webgpu_end_clip_mask(ctx)
 #define renderer_end_clip(ctx)                     render_webgpu_end_clip(ctx)
@@ -127,6 +129,8 @@ typedef FlashbangContext RenderContext;
 #define renderer_draw_bitmap_tris(ctx, v, n, px, sw, sh, m, rep, smo, t, c) ((void)0)
 #define renderer_fit_dynamic_bitmap(ctx, w, h) (0)
 #define renderer_stroke_snap(ctx, src, t, n) ((void) (n), (const float*) 0)
+#define renderer_lowq_fill_path(ctx, p, n, nz, vc) ((void)0)
+#define renderer_lowq_stroke_path(ctx, p, n, w, f, st, vc) ((void)0)
 #define renderer_begin_clip_mask(ctx)              ((void)0)
 #define renderer_end_clip_mask(ctx)                ((void)0)
 #define renderer_end_clip(ctx)                     ((void)0)

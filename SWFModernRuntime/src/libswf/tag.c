@@ -3775,6 +3775,7 @@ static void draw_morph_instance(SWFAppContext* app_context, const Character* ch,
 // static-text entries are skipped (their glyph slots are composed from the
 // CPU-side transform table, which a dynamic slot has no entry in).
 static int opaque_bg_local_bounds(DisplayObject* obj, float* b);
+static const float* entry_world_matrix(SWFAppContext* app_context, DisplayObject* obj);
 
 // s26 w2-cm-chain-cab-edge: an entry whose PlaceObject3 ColorMatrixFilters the
 // recompiler could NOT fold exactly into its placement cxform
@@ -3837,7 +3838,7 @@ static inline int cab_snaps(const DisplayObject* obj)
 
 // s30 w2-lowq-land: an UNFILTERED cacheAsBitmap entry whose blit snap MOVED
 // its subtree (cab_snap_delta != 0) carries the LOW vertex-tie exemption in
-// its matrix's z scale, m[10] = 2 (it multiplies z = 0: no position change;
+// its matrix's z scale, m[10] >= 2 (the snap is packed in it, see cab_tie_exempt; it multiplies z = 0: no position change;
 // m[8] / m[9] are taken by the TSNAP accumulator; children composed from the
 // matrix inherit m[10] >= 2). The tie bias
 // (render_webgpu.c LOWQ_VS_POSITION) is a rule on Flash's own cache-space
@@ -3846,7 +3847,11 @@ static inline int cab_snaps(const DisplayObject* obj)
 // scroll_rect, FP32 exact: the -0.5 px stroke bounds snap the subtree +0.5 px
 // and put the cyan fill's right edge on 229.5). Kill switch
 // SWF_LOWQ_TIE_CAB_EXEMPT=0.
-static inline void cab_tie_exempt(const DisplayObject* obj, float m[16])
+// s31 w3-low-residues: m[10] also carries the snap (dx, dy, stage twips; 1/8
+// twip steps) for lowq_scan, which rounds the UNSNAPPED geometry
+// (render_webgpu.c lowq_cab_unsnap); negative for a filtered entry, which
+// vs_main does not exempt.
+static inline void cab_tie_exempt(const DisplayObject* obj, float m[16], float dx, float dy)
 {
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 	static int on = -1;
@@ -3854,9 +3859,20 @@ static inline void cab_tie_exempt(const DisplayObject* obj, float m[16])
 		const char* e = getenv("SWF_LOWQ_TIE_CAB_EXEMPT");
 		on = !(e != NULL && e[0] == '0');
 	}
-	if (on && obj != NULL && obj->filter_type == 0) m[10] = 2.0f;
+	if (!on || obj == NULL) return;
+	// The entry's own translation still snaps to a whole device px, ties to
+	// even, like every other level (lowq_sample_point_probe: a cached 25-px
+	// square at 7.5 covers 8..32).
+	const float q = 20.0f / ((context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f);
+	dx = m[12] - rintf((m[12] - dx) / q) * q;
+	dy = m[13] - rintf((m[13] - dy) / q) * q;
+	const float ix = rintf(dx * 8.0f) + 512.0f, iy = rintf(dy * 8.0f) + 512.0f;
+	const int fits = ix >= 0.0f && ix < 1024.0f && iy >= 0.0f && iy < 1024.0f;
+	const float v = fits ? 4.0f + ix * 1024.0f + iy : 2.0f;
+	if (obj->filter_type == 0) m[10] = v;
+	else if (fits) m[10] = -v;
 #else
-	(void)obj; (void)m;
+	(void)obj; (void)m; (void)dx; (void)dy;
 #endif
 }
 
@@ -3929,6 +3945,46 @@ static void filter_draw_offset_px(const DisplayObject* obj, double vs,
 	*oy = floor((double) y_min / 20.0);
 }
 
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// s31 w3-low-residues: the snap of the last cached entries that carry an
+// opaqueBackground. Flash LOW fills the background from the UNSNAPPED bounds
+// (visual/opaque_background's cached copy: bounds 35.5..250.5 x 59.5..329.45,
+// background 35..251 x 59..330 inclusive, the same outward rule as the
+// uncached copy next to it); draw_entry_opaque_background takes the snap off.
+#define CAB_BG_NOTES 16
+static struct { const DisplayObject* obj; float dx, dy; } g_cab_bg[CAB_BG_NOTES];
+static int g_cab_bg_next;
+static void cab_bg_note(const DisplayObject* obj, float dx, float dy)
+{
+	int k;
+	for (k = 0; k < CAB_BG_NOTES; k++) if (g_cab_bg[k].obj == obj) break;
+	if (k == CAB_BG_NOTES) { k = g_cab_bg_next; g_cab_bg_next = (k + 1) % CAB_BG_NOTES; }
+	g_cab_bg[k].obj = obj; g_cab_bg[k].dx = dx; g_cab_bg[k].dy = dy;
+}
+// Moves the local rect b back by the snap. 0 = unknown snap or a matrix that
+// is not axis-aligned.
+static int cab_bg_unsnap(SWFAppContext* app_context, DisplayObject* obj, float b[4])
+{
+	if (!obj->cache_as_bitmap || obj_filter_routed(obj)) return 0;
+	const float* w = entry_world_matrix(app_context, obj);
+	if (w == NULL)   // a root entry's snapped slot: the baked matrix has the scale
+	{
+		const u32 id = ng_get_original_transform_id(obj);
+		if (id >= app_context->transform_data_size / (16 * sizeof(float))) return 0;
+		w = (const float*) app_context->transform_data + (size_t) id * 16;
+	}
+	if (w[1] != 0.0f || w[4] != 0.0f || w[0] == 0.0f || w[5] == 0.0f) return 0;
+	for (int k = 0; k < CAB_BG_NOTES; k++)
+		if (g_cab_bg[k].obj == obj)
+		{
+			const float ox = g_cab_bg[k].dx / w[0], oy = g_cab_bg[k].dy / w[5];
+			b[0] -= ox; b[1] -= ox; b[2] -= oy; b[3] -= oy;
+			return 1;
+		}
+	return 0;
+}
+#endif
+
 // Snap translation (twips) for a bitmap-cached entry; 0 when nothing moves.
 static int cab_snap_delta(DisplayObject* obj, const float world[16],
                           float* dx, float* dy)
@@ -3986,6 +4042,9 @@ static int cab_snap_delta(DisplayObject* obj, const float world[16],
 	if (obj->filter_type != 0) filter_draw_offset_px(obj, vs, &ox, &oy);
 	*dx = (float) ((round(xpx + ox) - ox - xpx) * 20.0 / vs);
 	*dy = (float) ((round(ypx + oy) - oy - ypx) * 20.0 / vs);
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	if (obj->opaque_bg_set) cab_bg_note(obj, *dx, *dy);
+#endif
 	return (*dx != 0.0f) || (*dy != 0.0f);
 }
 
@@ -4007,7 +4066,7 @@ static void cab_snap_in_place(DisplayObject* obj, float world[16])
 	if (!snapped) return;
 	world[12] += dx;
 	world[13] += dy;
-	cab_tie_exempt(obj, world);
+	cab_tie_exempt(obj, world, dx, dy);
 }
 
 // Snap a ROOT sprite/button's placement matrix before it is handed to
@@ -4033,7 +4092,7 @@ static const float* cab_snap_world(DisplayObject* obj, const float* in,
 	memcpy(out, in, 16 * sizeof(float));
 	out[12] += dx;
 	out[13] += dy;
-	cab_tie_exempt(obj, out);
+	cab_tie_exempt(obj, out, dx, dy);
 	if (g_next_dynamic_xform_slot < g_xform_slot_capacity)
 	{
 		u32 slot = g_next_dynamic_xform_slot++;
@@ -4062,7 +4121,7 @@ static void cab_snap_root_leaf(SWFAppContext* app_context, DisplayObject* obj)
 	memcpy(snapped, src, sizeof(snapped));
 	snapped[12] += dx;
 	snapped[13] += dy;
-	cab_tie_exempt(obj, snapped);
+	cab_tie_exempt(obj, snapped, dx, dy);
 	u32 slot = g_next_dynamic_xform_slot++;
 	xform_overrides_push(obj, obj->transform_id);
 	obj->transform_id = slot;
@@ -5133,7 +5192,6 @@ static int opaque_bg_local_bounds(DisplayObject* obj, float* b)
 // ColorMatrix pass. Returns the rect in the entry's local twips; axis-aligned
 // matrices only. SWF_CAB_BG_RECT=0 restores the antialiased rect.
 static int cm_cache_rect_px(SWFAppContext* app_context, DisplayObject* obj, int r[4]);
-static const float* entry_world_matrix(SWFAppContext* app_context, DisplayObject* obj);
 static int cab_bg_rect_local(SWFAppContext* app_context, DisplayObject* obj, float b[4])
 {
 	static int on = -1;
@@ -5171,10 +5229,14 @@ static void draw_entry_opaque_background(SWFAppContext* app_context,
 	// s28 lowq-corner-rule: at quality=low the background rect takes neither
 	// the vertex y rule nor the centre rule: Flash fills device pixels
 	// floor(min) .. ceil(max) inclusive (visual/opaque_background). A
-	// cacheAsBitmap-snapped entry draws it from the SNAPPED slot, which Flash
-	// does not use (visual/cache_as_bitmap/avm2_button: Flash 12..112, the
-	// outward rule on the snapped slot 13..113), so it only skips the y rule.
-	if (cab_snaps(obj))
+	// cacheAsBitmap-snapped entry has it drawn from the SNAPPED slot, which
+	// Flash does not use: the snap is taken off first (cab_bg_unsnap; where
+	// that is unknown the rect only skips the y rule).
+	int inward = cab_snaps(obj);
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	if (inward && cab_bg_unsnap(app_context, obj, b)) inward = 0;
+#endif
+	if (inward)
 		renderer_draw_rect_nolowq(context, b[0], b[2], w, h,
 			(float) ((rgb >> 16) & 0xFF) / 255.0f,
 			(float) ((rgb >> 8) & 0xFF) / 255.0f,
@@ -9148,6 +9210,40 @@ static void tf_low_glyph_soup(size_t global_idx, float px_per_em, size_t* off, s
 	}
 }
 #endif
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// s31 w3-low-residues: hands glyph `global_idx`'s raw outline, placed at
+// (x, y) stage twips, to the LOW scan for the draw that follows. Flash rounds a
+// glyph's outline points to whole device px like any other path (gnash
+// morph_test1's text line: 0 wrong pixels). SWF_LOWQ_SCAN_GLYPH=0 off.
+extern u32 __attribute__((weak)) glyph_path_index[][2];
+extern float __attribute__((weak)) glyph_path_data[][3];
+static void tf_low_glyph_path(size_t global_idx, float scale, float x, float y, size_t verts)
+{
+	static int on = -1;
+	if (on < 0) {
+		const char* e = getenv("SWF_LOWQ_SCAN_GLYPH");
+		on = !(e != NULL && e[0] == '0');
+	}
+	if (!on || glyph_path_index == NULL || &glyph_low_count == NULL || global_idx >= glyph_low_count) return;
+	static float (*buf)[3] = NULL;
+	static u32 cap = 0;
+	const u32 n = glyph_path_index[global_idx][1];
+	const float (*src)[3] = (const float (*)[3]) glyph_path_data + glyph_path_index[global_idx][0];
+	if (n == 0) return;
+	if (n > cap) {
+		float (*p)[3] = (float (*)[3]) realloc(buf, n * sizeof(*p));
+		if (p == NULL) return;
+		buf = p;
+		cap = n;
+	}
+	for (u32 i = 0; i < n; i++) {
+		buf[i][0] = src[i][0];
+		buf[i][1] = src[i][1] * scale + x;
+		buf[i][2] = src[i][2] * scale + y;
+	}
+	renderer_lowq_fill_path(context, (const float (*)[3]) buf, n, 1, (u32) verts);
+}
+#endif
 static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
 	const u32 (*sd)[4], size_t g_offset, size_t g_size, float scale,
 	float x_pos, float y_pos)
@@ -10055,6 +10151,15 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 #endif
 			}
 			tf_cov_flush();   // keep draw order: pending coverage runs first
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+			if (!tf_mm && !info->device_font && !info->csm_advanced) {
+				// The pen as tf_glyph_quarter_snap left it, read off vertex 0.
+				union { u32 u; float f; } vx, vy;
+				vx.u = _sd[g_offset][0];
+				vy.u = _sd[g_offset][1];
+				tf_low_glyph_path(global_idx, scale, xy_buf[0] - vx.f * scale, xy_buf[1] - vy.f * scale, g_size);
+			}
+#endif
 			renderer_draw_text_tris(context, xy_buf, (u32)g_size, r, g, b, 1.0f, 0, 0);
 #if MSAA_SAMPLES > 1
 			tf_glyph_drawn:;
@@ -10147,6 +10252,7 @@ static void textfield_glyph_render_cb(const TextFieldGlyphInfo* info, void* user
 static void render_drawing_path(const DrawingRenderInfo* info)
 {
 	if (info->fill_count > 0) {
+		renderer_lowq_fill_path(context, info->raw, info->raw_n, 0, info->fill_count);
 		if (info->has_bitmap_fill && info->bitmap_pixels && info->bitmap_matrix) {
 			renderer_draw_bitmap_tris(context, info->fill_verts, info->fill_count,
 				info->bitmap_pixels, info->bitmap_width, info->bitmap_height,
@@ -10184,6 +10290,10 @@ static void render_drawing_path(const DrawingRenderInfo* info)
 			u32 sn = 0;
 			const float* sv = renderer_stroke_snap(context, &src, info->transform_id, &sn);
 			if (sv != NULL && sn > 0) { lv = sv; ln = sn; }
+			// A holed outline (stroke_outline.h) is painted as built.
+			if (info->line_hole == NULL)
+				renderer_lowq_stroke_path(context, info->raw, info->raw_n, info->line_decl_twips,
+					info->line_snap_flags, info->raw_style | 0x40u, ln);
 		}
 		if (info->has_line_gradient && info->line_gradient_ramp && info->line_gradient_matrix) {
 			renderer_draw_gradient_tris(context, lv, ln,
@@ -10258,6 +10368,7 @@ static void render_drawing_mc_paths_fill_only(const DrawingMCInfo* mc_info)
 	for (int i = 0; i < mc_info->path_count; i++) {
 		const DrawingRenderInfo* info = &mc_info->paths[i];
 		if (info->fill_count > 0) {
+			renderer_lowq_fill_path(context, info->raw, info->raw_n, 0, info->fill_count);
 			renderer_draw_tris(context, info->fill_verts, info->fill_count,
 				info->fill_r, info->fill_g, info->fill_b, info->fill_a,
 				info->transform_id, info->cxform_id);

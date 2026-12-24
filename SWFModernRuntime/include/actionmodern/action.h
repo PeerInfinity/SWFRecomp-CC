@@ -1,10 +1,10 @@
 #pragma once
 
+#include <stroke_snap.h>
 #include <swf.h>
 #include <variables.h>
 #include <stackvalue.h>
 #include <setjmp.h>
-#include <stroke_snap.h>
 
 // SWF version — set at startup from constants.h, controls runtime behavior
 extern int g_swf_version;
@@ -786,6 +786,8 @@ typedef struct {
 	// caps: the device width is too wide for any seam-splitting snap
 	// (action.c drawing_seam_join_wanted). 0 (memset) = seam caps.
 	u8 stroke_seam_join;
+	// s31 w3-low-residues: the raw commands (quality=LOW only; stroke_snap.h).
+	LowqRawPath raw;
 	struct StrokeQuad* stroke_quads;  // the curves in stroke_poly (stroke_outline.h)
 	u32 stroke_quad_count;
 	StrokeOutline stroke_outline;  // of a stroke wider than what it goes round
@@ -892,6 +894,9 @@ typedef struct {
 	float line_emitted_twips;  // full width the soup was built at
 	u32 line_snap_flags;
 	int line_translucent;      // the soup needs the union post-pass
+	const float (*raw)[3];     // raw commands, quality=LOW (LowqRawPath), or NULL
+	u32 raw_n;
+	u32 raw_style;             // cap / join codes + miter limit, see renderer.h
 	const StrokeOutline* line_hole;  // painted from its outline (actionDrawingHolePost)
 } DrawingRenderInfo;
 

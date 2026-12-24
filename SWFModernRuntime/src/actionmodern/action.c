@@ -36825,6 +36825,25 @@ static void drawingFinalizePath(DrawingState* ds)
 	}
 	#undef _DR_ADD_CONTOUR_START
 
+	LowqRawPath raw = { 0 };
+#ifdef LOWQ_RAW_PATH
+	for (u32 i = 0; i < ds->cmd_count; i++) {
+		const DrawCmd* c = &ds->cmds[i];
+		if (c->type == 0) {
+			if (ds->has_fill || ds->has_gradient || ds->has_bitmap_fill) lowq_raw_close(&raw);
+			lowq_raw_add(&raw, 5.0f, c->x * 20.0f, c->y * 20.0f);
+			continue;
+		}
+		if (i == 0) {
+			if (c->type == 2) lowq_raw_add(&raw, 5.0f, ds->pen_x * 20.0f, ds->pen_y * 20.0f);
+			else { lowq_raw_add(&raw, 5.0f, c->x * 20.0f, c->y * 20.0f); continue; }
+		}
+		if (c->type == 2) lowq_raw_add(&raw, 3.0f, c->cx * 20.0f, c->cy * 20.0f);
+		lowq_raw_add(&raw, c->type == 2 ? 4.0f : 2.0f, c->x * 20.0f, c->y * 20.0f);
+	}
+	if (ds->has_fill || ds->has_gradient || ds->has_bitmap_fill) lowq_raw_close(&raw);
+#endif
+
 	// Ensure path capacity
 	if (ds->path_count >= ds->path_capacity) {
 		ds->path_capacity = ds->path_capacity ? ds->path_capacity * 2 : 16;
@@ -36832,6 +36851,7 @@ static void drawingFinalizePath(DrawingState* ds)
 	}
 	DrawPath* path = &ds->paths[ds->path_count++];
 	memset(path, 0, sizeof(DrawPath));
+	path->raw = raw;
 	path->has_fill = ds->has_fill;
 	path->fill_r = ds->fill_r; path->fill_g = ds->fill_g;
 	path->fill_b = ds->fill_b; path->fill_a = ds->fill_a;
@@ -37237,6 +37257,7 @@ static void drawingClear(MovieClip* mc)
 		free(ds->paths[i].stroke_soup);
 		free(ds->paths[i].stroke_soup_cen);
 		free(ds->paths[i].stroke_soup_sf);
+		lowq_raw_free(&ds->paths[i].raw);
 		free(ds->paths[i].stroke_quads);
 		stroke_outline_free(&ds->paths[i].stroke_outline);
 	}
@@ -37326,6 +37347,11 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 		    (path->line_vert_count == 0 || !path->has_line)) continue;
 		DrawingRenderInfo* info = &out[count++];
 		info->fill_verts = path->fill_verts;
+		info->raw = path->raw.n ? (const float (*)[3]) path->raw.v : NULL;
+		info->raw_n = path->raw.n;
+		info->raw_style = path->line_caps * 5u
+			| (path->line_joints == 1 ? 2u : path->line_joints == 2 ? 1u : 0u) << 4
+			| (u32) ((path->line_miter > 0.0f ? path->line_miter > 255.0f ? 255.0f : path->line_miter : 3.0f) * 256.0f) << 16;
 		info->fill_count = path->has_fill ? path->fill_vert_count : 0;
 		info->fill_r = path->fill_r; info->fill_g = path->fill_g;
 		info->fill_b = path->fill_b; info->fill_a = path->fill_a * as_alpha_mul;

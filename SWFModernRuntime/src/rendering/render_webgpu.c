@@ -154,7 +154,7 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // SWF_LOWQ_TIE_EPS=0 (off), SWF_LOWQ_TIE_EPS_X=0 (y only). Glyph / text soups
 // (render_webgpu_draw_text_tris, style bit 16) are exempt: text rows moved
 // away from their FP32 goldens under the bias (visual/edittext/edittext_underline).
-// So is a bitmap-cached subtree whose blit snap moved it (transform m[10] = 2,
+// So is a bitmap-cached subtree whose blit snap moved it (transform m[10] >= 2,
 // tag.c cab_tie_exempt): that snap shifts Flash's cache-space geometry onto
 // manufactured ties (visual/cache_as_bitmap/scroll_rect).
 #ifndef LOWQ_SNAP_X
@@ -2380,11 +2380,10 @@ static int stroke_hint_ends = 1;
 // SWF_STROKE_CAP_OCTAGON=0 keeps the disc.
 static int stroke_cap_octagon = 1;
 #if MSAA_SAMPLES == 1
-// s29 w2b-lowq-stroke: quality LOW strokes a 1-px noScale hairline with the
-// UNSNAPPED translation: the TSNAP shift tag.c (lowq_tsnap_slot_xform) left
-// in the slot's z-column x / y is taken back off its device centres in
-// hairline_restage (from_shumway/acid/acid-stroke-0). SWF_LOWQ_HAIR_UNSNAP=0 off.
-static int lowq_hair_unsnap = 1;
+// s29 w2b-lowq-stroke took the TSNAP shift (tag.c lowq_tsnap_slot_xform) back
+// off a 1-px noScale hairline's centres; with whole-px centres (s31) the
+// snapped translation is Flash's. SWF_LOWQ_HAIR_UNSNAP=1 restores the old rule.
+static int lowq_hair_unsnap = 0;
 // s29 w2b-lowq-stroke: Flash Player 32's quality-LOW stroke raster
 // (regression/lowq_stroke_probe, FP32 LNX == WIN == --screen; report §2):
 //  - the device width is quantised to W = round(w) (w = 4 / 4.5 / 5 / 5.25
@@ -2400,7 +2399,11 @@ static int lowq_hair_unsnap = 1;
 //    cw and ccw; drawing_order's 12 band edges);
 //  - a thin diagonal is the same pen along the minor axis (n = 3: 30 / 45 /
 //    60 degrees, 3 px per column / row, its centre 1/2 px right of travel).
-// lowq_stroke_place applies it per vertex. SWF_LOWQ_STROKE=0 restores the
+// lowq_stroke_place applies it per vertex, to the strokes lowq_scan does not
+// redraw from their path (which it does for almost all of them, with a W >= 4
+// outline rule that supersedes the W = 4..6 lines above). Since s31 centres
+// are whole px here too, so p is just the rounded centre.
+// SWF_LOWQ_STROKE=0 restores the
 // HIGH-calibrated rule at LOW (byte-identical to the s29 baseline).
 static int lowq_stroke_rule = 1;
 static double lowq_n4_poly = 4.5;   // SWF_LOWQ_N4=<width> (A/B only)
@@ -2426,14 +2429,15 @@ static inline int lowq_stroke_width(double w_px, int* W, double* target)
 // when right-of-travel is the +axis direction (y down), -1 otherwise.
 // A run thinner than one device pixel (a hairline under a down-scaling stage,
 // from_shumway/gradientTransform at w = 0.993: FP32 LOW keeps the band at
-// col 0 for c = 0.75) keeps the HIGH placement L = floor(E / 4); the probe's
-// exactly-1-px bands round half down (c = 8.75 -> 9). Set per run.
+// col 0 for c = 0.75) keeps the HIGH placement L = floor(E / 4). Set per run.
 static int lowq_subpx_hair = 0;
 static inline double stroke_snap_centre(double e, int W);
+static inline double lqs_rhe(double v);
+static int lowq_scan_opt(const char* name, int dflt);
 static inline double lowq_band_centre(double c, int W, int r)
 {
 	if (W == 1 && lowq_subpx_hair) return stroke_snap_centre(c, 1);
-	const double p = ceil(c - 0.5);
+	const double p = lqs_rhe(c);
 	if (W % 2 == 0) return p;
 	if (W == 3 && r < 0) return p - 0.5;
 	return p + 0.5;
@@ -2638,7 +2642,7 @@ static void hairline_init(WebGPURenderContext* ctx)
 		stroke_cap_octagon = !(e6 != NULL && e6[0] == '0');
 #if MSAA_SAMPLES == 1
 		const char* e8 = getenv("SWF_LOWQ_HAIR_UNSNAP");
-		lowq_hair_unsnap = !(e8 != NULL && e8[0] == '0');
+		lowq_hair_unsnap = (e8 != NULL && e8[0] == '1');
 		const char* e9 = getenv("SWF_LOWQ_STROKE");
 		lowq_stroke_rule = !(e9 != NULL && e9[0] == '0');
 		const char* e10 = getenv("SWF_LOWQ_N4");
@@ -4572,8 +4576,15 @@ static size_t hairline_restage(WebGPURenderContext* ctx, size_t offset,
 			else { odx *= k_uni; ody *= k_uni; }
 			// Flash rasterises on a quarter-pixel grid: centres land on it
 			// (with the half width a multiple of 1/4, so do the edges).
-			cdx = floor(4.0 * cdx + 0.5) * 0.25;
-			cdy = floor(4.0 * cdy + 0.5) * 0.25;
+#if MSAA_SAMPLES == 1
+			// LOW: a path point is a whole px (lowq_scan, rule 2).
+			if (lq_on) { cdx = lqs_rhe(cdx); cdy = lqs_rhe(cdy); }
+			else
+#endif
+			{
+				cdx = floor(4.0 * cdx + 0.5) * 0.25;
+				cdy = floor(4.0 * cdy + 0.5) * 0.25;
+			}
 #if MSAA_SAMPLES == 1
 			if (lq_on)
 			{
@@ -4773,8 +4784,15 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 		// snap fixtures unchanged. SWF_STROKE_CENTRE_QSNAP_ALL=1 restores the
 		// every-centre grid.
 		if ((sf & (STROKE_SNAP_VERT | STROKE_SNAP_HORZ)) || centre_q_all) {
-			cdx = floor(4.0 * cdx + 0.5) * 0.25;
-			cdy = floor(4.0 * cdy + 0.5) * 0.25;
+#if MSAA_SAMPLES == 1
+			// LOW: a path point is a whole px (lowq_scan, rule 2).
+			if (lq_on) { cdx = lqs_rhe(cdx); cdy = lqs_rhe(cdy); }
+			else
+#endif
+			{
+				cdx = floor(4.0 * cdx + 0.5) * 0.25;
+				cdy = floor(4.0 * cdy + 0.5) * 0.25;
+			}
 		}
 #if MSAA_SAMPLES == 1
 		if (lq_on)
@@ -4823,6 +4841,933 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 	return out;
 }
 
+#if MSAA_SAMPLES == 1
+// ---------------------------------------------------------------------------
+// lowq_scan — Flash Player 32's quality=LOW fill rasteriser, scan-converted
+// on the CPU (s31 w3-low-residues). It is the HIGH rasteriser (LOWQ_VS_POSITION,
+// HIGH arm) on a whole-pixel grid:
+//   1. The display list has already snapped each level's translation (TSNAP).
+//   2. Every PATH POINT, i.e. corners and curve CONTROL points (not the points
+//      a curve is flattened into), rounds to a whole device px, ties to EVEN.
+//   3. Row r is sampled at its top, y = r: an edge covers rows y0 <= r < y1.
+//   4. A span covers columns rhe(x_left) .. rhe(x_right) - 1.
+//   5. A curve is stepped from its top end: x advances one row at a time by a
+//      slope of the curve (lqs_chain, lowq_scan_segs) and is not corrected, so
+//      it drifts a little off the true curve, as Flash's does.
+// The vertex shader cannot do this: it sees a tessellated fill, whose curve
+// points and intersection points are not path points. So a draw whose range
+// holds fill runs (fill_run_data, or a drawing-API path handed over by
+// render_webgpu_lowq_fill_path) is replaced by one pixel-aligned rect per
+// span, taken back to local space with the run's own style words, so paint,
+// masks and blend layers work as before. Style bit 0x1000 keeps the vertex
+// shader from moving the rects again.
+// A fill the scan cannot take (open outline, far-off or singular placement,
+// dynamic region full) keeps its triangles. Kill switch SWF_LOWQ_SCAN=0.
+// ---------------------------------------------------------------------------
+#ifndef DYNAMIC_HOST
+extern u32 __attribute__((weak)) fill_run_count;
+extern u32 __attribute__((weak)) fill_run_data[][6];
+extern float __attribute__((weak)) path_data[][3];
+extern u32 __attribute__((weak)) stroke_path_data[][5];
+#endif
+
+#define LQS_PI 3.14159265358979323846
+typedef struct { int r, x, w; } LowqCross;
+typedef struct { int x0, y0, x1, y1; } LowqSpan;
+static LowqCross* lqs_cross = NULL;
+static size_t lqs_cross_n = 0, lqs_cross_cap = 0;
+static LowqSpan* lqs_span = NULL;
+static size_t lqs_span_n = 0, lqs_span_cap = 0;
+static int lqs_y0, lqs_y1, lqs_x0, lqs_x1;   // clip, device px
+static int lqs_fail;
+
+static int lowq_scan_opt(const char* name, int dflt)
+{
+	const char* e = getenv(name);
+	return (e != NULL && e[0] != '\0') ? atoi(e) : dflt;
+}
+
+// Nearest integer, ties to even; the f32 matrices blur a tie by ~1e-4 px.
+static inline double lqs_rhe(double v)
+{
+	const double f = floor(v), d = v - f;
+	if (fabs(d - 0.5) < 1.0 / 1024.0) return fmod(f, 2.0) == 0.0 ? f : f + 1.0;
+	return floor(v + 0.5);
+}
+
+static void lqs_add(int r, double x, int w)
+{
+	if (lqs_cross_n == lqs_cross_cap)
+	{
+		size_t cap = lqs_cross_cap ? lqs_cross_cap * 2 : 4096;
+		LowqCross* p = (LowqCross*) realloc(lqs_cross, cap * sizeof(LowqCross));
+		if (p == NULL) { lqs_fail = 1; return; }
+		lqs_cross = p;
+		lqs_cross_cap = cap;
+	}
+	const double f = floor(x), d = x - f;
+	double q = (fabs(d - 0.5) < 1e-7) ? (fmod(f, 2.0) == 0.0 ? f : f + 1.0) : floor(x + 0.5);
+	if (q < lqs_x0) q = lqs_x0;
+	if (q > lqs_x1) q = lqs_x1;
+	LowqCross* c = &lqs_cross[lqs_cross_n++];
+	c->r = r; c->x = (int) q; c->w = w;
+}
+
+// One y-monotone chain of m chords, top to bottom (rule 5). lead > 0: the row
+// step from r to r + 1 takes the slope found at y = r + lead, and x is never
+// put back on the curve. lead = 0: the chord active at r, see below.
+static void lqs_chain(const double (*P)[2], int m, int w, double lead)
+{
+	if (!(P[m][1] > P[0][1])) return;
+	const int end = (int) ceil(P[m][1] < lqs_y1 ? P[m][1] : (double) lqs_y1);
+	if (P[0][1] >= end) return;
+	#define LQS_SLOPE(k) ((P[(k) + 1][1] - P[k][1]) > 1e-9 \
+		? (P[(k) + 1][0] - P[k][0]) / (P[(k) + 1][1] - P[k][1]) : 0.0)
+	int r = (int) ceil(P[0][1]);
+	int k = 0;
+	if (m == 1 && r < lqs_y0) r = lqs_y0;
+	while (k < m - 1 && P[k + 1][1] <= r + lead) k++;
+	double sl = LQS_SLOPE(k);
+	double x = lead > 0.0 ? P[0][0] : P[k][0] + sl * (r - P[k][1]);
+	while (r < end)
+	{
+		if (r >= lqs_y0) lqs_add(r, x, w);
+		r++;
+		if (m == 1) { x = P[0][0] + sl * (r - P[0][1]); continue; }
+		const double xr = x;   // x on row r - 1
+		x += sl;
+		if (lead > 0.0)
+		{
+			while (k < m - 1 && P[k + 1][1] <= r + lead) k++;
+			sl = LQS_SLOPE(k);
+			continue;
+		}
+		if (k == m - 1 || P[k + 1][1] > r) continue;
+		if (k + 1 == m - 1 || P[k + 2][1] > r) { k++; sl = LQS_SLOPE(k); continue; }
+		double y = r - 1;
+		x = xr;
+		while (k < m - 1 && P[k + 1][1] <= r)
+		{
+			k++;
+			x += sl * (P[k][1] - y);
+			y = P[k][1];
+			sl = LQS_SLOPE(k);
+		}
+		x += sl * (r - y);
+	}
+	#undef LQS_SLOPE
+}
+
+static void lqs_line(double x0, double y0, double x1, double y1, int w)
+{
+	double P[2][2] = { { x0, y0 }, { x1, y1 } };
+	if (y1 < y0) { P[0][0] = x1; P[0][1] = y1; P[1][0] = x0; P[1][1] = y0; w = -w; }
+	lqs_chain((const double (*)[2]) P, 1, w, 0.0);
+}
+
+// Chords of a curve with second difference (ax, ay) px, p0 - 2c + p1.
+//  - PROVED: one chord when d = |floor(ax / 2)| + |floor(ay / 2)| <= 1, i.e.
+//    the integer test |((p0 + p1) >> 1) - c| <= 1. The signs matter: (-2, 1) is
+//    straight, (2, -1) is not. 111 glyph curves of regression/
+//    lowq_glyph_probe_df2 (FP32 LOW): 11 wrong rows of 517, any other count
+//    gives 145 or more; two of the eight octants of a radius-10 circle.
+//  - FITTED, for d < 9: 32 chords with a lead of 0.22 px. 377 curves of the
+//    same probe: 147 wrong rows of 2777, against 247 for the best plain count.
+//    Not used in the fit: visual/simple_shapes/heavy_tesselation, 7285 -> 6350.
+//  - FITTED, larger curves: the power of two >= |a| / 1.5, no lead: 32 for
+//    circles of radius 77 and 100, 64 for a 275 x 200 px ellipse (FP32 LOW
+//    captures of visual/avm2_button_scroll_rect, avm2/
+//    displayobject_opaque_background, visual/simple_shapes/masks).
+//    Known wrong for |a| near 26: the circles of avm2/displayobject_mask and
+//    mouse_pick_dobj_mask want 16, a smaller circle wants 32.
+// Flash's own stepping of a bent curve is not known (s31 w3-low-residues).
+// lead == NULL: a thin stroke, drawn chord by chord, always by the last rule.
+static int lowq_scan_segs(double ax, double ay, double* lead)
+{
+	static int force = -1;
+	if (force < 0) force = lowq_scan_opt("SWF_LOWQ_SCAN_SEGS", 0);
+	if (lead != NULL) *lead = 0.0;
+	if (force > 0) return force > 64 ? 64 : force;
+	const double d = fabs(floor(ax * 0.5)) + fabs(floor(ay * 0.5));
+	if (d <= 1.0) return 1;
+	if (d < 9.0 && lead != NULL) { *lead = 0.22; return 32; }
+	const double m = sqrt(ax * ax + ay * ay) / 1.5;
+	int n = 8;
+	while (n < m && n < 64) n *= 2;
+	return n;
+}
+
+static void lqs_quad(double x0, double y0, double cx, double cy, double x1, double y1, int w)
+{
+	double lead;
+	const int n = lowq_scan_segs(x0 - 2.0 * cx + x1, y0 - 2.0 * cy + y1, &lead);
+	double P[65][2], C[65][2];
+	for (int i = 0; i <= n; i++)
+	{
+		const double t = (double) i / n, u = 1.0 - t;
+		P[i][0] = i == 0 ? x0 : i == n ? x1 : u * u * x0 + 2.0 * u * t * cx + t * t * x1;
+		P[i][1] = i == 0 ? y0 : i == n ? y1 : u * u * y0 + 2.0 * u * t * cy + t * t * y1;
+	}
+	int i = 0;
+	while (i < n)
+	{
+		const double d = P[i + 1][1] - P[i][1];
+		int j = i + 1;
+		while (j < n && (P[j + 1][1] - P[j][1]) * d > 0.0) j++;
+		if (d > 0.0) lqs_chain((const double (*)[2]) &P[i], j - i, w, lead);
+		else if (d < 0.0)
+		{
+			for (int k = 0; k <= j - i; k++) { C[k][0] = P[j - k][0]; C[k][1] = P[j - k][1]; }
+			lqs_chain((const double (*)[2]) C, j - i, -w, lead);
+		}
+		i = j;
+	}
+}
+
+static int lqs_cmp(const void* a, const void* b)
+{
+	const LowqCross* p = (const LowqCross*) a;
+	const LowqCross* q = (const LowqCross*) b;
+	if (p->r != q->r) return p->r < q->r ? -1 : 1;
+	return p->x < q->x ? -1 : p->x > q->x;
+}
+
+// Crossings -> rects, appended to lqs_span; a span equal to one of the row
+// above extends that rect. 0 = the outline is open (or out of memory).
+static int lqs_fill(int nonzero)
+{
+	const size_t first = lqs_span_n;
+	if (lqs_fail) return 0;
+	if (lqs_cross_n == 0) return 1;
+	qsort(lqs_cross, lqs_cross_n, sizeof(LowqCross), lqs_cmp);
+	if (first + lqs_cross_n > lqs_span_cap)
+	{
+		const size_t cap = (first + lqs_cross_n) * 2;
+		LowqSpan* p = (LowqSpan*) realloc(lqs_span, cap * sizeof(LowqSpan));
+		if (p == NULL) return 0;
+		lqs_span = p;
+		lqs_span_cap = cap;
+	}
+	// Rects still growing: those touched on the previous row, then this row's.
+	u32* open = (u32*) malloc(2 * lqs_cross_n * sizeof(u32));
+	if (open == NULL) return 0;
+	u32* prev = open; u32* cur = open + lqs_cross_n;
+	size_t np = 0;
+	int last_r = lqs_cross[0].r - 1, ok = 1;
+	for (size_t i = 0; ok && i < lqs_cross_n;)
+	{
+		const int r = lqs_cross[i].r;
+		if (r != last_r + 1) np = 0;
+		last_r = r;
+		size_t nc = 0, p = 0;
+		int wind = 0, cnt = 0, x0 = 0, in = 0, have = 0, h0 = 0, h1 = 0;
+		for (;;)
+		{
+			const int more = i < lqs_cross_n && lqs_cross[i].r == r;
+			int s0 = 0, s1 = 0, got = 0;
+			if (more)
+			{
+				wind += lqs_cross[i].w;
+				cnt++;
+				const int now = nonzero ? wind != 0 : (cnt & 1);
+				if (now && !in) x0 = lqs_cross[i].x;
+				else if (!now && in && lqs_cross[i].x > x0) { s0 = x0; s1 = lqs_cross[i].x; got = 1; }
+				in = now;
+				i++;
+				if (!got) continue;
+				if (have && h1 == s0) { h1 = s1; continue; }   // abutting spans are one
+			}
+			if (have)
+			{
+				while (p < np && lqs_span[prev[p]].x0 < h0) p++;
+				if (p < np && lqs_span[prev[p]].x0 == h0 && lqs_span[prev[p]].x1 == h1)
+				{
+					lqs_span[prev[p]].y1 = r + 1;
+					cur[nc++] = prev[p];
+				}
+				else
+				{
+					const LowqSpan s = { h0, r, h1, r + 1 };
+					cur[nc++] = (u32) lqs_span_n;
+					lqs_span[lqs_span_n++] = s;
+				}
+			}
+			have = got; h0 = s0; h1 = s1;
+			if (!more) break;
+		}
+		if (wind != 0 || in) ok = 0;
+		u32* t = prev; prev = cur; cur = t;
+		np = nc;
+	}
+	free(open);
+	if (!ok) lqs_span_n = first;
+	return ok;
+}
+
+// The parts of the last timeline path by the fill they bound: one row per side
+// of every style run, sorted by layer << 16 | fill id. Path data is static, so
+// its address and length identify it.
+typedef struct { u32 key, from, to; float x, y; int w; } LqsPart;
+static LqsPart* lqs_part = NULL;
+static u32 lqs_part_n = 0;
+
+static int lqs_part_cmp(const void* a, const void* b)
+{
+	const LqsPart* p = (const LqsPart*) a;
+	const LqsPart* q = (const LqsPart*) b;
+	if (p->key != q->key) return p->key < q->key ? -1 : 1;
+	return p->from < q->from ? -1 : p->from > q->from;
+}
+
+static int lqs_index(const float (*path)[3], u32 n)
+{
+	static const float (*of)[3] = NULL;
+	static u32 of_n = 0;
+	static size_t cap = 0;
+	if (of == path && of_n == n) return 1;
+	of = NULL;
+	lqs_part_n = 0;
+	u32 layer = 0, id0 = 0, id1 = 0, from = 0;
+	float x = 0.0f, y = 0.0f, fx = 0.0f, fy = 0.0f;
+	for (u32 i = 0; i <= n; i++)
+	{
+		const float cmd = i < n ? path[i][0] : 0.0f;
+		if (cmd == 2.0f || cmd == 4.0f || cmd == 5.0f) { x = path[i][1]; y = path[i][2]; continue; }
+		if (cmd == 3.0f || cmd == 1.5f) continue;
+		if (cmd != 0.0f && cmd != 1.0f && cmd != 6.0f) return 0;
+		// A style run ends here.
+		if (id0 != id1 && i > from)
+		{
+			if ((size_t) lqs_part_n + 2 > cap)
+			{
+				const size_t c = cap ? cap * 2 : 256;
+				LqsPart* p = (LqsPart*) realloc(lqs_part, c * sizeof(LqsPart));
+				if (p == NULL) return 0;
+				lqs_part = p;
+				cap = c;
+			}
+			const LqsPart a = { layer << 16 | id1, from, i, fx, fy, 1 };
+			const LqsPart b = { layer << 16 | id0, from, i, fx, fy, -1 };
+			lqs_part[lqs_part_n++] = a;
+			lqs_part[lqs_part_n++] = b;
+		}
+		if (cmd == 0.0f) break;
+		if (cmd == 6.0f) { layer++; id0 = id1 = 0; }
+		else { id0 = (u32) path[i][1]; id1 = (u32) path[i][2]; }
+		from = i + 1; fx = x; fy = y;
+	}
+	if (lqs_part_n != 0) qsort(lqs_part, lqs_part_n, sizeof(LqsPart), lqs_part_cmp);
+	of = path;
+	of_n = n;
+	return 1;
+}
+
+// Adds the edges of path[from .. to) with weight w; (px, py) = the point the
+// first command starts at. close = also close each contour. 0 = out of the
+// scan's range.
+static int lqs_edges(const float (*path)[3], u32 from, u32 to, double px, double py,
+                     int w, int close, const double k[6])
+{
+	#define LQS_PT(px_, py_, X, Y) do { \
+		X = k[0] * (px_) + k[1] * (py_) + k[2]; Y = k[3] * (px_) + k[4] * (py_) + k[5]; \
+		if (!(fabs(X) < 1.0e6) || !(fabs(Y) < 1.0e6)) return 0; \
+		X = lqs_rhe(X); Y = lqs_rhe(Y); } while (0)
+	double x, y, sx, sy, cx = 0, cy = 0;
+	LQS_PT(px, py, x, y);
+	sx = x; sy = y;
+	for (u32 i = from; i < to; i++)
+	{
+		const float cmd = path[i][0];
+		if (cmd == 1.5f) continue;
+		double nx, ny;
+		LQS_PT((double) path[i][1], (double) path[i][2], nx, ny);
+		if (cmd == 5.0f)
+		{
+			if (close) lqs_line(x, y, sx, sy, w);
+			sx = nx; sy = ny;
+		}
+		else if (cmd == 2.0f) lqs_line(x, y, nx, ny, w);
+		else if (cmd == 3.0f) { cx = nx; cy = ny; continue; }
+		else if (cmd == 4.0f) lqs_quad(x, y, cx, cy, nx, ny, w);
+		else return 0;
+		x = nx; y = ny;
+	}
+	if (close) lqs_line(x, y, sx, sy, w);
+	#undef LQS_PT
+	return 1;
+}
+
+// Adds the edges of path[0 .. n) that bound fill `id` of layer `layer`
+// (layer < 0: every edge, each contour closed; a drawing-API fill), through
+// the device affine k. 0 = out of the scan's range.
+static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const double k[6])
+{
+	if (layer < 0)
+		return n == 0 || path[0][0] != 5.0f ? 0 : lqs_edges(path, 1, n, path[0][1], path[0][2], 1, 1, k);
+	if (!lqs_index(path, n)) return 0;
+	const u32 key = (u32) layer << 16 | id;
+	u32 lo = 0, hi = lqs_part_n;
+	while (lo < hi)
+	{
+		const u32 mid = lo + (hi - lo) / 2;
+		if (lqs_part[mid].key < key) lo = mid + 1;
+		else hi = mid;
+	}
+	for (; lo < lqs_part_n && lqs_part[lo].key == key; lo++)
+		if (!lqs_edges(path, lqs_part[lo].from, lqs_part[lo].to, lqs_part[lo].x, lqs_part[lo].y,
+		               lqs_part[lo].w, 0, k)) return 0;
+	return 1;
+}
+
+// --- Strokes ---------------------------------------------------------------
+// The centreline's path points round like a fill's. W = round(width):
+//   W <= 3  a butt pen along the segment's minor device axis (a 45-degree tie
+//           takes y): 1 px = [c, c + 1), 2 px = [c - 1, c + 1), 3 px has its
+//           extra pixel right of travel; joins are bevels
+//           (a 2-px AVM1 lineStyle has square corners instead: every corner of
+//           the unmasked avm1/movieclip_setmask squares, a Flash golden;
+//           LQS_FULL_JOIN);
+//   W >= 4  the outline of half width h = W / 2 (integer division: 5 draws as
+//           4), every offset vector rounded to whole px; round caps and joins
+//           are the chords of 45-degree arcs, their points rounded too. At
+//           h = 2 an axis-aligned or 45-degree line has no caps.
+// (regression/lowq_stroke_probe, Flash Player 32.) The segments are one
+// non-zero union, so a translucent stroke paints each pixel once.
+#define LQS_FULL_JOIN 0x40u   // stroke style bit, renderer_lowq_stroke_path
+
+static void lqs_poly(const double (*P)[2], int n)
+{
+	double a = 0.0;
+	for (int i = 0; i < n; i++)
+	{
+		const int j = (i + 1) % n;
+		a += (P[i][0] - P[0][0]) * (P[j][1] - P[0][1]) - (P[j][0] - P[0][0]) * (P[i][1] - P[0][1]);
+	}
+	const int w = a > 0.0 ? 1 : a < 0.0 ? -1 : 0;
+	if (w == 0) return;
+	for (int i = 0; i < n; i++)
+	{
+		const int j = (i + 1) % n;
+		lqs_line(P[i][0], P[i][1], P[j][0], P[j][1], w);
+	}
+}
+
+// The thin pen's two side offsets for direction (dx, dy).
+static void lqs_pen(int W, double dx, double dy, double a[2], double b[2])
+{
+	double rx = 0.0, ry = 0.0;   // unit step right of travel, y down
+	if (fabs(dx) >= fabs(dy)) ry = dx > 0.0 ? 1.0 : -1.0;
+	else rx = dy > 0.0 ? -1.0 : 1.0;
+	if (W == 1) { a[0] = a[1] = 0.0; b[0] = fabs(rx); b[1] = fabs(ry); return; }
+	const double r = W - 1;      // 1 (W = 2), 2 (W = 3)
+	a[0] = -rx; a[1] = -ry; b[0] = r * rx; b[1] = r * ry;
+}
+
+// c + h * (cos a, sin a), the offset rounded in place.
+static void lqs_arc_pt(double cx, double cy, double h, double a, double out[2])
+{
+	out[0] = lqs_rhe(cx + h * cos(a));
+	out[1] = lqs_rhe(cy + h * sin(a));
+}
+
+// Fan from angle a0 over sweep (signed), chords of 45 degrees.
+static void lqs_fan(double cx, double cy, double h, double a0, double sweep)
+{
+	double P[11][2];
+	int n = 0;
+	P[n][0] = cx; P[n][1] = cy; n++;
+	const double step = sweep > 0.0 ? LQS_PI / 4.0 : -LQS_PI / 4.0;
+	const int m = (int) ceil(fabs(sweep) / (LQS_PI / 4.0) - 1e-6);
+	for (int i = 0; i < m && n < 10; i++)
+	{
+		lqs_arc_pt(cx, cy, h, a0 + i * step, P[n]);
+		n++;
+	}
+	lqs_arc_pt(cx, cy, h, a0 + sweep, P[n]); n++;
+	lqs_poly((const double (*)[2]) P, n);
+}
+
+typedef struct { double x0, y0, cx, cy, x1, y1; int curve; } LqsSeg;
+
+static void lqs_dirs(const LqsSeg* s, double d0[2], double d1[2])
+{
+	d0[0] = d1[0] = s->x1 - s->x0; d0[1] = d1[1] = s->y1 - s->y0;
+	if (!s->curve) return;
+	if (s->cx != s->x0 || s->cy != s->y0) { d0[0] = s->cx - s->x0; d0[1] = s->cy - s->y0; }
+	if (s->cx != s->x1 || s->cy != s->y1) { d1[0] = s->x1 - s->cx; d1[1] = s->y1 - s->cy; }
+}
+
+static void lqs_seg_thick(const LqsSeg* s, double h, int depth)
+{
+	double d0[2], d1[2];
+	lqs_dirs(s, d0, d1);
+	const double a0 = atan2(d0[1], d0[0]), a1 = atan2(d1[1], d1[0]);
+	double l0[2], l1[2], r0[2], r1[2];
+	const double q = LQS_PI / 2.0;
+	lqs_arc_pt(s->x0, s->y0, h, a0 - q, l0);
+	lqs_arc_pt(s->x0, s->y0, h, a0 + q, r0);
+	lqs_arc_pt(s->x1, s->y1, h, a1 - q, l1);
+	lqs_arc_pt(s->x1, s->y1, h, a1 + q, r1);
+	if (!s->curve)
+	{
+		const double P[4][2] = { { l0[0], l0[1] }, { l1[0], l1[1] }, { r1[0], r1[1] }, { r0[0], r0[1] } };
+		lqs_poly(P, 4);
+		return;
+	}
+	const double c = cos(a1 - a0);
+	if (c < 0.5 && depth < 4)
+	{
+		const double mx = 0.25 * (s->x0 + 2.0 * s->cx + s->x1), my = 0.25 * (s->y0 + 2.0 * s->cy + s->y1);
+		const LqsSeg a = { s->x0, s->y0, 0.5 * (s->x0 + s->cx), 0.5 * (s->y0 + s->cy), mx, my, 1 };
+		const LqsSeg b = { mx, my, 0.5 * (s->x1 + s->cx), 0.5 * (s->y1 + s->cy), s->x1, s->y1, 1 };
+		lqs_seg_thick(&a, h, depth + 1);
+		lqs_seg_thick(&b, h, depth + 1);
+		return;
+	}
+	const double kx = h * (sin(a0) + sin(a1)) / (1.0 + c), ky = -h * (cos(a0) + cos(a1)) / (1.0 + c);
+	const double lc[2] = { lqs_rhe(s->cx + kx), lqs_rhe(s->cy + ky) };
+	const double rc[2] = { lqs_rhe(s->cx - kx), lqs_rhe(s->cy - ky) };
+	const double Q[6][2] = { { l0[0], l0[1] }, { lc[0], lc[1] }, { l1[0], l1[1] },
+	                         { r1[0], r1[1] }, { rc[0], rc[1] }, { r0[0], r0[1] } };
+	double ar = 0.0;
+	for (int i = 0; i < 6; i++)
+	{
+		const int j = (i + 1) % 6;
+		ar += (Q[i][0] - Q[0][0]) * (Q[j][1] - Q[0][1]) - (Q[j][0] - Q[0][0]) * (Q[i][1] - Q[0][1]);
+	}
+	const int w = ar >= 0.0 ? 1 : -1;
+	lqs_quad(l0[0], l0[1], lc[0], lc[1], l1[0], l1[1], w);
+	lqs_line(l1[0], l1[1], r1[0], r1[1], w);
+	lqs_quad(r1[0], r1[1], rc[0], rc[1], r0[0], r0[1], w);
+	lqs_line(r0[0], r0[1], l0[0], l0[1], w);
+}
+
+static void lqs_seg_thin(const LqsSeg* s, int W)
+{
+	const int n = s->curve ? lowq_scan_segs(s->x0 - 2.0 * s->cx + s->x1, s->y0 - 2.0 * s->cy + s->y1, NULL) : 1;
+	double px = s->x0, py = s->y0;
+	for (int i = 1; i <= n; i++)
+	{
+		const double t = (double) i / n, u = 1.0 - t;
+		const double x = i == n ? s->x1 : u * u * s->x0 + 2.0 * u * t * s->cx + t * t * s->x1;
+		const double y = i == n ? s->y1 : u * u * s->y0 + 2.0 * u * t * s->cy + t * t * s->y1;
+		double a[2], b[2];
+		lqs_pen(W, x - px, y - py, a, b);
+		const double P[4][2] = { { px + a[0], py + a[1] }, { x + a[0], y + a[1] },
+		                         { x + b[0], y + b[1] }, { px + b[0], py + b[1] } };
+		lqs_poly(P, 4);
+		px = x; py = y;
+	}
+}
+
+static void lqs_join(double x, double y, const double din[2], const double dout[2], int W, int h, int join, double miter, int full)
+{
+	if (W <= 3)
+	{
+		double a0[2], b0[2], a1[2], b1[2];
+		lqs_pen(W, din[0], din[1], a0, b0);
+		lqs_pen(W, dout[0], dout[1], a1, b1);
+		const double A[3][2] = { { x, y }, { x + a0[0], y + a0[1] }, { x + a1[0], y + a1[1] } };
+		const double B[3][2] = { { x, y }, { x + b0[0], y + b0[1] }, { x + b1[0], y + b1[1] } };
+		lqs_poly(A, 3);
+		lqs_poly(B, 3);
+		if (full && W == 2 && (a0[0] == 0.0) != (a1[0] == 0.0))
+		{
+			const double F[4][2] = { { x, y }, { x + a0[0], y + a0[1] }, { x + a0[0] + a1[0], y + a0[1] + a1[1] }, { x + a1[0], y + a1[1] } };
+			const double K[4][2] = { { x, y }, { x + b0[0], y + b0[1] }, { x + b0[0] + b1[0], y + b0[1] + b1[1] }, { x + b1[0], y + b1[1] } };
+			lqs_poly(F, 4);
+			lqs_poly(K, 4);
+		}
+		return;
+	}
+	const double a0 = atan2(din[1], din[0]), a1 = atan2(dout[1], dout[0]);
+	double turn = a1 - a0;
+	while (turn > LQS_PI) turn -= 2.0 * LQS_PI;
+	while (turn < -LQS_PI) turn += 2.0 * LQS_PI;
+	if (fabs(turn) < 1e-9) return;
+	const double n0 = a0 + (turn > 0.0 ? -LQS_PI / 2.0 : LQS_PI / 2.0);   // outer side
+	if (join == 0) { lqs_fan(x, y, h, n0, turn); return; }
+	double P[4][2];
+	int n = 0;
+	P[n][0] = x; P[n][1] = y; n++;
+	lqs_arc_pt(x, y, h, n0, P[n]); n++;
+	const double ch = cos(0.5 * turn);
+	if (join == 2 && ch > 1e-6 && 1.0 / ch <= miter)
+	{
+		lqs_arc_pt(x, y, h / ch, n0 + 0.5 * turn, P[n]);
+		n++;
+	}
+	lqs_arc_pt(x, y, h, n0 + turn, P[n]); n++;
+	lqs_poly((const double (*)[2]) P, n);
+}
+
+static void lqs_cap(double x, double y, const double d[2], int h, int cap, int start)
+{
+	const double a = atan2(d[1], d[0]);
+	const double n0 = a + (start ? LQS_PI / 2.0 : -LQS_PI / 2.0);
+	if (cap == 1) return;
+	if (cap == 2)
+	{
+		const double r = h * 1.4142135623730951;
+		double P[4][2];
+		lqs_arc_pt(x, y, h, n0, P[0]);
+		lqs_arc_pt(x, y, r, n0 + LQS_PI / 4.0, P[1]);
+		lqs_arc_pt(x, y, r, n0 + 3.0 * LQS_PI / 4.0, P[2]);
+		lqs_arc_pt(x, y, h, n0 + LQS_PI, P[3]);
+		lqs_poly((const double (*)[2]) P, 4);
+		return;
+	}
+	if (h == 2 && (d[0] == 0.0 || d[1] == 0.0 || fabs(d[0]) == fabs(d[1]))) return;
+	lqs_fan(x, y, h, n0, LQS_PI);
+}
+
+// The stroke of one path (edges in path_data commands, start point x0 / y0 in
+// local twips; moves start further contours) at W device px. 0 = out of range
+// or nothing left after rounding.
+static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W, u32 style,
+                      int floor_pt, const double k[6])
+{
+	#define LQS_ST(px, py, X, Y) do { \
+		X = k[0] * (px) + k[1] * (py) + k[2]; Y = k[3] * (px) + k[4] * (py) + k[5]; \
+		if (!(fabs(X) < 1.0e6) || !(fabs(Y) < 1.0e6)) return 0; \
+		if (floor_pt) { X = floor(floor(4.0 * X + 0.5) * 0.25); Y = floor(floor(4.0 * Y + 0.5) * 0.25); } \
+		else { X = lqs_rhe(X); Y = lqs_rhe(Y); } } while (0)
+	const int h = W / 2, join = (int) ((style >> 4) & 3u);
+	const double miter = (double) (style >> 16) / 256.0;
+	double x, y, cx = 0.0, cy = 0.0, first[2] = { 0 }, prev[2] = { 0 }, sx, sy;
+	double lx = x0, ly = y0;
+	int have = 0, any = 0;
+	LQS_ST(x0, y0, x, y);
+	sx = x; sy = y;
+	for (u32 i = 0; i <= n; i++)
+	{
+		const float cmd = i < n ? path[i][0] : 5.0f;
+		if (cmd == 5.0f)
+		{
+			// The contour ends.
+			if (have && lx == x0 && ly == y0) lqs_join(sx, sy, prev, first, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
+			else if (have && W >= 4)
+			{
+				lqs_cap(sx, sy, first, h, style & 3u, 1);
+				lqs_cap(x, y, prev, h, (style >> 2) & 3u, 0);
+			}
+			have = 0;
+			if (i == n) break;
+			x0 = lx = path[i][1]; y0 = ly = path[i][2];
+			LQS_ST(x0, y0, x, y);
+			sx = x; sy = y;
+			continue;
+		}
+		if (cmd != 2.0f && cmd != 3.0f && cmd != 4.0f) return 0;
+		double nx, ny;
+		LQS_ST(path[i][1], path[i][2], nx, ny);
+		if (cmd == 3.0f) { cx = nx; cy = ny; continue; }
+		lx = path[i][1]; ly = path[i][2];
+		LqsSeg s = { x, y, cx, cy, nx, ny, cmd == 4.0f };
+		if (s.curve && ((cx == x && cy == y) || (cx == nx && cy == ny))) s.curve = 0;
+		if (x == nx && y == ny && !s.curve) continue;
+		double d0[2], d1[2];
+		lqs_dirs(&s, d0, d1);
+		if (have) lqs_join(x, y, prev, d0, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
+		else { first[0] = d0[0]; first[1] = d0[1]; }
+		if (W <= 3) lqs_seg_thin(&s, W);
+		else lqs_seg_thick(&s, h, 0);
+		prev[0] = d1[0]; prev[1] = d1[1];
+		have = any = 1;
+		x = nx; y = ny;
+	}
+	#undef LQS_ST
+	return any;
+}
+
+static int stroke_device_affine(const WebGPURenderContext* ctx, u32 transform_id,
+                                double k[7], double* out_scale);
+
+// A uniform perspective divisor (AVM2 z without a tilt), which
+// stroke_device_affine does not carry: leave those triangles alone.
+static int lowq_scan_divided(u32 transform_id)
+{
+	const float w = hairline_xform[(size_t) transform_id * 16 + 15];
+	return w != 1.0f && w != 0.0f;
+}
+
+// Takes the blit snap of a cached / filtered entry (tag.c cab_tie_exempt) off
+// the translation of k: Flash rounds the path points where they were BEFORE the
+// snap (visual/cache_as_bitmap/scroll_rect: a stroke centre at 329, not at the
+// snapped 329.5). The spans are drawn back through the snapped k.
+static void lowq_cab_unsnap(const WebGPURenderContext* ctx, u32 transform_id, double k[7])
+{
+	const float z = fabsf(hairline_xform[(size_t) transform_id * 16 + 10]);
+	if (z < 3.5f) return;
+	const int v = (int) (z - 4.0f);
+	const double dx = (v / 1024 - 512) / 8.0, dy = (v % 1024 - 512) / 8.0;
+	const float* p = hairline_stage;
+	k[2] -= 0.5 * (double) ctx->width * ((double) p[0] * dx + (double) p[4] * dy);
+	k[5] += 0.5 * (double) ctx->height * ((double) p[1] * dx + (double) p[5] * dy);
+}
+
+// Empties the crossing list and sets the clip.
+static void lowq_scan_begin(const WebGPURenderContext* ctx)
+{
+	lqs_cross_n = 0;
+	lqs_fail = 0;
+	// A blend / filter layer may show parts outside the stage: keep a margin.
+	lqs_x0 = -(int) ctx->width; lqs_x1 = 2 * (int) ctx->width;
+	lqs_y0 = -(int) ctx->height; lqs_y1 = 2 * (int) ctx->height;
+}
+
+// Scan-converts one fill into lqs_span (appending). 0 = keep the triangles.
+static int lowq_scan_fill(WebGPURenderContext* ctx, const float (*path)[3], u32 n,
+                          int layer, u32 id, int nonzero, const double k[7])
+{
+	lowq_scan_begin(ctx);
+	return lqs_path(path, n, layer, id, k) && lqs_fill(nonzero);
+}
+
+// Writes rects [a, b) of lqs_span as triangles in local space.
+static void lowq_scan_verts(u32* dst, size_t a, size_t b, const double k[7], u32 sx, u32 sy)
+{
+	const double det = k[0] * k[4] - k[1] * k[3];
+	for (size_t i = a; i < b; i++)
+	{
+		const LowqSpan* s = &lqs_span[i];
+		for (int j = 0; j < 6; j++)
+		{
+			const int right = (j == 1 || j == 2 || j == 4), low = (j == 2 || j == 4 || j == 5);
+			const double X = (right ? s->x1 : s->x0) - k[2], Y = (low ? s->y1 : s->y0) - k[5];
+			union { float f; u32 u; } vx, vy;
+			vx.f = (float) (( k[4] * X - k[1] * Y) / det);
+			vy.f = (float) ((-k[3] * X + k[0] * Y) / det);
+			*dst++ = vx.u; *dst++ = vy.u; *dst++ = sx; *dst++ = sy;
+		}
+	}
+}
+
+static int lowq_scan_on(void)
+{
+	static int on = -1;
+	if (on < 0) on = lowq_scan_opt("SWF_LOWQ_SCAN", 1);
+	return on;
+}
+
+// Device width of timeline stroke run r in px (as hairline_restage).
+static double lowq_scan_run_width(u32 r, const double k[7], double scale)
+{
+	const u32 rf = hairline_run_flags ? hairline_run_flags[r] : 0;
+	const int no_scale = (rf & 6u) == 6u;
+	double s = no_scale ? k[6] : scale;
+	if (hairline_flash_width && !no_scale)
+	{
+		if (rf & 4u) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
+		else if (rf & 2u) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
+	}
+	return (double) hairline_runs[r][3] * s / 20.0;
+}
+
+static int lowq_scan_stroke_on(void)
+{
+	static int on = -1;
+	if (on < 0) on = lowq_scan_opt("SWF_LOWQ_SCAN_STROKE", 1);
+	return on;
+}
+
+typedef struct { size_t vs, vn, a, b; } LowqItem;   // vertex run -> spans [a, b)
+
+// render_webgpu_draw_shape's pass: replaces the fill and stroke runs of a
+// TIMELINE draw. `offset` is the static range, `*src` the range that would be
+// drawn (the hairline pass's copy, or `offset` itself); updated in place.
+static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* src,
+                              size_t* num_verts, u32 transform_id)
+{
+#ifndef DYNAMIC_HOST
+	if (!lowq_scan_on() || &fill_run_count == NULL || fill_run_data == NULL || path_data == NULL) return;
+	const size_t nv = *num_verts, end = offset + nv;
+	u32 f0 = 0, hi = fill_run_count;
+	while (f0 < hi)
+	{
+		const u32 mid = f0 + (hi - f0) / 2;
+		if (fill_run_data[mid][0] < offset) f0 = mid + 1;
+		else hi = mid;
+	}
+	u32 f1 = f0;
+	while (f1 < fill_run_count && fill_run_data[f1][0] + fill_run_data[f1][1] <= end) f1++;
+	const int strokes = lowq_scan_stroke_on() && hairline_run_n != 0 && stroke_path_data != NULL;
+	u32 s0 = 0, s1 = 0;
+	if (strokes)
+	{
+		hi = hairline_run_n;
+		while (s0 < hi)
+		{
+			const u32 mid = s0 + (hi - s0) / 2;
+			if (hairline_runs[mid][0] < offset) s0 = mid + 1;
+			else hi = mid;
+		}
+		s1 = s0;
+		while (s1 < hairline_run_n && hairline_runs[s1][0] + hairline_runs[s1][1] <= end) s1++;
+	}
+	const size_t cap = (size_t) (f1 - f0) + (s1 - s0);
+	if (cap == 0) return;
+	double k[7], scale = 0.0;
+	if (!stroke_device_affine(ctx, transform_id, k, &scale) || lowq_scan_divided(transform_id)) return;
+	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return;
+	double kd[7];   // the drawn affine; k = the one Flash rasterises in
+	memcpy(kd, k, sizeof(kd));
+	lowq_cab_unsnap(ctx, transform_id, k);
+
+	// Scan every run first: the vertex count decides whether it fits.
+	LowqItem* it = (LowqItem*) malloc(cap * sizeof(LowqItem));
+	if (it == NULL) return;
+	size_t m = 0, out_n = nv;
+	lqs_span_n = 0;
+	for (u32 f = f0, s = s0; f < f1 || s < s1;)
+	{
+		LowqItem e;
+		e.a = lqs_span_n;
+		int ok;
+		if (f < f1 && (s >= s1 || fill_run_data[f][0] < hairline_runs[s][0]))
+		{
+			const u32* d = fill_run_data[f++];
+			e.vs = d[0]; e.vn = d[1];
+			ok = lowq_scan_fill(ctx, (const float (*)[3]) path_data + d[2], d[3], (int) (d[4] >> 16),
+			                    d[4] & 0xFFFFu, (int) d[5], k);
+		}
+		else
+		{
+			const u32* d = stroke_path_data[s];
+			e.vs = hairline_runs[s][0]; e.vn = hairline_runs[s][1];
+			const double w_px = lowq_scan_run_width(s, k, scale);
+			int W = ((int) floor(4.0 * w_px + 0.5) + 2) / 4;
+			if (W < 1) W = 1;
+			union { float f; u32 u; } x, y;
+			x.u = d[2]; y.u = d[3];
+			lowq_scan_begin(ctx);
+			ok = lqs_stroke((const float (*)[3]) path_data + d[0], d[1], x.f, y.f, W, d[4],
+			                w_px < 1.0 - 1e-6, k) && lqs_fill(1);
+			s++;
+		}
+		if (!ok) continue;
+		e.b = lqs_span_n;
+		out_n = out_n - e.vn + 6 * (e.b - e.a);
+		it[m++] = e;
+	}
+	u32* verts = NULL;
+	const u32* from = (const u32*) ctx->shape_data + offset * 4;
+	if (*src != offset)
+		from = ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (*src - ctx->dynamic_vertex_base) * 4 : NULL;
+	if (m != 0 && from != NULL && ctx->dynamic_vertex_used + out_n <= MAX_DYNAMIC_VERTICES)
+		verts = (u32*) malloc((out_n ? out_n : 1) * 4 * sizeof(u32));
+	if (verts == NULL) { free(it); return; }
+
+	size_t at = 0, o = 0;   // read / write position, vertices
+	for (size_t i = 0; i < m; i++)
+	{
+		const size_t rs = it[i].vs - offset;
+		memcpy(verts + o * 4, from + at * 4, (rs - at) * 4 * sizeof(u32));
+		o += rs - at;
+		lowq_scan_verts(verts + o * 4, it[i].a, it[i].b, kd, from[rs * 4 + 2] | 0x1000u, from[rs * 4 + 3]);
+		o += 6 * (it[i].b - it[i].a);
+		at = rs + it[i].vn;
+	}
+	memcpy(verts + o * 4, from + at * 4, (nv - at) * 4 * sizeof(u32));
+	o += nv - at;
+	const u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
+	ctx->dynamic_vertex_used += (u32) o;
+	if (o != 0) stage_dyn_verts(ctx, vert_base, verts, (u32) o);
+	*src = vert_base;
+	*num_verts = o;
+	free(verts);
+	free(it);
+#else
+	(void) ctx; (void) offset; (void) src; (void) num_verts; (void) transform_id;
+#endif
+}
+
+// The drawing-API path the next draw holds (render_webgpu_lowq_*_path).
+static struct { const float (*path)[3]; u32 n, vertex_count, flags, style; int stroke, nonzero; double decl; } g_lowq_next;
+
+// render_webgpu_draw_shape's pass for that draw: `offset` is its soup in the
+// dynamic region (already staged), replaced by the scan's rects.
+static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* num_verts, u32 transform_id)
+{
+	const float (*path)[3] = g_lowq_next.path;
+	g_lowq_next.path = NULL;
+	if (path == NULL || g_lowq_next.vertex_count != *num_verts || !lowq_scan_on()) return;
+	if (*offset < ctx->dynamic_vertex_base || ctx->dyn_vtx_staging == NULL) return;
+	double k[7], scale = 0.0;
+	if (!stroke_device_affine(ctx, transform_id, k, &scale) || lowq_scan_divided(transform_id)) return;
+	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return;
+	double kd[7];   // the drawn affine; k = the one Flash rasterises in
+	memcpy(kd, k, sizeof(kd));
+	lowq_cab_unsnap(ctx, transform_id, k);
+	lqs_span_n = 0;
+	if (!g_lowq_next.stroke)
+	{
+		if (!lowq_scan_fill(ctx, path, g_lowq_next.n, -1, 0, g_lowq_next.nonzero, k)) return;
+	}
+	else
+	{
+		if (!lowq_scan_stroke_on() || g_lowq_next.n == 0 || path[0][0] != 5.0f) return;
+		double s = scale;
+		const u32 f = g_lowq_next.flags & 6u;
+		if (f == 6u) s = k[6];
+		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
+		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
+		const double w_px = g_lowq_next.decl * s / 20.0;
+		int W = ((int) floor(4.0 * w_px + 0.5) + 2) / 4;
+		if (W < 1) W = 1;
+		lowq_scan_begin(ctx);
+		if (!lqs_stroke(path, g_lowq_next.n, path[0][1], path[0][2], W, g_lowq_next.style,
+		                w_px < 1.0 - 1e-6, k) || !lqs_fill(1)) return;
+	}
+	const size_t o = 6 * lqs_span_n;
+	if (ctx->dynamic_vertex_used + o > MAX_DYNAMIC_VERTICES) return;
+	const u32* from = ctx->dyn_vtx_staging + (*offset - ctx->dynamic_vertex_base) * 4;
+	const u32 sx = from[2] | 0x1000u, sy = from[3];
+	const u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
+	if (o != 0)
+	{
+		u32* verts = (u32*) malloc(o * 4 * sizeof(u32));
+		if (verts == NULL) return;
+		lowq_scan_verts(verts, 0, lqs_span_n, kd, sx, sy);
+		ctx->dynamic_vertex_used += (u32) o;
+		stage_dyn_verts(ctx, vert_base, verts, (u32) o);
+		free(verts);
+	}
+	*offset = vert_base;
+	*num_verts = o;
+}
+#endif
+
+void render_webgpu_lowq_fill_path(WebGPURenderContext* ctx, const float (*path)[3], u32 n, int nonzero, u32 vertex_count)
+{
+	(void) ctx;
+#if MSAA_SAMPLES == 1
+	g_lowq_next.path = n ? path : NULL;
+	g_lowq_next.n = n;
+	g_lowq_next.vertex_count = vertex_count;
+	g_lowq_next.stroke = 0;
+	g_lowq_next.nonzero = nonzero;
+#else
+	(void) path; (void) n; (void) nonzero; (void) vertex_count;
+#endif
+}
+
+void render_webgpu_lowq_stroke_path(WebGPURenderContext* ctx, const float (*path)[3], u32 n, double decl_twips, u32 flags, u32 style, u32 vertex_count)
+{
+	(void) ctx;
+#if MSAA_SAMPLES == 1
+	g_lowq_next.path = n ? path : NULL;
+	g_lowq_next.n = n;
+	g_lowq_next.vertex_count = vertex_count;
+	g_lowq_next.stroke = 1;
+	g_lowq_next.decl = decl_twips;
+	g_lowq_next.flags = flags;
+	g_lowq_next.style = style;
+#else
+	(void) path; (void) n; (void) decl_twips; (void) flags; (void) style; (void) vertex_count;
+#endif
+}
+
 // ---------------------------------------------------------------------------
 // render_webgpu_draw_shape
 // ---------------------------------------------------------------------------
@@ -4833,7 +5778,18 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 	// Ruffle rasterises only a masker's fill geometry into the stencil.
 	num_verts = mask_stencil_vert_count(ctx, offset, num_verts);
 	// Timeline strokes thinner than one device pixel are re-expanded.
+#if MSAA_SAMPLES == 1
+	{
+		// quality=LOW: fills are scan-converted (lowq_scan).
+		const size_t range = offset;
+		offset = hairline_restage(ctx, offset, num_verts, transform_id);
+		lowq_scan_restage(ctx, range, &offset, &num_verts, transform_id);
+		lowq_scan_dynamic(ctx, &offset, &num_verts, transform_id);
+		if (num_verts == 0) return;
+	}
+#else
 	offset = hairline_restage(ctx, offset, num_verts, transform_id);
+#endif
 	// Set vertex buffer with byte offset
 	uint64_t byte_offset = offset * 4 * sizeof(u32);
 	uint64_t byte_size = num_verts * 4 * sizeof(u32);
