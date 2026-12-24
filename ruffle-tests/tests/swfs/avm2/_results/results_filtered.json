@@ -6,19 +6,19 @@
     "total_available": 1391,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 21,
+    "ignored_count": 20,
     "filtered": true
   },
-  "total": 1370,
+  "total": 1371,
   "pass": 1363,
-  "ruffle_matched": 6,
+  "ruffle_matched": 7,
   "fail": 1,
-  "pass_rate": 99.5,
-  "effective_pass": 1369,
+  "pass_rate": 99.4,
+  "effective_pass": 1370,
   "effective_pass_rate": 99.9,
   "breakdown": {
     "output_mismatch": 1,
-    "ruffle_matched": 6
+    "ruffle_matched": 7
   },
   "tests": [
     {
@@ -17134,6 +17134,25 @@
       },
       "duration": 8.27,
       "status": "pass"
+    },
+    {
+      "test": "soundchannel_soundcomplete",
+      "phases": {
+        "recomp": 0.01,
+        "compile": 7.706,
+        "run": 0.005
+      },
+      "num_frames": 25,
+      "lines": {
+        "actual_lines": 6,
+        "expected_lines": 16,
+        "matching_lines": 6
+      },
+      "duration": 7.73,
+      "ruffle_diff_count": 10,
+      "ours_diff_count": 10,
+      "status": "ruffle_matched",
+      "detail": "diffs 10 \u2286 ruffle 10"
     },
     {
       "test": "soundchannel_soundtransform",

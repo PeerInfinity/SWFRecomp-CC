@@ -1,8 +1,8 @@
 {
 "metadata": {
-"generated": "2026-12-24T13:44:21.036693+00:00",
+"generated": "2026-12-24T21:59:36.688286+00:00",
 "suite": "visual",
-"ruffle_commit": "a2040c9aea45a91f73cfef708bf5f8a9b74446a4",
+"ruffle_commit": "8ac301c9348f11229d988b301eec4727d758e2fe",
 "tests": 157
 },
 "tests": {
@@ -860,12 +860,18 @@
 "simple_shapes/masks": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "simple_shapes/masks_equal_clipdepth": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "simple_shapes/overlaps": {
 "toml": true,

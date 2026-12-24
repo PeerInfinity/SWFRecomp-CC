@@ -15,7 +15,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 |-------|-----:|-----:|-----:|------:|-----:|-----:|--------|
 | audio | 4 | 0 | 1 | 5 | 80.0% | 80.0% | [details](../tests/swfs/audio/_results/results_filtered.md) |
 | avm1 | 865 | 4 | 4 | 873 | 99.1% | 99.5% | [details](../tests/swfs/avm1/_results/results_filtered.md) |
-| avm2 | 1363 | 6 | 1 | 1370 | 99.5% | 99.9% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
+| avm2 | 1363 | 7 | 1 | 1371 | 99.4% | 99.9% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
 | fonts | 10 | 1 | 0 | 11 | 90.9% | 100% | [details](../tests/swfs/fonts/_results/results_filtered.md) |
 | from_avmplus | 1571 | 1 | 0 | 1572 | 99.9% | 100% | [details](../tests/swfs/from_avmplus/_results/results_filtered.md) |
 | from_gnash/actionscript.all | 212 | 97 | 43 | 352 | 60.2% | 87.8% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_filtered.md) |
@@ -33,12 +33,12 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 12 | 0 | 0 | 12 | 100% | 100% | [details](../tests/swfs/text/_results/results_filtered.md) |
 | timeline | 21 | 0 | 0 | 21 | 100% | 100% | [details](../tests/swfs/timeline/_results/results_filtered.md) |
 | visual | 155 | 2 | 0 | 157 | 98.7% | 100% | [details](../tests/swfs/visual/_results/results_filtered.md) |
-| **Upstream corpus** (all but regression) | **4613** | **133** | **57** | **4803** | **96.0%** | **98.8%** | |
-| **Total** (upstream + this project's own suite) | **5046** | **133** | **57** | **5236** | **96.4%** | **98.9%** | |
+| **Upstream corpus** (all but regression) | **4613** | **134** | **57** | **4804** | **96.0%** | **98.8%** | |
+| **Total** (upstream + this project's own suite) | **5046** | **134** | **57** | **5237** | **96.4%** | **98.9%** | |
 
 *Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
-*58 tests ignored.*
+*57 tests ignored.*
 
 ## Line-Level Accuracy
 
@@ -46,7 +46,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 |-------|--------:|---------:|---------:|
 | audio | 18 | 24 | 75.0% |
 | avm1 | 126,676 | 129,827 | 97.6% |
-| avm2 | 173,090 | 173,274 | 99.9% |
+| avm2 | 173,096 | 173,290 | 99.9% |
 | fonts | 1,174 | 1,188 | 98.8% |
 | from_avmplus | 85,969 | 85,970 | 100.00% |
 | from_gnash/actionscript.all | 78,346 | 82,021 | 95.5% |
@@ -64,7 +64,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 979 | 979 | 100% |
 | timeline | 432 | 432 | 100% |
 | visual | 366 | 415 | 88.2% |
-| **Total** | **483,663** | **491,351** | **98.4%** |
+| **Total** | **483,669** | **491,367** | **98.4%** |
 
 ## Failure Breakdown
 
@@ -72,7 +72,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 |-------|-----------------:|----------------:|
 | audio | 1 | - |
 | avm1 | 4 | 4 |
-| avm2 | 1 | 6 |
+| avm2 | 1 | 7 |
 | fonts | - | 1 |
 | from_avmplus | - | 1 |
 | from_gnash/actionscript.all | 43 | 97 |
@@ -90,7 +90,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | - | - |
 | timeline | - | - |
 | visual | - | 2 |
-| **Total** | **57** | **133** |
+| **Total** | **57** | **134** |
 
 ## Near-Passing Tests (≥80% line match)
 
@@ -173,10 +173,10 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 
 ### avm2
 
-- **Pass:** 1363/1370 (99.5%)
-- **Ignored:** 21 tests
+- **Pass:** 1363/1371 (99.4%)
+- **Ignored:** 20 tests
 - **Duration:** 4h15m34s across 30 shards
-- **Lines:** 173,090/173,274 matching (99.9%)
+- **Lines:** 173,096/173,290 matching (99.9%)
 - **Avg test duration:** 10.9s — slowest: `away3d_advanced_shallow_water_demo` (75.7s)
 
 ### fonts

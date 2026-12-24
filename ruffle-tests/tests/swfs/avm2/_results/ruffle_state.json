@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-24T18:15:29.811649+00:00",
+"generated": "2026-12-24T21:59:36.688286+00:00",
 "suite": "avm2",
 "ruffle_commit": "8ac301c9348f11229d988b301eec4727d758e2fe",
 "tests": 1389
@@ -1732,7 +1732,10 @@
 "displayobject_opaque_background": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "displayobject_parent": {
 "toml": true,
@@ -2472,7 +2475,10 @@
 "error_1034_debug_string": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"test.toml"
+]
 },
 "error_geterrormessage": {
 "toml": true,
@@ -5548,7 +5554,10 @@
 "soundchannel_soundcomplete": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"test.toml"
+]
 },
 "soundchannel_soundtransform": {
 "toml": true,

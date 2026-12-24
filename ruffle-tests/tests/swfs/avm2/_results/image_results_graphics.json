@@ -1,978 +1,340 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T13:43:58.085277+00:00",
+    "timestamp": "2026-12-24T21:56:59.605733+00:00",
     "suite": "avm2",
     "stem": "results_graphics",
-    "git_sha": "4ac92a1551ff9f7b928b0599424f5619e93fd127",
+    "git_sha": "6d130077c6ca23e93bd1b375618c1337daa58167",
     "source": "results_graphics.json",
-    "incomplete": false,
-    "run_id": "51580925053",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51580925053",
+    "incomplete": true,
+    "run_id": "51656490938",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51656490938",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 116,
   "comparisons": 131,
   "ignored": 1,
-  "pass": 110,
-  "fail": 21,
-  "skip": 0,
+  "pass": 84,
+  "fail": 17,
+  "skip": 30,
   "no_render": 0,
   "fail_known_failure": 6,
   "ruffle_matched_fail": 0,
-  "pass_rate": 84.0,
+  "pass_rate": 64.1,
   "results": [
     {
       "suite": "avm2",
       "test": "away3d_advanced_shallow_water_demo",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "fail",
-      "message": "Image comparison failed: 1064190 outliers exceed limit of 400, max difference 255",
-      "reason": "pixel_mismatch",
-      "max_diff": 255,
-      "expected_source": "repo",
-      "width": 960,
-      "height": 700,
-      "total_channels": 2688000,
-      "diff_channels": 1937475,
-      "mean_diff": 33.2712,
-      "checks": [
-        {
-          "tolerance": 30,
-          "max_outliers": 400,
-          "outliers": 1064190,
-          "passed": false
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 1064190,
-      "max_outliers": 400,
-      "tolerance": 30,
-      "excess_outliers": 1063790
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmap_pixelsnapping",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
       "ignored_upstream": "ignore = true",
       "status": "ignored",
-      "message": "Image comparison failed: 5727 outliers exceed limit of 0, max difference 255",
-      "reason": "pixel_mismatch",
-      "max_diff": 255,
-      "would_pass": false,
-      "expected_source": "repo",
-      "width": 350,
-      "height": 500,
-      "total_channels": 700000,
-      "diff_channels": 5727,
-      "mean_diff": 2.0863,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 5727,
-          "passed": false
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 5727,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 5727
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmap_subclass_properties",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 500,
-      "height": 375,
-      "total_channels": 750000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_applyfilter_blur",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "fail",
-      "message": "Image comparison failed: 47515 outliers exceed limit of 0, max difference 238",
-      "reason": "pixel_mismatch",
-      "max_diff": 238,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 700,
-      "total_channels": 1540000,
-      "diff_channels": 233301,
-      "mean_diff": 2.8188,
-      "checks": [
-        {
-          "tolerance": 12,
-          "max_outliers": 0,
-          "outliers": 47515,
-          "passed": false
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 47515,
-      "max_outliers": 0,
-      "tolerance": 12,
-      "excess_outliers": 47515
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_applyfilter_colormatrix",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
-      "max_diff": 1,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 700,
-      "total_channels": 1540000,
-      "diff_channels": 48117,
-      "mean_diff": 0.0312,
-      "checks": [
-        {
-          "tolerance": 2,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 2,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_applyfilter_destpoint",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 600,
-      "height": 400,
-      "total_channels": 960000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_applyfilter_destpoint_edges",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": true,
-      "status": "pass",
-      "message": "Image check passed: 3 outliers (limit 35), max difference 2",
-      "max_diff": 2,
-      "expected_source": "repo",
-      "width": 600,
-      "height": 500,
-      "total_channels": 1200000,
-      "diff_channels": 50335,
-      "mean_diff": 0.0419,
-      "checks": [
-        {
-          "tolerance": 1,
-          "max_outliers": 35,
-          "outliers": 3,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 3,
-      "max_outliers": 35,
-      "tolerance": 1,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_clone",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 400,
-      "total_channels": 880000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_colortransform",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
-      "max_diff": 4,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 400,
-      "total_channels": 880000,
-      "diff_channels": 48697,
-      "mean_diff": 0.0554,
-      "checks": [
-        {
-          "tolerance": 5,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 5,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_copychannel",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 256,
-      "height": 128,
-      "total_channels": 131072,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_copypixels",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
-      "max_diff": 1,
-      "expected_source": "repo",
-      "width": 900,
-      "height": 900,
-      "total_channels": 3240000,
-      "diff_channels": 1120,
-      "mean_diff": 0.0003,
-      "checks": [
-        {
-          "tolerance": 2,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 2,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "fail",
-      "message": "Image comparison failed: 753 outliers exceed limit of 600, max difference 255 (check tol 128; 1 of 3 checks failed)",
-      "reason": "pixel_mismatch",
-      "max_diff": 255,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 600,
-      "total_channels": 1320000,
-      "diff_channels": 4922,
-      "mean_diff": 0.2125,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 5200,
-          "outliers": 4922,
-          "passed": true
-        },
-        {
-          "tolerance": 64,
-          "max_outliers": 1500,
-          "outliers": 1445,
-          "passed": true
-        },
-        {
-          "tolerance": 128,
-          "max_outliers": 600,
-          "outliers": 753,
-          "passed": false
-        }
-      ],
-      "applicable_checks": 3,
-      "failed_checks": 1,
-      "outliers": 753,
-      "max_outliers": 600,
-      "tolerance": 128,
-      "excess_outliers": 153
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_alpha_erase",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 400,
-      "total_channels": 880000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_cab_quality",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 80 outliers (limit 80), max difference 32",
-      "max_diff": 32,
-      "expected_source": "repo",
-      "width": 160,
-      "height": 160,
-      "total_channels": 102400,
-      "diff_channels": 80,
-      "mean_diff": 0.025,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 80,
-          "outliers": 80,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 80,
-      "max_outliers": 80,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_colortransform",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
-      "max_diff": 1,
-      "expected_source": "repo",
-      "width": 500,
-      "height": 375,
-      "total_channels": 750000,
-      "diff_channels": 10000,
-      "mean_diff": 0.0133,
-      "checks": [
-        {
-          "tolerance": 1,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 1,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_cpu_overwrite_gpu",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 50,
-      "height": 50,
-      "total_channels": 10000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_filters",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": true,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 200,
-      "height": 100,
-      "total_channels": 80000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_masks",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 200,
-      "height": 100,
-      "total_channels": 80000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_rotation",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 400,
-      "total_channels": 880000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_self_via_graphic",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 400,
-      "total_channels": 880000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_draw_stage",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 80,
-      "height": 80,
-      "total_channels": 25600,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_drawwithquality",
       "comparison": "high__output.high",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
       "subtest": "high",
       "png_name": "output.high",
-      "status": "pass",
-      "message": "Image check passed: 3073 outliers (limit 3204), max difference 255",
-      "max_diff": 255,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 600,
-      "total_channels": 1320000,
-      "diff_channels": 4922,
-      "mean_diff": 0.2125,
-      "checks": [
-        {
-          "tolerance": 16,
-          "max_outliers": 3204,
-          "outliers": 3073,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 3073,
-      "max_outliers": 3204,
-      "tolerance": 16,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_drawwithquality",
       "comparison": "low__output.low",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
       "subtest": "low",
       "png_name": "output.low",
-      "status": "pass",
-      "message": "Image check passed: 3094 outliers (limit 3200), max difference 255",
-      "max_diff": 255,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 600,
-      "total_channels": 1320000,
-      "diff_channels": 4844,
-      "mean_diff": 0.2309,
-      "checks": [
-        {
-          "tolerance": 16,
-          "max_outliers": 3200,
-          "outliers": 3094,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 3094,
-      "max_outliers": 3200,
-      "tolerance": 16,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_embedded",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 400,
-      "total_channels": 880000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_encode_jpeg_visual",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 8",
-      "max_diff": 8,
-      "expected_source": "repo",
-      "width": 540,
-      "height": 100,
-      "total_channels": 216000,
-      "diff_channels": 20939,
-      "mean_diff": 0.1502,
-      "checks": [
-        {
-          "tolerance": 14,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 14,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_encode_png_visual",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
-      "max_diff": 1,
-      "expected_source": "repo",
-      "width": 540,
-      "height": 100,
-      "total_channels": 216000,
-      "diff_channels": 6822,
-      "mean_diff": 0.0316,
-      "checks": [
-        {
-          "tolerance": 2,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 2,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_fillrect",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 400,
-      "total_channels": 880000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_filter_sourcerect",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 1700), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 500,
-      "total_channels": 1100000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 5,
-          "max_outliers": 1700,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 1700,
-      "tolerance": 5,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_opaque",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "fail",
-      "message": "Image comparison failed: 4 outliers exceed limit of 0, max difference 128",
-      "reason": "pixel_mismatch",
-      "max_diff": 128,
-      "expected_source": "repo",
-      "width": 550,
-      "height": 400,
-      "total_channels": 880000,
-      "diff_channels": 4,
-      "mean_diff": 0.0006,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 4,
-          "passed": false
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 4,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 4
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_pixeldissolve_image",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 500,
-      "height": 375,
-      "total_channels": 750000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 1,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 1,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
       "test": "bitmapdata_sync",
       "comparison": "output",
-      "trace_status": "pass",
+      "trace_status": null,
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
-      "max_diff": 0,
-      "expected_source": "repo",
-      "width": 150,
-      "height": 150,
-      "total_channels": 90000,
-      "diff_channels": 0,
-      "mean_diff": 0.0,
-      "checks": [
-        {
-          "tolerance": 0,
-          "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
-        }
-      ],
-      "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
-      "max_outliers": 0,
-      "tolerance": 0,
-      "excess_outliers": 0
+      "status": "skip",
+      "reason": "test_not_run",
+      "message": "no image comparison recorded for this run"
     },
     {
       "suite": "avm2",
@@ -1384,29 +746,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 456 outliers exceed limit of 0, max difference 255",
+      "message": "Image comparison failed: 36 outliers exceed limit of 0, max difference 255",
       "reason": "pixel_mismatch",
       "max_diff": 255,
       "expected_source": "repo",
       "width": 200,
       "height": 200,
       "total_channels": 160000,
-      "diff_channels": 456,
-      "mean_diff": 0.7268,
+      "diff_channels": 36,
+      "mean_diff": 0.0574,
       "checks": [
         {
           "tolerance": 1,
           "max_outliers": 0,
-          "outliers": 456,
+          "outliers": 36,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 456,
+      "outliers": 36,
       "max_outliers": 0,
       "tolerance": 1,
-      "excess_outliers": 456
+      "excess_outliers": 36
     },
     {
       "suite": "avm2",

@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T13:43:55.502794+00:00",
-    "old_git_sha": "4ac92a1551ff9f7b928b0599424f5619e93fd127",
-    "new_timestamp": "2026-12-24T18:15:22.605498+00:00",
-    "new_git_sha": "5922d822eb55f6b434075da17344cb487fd52dbd",
+    "old_timestamp": "2026-12-24T18:15:22.605498+00:00",
+    "old_git_sha": "5922d822eb55f6b434075da17344cb487fd52dbd",
+    "new_timestamp": "2026-12-24T21:56:57.018189+00:00",
+    "new_git_sha": "6d130077c6ca23e93bd1b375618c1337daa58167",
     "partial": false,
     "same_commit": false
   },
@@ -13,10 +13,10 @@
     "old_effective_pass": 433,
     "old_total": 433,
     "old_pass_rate": 100.0,
-    "new_pass": 433,
+    "new_pass": 434,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 433,
-    "new_total": 433,
+    "new_effective_pass": 434,
+    "new_total": 434,
     "new_pass_rate": 100.0,
     "old_mismatched_lines": 0,
     "new_mismatched_lines": 0,
@@ -26,8 +26,21 @@
     "newly_failing": 0,
     "status_changed": 0,
     "unchanged": 433,
-    "added": 0,
+    "added": 1,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "lowq_cap_probe",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    }
+  ]
 }
