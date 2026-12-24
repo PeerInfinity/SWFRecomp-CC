@@ -1083,6 +1083,8 @@ const Avm2MovieTables* avm2_display_child_movie(uint32_t i);
 // Which movie does this ABC file belong to? NULL = the MAIN movie (Ruffle
 // Activation::caller_movie_or_root()'s `or_root` arm).
 const Avm2MovieTables* avm2_display_movie_for_abc(const Avm2AbcFileData* f);
+// Was this movie loaded over http(s)?
+int avm2_display_movie_is_remote(const Avm2MovieTables* t);
 // Does the movie DEFINE this character? (Ruffle library.character_by_id.)
 // A SymbolClass binding to an id that names nothing binds the ROOT class.
 int avm2_display_char_is_defined(uint16_t char_id);

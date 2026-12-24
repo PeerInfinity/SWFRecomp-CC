@@ -25,6 +25,7 @@
 #include <actionmodern/avm1_filter_kernels.h>
 
 #define AVM2_BITMAP_KERNELS_ONLY 1
+#define DM_SAMPLE_ROUND 1e-6   // truncate (see dm_sample_repeat)
 #define avm2_alloc avm1_fk_alloc
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -102,6 +103,30 @@ void avm1_filter_kernels_rect(uint32_t bmp_w, uint32_t bmp_h, int32_t rect[4],
 	bd_filter_rect(bmp_w, bmp_h, rect, &fv, p->angle_deg, &map);
 }
 
+static void fk_copy_region(Avm2BitmapDataExt* dst, Avm2BitmapDataExt* src,
+                           int32_t sx, int32_t sy, int32_t sw, int32_t sh,
+                           int32_t dx, int32_t dy)
+{
+	// bd_apply_filter's pass-through (Ruffle is_filter_supported false:
+	// "treat this like a copy"): the clipped source rect, unpremultiplied
+	// and re-premultiplied for the target's transparency.
+	PixelRegion src_region = pr_for_region_i32(sx, sy, sw, sh);
+	pr_clamp(&src_region, src->width, src->height);
+	PixelRegion dst_region = pr_whole(dst->width, dst->height);
+	pr_clamp_intersection(&dst_region, dx, dy, (int32_t) src_region.x_min,
+	                      (int32_t) src_region.y_min, (int32_t) pr_w(&src_region),
+	                      (int32_t) pr_h(&src_region), &src_region);
+	uint32_t rw = pr_w(&dst_region), rh = pr_h(&dst_region);
+	for (uint32_t y = 0; y < rh; y++)
+		for (uint32_t x = 0; x < rw; x++)
+		{
+			uint32_t raw = bd_get_raw(src, src_region.x_min + x, src_region.y_min + y);
+			uint32_t straight = src->transparency ? unmul(raw) : raw;
+			bd_set_raw(dst, dst_region.x_min + x, dst_region.y_min + y,
+			           premul(straight, dst->transparency));
+		}
+}
+
 int avm1_filter_kernels_apply(SWFAppContext* app,
                               uint32_t* dst_px, uint32_t dst_w, uint32_t dst_h, int dst_transparent,
                               uint32_t* src_px, uint32_t src_w, uint32_t src_h, int src_transparent,
@@ -156,7 +181,8 @@ int avm1_filter_kernels_apply(SWFAppContext* app,
 	}
 	else if (f->kind == AVM2_FILTER_DISPLACEMENT_MAP)
 	{
-		// bd_apply_filter's displacement arm. No usable map: target untouched.
+		// bd_apply_filter's displacement arm. No usable map (undefined, or
+		// disposed): FP32 copies the source (regression/avm1_flash_misc_capture).
 		PixelRegion src_region = pr_for_region_i32(sx, sy, sw, sh);
 		pr_clamp(&src_region, src.width, src.height);
 		uint32_t ox = src_region.x_min, oy = src_region.y_min, pitch = pr_w(&src_region);
@@ -178,28 +204,13 @@ int avm1_filter_kernels_apply(SWFAppContext* app,
 				}
 			heap_free(app, moved);
 		}
+		else
+			fk_copy_region(&dst, &src, sx, sy, sw, sh, dx, dy);
 	}
 	else if (f->kind == AVM2_FILTER_GRADIENT_GLOW || f->kind == AVM2_FILTER_GRADIENT_BEVEL
 	         || f->kind == AVM2_FILTER_CONVOLUTION)
 	{
-		// bd_apply_filter's pass-through (Ruffle is_filter_supported false:
-		// "treat this like a copy"): the clipped source rect, unpremultiplied
-		// and re-premultiplied for the target's transparency.
-		PixelRegion src_region = pr_for_region_i32(sx, sy, sw, sh);
-		pr_clamp(&src_region, src.width, src.height);
-		PixelRegion dst_region = pr_whole(dst.width, dst.height);
-		pr_clamp_intersection(&dst_region, dx, dy, (int32_t) src_region.x_min,
-		                      (int32_t) src_region.y_min, (int32_t) pr_w(&src_region),
-		                      (int32_t) pr_h(&src_region), &src_region);
-		uint32_t rw = pr_w(&dst_region), rh = pr_h(&dst_region);
-		for (uint32_t y = 0; y < rh; y++)
-			for (uint32_t x = 0; x < rw; x++)
-			{
-				uint32_t raw = bd_get_raw(&src, src_region.x_min + x, src_region.y_min + y);
-				uint32_t straight = src.transparency ? unmul(raw) : raw;
-				bd_set_raw(&dst, dst_region.x_min + x, dst_region.y_min + y,
-				           premul(straight, dst.transparency));
-			}
+		fk_copy_region(&dst, &src, sx, sy, sw, sh, dx, dy);
 	}
 	else
 		handled = 0;

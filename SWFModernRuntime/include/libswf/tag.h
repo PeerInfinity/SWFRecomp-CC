@@ -326,6 +326,8 @@ int32_t ng_getSoundDuration(u16 char_id);
 // The registry records WHICH array the pixels are in, not just where in one:
 // `pixels` already has the emitting movie's base folded in.
 int ng_getBitmapMetadata(u16 char_id, const u8** out_pixels, size_t* out_size, u32* out_width, u32* out_height);
+int ng_bitmapHasNoAlpha(u16 char_id);
+void defineBitmapNoAlpha(u16 char_id);
 void ng_registerBitmapMetadata(u16 char_id, const u8* pixels, size_t size, u32 width, u32 height);
 // CPU access to a timeline bitmap by its registration index (= renderer upload
 // order = the recompiler's bitmap-fill style id), root movie only. Used by the

@@ -18012,7 +18012,7 @@ void ng_display_cleanup_unplaced_after(SWFAppContext* app_context, size_t target
 // `pixels` is an absolute pointer into the DEFINING movie's bitmap_data, not an
 // offset: a loaded child SWF owns a separate array, so an offset on its own
 // names nothing (see defineBitmap in tag.h).
-static struct bitmap_def_ent { u16 char_id; const u8* pixels; size_t size; u32 width; u32 height; } *g_bitmap_defs;
+static struct bitmap_def_ent { u16 char_id; u8 no_alpha; const u8* pixels; size_t size; u32 width; u32 height; } *g_bitmap_defs;
 static size_t g_bitmap_defs_cap = 0;
 static int g_bitmap_def_count = 0;
 
@@ -18027,6 +18027,23 @@ int ng_getBitmapMetadata(u16 char_id, const u8** out_pixels, size_t* out_size, u
 			return 1;
 		}
 	}
+	return 0;
+}
+
+// Emitted after the defineBitmap of a tag that carries no alpha plane
+// (DefineBits, DefineBitsJPEG2).
+void defineBitmapNoAlpha(u16 char_id)
+{
+	for (int i = g_bitmap_def_count - 1; i >= 0; i--) {
+		if (g_bitmap_defs[i].char_id == char_id) { g_bitmap_defs[i].no_alpha = 1; return; }
+	}
+}
+
+int ng_bitmapHasNoAlpha(u16 char_id)
+{
+	// Same entry as ng_getBitmapMetadata: the first of that id.
+	for (int i = 0; i < g_bitmap_def_count; i++)
+		if (g_bitmap_defs[i].char_id == char_id) return g_bitmap_defs[i].no_alpha;
 	return 0;
 }
 
@@ -18047,6 +18064,7 @@ void ng_registerBitmapMetadata(u16 char_id, const u8* pixels, size_t size, u32 w
 	if ((size_t)g_bitmap_def_count < g_bitmap_defs_cap
 	    || ng_table_grow((void**)&g_bitmap_defs, &g_bitmap_defs_cap, sizeof(*g_bitmap_defs), 128)) {
 		g_bitmap_defs[g_bitmap_def_count].char_id = char_id;
+		g_bitmap_defs[g_bitmap_def_count].no_alpha = 0;
 		g_bitmap_defs[g_bitmap_def_count].pixels = pixels;
 		g_bitmap_defs[g_bitmap_def_count].size = size;
 		g_bitmap_defs[g_bitmap_def_count].width = width;

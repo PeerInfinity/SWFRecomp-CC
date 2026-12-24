@@ -216,6 +216,7 @@ namespace SWFRecomp
 	public:
 		SWFHeader header;
 		char* swf_buffer;
+		size_t swf_buffer_len = 0;
 		char* cur_pos;
 		// First RECORDHEADER after the SWF header (AVM2 timeline pass).
 		char* tags_start = nullptr;
@@ -525,6 +526,10 @@ namespace SWFRecomp
 		SWF(Context& context);
 
 		void finalizeAbcEmit();
+		// Emits one script function per pending jump out of a DoAction body
+		// (SWFAction::OutOfBodyJump), until none is left.
+		void emitOutOfBodyJumps(Context& context, SWFAction& action,
+		                        std::map<char*, std::string>& script_map);
 		
 		void parseMatrix(MATRIX& matrix_out);
 		void parseAllTags(Context& context);

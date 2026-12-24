@@ -1800,3 +1800,31 @@ re-captured on our FP32 projector in this session, so anything beyond the golden
 - **Slot ids past the trait count** (`avm2/slot_holes_fail`, `avm2/slot_id_exceeds_trait_count`; FP32 captures in the
   s29 slot-id entry above). Now implemented: the ABC is rejected at load with VerifyError #1107. Classes with an
   ancestor outside the ABC other than `Object` are not checked (`avm2/slots_force_autoassigned`).
+
+## s31 AVM1 jumps, levels, transforms, hit tests and BitmapData (s31 w2-avm1-rows, 2026-12-23)
+
+Each rule is what the row's `output.txt` (upstream's Flash recording) or the named FP32 capture shows; Ruffle prints the
+row's `output.ruffle.txt`. Anything beyond that is marked unverified. **Decision for all:** match Flash (landed).
+Prune criterion: Ruffle passes the named row.
+
+- **Jump out of a DoAction body** (`avm1/jump_to_header`). Flash runs whatever bytes the branch lands on, here the SWF
+  header, until an End action. Ruffle stops at the edge of the tag.
+- **`swapDepths` on a level** (`from_gnash/misc-mtasc.all/levels`). `_level5.swapDepths(10)` moves the movie to
+  `_level16394`; `_level5` is then undefined. `_target` follows the new number, the string form of the clip does not. A
+  second `swapDepths` does nothing. Unverified: two moved levels that exchange depths.
+- **ColorTransform multipliers** (`from_gnash/actionscript.all/Transform-v8`) wrap to the low 16 bits of an 8.8 number
+  instead of clamping, and a multiplier outside int32 gives 0.
+- **`_xscale`, `_yscale`, `_rotation` after `transform.matrix = m`** (same row) keep the value from before if script had
+  already read or set one of them.
+- **`BitmapData.loadBitmap`** (`from_gnash/misc-ming.all/loading/LoadBitmapTest`): a JPEG gives `transparent == false`, and
+  a call whose `this` is a movie clip returns undefined. Unverified: DefineBitsLossless without alpha (we keep `true`).
+- **`BitmapData.draw` of a clip with a `setMask` mask** (`from_gnash/actionscript.all/BitmapData-v8`): the matrix moves the
+  source only, not the mask.
+- **`hitTest(x, y, true)` and `setMask`** (`from_gnash/misc-ming.all/masks_test`): a mask is hit when it has a button event
+  handler. When two clips mask each other only the newer `setMask` counts. A clip placed by the timeline that has been a
+  mask stays unhittable without a handler; one made by script does not.
+- **`hitTest(x, y, true)` on a Drawing API stroke** (`regression/avm1_hittest_hairline`, FP32 capture;
+  `from_gnash/misc-ming.all/DrawingApiTest` line 261): the stroke is hit as if it lay half a stage pixel right and down of its
+  centreline. Unverified: strokes on a stage that is not at scale 1.
+- **`applyFilter` with a DisplacementMapFilter** whose map is undefined or disposed copies the source and returns 0, and a
+  displaced sample truncates (`regression/avm1_flash_misc_capture`, FP32 capture). Ruffle was not run on this fixture.

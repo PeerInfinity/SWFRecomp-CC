@@ -207,6 +207,13 @@ struct MovieClip {
 	float ht_r_x, ht_r_y;
 	u8 ht_r_as_set_flags, ht_r_has_exact;
 	double ht_query_world[6];
+	// What `_xscale`, `_yscale` and `_rotation` read. Flash caches them on the first
+	// read or write, and `transform.matrix =` does not refresh them (FP32: gnash
+	// Transform.as:172-177). sr_read: cached. sr_stale: sr_* holds the cached values
+	// because a matrix was assigned since; the fields above follow the matrix.
+	u8 sr_read, sr_stale;
+	double sr_xscale, sr_yscale, sr_rotation, sr_skew;
+	u32 mask_seq;          // order of the setMask call that set mask_mc (htMaskSuperseded)
 };
 
 static inline int mc_same_number(double a, double b)
@@ -244,6 +251,7 @@ static inline void mc_copy_scale_rotation(MovieClip* dst, const MovieClip* src)
 	dst->yscale = src->yscale;
 	dst->rotation = src->rotation;
 	dst->skew = src->skew;
+	dst->sr_read = dst->sr_stale = 0;
 	dst->has_exact_matrix = 0;
 	if (live)
 		mc_store_exact_matrix(dst, src->exact_m_a, src->exact_m_b,

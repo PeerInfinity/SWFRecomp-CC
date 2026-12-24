@@ -987,6 +987,8 @@ namespace SWFRecomp
 			}
 		}
 		
+		swf_buffer_len = header.compression == 'F' ? swf_size : (size_t) header.file_length;
+
 		cur_pos = swf_buffer + 8;
 
 		header.loadOtherData(cur_pos);
@@ -1147,6 +1149,67 @@ namespace SWFRecomp
 		current_frame_init_actions.clear();
 		frame_init_emitted = true;
 		current_frame_marker_id += 1;
+	}
+
+	void SWF::emitOutOfBodyJumps(Context& context, SWFAction& action,
+	                             std::map<char*, std::string>& script_map)
+	{
+		char* file_end = swf_buffer + swf_buffer_len;
+		while (!action.pending_jumps.empty())
+		{
+			SWFAction::OutOfBodyJump jump = action.pending_jumps.back();
+			action.pending_jumps.pop_back();
+
+			// The run is the actions from the target up to the first END byte.
+			// An action that would read past the end of the file ends it too.
+			char* p = jump.target;
+			while (p < file_end && *p != 0)
+			{
+				size_t left = (size_t) (file_end - p);
+				size_t size = 1;
+				if ((u8) p[0] & 0x80)
+				{
+					if (left < 3) break;
+					size = 3 + ((u8) p[1] | ((size_t) (u8) p[2] << 8));
+					// DefineFunction / DefineFunction2: the header's last two
+					// bytes are the size of the body that follows it.
+					if (((u8) p[0] == 0x9B || (u8) p[0] == 0x8E) && size >= 5 && size <= left)
+						size += (u8) p[size - 2] | ((size_t) (u8) p[size - 1] << 8);
+				}
+				if (size > left) break;
+				p += size;
+			}
+			u32 body_len = (u32) (p - jump.target);
+			// Zeros after the run: its END, and room for a WaitForFrame skip.
+			std::vector<char> body(body_len + 300, 0);
+			memcpy(body.data(), jump.target, body_len);
+
+			context.out_script_header << endl << "void " << jump.func << "(SWFAppContext* app_context);";
+			ofstream out_script_file(context.output_scripts_folder + jump.func + ".c", ios_base::out);
+			std::ostringstream out_script;
+			out_script << "#include <recomp.h>" << endl
+					   << "#include <setjmp.h>" << endl
+					   << "#include \"script_decls.h\"" << endl << endl
+					   << "// Bytes at file offset " << (size_t) (jump.target - swf_buffer)
+					   << ", reached by a jump out of a DoAction body" << endl
+					   << "void " << jump.func << "(SWFAppContext* app_context)" << endl
+					   << "{" << endl
+					   << "\t" << "char str_buffer[17];" << endl << endl;
+
+			std::vector<size_t> pool_after = action.constantPool();
+			action.setConstantPool(jump.pool);
+			action.abs_swf_buffer_start_ptr = jump.target;
+			action.doaction_script_map_ptr = &script_map;
+			action.abs_body_len = body_len;
+			char* ptr = body.data();
+			action.parseActions(context, ptr, out_script);
+			action.abs_swf_buffer_start_ptr = nullptr;
+			action.doaction_script_map_ptr = nullptr;
+			action.setConstantPool(pool_after);
+
+			out_script << "}";
+			writeScriptFile(out_script_file, action.takeLiftedTryDefs(), out_script.str());
+		}
 	}
 
 	void SWF::parseAllTags(Context& context)
@@ -1874,6 +1937,8 @@ namespace SWFRecomp
 							 << to_string(h) << ", "
 							 << charId(char_id)
 							 << ");";
+					tag_init << endl
+							 << "\tdefineBitmapNoAlpha(" << charId(char_id) << ");";
 				}
 				
 				current_bitmap += 1;
@@ -1989,6 +2054,8 @@ namespace SWFRecomp
 							 << to_string(h) << ", "
 							 << charId(char_id)
 							 << ");";
+					tag_init << endl
+							 << "\tdefineBitmapNoAlpha(" << charId(char_id) << ");";
 				}
 
 				current_bitmap += 1;
@@ -4187,6 +4254,9 @@ namespace SWFRecomp
 					// compiled, emit `script_N(); return;` instead of plain return.
 					action.abs_swf_buffer_start_ptr = tag_body_start;
 					action.doaction_script_map_ptr = &doaction_script_map;
+					action.abs_body_len = body_len;
+					action.abs_file_start = swf_buffer;
+					action.abs_file_end = swf_buffer + swf_buffer_len;
 					action.parseActions(context, temp_ptr, out_script);
 					action.abs_swf_buffer_start_ptr = nullptr;
 					action.doaction_script_map_ptr = nullptr;
@@ -4200,6 +4270,7 @@ namespace SWFRecomp
 
 				out_script << "}";
 				writeScriptFile(out_script_file, action.takeLiftedTryDefs(), out_script.str());
+				emitOutOfBodyJumps(context, action, doaction_script_map);
 
 				// Phase 6: queue the root DoAction inline at this tag's
 				// position. The drain at ShowFrame/EndTag pops in FIFO order,
@@ -7183,19 +7254,26 @@ namespace SWFRecomp
 							next_script_i += 1;
 
 							// Cross-DoAction backward-jump support (see main DoAction
-							// case for explanation). cur_pos is already the absolute
-							// SWF body-start pointer for this DoAction, so it doubles
-							// as action_buffer_start.
+							// case for explanation, and for the bounded copy).
 							char* sprite_doaction_body_start = cur_pos;
 							action.abs_swf_buffer_start_ptr = sprite_doaction_body_start;
 							action.doaction_script_map_ptr = &doaction_script_map;
-							action.parseActions(context, cur_pos, sprite_out_script);
+							action.abs_body_len = sub_tag.length;
+							action.abs_file_start = swf_buffer;
+							action.abs_file_end = swf_buffer + swf_buffer_len;
+							std::vector<char> sprite_body(sprite_doaction_body_start,
+								sprite_doaction_body_start + sub_tag.length);
+							sprite_body.push_back(0x00);
+							char* sprite_body_ptr = sprite_body.data();
+							action.parseActions(context, sprite_body_ptr, sprite_out_script);
+							cur_pos = sprite_doaction_body_start + sub_tag.length;
 							action.abs_swf_buffer_start_ptr = nullptr;
 							action.doaction_script_map_ptr = nullptr;
 							doaction_script_map[sprite_doaction_body_start] = script_name;
 
 							sprite_out_script << "}";
 							writeScriptFile(sprite_out_script_file, action.takeLiftedTryDefs(), sprite_out_script.str());
+							emitOutOfBodyJumps(context, action, doaction_script_map);
 
 							// Phase 7b: sprite DoAction dispatch has two paths:
 							//   (a) Queue: normal frame processing, target-frame

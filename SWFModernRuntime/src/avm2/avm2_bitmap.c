@@ -3614,7 +3614,12 @@ static int dm_clampi(int v, int n)
 }
 
 // Bilinear + Repeat sample of `bd` at pixel-space (px, py), rounded the way an
-// Rgba8Unorm render target rounds the shader's f32 output.
+// Rgba8Unorm render target rounds the shader's f32 output. AVM1's kernels build
+// (avm1_filter_kernels.c) truncates instead, which is what FP32 does there
+// (regression/avm1_flash_misc_capture `map ok`); AVM2 has no capture yet.
+#ifndef DM_SAMPLE_ROUND
+#define DM_SAMPLE_ROUND 0.5
+#endif
 static uint32_t dm_sample_repeat(Avm2BitmapDataExt* bd, double px, double py)
 {
 	int w = (int) bd->width, h = (int) bd->height;
@@ -3634,7 +3639,7 @@ static uint32_t dm_sample_repeat(Avm2BitmapDataExt* bd, double px, double py)
 		double a = (double) ((c00 >> sh) & 0xFF), b = (double) ((c10 >> sh) & 0xFF);
 		double c = (double) ((c01 >> sh) & 0xFF), d = (double) ((c11 >> sh) & 0xFF);
 		double top = a + (b - a) * tx, bot = c + (d - c) * tx;
-		double v = floor(top + (bot - top) * ty + 0.5);
+		double v = floor(top + (bot - top) * ty + DM_SAMPLE_ROUND);
 		if (!(v > 0.0)) v = 0.0;
 		if (v > 255.0) v = 255.0;
 		out[i] = (uint32_t) v;

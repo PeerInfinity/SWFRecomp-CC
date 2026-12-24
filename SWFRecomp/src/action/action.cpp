@@ -149,6 +149,32 @@ namespace SWFRecomp
 		operator ostream&() { return *p; }
 	};
 
+	bool SWFAction::jumpLeavesBody(s64 off)
+	{
+		if (off < 0) return true;
+		// off == abs_body_len is the END marker every bounded body carries.
+		return parse_depth == 1 && abs_swf_buffer_start_ptr != nullptr
+			&& off > (s64) abs_body_len;
+	}
+
+	std::string SWFAction::outOfBodyJumpFunc(s64 off)
+	{
+		if (parse_depth != 1 || abs_swf_buffer_start_ptr == nullptr
+			|| doaction_script_map_ptr == nullptr || !jumpLeavesBody(off))
+			return "";
+		s64 file_off = (s64) (abs_swf_buffer_start_ptr - abs_file_start) + off;
+		if (file_off < 0 || file_off >= (s64) (abs_file_end - abs_file_start)) return "";
+		char* target = abs_file_start + file_off;
+		auto it = doaction_script_map_ptr->find(target);
+		if (it != doaction_script_map_ptr->end()) return it->second;
+		// Data read as actions can hold any number of jumps; stop somewhere.
+		if (next_jump_func_i >= 1024) return "";
+		std::string func = "script_jump_" + to_string(next_jump_func_i++);
+		(*doaction_script_map_ptr)[target] = func;
+		pending_jumps.push_back({ target, func, constant_pool });
+		return func;
+	}
+
 	void SWFAction::parseActions(Context& context, char*& action_buffer, ostream& out_script_dest)
 	{
 		OutProxy out_script{ &out_script_dest };
@@ -202,7 +228,8 @@ namespace SWFRecomp
 				{
 					s16 offset = VAL(s16, action_buffer);
 					char* target = action_buffer + length + ((s64) offset);
-					if (target >= action_buffer_start)
+					// A jump out of the body is a call (outOfBodyJumpFunc), not a label.
+					if (!jumpLeavesBody(target - action_buffer_start))
 					{
 						labels.insert(target);
 						jump_edges.push_back(std::make_pair(action_buffer, target));
@@ -2522,21 +2549,13 @@ namespace SWFRecomp
 					s32 target_offset = (s32)(action_buffer + length - action_buffer_start + offset);
 
 					out_script << "\t" << "// Jump" << endl;
-					if (target_offset < 0)
+					std::string prev_script = outOfBodyJumpFunc(target_offset);
+					if (jumpLeavesBody(target_offset))
 					{
-						// Cross-tag backward jump: if the absolute SWF target lands
-						// on the body-start of an earlier DoAction, replay it as a
-						// function call (Flash semantics: reader.seek runs from the
-						// target position until the next END byte, which for a
-						// body-start target is the END of that DoAction's body).
-						std::string prev_script;
-						if (parse_depth == 1 && abs_swf_buffer_start_ptr != nullptr && doaction_script_map_ptr != nullptr)
-						{
-							char* target_swf_ptr = abs_swf_buffer_start_ptr + target_offset;
-							auto it = doaction_script_map_ptr->find(target_swf_ptr);
-							if (it != doaction_script_map_ptr->end())
-								prev_script = it->second;
-						}
+						// A jump out of the body: run the bytes it names as a
+						// function call (Flash semantics: the reader seeks there
+						// and runs until the next END byte; for the start of an
+						// earlier DoAction that is the whole of that DoAction).
 						if (!prev_script.empty())
 							out_script << "\t" << prev_script << "(app_context);" << endl;
 						out_script << "\t" << retStmt("") << endl;
@@ -2561,16 +2580,9 @@ namespace SWFRecomp
 					out_script << "\t" << "// If" << endl
 							   << "\t" << "if (evaluateCondition(app_context))" << endl
 							   << "\t" << "{" << endl;
-					if (target_offset < 0)
+					std::string prev_script = outOfBodyJumpFunc(target_offset);
+					if (jumpLeavesBody(target_offset))
 					{
-						std::string prev_script;
-						if (parse_depth == 1 && abs_swf_buffer_start_ptr != nullptr && doaction_script_map_ptr != nullptr)
-						{
-							char* target_swf_ptr = abs_swf_buffer_start_ptr + target_offset;
-							auto it = doaction_script_map_ptr->find(target_swf_ptr);
-							if (it != doaction_script_map_ptr->end())
-								prev_script = it->second;
-						}
 						if (!prev_script.empty())
 							out_script << "\t" << "\t" << prev_script << "(app_context);" << endl;
 						out_script << "\t" << "\t" << retStmt("") << endl;

@@ -6036,6 +6036,32 @@ static const Avm2String* loader_dynamic_url(Avm2Context* ctx,
 	return avm2_string_new(ctx, buf, (uint32_t) n);
 }
 
+static int url_is_http(const Avm2String* url)
+{
+	return url != NULL && url->utf8 != NULL
+	       && ((url->len >= 7 && strncasecmp(url->utf8, "http://", 7) == 0)
+	           || (url->len >= 8 && strncasecmp(url->utf8, "https://", 8) == 0));
+}
+
+// The movies that came over http(s): Security.sandboxType is "remote" in them.
+#define AVM2_MAX_REMOTE_MOVIES 64
+static const Avm2MovieTables* g_remote_movies[AVM2_MAX_REMOTE_MOVIES];
+static uint32_t g_remote_movie_count;
+
+int avm2_display_movie_is_remote(const Avm2MovieTables* t)
+{
+	for (uint32_t i = 0; t != NULL && i < g_remote_movie_count; i++)
+		if (g_remote_movies[i] == t) return 1;
+	return 0;
+}
+
+static void loader_note_remote_movie(const Avm2MovieTables* t, const Avm2String* url)
+{
+	if (t != NULL && url_is_http(url) && !avm2_display_movie_is_remote(t)
+	    && g_remote_movie_count < AVM2_MAX_REMOTE_MOVIES)
+		g_remote_movies[g_remote_movie_count++] = t;
+}
+
 // Trailing path component of a URL, as the bundled-asset registries key them.
 static void loader_basename(const Avm2String* url, char* out, size_t out_len)
 {
@@ -6059,8 +6085,10 @@ static void loader_basename(const Avm2String* url, char* out, size_t out_len)
 // (loader-arc tranche 8). Four Loader tests keep their children in
 // subdirectories and load them as "child/child.swf"; two of
 // loader_duplicate_class's share a basename across directories, so the
-// basename alone cannot tell them apart. Writes nothing for an absolute URL —
-// the basename key is the only thing that can match one of those.
+// basename alone cannot tell them apart. An http(s) URL gives "<host>/<path>",
+// port dropped, the name a bundled network movie is registered under (AVM1
+// findMovieEntryForUrl). Any other absolute URL writes nothing: the basename
+// key is the only thing that can match one of those.
 static void loader_relpath(const Avm2String* url, char* out, size_t out_len)
 {
 	out[0] = '\0';
@@ -6068,6 +6096,16 @@ static void loader_relpath(const Avm2String* url, char* out, size_t out_len)
 	uint32_t end = 0;
 	while (end < (uint32_t) url->len && url->utf8[end] != '?'
 	       && url->utf8[end] != '#') end++;
+	if (url_is_http(url))
+	{
+		uint32_t host = url->utf8[4] == 's' || url->utf8[4] == 'S' ? 8 : 7;
+		uint32_t host_end = host, path;
+		while (host_end < end && url->utf8[host_end] != ':' && url->utf8[host_end] != '/') host_end++;
+		for (path = host_end; path < end && url->utf8[path] != '/'; ) path++;
+		snprintf(out, out_len, "%.*s%.*s", (int) (host_end - host), url->utf8 + host,
+		         (int) (end - path), url->utf8 + path);
+		return;
+	}
 	for (uint32_t i = 0; i + 3 <= end; i++)
 		if (memcmp(url->utf8 + i, "://", 3) == 0) return;
 	uint32_t start = 0;
@@ -7234,6 +7272,7 @@ static Avm2Value loader_load(Avm2Activation* act)
 	}
 	pl.loader_info = cli;
 	pl.url = loader_absolute_url(ctx, url, issuer_url);
+	loader_note_remote_movie(pl.tables, pl.url);
 	pl.app_domain = act->argc > 1 ? loader_context_domain(ctx, act->args[1]) : NULL;
 	pl.scope = act->argc > 1 ? loader_context_scope(ctx, act->args[1]) : NULL;
 	if (g_pending_load_count < AVM2_MAX_PENDING_LOADS)

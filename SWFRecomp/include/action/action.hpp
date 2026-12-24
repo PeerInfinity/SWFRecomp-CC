@@ -178,6 +178,31 @@ namespace SWFRecomp
 		char* abs_swf_buffer_start_ptr = nullptr;
 		std::map<char*, std::string>* doaction_script_map_ptr = nullptr;
 
+		// Jumps out of a DoAction body into any other bytes of the file (an
+		// unknown tag, the header, the middle of another tag): Flash runs what
+		// it finds there until an END byte. Each such target becomes a script
+		// function of its own; swf.cpp emits the pending ones after the body
+		// that asked for them (SWF::emitOutOfBodyJumps).
+		struct OutOfBodyJump
+		{
+			char* target;                // absolute position in the SWF buffer
+			std::string func;            // the function that runs from there
+			std::vector<size_t> pool;    // constant pool at the jump
+		};
+		u32 abs_body_len = 0;            // bytes in the body being parsed
+		char* abs_file_start = nullptr;  // the SWF buffer, header included
+		char* abs_file_end = nullptr;
+		size_t next_jump_func_i = 0;
+		std::vector<OutOfBodyJump> pending_jumps;
+		std::vector<size_t> constantPool() const { return constant_pool; }
+		void setConstantPool(const std::vector<size_t>& p) { constant_pool = p; }
+
+		// Does a jump to body offset `off` leave the body being parsed?
+		bool jumpLeavesBody(s64 off);
+		// The function that runs the bytes at body offset `off`, or "" when
+		// `off` is inside the body or outside the file.
+		std::string outOfBodyJumpFunc(s64 off);
+
 		SWFAction();
 
 		void parseActions(Context& context, char*& action_buffer, ostream& out_script);

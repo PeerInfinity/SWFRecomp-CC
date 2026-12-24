@@ -6889,6 +6889,14 @@ extern int g_use_network;
 
 static Avm2Value security_get_sandbox_type(Avm2Activation* act)
 {
+	// A movie loaded over http is "remote" (Ruffle asks caller_movie()). The
+	// native's own `file` is NULL: the caller is the nearest frame that has one.
+	Avm2Context* ctx = act->ctx;
+	Avm2AbcFileRt* f = act->file;
+	for (uint32_t i = ctx->call_depth; f == NULL && i > 0; i--)
+		f = ctx->call_frames[i - 1].method.file;
+	if (f != NULL && avm2_display_movie_is_remote(avm2_display_movie_for_abc(f->data)))
+		return avm2_string(avm2_string_from_literal(ctx, "remote"));
 	return avm2_string(avm2_string_from_literal(act->ctx,
 		g_use_network ? "localWithNetwork" : "localWithFile"));
 }

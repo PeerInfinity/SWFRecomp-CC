@@ -146,6 +146,7 @@ static const uint16_t u16_normal[] = {'n','o','r','m','a','l',0};
 static const uint16_t u16_pixel[] = {'p','i','x','e','l',0};
 static const uint16_t u16_localWithFile[] = {'l','o','c','a','l','W','i','t','h','F','i','l','e',0};
 static const uint16_t u16_localWithNetwork[] = {'l','o','c','a','l','W','i','t','h','N','e','t','w','o','r','k',0};
+static const uint16_t u16_remote[] = {'r','e','m','o','t','e',0};
 // System.capabilities.playerType: "Desktop" is Flash's name for the AIR runtime.
 #ifdef SWF_RUNTIME_AIR
 #define PLAYER_TYPE_STR "Desktop"
@@ -10638,9 +10639,24 @@ static void mcSyncFieldsFromMatrix(MovieClip* mc)
 	mc_store_exact_matrix(mc, a, b, c, d);
 }
 
-// `transform.matrix =`: scale and rotation are read back from the new matrix.
+// `_xscale` (4), `_yscale` (8) or `_rotation` (16) as a script reads it.
+static double mcReadScaleRotation(MovieClip* mc, u8 which)
+{
+	mc->sr_read = 1;
+	if (which == 4) return mc->sr_stale ? mc->sr_xscale : mc->xscale;
+	if (which == 8) return mc->sr_stale ? mc->sr_yscale : mc->yscale;
+	return normalizeRotation(mc->sr_stale ? mc->sr_rotation : mc->rotation);
+}
+
+// `transform.matrix =`: scale and rotation are read back from the new matrix,
+// unless a script has read or written one of them before (MovieClip.sr_read).
 static void mcAssignMatrix(MovieClip* mc, double a, double b, double c, double d)
 {
+	if (mc->sr_read && !mc->sr_stale) {
+		mc->sr_xscale = mc->xscale; mc->sr_yscale = mc->yscale;
+		mc->sr_rotation = mc->rotation; mc->sr_skew = mc->skew;
+		mc->sr_stale = 1;
+	}
 	double sx, sy;
 	transform_decompose(a, b, c, d, &sx, &sy, &mc->rotation, &mc->skew);
 	mc->xscale = sx * 100.0;
@@ -10656,6 +10672,14 @@ static void mcAssignMatrix(MovieClip* mc, double a, double b, double c, double d
 static void mcSetScaleRotation(MovieClip* mc, u8 which, double value)
 {
 	mcSyncFieldsFromMatrix(mc);
+	mc->sr_read = 1;
+	if (mc->sr_stale) {
+		// The rebuild starts from the cached values, not from the assigned matrix.
+		if (value == (which == 4 ? mc->sr_xscale : which == 8 ? mc->sr_yscale : mc->sr_rotation)) return;
+		mc->xscale = mc->sr_xscale; mc->yscale = mc->sr_yscale;
+		mc->rotation = mc->sr_rotation; mc->skew = mc->sr_skew;
+		mc->sr_stale = 0;
+	}
 	mc->as_set_flags |= which;
 	double* field = which == 4 ? &mc->xscale : which == 8 ? &mc->yscale : &mc->rotation;
 	if (*field == value) return;
@@ -10879,19 +10903,14 @@ static void mc_get_local_mouse(SWFAppContext* app_context, MovieClip* mc,
 	}
 }
 
-// Round a double to an int16 Fixed8 field. Flash stores color-transform
-// multipliers/offsets as signed 16-bit values; any value that falls outside
-// the int16 range collapses to the minimum (-32768) rather than wrapping —
-// e.g. ColorTransform multiplier 2342341 reads back as -128 (raw -32768),
-// and offset 1222222 reads back as -32768. Verified against Flash Player's
-// Transform.as expected output (out-of-range overflow in either direction
-// → minimum, never the truncated bit pattern).
-static s16 ctClampFixed(double v)
+// A color-transform multiplier (times 256) or offset as Flash stores it: the low
+// 16 bits of its int32. A value outside int32 converts to 0x80000000, so 0
+// (FP32: gnash Transform.as:93-105, `_alpha = 13000` reads multiplier -126).
+static s16 ctFixed16(double v)
 {
-	if (!isfinite(v)) return (s16)-32768;
 	double r = round(v);
-	if (r < -32768.0 || r > 32767.0) return (s16)-32768;
-	return (s16)(long)r;
+	if (!(r >= -2147483648.0 && r <= 2147483647.0)) return 0;
+	return (s16)(int32_t) r;
 }
 
 // Extract CT raw Fixed8 values from a ColorTransform ASObject.
@@ -10907,14 +10926,14 @@ static void ctObjToRaw(ASObject* ct_obj,
 	double go = propToDouble(ct_obj, "greenOffset",     11);
 	double bo = propToDouble(ct_obj, "blueOffset",      10);
 	double ao = propToDouble(ct_obj, "alphaOffset",     11);
-	*ra = isnan(rm) ? 256 : ctClampFixed(rm * 256.0);
-	*ga = isnan(gm) ? 256 : ctClampFixed(gm * 256.0);
-	*ba = isnan(bm) ? 256 : ctClampFixed(bm * 256.0);
-	*aa = isnan(am) ? 256 : ctClampFixed(am * 256.0);
-	*rb = isnan(ro) ? 0 : ctClampFixed(ro);
-	*gb = isnan(go) ? 0 : ctClampFixed(go);
-	*bb = isnan(bo) ? 0 : ctClampFixed(bo);
-	*ab = isnan(ao) ? 0 : ctClampFixed(ao);
+	*ra = isnan(rm) ? 256 : ctFixed16(rm * 256.0);
+	*ga = isnan(gm) ? 256 : ctFixed16(gm * 256.0);
+	*ba = isnan(bm) ? 256 : ctFixed16(bm * 256.0);
+	*aa = isnan(am) ? 256 : ctFixed16(am * 256.0);
+	*rb = isnan(ro) ? 0 : ctFixed16(ro);
+	*gb = isnan(go) ? 0 : ctFixed16(go);
+	*bb = isnan(bo) ? 0 : ctFixed16(bo);
+	*ab = isnan(ao) ? 0 : ctFixed16(ao);
 }
 
 // 2D affine composition: result = outer * inner (outer applied after inner).
@@ -12603,18 +12622,6 @@ static double quantifyColorMult(double d)
 	int32_t i32 = ecmaToInt32Color(d);
 	int32_t scaled = (int32_t)((int64_t)i32 * 256 / 100);
 	return (double)(int16_t)scaled * 100.0 / 256.0;
-}
-
-// Like quantifyColorMult but, on Fixed8 overflow, collapses to the minimum
-// (-32768 raw) instead of wrapping. The `_alpha` setter and `transform.
-// colorTransform =` use this clamping behaviour — e.g. `mc._alpha = 13000`
-// reads back as alphaMultiplier -128. `Color.setTransform` instead wraps
-// (plain quantifyColorMult), matching the avm1 `color` test.
-static double quantifyColorMultClamp(double d)
-{
-	int32_t i32 = ecmaToInt32Color(d);
-	int32_t scaled = (int32_t)((int64_t)i32 * 256 / 100);
-	return (double)ctClampFixed((double)scaled) * 100.0 / 256.0;
 }
 
 // Quantize a Color setTransform addend value through int16.
@@ -15160,6 +15167,19 @@ static uint32_t applyColorMatrixPixel(uint32_t argb_premul, const float matrix[2
 {
     uint32_t a = (argb_premul >> 24) & 0xFF;
     float fa, fr, fg, fb;
+    if (a == 0 && transparent) {
+        // A transparent pixel takes the offsets, with the GREEN one added into red
+        // modulo 256 and green left at 0 (FP32: regression/avm1_flash_misc_capture;
+        // color_matrix_pixel in avm2_bitmap.c is the AVM2 twin).
+        double rg = (double)matrix[4] + matrix[9], ob = matrix[14], oa = matrix[19];
+        if (rg >= 256.0) rg -= 256.0 * floor(rg / 256.0);
+        rg = rg < 0.0 ? 0.0 : rg > 255.0 ? 255.0 : rg;
+        ob = ob < 0.0 ? 0.0 : ob > 255.0 ? 255.0 : ob;
+        oa = oa < 0.0 ? 0.0 : oa > 255.0 ? 255.0 : oa;
+        uint32_t ia = (uint32_t)(oa + 0.5);
+        return (ia << 24) | ((uint32_t)(rg * ia / 255.0 + 0.5) << 16)
+             | (uint32_t)(ob * ia / 255.0 + 0.5);
+    }
     if (a == 0) {
         fa = fr = fg = fb = 0.0f;
     } else if (a == 255) {
@@ -15168,10 +15188,12 @@ static uint32_t applyColorMatrixPixel(uint32_t argb_premul, const float matrix[2
         fg = ((argb_premul >> 8) & 0xFF) / 255.0f;
         fb = (argb_premul & 0xFF) / 255.0f;
     } else {
+        // The straight colour is truncated to a byte first (same capture: blue 8
+        // at alpha 128 enters the matrix as 15, not 15.94).
         fa = a / 255.0f;
-        fr = ((argb_premul >> 16) & 0xFF) / (float)a;
-        fg = ((argb_premul >> 8) & 0xFF) / (float)a;
-        fb = (argb_premul & 0xFF) / (float)a;
+        fr = (((argb_premul >> 16) & 0xFF) * 255 / a) / 255.0f;
+        fg = (((argb_premul >> 8) & 0xFF) * 255 / a) / 255.0f;
+        fb = ((argb_premul & 0xFF) * 255 / a) / 255.0f;
     }
     float nr = matrix[0]*fr + matrix[1]*fg + matrix[2]*fb  + matrix[3]*fa  + matrix[4]/255.0f;
     float ng = matrix[5]*fr + matrix[6]*fg + matrix[7]*fb  + matrix[8]*fa  + matrix[9]/255.0f;
@@ -16099,26 +16121,19 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
 
         // If the source MC has a setMask mask, build a stencil buffer of the
         // mask's rasterised coverage so we only paint source pixels where the
-        // mask is opaque. Both the mask and the source are rasterised with the
-        // same outer matrix (draw() matrix) since the mask shares the source's
-        // parent coord space. The mask's OWN local transform (_x, _y, rotation,
-        // scale) must be composed on top of the outer matrix — otherwise
-        // shifting mask._x wouldn't shift the masked area.
+        // mask is opaque. The mask keeps its OWN transform (_x, _y, rotation,
+        // scale) and FP32 does not apply the draw() matrix to it: only the
+        // source moves (gnash BitmapData.as:571-591, matrices (1,0,0,1,5,5) and
+        // (2,0,0,2,5,5) with the mask still at 20..30). Ruffle transforms both.
         uint8_t* stencil_buf = NULL;
         if (src_mc->mask_mc != NULL) {
             MovieClip* mask_mc = (MovieClip*) src_mc->mask_mc;
             size_t sbytes = (size_t)dest_bmp->width * (size_t)dest_bmp->height;
             stencil_buf = (uint8_t*) calloc(sbytes, 1);
             if (stencil_buf != NULL) {
-                double la, lb, lc, ld;
-                mcFieldsMatrix(mask_mc, &la, &lb, &lc, &ld);
-                double ltx = mask_mc->x, lty = mask_mc->y;
-                double ca = ma * la + mcc * lb;
-                double cb = mb * la + md  * lb;
-                double cc_ = ma * lc + mcc * ld;
-                double cd = mb * lc + md  * ld;
-                double ctx = ma * ltx + mcc * lty + mtx;
-                double cty = mb * ltx + md  * lty + mty;
+                double ca, cb, cc_, cd;
+                mcFieldsMatrix(mask_mc, &ca, &cb, &cc_, &cd);
+                double ctx = mask_mc->x, cty = mask_mc->y;
                 // Temporarily clear is_mask so the recursive child walk in
                 // rasterizeMovieClipToBitmap will descend into this MC (we
                 // normally skip masks to avoid rendering them as content).
@@ -16267,9 +16282,13 @@ static ActionVar bitmapDataGenerateFilterRect(SWFAppContext* app_context, Action
 // Loads an embedded bitmap from the SWF library by export name.
 static ActionVar bitmapDataLoadBitmap(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
-    (void)registers; (void)this_obj;
+    (void)registers;
     ActionVar r = {0}; r.type = ACTION_STACK_VALUE_UNDEFINED;
     if (arg_count < 1) return r;
+    // `var f = BitmapData.loadBitmap; f("img")` runs with a movie clip as `this`, and
+    // FP32 answers undefined (gnash LoadBitmapTest.c:159). Ruffle returns a bitmap.
+    if (this_obj == NULL || (this_obj != (void*)g_bitmapdata_ctor_own_props
+                             && g_call_this_type == ACTION_STACK_VALUE_MOVIECLIP)) return r;
 
     // Get export name from first argument (UTF-16 → UTF-8)
     char name_buf[256];
@@ -16346,7 +16365,9 @@ static ActionVar bitmapDataLoadBitmap(SWFAppContext* app_context, ActionVar* arg
     BitmapDataNative* bmp = (BitmapDataNative*) malloc(sizeof(BitmapDataNative));
     bmp->width = (int32_t)width;
     bmp->height = (int32_t)height;
-    bmp->transparent = 1; // loadBitmap always creates transparent bitmaps
+    // A JPEG without an alpha plane loads as an opaque BitmapData (FP32: gnash
+    // LoadBitmapTest.c:120). Ruffle always says transparent.
+    bmp->transparent = ng_bitmapHasNoAlpha((u16)char_id) ? 0 : 1;
     bmp->disposed = 0;
     size_t pxsize = (size_t)num_pixels * sizeof(uint32_t);
     bmp->pixels = (uint32_t*) malloc(pxsize);
@@ -23485,7 +23506,11 @@ static void selection_do_focus_change(SWFAppContext* app_context, MovieClip* old
 #ifndef MAX_LEVELS
 #define MAX_LEVELS 128
 #endif
-extern MovieClip* g_levels[MAX_LEVELS];
+// Slots past MAX_LEVELS hold the levels swapDepths moved to a number >= MAX_LEVELS.
+#define MAX_MOVED_LEVELS 16
+extern MovieClip* g_levels[MAX_LEVELS + MAX_MOVED_LEVELS];
+static MovieClip* levelByNumber(int level_num);
+static void levelRemove(SWFAppContext* app_context, MovieClip* mc);
 
 // Helper function to get MovieClip by target path
 static MovieClip* getMovieClipByTarget(const char* target) {
@@ -23527,16 +23552,16 @@ static MovieClip* getMovieClipByTarget(const char* target) {
 		const char* after = target + 6;
 		// Check if rest is just a number (bare _levelN)
 		int level_num = atoi(after);
-		if (level_num > 0 && level_num < MAX_LEVELS) {
+		if (level_num > 0) {
 			// Find the dot after the number for dot-path resolution
 			const char* dot = strchr(after, '.');
 			if (dot == NULL) {
 				// Bare _levelN
-				return g_levels[level_num];
+				return levelByNumber(level_num);
 			}
 			// _levelN.child.grandchild — resolve relative to level root
-			if (g_levels[level_num] != NULL) {
-				level_dot_mc = g_levels[level_num];
+			if (levelByNumber(level_num) != NULL) {
+				level_dot_mc = levelByNumber(level_num);
 				level_dot_rest = dot + 1;
 			}
 		}
@@ -23937,9 +23962,8 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 				}
 				if (all_digits) {
 					int level_num = atoi(after);
-					extern MovieClip* g_levels[MAX_LEVELS];
-					if (level_num > 0 && level_num < MAX_LEVELS && g_levels[level_num] != NULL) {
-						mc = g_levels[level_num];
+					if (level_num > 0 && levelByNumber(level_num) != NULL) {
+						mc = levelByNumber(level_num);
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 						cur_sprite_dl = NULL;
 						cur_sprite_max = 0;
@@ -24390,9 +24414,8 @@ static MovieClip* resolveFlashPathToMC(SWFAppContext* app_context, const char* p
 			}
 			if (all_digits) {
 				int level_num = atoi(after);
-				extern MovieClip* g_levels[MAX_LEVELS];
-				if (level_num > 0 && level_num < MAX_LEVELS && g_levels[level_num] != NULL) {
-					mc = g_levels[level_num];
+				if (level_num > 0 && levelByNumber(level_num) != NULL) {
+					mc = levelByNumber(level_num);
 					_resolved_level = 1;
 				}
 			}
@@ -24415,11 +24438,10 @@ static MovieClip* resolveFlashPathToMC(SWFAppContext* app_context, const char* p
 			int lid = 0;
 			while (*lp >= '0' && *lp <= '9') { lid = lid * 10 + (*lp - '0'); lp++; }
 			if (lneg) lid = -lid;
-			extern MovieClip* g_levels[MAX_LEVELS];
 			if (lid == 0) {
 				mc = &root_movieclip;
-			} else if (lid > 0 && lid < MAX_LEVELS && g_levels[lid] != NULL) {
-				mc = g_levels[lid];
+			} else if (lid > 0 && levelByNumber(lid) != NULL) {
+				mc = levelByNumber(lid);
 			} else {
 				return NULL;
 			}
@@ -24800,7 +24822,8 @@ double actionTextFieldBoundsOffset(MovieClip* mc, int axis);   // defined near g
 // _level management: _level0 is always root_movieclip.
 // Higher levels are synthetic MCs created by loadMovieNum/loadClip.
 #define MAX_LEVELS 128
-MovieClip* g_levels[MAX_LEVELS];  // g_levels[0] = &root_movieclip, set in ensureGlobalInit
+MovieClip* g_levels[MAX_LEVELS + MAX_MOVED_LEVELS];  // g_levels[0] = &root_movieclip, set in ensureGlobalInit
+static int g_moved_level_num[MAX_MOVED_LEVELS];  // the number of g_levels[MAX_LEVELS + i]
 // Highest N for which g_levels[N] has ever been minted (0 = none). Bounds the
 // level scans below so content that never calls loadMovieNum pays nothing.
 static int g_levels_high_water = 0;
@@ -24819,8 +24842,75 @@ int actionIsLoadedLevelRootMC(MovieClip* mc)
 	return 0;
 }
 
+// The g_levels slot of level `level_num`, or -1 when it has none (yet).
+static int levelSlot(int level_num)
+{
+	if (level_num >= 0 && level_num < MAX_LEVELS) return level_num;
+	for (int i = 0; i < MAX_MOVED_LEVELS; i++)
+		if (g_levels[MAX_LEVELS + i] != NULL && g_moved_level_num[i] == level_num)
+			return MAX_LEVELS + i;
+	return -1;
+}
+
+static MovieClip* levelByNumber(int level_num)
+{
+	int slot = levelSlot(level_num);
+	return slot >= 0 ? g_levels[slot] : NULL;
+}
+
+// Takes a level out of the table (it was removed, or is moving).
+static void levelForget(MovieClip* mc)
+{
+	for (int i = 1; i <= g_levels_high_water; i++)
+		if (g_levels[i] == mc) g_levels[i] = NULL;
+}
+
+// Files `mc` as level `level_num`. Its name (`_target`) follows; the path in
+// mc->target does not, so the clip still converts to the string "_levelOLD"
+// (FP32: gnash misc-mtasc.all/levels, level99.as:90-96).
+static void levelFile(MovieClip* mc, int level_num)
+{
+	int slot = level_num < MAX_LEVELS ? level_num : -1;
+	for (int i = 0; slot < 0 && i < MAX_MOVED_LEVELS; i++)
+		if (g_levels[MAX_LEVELS + i] == NULL) { slot = MAX_LEVELS + i; g_moved_level_num[i] = level_num; }
+	if (slot < 0) return;
+	g_levels[slot] = mc;
+	if (slot > g_levels_high_water) g_levels_high_water = slot;
+	mc->depth = level_num - 16384;
+	mc->depth_swapped = 1;
+	snprintf(mc->name, sizeof(mc->name), "_level%d", level_num);
+}
+
+// swapDepths on a level root (never _level0): level D + 16384 is the clip's new
+// number, and a level already there takes the old one. A level that sits at
+// depth 0 or above, as every moved one does, stays where it is.
+static void levelSwapDepth(MovieClip* mc, int new_depth)
+{
+	int old_num = mc->depth + 16384, new_num = new_depth + 16384;
+	if (mc->depth >= 0 || new_num <= 0 || new_num == old_num) return;
+	int new_slot = levelSlot(new_num);
+	if (new_num >= MAX_LEVELS && new_slot < 0) {
+		int room = 0;
+		for (int i = 0; i < MAX_MOVED_LEVELS; i++) room |= g_levels[MAX_LEVELS + i] == NULL;
+		if (!room) return;
+	}
+	MovieClip* other = levelByNumber(new_num);
+	levelForget(mc);
+	if (other != NULL) levelForget(other);
+	levelFile(mc, new_num);
+	if (other != NULL) levelFile(other, old_num);
+}
+
+// What `_target` reads: a moved level's own number, else the clip's path.
+static const char* mcTargetPath(MovieClip* mc)
+{
+	return (mc->depth_swapped && mc->parent == NULL && actionIsLoadedLevelRootMC(mc))
+		? mc->name : mc->target;
+}
+
 static MovieClip* getOrCreateLevel(SWFAppContext* app_context, int level_num) {
-    if (level_num < 0 || level_num >= MAX_LEVELS) return NULL;
+    if (level_num >= MAX_LEVELS) return levelByNumber(level_num);
+    if (level_num < 0) return NULL;
     if (level_num == 0) {
         return &root_movieclip;
     }
@@ -24869,9 +24959,7 @@ static int isLevelRootMC(MovieClip* mc) {
     int is_level = 0;
     if (mc == &root_movieclip) is_level = 1;
     else {
-        for (int i = 1; i < MAX_LEVELS; i++) {
-            if (g_levels[i] == mc) { is_level = 1; break; }
-        }
+        is_level = actionIsLoadedLevelRootMC(mc);
     }
     if (!is_level) return 0;
     // Empty name: level root with default state → empty `_name`.
@@ -27516,6 +27604,7 @@ typedef struct {
 	MovieClip* target;
 	MovieEntry* entry;
 	int is_level;  // 1 if target is a _levelN MC (needs display_list swap)
+	int from_load_init;  // issued by an onLoadInit handler (actionDrainPendingLoadInitsFinal)
 	unsigned born; // s27 w2-loaded-shell-land: drain epoch that first saw the entry (stamped lazily)
 	char url[512]; // the URL as requested (query stripped)
 } PendingDirectLoad;
@@ -27529,9 +27618,11 @@ static size_t g_pending_direct_loads_cap = 0;
 int g_pending_direct_load_count = 0;
 static int direct_load_room(void)
 {
-	return (size_t)g_pending_direct_load_count < g_pending_direct_loads_cap
+	int room = (size_t)g_pending_direct_load_count < g_pending_direct_loads_cap
 		|| ng_table_grow((void**)&g_pending_direct_loads, &g_pending_direct_loads_cap,
 		                 sizeof(PendingDirectLoad), MAX_PENDING_DIRECT_LOADS);
+	if (room) g_pending_direct_loads[g_pending_direct_load_count].from_load_init = 0;
+	return room;
 }
 // s27 w2-loaded-shell-land: FLASH delivery tick. A direct loadMovie issued in
 // tick N delivers (the movie's frame 1 runs) in tick N+1's end-of-tick drain,
@@ -35174,12 +35265,28 @@ static int drawingWindingLine(double tx, double ty,
 //     of one tessellation lands in exactly one of them.
 // Not replicated: on a 45-degree left edge FP32 also misses about one on-edge
 // row in 12 (p8 `u`, every ~12.5 px), which looks like its edge stepping's
-// rounding; and the stroke tests here still use the raw point (no capture).
+// rounding.
 static double htSnapStagePx(double stage_twips)
 {
 	double px = floor(stage_twips) / 20.0;
 	if (g_swf_version < 8) return floor(px + 0.5);
 	return nearbyint(px);   // default rounding mode = half-to-even
+}
+
+// The point the STROKE tests use. Flash's strokes are hit as if they lay half a stage
+// pixel right and down of their centreline: a hairline at x = 300 covers [300, 301],
+// so with rule 3's ties a vertical one is missed at x = 300 and a horizontal one is
+// hit at its own y (regression/avm1_hittest_hairline, all 26 lines), and a 1.8 px
+// stroke is missed 0.71 px up-left of its centreline (gnash DrawingApiTest.as:261).
+// (dx, dy) is the snapped stage point relative to the clip's origin; the result is in
+// the clip's local px, nudged down and then left to settle the ties.
+static void htStrokePointLocal(double dx, double dy,
+	double a, double b, double c, double d, double inv_det, double* lx, double* ly)
+{
+	dx -= 0.5 + 1e-6;
+	dy -= 0.5 - 1e-4;
+	*lx = (d * dx - c * dy) * inv_det;
+	*ly = (-b * dx + a * dy) * inv_det;
 }
 
 static double htQuarterPx(double v) { return floor(v * 4.0 + 0.5) / 4.0; }
@@ -37018,6 +37125,7 @@ void actionDrawingUnionTris(float** verts, unsigned* count)
 // Design: SWFRecomp-CC-history:SWFRecompDocs/plans/session13-fanout-reports/wave1-gfx-maskB.md §3.
 #define AVM1_MASK_MAX_PAIRS 64
 typedef struct { MovieClip* maskee; MovieClip* masker; } Avm1MaskPair;
+static u32 g_avm1_mask_seq = 0;   // order of the setMask calls
 static Avm1MaskPair g_avm1_mask_pairs[AVM1_MASK_MAX_PAIRS];
 static int g_avm1_mask_pair_count = 0;
 
@@ -37085,6 +37193,7 @@ static void avm1_mask_pair(MovieClip* maskee, MovieClip* masker)
 	avm1_mask_unpair_maskee(maskee);
 	avm1_mask_unpair_masker(masker);
 	maskee->mask_mc = masker;
+	maskee->mask_seq = ++g_avm1_mask_seq;
 	masker->maskee_mc = maskee;
 	masker->is_mask = 1;
 	// Ruffle set_mask: both objects stop being their own clipDepth stencil.
@@ -37092,6 +37201,34 @@ static void avm1_mask_pair(MovieClip* maskee, MovieClip* masker)
 	avm1_mask_retire_clip_depth(masker);
 	if (g_avm1_mask_pair_count < AVM1_MASK_MAX_PAIRS)
 		g_avm1_mask_pairs[g_avm1_mask_pair_count++] = (Avm1MaskPair){ maskee, masker };
+}
+
+// What `hitTest(x, y, true)` makes of setMask, from the FP32 golden of gnash's
+// masks_test. Two clips that mask each other (a.setMask(b); b.setMask(a)) are only
+// in the newer relation: the older one is dropped for the hit test.
+static int htMaskSuperseded(const MovieClip* maskee)
+{
+	const MovieClip* masker = maskee ? (const MovieClip*)maskee->mask_mc : NULL;
+	return masker != NULL && masker->mask_mc == (void*)maskee
+	    && masker->mask_seq > maskee->mask_seq;
+}
+
+// The clip whose shape limits `mc`'s shape hit test, or NULL.
+static MovieClip* htMaskOf(const MovieClip* mc)
+{
+	if (mc == NULL || mc->mask_mc == NULL || htMaskSuperseded(mc)) return NULL;
+	return (MovieClip*)mc->mask_mc;
+}
+
+static int mcHasButtonHandler(const MovieClip* mc);
+
+// A clip in use as a mask is never hit, unless it handles button events
+// (masks_test.c:484-523). A clip placed by the timeline stays unhittable after its
+// relation is superseded (masks_test.c:424); one made by script does not (:452).
+static int htSkippedAsMask(const MovieClip* mc)
+{
+	if (mc == NULL || !mc->is_mask || mcHasButtonHandler(mc)) return 0;
+	return !(mc->as_created && htMaskSuperseded((const MovieClip*)mc->maskee_mc));
 }
 
 // ---------------------------------------------------------------------------
@@ -37949,6 +38086,7 @@ static void mcSetEffectiveWidth(SWFAppContext* app_context, MovieClip* mc, doubl
 	// (gnash MovieClip.as:1517-1529, FP32: _yscale -50 -> 50 after
 	// `_width = 10`); Ruffle keeps the sign.
 	mcSyncFieldsFromMatrix(mc);
+	mc->sr_stale = 0;
 	double prev_sx = fabs((double)mc->xscale) / 100.0;  // unit scale
 	double prev_sy = fabs((double)mc->yscale) / 100.0;
 	double rot_rad = (double)mc->rotation * 3.14159265358979323846 / 180.0;
@@ -38001,6 +38139,7 @@ static void mcSetEffectiveHeight(SWFAppContext* app_context, MovieClip* mc, doub
 	// (gnash MovieClip.as:1517-1529, FP32: _yscale -50 -> 50 after
 	// `_width = 10`); Ruffle keeps the sign.
 	mcSyncFieldsFromMatrix(mc);
+	mc->sr_stale = 0;
 	double prev_sx = fabs((double)mc->xscale) / 100.0;  // unit scale
 	double prev_sy = fabs((double)mc->yscale) / 100.0;
 	double rot_rad = (double)mc->rotation * 3.14159265358979323846 / 180.0;
@@ -43129,8 +43268,8 @@ void actionGetURL(SWFAppContext* app_context, const char* url, const char* targe
 
 		// Empty URL = unloadMovie on the level
 		if (url == NULL || url[0] == '\0') {
-			if (level_num > 0 && level_num < MAX_LEVELS && g_levels[level_num] != NULL) {
-				MovieClip* mc = g_levels[level_num];
+			if (level_num > 0 && levelByNumber(level_num) != NULL) {
+				MovieClip* mc = levelByNumber(level_num);
 				// Fire onUnload handler if set
 				if (mc->dynamic_props != NULL) {
 					ActionVar* handler = getProperty((ASObject*)mc->dynamic_props, "onUnload", 8);
@@ -44800,14 +44939,41 @@ static void drain_pending_load_inits(SWFAppContext* app_context, int force)
 // The per-tick slot: fires only what an EARLIER tick queued.
 void actionDrainPendingLoadInits(SWFAppContext* app_context)
 {
+    int before = g_pending_direct_load_count;
     drain_pending_load_inits(app_context, 0);
+    for (int i = before; i < g_pending_direct_load_count; i++)
+        g_pending_direct_loads[i].from_load_init = 1;
 }
 
 // End of run (final tick / loop exit): there is no next tick to fire in, so
-// everything goes, same-tick entries included.
+// everything goes, same-tick entries included. A loadMovie that an onLoadInit
+// handler issued on the last tick is delivered too, for the same reason
+// (avm1/sandbox_type_remote chains two loads in 3 ticks).
 void actionDrainPendingLoadInitsFinal(SWFAppContext* app_context)
 {
     drain_pending_load_inits(app_context, 1);
+    int n = 0;
+    for (int i = 0; i < g_pending_direct_load_count; i++)
+        if (g_pending_direct_loads[i].from_load_init) g_pending_direct_loads[n++] = g_pending_direct_loads[i];
+    if (n == 0) return;
+    g_pending_direct_load_count = n;
+    actionFirePendingDirectLoadsImpl(app_context, 1);
+}
+
+static void levelRemove(SWFAppContext* app_context, MovieClip* mc)
+{
+	actionUnregisterLevelAdvance(mc);
+	actionClearChildMovieShell(app_context, mc);
+	actionCancelPendingLoadsFor(mc);
+	levelForget(mc);
+	mc->avm1_removed = 1;
+	mc->depth = INT_MIN;
+	for (int i = 0; i < child_mc_count; i++) {
+		if (child_mc_cache[i] != mc) continue;
+		actionDeferDpropsRelease(app_context, mc);
+		child_mc_cache[i] = NULL;
+		break;
+	}
 }
 
 // Query button MC visibility for button state machine (tag.c)
@@ -50233,6 +50399,23 @@ static void addNativeFuncPrototype(SWFAppContext* app_context, ASFunction* func)
 	}
 }
 
+// System.security.sandboxType: the sandbox of the movie whose code reads it. A
+// movie loaded over http is "remote"; a local one follows its UseNetwork bit.
+static ActionVar builtin_security_sandboxType(SWFAppContext* app_context, ActionVar* args,
+                                              u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void) app_context; (void) args; (void) arg_count; (void) registers; (void) this_obj;
+	const uint16_t* name = u16_localWithFile;
+	u32 len = 13;
+	if (g_current_context != NULL && urlIsHttp(g_current_context->url)) { name = u16_remote; len = 6; }
+	else if (g_use_network) { name = u16_localWithNetwork; len = 16; }
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_STRING;
+	v.str_size = len;
+	VAL(u64, &v.data.numeric_value) = (u64) name;
+	return v;
+}
+
 // ---- initSystemObject: create System built-in (idempotent) ----
 static void initSystemObject(SWFAppContext* app_context)
 {
@@ -50499,18 +50682,19 @@ static void initSystemObject(SWFAppContext* app_context)
 			setProperty(app_context, security_obj, sec_names[i], sec_name_lens[i], &fv);
 		}
 
-		// sandboxType (READ_ONLY string)
-		ActionVar sandbox_val = {0};
-		sandbox_val.type = ACTION_STACK_VALUE_STRING;
-		if (g_use_network) {
-			sandbox_val.str_size = 16;
-			VAL(u64, &sandbox_val.data.numeric_value) = (u64)u16_localWithNetwork;
-		} else {
-			sandbox_val.str_size = 13;
-			VAL(u64, &sandbox_val.data.numeric_value) = (u64)u16_localWithFile;
-		}
+		// sandboxType (READ_ONLY, read per calling movie)
+		static ASFunction sandbox_getter;
+		memset(&sandbox_getter, 0, sizeof(ASFunction));
+		sandbox_getter.function_type = 2;
+		sandbox_getter.advanced_func = (Function2Ptr) builtin_security_sandboxType;
+		ActionVar sandbox_val = builtin_security_sandboxType(app_context, NULL, 0, NULL, NULL);
 		setPropertyWithFlags(app_context, security_obj, "sandboxType", 11, &sandbox_val,
 			PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE); // READ_ONLY (no WRITABLE)
+		for (u32 i = 0; i < security_obj->num_used; i++) {
+			if (security_obj->properties[i].name_length == 11 &&
+			    strncmp(security_obj->properties[i].name, "sandboxType", 11) == 0)
+				security_obj->properties[i].getter = (void*) &sandbox_getter;
+		}
 
 		// PolicyFileResolver (function with prototype, AsBroadcaster methods)
 		memset(&sec_methods[5], 0, sizeof(ASFunction));
@@ -54672,7 +54856,7 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 			}
 			else if (mc_found == 3)  // _target
 			{
-				PUSH_STR(scope_mc[i]->target, strlen(scope_mc[i]->target));
+				PUSH_STR(mcTargetPath(scope_mc[i]), strlen(mcTargetPath(scope_mc[i])));
 				return;
 			}
 			else if (g_swf_version >= 8 && var_name_len == 9 && strncmp(var_name, "transform", 9) == 0)
@@ -54780,7 +54964,7 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 			}
 			else if (mc_found == 3)  // _target
 			{
-				PUSH_STR(g_current_context->target, strlen(g_current_context->target));
+				PUSH_STR(mcTargetPath(g_current_context), strlen(mcTargetPath(g_current_context)));
 				return;
 			}
 		}
@@ -55069,8 +55253,8 @@ check_special_vars:
 					extern MovieClip root_movieclip;
 					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)&root_movieclip);
 					return;
-				} else if (level_id > 0 && level_id < MAX_LEVELS && g_levels[level_id] != NULL) {
-					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)g_levels[level_id]);
+				} else if (level_id > 0 && levelByNumber(level_id) != NULL) {
+					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)levelByNumber(level_id));
 					return;
 				}
 				// Level not found — push undefined
@@ -55725,9 +55909,9 @@ check_special_vars:
 			MovieClip* mc = &root_movieclip;
 			if (strcasecmp(var_name, "_x") == 0) { double v = spvTwipsQuantizePixels((double)mc->x); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(var_name, "_y") == 0) { double v = spvTwipsQuantizePixels((double)mc->y); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
-			if (strcasecmp(var_name, "_xscale") == 0) { double v = mc->xscale; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
-			if (strcasecmp(var_name, "_yscale") == 0) { double v = mc->yscale; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
-			if (strcasecmp(var_name, "_rotation") == 0) { double v = normalizeRotation(mc->rotation); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
+			if (strcasecmp(var_name, "_xscale") == 0) { double v = mcReadScaleRotation(mc, 4); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
+			if (strcasecmp(var_name, "_yscale") == 0) { double v = mcReadScaleRotation(mc, 8); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
+			if (strcasecmp(var_name, "_rotation") == 0) { double v = mcReadScaleRotation(mc, 16); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(var_name, "_alpha") == 0) { float v = mcReadAlpha(mc); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
 			if (strcasecmp(var_name, "_visible") == 0) { u64 v = mc->visible ? 1 : 0; PUSH(ACTION_STACK_VALUE_BOOLEAN, v); return; }
 			if (strcasecmp(var_name, "_width") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_ew)); return; }
@@ -55740,7 +55924,7 @@ check_special_vars:
 				PUSH_STR(mc->name, strlen(mc->name));
 				return;
 			}
-			if (strcasecmp(var_name, "_target") == 0) { PUSH_STR(mc->target, strlen(mc->target)); return; }
+			if (strcasecmp(var_name, "_target") == 0) { PUSH_STR(mcTargetPath(mc), strlen(mcTargetPath(mc))); return; }
 			if (strcasecmp(var_name, "_url") == 0) { PUSH_STR(mc->url, strlen(mc->url)); return; }
 			if (strcasecmp(var_name, "_droptarget") == 0) { actionRefreshDropTargetIfDragged(mc); PUSH_STR(mc->droptarget, strlen(mc->droptarget)); return; }
 			if (strcasecmp(var_name, "_quality") == 0) { PUSH_STR(g_stage_quality, strlen(g_stage_quality)); return; }
@@ -56394,7 +56578,7 @@ void actionSetVariable(SWFAppContext* app_context)
 				else if (_a_fx > 32767.0) _a_fx = 32767.0;
 				mc->alpha = (float)((double)(int16_t) _a_fx / 256.0 * 100.0);
 				mc->as_set_flags |= 32;  // _alpha set by AS — placement/timeline cxform alpha must not clobber it (see syncTransformIfNeeded)
-				mc->cx_aa = (float)quantifyColorMultClamp(_a_in);  // Sync MC color transform; `_alpha` overflow clamps to Fixed8 minimum
+				mc->cx_aa = (float)quantifyColorMult(_a_in);  // Sync MC color transform
 				mcSyncAlphaToDisplayObj(mc);
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				// Sync with display list cx_aa so Color.getTransform() reads the updated value
@@ -57525,11 +57709,11 @@ void actionGetProperty(SWFAppContext* app_context)
 			  PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_dy)); return; }
 		case 2:  // _xscale
 			if (mc) syncTransformIfNeeded(mc);
-			{ double _s = mc ? mc->xscale : 100.0; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_s)); }
+			{ double _s = mc ? mcReadScaleRotation(mc, 4) : 100.0; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_s)); }
 			return;
 		case 3:  // _yscale
 			if (mc) syncTransformIfNeeded(mc);
-			{ double _s = mc ? mc->yscale : 100.0; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_s)); }
+			{ double _s = mc ? mcReadScaleRotation(mc, 8) : 100.0; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_s)); }
 			return;
 		case 4:  // _currentframe
 			if (mc && !MC_HAS_FRAMES(mc)) { PUSH(ACTION_STACK_VALUE_UNDEFINED, 0); return; }
@@ -57553,10 +57737,10 @@ void actionGetProperty(SWFAppContext* app_context)
 			break;
 		case 10: // _rotation
 			if (mc) syncTransformIfNeeded(mc);
-			{ double _r = mc ? normalizeRotation(mc->rotation) : 0.0; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_r)); }
+			{ double _r = mc ? mcReadScaleRotation(mc, 16) : 0.0; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_r)); }
 			return;
 		case 11: // _target
-			str_value = mc ? mc->target : "";
+			str_value = mc ? mcTargetPath(mc) : "";
 			is_string = 1;
 			break;
 		case 12: // _framesloaded
@@ -62746,7 +62930,7 @@ void actionSetMember(SWFAppContext* app_context)
 					else if (_a_fx > 32767.0) _a_fx = 32767.0;
 					mc->alpha = (float)((double)(int16_t) _a_fx / 256.0 * 100.0);
 					mc->as_set_flags |= 32;  // _alpha set by AS — placement/timeline cxform alpha must not clobber it (see syncTransformIfNeeded)
-					mc->cx_aa = (float)quantifyColorMultClamp(_a_in);  // Sync MC color transform; `_alpha` overflow clamps to Fixed8 minimum
+					mc->cx_aa = (float)quantifyColorMult(_a_in);  // Sync MC color transform
 					mcSyncAlphaToDisplayObj(mc);
 					// Sync with display list cx_aa so Color.getTransform() reads the updated value
 					{
@@ -66817,17 +67001,17 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				syncTransformIfNeeded(mc);
 #endif
-				double v = mc->xscale; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
+				double v = mcReadScaleRotation(mc, 4); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(prop_name, "_yscale") == 0) {
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				syncTransformIfNeeded(mc);
 #endif
-				double v = mc->yscale; PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
+				double v = mcReadScaleRotation(mc, 8); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(prop_name, "_rotation") == 0) {
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				syncTransformIfNeeded(mc);
 #endif
-				double v = normalizeRotation(mc->rotation); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
+				double v = mcReadScaleRotation(mc, 16); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(prop_name, "_alpha") == 0) { float v = mcReadAlpha(mc); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
 			if (strcasecmp(prop_name, "_visible") == 0) { u64 v = mc->visible ? 1 : 0; PUSH(ACTION_STACK_VALUE_BOOLEAN, v); return; }
 			if (strcasecmp(prop_name, "_width") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &_ew)); return; }
@@ -66842,7 +67026,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 				PUSH_STR(mc->name, strlen(mc->name));
 				return;
 			}
-			if (strcasecmp(prop_name, "_target") == 0) { PUSH_STR(mc->target, strlen(mc->target)); return; }
+			if (strcasecmp(prop_name, "_target") == 0) { PUSH_STR(mcTargetPath(mc), strlen(mcTargetPath(mc))); return; }
 			if (strcasecmp(prop_name, "_url") == 0) { PUSH_STR(mc->url, strlen(mc->url)); return; }
 			if (strcasecmp(prop_name, "_droptarget") == 0) { actionRefreshDropTargetIfDragged(mc); PUSH_STR(mc->droptarget, strlen(mc->droptarget)); return; }
 			if (strcasecmp(prop_name, "_quality") == 0) { PUSH_STR(g_stage_quality, strlen(g_stage_quality)); return; }
@@ -67155,8 +67339,8 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 				extern MovieClip root_movieclip;
 				PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)&root_movieclip);
 				return;
-			} else if (level_id > 0 && level_id < MAX_LEVELS && g_levels[level_id] != NULL) {
-				PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)g_levels[level_id]);
+			} else if (level_id > 0 && levelByNumber(level_id) != NULL) {
+				PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)levelByNumber(level_id));
 				return;
 			}
 			// Level not found — return undefined (NOT prototype chain)
@@ -71320,9 +71504,9 @@ static int getMCBuiltinProperty(MovieClip* mc, const char* name, u32 name_len, A
 
 	if (strcasecmp(name, "_x") == 0) { double v = spvTwipsQuantizePixels((double)mc->x); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
 	if (strcasecmp(name, "_y") == 0) { double v = spvTwipsQuantizePixels((double)mc->y); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
-	if (strcasecmp(name, "_xscale") == 0) { double v = mc->xscale; result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
-	if (strcasecmp(name, "_yscale") == 0) { double v = mc->yscale; result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
-	if (strcasecmp(name, "_rotation") == 0) { double v = normalizeRotation(mc->rotation); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
+	if (strcasecmp(name, "_xscale") == 0) { double v = mcReadScaleRotation(mc, 4); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
+	if (strcasecmp(name, "_yscale") == 0) { double v = mcReadScaleRotation(mc, 8); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
+	if (strcasecmp(name, "_rotation") == 0) { double v = mcReadScaleRotation(mc, 16); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &v, 8); return 1; }
 	if (strcasecmp(name, "_alpha") == 0) { float v = mcReadAlpha(mc); result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
 	if (strcasecmp(name, "_visible") == 0) { result->type = ACTION_STACK_VALUE_BOOLEAN; result->data.numeric_value = mc->visible ? 1 : 0; return 1; }
 	if (strcasecmp(name, "_width") == 0) { double _ew, _eh; mcGetEffectiveSize(mc, &_ew, &_eh); result->type = ACTION_STACK_VALUE_F64; memcpy(&result->data.numeric_value, &_ew, 8); return 1; }
@@ -84594,6 +84778,21 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				pushUndefined(app_context);
 				return;
 			}
+			if (mc != &root_movieclip && actionIsLoadedLevelRootMC(mc)) {
+				// A level: its depth is its number. Only another level is a sibling.
+				if (args[0].type == ACTION_STACK_VALUE_MOVIECLIP) {
+					MovieClip* _lv = (MovieClip*) args[0].data.numeric_value;
+					if (_lv != NULL && _lv->depth < 0 && actionIsLoadedLevelRootMC(_lv))
+						levelSwapDepth(mc, _lv->depth);
+				} else if (args[0].type != ACTION_STACK_VALUE_STRING) {
+					double _lvd = varToDouble(&args[0]);
+					int32_t _lvn = isnan(_lvd) ? 0 : ecmaToInt32(_lvd);
+					if (_lvn >= -16384 && _lvn <= 2130690044) levelSwapDepth(mc, _lvn);
+				}
+				if (args != NULL) FREE(args);
+				pushUndefined(app_context);
+				return;
+			}
 			if (args[0].type == ACTION_STACK_VALUE_MOVIECLIP) {
 				// Swap depths with target clip (same-parent only; cross-parent is no-op in Flash)
 				MovieClip* _target = (MovieClip*) args[0].data.numeric_value;
@@ -85345,7 +85544,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					// clip used as a mask still reports its own world bounds.
 					// Rejecting the bounding-box arity here cost
 					// from_gnash/misc-ming.all/masks_test 34 assertions.
-					if (hit && shape_flag && mc != NULL && mc->is_mask)
+					// Flash also hits a mask that handles button events: see
+					// htSkippedAsMask.
+					if (hit && shape_flag && htSkippedAsMask(mc))
 						hit = 0;
 
 
@@ -85409,11 +85610,13 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 								double dsx = dpx - _hwtx, dsy = dpy - _hwty;
 								double dlx = (_hwd*dsx - _hwc*dsy) * dinv;
 								double dly = (-_hwb*dsx + _hwa*dsy) * dinv;
-								// The snapped stage point in local px (fills; strokes keep
-								// the raw point, FP32 unprobed there).
+								// The snapped stage point in local px, for the fills.
 								double sdx = snap_px - _hwtx, sdy = snap_py - _hwty;
 								double slx = (_hwd*sdx - _hwc*sdy) * dinv;
 								double sly = (-_hwb*sdx + _hwa*sdy) * dinv;
+								double klx, kly;   // the same for the strokes
+								htStrokePointLocal(snap_px - _hwtx, snap_py - _hwty,
+								                   _hwa, _hwb, _hwc, _hwd, dinv, &klx, &kly);
 								double _hm[6] = { _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty };
 								// Bounds fast reject (pixels), on either point; quantizing
 								// the fill to 1/4 stage px can move an edge 1/8 px out.
@@ -85423,7 +85626,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 								    (slx >= mc->draw_xmin - _bslack && slx <= mc->draw_xmax + _bslack &&
 								     sly >= mc->draw_ymin - _bslack && sly <= mc->draw_ymax + _bslack)) {
 									// Test against actual drawing path triangles (in twips)
-									double ltx = dlx * 20.0, lty = dly * 20.0;
+									double ltx = klx * 20.0, lty = kly * 20.0;
 									DrawingState* _hds = (DrawingState*)mc->drawing_state;
 									// Un-finalized commands (no endFill called yet) — do a
 									// winding-number test directly on the cmd list. Mirrors
@@ -85444,7 +85647,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 											double _ws = (_sx > _sy) ? _sx : _sy;
 											double _minw = (_ws > 0.0) ? 1.0 / _ws : 1.0;
 											double _w = (_hds->line_w > _minw) ? _hds->line_w : _minw;
-											if (drawingCmdStrokeHitTest(_hds, dlx, dly, 0.5 * _w, _pf))
+											if (drawingCmdStrokeHitTest(_hds, klx, kly, 0.5 * _w, _pf))
 												hit = 1;
 										}
 									}
@@ -85482,9 +85685,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 													u32 _ccs = _hdpath->stroke_contours[_cci];
 													u32 _cce = (_cci + 1 < _hdpath->stroke_contour_count) ? _hdpath->stroke_contours[_cci + 1] : _hdpath->stroke_poly_count;
 													for (u32 _cvi = _ccs; _cvi + 1 < _cce && !hit; _cvi++)
-														if (drawingSegDistHit(dlx, dly, _cp[_cvi*2], _cp[_cvi*2+1], _cp[_cvi*2+2], _cp[_cvi*2+3], _chw)) hit = 1;
+														if (drawingSegDistHit(klx, kly, _cp[_cvi*2], _cp[_cvi*2+1], _cp[_cvi*2+2], _cp[_cvi*2+3], _chw)) hit = 1;
 													if (!hit && _hdpath->stroke_filled && _cce > _ccs + 2)
-														if (drawingSegDistHit(dlx, dly, _cp[(_cce-1)*2], _cp[(_cce-1)*2+1], _cp[_ccs*2], _cp[_ccs*2+1], _chw)) hit = 1;
+														if (drawingSegDistHit(klx, kly, _cp[(_cce-1)*2], _cp[(_cce-1)*2+1], _cp[_ccs*2], _cp[_ccs*2+1], _chw)) hit = 1;
 												}
 												continue;  // hairline: distance only, skip its line triangles
 											}
@@ -85525,8 +85728,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						// drawing API geometry (runtime-drawn masks). Without the
 						// drawing-API check, drawing-only masks always reject the
 						// point, breaking maskee.hitTest in RollOverOutTest.
-						if (hit && mc != NULL && mc->mask_mc != NULL) {
-							MovieClip* _hmask = (MovieClip*)mc->mask_mc;
+						MovieClip* _hmask = hit ? htMaskOf(mc) : NULL;
+						if (_hmask != NULL) {
 							int mask_hit = 0;
 							// Test mask's static display-list shapes
 							DisplayObject* _hmdobj = _hmask->display_obj ? (DisplayObject*)_hmask->display_obj : NULL;
@@ -86173,6 +86376,14 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					}
 					if (_rmc_clear_focus)
 						selection_do_focus_change(app_context, g_focused_mc, NULL);
+				}
+				// A level that swapDepths moved to depth 0 or above can be removed.
+				// It goes at once: its own onUnload does not run, and the reference
+				// is dead on the next line (FP32: gnash levels, level99.as:121-127).
+				if (actionIsLoadedLevelRootMC(mc)) {
+					levelRemove(app_context, mc);
+					pushUndefined(app_context);
+					return;
 				}
 				// Detect AS-level onUnload handler — see actionRemoveSprite for
 				// the same logic. Presence of onUnload triggers deferred removal:
@@ -88511,6 +88722,19 @@ static void mc_get_dot_path(MovieClip* mc, char* buf, size_t buf_size)
 	}
 }
 
+// 1 if script gave the clip a button event handler (onPress, onRollOver, ...).
+static int mcHasButtonHandler(const MovieClip* mc)
+{
+	if (mc == NULL || mc->dynamic_props == NULL) return 0;
+	static const char* btn_handlers[] = {"onPress","onRelease","onRollOver","onRollOut",
+	    "onDragOver","onDragOut","onReleaseOutside"};
+	for (int i = 0; i < 7; i++) {
+		ActionVar* h = getProperty((ASObject*)mc->dynamic_props, btn_handlers[i], (u32)strlen(btn_handlers[i]));
+		if (h != NULL && h->type == ACTION_STACK_VALUE_FUNCTION) return 1;
+	}
+	return 0;
+}
+
 // Check if an MC can receive focus via Selection.setFocus().
 // Text fields and buttons are always focusable.
 // MovieClips are focusable only if they have an onSetFocus handler or focusEnabled == true.
@@ -88524,12 +88748,7 @@ static int mc_is_focusable_by_setfocus(MovieClip* mc)
 	if (mc->is_button_mc) return 1;             // button: always focusable
 	if (mc->dynamic_props == NULL) return 0;
 	// MC with button-mode handlers (onPress, onRelease, etc.): focusable
-	static const char* btn_handlers[] = {"onPress","onRelease","onRollOver","onRollOut",
-	    "onDragOver","onDragOut","onReleaseOutside"};
-	for (int i = 0; i < 7; i++) {
-		ActionVar* h = getProperty((ASObject*)mc->dynamic_props, btn_handlers[i], (u32)strlen(btn_handlers[i]));
-		if (h != NULL && h->type == ACTION_STACK_VALUE_FUNCTION) return 1;
-	}
+	if (mcHasButtonHandler(mc)) return 1;
 	// MC with focusEnabled = truthy: focusable
 	ActionVar* fe = getProperty((ASObject*)mc->dynamic_props, "focusEnabled", 12);
 	if (fe != NULL) {
