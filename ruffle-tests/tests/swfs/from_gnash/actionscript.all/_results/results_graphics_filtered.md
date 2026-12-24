@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-24 05:25 UTC
+**Date**: 2026-12-24 06:54 UTC
 
-**Git SHA**: `28748fbfa7`
+**Git SHA**: `4335a51ebc`
 
-**Run Duration**: 44m 39s
+**Run Duration**: 42m 35s
 
 **Filtered**: 19 tests ignored out of 371 available
 
@@ -33,217 +33,217 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `Accessibility-v5` | 15 | 2.7s |  |
-| 2 | `Accessibility-v6` | 19 | 2.8s |  |
-| 3 | `Accessibility-v7` | 19 | 2.5s |  |
-| 4 | `Accessibility-v8` | 19 | 2.1s |  |
-| 5 | `AsBroadcaster-v5` | 11 | 2.8s |  |
-| 6 | `AsBroadcaster-v6` | 121 | 5.4s |  |
-| 7 | `AsBroadcaster-v7` | 121 | 4.9s |  |
-| 8 | `AsBroadcaster-v8` | 121 | 2.5s |  |
-| 9 | `BitmapData-v5` | 7 | 2.6s |  |
-| 10 | `BitmapData-v6` | 7 | 24.4s |  |
-| 11 | `BitmapData-v7` | 7 | 2.7s |  |
-| 12 | `BitmapData-v8` | 417 | 50.6s |  |
-| 13 | `Boolean-v5` | 38 | 3.8s |  |
-| 14 | `Boolean-v6` | 38 | 3.1s |  |
-| 15 | `Boolean-v7` | 38 | 3.7s |  |
-| 16 | `Boolean-v8` | 38 | 2.6s |  |
-| 17 | `Camera-v5` | 7 | 3.2s |  |
-| 18 | `Color-v5` | 140 | 6.8s |  |
-| 19 | `Color-v6` | 171 | 7.8s |  |
-| 20 | `Color-v7` | 161 | 30.6s |  |
-| 21 | `Color-v8` | 161 | 2.8s |  |
-| 22 | `ColorTransform-v5` | 7 | 3.2s |  |
-| 23 | `ColorTransform-v6` | 7 | 1.6s |  |
-| 24 | `ColorTransform-v7` | 7 | 2.8s |  |
-| 25 | `ColorTransform-v8` | 55 | 4.7s |  |
-| 26 | `ContextMenu-v5` | 7 | 3.2s |  |
-| 27 | `ContextMenu-v6` | 7 | 1.5s |  |
-| 28 | `ContextMenu-v7` | 131 | 6.2s |  |
-| 29 | `ContextMenu-v8` | 131 | 2.7s |  |
-| 30 | `Error-v5` | 28 | 4.2s |  |
+| 1 | `Accessibility-v5` | 15 | 3.3s |  |
+| 2 | `Accessibility-v6` | 19 | 3.4s |  |
+| 3 | `Accessibility-v7` | 19 | 2.9s |  |
+| 4 | `Accessibility-v8` | 19 | 2.7s |  |
+| 5 | `AsBroadcaster-v5` | 11 | 3.2s |  |
+| 6 | `AsBroadcaster-v6` | 121 | 6.5s |  |
+| 7 | `AsBroadcaster-v7` | 121 | 6.1s |  |
+| 8 | `AsBroadcaster-v8` | 121 | 2.8s |  |
+| 9 | `BitmapData-v5` | 7 | 3.3s |  |
+| 10 | `BitmapData-v6` | 7 | 20.4s |  |
+| 11 | `BitmapData-v7` | 7 | 2.4s |  |
+| 12 | `BitmapData-v8` | 417 | 41.0s |  |
+| 13 | `Boolean-v5` | 38 | 3.0s |  |
+| 14 | `Boolean-v6` | 38 | 2.5s |  |
+| 15 | `Boolean-v7` | 38 | 3.0s |  |
+| 16 | `Boolean-v8` | 38 | 2.1s |  |
+| 17 | `Camera-v5` | 7 | 2.5s |  |
+| 18 | `Color-v5` | 140 | 5.8s |  |
+| 19 | `Color-v6` | 171 | 6.5s |  |
+| 20 | `Color-v7` | 161 | 26.9s |  |
+| 21 | `Color-v8` | 161 | 2.5s |  |
+| 22 | `ColorTransform-v5` | 7 | 2.9s |  |
+| 23 | `ColorTransform-v6` | 7 | 1.4s |  |
+| 24 | `ColorTransform-v7` | 7 | 2.7s |  |
+| 25 | `ColorTransform-v8` | 55 | 4.1s |  |
+| 26 | `ContextMenu-v5` | 7 | 3.0s |  |
+| 27 | `ContextMenu-v6` | 7 | 1.6s |  |
+| 28 | `ContextMenu-v7` | 131 | 5.8s |  |
+| 29 | `ContextMenu-v8` | 131 | 2.5s |  |
+| 30 | `Error-v5` | 28 | 4.1s |  |
 | 31 | `Error-v6` | 31 | 4.2s |  |
-| 32 | `Error-v7` | 31 | 3.8s |  |
+| 32 | `Error-v7` | 31 | 3.7s |  |
 | 33 | `Error-v8` | 31 | 3.0s |  |
-| 34 | `ExternalInterface-v5` | 7 | 3.8s |  |
-| 35 | `ExternalInterface-v6` | 55 | 4.7s |  |
-| 36 | `ExternalInterface-v7` | 55 | 4.1s |  |
+| 34 | `ExternalInterface-v5` | 7 | 3.6s |  |
+| 35 | `ExternalInterface-v6` | 55 | 4.6s |  |
+| 36 | `ExternalInterface-v7` | 55 | 4.2s |  |
 | 37 | `ExternalInterface-v8` | 118 | 7.0s |  |
-| 38 | `Function-v5` | 158 | 25.1s |  |
-| 39 | `Function-v5__fp13` | 158 | 1.9s |  |
-| 40 | `Function-v6` | 271 | 8.5s |  |
+| 38 | `Function-v5` | 158 | 25.0s |  |
+| 39 | `Function-v5__fp13` | 158 | 1.8s |  |
+| 40 | `Function-v6` | 271 | 8.4s |  |
 | 41 | `Function-v7` | 272 | 8.0s |  |
-| 42 | `Function-v8` | 272 | 4.5s |  |
-| 43 | `Global-v5` | 172 | 8.6s |  |
-| 44 | `Global-v6` | 210 | 9.9s |  |
-| 45 | `Global-v7` | 182 | 8.9s |  |
-| 46 | `Global-v8` | 169 | 8.4s |  |
-| 47 | `HitTest-v6` | 88 | 6.6s |  |
-| 48 | `HitTest-v7` | 88 | 26.9s |  |
-| 49 | `HitTest-v8` | 88 | 5.4s |  |
-| 50 | `Instance-v5` | 52 | 4.1s |  |
-| 51 | `Instance-v6` | 52 | 2.5s |  |
-| 52 | `Instance-v7` | 52 | 3.8s |  |
-| 53 | `Instance-v8` | 52 | 2.5s |  |
-| 54 | `Key-v5` | 51 | 3.9s |  |
-| 55 | `Key-v6` | 55 | 4.0s |  |
-| 56 | `Key-v7` | 55 | 3.7s |  |
-| 57 | `Key-v8` | 55 | 28.6s |  |
-| 58 | `LoadVars-v5` | 8 | 3.2s |  |
-| 59 | `LoadVars-v6` | 152 | 6.7s |  |
-| 60 | `LoadVars-v7` | 152 | 6.3s |  |
-| 61 | `LoadVars-v8` | 152 | 3.4s |  |
-| 62 | `LocalConnection-v5` | 7 | 3.2s |  |
-| 63 | `LocalConnection-v6` | 58 | 4.5s |  |
-| 64 | `LocalConnection-v7` | 58 | 3.9s |  |
-| 65 | `LocalConnection-v8` | 58 | 2.7s |  |
-| 66 | `Matrix-v5` | 7 | 28.6s |  |
-| 67 | `Matrix-v6` | 168 | 8.6s |  |
-| 68 | `Matrix-v7` | 168 | 8.6s |  |
-| 69 | `Matrix-v8` | 168 | 2.7s |  |
-| 70 | `Microphone-v5` | 6 | 3.2s |  |
-| 71 | `Mouse-v5` | 13 | 3.3s |  |
-| 72 | `Mouse-v6` | 21 | 3.5s |  |
-| 73 | `Mouse-v7` | 21 | 3.1s |  |
-| 74 | `Mouse-v8` | 21 | 2.6s |  |
-| 75 | `MovieClip-v5` | 363 | 15.2s |  |
-| 76 | `MovieClip-v6` | 936 | 77.5s |  |
-| 77 | `MovieClip-v7` | 969 | 56.3s |  |
-| 78 | `MovieClip-v8` | 1087 | 58.3s |  |
-| 79 | `MovieClipLoader-v5` | 6 | 3.3s |  |
-| 80 | `MovieClipLoader-v6` | 6 | 1.4s |  |
-| 81 | `NetConnection-v5` | 7 | 2.4s |  |
-| 82 | `NetConnection-v6` | 126 | 4.5s |  |
-| 83 | `NetConnection-v7` | 126 | 4.6s |  |
-| 84 | `NetConnection-v8` | 126 | 2.0s |  |
-| 85 | `NetStream-v5` | 6 | 2.4s |  |
-| 86 | `NetStream-v6` | 80 | 3.6s |  |
-| 87 | `NetStream-v7` | 80 | 3.3s |  |
-| 88 | `NetStream-v8` | 80 | 30.2s |  |
-| 89 | `Number-v5` | 244 | 11.2s |  |
-| 90 | `Number-v6` | 239 | 11.0s |  |
-| 91 | `Number-v7` | 237 | 10.9s |  |
-| 92 | `Number-v8` | 237 | 3.1s |  |
-| 93 | `Object-v5` | 145 | 7.6s |  |
-| 94 | `Object-v5__fp18` | 145 | 2.6s |  |
-| 95 | `Object-v6` | 333 | 14.9s |  |
-| 96 | `Object-v6__fp18` | 333 | 2.7s |  |
-| 97 | `Object-v7` | 333 | 16.1s |  |
-| 98 | `Object-v7__fp18` | 333 | 2.9s |  |
-| 99 | `Object-v8` | 333 | 3.9s |  |
-| 100 | `Object-v8__fp18` | 333 | 2.9s |  |
-| 101 | `Point-v5` | 7 | 3.8s |  |
-| 102 | `Point-v6` | 7 | 1.8s |  |
-| 103 | `Point-v7` | 7 | 3.3s |  |
-| 104 | `Point-v8` | 193 | 29.0s |  |
-| 105 | `Random-v5` | 30 | 3.3s |  |
-| 106 | `Random-v6` | 30 | 1.5s |  |
-| 107 | `Random-v7` | 30 | 3.0s |  |
-| 108 | `Random-v8` | 30 | 2.4s |  |
-| 109 | `Rectangle-v5` | 7 | 3.0s |  |
-| 110 | `Rectangle-v6` | 7 | 1.5s |  |
-| 111 | `Rectangle-v7` | 7 | 2.7s |  |
-| 112 | `Rectangle-v8` | 166 | 7.7s |  |
-| 113 | `Selection-v5` | 21 | 3.3s |  |
-| 114 | `Selection-v6` | 125 | 6.5s |  |
-| 115 | `Selection-v7` | 125 | 6.3s |  |
-| 116 | `Selection-v8` | 125 | 32.3s |  |
-| 117 | `Sound-v5` | 100 | 6.8s |  |
-| 118 | `Sound-v6` | 121 | 7.5s |  |
-| 119 | `Sound-v7` | 121 | 6.7s |  |
+| 42 | `Function-v8` | 272 | 3.1s |  |
+| 43 | `Global-v5` | 172 | 6.3s |  |
+| 44 | `Global-v6` | 210 | 7.8s |  |
+| 45 | `Global-v7` | 182 | 6.7s |  |
+| 46 | `Global-v8` | 169 | 6.2s |  |
+| 47 | `HitTest-v6` | 88 | 4.7s |  |
+| 48 | `HitTest-v7` | 88 | 25.0s |  |
+| 49 | `HitTest-v8` | 88 | 4.8s |  |
+| 50 | `Instance-v5` | 52 | 3.2s |  |
+| 51 | `Instance-v6` | 52 | 2.0s |  |
+| 52 | `Instance-v7` | 52 | 2.9s |  |
+| 53 | `Instance-v8` | 52 | 2.1s |  |
+| 54 | `Key-v5` | 51 | 3.1s |  |
+| 55 | `Key-v6` | 55 | 3.2s |  |
+| 56 | `Key-v7` | 55 | 3.0s |  |
+| 57 | `Key-v8` | 55 | 29.0s |  |
+| 58 | `LoadVars-v5` | 8 | 3.6s |  |
+| 59 | `LoadVars-v6` | 152 | 7.3s |  |
+| 60 | `LoadVars-v7` | 152 | 6.8s |  |
+| 61 | `LoadVars-v8` | 152 | 3.8s |  |
+| 62 | `LocalConnection-v5` | 7 | 3.6s |  |
+| 63 | `LocalConnection-v6` | 58 | 4.8s |  |
+| 64 | `LocalConnection-v7` | 58 | 4.3s |  |
+| 65 | `LocalConnection-v8` | 58 | 2.9s |  |
+| 66 | `Matrix-v5` | 7 | 21.8s |  |
+| 67 | `Matrix-v6` | 168 | 6.9s |  |
+| 68 | `Matrix-v7` | 168 | 6.9s |  |
+| 69 | `Matrix-v8` | 168 | 2.2s |  |
+| 70 | `Microphone-v5` | 6 | 2.5s |  |
+| 71 | `Mouse-v5` | 13 | 2.5s |  |
+| 72 | `Mouse-v6` | 21 | 2.6s |  |
+| 73 | `Mouse-v7` | 21 | 2.4s |  |
+| 74 | `Mouse-v8` | 21 | 2.1s |  |
+| 75 | `MovieClip-v5` | 363 | 12.2s |  |
+| 76 | `MovieClip-v6` | 936 | 77.6s |  |
+| 77 | `MovieClip-v7` | 969 | 56.8s |  |
+| 78 | `MovieClip-v8` | 1087 | 55.8s |  |
+| 79 | `MovieClipLoader-v5` | 6 | 2.6s |  |
+| 80 | `MovieClipLoader-v6` | 6 | 1.2s |  |
+| 81 | `NetConnection-v5` | 7 | 3.0s |  |
+| 82 | `NetConnection-v6` | 126 | 6.1s |  |
+| 83 | `NetConnection-v7` | 126 | 6.2s |  |
+| 84 | `NetConnection-v8` | 126 | 2.7s |  |
+| 85 | `NetStream-v5` | 6 | 3.1s |  |
+| 86 | `NetStream-v6` | 80 | 4.7s |  |
+| 87 | `NetStream-v7` | 80 | 4.3s |  |
+| 88 | `NetStream-v8` | 80 | 23.9s |  |
+| 89 | `Number-v5` | 244 | 9.5s |  |
+| 90 | `Number-v6` | 239 | 9.3s |  |
+| 91 | `Number-v7` | 237 | 9.3s |  |
+| 92 | `Number-v8` | 237 | 2.6s |  |
+| 93 | `Object-v5` | 145 | 6.3s |  |
+| 94 | `Object-v5__fp18` | 145 | 2.1s |  |
+| 95 | `Object-v6` | 333 | 12.7s |  |
+| 96 | `Object-v6__fp18` | 333 | 2.2s |  |
+| 97 | `Object-v7` | 333 | 11.0s |  |
+| 98 | `Object-v7__fp18` | 333 | 1.8s |  |
+| 99 | `Object-v8` | 333 | 2.5s |  |
+| 100 | `Object-v8__fp18` | 333 | 1.8s |  |
+| 101 | `Point-v5` | 7 | 2.4s |  |
+| 102 | `Point-v6` | 7 | 1.2s |  |
+| 103 | `Point-v7` | 7 | 2.1s |  |
+| 104 | `Point-v8` | 193 | 35.6s |  |
+| 105 | `Random-v5` | 30 | 3.9s |  |
+| 106 | `Random-v6` | 30 | 1.6s |  |
+| 107 | `Random-v7` | 30 | 3.4s |  |
+| 108 | `Random-v8` | 30 | 2.7s |  |
+| 109 | `Rectangle-v5` | 7 | 3.4s |  |
+| 110 | `Rectangle-v6` | 7 | 1.6s |  |
+| 111 | `Rectangle-v7` | 7 | 2.9s |  |
+| 112 | `Rectangle-v8` | 166 | 8.4s |  |
+| 113 | `Selection-v5` | 21 | 3.7s |  |
+| 114 | `Selection-v6` | 125 | 7.0s |  |
+| 115 | `Selection-v7` | 125 | 6.5s |  |
+| 116 | `Selection-v8` | 125 | 31.4s |  |
+| 117 | `Sound-v5` | 100 | 6.7s |  |
+| 118 | `Sound-v6` | 121 | 7.2s |  |
+| 119 | `Sound-v7` | 121 | 6.5s |  |
 | 120 | `Sound-v8` | 121 | 3.4s |  |
 | 121 | `Stage-v5` | 38 | 4.2s |  |
-| 122 | `String-v5` | 358 | 12.5s |  |
-| 123 | `String-v6` | 377 | 13.0s |  |
-| 124 | `String-v7` | 377 | 12.7s |  |
-| 125 | `String-v8` | 377 | 2.1s |  |
-| 126 | `System-v5` | 67 | 3.0s |  |
-| 127 | `System-v6` | 100 | 3.6s |  |
-| 128 | `System-v7` | 101 | 3.7s |  |
-| 129 | `System-v8` | 101 | 1.9s |  |
-| 130 | `TextField-v5` | 12 | 2.3s |  |
-| 131 | `TextFieldHTML-v5` | 6 | 3.8s |  |
-| 132 | `TextFieldHTML-v6` | 37 | 5.1s |  |
-| 133 | `TextFieldHTML-v7` | 37 | 3.8s |  |
-| 134 | `TextFieldHTML-v8` | 37 | 3.1s |  |
-| 135 | `TextFormat-v5` | 128 | 7.2s |  |
-| 136 | `TextFormat-v6` | 128 | 1.8s |  |
-| 137 | `TextSnapshot-v5` | 7 | 20.3s |  |
-| 138 | `TextSnapshot-v6` | 173 | 8.0s |  |
-| 139 | `TextSnapshot-v7` | 173 | 7.4s |  |
-| 140 | `TextSnapshot-v8` | 173 | 2.3s |  |
-| 141 | `Transform-v5` | 7 | 2.6s |  |
-| 142 | `Transform-v6` | 7 | 2.2s |  |
-| 143 | `Transform-v7` | 7 | 2.4s |  |
-| 144 | `Transform-v8` | 101 | 5.1s |  |
-| 145 | `Try-v5` | 20 | 3.2s |  |
-| 146 | `Try-v6` | 20 | 1.3s |  |
+| 122 | `String-v5` | 358 | 18.4s |  |
+| 123 | `String-v6` | 377 | 19.6s |  |
+| 124 | `String-v7` | 377 | 19.2s |  |
+| 125 | `String-v8` | 377 | 3.2s |  |
+| 126 | `System-v5` | 67 | 4.7s |  |
+| 127 | `System-v6` | 100 | 5.6s |  |
+| 128 | `System-v7` | 101 | 5.7s |  |
+| 129 | `System-v8` | 101 | 2.8s |  |
+| 130 | `TextField-v5` | 12 | 3.4s |  |
+| 131 | `TextFieldHTML-v5` | 6 | 2.9s |  |
+| 132 | `TextFieldHTML-v6` | 37 | 3.6s |  |
+| 133 | `TextFieldHTML-v7` | 37 | 3.1s |  |
+| 134 | `TextFieldHTML-v8` | 37 | 2.4s |  |
+| 135 | `TextFormat-v5` | 128 | 5.8s |  |
+| 136 | `TextFormat-v6` | 128 | 1.5s |  |
+| 137 | `TextSnapshot-v5` | 7 | 21.7s |  |
+| 138 | `TextSnapshot-v6` | 173 | 6.9s |  |
+| 139 | `TextSnapshot-v7` | 173 | 6.6s |  |
+| 140 | `TextSnapshot-v8` | 173 | 2.0s |  |
+| 141 | `Transform-v5` | 7 | 2.4s |  |
+| 142 | `Transform-v6` | 7 | 1.9s |  |
+| 143 | `Transform-v7` | 7 | 2.1s |  |
+| 144 | `Transform-v8` | 101 | 4.8s |  |
+| 145 | `Try-v5` | 20 | 3.3s |  |
+| 146 | `Try-v6` | 20 | 1.2s |  |
 | 147 | `Try-v7` | 20 | 2.9s |  |
-| 148 | `Try-v8` | 20 | 22.6s |  |
-| 149 | `Video-v5` | 7 | 2.5s |  |
-| 150 | `Video-v6` | 85 | 3.5s |  |
-| 151 | `Video-v7` | 85 | 3.2s |  |
-| 152 | `Video-v8` | 85 | 2.0s |  |
-| 153 | `XML-v5` | 449 | 12.4s |  |
-| 154 | `XML-v6` | 486 | 14.1s |  |
-| 155 | `XML-v7` | 486 | 13.7s |  |
-| 156 | `XMLNode-v5` | 207 | 10.9s |  |
-| 157 | `XMLNode-v6` | 207 | 11.0s |  |
-| 158 | `XMLNode-v7` | 207 | 9.5s |  |
-| 159 | `XMLNode-v8` | 207 | 3.3s |  |
-| 160 | `XMLSocket-v5` | 35 | 22.1s |  |
-| 161 | `XMLSocket-v6` | 35 | 3.0s |  |
-| 162 | `XMLSocket-v7` | 35 | 2.8s |  |
-| 163 | `XMLSocket-v8` | 35 | 2.1s |  |
-| 164 | `argstest-v5` | 4 | 2.6s |  |
-| 165 | `array-v5` | 560 | 56.3s |  |
-| 166 | `array-v6` | 644 | 36.6s |  |
-| 167 | `array-v7` | 654 | 38.6s |  |
-| 168 | `array-v8` | 654 | 4.5s |  |
-| 169 | `case-v5` | 39 | 3.6s |  |
-| 170 | `case-v6` | 73 | 4.5s |  |
-| 171 | `case-v7` | 67 | 4.4s |  |
-| 172 | `case-v8` | 67 | 2.5s |  |
-| 173 | `delete-v5` | 61 | 4.0s |  |
-| 174 | `delete-v6` | 61 | 3.4s |  |
-| 175 | `delete-v7` | 61 | 3.5s |  |
-| 176 | `delete-v8` | 61 | 2.5s |  |
-| 177 | `enumerate-v5` | 6 | 23.9s |  |
-| 178 | `enumerate-v6` | 49 | 4.0s |  |
-| 179 | `enumerate-v7` | 49 | 3.7s |  |
-| 180 | `enumerate-v8` | 49 | 2.6s |  |
-| 181 | `flash-v5` | 10 | 3.1s |  |
+| 148 | `Try-v8` | 20 | 28.4s |  |
+| 149 | `Video-v5` | 7 | 3.3s |  |
+| 150 | `Video-v6` | 85 | 4.6s |  |
+| 151 | `Video-v7` | 85 | 4.1s |  |
+| 152 | `Video-v8` | 85 | 2.6s |  |
+| 153 | `XML-v5` | 449 | 15.5s |  |
+| 154 | `XML-v6` | 486 | 17.2s |  |
+| 155 | `XML-v7` | 486 | 17.0s |  |
+| 156 | `XMLNode-v5` | 207 | 10.6s |  |
+| 157 | `XMLNode-v6` | 207 | 10.5s |  |
+| 158 | `XMLNode-v7` | 207 | 9.1s |  |
+| 159 | `XMLNode-v8` | 207 | 3.2s |  |
+| 160 | `XMLSocket-v5` | 35 | 17.7s |  |
+| 161 | `XMLSocket-v6` | 35 | 2.6s |  |
+| 162 | `XMLSocket-v7` | 35 | 2.4s |  |
+| 163 | `XMLSocket-v8` | 35 | 1.9s |  |
+| 164 | `argstest-v5` | 4 | 2.4s |  |
+| 165 | `array-v5` | 560 | 35.9s |  |
+| 166 | `array-v6` | 644 | 24.2s |  |
+| 167 | `array-v7` | 654 | 25.4s |  |
+| 168 | `array-v8` | 654 | 3.0s |  |
+| 169 | `case-v5` | 39 | 4.4s |  |
+| 170 | `case-v6` | 73 | 5.5s |  |
+| 171 | `case-v7` | 67 | 5.4s |  |
+| 172 | `case-v8` | 67 | 3.1s |  |
+| 173 | `delete-v5` | 61 | 4.9s |  |
+| 174 | `delete-v6` | 61 | 4.2s |  |
+| 175 | `delete-v7` | 61 | 4.4s |  |
+| 176 | `delete-v8` | 61 | 3.2s |  |
+| 177 | `enumerate-v5` | 6 | 23.5s |  |
+| 178 | `enumerate-v6` | 49 | 4.2s |  |
+| 179 | `enumerate-v7` | 49 | 3.8s |  |
+| 180 | `enumerate-v8` | 49 | 2.5s |  |
+| 181 | `flash-v5` | 10 | 3.3s |  |
 | 182 | `flash-v6` | 10 | 3.1s |  |
-| 183 | `flash-v7` | 10 | 2.9s |  |
-| 184 | `flash-v8` | 41 | 4.1s |  |
-| 185 | `getvariable-v5` | 58 | 4.3s |  |
-| 186 | `getvariable-v6` | 64 | 2.2s |  |
-| 187 | `getvariable-v7` | 64 | 1.5s |  |
-| 188 | `getvariable-v8` | 64 | 1.5s |  |
-| 189 | `ops-v5` | 260 | 1.6s |  |
-| 190 | `ops-v6` | 260 | 1.6s |  |
-| 191 | `ops-v7` | 262 | 1.6s |  |
-| 192 | `ops-v8` | 262 | 1.6s |  |
-| 193 | `setProperty-v5` | 52 | 28.7s |  |
-| 194 | `setProperty-v6` | 52 | 4.6s |  |
-| 195 | `setProperty-v7` | 52 | 4.2s |  |
-| 196 | `setProperty-v8` | 52 | 3.2s |  |
-| 197 | `swap-v5` | 7 | 3.5s |  |
-| 198 | `swap-v6` | 7 | 1.7s |  |
-| 199 | `swap-v7` | 7 | 3.0s |  |
-| 200 | `swap-v8` | 7 | 2.9s |  |
-| 201 | `targetPath-v5` | 12 | 20.0s |  |
-| 202 | `targetPath-v6` | 23 | 2.8s |  |
-| 203 | `targetPath-v7` | 23 | 2.5s |  |
-| 204 | `targetPath-v8` | 23 | 2.1s |  |
-| 205 | `toString_valueOf-v5` | 137 | 5.2s |  |
-| 206 | `toString_valueOf-v6` | 155 | 5.5s |  |
-| 207 | `toString_valueOf-v7` | 155 | 5.6s |  |
+| 183 | `flash-v7` | 10 | 2.8s |  |
+| 184 | `flash-v8` | 41 | 4.0s |  |
+| 185 | `getvariable-v5` | 58 | 4.4s |  |
+| 186 | `getvariable-v6` | 64 | 2.7s |  |
+| 187 | `getvariable-v7` | 64 | 1.8s |  |
+| 188 | `getvariable-v8` | 64 | 1.8s |  |
+| 189 | `ops-v5` | 260 | 1.9s |  |
+| 190 | `ops-v6` | 260 | 1.9s |  |
+| 191 | `ops-v7` | 262 | 1.9s |  |
+| 192 | `ops-v8` | 262 | 1.9s |  |
+| 193 | `setProperty-v5` | 52 | 29.9s |  |
+| 194 | `setProperty-v6` | 52 | 4.5s |  |
+| 195 | `setProperty-v7` | 52 | 4.0s |  |
+| 196 | `setProperty-v8` | 52 | 3.0s |  |
+| 197 | `swap-v5` | 7 | 3.3s |  |
+| 198 | `swap-v6` | 7 | 1.6s |  |
+| 199 | `swap-v7` | 7 | 2.9s |  |
+| 200 | `swap-v8` | 7 | 2.7s |  |
+| 201 | `targetPath-v5` | 12 | 24.5s |  |
+| 202 | `targetPath-v6` | 23 | 3.0s |  |
+| 203 | `targetPath-v7` | 23 | 2.6s |  |
+| 204 | `targetPath-v8` | 23 | 2.2s |  |
+| 205 | `toString_valueOf-v5` | 137 | 5.1s |  |
+| 206 | `toString_valueOf-v6` | 155 | 5.4s |  |
+| 207 | `toString_valueOf-v7` | 155 | 5.1s |  |
 | 208 | `toString_valueOf-v8` | 155 | 2.3s |  |
-| 209 | `with-v5` | 49 | 4.1s |  |
-| 210 | `with-v6` | 107 | 5.2s |  |
-| 211 | `with-v7` | 107 | 4.8s |  |
+| 209 | `with-v5` | 49 | 4.0s |  |
+| 210 | `with-v6` | 107 | 4.9s |  |
+| 211 | `with-v7` | 107 | 4.5s |  |
 | 212 | `with-v8` | 107 | 2.5s |  |
 
 ## Ruffle-Matched Tests
@@ -252,103 +252,103 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `ASnative-v5` | 34 | 35 | 24.1s |  |
-| 2 | `ASnative-v6` | 39 | 40 | 5.9s |  |
-| 3 | `ASnative-v7` | 39 | 40 | 5.2s |  |
-| 4 | `ASnative-v8` | 39 | 40 | 2.3s |  |
-| 5 | `Camera-v6` | 57 | 57 | 5.4s |  |
-| 6 | `Camera-v7` | 57 | 57 | 4.8s |  |
-| 7 | `Camera-v8` | 57 | 57 | 2.7s |  |
-| 8 | `Date-v5` | 6 | 7 | 15.0s |  |
-| 9 | `Date-v5__fp9` | 11 | 12 | 2.6s |  |
-| 10 | `Date-v6` | 6 | 6 | 16.6s |  |
+| 1 | `ASnative-v5` | 34 | 35 | 29.6s |  |
+| 2 | `ASnative-v6` | 39 | 40 | 7.3s |  |
+| 3 | `ASnative-v7` | 39 | 40 | 6.8s |  |
+| 4 | `ASnative-v8` | 39 | 40 | 2.8s |  |
+| 5 | `Camera-v6` | 57 | 57 | 4.2s |  |
+| 6 | `Camera-v7` | 57 | 57 | 4.1s |  |
+| 7 | `Camera-v8` | 57 | 57 | 2.3s |  |
+| 8 | `Date-v5` | 6 | 7 | 13.8s |  |
+| 9 | `Date-v5__fp9` | 11 | 12 | 2.2s |  |
+| 10 | `Date-v6` | 6 | 6 | 15.0s |  |
 | 11 | `Date-v6__fp9` | 11 | 11 | 42.8s |  |
-| 12 | `Date-v7` | 6 | 6 | 18.2s |  |
+| 12 | `Date-v7` | 6 | 6 | 18.0s |  |
 | 13 | `Date-v7__fp9` | 11 | 11 | 2.8s |  |
 | 14 | `Date-v8` | 6 | 6 | 3.5s |  |
-| 15 | `Date-v8__fp9` | 11 | 11 | 2.8s |  |
-| 16 | `Global-v5__fp10` | 1 | 4 | 2.6s |  |
-| 17 | `Global-v5__fp9` | 2 | 5 | 2.6s |  |
-| 18 | `Inheritance-v5` | 1 | 17 | 5.8s |  |
-| 19 | `Inheritance-v6` | 1 | 11 | 8.3s |  |
-| 20 | `Inheritance-v7` | 1 | 5 | 8.0s |  |
-| 21 | `Inheritance-v8` | 1 | 5 | 3.1s |  |
-| 22 | `Math-v5` | 5 | 5 | 15.6s |  |
-| 23 | `Math-v6` | 5 | 5 | 1.8s |  |
-| 24 | `Math-v7` | 5 | 5 | 15.9s |  |
-| 25 | `Math-v8` | 5 | 5 | 2.9s |  |
-| 26 | `Microphone-v6` | 31 | 31 | 4.7s |  |
-| 27 | `Microphone-v7` | 31 | 31 | 4.3s |  |
-| 28 | `Microphone-v8` | 31 | 31 | 2.8s |  |
-| 29 | `MovieClip-v6__fp10` | 3 | 61 | 3.2s |  |
+| 15 | `Date-v8__fp9` | 11 | 11 | 2.7s |  |
+| 16 | `Global-v5__fp10` | 1 | 4 | 1.7s |  |
+| 17 | `Global-v5__fp9` | 2 | 5 | 1.7s |  |
+| 18 | `Inheritance-v5` | 1 | 17 | 4.9s |  |
+| 19 | `Inheritance-v6` | 1 | 11 | 6.9s |  |
+| 20 | `Inheritance-v7` | 1 | 5 | 7.0s |  |
+| 21 | `Inheritance-v8` | 1 | 5 | 2.5s |  |
+| 22 | `Math-v5` | 5 | 5 | 16.1s |  |
+| 23 | `Math-v6` | 5 | 5 | 1.9s |  |
+| 24 | `Math-v7` | 5 | 5 | 16.4s |  |
+| 25 | `Math-v8` | 5 | 5 | 3.2s |  |
+| 26 | `Microphone-v6` | 31 | 31 | 3.7s |  |
+| 27 | `Microphone-v7` | 31 | 31 | 3.4s |  |
+| 28 | `Microphone-v8` | 31 | 31 | 2.1s |  |
+| 29 | `MovieClip-v6__fp10` | 3 | 61 | 3.1s |  |
 | 30 | `MovieClip-v6__fp14` | 3 | 61 | 3.1s |  |
 | 31 | `MovieClip-v6__fp19` | 636 | 641 | 3.1s |  |
-| 32 | `MovieClip-v6__fp9` | 2 | 62 | 3.2s |  |
-| 33 | `MovieClip-v7__fp10` | 3 | 65 | 3.1s |  |
-| 34 | `MovieClip-v7__fp14` | 3 | 65 | 3.1s |  |
-| 35 | `MovieClip-v7__fp19` | 663 | 668 | 68.4s |  |
-| 36 | `MovieClip-v7__fp9` | 2 | 66 | 2.8s |  |
-| 37 | `MovieClip-v8__fp10` | 3 | 66 | 3.0s |  |
-| 38 | `MovieClip-v8__fp14` | 3 | 66 | 2.8s |  |
-| 39 | `MovieClip-v8__fp19` | 781 | 786 | 2.8s |  |
-| 40 | `MovieClip-v8__fp9` | 10 | 69 | 3.1s |  |
-| 41 | `MovieClipLoader-v7` | 118 | 118 | 23.5s |  |
-| 42 | `MovieClipLoader-v8` | 118 | 118 | 2.8s |  |
-| 43 | `NetConnection-v6__fp9` | 5 | 50 | 1.7s |  |
-| 44 | `NetConnection-v7__fp9` | 5 | 46 | 1.7s |  |
-| 45 | `NetConnection-v8__fp9` | 5 | 46 | 1.7s |  |
-| 46 | `Object-v5__fp19` | 5 | 7 | 2.6s |  |
-| 47 | `Object-v5__fp9` | 5 | 7 | 2.6s |  |
-| 48 | `Object-v6__fp19` | 5 | 24 | 2.7s |  |
-| 49 | `Object-v6__fp9` | 5 | 24 | 41.3s |  |
-| 50 | `Object-v7__fp19` | 5 | 15 | 2.9s |  |
-| 51 | `Object-v7__fp9` | 5 | 15 | 2.9s |  |
-| 52 | `Object-v8__fp19` | 5 | 15 | 2.9s |  |
-| 53 | `Object-v8__fp9` | 5 | 15 | 2.9s |  |
+| 32 | `MovieClip-v6__fp9` | 2 | 62 | 3.1s |  |
+| 33 | `MovieClip-v7__fp10` | 3 | 65 | 3.2s |  |
+| 34 | `MovieClip-v7__fp14` | 3 | 65 | 3.3s |  |
+| 35 | `MovieClip-v7__fp19` | 663 | 668 | 64.8s |  |
+| 36 | `MovieClip-v7__fp9` | 2 | 66 | 2.1s |  |
+| 37 | `MovieClip-v8__fp10` | 3 | 66 | 2.2s |  |
+| 38 | `MovieClip-v8__fp14` | 3 | 66 | 2.3s |  |
+| 39 | `MovieClip-v8__fp19` | 781 | 786 | 2.2s |  |
+| 40 | `MovieClip-v8__fp9` | 10 | 69 | 2.3s |  |
+| 41 | `MovieClipLoader-v7` | 118 | 118 | 26.1s |  |
+| 42 | `MovieClipLoader-v8` | 118 | 118 | 3.5s |  |
+| 43 | `NetConnection-v6__fp9` | 5 | 50 | 2.2s |  |
+| 44 | `NetConnection-v7__fp9` | 5 | 46 | 2.3s |  |
+| 45 | `NetConnection-v8__fp9` | 5 | 46 | 2.3s |  |
+| 46 | `Object-v5__fp19` | 5 | 7 | 2.1s |  |
+| 47 | `Object-v5__fp9` | 5 | 7 | 2.1s |  |
+| 48 | `Object-v6__fp19` | 5 | 24 | 2.2s |  |
+| 49 | `Object-v6__fp9` | 5 | 24 | 27.0s |  |
+| 50 | `Object-v7__fp19` | 5 | 15 | 1.8s |  |
+| 51 | `Object-v7__fp9` | 5 | 15 | 1.8s |  |
+| 52 | `Object-v8__fp19` | 5 | 15 | 1.9s |  |
+| 53 | `Object-v8__fp9` | 5 | 15 | 1.8s |  |
 | 54 | `Stage-v6` | 14 | 14 | 4.8s |  |
 | 55 | `Stage-v6__fp10` | 13 | 13 | 2.5s |  |
 | 56 | `Stage-v6__fp9` | 12 | 12 | 2.5s |  |
-| 57 | `Stage-v7` | 14 | 14 | 4.3s |  |
+| 57 | `Stage-v7` | 14 | 14 | 4.2s |  |
 | 58 | `Stage-v7__fp10` | 13 | 13 | 2.5s |  |
 | 59 | `Stage-v7__fp9` | 12 | 12 | 2.5s |  |
-| 60 | `Stage-v8` | 14 | 14 | 17.8s |  |
-| 61 | `Stage-v8__fp10` | 13 | 13 | 1.6s |  |
-| 62 | `Stage-v8__fp9` | 12 | 12 | 1.6s |  |
-| 63 | `TextField-v6` | 15 | 55 | 48.4s |  |
+| 60 | `Stage-v8` | 14 | 14 | 29.9s |  |
+| 61 | `Stage-v8__fp10` | 13 | 13 | 2.4s |  |
+| 62 | `Stage-v8__fp9` | 12 | 12 | 2.3s |  |
+| 63 | `TextField-v6` | 15 | 55 | 47.8s |  |
 | 64 | `TextField-v6__fp13` | 15 | 55 | 2.5s |  |
 | 65 | `TextField-v6__fp14` | 17 | 57 | 2.5s |  |
 | 66 | `TextField-v6__fp16` | 17 | 57 | 2.5s |  |
-| 67 | `TextField-v6__fp9` | 17 | 57 | 2.5s |  |
-| 68 | `TextField-v7` | 15 | 45 | 26.0s |  |
+| 67 | `TextField-v6__fp9` | 17 | 57 | 2.6s |  |
+| 68 | `TextField-v7` | 15 | 45 | 24.2s |  |
 | 69 | `TextField-v7__fp13` | 15 | 45 | 2.5s |  |
 | 70 | `TextField-v7__fp14` | 17 | 47 | 2.5s |  |
 | 71 | `TextField-v7__fp16` | 17 | 47 | 2.5s |  |
 | 72 | `TextField-v7__fp9` | 17 | 47 | 2.5s |  |
-| 73 | `TextField-v8` | 14 | 44 | 25.9s |  |
-| 74 | `TextField-v8__fp13` | 14 | 44 | 2.5s |  |
-| 75 | `TextField-v8__fp14` | 16 | 46 | 55.0s |  |
-| 76 | `TextField-v8__fp16` | 16 | 46 | 3.3s |  |
-| 77 | `TextField-v8__fp9` | 16 | 46 | 3.4s |  |
-| 78 | `TextFormat-v7` | 38 | 38 | 8.6s |  |
-| 79 | `TextFormat-v8` | 36 | 36 | 8.8s |  |
-| 80 | `TextFormat-v8__fp9` | 36 | 36 | 2.9s |  |
-| 81 | `Transform-v8__fp9` | 1 | 7 | 2.0s |  |
-| 82 | `XML-v8` | 21 | 103 | 4.4s |  |
-| 83 | `XMLNode-v5__fp10` | 21 | 41 | 2.7s |  |
-| 84 | `XMLNode-v5__fp9` | 22 | 41 | 2.7s |  |
-| 85 | `XMLNode-v6__fp10` | 21 | 41 | 2.7s |  |
-| 86 | `XMLNode-v6__fp9` | 22 | 41 | 2.7s |  |
-| 87 | `XMLNode-v7__fp10` | 21 | 41 | 1.9s |  |
-| 88 | `XMLNode-v7__fp9` | 22 | 41 | 1.9s |  |
-| 89 | `XMLNode-v8__fp9` | 3 | 22 | 2.7s |  |
+| 73 | `TextField-v8` | 14 | 44 | 24.6s |  |
+| 74 | `TextField-v8__fp13` | 14 | 44 | 2.8s |  |
+| 75 | `TextField-v8__fp14` | 16 | 46 | 43.0s |  |
+| 76 | `TextField-v8__fp16` | 16 | 46 | 2.4s |  |
+| 77 | `TextField-v8__fp9` | 16 | 46 | 2.4s |  |
+| 78 | `TextFormat-v7` | 38 | 38 | 7.5s |  |
+| 79 | `TextFormat-v8` | 36 | 36 | 7.3s |  |
+| 80 | `TextFormat-v8__fp9` | 36 | 36 | 2.6s |  |
+| 81 | `Transform-v8__fp9` | 1 | 7 | 1.7s |  |
+| 82 | `XML-v8` | 21 | 103 | 5.5s |  |
+| 83 | `XMLNode-v5__fp10` | 21 | 41 | 2.6s |  |
+| 84 | `XMLNode-v5__fp9` | 22 | 41 | 2.6s |  |
+| 85 | `XMLNode-v6__fp10` | 21 | 41 | 2.6s |  |
+| 86 | `XMLNode-v6__fp9` | 22 | 41 | 2.6s |  |
+| 87 | `XMLNode-v7__fp10` | 21 | 41 | 1.8s |  |
+| 88 | `XMLNode-v7__fp9` | 22 | 41 | 1.8s |  |
+| 89 | `XMLNode-v8__fp9` | 3 | 22 | 2.6s |  |
 | 90 | `flash-v8__fp9` | 4 | 5 | 2.2s |  |
-| 91 | `ops-v5__fp9` | 12 | 19 | 1.5s |  |
-| 92 | `ops-v6__fp9` | 12 | 21 | 1.5s |  |
-| 93 | `ops-v7__fp9` | 12 | 21 | 1.5s |  |
-| 94 | `setProperty-v5__fp9` | 6 | 49 | 2.5s |  |
-| 95 | `setProperty-v6__fp9` | 6 | 49 | 2.5s |  |
-| 96 | `setProperty-v7__fp9` | 6 | 49 | 2.5s |  |
-| 97 | `setProperty-v8__fp9` | 6 | 49 | 2.5s |  |
+| 91 | `ops-v5__fp9` | 12 | 19 | 1.7s |  |
+| 92 | `ops-v6__fp9` | 12 | 21 | 1.7s |  |
+| 93 | `ops-v7__fp9` | 12 | 21 | 1.7s |  |
+| 94 | `setProperty-v5__fp9` | 6 | 49 | 2.3s |  |
+| 95 | `setProperty-v6__fp9` | 6 | 49 | 2.3s |  |
+| 96 | `setProperty-v7__fp9` | 6 | 49 | 2.3s |  |
+| 97 | `setProperty-v8__fp9` | 6 | 49 | 2.3s |  |
 
 ## Near-Passing Tests
 

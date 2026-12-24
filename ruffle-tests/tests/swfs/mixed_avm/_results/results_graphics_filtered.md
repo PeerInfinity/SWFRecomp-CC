@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-24 05:25 UTC
+**Date**: 2026-12-24 06:54 UTC
 
-**Git SHA**: `28748fbfa7`
+**Git SHA**: `4335a51ebc`
 
-**Run Duration**: 1m 50s
+**Run Duration**: 1m 46s
 
 **Filtered**: 0 tests ignored out of 12 available
 
@@ -33,16 +33,16 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `avm1_doabc` | 1 | 1.9s |  |
-| 2 | `avm1_loads_avm2_doaction` | 2 | 2.5s |  |
+| 1 | `avm1_doabc` | 1 | 2.2s |  |
+| 2 | `avm1_loads_avm2_doaction` | 2 | 2.2s |  |
 | 3 | `avm1_sprite_sc_ignored` | 3 | 28.1s |  |
-| 4 | `avm2_doaction` | 1 | 7.6s |  |
-| 5 | `avm2_loads_avm1` | 14 | 10.7s |  |
-| 6 | `avm2_loads_avm1_doabc` | 4 | 8.7s |  |
-| 7 | `avm2_loads_avm1_loads_avm2_doabc` | 3 | 10.3s |  |
+| 4 | `avm2_doaction` | 1 | 7.7s |  |
+| 5 | `avm2_loads_avm1` | 14 | 8.0s |  |
+| 6 | `avm2_loads_avm1_doabc` | 4 | 8.4s |  |
+| 7 | `avm2_loads_avm1_loads_avm2_doabc` | 3 | 8.1s |  |
 | 8 | `avm2_loads_avm1_loads_into_root` | 2 | 10.5s |  |
-| 9 | `avm2_loads_avm1_v10` | 8 | 8.9s |  |
-| 10 | `avm2_loads_avm1_v9` | 8 | 7.7s |  |
+| 9 | `avm2_loads_avm1_v10` | 8 | 8.0s |  |
+| 10 | `avm2_loads_avm1_v9` | 8 | 9.1s |  |
 
 ## Ruffle-Matched Tests
 
@@ -50,7 +50,7 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `avm2_loads_avm1_events` | 18 | 18 | 10.4s |  |
+| 1 | `avm2_loads_avm1_events` | 18 | 18 | 11.0s |  |
 
 ## Near-Passing Tests
 
