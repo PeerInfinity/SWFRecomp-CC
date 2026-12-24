@@ -1,0 +1,13 @@
+num_frames = 1
+
+# AVM1 port of visual/drawing_api/lines_in_open_fill: lineStyle() while a fill is
+# open must keep the fill whole and stroke each run with its own style. The golden
+# is the FP32 image of the AVM2 twin; an FP32 capture of THIS SWF (2026-12-23) is
+# pixel-identical to it. Ours vs the golden: 385 channels (max 24, stroke AA);
+# SWF_AVM1_FILL_LINE_RUNS=0 gives 5966.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 450
+
+[player_options]
+with_renderer = { optional = false }

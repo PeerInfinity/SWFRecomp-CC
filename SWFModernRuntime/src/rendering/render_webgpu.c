@@ -226,6 +226,7 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // field: +1.52 entries). inv_mats maps local -> [0,1]^2 with the gradient
 // origin at 0.5, so the shift is (0.5 - M * 0) / 256. Pad fills: no term.
 #define LOWQ_PAINT_POS "lq_paint"
+#define LOWQ_BMP_POS "pos"
 #define LOWQ_SPREAD_FIX \
 "    if (spread_mode != 0u) {\n" \
 "      let lq_c = inv_mats[out.v_style_id][3].xy;\n" \
@@ -233,20 +234,54 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "    }\n"
 #else
 #define LOWQ_POS_DECL "let"
-// s31 w1-lowq-pixels PROTOTYPE, off (0): Flash's 4x4 HIGH sample grid sits up /
-// left of the pixel centre, ours is centred. Moving every HIGH vertex by this
-// many TWIPS (right and down) takes the difference out on average; edges on
-// the quarter pixel are unaffected below 2.5. 1.25 (= 1/16 px at 1:1) brings
-// 13 of 15 HIGH rows closer. It moves every HIGH row, so it needs a full
-// images run before it becomes the default.
-#ifndef HIGH_SAMPLE_BIAS_TWIPS
-#define HIGH_SAMPLE_BIAS_TWIPS 0.0
-#endif
-#define HSB_STR2(x) #x
-#define HSB_STR(x) HSB_STR2(x)
+// s31 w2-high-sample-bias: Flash Player's quality=HIGH vector rasteriser.
+// Flash samples 4 x 4 points per pixel, columns at x + (k + 0.5) / 4 and rows
+// at y + j / 4 (j = 0..3). Before that it rounds every path point (corners and
+// curve control points, not the points a curve is flattened into) to the
+// nearest 1/4 device px; the display list has already snapped each level's
+// translation to the same grid (tag.c lowq_tsnap_*). A CPU model with all of
+// it is 198 levels from FP32 over the whole of from_shumway/acid/acid-child
+// (94 875 before).
+// GPU equivalent:
+// - A vertex on a whole twip is a path point: round it. A flattened curve
+//   point, or a stroke vertex the CPU has placed, is not on a whole twip.
+// - Flash's rows sit 1/8 px above the MSAA rows (1/8, 3/8, 5/8, 7/8), so the
+//   geometry moves DOWN. Any shift up to 1/8 px gives the rows of a horizontal
+//   edge on the 1/4-px grid. 1/8 px is closest to Flash in total, but
+//   with 4 samples it costs budgets: two samples sit at almost the same height
+//   along a shallow slope and flip together (acid-blend-2). 13/256 px keeps
+//   most of the gain without that.
+// Text soups (style bit 16) are exempt: their glyphs are placed on the CPU
+// (tf_glyph_quarter_snap), and flash_text_TextField2 (Flash golden) moves away.
+// The paint stays where it was on screen (hq_paint): only the edges move. A
+// bitmap fill drawn at scale 1 also keeps its UNSNAPPED translation (hq_bmp,
+// from the slot's z column): acid-bitmap-fill fits that, acid-blend-2's
+// scaled fill fits the snapped one. No capture isolates that rule yet.
+// Device px: the target size W x H rides in the stage matrix's free z column
+// (high_put_target; it multiplies z = 0), 0 = off (SWF_HIGH_QGRID=0).
 #define LOWQ_VS_POSITION "  out.position = stage_transform.matrix * transform * pos;\n" FAR_TRANSLATION_FIX("stage_transform.matrix") \
-"  out.position += vec4f(abs(stage_transform.matrix[0].x), -abs(stage_transform.matrix[1].y), 0.0, 0.0) * " HSB_STR(HIGH_SAMPLE_BIAS_TWIPS) ";\n"
-#define LOWQ_PAINT_POS "pos"
+"  var hq_paint = pos;\n" \
+"  let hq_wh = stage_transform.matrix[2].xy;\n" \
+"  if (hq_wh.x > 0.0 && (in.style.x & 0x10000u) == 0u) {\n" \
+"    let p = out.position;\n" \
+"    let d = vec2f((p.x / p.w * 0.5 + 0.5) * hq_wh.x, (0.5 - p.y / p.w * 0.5) * hq_wh.y);\n" \
+"    var q = d;\n" \
+"    if (all(fract(pos.xy) == vec2f(0.0))) { q = floor(d * 4.0 + 0.5) * 0.25; }\n" \
+"    q.y += 0.05078125;\n" \
+"    out.position = vec4f((q.x / hq_wh.x * 2.0 - 1.0) * p.w, (1.0 - q.y / hq_wh.y * 2.0) * p.w, p.z, p.w);\n" \
+"    let hq_m = stage_transform.matrix * transform;\n" \
+"    let det = hq_m[0].x * hq_m[1].y - hq_m[1].x * hq_m[0].y;\n" \
+"    if (abs(det) > 1e-20) {\n" \
+"      let dq = vec2f((q.x - d.x) / hq_wh.x, -(q.y - d.y) / hq_wh.y) * 2.0 * p.w;\n" \
+"      hq_paint = vec4f(pos.x + (hq_m[1].y * dq.x - hq_m[1].x * dq.y) / det, pos.y + (hq_m[0].x * dq.y - hq_m[0].y * dq.x) / det, 0.0, 1.0);\n" \
+"    }\n" \
+"  }\n" \
+"  var hq_bmp = hq_paint;\n" \
+"  if (hq_wh.x > 0.0 && all(transform[0].xy == vec2f(1.0, 0.0)) && all(transform[1].xy == vec2f(0.0, 1.0))) {\n" \
+"    hq_bmp = vec4f(hq_paint.xy + transform[2].xy, 0.0, 1.0);\n" \
+"  }\n"
+#define LOWQ_PAINT_POS "hq_paint"
+#define LOWQ_BMP_POS "hq_bmp"
 #define LOWQ_SPREAD_FIX ""
 #endif
 
@@ -304,7 +339,7 @@ LOWQ_SPREAD_FIX
 "    }\n"
 "    out.v_args = vec4f(inv_pos.xy, focal_z, f32(spread_mode) + f32(is_linear_rgb) * 4.0);\n"
 "  } else if ((out.v_style_type & 0xF0u) == 0x40u) {\n"
-"    let inv_pos = inv_mats[style_upper] * pos;\n"
+"    let inv_pos = inv_mats[style_upper] * " LOWQ_BMP_POS ";\n"
 "    let sizes = bitmap_sizes[out.v_style_id * 2u];\n"
 "    let slot = bitmap_sizes[out.v_style_id * 2u + 1u];\n"
 "    let content = vec2f(f32(sizes.x), f32(sizes.y));\n"
@@ -3472,6 +3507,23 @@ static void lowq_put_target(float* t, int w, int h, int snap_translation)
 }
 #endif
 
+#if MSAA_SAMPLES != 1
+// Hands vs_main the render target's size for the HIGH vertex grid (the
+// LOWQ_VS_POSITION comment, HIGH arm). SWF_HIGH_QGRID=0 turns it off, with
+// tag.c's 1/4-px translation snap.
+static void high_put_target(float* t, int w, int h)
+{
+	static int on = -1;
+	if (on < 0)
+	{
+		const char* e = getenv("SWF_HIGH_QGRID");
+		on = !(e != NULL && e[0] == '0');
+	}
+	t[8] = on ? (float) w : 0.0f;
+	t[9] = on ? (float) h : 0.0f;
+}
+#endif
+
 static void lowq_upload_stage(WebGPURenderContext* ctx, const float* m)
 {
 #if MSAA_SAMPLES == 1
@@ -3480,7 +3532,10 @@ static void lowq_upload_stage(WebGPURenderContext* ctx, const float* m)
 	lowq_put_target(t, ctx->width, ctx->height, 1);
 	wgpuQueueWriteBuffer(ctx->queue, ctx->stage_to_ndc_buf, 0, t, 16 * sizeof(float));
 #else
-	wgpuQueueWriteBuffer(ctx->queue, ctx->stage_to_ndc_buf, 0, m, 16 * sizeof(float));
+	float t[16];
+	memcpy(t, m, sizeof(t));
+	high_put_target(t, ctx->width, ctx->height);
+	wgpuQueueWriteBuffer(ctx->queue, ctx->stage_to_ndc_buf, 0, t, 16 * sizeof(float));
 #endif
 }
 
@@ -4929,9 +4984,10 @@ void render_webgpu_draw_tris(WebGPURenderContext* ctx,
 	ctx->dynamic_vertex_used += vertex_count;
 
 	// Build vertex data: { float x, float y, u32 style_x, u32 style_y } per vertex
-	// s30 w2-lowq-land: style bit 16 (LOW only, set by render_webgpu_draw_text_tris)
+	// s30 w2-lowq-land: style bit 16 (set by render_webgpu_draw_text_tris)
 	// marks a pre-tessellated glyph / text soup; the LOW vertex tie bias
-	// (LOWQ_SNAP_X / LOWQ_SNAP_Y) skips it. Drawing-API soups take the bias.
+	// (LOWQ_SNAP_X / LOWQ_SNAP_Y) and the HIGH vertex grid (LOWQ_VS_POSITION,
+	// HIGH arm) skip it. Drawing-API soups take both.
 	u32 sx = g_draw_tris_style_or;   // solid color fill
 #if MSAA_SAMPLES == 1
 	if (g_lowq_stroke_soup_next) sx |= lowq_stroke_tie_bit();
@@ -4958,16 +5014,14 @@ void render_webgpu_draw_tris(WebGPURenderContext* ctx,
 }
 
 // s30 w2-lowq-land: render_webgpu_draw_tris for glyph / text-furniture soups.
-// At LOW it tags the soup with style bit 16, which exempts it from the LOW
-// vertex tie bias (text keeps the GPU centre rule; text rows moved away from
-// their FP32 goldens under the bias). Identical to render_webgpu_draw_tris at HIGH.
+// It tags the soup with style bit 16, which exempts it from the LOW vertex tie
+// bias and the HIGH vertex grid (text keeps the GPU centre rule; text rows moved
+// away from their FP32 goldens under either).
 void render_webgpu_draw_text_tris(WebGPURenderContext* ctx,
 	const float* xy_pairs, u32 vertex_count, float r, float g, float b, float a,
 	u32 transform_id, u32 cxform_id)
 {
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 	g_draw_tris_style_or = 0x10000u;
-#endif
 	render_webgpu_draw_tris(ctx, xy_pairs, vertex_count, r, g, b, a, transform_id, cxform_id);
 	g_draw_tris_style_or = 0;
 }
@@ -7687,6 +7741,8 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 				m[1] *= ky; m[5] *= ky; m[9] *= ky; m[13] *= ky;
 #if MSAA_SAMPLES == 1
 				lowq_put_target(m, ctx->width + 2 * P, ctx->height + 2 * P, 0);
+#else
+				high_put_target(m, ctx->width + 2 * P, ctx->height + 2 * P);
 #endif
 				wgpuQueueWriteBuffer(ctx->queue, ps->stage_buf, 0, m, sizeof(m));
 				pad_swap(ctx, ps);

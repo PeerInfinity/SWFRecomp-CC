@@ -36947,8 +36947,11 @@ static void drawingBuildStroke(DrawPath* path, float half_w)
 // Finalize the active path: tessellate to triangles and add to paths array.
 // Each MOVE_TO starts a new contour; tessellation unions all contours under
 // the current fill style (Flash's "all sub-paths share the active fill" rule).
+static void drawingFinalizeFillRuns(DrawingState* ds);
+
 static void drawingFinalizePath(DrawingState* ds)
 {
+	if (ds->line_run_count > 0) { drawingFinalizeFillRuns(ds); return; }
 	if (ds->cmd_count == 0) return;
 
 	// Extract polygon vertices from commands. Track contour boundaries:
@@ -37154,6 +37157,108 @@ static void drawingFinalizePath(DrawingState* ds)
 	ds->cmd_count = 0;
 }
 
+// s31 w2-high-sample-bias: a lineStyle() call while a fill is open. Flash
+// strokes each run of edges in its own style, over the whole fill, and draws
+// the closing edge of a contour left open in the style current when the
+// contour ends (FP32, AVM2: visual/drawing_api/lines_in_open_fill; the twin of
+// avm2_display.c gfx_flush_stroke_run). Used only when the style changed
+// inside the fill (line_run_count > 0): the fill becomes one path without a
+// line, then every run one path without a fill. SWF_AVM1_FILL_LINE_RUNS=0 off
+// (the last style strokes the whole path).
+static int drawing_fill_line_runs_on(void)
+{
+	static int on = -1;
+	if (on < 0)
+	{
+		const char* e = getenv("SWF_AVM1_FILL_LINE_RUNS");
+		on = !(e != NULL && e[0] == '0');
+	}
+	return on;
+}
+
+// `type` at the point of a recorded command, whose coordinates are already on
+// the twip grid (drawingAddCmd would truncate them a second time).
+static void drawingCopyCmd(DrawingState* ds, u8 type, const DrawCmd* src)
+{
+	drawingAddCmd(ds, type, 0, 0, 0, 0);
+	DrawCmd* c = &ds->cmds[ds->cmd_count - 1];
+	*c = *src;
+	c->type = type;
+}
+
+static void drawingFinalizeFillRuns(DrawingState* ds)
+{
+	const u32 n = ds->line_run_count;
+	DrawingState* runs = (DrawingState*) ds->line_runs;
+	ds->line_runs = NULL;
+	ds->line_run_count = 0;
+	const u32 total = ds->cmd_count;
+	DrawCmd* cmds = (DrawCmd*) malloc((total ? total : 1) * sizeof(DrawCmd));
+	if (cmds == NULL) { free(runs); drawingFinalizePath(ds); return; }
+	memcpy(cmds, ds->cmds, total * sizeof(DrawCmd));
+
+	// The fill, unstroked.
+	const int has_line = ds->has_line, has_line_gradient = ds->has_line_gradient;
+	ds->has_line = 0;
+	ds->has_line_gradient = 0;
+	drawingFinalizePath(ds);
+	ds->has_line = has_line;
+	ds->has_line_gradient = has_line_gradient;
+
+	// The runs; the last one has the current style and ends with the fill.
+	u32 from = 0;
+	for (u32 i = 0; i <= n; i++)
+	{
+		DrawingState t = (i < n) ? runs[i] : *ds;
+		const u32 to = (i < n) ? runs[i].cmd_count : total;
+		if (t.has_line)
+		{
+			t.has_fill = t.has_gradient = t.has_bitmap_fill = 0;
+			t.line_runs = NULL;
+			t.line_run_count = 0;
+			t.cmds = NULL;
+			t.cmd_count = t.cmd_capacity = 0;
+			t.paths = ds->paths;
+			t.path_count = ds->path_count;
+			t.path_capacity = ds->path_capacity;
+			// `start` = the first command of the contour being drawn; `carried`
+			// = it began in an earlier run.
+			u32 start = from;
+			int carried = from > 0;
+			if (carried)
+			{
+				start = from - 1;
+				while (start > 0 && cmds[start].type != 0) start--;
+				drawingCopyCmd(&t, 0, &cmds[from - 1]);
+			}
+			for (u32 k = from; k <= to; k++)
+			{
+				const int ends = (k < to) ? (cmds[k].type == 0) : (i == n);
+				if (ends && k > 0)
+				{
+					const DrawCmd* a = &cmds[start];
+					const DrawCmd* b = &cmds[k - 1];
+					// A single straight edge has no closing edge of its own.
+					const int area = carried || k - start >= 3 || b->type == 2;
+					if (area && (a->x != b->x || a->y != b->y))
+						drawingCopyCmd(&t, 1, a);
+				}
+				if (k == to) break;
+				if (cmds[k].type == 0) { start = k; carried = 0; }
+				drawingCopyCmd(&t, cmds[k].type, &cmds[k]);
+			}
+			drawingFinalizePath(&t);
+			ds->paths = t.paths;
+			ds->path_count = t.path_count;
+			ds->path_capacity = t.path_capacity;
+			free(t.cmds);
+		}
+		from = to;
+	}
+	free(cmds);
+	free(runs);
+}
+
 // Used by begin{Fill,GradientFill,BitmapFill}: finalize the previous path
 // (with its old fill style) and re-seed the cmd buffer with a MOVE_TO at the
 // current pen so subsequent lineTo/curveTo segments retain their implicit
@@ -37266,11 +37371,9 @@ static u8 drawingParseLineFlags(SWFAppContext* app_context, ActionVar* args, u32
 // path boundary took the LAST style — visual/drawing_api/cursor drew its red
 // diagonal and green vertical as one green polyline.
 //
-// Restricted to the no-fill case on purpose. With a fill open, Ruffle defers
-// the stroke into `pending_lines` and leaves the fill's command list unbroken;
-// our DrawPath carries one fill AND one line style, so splitting there would
-// cut the fill polygon in half. Deferred strokes are a separate change, and no
-// comparison currently needs them.
+// With a fill open the path is not split (that would cut the fill polygon in
+// half): the old style is recorded as a run, and the runs are stroked when the
+// fill ends (drawingFinalizeFillRuns).
 //
 // The split is also skipped when the style is UNCHANGED. Ruffle splits
 // unconditionally, but two adjacent paths with identical styles rasterize the
@@ -37280,7 +37383,7 @@ static u8 drawingParseLineFlags(SWFAppContext* app_context, ActionVar* args, u32
 static void drawingBeginNewLineStyle(DrawingState* ds, int new_has_line,
 	float w, float r, float g, float b, float a, u8 joints, u8 caps, float miter)
 {
-	if (ds->has_fill || ds->has_gradient || ds->has_bitmap_fill) return;
+	const int in_fill = ds->has_fill || ds->has_gradient || ds->has_bitmap_fill;
 	if (ds->has_line == new_has_line
 	    && (!new_has_line || (ds->line_w == w && ds->line_r == r
 	                          && ds->line_g == g && ds->line_b == b
@@ -37289,6 +37392,26 @@ static void drawingBeginNewLineStyle(DrawingState* ds, int new_has_line,
 	                          && !ds->has_line_gradient)))
 	{
 		return;  // no observable change — keep accumulating one path
+	}
+	if (in_fill)
+	{
+		const DrawingState* runs = (const DrawingState*) ds->line_runs;
+		const u32 from = ds->line_run_count > 0 ? runs[ds->line_run_count - 1].cmd_count : 0;
+		// Nothing drawn in the old style but its starting MOVE_TO: it is just
+		// replaced. (A later run cannot be that: its contour is carried.)
+		int drawn = 0;
+		for (u32 k = from; k < ds->cmd_count && !drawn; k++)
+			drawn = ds->cmds[k].type != 0 || (k > 0 && ds->cmds[k - 1].type != 0);
+		if (!drawn) return;
+		// Stay under the 64-path cap (a run past it keeps the next style).
+		if (!drawing_fill_line_runs_on() || ds->path_count + ds->line_run_count >= 56) return;
+		DrawingState* grown = (DrawingState*) realloc(ds->line_runs,
+			(ds->line_run_count + 1) * sizeof(DrawingState));
+		if (grown == NULL) return;
+		grown[ds->line_run_count] = *ds;
+		ds->line_runs = grown;
+		ds->line_run_count++;
+		return;
 	}
 	if (ds->cmd_count > 0) drawingFinalizePath(ds);
 	if (ds->pen_set) drawingAddCmd(ds, 0, ds->pen_x, ds->pen_y, 0, 0);
@@ -37312,6 +37435,8 @@ static void drawingClear(MovieClip* mc)
 	ds->path_count = ds->path_capacity = 0;
 	free(ds->cmds); ds->cmds = NULL;
 	ds->cmd_count = ds->cmd_capacity = 0;
+	free(ds->line_runs); ds->line_runs = NULL;
+	ds->line_run_count = 0;
 	ds->pen_set = 0;
 	ds->has_fill = 0;
 	ds->has_gradient = 0;

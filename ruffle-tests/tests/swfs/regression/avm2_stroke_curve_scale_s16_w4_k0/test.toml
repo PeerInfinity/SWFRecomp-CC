@@ -2,23 +2,25 @@
 # == fp32.win.high.png). Budgets = OUR outliers after gfx_curve_tol_scale
 # (HIGH 0.01 px drawing-API flattening), so the rows GUARD that rule: master
 # (0.1 px) exceeds every check. See regression/README.md.
+# s31 w2-high-sample-bias: re-pinned for the HIGH vertex grid (10106 -> 10110,
+# 9130 -> 9143, 5233 -> 5249, 2662 -> 2680; the four sibling rows moved closer to FP32).
 num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 0
-max_outliers = 10106
+max_outliers = 10110
 
 [[image_comparisons.output.checks]]
 tolerance = 16
-max_outliers = 9130
+max_outliers = 9143
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 5233
+max_outliers = 5249
 
 [[image_comparisons.output.checks]]
 tolerance = 128
-max_outliers = 2662
+max_outliers = 2680
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

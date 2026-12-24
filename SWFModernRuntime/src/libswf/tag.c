@@ -4088,14 +4088,28 @@ static void cab_snap_root_leaf(SWFAppContext* app_context, DisplayObject* obj)
 // owns their snap: no double snap), text characters (the LOW text-field and
 // glyph placement is unmodelled; sprite_with_frames moved away under a text
 // snap), AVM1 Drawing-API holders and dynamic-slot root leaves.
-// Kill switch: SWF_LOWQ_TSNAP=0. Compiled in at MSAA_SAMPLES == 1 only.
+// Kill switch: SWF_LOWQ_TSNAP=0.
+//
+// s31 w2-high-sample-bias: at quality=HIGH (MSAA_SAMPLES > 1) the same rule
+// holds on Flash's 1/4-px vertex grid, again PER LEVEL: FP32
+// from_shumway/acid/acid-mask puts its four robots at 88.75 / 280.75 / 171.75
+// / 363.75 (44.70 -> 44.75, + 43.91 = 88.66 -> 88.75; the composed 88.61
+// alone would go to 88.5), and acid-child frame5 needs 368.85 -> 368.75
+// before its rotated corners are rounded. Same exemptions. Kill switch at
+// HIGH: SWF_HIGH_QGRID=0 (shared with render_webgpu.c, LOWQ_VS_POSITION HIGH arm).
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
-static int lowq_tsnap_on(void)
+#define TSNAP_GRID 1.0             // snaps per device px
+#define TSNAP_ENV "SWF_LOWQ_TSNAP"
+#else
+#define TSNAP_GRID 4.0
+#define TSNAP_ENV "SWF_HIGH_QGRID"
+#endif
+int lowq_tsnap_on(void)
 {
 	static int on = -1;
 	if (on < 0)
 	{
-		const char* e = getenv("SWF_LOWQ_TSNAP");
+		const char* e = getenv(TSNAP_ENV);
 		on = !(e != NULL && e[0] == '0');
 	}
 	return on;
@@ -4117,7 +4131,7 @@ double lowq_tsnap_round(double t)
 		half_down = (e != NULL && e[0] == 'd');
 	}
 	double q = nearbyint(t * 20.0) / 20.0;
-	return half_down ? ceil(q - 0.5) : nearbyint(q);
+	return (half_down ? ceil(q * TSNAP_GRID - 0.5) : nearbyint(q * TSNAP_GRID)) / TSNAP_GRID;
 }
 
 // s30 w1-lowq-residues prototype: the tie is decided on the object's device
@@ -4282,7 +4296,8 @@ static void lowq_tsnap_root_leaf(SWFAppContext* app_context, DisplayObject* obj)
 // (own + ancestors, twips) rides its slot's free z-column x / y (m[8], m[9];
 // the column multiplies z = 0, so it moves nothing). hairline_restage
 // (render_webgpu.c) strokes 1-px noScale hairlines with the UNSNAPPED
-// translation (from_shumway/acid/acid-stroke-0). Slot copy only: `composed`
+// translation (from_shumway/acid/acid-stroke-0). At HIGH the vertex shader
+// anchors a bitmap fill's paint with it (hq_bmp). Slot copy only: `composed`
 // itself (handed to the children) is unchanged.
 static const float* lowq_tsnap_slot_xform(const DisplayObject* obj,
                                           const float composed[16], float buf[16])
@@ -4303,14 +4318,6 @@ static const float* lowq_tsnap_slot_xform(const DisplayObject* obj,
 #define LOWQ_TSNAP_SEED_CLEAR() lowq_tsnap_seed(0, 0.0f, 0.0f)
 #define LOWQ_TSNAP_WORLD(o, in, buf) lowq_tsnap_world((o), (in), (buf))
 #define LOWQ_TSNAP_ROOT_LEAF(a, o) lowq_tsnap_root_leaf((a), (o))
-#else
-#define LOWQ_TSNAP_SLOT(o, c, buf) (c)
-#define LOWQ_TSNAP_IN_PLACE(o, w) ((void) 0)
-#define LOWQ_TSNAP_ATTACHED(o, w) ((void) 0)
-#define LOWQ_TSNAP_SEED_CLEAR() ((void) 0)
-#define LOWQ_TSNAP_WORLD(o, in, buf) (in)
-#define LOWQ_TSNAP_ROOT_LEAF(a, o) ((void) 0)
-#endif
 
 // ---------------------------------------------------------------------------
 // s27 w2-layer-alpha-group: blendMode = LAYER as a TRANSPARENCY GROUP.
@@ -4476,7 +4483,6 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 {
 	const float* transforms = (const float*)app_context->transform_data;
 	if (parent_cx != NULL && cx_is_identity(parent_cx)) parent_cx = NULL;
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 	// s29 w2-lowq-tsnap: per-level snap state (see lowq_tsnap_level).
 	if (g_tsnap_depth == 0)
 	{
@@ -4488,7 +4494,6 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 	g_tsnap_depth++;
 	const int tsnap_entry_off = g_tsnap_off;
 	const float tsnap_entry_acc[2] = { g_tsnap_acc[0], g_tsnap_acc[1] };
-#endif
 
 	// Depth 0 is a real SWF depth (UI16; Ruffle's display list keys on it like
 	// any other) and tagPlaceObject2 stores it at dl[0], so the walk starts at
@@ -4499,11 +4504,9 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 	for (size_t i = 0; i <= dl_max_depth; ++i)
 	{
 		DisplayObject* obj = &dl[i];
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 		g_tsnap_off = tsnap_entry_off;
 		g_tsnap_acc[0] = tsnap_entry_acc[0];
 		g_tsnap_acc[1] = tsnap_entry_acc[1];
-#endif
 		if (obj->char_id == 0) continue;
 		// s28 w2-occupied-depth: SWF-5 keep-both entries compose as siblings
 		// of this entry, under the same parent (1-element list walk).
@@ -4600,15 +4603,11 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 		}
 		// s29 w2-lowq-tsnap: quality=LOW per-level translation snap (before
 		// the scrollRect translate: the crop and the content both ride it).
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 		g_tsnap_origin[0] = parent_composed[12];
 		g_tsnap_origin[1] = parent_composed[13];
 		g_tsnap_have_origin = 1;
-#endif
 		LOWQ_TSNAP_IN_PLACE(obj, composed);
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 		g_tsnap_have_origin = 0;
-#endif
 
 		// MovieClip.scrollRect, the TRANSLATE half (Ruffle
 		// display_object.rs:1189 `transform_stack.push(translate(-x_min,
@@ -4927,12 +4926,10 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 				break;
 		}
 	}
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 	g_tsnap_off = tsnap_entry_off;
 	g_tsnap_acc[0] = tsnap_entry_acc[0];
 	g_tsnap_acc[1] = tsnap_entry_acc[1];
 	g_tsnap_depth--;
-#endif
 }
 
 // ---------------------------------------------------------------------------

@@ -833,6 +833,11 @@ typedef struct {
 	DrawCmd* cmds;
 	u32 cmd_count;
 	u32 cmd_capacity;
+	// s31 w2-high-sample-bias: line styles replaced while a fill is open. Each
+	// entry is a copy of this struct taken at the lineStyle() call: its style
+	// strokes the commands up to its cmd_count (action.c drawingFinalizeFillRuns).
+	void* line_runs;            // DrawingState[]
+	u32 line_run_count;
 } DrawingState;
 
 // Drawing render info (used by tag.c in graphics mode)

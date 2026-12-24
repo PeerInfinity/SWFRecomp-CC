@@ -20212,13 +20212,13 @@ static void avm2_render_video(Avm2Context* ctx, Avm2Object* obj,
 // matrix maps local twips -> stage twips (Y-down), then stage_to_ndc; no
 // coordinate flip is applied because shape_data already stores shape-local
 // Y-down coordinates (the recompiler's FRAME_HEIGHT round-trip cancels).
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 // s29 w2b-lowq-stroke: the shift TSNAP (avm2_lowq_tsnap, below) added to this
 // shape's world translation, own + ancestors (twips), rides the slot's free
 // z-column x / y (m[8], m[9]; the column multiplies z = 0). hairline_restage
 // (render_webgpu.c) strokes a 1-px noScale hairline under a non-axis matrix
 // at the UNSNAPPED translation (from_shumway/acid/acid-stroke-0). Not inside
-// a cached / filtered subtree (no TSNAP there).
+// a cached / filtered subtree (no TSNAP there). At HIGH: a bitmap fill's
+// paint anchor (render_webgpu.c hq_bmp).
 static int g_avm2_tsnap_off;
 static double g_avm2_tsnap_acc[2];
 static int g_avm2_filter_active;
@@ -20229,9 +20229,6 @@ static void avm2_lowq_tsnap_slot(float m16[16])
 	m16[9] = (float) g_avm2_tsnap_acc[1];
 }
 #define AVM2_LOWQ_TSNAP_SLOT(m) avm2_lowq_tsnap_slot(m)
-#else
-#define AVM2_LOWQ_TSNAP_SLOT(m) ((void) 0)
-#endif
 
 static void avm2_render_shape(Avm2Context* ctx, Avm2Object* obj,
                               const Mat* world, double alpha)
@@ -22495,23 +22492,16 @@ static float avm2_render_layer_group(Avm2Context* ctx, Avm2Object* obj,
 //   UNSNAPPED parent (avm2/sprite_with_frames, Flash golden: the "Frame N"
 //   labels sit where the unsnapped walk puts them).
 // State is per walk level (saved / restored by avm2_render_node).
-// Kill switch SWF_LOWQ_TSNAP=0.
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// At quality=HIGH the grid is 1/4 px (s31 w2-high-sample-bias, see tag.c).
+// Kill switch SWF_LOWQ_TSNAP=0 (LOW), SWF_HIGH_QGRID=0 (HIGH).
 static int g_avm2_tsnap_off;          // > 0 inside a cached / filtered subtree
 static double g_avm2_tsnap_acc[2];    // ancestors' snap shift (twips)
-#endif
 static double g_avm2_tsnap_origin[2]; // s30 prototype: parent world translation (twips)
 static void avm2_lowq_tsnap(Avm2Object* obj, const Avm2DisplayObjectExt* ext,
                             Mat* world)
 {
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
-	static int on = -1;
-	if (on < 0)
-	{
-		const char* e = getenv("SWF_LOWQ_TSNAP");
-		on = !(e != NULL && e[0] == '0');
-	}
-	if (!on || ext->is_stage) return;
+	extern int lowq_tsnap_on(void);   // tag.c
+	if (!lowq_tsnap_on() || ext->is_stage) return;
 	if (ext->edittext != NULL || ext->statictext != NULL)
 	{
 		world->tx -= g_avm2_tsnap_acc[0];
@@ -22531,9 +22521,6 @@ static void avm2_lowq_tsnap(Avm2Object* obj, const Avm2DisplayObjectExt* ext,
 	world->ty += dy;
 	g_avm2_tsnap_acc[0] += dx;
 	g_avm2_tsnap_acc[1] += dy;
-#else
-	(void) obj; (void) ext; (void) world;
-#endif
 }
 
 static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
@@ -22698,11 +22685,9 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 
 	Mat local = ext_matrix(ext);
 	Mat world = mat_mul(parent_world, &local);
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 	// s29 w2-lowq-tsnap: per-level snap state, restored at the end of this node.
 	int tsnap_saved_off = g_avm2_tsnap_off;
 	double tsnap_saved_acc[2] = { g_avm2_tsnap_acc[0], g_avm2_tsnap_acc[1] };
-#endif
 	g_avm2_tsnap_origin[0] = parent_world->tx;   // s30 w1-lowq-residues prototype
 	g_avm2_tsnap_origin[1] = parent_world->ty;
 	avm2_lowq_tsnap(obj, ext, &world);   // s29 w2-lowq-tsnap
@@ -22891,11 +22876,9 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 	if (pushed_mask)
 		renderer_restore_clip(context, saved_clip_ref);
 	g_avm2_render_tz = saved_render_tz;
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 	g_avm2_tsnap_off = tsnap_saved_off;
 	g_avm2_tsnap_acc[0] = tsnap_saved_acc[0];
 	g_avm2_tsnap_acc[1] = tsnap_saved_acc[1];
-#endif
 }
 
 // Focus highlight, drawn on TOP of the whole stage (Ruffle
