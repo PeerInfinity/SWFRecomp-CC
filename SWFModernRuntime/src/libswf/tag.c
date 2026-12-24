@@ -1228,9 +1228,6 @@ DisplayObject* g_exec_eager_built_obj = NULL;
 // iteration where mid-iter additions are never visited. See
 // SWFRecompDocs/plans/defer-newly-placed-sprite-advance-plan.md.
 size_t g_tick_count = 0;
-// Always 0 since s31 browser-load-slot: the browser's nested loop wraps raise
-// g_loopback_replay like the CI modes, so this and its two tests can go.
-int g_nested_loopback_quiet = 0;
 
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 // Forward decl — defined alongside tagRemoveObject2 below. Recursively queues
@@ -14083,20 +14080,6 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	    && !g_loopback_replay
 	    && !catch_up_backward)
 	{
-		// Browser-WASM natural sprite wrap (advance_sprite_frames raises
-		// g_nested_loopback_quiet around the frame-0 replay; the CI builds use
-		// g_loopback_replay, which skips this gate): refusing frame 0's same-char
-		// re-place of a surviving child IS the survives_rewind outcome, not
-		// Ruffle's/Flash's occupied-depth warning — refuse silently, and never
-		// keep-both (that would stack a duplicate every loop). The guard was
-		// lost in 613c0f100's restructure (s30 browser-attach-child-early).
-		if (g_nested_loopback_quiet)
-		{
-			g_pending_clip_actions = NULL;
-			g_pending_clip_action_count = 0;
-			g_pending_instance_name = NULL;
-			return;
-		}
 		// SWF <= 5: Flash keeps both (newcomer behind). See
 		// ng_place_under_restore.
 		if (ng_keep_both_applies())
@@ -14948,14 +14931,6 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	    && display_list[depth].placed_at_frame <= current_frame
 	    && !ng_depth_has_pending_finalize(depth))
 	{
-		// Browser-WASM natural sprite wrap: silent refusal, see tagPlaceObject2.
-		if (g_nested_loopback_quiet)
-		{
-			g_pending_clip_actions = NULL;
-			g_pending_clip_action_count = 0;
-			g_pending_instance_name = NULL;
-			return;
-		}
 		// SWF <= 5 keep-both (see ng_place_under_restore). This gate lacks
 		// tagPlaceObject2's replay guards, so keep-both additionally requires
 		// a forward (non-replay) execution; a replay keeps the old refusal.
