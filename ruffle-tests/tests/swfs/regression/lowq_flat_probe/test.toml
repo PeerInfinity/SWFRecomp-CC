@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# s32 w1-lowq-curves. Golden = Flash Player 32 quality LOW (Linux capture,
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/
+# low_flat). 800 quadratics, 3 to 12 px high, control point 4 to 40 px sideways,
+# flat at the start or at the end, both directions. Every row's right end is the
+# curve's x (render_webgpu.c lqs_bent). Every pixel matches; 1,156 px were
+# wrong with the fitted first rows.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

@@ -3,11 +3,11 @@ num_ticks = 1
 # s31 w3-low-curves. Golden = Flash Player 32 quality LOW (Linux capture).
 # 144 isolated quadratics, one per 80 x 66 px cell, all going down: heights 4 to
 # 60 px, 12 bends each. Every row's right end is the curve's x (render_webgpu.c
-# lqs_bent). Budget = the measured residual, 52 px (156 channels); the fitted chord counts
-# before it gave 434 px.
+# lqs_bent). Every pixel matches since s32 w1-lowq-curves (52 px, 156 channels,
+# were wrong before it).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 156
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

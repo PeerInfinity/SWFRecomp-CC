@@ -940,3 +940,9 @@ regression/avm2_turned_bitmap_high                  # turned Bitmaps, 16-point e
 regression/avm2_turned_bitmap_low                   # the same at LOW                  1 cmp
 regression/avm1_bitmap_keep                         # writes to shrunk bitmaps, AVM1   1 cmp
 regression/avm2_bitmap_keep                         # the same, AVM2                   1 cmp
+# s32 w1-lowq-curves: LOW curves that start flat or turn back, and thin curved strokes
+#   (render_webgpu.c lqs_bent, lqs_quad, lqs_seg_thin). FP32 LOW captures.
+# tier=1
+regression/lowq_flat_probe                          # curves flat at one end, LOW       1 cmp
+regression/lowq_turnback_probe                      # curves that turn back in y, LOW   1 cmp
+regression/lowq_thin_curve_probe                    # curved strokes 1 to 3 px, LOW     1 cmp

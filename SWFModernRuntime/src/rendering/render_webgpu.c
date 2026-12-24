@@ -5110,9 +5110,10 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 //      a curve is flattened into), rounds to a whole device px, ties to EVEN.
 //   3. Row r is sampled at its top, y = r: an edge covers rows y0 <= r < y1.
 //   4. A span covers columns rhe(x_left) .. rhe(x_right) - 1.
-//   5. A curve is stepped from its top end: x advances one row at a time by a
-//      slope of the curve (lqs_chain, lowq_scan_segs) and is not corrected, so
-//      it drifts a little off the true curve, as Flash's does.
+//   5. A curve is stepped from its top end by forward differences, half a row
+//      per step on average, and drawn as the chords that reach the next row
+//      (lqs_bent). The differences leave out the second-order term, so it runs
+//      a little off the true curve, as Flash's does.
 // The vertex shader cannot do this: it sees a tessellated fill, whose curve
 // points and intersection points are not path points. So a draw whose range
 // holds fill runs (fill_run_data, or a drawing-API path handed over by
@@ -5139,6 +5140,7 @@ static LowqSpan* lqs_span = NULL;
 static size_t lqs_span_n = 0, lqs_span_cap = 0;
 static int lqs_y0, lqs_y1, lqs_x0, lqs_x1;   // clip, device px
 static int lqs_fail;
+static int lqs_strip;   // height of one of Flash's 16 strips, see lqs_bent
 
 static int lowq_scan_opt(const char* name, int dflt)
 {
@@ -5172,170 +5174,111 @@ static void lqs_add(int r, double x, int w)
 	c->r = r; c->x = (int) q; c->w = w;
 }
 
-// One y-monotone chain of m chords, top to bottom (rule 5). lead > 0: the row
-// step from r to r + 1 takes the slope found at y = r + lead, and x is never
-// put back on the curve. lead = 0: the chord active at r, see below.
-static void lqs_chain(const double (*P)[2], int m, int w, double lead)
-{
-	if (!(P[m][1] > P[0][1])) return;
-	const int end = (int) ceil(P[m][1] < lqs_y1 ? P[m][1] : (double) lqs_y1);
-	if (P[0][1] >= end) return;
-	#define LQS_SLOPE(k) ((P[(k) + 1][1] - P[k][1]) > 1e-9 \
-		? (P[(k) + 1][0] - P[k][0]) / (P[(k) + 1][1] - P[k][1]) : 0.0)
-	int r = (int) ceil(P[0][1]);
-	int k = 0;
-	if (m == 1 && r < lqs_y0) r = lqs_y0;
-	while (k < m - 1 && P[k + 1][1] <= r + lead) k++;
-	double sl = LQS_SLOPE(k);
-	double x = lead > 0.0 ? P[0][0] : P[k][0] + sl * (r - P[k][1]);
-	while (r < end)
-	{
-		if (r >= lqs_y0) lqs_add(r, x, w);
-		r++;
-		if (m == 1) { x = P[0][0] + sl * (r - P[0][1]); continue; }
-		const double xr = x;   // x on row r - 1
-		x += sl;
-		if (lead > 0.0)
-		{
-			while (k < m - 1 && P[k + 1][1] <= r + lead) k++;
-			sl = LQS_SLOPE(k);
-			continue;
-		}
-		if (k == m - 1 || P[k + 1][1] > r) continue;
-		if (k + 1 == m - 1 || P[k + 2][1] > r) { k++; sl = LQS_SLOPE(k); continue; }
-		double y = r - 1;
-		x = xr;
-		while (k < m - 1 && P[k + 1][1] <= r)
-		{
-			k++;
-			x += sl * (P[k][1] - y);
-			y = P[k][1];
-			sl = LQS_SLOPE(k);
-		}
-		x += sl * (r - y);
-	}
-	#undef LQS_SLOPE
-}
-
 static void lqs_line(double x0, double y0, double x1, double y1, int w)
 {
-	double P[2][2] = { { x0, y0 }, { x1, y1 } };
-	if (y1 < y0) { P[0][0] = x1; P[0][1] = y1; P[1][0] = x0; P[1][1] = y0; w = -w; }
-	lqs_chain((const double (*)[2]) P, 1, w, 0.0);
+	if (y1 < y0)
+	{
+		double v = x0; x0 = x1; x1 = v;
+		v = y0; y0 = y1; y1 = v;
+		w = -w;
+	}
+	const int end = (int) ceil(y1 < lqs_y1 ? y1 : (double) lqs_y1);
+	if (!(y1 > y0) || y0 >= end) return;
+	const double sl = y1 - y0 > 1e-9 ? (x1 - x0) / (y1 - y0) : 0.0;
+	int r = (int) ceil(y0);
+	if (r < lqs_y0) r = lqs_y0;
+	for (; r < end; r++) lqs_add(r, x0 + sl * (r - y0), w);
 }
 
-// Chords of a curve with second difference (ax, ay) px, p0 - 2c + p1.
-//  - PROVED: one chord when d = |floor(ax / 2)| + |floor(ay / 2)| <= 1, i.e.
-//    the integer test |((p0 + p1) >> 1) - c| <= 1. The signs matter: (-2, 1) is
-//    straight, (2, -1) is not. 111 glyph curves of regression/
-//    lowq_glyph_probe_df2 (FP32 LOW): 11 wrong rows of 517, any other count
-//    gives 145 or more; two of the eight octants of a radius-10 circle.
-//  - Every other fill curve and thick-stroke edge is walked row by row, see
-//    lqs_bent. SWF_LOWQ_SCAN_WALK=0 restores the fitted chord counts below (32
-//    with a 0.22 px lead for d < 9, else the power of two >= |a| / 1.5).
-// lead == NULL: a thin stroke, drawn chord by chord, always by the last rule.
-static int lowq_scan_segs(double ax, double ay, double* lead)
+// How far a curve with second difference (ax, ay) px, p0 - 2c + p1, bends:
+// |floor(ax / 2)| + |floor(ay / 2)|, i.e. |((p0 + p1) >> 1) - c|. At 1 or less
+// Flash draws one straight line. The signs matter: (-2, 1) is straight, (2, -1)
+// is not. 111 glyph curves of regression/lowq_glyph_probe_df2 (FP32 LOW): 11
+// wrong rows of 517.
+static double lqs_bend(double ax, double ay)
 {
-	static int force = -1;
-	if (force < 0) force = lowq_scan_opt("SWF_LOWQ_SCAN_SEGS", 0);
-	if (lead != NULL) *lead = 0.0;
-	if (force > 0) return force > 64 ? 64 : force;
-	const double d = fabs(floor(ax * 0.5)) + fabs(floor(ay * 0.5));
-	if (d <= 1.0) return 1;
-	if (d < 9.0 && lead != NULL) { *lead = 0.22; return 32; }
-	const double m = sqrt(ax * ax + ay * ay) / 1.5;
-	int n = 8;
-	while (n < m && n < 64) n *= 2;
-	return n;
+	return fabs(floor(ax * 0.5)) + fabs(floor(ay * 0.5));
 }
 
-// A bent curve is walked down from its top end. Per row, with X = x'(t) and
-// Y = y'(t), a = y'' / 2, ax = x'' / 2 and a look-ahead d in t:
-//     slope = (X + ax d) / (Y + a d),  x += slope,  t += 1 / (Y + a d)
-// and neither x nor t is ever put back on the curve. d is
-//  - first row: the whole chord that covers the row, to the nearest 1 / (2 h)
-//    of t, when the curve steepens (a > 0); none when it flattens (a < 0);
-//  - later rows (and a = 0): half that chord; on rows 1 to 3 of a curve that
-//    starts flat, rounded down to a multiple of 1 / (2 h).
-// Flash Player 32, LOW: 52 wrong rows of 3300 on the 132 bent curves
-// of regression/lowq_curve_probe and 118 of 2777 on the glyph curves of
-// lowq_glyph_probe_df2; the fitted chord counts give 299 and 152. Not
-// used to find it: visual/simple_shapes/heavy_tesselation 6344 -> 3199 px,
-// avm2/displayobject_mask 8 -> 0, the two mouse_pick_dobj_mask rows 37 -> 2.
-// The rounding on rows 1 to 3 is fitted; the rest has no constant.
-static double lqs_ahead(double a, double Y, double u, int first, int flat)
-{
-	const double D = Y * Y + 4.0 * a;
-	const double d = 1.0 / fmax(Y + sqrt(fmax(0.0, D)), 1e-9);   // half the chord
-	if (first && a > 0.0) return fmax(1.0, floor(2.0 * d / u + 0.5 + 1e-9)) * u;
-	if (first) return a < 0.0 ? 0.0 : d;
-	return flat ? floor(d / u + 1e-9) * u : d;
-}
-
-// A bent curve that only goes down, (0, 0) - c - e relative to its top end
-// (x0, y0). Path points are whole px here.
+// A bent curve that only goes down, (x0, y0) - c - e, all whole px. Flash steps
+// it by plain forward differences (Euler, no second-order term) with
+// dt = 1 / (2 h), h = its height:
+//     x += x'(t) dt,  y += y'(t) dt,  t += dt
+// until y reaches the next row. The chord from the point it left to the point
+// it reached gives x on every row in between; the next chord starts at that
+// point. Flash renders the stage in 16 strips of floor(height / 16) rows (the
+// last one takes the rest). A strip enters the curve at its first row, so on
+// that row the chord comes from the curve's top end; the steps and the rows
+// below do not change.
+// The arithmetic is FLOAT, on absolute device px: that decides the exact ties
+// (double, or float from the curve's own end, gets 19 to 95 of 10,700 rows wrong).
+// No constant is fitted. Flash Player 32, LOW: every row of
+// regression/lowq_flat_probe, lowq_curve_probe and lowq_turnback_probe, and every
+// pixel of visual/simple_shapes/heavy_tesselation.
 static void lqs_bent(double x0, double y0, double cx, double cy, double ex, double ey, int w)
 {
-	const int end = (int) ceil(y0 + ey < lqs_y1 ? y0 + ey : (double) lqs_y1);
-	const double ax = ex - 2.0 * cx, a = ey - 2.0 * cy;
-	const int flat = a > 0.0 && cy < 1e-6;
-	int r = (int) ceil(y0);
-	double x = x0, t = 0.0;
-	const int cut = r + 3;   // rows 1 to 3 (regression/lowq_curve_probe)
-	for (int first = 1; r < end; r++, first = 0)
+	const int end = (int) ceil(ey < lqs_y1 ? ey : (double) lqs_y1);
+	const float X0 = (float) x0, Y0 = (float) y0;
+	const float ax = (float) (cx - x0), ay = (float) (cy - y0);
+	const float bx = (float) (ex - x0), by = (float) (ey - y0);
+	const float dt = 1.0f / (2.0f * by);
+	float dx = 2.0f * ax * dt, dy = 2.0f * ay * dt;
+	const float ddx = 2.0f * (bx - 2.0f * ax) * dt * dt, ddy = 2.0f * (by - 2.0f * ay) * dt * dt;
+	float xa = X0, ya = Y0, xb = X0, yb = Y0, sl = 0.0f;
+	int i = 0;
+	const int n = (int) (2.0 * (ey - y0)) + 2;
+	for (int r = (int) ceil(y0); r < end; r++)
 	{
-		if (r >= lqs_y0) lqs_add(r, x, w);
-		const double X = 2.0 * (cx + ax * t);
-		const double Y = fmax(0.0, 2.0 * (cy + a * t));
-		const double d = lqs_ahead(a, Y, 0.5 / ey, first, flat && r <= cut);
-		const double e = fmax(Y + a * d, 1e-6);
-		x = floor((x + (X + ax * d) / e) * 1048576.0 + 0.5) / 1048576.0;   // keep ties
-		t += 1.0 / e;
+		const float y = (float) r;
+		if (yb < y)
+		{
+			xa = xb; ya = yb;
+			for (; yb < y && i < n; i++)
+			{
+				xb += dx; yb += dy;
+				dx += ddx; dy += ddy;
+			}
+			sl = yb > ya ? (xb - xa) / (yb - ya) : 0.0f;
+		}
+		if (r < lqs_y0) continue;
+		const int entry = y > Y0 && lqs_strip > 0 && r >= 0 && r < 16 * lqs_strip && r % lqs_strip == 0;
+		const float x = entry && yb > Y0 ? X0 + (xb - X0) * ((y - Y0) / (yb - Y0)) : xa + sl * (y - ya);
+		lqs_add(r, x, w);
 	}
+}
+
+// Nearest integer, ties up: the points Flash makes when it splits a curve.
+static inline double lqs_rhu(double v)
+{
+	return floor(v + 0.5 + 1e-7);
 }
 
 static void lqs_quad(double x0, double y0, double cx, double cy, double x1, double y1, int w)
 {
-	static int walk = -1;
-	if (walk < 0) walk = lowq_scan_opt("SWF_LOWQ_SCAN_WALK", 1);
-	double lead;
-	const double A = x0 - 2.0 * cx + x1, B = y0 - 2.0 * cy + y1;
-	const int n = lowq_scan_segs(A, B, &lead);
-	if (walk && n > 1 && (cy - y0) * (y1 - cy) >= 0.0)
+	// A control point 1 or 2 rows past an end is pulled back to that end's row,
+	// so a curve that only just turns back is stepped whole. 1, 2 and 3 rows:
+	// 1,599, 0 and 417 wrong px in visual/simple_shapes/heavy_tesselation, a
+	// Flash golden of 10,102 fills (3,081 without this).
+	const double lo = y0 < y1 ? y0 : y1, hi = y0 < y1 ? y1 : y0;
+	if (cy < lo && cy >= lo - 2.0) cy = lo;
+	else if (cy > hi && cy <= hi + 2.0) cy = hi;
+	const double B = y0 - 2.0 * cy + y1;
+	if (lqs_bend(x0 - 2.0 * cx + x1, B) <= 1.0) lqs_line(x0, y0, x1, y1, w);
+	else if ((cy - y0) * (y1 - cy) >= 0.0)
 	{
-		if (y1 > y0) lqs_bent(x0, y0, cx - x0, cy - y0, x1 - x0, y1 - y0, w);
-		else if (y1 < y0) lqs_bent(x1, y1, cx - x1, cy - y1, x0 - x1, y0 - y1, -w);
-		return;
+		if (y1 > y0) lqs_bent(x0, y0, cx, cy, x1, y1, w);
+		else if (y1 < y0) lqs_bent(x1, y1, cx, cy, x0, y0, -w);
 	}
-	if (walk && n > 1)   // turns back in y: two curves that meet on a whole px
+	else
 	{
-		const double t = (y0 - cy) / B, u = 1.0 - t;
-		const double lx = lqs_rhe(u * x0 + t * cx), rx = lqs_rhe(u * cx + t * x1), my = lqs_rhe(u * y0 + t * cy);
-		const double mx = lqs_rhe(u * u * x0 + 2.0 * u * t * cx + t * t * x1);
+		// Turns back in y: split there (de Casteljau), every new point rounded,
+		// the meeting point taken between the two ROUNDED control points
+		// (regression/lowq_turnback_probe; heavy_tesselation agrees).
+		const double t = (y0 - cy) / B;
+		const double lx = lqs_rhu(x0 + t * (cx - x0)), rx = lqs_rhu(cx + t * (x1 - cx));
+		const double my = lqs_rhu(y0 + t * (cy - y0)), mx = lqs_rhu(lx + t * (rx - lx));
 		if (my != y0) lqs_quad(x0, y0, lx, my, mx, my, w);
 		if (my != y1) lqs_quad(mx, my, rx, my, x1, y1, w);
-		return;
-	}
-	double P[65][2], C[65][2];
-	for (int i = 0; i <= n; i++)
-	{
-		const double t = (double) i / n, u = 1.0 - t;
-		P[i][0] = i == 0 ? x0 : i == n ? x1 : u * u * x0 + 2.0 * u * t * cx + t * t * x1;
-		P[i][1] = i == 0 ? y0 : i == n ? y1 : u * u * y0 + 2.0 * u * t * cy + t * t * y1;
-	}
-	int i = 0;
-	while (i < n)
-	{
-		const double d = P[i + 1][1] - P[i][1];
-		int j = i + 1;
-		while (j < n && (P[j + 1][1] - P[j][1]) * d > 0.0) j++;
-		if (d > 0.0) lqs_chain((const double (*)[2]) &P[i], j - i, w, lead);
-		else if (d < 0.0)
-		{
-			for (int k = 0; k <= j - i; k++) { C[k][0] = P[j - k][0]; C[k][1] = P[j - k][1]; }
-			lqs_chain((const double (*)[2]) C, j - i, -w, lead);
-		}
-		i = j;
 	}
 }
 
@@ -5706,21 +5649,84 @@ static void lqs_seg_thick(const LqsSeg* s, double h, int depth)
 	lqs_line(r0[0], r0[1], l0[0], l0[1], w);
 }
 
+// --- Curves of a thin stroke. Flash halves the curve, every new point rounded
+// DOWN to a whole px, until a piece is nearly straight (lqs_bend <= 2) or keeps
+// to one octant. A piece is then swept with ONE pen, that of its chord, so its
+// two sides are the same curve moved by the pen's offsets, walked like a fill's
+// (lqs_quad). Pieces whose pens differ meet in a bevel on the outer side of the
+// turn. regression/lowq_thin_curve_probe (Flash Player 32, LOW).
+
+// Do the two legs of a curve share an octant? A 45-degree leg counts as x-major,
+// as in lqs_pen; a leg of length 0 fits any octant.
+static int lqs_octants_meet(double ax, double ay, double bx, double by)
+{
+	if ((ax == 0.0 && ay == 0.0) || (bx == 0.0 && by == 0.0)) return 1;
+	return (fabs(ax) >= fabs(ay)) == (fabs(bx) >= fabs(by)) && ax * bx >= 0.0 && ay * by >= 0.0;
+}
+
+// The pieces, in order, into out[LQS_THIN_MAX]; returns the new count.
+#define LQS_THIN_DEPTH 6
+#define LQS_THIN_MAX (1 << LQS_THIN_DEPTH)
+static int lqs_thin_split(const LqsSeg* s, int depth, LqsSeg* out, int n)
+{
+	const double bend = lqs_bend(s->x0 - 2.0 * s->cx + s->x1, s->y0 - 2.0 * s->cy + s->y1);
+	if (depth == LQS_THIN_DEPTH || bend <= 2.0
+	    || lqs_octants_meet(s->cx - s->x0, s->cy - s->y0, s->x1 - s->cx, s->y1 - s->cy))
+	{
+		// A piece may shrink to a point; it has no direction and draws nothing.
+		if (s->x0 != s->x1 || s->y0 != s->y1) out[n++] = *s;
+		return n;
+	}
+	const double lx = floor(0.5 * (s->x0 + s->cx)), ly = floor(0.5 * (s->y0 + s->cy));
+	const double rx = floor(0.5 * (s->cx + s->x1)), ry = floor(0.5 * (s->cy + s->y1));
+	const double mx = floor(0.5 * (lx + rx)), my = floor(0.5 * (ly + ry));
+	const LqsSeg a = { s->x0, s->y0, lx, ly, mx, my, 1 }, b = { mx, my, rx, ry, s->x1, s->y1, 1 };
+	n = lqs_thin_split(&a, depth + 1, out, n);
+	return lqs_thin_split(&b, depth + 1, out, n);
+}
+
+// The bevel where the pen changes inside a curve, travel (d0) then (d1).
+static void lqs_thin_bevel(double x, double y, const double d0[2], const double d1[2], int W)
+{
+	double p[2][2], q[2][2];
+	lqs_pen(W, d0[0], d0[1], p[0], p[1]);
+	lqs_pen(W, d1[0], d1[1], q[0], q[1]);
+	const double turn = d0[0] * d1[1] - d0[1] * d1[0];
+	for (int i = 0; i < 2; i++)
+	{
+		const double* a = p[i];
+		const double* b = q[i];
+		// Which side of travel each offset lies on: < 0 left, the outer side of
+		// a turn to the right (turn > 0, y down).
+		if ((d0[0] * a[1] - d0[1] * a[0]) * turn >= 0.0 || (d1[0] * b[1] - d1[1] * b[0]) * turn >= 0.0) continue;
+		const double T[3][2] = { { x, y }, { x + a[0], y + a[1] }, { x + b[0], y + b[1] } };
+		lqs_poly(T, 3);
+	}
+}
+
 static void lqs_seg_thin(const LqsSeg* s, int W)
 {
-	const int n = s->curve ? lowq_scan_segs(s->x0 - 2.0 * s->cx + s->x1, s->y0 - 2.0 * s->cy + s->y1, NULL) : 1;
-	double px = s->x0, py = s->y0;
-	for (int i = 1; i <= n; i++)
+	LqsSeg piece[LQS_THIN_MAX];
+	int n = 1;
+	if (s->curve) n = lqs_thin_split(s, 0, piece, 0);
+	else piece[0] = *s;
+	double prev[2] = { 0.0, 0.0 };
+	for (int i = 0; i < n; i++)
 	{
-		const double t = (double) i / n, u = 1.0 - t;
-		const double x = i == n ? s->x1 : u * u * s->x0 + 2.0 * u * t * s->cx + t * t * s->x1;
-		const double y = i == n ? s->y1 : u * u * s->y0 + 2.0 * u * t * s->cy + t * t * s->y1;
+		const LqsSeg* g = &piece[i];
+		const double d[2] = { g->x1 - g->x0, g->y1 - g->y0 };
 		double a[2], b[2];
-		lqs_pen(W, x - px, y - py, a, b);
-		const double P[4][2] = { { px + a[0], py + a[1] }, { x + a[0], y + a[1] },
-		                         { x + b[0], y + b[1] }, { px + b[0], py + b[1] } };
-		lqs_poly(P, 4);
-		px = x; py = y;
+		lqs_pen(W, d[0], d[1], a, b);
+		if (i > 0) lqs_thin_bevel(g->x0, g->y0, prev, d, W);
+		prev[0] = d[0]; prev[1] = d[1];
+		const double P[4][2] = { { g->x0 + a[0], g->y0 + a[1] }, { g->x1 + a[0], g->y1 + a[1] },
+		                         { g->x1 + b[0], g->y1 + b[1] }, { g->x0 + b[0], g->y0 + b[1] } };
+		if (!g->curve) { lqs_poly(P, 4); continue; }
+		const int w = d[0] * (b[1] - a[1]) - d[1] * (b[0] - a[0]) > 0.0 ? 1 : -1;
+		lqs_quad(P[0][0], P[0][1], g->cx + a[0], g->cy + a[1], P[1][0], P[1][1], w);
+		lqs_line(P[1][0], P[1][1], P[2][0], P[2][1], w);
+		lqs_quad(P[2][0], P[2][1], g->cx + b[0], g->cy + b[1], P[3][0], P[3][1], w);
+		lqs_line(P[3][0], P[3][1], P[0][0], P[0][1], w);
 	}
 }
 
@@ -5895,6 +5901,7 @@ static void lowq_scan_begin(const WebGPURenderContext* ctx)
 	// A blend / filter layer may show parts outside the stage: keep a margin.
 	lqs_x0 = -(int) ctx->width; lqs_x1 = 2 * (int) ctx->width;
 	lqs_y0 = -(int) ctx->height; lqs_y1 = 2 * (int) ctx->height;
+	lqs_strip = (int) ctx->height / 16;
 }
 
 // Scan-converts one fill into lqs_span (appending). 0 = keep the triangles.

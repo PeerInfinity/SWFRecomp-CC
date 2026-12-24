@@ -9,9 +9,10 @@ num_ticks = 1
 # channels): 1-px diagonal hairline raster, 30/60-degree polygon caps, corners.
 # s31 w3-low-residues: 203 channels with the LOW scan (render_webgpu.c lowq_scan);
 # the budget was 5745. s32 w1-lowq-caps: 11 channels (round caps and joins).
+# s32 w1-lowq-curves: 0 (lqs_bent in floats).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 11
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }
