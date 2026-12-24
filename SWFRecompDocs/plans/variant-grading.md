@@ -38,7 +38,7 @@ measurement. The repo-cleanup D4 closeout flagged those rows "graded on one vari
   `<subtest>__<cmp>`; the others stay recorded as ungraded.
 - **Ignore lists.** `filter_results.IgnoreSet`: an entry naming a bare test covers its `<test>__<variant>` rows, and an
   entry naming a variant covers only that row. `generate_failing_by_feature.py` uses the same set. argstest-v6/v7/v8
-  (16 variant rows) and matrix_accuracy_test1 (1) are filtered through their existing bare entries.
+  (16 variant rows) and matrix_accuracy_test1 (1; until s31, when its bare row passed and left the ignore list) are filtered through their existing bare entries.
 - **flash_fixes.** A trace fix on the bare test applies to a variant row when its file is that variant's golden, or
   `test.toml`. No current fix touches a version set. `apply_flash_fixes.py --check` passes, and the upstream
   reports are keyed on tests and files, not rows, so they are unaffected.
@@ -116,7 +116,7 @@ enumeration, `hasOwnProperty`, `XML.status`), but none has been sized yet. Movie
 - GradientFillTest `fp9`: gradient pixel values (`0xfefe00` vs `0xfffe00`).
 - PlaceAndRemove `fp9`: the FP 9 golden has extra `Done` lines.
 - action_execution_order_extend_test `fp9`: an extra `mc_blu enterFrame executed`.
-- matrix_accuracy_test1 `fp9`: ignored, so filtered.
+- matrix_accuracy_test1 `fp9`: ignored, so filtered. (Since s31, 2026-12-23: the bare row passes and is no longer ignored; the `fp9` row is `ruffle_matched`.)
 
 Fix the bare failure first; the version delta comes second.
 

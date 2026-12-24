@@ -327,9 +327,12 @@ statuses.** No no-graphics leg was run: nothing changed in no-graphics-only code
 for row.
 
 **Left open:**
-- Strokes under the same model (hairline line 23; `drawingCmdStrokeHitTest` and the committed hairline and line-triangle
-  tests still use the raw point). A stroke probe comes first.
+- ~~Strokes under the same model (hairline line 23)~~ **Closed at stage scale 1 on 2026-12-23** (`c912f2536`). The two existing
+  goldens were enough, no new probe was needed: a stroke is hit half a stage pixel to the right and down.
+  `regression/avm1_hittest_hairline` passes.
 - Static shapes: whether `shape_hit_test.c` should snap the point and quantize too (rules 1–2). It needs a DefineShape
   probe, which MTASC cannot build directly.
 - The 45° left-edge misses (rule 4 in the RvF entry).
+- Whole-pixel rounding of `hitTest(x, y, true)`. AVM2's `hitTestPoint(x, y, true)` tests a thick closed outline at a whole
+  pixel, a half going to the even one (`regression/avm2_hole_ties`, FP32). AVM1 may do the same for outlines; not captured.
 - Scaled windows. Every capture ran at stage scale 1, so "stage px" and "device px" could not be told apart.

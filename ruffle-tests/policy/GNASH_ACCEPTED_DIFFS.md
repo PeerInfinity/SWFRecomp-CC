@@ -185,7 +185,11 @@ additional `PASSED: !a instanceof b` line beyond the expected output. This is
 strictly more correct than both Flash and Gnash — we successfully execute the
 check instead of hanging.
 
-**Category 1b: super-chain dynamic base class semantics (v6: 6 diffs, v7/v8: 2 diffs each)**
+**Category 1b: super-chain dynamic base class semantics: RESOLVED s31 (2026-12-23, `12953aa24`)**
+
+> The super-depth rule landed, and all ten check lines below now print `PASSED` as in Flash. The only line left in
+> `Inheritance-v5` to `-v8` is the extra one of Category 1a, so these rows stay `ruffle_matched` for that reason alone.
+> The rest of this category is kept as the record of the gap.
 
 > **Re-worded s28 (w2b-gnash-holds):** this is a **real Flash gap** (s28 w1b-rm-gnash bucket
 > B17), not an acceptable "matches Ruffle" diff: the golden is FP32 and Flash's `super`
