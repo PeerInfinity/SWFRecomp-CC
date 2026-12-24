@@ -21,7 +21,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_gnash/actionscript.all | 208 | 101 | 43 | 352 | 59.1% | 87.8% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_graphics_filtered.md) |
 | from_gnash/misc-ming.all | 84 | 25 | 10 | 119 | 70.6% | 91.6% | [details](../tests/swfs/from_gnash/misc-ming.all/_results/results_graphics_filtered.md) |
 | from_gnash/misc-mtasc.all | 7 | 2 | 0 | 9 | 77.8% | 100% | [details](../tests/swfs/from_gnash/misc-mtasc.all/_results/results_graphics_filtered.md) |
-| from_gnash/misc-swfc.all | 17 | 4 | 1 | 22 | 77.3% | 95.5% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results_graphics_filtered.md) |
+| from_gnash/misc-swfc.all | 17 | 5 | 2 | 24 | 70.8% | 91.7% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results_graphics_filtered.md) |
 | from_gnash/misc-swfmill.all | 20 | 1 | 1 | 22 | 90.9% | 95.5% | [details](../tests/swfs/from_gnash/misc-swfmill.all/_results/results_graphics_filtered.md) |
 | from_shumway | 217 | 6 | 0 | 223 | 97.3% | 100% | [details](../tests/swfs/from_shumway/_results/results_graphics_filtered.md) |
 | from_shumway/avm1 *(inside from_shumway; not added to Total)* | 47 | 0 | 0 | 47 | 100% | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results_graphics_filtered.md) |
@@ -33,12 +33,12 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 12 | 0 | 0 | 12 | 100% | 100% | [details](../tests/swfs/text/_results/results_graphics_filtered.md) |
 | timeline | 19 | 1 | 1 | 21 | 90.5% | 95.2% | [details](../tests/swfs/timeline/_results/results_graphics_filtered.md) |
 | visual | 153 | 2 | 2 | 157 | 97.5% | 98.7% | [details](../tests/swfs/visual/_results/results_graphics_filtered.md) |
-| **Upstream corpus** (all but regression) | **4484** | **174** | **132** | **4790** | **93.6%** | **97.2%** | |
-| **Total** (upstream + this project's own suite) | **4832** | **174** | **133** | **5139** | **94.0%** | **97.4%** | |
+| **Upstream corpus** (all but regression) | **4484** | **175** | **133** | **4792** | **93.6%** | **97.2%** | |
+| **Total** (upstream + this project's own suite) | **4832** | **175** | **134** | **5141** | **94.0%** | **97.4%** | |
 
 *Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
-*71 tests ignored.*
+*69 tests ignored.*
 
 ## Line-Level Accuracy
 
@@ -52,7 +52,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_gnash/actionscript.all | 78,271 | 82,021 | 95.4% |
 | from_gnash/misc-ming.all | 4,785 | 5,910 | 81.0% |
 | from_gnash/misc-mtasc.all | 215 | 231 | 93.1% |
-| from_gnash/misc-swfc.all | 575 | 624 | 92.1% |
+| from_gnash/misc-swfc.all | 601 | 660 | 91.1% |
 | from_gnash/misc-swfmill.all | 129 | 139 | 92.8% |
 | from_shumway | 2,368 | 2,409 | 98.3% |
 | from_shumway/avm1 *(nested)* | 491 | 491 | 100% |
@@ -64,7 +64,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 979 | 979 | 100% |
 | timeline | 425 | 432 | 98.4% |
 | visual | 336 | 415 | 81.0% |
-| **Total** | **470,996** | **486,144** | **96.9%** |
+| **Total** | **471,022** | **486,180** | **96.9%** |
 
 ## Failure Breakdown
 
@@ -78,7 +78,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_gnash/actionscript.all | 43 | 101 |
 | from_gnash/misc-ming.all | 10 | 25 |
 | from_gnash/misc-mtasc.all | - | 2 |
-| from_gnash/misc-swfc.all | 1 | 4 |
+| from_gnash/misc-swfc.all | 2 | 5 |
 | from_gnash/misc-swfmill.all | 1 | 1 |
 | from_shumway | - | 6 |
 | from_shumway/avm1 | - | - |
@@ -90,7 +90,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | - | - |
 | timeline | 1 | 1 |
 | visual | 2 | 2 |
-| **Total** | **133** | **174** |
+| **Total** | **134** | **175** |
 
 ## Near-Passing Tests (≥80% line match)
 
@@ -153,6 +153,7 @@ Tests with `output_mismatch` status but ≥80% of expected lines matching.
 | from_gnash/misc-swfc.all | action_execution_order_test12__fp9 | 86% |
 | avm1 | unload_movie_removed_clip_targets | 86% |
 | avm1 | button_nested | 84% |
+| from_gnash/misc-swfc.all | matrix_accuracy_test1 | 83% |
 | from_gnash/misc-ming.all | loading/LoadBitmapTest__fp9 | 82% |
 | avm2 | get_qualified_super_class_name | 82% |
 | avm2 | date_invalid | 81% |
@@ -225,11 +226,10 @@ Tests with `output_mismatch` status but ≥80% of expected lines matching.
 
 ### from_gnash/misc-swfc.all
 
-- **Pass:** 17/22 (77.3%)
-- **Ignored:** 2 tests
+- **Pass:** 17/24 (70.8%)
 - **Duration:** 8m44s across 30 shards
-- **Lines:** 575/624 matching (92.1%)
-- **Avg test duration:** 22.5s — slowest: `edittext_test1` (32.3s)
+- **Lines:** 601/660 matching (91.1%)
+- **Avg test duration:** 21.8s — slowest: `edittext_test1` (32.3s)
 
 ### from_gnash/misc-swfmill.all
 

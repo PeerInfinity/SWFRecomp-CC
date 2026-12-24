@@ -1,8 +1,8 @@
 # SWFRecomp vs Ruffle vs Flash Player 32
 
-**Generated:** 2026-12-24 00:33 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
+**Generated:** 2026-12-24 00:37 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
 
-**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51449751016
+**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51462153452
 
 Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, `mode=graphics`), **Ruffle's own state** (the `known_failure` / `ignore` flags in the upstream `test.toml`), and **the golden's FP32 status** where a real Flash Player 32 capture exists. The project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image comparisons are a separate track and are not graded here.
 
@@ -75,13 +75,13 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 
 | FP32 | pass | rm | fail | Total |
 |---|---|---|---|---|
-| golden fixed to FP32 | 32 | 3 | 1 | 36 |
-| = FP32 | 128 | 60 | 16 | 204 |
+| golden fixed to FP32 | 32 | 3 | 6 | 41 |
+| = FP32 | 128 | 60 | 13 | 201 |
 | = FP32 (Win) | 5 | 20 | 1 | 26 |
 | ≠ FP32 | 0 | 0 | 2 | 2 |
 | FP10 variant | 0 | 4 | 0 | 4 |
-| untestable | 12 | 28 | 11 | 51 |
-| not checked | 4,321 | 80 | 137 | 4,538 |
+| untestable | 12 | 28 | 10 | 50 |
+| not checked | 4,321 | 80 | 136 | 4,537 |
 
 83 `rm` rows are graded against a golden FP32 is known to print, so they fail against Flash. The sweep checked only the non-passing rows of 2026-11-25 plus a sample of passes, so a blank FP32 cell is "not checked", not "not Flash".
 
@@ -750,15 +750,15 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `register_class/registerClassTest2` | rm | KF | = FP32 | rm |
 | `GradientFillTest` | fail (output_mismatch) | KF | untestable | Both fail |
 | `GradientFillTest__fp9` | fail (output_mismatch) | KF |  | Both fail |
-| `action_order/ActionOrderTest3` | fail (output_mismatch) | KF | = FP32 | Both fail |
-| `action_order/ActionOrderTest4` | fail (output_mismatch) | KF | = FP32 | Both fail |
+| `action_order/ActionOrderTest3` | fail (output_mismatch) | KF | golden fixed to FP32 | Both fail |
+| `action_order/ActionOrderTest4` | fail (output_mismatch) | KF | golden fixed to FP32 | Both fail |
 | `action_order/ActionOrderTest5` | fail (output_mismatch) | KF | = FP32 | Both fail |
-| `action_order/PlaceAndRemove` | fail (output_mismatch) | KF (Ruffle panics) | untestable | Both fail |
-| `action_order/PlaceAndRemove__fp9` | fail (output_mismatch) | KF (Ruffle panics) |  | Both fail |
+| `action_order/PlaceAndRemove` | fail (output_mismatch) | KF (Ruffle panics) | golden fixed to FP32 | Both fail |
+| `action_order/PlaceAndRemove__fp9` | fail (output_mismatch) | KF (Ruffle panics) | golden fixed to FP32 | Both fail |
 | `action_order/action_execution_order_extend_test` | fail (output_mismatch) | KF | = FP32 | Both fail |
 | `action_order/action_execution_order_extend_test__fp9` | fail (output_mismatch) | KF |  | Both fail |
 | `loading/LoadBitmapTest__fp9` | fail (output_mismatch) | KF |  | Both fail |
-| `register_class/RegisterClassTest4` | fail (output_mismatch) | KF | = FP32 | Both fail |
+| `register_class/RegisterClassTest4` | fail (output_mismatch) | KF | golden fixed to FP32 | Both fail |
 
 </details>
 

@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-20T09:47:39.429383+00:00",
-    "git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
-    "duration_seconds": 102.83,
+    "timestamp": "2026-12-24T00:35:24.702378+00:00",
+    "git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
+    "duration_seconds": 99.92,
     "total_available": 9,
     "shards": 30,
     "expected_shards": 30
@@ -20,7 +20,7 @@
       "test": "agal_dp3_attribute_formats",
       "phases": {
         "recomp": 0.023,
-        "compile": 28.116,
+        "compile": 34.9,
         "run": 0.006
       },
       "num_frames": 1,
@@ -29,15 +29,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 28.15,
+      "duration": 34.95,
       "status": "pass"
     },
     {
       "test": "draw_to_bitmap_data_unconfigured",
       "phases": {
-        "recomp": 0.009,
-        "compile": 8.885,
-        "run": 0.006
+        "recomp": 0.007,
+        "compile": 5.512,
+        "run": 0.004
       },
       "num_frames": 1,
       "lines": {
@@ -45,15 +45,15 @@
         "expected_lines": 8,
         "matching_lines": 8
       },
-      "duration": 8.91,
+      "duration": 5.53,
       "status": "pass"
     },
     {
       "test": "request_matching_profiles",
       "phases": {
-        "recomp": 0.008,
-        "compile": 7.09,
-        "run": 0.006
+        "recomp": 0.005,
+        "compile": 6.314,
+        "run": 0.004
       },
       "num_frames": 126,
       "lines": {
@@ -61,15 +61,15 @@
         "expected_lines": 190,
         "matching_lines": 190
       },
-      "duration": 7.11,
+      "duration": 6.33,
       "status": "pass"
     },
     {
       "test": "request_profiles",
       "phases": {
         "recomp": 0.008,
-        "compile": 8.375,
-        "run": 0.006
+        "compile": 7.23,
+        "run": 0.005
       },
       "num_frames": 12,
       "lines": {
@@ -77,15 +77,15 @@
         "expected_lines": 16,
         "matching_lines": 16
       },
-      "duration": 8.4,
+      "duration": 7.25,
       "status": "pass"
     },
     {
       "test": "sampler_odd_size",
       "phases": {
-        "recomp": 0.025,
-        "compile": 11.557,
-        "run": 0.025
+        "recomp": 0.016,
+        "compile": 6.959,
+        "run": 0.017
       },
       "num_frames": 1,
       "lines": {
@@ -93,15 +93,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 11.62,
+      "duration": 7.0,
       "status": "pass"
     },
     {
       "test": "scissor_rectangle",
       "phases": {
-        "recomp": 0.016,
-        "compile": 8.119,
-        "run": 0.012
+        "recomp": 0.025,
+        "compile": 11.216,
+        "run": 0.025
       },
       "num_frames": 1,
       "lines": {
@@ -109,14 +109,14 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 8.15,
+      "duration": 11.27,
       "status": "pass"
     },
     {
       "test": "scissor_rectangle_invalid",
       "phases": {
         "recomp": 0.013,
-        "compile": 7.993,
+        "compile": 7.938,
         "run": 0.018
       },
       "num_frames": 1,
@@ -125,15 +125,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 8.03,
+      "duration": 7.97,
       "status": "pass"
     },
     {
       "test": "unbound_texture",
       "phases": {
         "recomp": 0.024,
-        "compile": 10.927,
-        "run": 0.011
+        "compile": 11.152,
+        "run": 0.012
       },
       "num_frames": 1,
       "lines": {
@@ -141,15 +141,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 10.97,
+      "duration": 11.2,
       "status": "pass"
     },
     {
       "test": "unbound_texture_multiple",
       "phases": {
-        "recomp": 0.025,
-        "compile": 11.099,
-        "run": 0.013
+        "recomp": 0.014,
+        "compile": 8.078,
+        "run": 0.008
       },
       "num_frames": 1,
       "lines": {
@@ -157,7 +157,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 11.14,
+      "duration": 8.1,
       "status": "pass"
     }
   ]
