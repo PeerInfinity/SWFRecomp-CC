@@ -1,8 +1,8 @@
 # SWFRecomp vs Ruffle vs Flash Player 32
 
-**Generated:** 2026-12-24 05:26 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
+**Generated:** 2026-12-24 06:55 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
 
-**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51508563979
+**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51522882586
 
 Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, `mode=graphics`), **Ruffle's own state** (the `known_failure` / `ignore` flags in the upstream `test.toml`), and **the golden's FP32 status** where a real Flash Player 32 capture exists. The project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image comparisons are a separate track and are not graded here.
 
@@ -75,25 +75,25 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 
 | FP32 | pass | rm | fail | Total |
 |---|---|---|---|---|
-| golden fixed to FP32 | 38 | 1 | 2 | 41 |
+| golden fixed to FP32 | 39 | 1 | 2 | 42 |
 | = FP32 | 168 | 24 | 9 | 201 |
 | = FP32 (Win) | 5 | 20 | 1 | 26 |
 | ≠ FP32 | 2 | 0 | 0 | 2 |
 | FP10 variant | 0 | 4 | 0 | 4 |
 | untestable | 15 | 27 | 8 | 50 |
-| not checked | 4,402 | 71 | 64 | 4,537 |
+| not checked | 4,401 | 71 | 64 | 4,536 |
 
 45 `rm` rows are graded against a golden FP32 is known to print, so they fail against Flash. The sweep checked only the non-passing rows of 2026-11-25 plus a sample of passes, so a blank FP32 cell is "not checked", not "not Flash".
 
 ## This project's own suite
 
-`regression`: 374 of 374 pass. These fixtures are not in Ruffle's corpus, so they have no Ruffle column.
+`regression`: 401 of 401 pass. These fixtures are not in Ruffle's corpus, so they have no Ruffle column.
 
 ## Rows
 
 Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 never checked, one variant), which are counted above and are every other test in the suite's results file.
 
-<details><summary><b>avm1</b>: 65 rows (<a href="../tests/swfs/avm1/_results/results_graphics.md">our results</a>)</summary>
+<details><summary><b>avm1</b>: 66 rows (<a href="../tests/swfs/avm1/_results/results_graphics.md">our results</a>)</summary>
 
 | Test | Ours | Ruffle | FP32 | Bucket |
 |---|---|---|---|---|
@@ -101,6 +101,7 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `allow_networking_import_assets2` | pass | passes | untestable | Both pass |
 | `bitmap_data_thorough/paletteMap` | pass | passes | = FP32 | Both pass |
 | `bitmapdata_custom_rectangle` | pass | passes | = FP32 | Both pass |
+| `form_loader_encoding_2` | pass | passes | golden fixed to FP32 | Both pass |
 | `mcl_loadclip` | pass | passes | golden fixed to FP32 | Both pass |
 | `mcl_mislabeled_target` | pass | passes | golden fixed to FP32 | Both pass |
 | `mcl_target_gif87a` | pass | passes | golden fixed to FP32 | Both pass |

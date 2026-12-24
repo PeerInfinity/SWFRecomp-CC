@@ -1,82 +1,33 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T03:16:46.304985+00:00",
-    "old_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
-    "new_timestamp": "2026-12-24T05:25:37.204184+00:00",
-    "new_git_sha": "28748fbfa7fcd60442471bfda7759a167fc8754f",
+    "old_timestamp": "2026-12-24T05:25:37.204184+00:00",
+    "old_git_sha": "28748fbfa7fcd60442471bfda7759a167fc8754f",
+    "new_timestamp": "2026-12-24T06:54:17.592870+00:00",
+    "new_git_sha": "4335a51ebc08490bee8fb269921888f860f5a502",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 1370,
-    "old_ruffle_matched": 18,
+    "old_pass": 1373,
+    "old_ruffle_matched": 15,
     "old_effective_pass": 1388,
     "old_total": 1391,
-    "old_pass_rate": 98.5,
+    "old_pass_rate": 98.7,
     "new_pass": 1373,
     "new_ruffle_matched": 15,
     "new_effective_pass": 1388,
     "new_total": 1391,
     "new_pass_rate": 98.7,
-    "old_mismatched_lines": 264,
+    "old_mismatched_lines": 246,
     "new_mismatched_lines": 246,
     "increased_mismatches": 0,
-    "decreased_mismatches": 18,
+    "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 3,
-    "unchanged": 1388,
+    "status_changed": 0,
+    "unchanged": 1391,
     "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "bounds_mode",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 269,
-        "expected_lines": 269,
-        "matching_lines": 263
-      },
-      "new_lines": {
-        "actual_lines": 269,
-        "expected_lines": 269,
-        "matching_lines": 269
-      }
-    },
-    {
-      "test": "displayobject_rotation_z",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 3
-      },
-      "new_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 9
-      }
-    },
-    {
-      "test": "graphics_draw_graphics_data",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 333,
-        "expected_lines": 333,
-        "matching_lines": 327
-      },
-      "new_lines": {
-        "actual_lines": 333,
-        "expected_lines": 333,
-        "matching_lines": 333
-      }
-    }
-  ]
+  "changes": []
 }
