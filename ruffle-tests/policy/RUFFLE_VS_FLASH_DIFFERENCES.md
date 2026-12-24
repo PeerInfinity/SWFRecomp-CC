@@ -1794,12 +1794,32 @@ re-captured on our FP32 projector in this session, so anything beyond the golden
   added at the end takes the last character's format, not `defaultTextFormat`, and the format at the edit becomes
   `defaultTextFormat`, even for an empty string. For a field that is not on the stage, `replaceSelectedText` inserts at
   the start of the selection and removes nothing. Ruffle uses and keeps the default format, and replaces the
-  selection. Text with a line break follows some other rule in Flash (`from_shumway/acid/acid-textfield`,
-  `avm2/edittext_set_html_same`), not worked out; we leave it alone. Unverified: an insertion between two formats, and
-  `replaceSelectedText` on a displayed field.
+  selection. **Superseded** by the entry with the same title further down ("the full rule"), which covers every case.
 - **Slot ids past the trait count** (`avm2/slot_holes_fail`, `avm2/slot_id_exceeds_trait_count`; FP32 captures in the
   s29 slot-id entry above). Now implemented: the ABC is rejected at load with VerifyError #1107. Classes with an
   ancestor outside the ABC other than `Object` are not checked (`avm2/slots_force_autoassigned`).
+- **`TextField.appendText` / `replaceText` / `replaceSelectedText`, the full rule** (FP32 capture
+  `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w2-prep/avm2_misc/lnx.txt`, `off` /
+  `on` lines, now `regression/avm2_textfield_script_edits`; goldens `avm2/edittext_set_text_same_after_edits`,
+  `avm2/edittext_set_html_same`, `from_shumway/acid/acid-textfield`). Text that replaces something takes the format of
+  the character after the replaced range (the blue "ef" in the `acid-textfield` picture). Text that is only inserted
+  takes the format of the character before it; at the start of the text or right after a line break it takes
+  `defaultTextFormat`. Then `defaultTextFormat` becomes the first character's format, or, for `replaceSelectedText`, the
+  format the new text took; an empty string changes it too. Alignment is not taken over. `appendText` and `replaceText`
+  leave a caret after the new text, `replaceSelectedText` leaves the selection. Ruffle inserts with and keeps
+  `defaultTextFormat`. One golden differs on the selection: at SWF 10, off the stage, `setSelection(0, 1)` then
+  `replaceSelectedText("X")` removes nothing, while the SWF 38 capture replaces 1..3. Unverified: which of the version
+  and the start decides, the format when the replaced range ends the text, and whether margins, indents, leading, bullets and tab stops stay behind as alignment does.
+- **Default tab stops** (`avm2/edittext_tab_stops`). Without `TextFormat.tabStops` the stops are multiples of
+  `4 * floor((ascent + descent) / 2)` twips at the run's size, counted from the field's left edge. Ruffle uses
+  `2.7 * size` from the text origin. When a line has a tab and no other place to break, the word after the tab is cut by
+  character instead of moving to the next line.
+- **The TextLine chain of a TextBlock** (`avm2/textblock_line_changes`, `avm2/textblock_recreateline`,
+  `avm2/textblock_releaselines`). A line put after `previousLine` drops the old lines that end inside its range, where
+  the old lines are laid end to end by length from `previousLine`; the dropped ones read `"invalid"` and stay linked to
+  each other. `recreateTextLine` also resets the line as a display object (alpha, blend mode, matrix, listeners,
+  children and so on) but keeps `parent`, `stage` and `name`. Ruffle does neither. Unverified: the reset of `filters`,
+  `scrollRect` and the colour offsets, which no golden prints a non-default value for.
 ## s31 `XML.setNotification` arguments and `URLStream.endian` errors (s31 w2-avm2-core, 2026-12-24)
 
 FP32 LNX capture `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w2-prep/avm2_misc/lnx.txt`

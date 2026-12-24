@@ -176,6 +176,9 @@ soundchannel_soundcomplete
 # run 35163868554 @ 2973513c4 and re-tested locally. Same shape as the
 # `*_toprecision` prune above: we match the Flash oracle where Ruffle does not,
 # and the entries were hiding five wins.
+#
+# PRUNED 2026-12-23: `edittext_tab_stops` is `pass` (Flash's default tab pitch,
+# RUFFLE_VS_FLASH_DIFFERENCES.md "Default tab stops"); the entry was hiding a win.
 array_access_oob_interpreter
 array_sort_swf10_64bit
 avm1_root
@@ -186,7 +189,6 @@ dictionary_weak_keys
 edittext_device_transform_layout
 edittext_getcharboundaries_culling
 edittext_getcharboundaries_missing_embedded_font
-edittext_tab_stops
 encode_uri_surrogate_pair_swf10
 freestanding_superclass
 #   (goto_framescript_queued: INERT as of s20 — upstream d5b707265 deleted the

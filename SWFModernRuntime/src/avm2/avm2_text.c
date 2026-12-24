@@ -1121,37 +1121,86 @@ static void spans_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
 	spans_normalize(ctx, et);
 }
 
-// appendText / replaceText / replaceSelectedText (Flash,
-// avm2/edittext_set_text_same_after_edits): text added at the end takes the
-// last character's format, not the default one, and the format at the edit
-// becomes the field's default format, even when nothing was inserted. An
-// empty field keeps its default. Text with a line break keeps the plain rules:
-// there Flash does something else, not worked out (from_shumway acid-textfield
-// appends in the original colour after a closing </p>;
-// avm2/edittext_set_html_same keeps its default). Keyboard and IME input do
+// The character half of `fmt` becomes part of the field's default format.
+static void spans_default_from_text(Avm2Context* ctx, Avm2EditTextExt* et,
+                                    Avm2TextFormatFields fmt)
+{
+	fmt.present &= ~(uint32_t) (TFP_ALIGN | TFP_LEFT_MARGIN | TFP_RIGHT_MARGIN
+	                            | TFP_INDENT | TFP_BLOCK_INDENT | TFP_LEADING
+	                            | TFP_BULLET | TFP_TAB_STOPS);
+	spans_set_default_format(ctx, et, &fmt);
+}
+
+// appendText / replaceText / replaceSelectedText. One rule, fitted on FP32:
+// regression/avm2_textfield_script_edits (eighteen cases, on and off the
+// stage), avm2/edittext_set_text_same_after_edits, and the trace and picture
+// of from_shumway/acid/acid-textfield.
+//  * Text that replaces something takes the format of the character after the
+//    replaced range: in acid-textfield replaceText(5, 7, "ef") over two grey
+//    letters comes out in the blue of the letter behind them. (At the end of
+//    the text there is none; the last replaced character's is a guess.)
+//  * Text that is only inserted takes the format of the character before it. At
+//    the start of the text, or right after a line break, it takes the field's
+//    default format instead.
+//  * Then the default format changes, even when nothing was inserted: to the
+//    first character's format, or, for replaceSelectedText, to the format the
+//    new text took. Only the character half of a format goes over: the default
+//    keeps its alignment (avm2/edittext_set_html_same); that margins, indents,
+//    leading, bullets and tab stops stay as well is taken from that, not seen.
+//  * The selection becomes a caret after the new text; replaceSelectedText
+//    leaves it alone.
+//  * keep_replaced: `from`..`to` only gives the format, nothing is removed.
+// A field with a style sheet keeps the plain rules. Keyboard and IME input do
 // not come here.
 static void spans_script_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
                                       uint32_t from, uint32_t to,
-                                      const Avm2String* with)
+                                      const Avm2String* with, int selected,
+                                      int keep_replaced)
 {
 	uint32_t len = u16_length(et->text);
 	uint32_t with_len = u16_length(with);
-	int multi_line = memchr(et->text->utf8, '\n', et->text->len) != NULL
-	                 || memchr(et->text->utf8, '\r', et->text->len) != NULL;
-	if (len == 0 || to < from || multi_line || et->style_sheet != NULL)
+	if (to < from || et->style_sheet != NULL)
 	{
 		spans_replace_text(ctx, et, from, to, with);
 		return;
 	}
-	uint32_t at = from < len ? from : len - 1;
-	Avm2TextFormatFields fmt = spans_get_format(et, at, at + 1);
-	spans_replace_text(ctx, et, from, to, with);
+	if (from > len) from = len;
+	if (to > len) to = len;
+	Avm2TextFormatFields fmt = span_default(ctx);
+	fields_apply(&fmt, &et->default_format);
+	fmt.display = DISPLAY_BLOCK;
+	if (from < to)
+	{
+		uint32_t at = to < len ? to : to - 1;
+		fmt = spans_get_format(et, at, at + 1);
+	}
+	else if (to > 0)
+	{
+		char before = et->text->utf8[u16_to_byte(et->text, to) - 1];
+		if (before != '\n' && before != '\r')
+			fmt = spans_get_format(et, to - 1, to);
+	}
+	spans_replace_text(ctx, et, from, keep_replaced ? from : to, with);
 	if (with_len > 0)
 	{
-		if (from >= len) spans_set_format(ctx, et, len, len + with_len, &fmt);
-		else fmt = spans_get_format(et, from, from + 1);
+		uint32_t sp, ep;
+		span_break_at(ctx, et, from);
+		span_break_at(ctx, et, from + with_len);
+		span_boundaries(et, from, from + with_len, &sp, &ep);
+		for (uint32_t i = sp; i < ep; i++) et->spans[i].fmt = fmt;
+		spans_normalize(ctx, et);
 	}
-	spans_set_default_format(ctx, et, &fmt);
+	if (selected)
+	{
+		spans_default_from_text(ctx, et, fmt);
+		return;
+	}
+	if (et->text->len > 0)
+	{
+		spans_default_from_text(ctx, et, spans_get_format(et, 0, 1));
+	}
+	et->sel_begin = et->sel_end = et->sel_from = et->sel_to =
+		(int32_t) (from + with_len);
 }
 
 // ===========================================================================
@@ -3532,14 +3581,24 @@ static void lc_newline(LCtx* lc, uint32_t end, const Avm2TextFormatFields* span,
 	lc->max_leading = twips_from_px(span->leading);
 }
 
-static void lc_tab(LCtx* lc)
+// Flash's default tab stops (no TextFormat.tabStops) are multiples of
+// T = 4 * floor((ascent + descent) / 2) twips at the run's size, counted from
+// the field's left edge (2 px gutter + margins + indent). Fitted on FP32:
+// avm2/edittext_tab_stops needs T = 832 exactly (ascent + descent = 417), and
+// the AVM1 rows avm1/edittext_tab_stops (326 -> 652) and
+// regression/avm1_edittext_tabstops_metric (214 -> 428, 429 -> 856) agree.
+// Ruffle uses 2.7 * size from the text origin.
+static void lc_tab(LCtx* lc, const Avm2TextFormatFields* span)
 {
 	if (lc->current_line_span.tab_stop_count == 0)
 	{
-		int32_t modulo_factor = twips_from_px(lc->current_line_span.size * 2.7);
-		if (modulo_factor <= 0) return;
-		int32_t stop = ((lc->cursor_x / modulo_factor) + 1) * modulo_factor;
-		lc->cursor_x = stop;
+		int32_t height = twips_from_px(span->size);
+		int32_t pitch = (font_ascent(&lc->font, height)
+		                 + font_descent(&lc->font, height)) / 2 * 4;
+		if (pitch <= 0) return;
+		int32_t origin = 40 + left_align_offset(&lc->current_line_span,
+		                                        lc->is_first_line);
+		lc->cursor_x = ((lc->cursor_x + origin) / pitch + 1) * pitch - origin;
 	}
 	else
 	{
@@ -3648,11 +3707,36 @@ static uint32_t find_allowed_breaks(const uint16_t* u, uint32_t n, int swf8,
 	return cnt;
 }
 
+// How wrap_line treats a word that does not fit.
+enum
+{
+	WRAP_WORD_MOVES = 0,        // it goes to the next line whole
+	WRAP_LINE_START = 1,        // it is cut, at least one character stays
+	WRAP_AFTER_TAB = 2,         // it is cut, but may move whole
+};
+
+// A tab is no place to break a line. When a line holds a tab and nothing else
+// it could break at, Flash cuts the word after the tab instead of moving it
+// (avm2/edittext_tab_stops: stops at 350, 370, 390 in a 396 px line leave one
+// "i" behind the third stop, textWidth 393.05).
+static int lc_wrap_mode(const LCtx* lc, uint32_t upto)
+{
+	if (lc_start_of_line(lc)) return WRAP_LINE_START;
+	int has_tab = 0;
+	for (uint32_t i = lc->boxes[0].start; i < upto; i++)
+	{
+		uint16_t c = lc->text[i];
+		if (c == ' ' || c == '-' || is_cjk_like(c)) return WRAP_WORD_MOVES;
+		if (c == '\t') has_tab = 1;
+	}
+	return has_tab ? WRAP_AFTER_TAB : WRAP_WORD_MOVES;
+}
+
 // wrap_line: returns breakpoint or -1 (no break).
 static int64_t wrap_line(Avm2Context* ctx, const LFont* font,
                          const uint16_t* u, uint32_t n,
                          EvalParams params, int32_t width, int32_t offset,
-                         int is_start_of_line, uint8_t swf_version)
+                         int mode, uint8_t swf_version)
 {
 	int swf8 = swf_version >= 8;
 	if (n == 0) return -1;
@@ -3691,12 +3775,12 @@ static int64_t wrap_line(Avm2Context* ctx, const LFont* font,
 		if (measure <= remaining_width)
 		{
 			line_end = word_end;
-			is_start_of_line = 0;
+			mode = WRAP_WORD_MOVES;
 			remaining_width -= measure;
 		}
 		else
 		{
-			if (is_start_of_line)
+			if (mode != WRAP_WORD_MOVES)
 			{
 				// Word wider than the field: break at the last fitting char.
 				uint32_t last_fitting_end = 0;
@@ -3708,7 +3792,11 @@ static int64_t wrap_line(Avm2Context* ctx, const LFont* font,
 					last_fitting_end = frag - word_start;
 				}
 				line_end = last_fitting_end;
-				if (swf8)
+				if (mode == WRAP_AFTER_TAB)
+				{
+					// Not even one character fits: the word moves.
+				}
+				else if (swf8)
 				{
 					if (line_end < 1) line_end = 1;
 				}
@@ -3758,7 +3846,7 @@ static void lc_lay_out_span(LCtx* lc, uint32_t span_start, uint32_t span_end,
 			}
 			else if (d == '\t')
 			{
-				lc_tab(lc);
+				lc_tab(lc, span);
 			}
 		}
 
@@ -3777,7 +3865,7 @@ static void lc_lay_out_span(LCtx* lc, uint32_t span_start, uint32_t span_end,
 				                               text + last_breakpoint,
 				                               text_len - last_breakpoint,
 				                               params, width, offset,
-				                               lc_start_of_line(lc),
+				                               lc_wrap_mode(lc, start + last_breakpoint),
 				                               lc->ctx->swf_version);
 				if (breakpoint < 0) break;
 				uint32_t next_breakpoint = last_breakpoint + (uint32_t) breakpoint;
@@ -5075,11 +5163,15 @@ static Avm2Value txt_replace_selected_text(Avm2Activation* act)
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
 	uint32_t begin = (uint32_t) et->sel_begin;
 	uint32_t end = (uint32_t) et->sel_end;
-	// Off the stage the selection is only a caret: the text is inserted at
-	// its start and nothing is removed (same golden).
-	if (et->owner == NULL || !et_on_stage(act->ctx, et->owner)) end = begin;
+	// avm2/edittext_set_text_same_after_edits (SWF 10, off the stage, selection
+	// 0..1) inserts and removes nothing; FP32 replaces the selection in
+	// regression/avm2_textfield_script_edits (SWF 38, off the stage, 1..3).
+	// Which of the version and the start decides is not known, so the exception
+	// covers only the case seen.
+	int keep = begin == 0 && act->ctx->swf_version <= 10
+	           && (et->owner == NULL || !et_on_stage(act->ctx, et->owner));
 	if (begin == end && s->len == 0) return avm2_undefined();
-	spans_script_replace_text(act->ctx, et, begin, end, s);
+	spans_script_replace_text(act->ctx, et, begin, end, s, 1, keep);
 	et->selection_replaced = 1;
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
@@ -5210,7 +5302,7 @@ static Avm2Value txt_append_text(Avm2Activation* act)
 	}
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
 	uint32_t len = u16_length(et->text);
-	spans_script_replace_text(act->ctx, et, len, len, s);
+	spans_script_replace_text(act->ctx, et, len, len, s, 0, 0);
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
 	return avm2_undefined();
@@ -5228,7 +5320,7 @@ static Avm2Value txt_replace_text(Avm2Activation* act)
 		throw_2007(act->ctx, "text");
 	}
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
-	spans_script_replace_text(act->ctx, et, (uint32_t) begin, (uint32_t) end, s);
+	spans_script_replace_text(act->ctx, et, (uint32_t) begin, (uint32_t) end, s, 0, 0);
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
 	return avm2_undefined();
@@ -7743,7 +7835,6 @@ typedef struct Avm2TextBlockExt
 	Avm2Object* text_justifier;
 	Avm2Object* baseline_font_description;
 	Avm2Object* first_line;
-	Avm2Object* lines_head;                // chain via Avm2TextLineExt.block_chain
 	Avm2Value user_data;
 	const Avm2String* baseline_zero;
 	const Avm2String* line_rotation;
@@ -7970,20 +8061,21 @@ static Avm2Value tb_get_content(Avm2Activation* act)
 	return tb != NULL ? fte_obj_or_null(tb->content) : avm2_null();
 }
 
-// ANY write to content invalidates every line this block has produced — even
-// re-assigning the identical element. Ruffle misses this, and it is the whole
-// delta on textline_validity's known_failure (162 lines).
+// ANY write to content invalidates every line of the block — even re-assigning
+// the identical element. Ruffle misses this, and it is the whole delta on
+// textline_validity's known_failure (162 lines). Lines that left the chain
+// (tl_release, tl_link) were invalidated when they left.
 static Avm2Value tb_set_content(Avm2Activation* act)
 {
 	Avm2TextBlockExt* tb = this_tb(act);
 	if (tb == NULL) return avm2_undefined();
 	const Avm2String* invalid = fte_lit(act->ctx, "invalid");
-	for (Avm2Object* l = tb->lines_head; l != NULL; )
+	for (Avm2Object* l = tb->first_line; l != NULL; )
 	{
 		Avm2TextLineExt* le = textline_ext_of(l);
 		if (le == NULL) break;
 		le->validity = invalid;
-		l = le->block_chain;
+		l = le->next_line;
 	}
 	Avm2Value v = arg_or_undef(act, 0);
 	tb->content = v.kind == AVM2_VALUE_OBJECT ? v.u.obj : NULL;
@@ -8186,6 +8278,85 @@ static int tb_content_has_null_format(Avm2Object* o, int depth)
 	return ce->text != NULL && ce->element_format == NULL;
 }
 
+// TextLine::release() (Ruffle core/src/display_object/text_line.rs): the whole
+// TAIL of the chain dies with the line — successors are invalidated BEFORE the
+// unlink — and the line itself is detached from its block. `validity` is
+// assigned directly, bypassing tl_set_validity's state machine (a "static" line
+// is releasable, and the machine forbids static -> invalid). The
+// hide_block_from_script flag is deliberately NOT cleared: a released static
+// line keeps reporting a null textBlock.
+static void tl_release(Avm2Context* ctx, Avm2Object* line)
+{
+	Avm2TextLineExt* tl = textline_ext_of(line);
+	if (tl == NULL) return;
+	Avm2TextBlockExt* tb = textblock_ext_of(tl->text_block);
+	Avm2Object* prev = tl->previous_line;
+	Avm2Object* next = tl->next_line;
+	const Avm2String* invalid = fte_lit(ctx, "invalid");
+	if (tb != NULL && tb->first_line == line) tb->first_line = next;
+	tl->validity = invalid;
+	for (Avm2Object* l = next; l != NULL; )
+	{
+		Avm2TextLineExt* le = textline_ext_of(l);
+		if (le == NULL) break;
+		le->validity = invalid;
+		l = le->next_line;
+	}
+	if (prev != NULL)
+	{
+		Avm2TextLineExt* pe = textline_ext_of(prev);
+		if (pe != NULL) pe->next_line = next;
+	}
+	if (next != NULL)
+	{
+		Avm2TextLineExt* ne = textline_ext_of(next);
+		if (ne != NULL) ne->previous_line = prev;
+	}
+	tl->text_block = NULL;
+	tl->previous_line = NULL;
+	tl->next_line = NULL;
+}
+
+// Put `line`, whose begin/end/length are set, into the block's chain after
+// `prev` (NULL = at the head). Flash keeps a line's LENGTH, not its position:
+// the old lines after `prev` start where `prev` ends, and each one that ends
+// inside the new line's range is dropped. The dropped lines leave as one run,
+// still linked to each other, all "invalid" (their textBlock stays); the line
+// after them stays in the chain behind the new line. FP32 goldens:
+// avm2/textblock_line_changes, _recreateline, _releaselines. Example from the
+// first: lines of 18, 43, 18, 21 and 16 characters, line 1 recreated in place.
+// Taking it out makes line 2 start at 18, so lines 2 and 3 end by 61 and are
+// dropped, and line 4 (57..73) becomes line 1's nextLine.
+static void tl_link(Avm2Context* ctx, Avm2TextBlockExt* tb, Avm2Object* line,
+                    Avm2Object* prev)
+{
+	Avm2TextLineExt* tl = textline_ext_of(line);
+	Avm2TextLineExt* pl = prev != NULL ? textline_ext_of(prev) : NULL;
+	Avm2Object* first = pl != NULL ? pl->next_line : tb->first_line;
+	Avm2Object* rest = first;
+	Avm2TextLineExt* last_dropped = NULL;
+	uint64_t at = tl->begin_index;
+	while (rest != NULL)
+	{
+		Avm2TextLineExt* re = textline_ext_of(rest);
+		at += re->raw_text_length;
+		if (at > tl->end_index) break;
+		re->validity = fte_lit(ctx, "invalid");
+		last_dropped = re;
+		rest = re->next_line;
+	}
+	if (last_dropped != NULL)
+	{
+		textline_ext_of(first)->previous_line = NULL;
+		last_dropped->next_line = NULL;
+	}
+	tl->previous_line = prev;
+	tl->next_line = rest;
+	if (rest != NULL) textline_ext_of(rest)->previous_line = line;
+	if (pl != NULL) pl->next_line = line;
+	else tb->first_line = line;
+}
+
 static Avm2Value tb_do_create_text_line(Avm2Activation* act, Avm2Object* prev,
                                         double width)
 {
@@ -8228,37 +8399,9 @@ static Avm2Value tb_do_create_text_line(Avm2Activation* act, Avm2Object* prev,
 	tl->begin_index = pos;
 	tl->end_index = next;
 	tl->line_index = pl != NULL ? pl->line_index + 1 : 0;
-	if (pl != NULL)
-	{
-		// s30 w1-rm-avm2 (FP32 golden avm2/textblock_releaselines): a new
-		// line created after a line that already had a successor cuts the
-		// old tail off: each old successor reads validity "invalid" with
-		// null previousLine/nextLine (its textBlock stays). Ruffle keeps
-		// the old successor linked and valid.
-		Avm2Object* old = pl->next_line;
-		for (int guard = 0; old != NULL && guard < 1000000; guard++)
-		{
-			Avm2TextLineExt* oe = textline_ext_of(old);
-			if (oe == NULL) break;
-			Avm2Object* nx = oe->next_line;
-			oe->validity = fte_lit(ctx, "invalid");
-			oe->previous_line = NULL;
-			oe->next_line = NULL;
-			old = nx;
-		}
-		tl->previous_line = prev;
-		pl->next_line = line;
-	}
+	tl_link(ctx, tb, line, prev);
 	tl_layout_box(ctx, tl, text);
-	tl->block_chain = tb->lines_head;
-	tb->lines_head = line;
 	tb->creation_result = fte_lit(ctx, "success");
-	// `firstLine` is the HEAD of the chain, not the newest line: only a
-	// creation with a null previousLine starts a new chain and re-seats it.
-	// textblock_line_changes grades all ten of its `First line in block:`
-	// lines, including the two that read `line-unknown` after a null-prev
-	// createTextLine displaces the original head.
-	if (pl == NULL) tb->first_line = line;
 	return avm2_object_value(line);
 }
 
@@ -8296,9 +8439,52 @@ static Avm2Value tb_create_text_line(Avm2Activation* act)
 	return r;
 }
 
+// recreateTextLine gives the line back as if it were new, apart from its place
+// on the display list and its name (FP32 golden avm2/textblock_recreateline:
+// parent, stage and name survive; the listener, the child and every property
+// below read their defaults).
+static void tl_reset_display_state(Avm2Context* ctx, Avm2Object* line)
+{
+	Avm2DisplayObjectExt* d = &textline_ext_of(line)->display;
+	Avm2Value v = avm2_object_value(line);
+	avm2_events_gc_free_ext(ctx, line);   // empties the listener list
+	for (uint32_t n = d->render_len; n > 0 && d->render_len > 0; n--)
+	{
+		Avm2Value zero = avm2_integer(0);
+		avm2_call_public_property(ctx, v, "removeChildAt", 13, &zero, 1);
+	}
+	if (d->mask != NULL)
+		avm2_set_public_property(ctx, v, "mask", 4, avm2_null());
+	if (d->filter_count > 0)
+		avm2_set_public_property(ctx, v, "filters", 7, avm2_null());
+	if (d->has_scroll_rect)
+		avm2_set_public_property(ctx, v, "scrollRect", 10, avm2_null());
+	if (d->opaque_bg_set)
+		avm2_set_public_property(ctx, v, "opaqueBackground", 16, avm2_null());
+	if (avm2_object_find_dynamic(line, "__blendMode", 11) != NULL)
+		avm2_set_public_property(ctx, v, "blendMode", 9,
+		                         avm2_string(fte_lit(ctx, "normal")));
+	if (avm2_object_find_dynamic(line, "__cacheAsBitmap", 15) != NULL)
+		avm2_set_public_property(ctx, v, "cacheAsBitmap", 13, avm2_bool(false));
+	// The two keys behind `z` and transform.matrix3D (avm2_display.c).
+	Avm2Value* z = avm2_object_find_dynamic(line, "__mtz", 5);
+	if (z != NULL) *z = avm2_number(0.0);
+	Avm2Value* is_3d = avm2_object_find_dynamic(line, "__m3dstub", 9);
+	if (is_3d != NULL) *is_3d = avm2_bool(false);
+	d->render_tz = 0;
+	d->visible = 1;
+	d->alpha_fixed8 = d->cx_rm = d->cx_gm = d->cx_bm = 256;
+	d->cx_ra = d->cx_ga = d->cx_ba = d->cx_aa = 0;
+	d->mtx_a = d->mtx_d = 1;
+	d->mtx_b = d->mtx_c = 0;
+	d->mtx_tx = d->mtx_ty = 0;
+	d->scale_rot_cached = 0;
+}
+
 // recreateTextLine re-runs line creation IN PLACE: the same TextLine object
-// comes back (text layout modules depend on the identity), re-anchored after
-// `previousLine` and made the block's newest line. The argument taxonomy is
+// comes back (text layout modules depend on the identity). It first leaves the
+// chain it was in, like releaseLines (its old successors become invalid), and
+// is then linked after `previousLine` like a new line. The argument taxonomy is
 // createTextLine's, and all three arms raise through Error.throwError — see
 // textblock_recreateline's four graded stack traces.
 static Avm2Value tb_recreate_text_line(Avm2Activation* act)
@@ -8313,7 +8499,8 @@ static Avm2Value tb_recreate_text_line(Avm2Activation* act)
 	Avm2TextLineExt* pl = prev != NULL ? textline_ext_of(prev) : NULL;
 	if (prev != NULL
 	    && (pl == NULL || !str_is(pl->validity, "valid")
-	        || tl_script_block(pl) != this_obj(act)))
+	        || tl_script_block(pl) != this_obj(act)
+	        || prev == tlv.u.obj))
 	{
 		tb_throw_2004_via_throwerror(ctx);
 	}
@@ -8344,6 +8531,8 @@ static Avm2Value tb_recreate_text_line(Avm2Activation* act)
 		if (tbx != NULL) tbx->creation_result = fte_lit(ctx, "complete");
 		return avm2_null();
 	}
+	tl_release(ctx, tlv.u.obj);
+	tl_reset_display_state(ctx, tlv.u.obj);
 	tl->validity = fte_lit(ctx, "valid");
 	tl->text_block = this_obj(act);
 	tl->hide_block_from_script = 0;
@@ -8352,66 +8541,10 @@ static Avm2Value tb_recreate_text_line(Avm2Activation* act)
 	tl->begin_index = pos;
 	tl->end_index = next;
 	tl->line_index = pl != NULL ? pl->line_index + 1 : 0;
-	tl->previous_line = prev;
-	if (pl != NULL) pl->next_line = tlv.u.obj;
-	if (tbx != NULL) tbx->creation_result = fte_lit(ctx, "success");
+	tl_link(ctx, tbx, tlv.u.obj, prev);
+	tbx->creation_result = fte_lit(ctx, "success");
 	tl_layout_box(ctx, tl, text);
-	// Recreation also clears the line's SCRIPT-visible state. Ruffle does it in
-	// two places and Flash agrees with both (textblock_recreateline traces
-	// `null` for userData and `0` for y immediately after the call):
-	//   * TextBlock.as:127 `textLine.userData = null;` ("Clear AS-side
-	//     properties of the text line") -- note NULL, not undefined, which is
-	//     what a fresh line carries.
-	//   * TextLine::reset_properties (text_line.rs:92-97) zeroes x and y before
-	//     the re-layout; the line keeps its identity, so a stale y would
-	//     survive otherwise.
-	tl->display.mtx_tx = 0;
-	tl->display.mtx_ty = 0;
-	// The recreated line becomes the tail of the chain; the line that used to
-	// follow it keeps its own (now stale) previousLine, exactly as FP leaves it.
-	tl->next_line = NULL;
-	Avm2TextBlockExt* tb = this_tb(act);
-	if (tb != NULL && prev == NULL) tb->first_line = tlv.u.obj;
 	return tlv;
-}
-
-// TextLine::release() (Ruffle core/src/display_object/text_line.rs): the whole
-// TAIL of the chain dies with the line — successors are invalidated BEFORE the
-// unlink — and the line itself is detached from its block. `validity` is
-// assigned directly, bypassing tl_set_validity's state machine (a "static" line
-// is releasable, and the machine forbids static -> invalid). The
-// hide_block_from_script flag is deliberately NOT cleared: a released static
-// line keeps reporting a null textBlock.
-static void tl_release(Avm2Context* ctx, Avm2Object* line)
-{
-	Avm2TextLineExt* tl = textline_ext_of(line);
-	if (tl == NULL) return;
-	Avm2TextBlockExt* tb = textblock_ext_of(tl->text_block);
-	Avm2Object* prev = tl->previous_line;
-	Avm2Object* next = tl->next_line;
-	const Avm2String* invalid = fte_lit(ctx, "invalid");
-	if (tb != NULL && tb->first_line == line) tb->first_line = next;
-	tl->validity = invalid;
-	for (Avm2Object* l = next; l != NULL; )
-	{
-		Avm2TextLineExt* le = textline_ext_of(l);
-		if (le == NULL) break;
-		le->validity = invalid;
-		l = le->next_line;
-	}
-	if (prev != NULL)
-	{
-		Avm2TextLineExt* pe = textline_ext_of(prev);
-		if (pe != NULL) pe->next_line = next;
-	}
-	if (next != NULL)
-	{
-		Avm2TextLineExt* ne = textline_ext_of(next);
-		if (ne != NULL) ne->previous_line = prev;
-	}
-	tl->text_block = NULL;
-	tl->previous_line = NULL;
-	tl->next_line = NULL;
 }
 
 // releaseLines(firstLine, lastLine) — Ruffle
@@ -9006,7 +9139,7 @@ static Avm2Value txt_get_max_scroll_v(Avm2Activation* act)
 }
 
 // 0-based index of the first line not fully inside the viewport (the raw
-// bottomScrollV before its >= 1 clamp); -1 = every line fits.
+// bottomScrollV before its >= scrollV clamp); -1 = every line fits.
 static int64_t et_first_clipped_line(Avm2Context* ctx, Avm2EditTextExt* et)
 {
 	LLayout* l = et_layout(ctx, et);
@@ -9035,8 +9168,11 @@ static Avm2Value txt_get_bottom_scroll_v(Avm2Activation* act)
 	{
 		if (l->lines[i].y + l->lines[i].h > target)
 		{
+			// Never above the top line, even when not one line fits
+			// (from_shumway/flash_text_TextField: 2 at scrollV 2 in a
+			// field lower than its lines).
 			int32_t idx = (int32_t) l->lines[i].index;
-			return avm2_integer(idx > 1 ? idx : 1);
+			return avm2_integer(idx > et->scroll ? idx : et->scroll);
 		}
 	}
 	return avm2_integer((int32_t) l->lines[l->line_count - 1].index + 1);
