@@ -32,6 +32,7 @@ def main():
     ap.add_argument("test_dir")
     ap.add_argument("-o", "--output", required=True)
     ap.add_argument("--marker")
+    ap.add_argument("--quality", help="default: test.toml with_renderer.quality; reaches an AVM1 root only")
     ap.add_argument("--delay", type=float, default=3.0)
     ap.add_argument("--max-duration", type=float, default=12.0)
     ap.add_argument("--compare")
@@ -66,6 +67,7 @@ def main():
     toml = run_trace.load_toml(d)
     frames = toml.get("num_frames") or toml.get("num_ticks") or 1
     _, reason = run_trace.run_direct(d, swf, frames, info["rate"], False, max_duration=a.max_duration,
+                                     quality=a.quality or run_image.toml_quality(toml),
                                      triggers=[(marker, grab)] if marker else [])
     try:
         os.remove(a.output + ".ppm")
