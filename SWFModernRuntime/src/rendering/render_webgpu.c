@@ -163,7 +163,6 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 #ifndef LOWQ_SNAP_Y
 #define LOWQ_SNAP_Y "min(d.y + lq_ey, ceil(d.y + lq_ey - 0.5)) + 0.5"
 #endif
-#define LOWQ_POS_DECL "var"
 // s28 lowq-corner-rule: gradient paint (lowq_gradient_orient_probe, Flash 32
 // LOW captures; lowq-corner-rule-report.md). The paint is fixed in screen
 // space (vertex snapping moves no paint) and Flash evaluates it
@@ -193,6 +192,7 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "  lq_stage[2] = vec4f(0.0, 0.0, 1.0, 0.0);\n" \
 "  out.position = lq_stage * transform * pos;\n" FAR_TRANSLATION_FIX("lq_stage") \
 "  var lq_paint = pos;\n" \
+"  var grad_dx = vec2f(0.0);\n" \
 "  if (lq_wh.x > 0.0) {\n" \
 "    let p = out.position;\n" \
 "    let d = vec2f((p.x / p.w * 0.5 + 0.5) * lq_wh.x, (0.5 - p.y / p.w * 0.5) * lq_wh.y);\n" \
@@ -216,24 +216,14 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "      let pp = q - d - 0.5 - lq_snap_t * (ceil(lq_o - 0.5) - lq_o);\n" \
 "      let dp = (q - d) * p.w;\n" \
 "      let dq = pp * p.w;\n" \
+"      grad_dx = vec2f(a11, -a10) / det;\n" \
 "      lq_paint = vec4f(pos.x + (a11 * dq.x - a01 * dq.y) / det, pos.y + (a00 * dq.y - a10 * dq.x) / det, 0.0, 1.0);\n" \
 "      pos = vec4f(pos.x + (a11 * dp.x - a01 * dp.y) / det, pos.y + (a00 * dp.y - a10 * dp.x) / det, 0.0, 1.0);\n" \
 "    }\n" \
 "  }\n"
-// Reflect / repeat gradients: Flash uses the gradient matrix's translation
-// scaled by 255/256 (shape-local; the law fits every spread cell of the probe
-// pixel-exact, from 0.03 to 40 ramp entries, and gradients/gradients' reflect
-// field: +1.52 entries). inv_mats maps local -> [0,1]^2 with the gradient
-// origin at 0.5, so the shift is (0.5 - M * 0) / 256. Pad fills: no term.
 #define LOWQ_PAINT_POS "lq_paint"
 #define LOWQ_BMP_POS "pos"
-#define LOWQ_SPREAD_FIX \
-"    if (spread_mode != 0u) {\n" \
-"      let lq_c = inv_mats[out.v_style_id][3].xy;\n" \
-"      inv_pos = vec4f(inv_pos.xy + (vec2f(0.5) - lq_c) / 256.0, inv_pos.zw);\n" \
-"    }\n"
 #else
-#define LOWQ_POS_DECL "let"
 // s31 w2-high-sample-bias: Flash Player's quality=HIGH vector rasteriser.
 // Flash samples 4 x 4 points per pixel, columns at x + (k + 0.5) / 4 and rows
 // at y + j / 4 (j = 0..3). Before that it rounds every path point (corners and
@@ -256,10 +246,15 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // The paint stays where it was on screen (hq_paint): only the edges move. A
 // bitmap fill's paint follows the 1/4-px translation snap at every scale
 // (regression/avm2_bitmap_paint_snap, FP32).
+// A gradient is read at the pixel's top-left corner, as at LOW (hq_grad; the
+// goldens of visual/gradient_same_ratios and gradient_nonsequential_ratios are
+// FP32 at HIGH).
 // Device px: the target size W x H rides in the stage matrix's free z column
 // (high_put_target; it multiplies z = 0), 0 = off (SWF_HIGH_QGRID=0).
 #define LOWQ_VS_POSITION "  out.position = stage_transform.matrix * transform * pos;\n" FAR_TRANSLATION_FIX("stage_transform.matrix") \
 "  var hq_paint = pos;\n" \
+"  var hq_grad = pos;\n" \
+"  var grad_dx = vec2f(0.0);\n" \
 "  let hq_wh = stage_transform.matrix[2].xy;\n" \
 "  if (hq_wh.x > 0.0 && (in.style.x & 0x10000u) == 0u) {\n" \
 "    let p = out.position;\n" \
@@ -273,13 +268,25 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "    if (abs(det) > 1e-20) {\n" \
 "      let dq = vec2f((q.x - d.x) / hq_wh.x, -(q.y - d.y) / hq_wh.y) * 2.0 * p.w;\n" \
 "      hq_paint = vec4f(pos.x + (hq_m[1].y * dq.x - hq_m[1].x * dq.y) / det, pos.y + (hq_m[0].x * dq.y - hq_m[0].y * dq.x) / det, 0.0, 1.0);\n" \
+"      grad_dx = vec2f(hq_m[1].y, -hq_m[0].y) * 2.0 / (hq_wh.x * det);\n" \
+"      let dg = dq - vec2f(1.0 / hq_wh.x, -1.0 / hq_wh.y) * p.w;\n" \
+"      hq_grad = vec4f(pos.x + (hq_m[1].y * dg.x - hq_m[1].x * dg.y) / det, pos.y + (hq_m[0].x * dg.y - hq_m[0].y * dg.x) / det, 0.0, 1.0);\n" \
 "    }\n" \
 "  }\n" \
 
-#define LOWQ_PAINT_POS "hq_paint"
+#define LOWQ_PAINT_POS "hq_grad"
 #define LOWQ_BMP_POS "hq_paint"
-#define LOWQ_SPREAD_FIX ""
 #endif
+// Reflect / repeat gradients: Flash uses the gradient matrix's translation
+// scaled by 255/256 (shape-local; the law fits every spread cell of the probe
+// pixel-exact, from 0.03 to 40 ramp entries, and gradients/gradients' reflect
+// field: +1.52 entries). inv_mats maps local -> [0,1]^2 with the gradient
+// origin at 0.5, so the shift is (0.5 - M * 0) / 256. Pad fills: no term.
+#define LOWQ_SPREAD_FIX \
+"    if (spread_mode != 0u) {\n" \
+"      let lq_c = inv_mats[out.v_style_id][3].xy;\n" \
+"      inv_pos = vec4f(inv_pos.xy + (vec2f(0.5) - lq_c) / 256.0, inv_pos.zw);\n" \
+"    }\n"
 
 // Flash's sampler for bitmaps, at both qualities: bitmap fills (0x40 to 0x43)
 // and AVM2 Bitmap objects. Fitted on FP32 captures (SWFRecomp-CC-history:
@@ -569,9 +576,8 @@ BITMAP_OBJ_CORNER_FN
 "  let transform_id = instance_id & 0xFFFFu;\n"
 "  let cxform_id = instance_id >> 16u;\n"
 "  let transform = transforms[transform_id];\n"
-"  " LOWQ_POS_DECL " pos = vec4f(in.position, 0.0, 1.0);\n"
+"  var pos = vec4f(in.position, 0.0, 1.0);\n"
 "  let spread_mode = (in.style.x >> 8u) & 0x3u;\n"
-"  let is_linear_rgb = (in.style.x >> 10u) & 0x1u;\n"
 "  out.v_style_type = in.style.x & 0xFFu;\n"
 "  out.v_style_id = in.style.y & 0xFFFFu;\n"
 "  let style_upper = (in.style.y >> 16u) & 0xFFFFu;\n"
@@ -579,13 +585,19 @@ LOWQ_VS_POSITION
 "  if (out.v_style_type == 0x00u) {\n"
 "    out.v_args = colors[out.v_style_id];\n"
 "  } else if ((out.v_style_type & 0xF0u) == 0x10u) {\n"
-"    " LOWQ_POS_DECL " inv_pos = inv_mats[out.v_style_id] * " LOWQ_PAINT_POS ";\n"
+"    var inv_pos = inv_mats[out.v_style_id] * " LOWQ_PAINT_POS ";\n"
 LOWQ_SPREAD_FIX
+// Flash steps a linear ramp along a scanline in fixed point and cuts the step.
+// So a position exactly between two entries reads the upper one only when the
+// step (entries per device px) is a round binary number: 2^-12 is as fine as
+// f32 can tell. Bit 2 of v_args.w = "reads the lower one" (linear_t).
+"    let grad_step = (inv_mats[out.v_style_id] * vec4f(grad_dx, 0.0, 0.0)).x * 1048576.0;\n"
+"    let grad_tie = select(4.0, 0.0, abs(grad_step - round(grad_step)) < 0.03);\n"
 "    var focal_z = 0.0;\n"
 "    if (out.v_style_type == 0x13u) {\n"
-"      focal_z = clamp((f32(style_upper) - 32768.0) / 16384.0, -0.98, 0.98);\n"
+"      focal_z = clamp((f32(style_upper) - 32768.0) / 16384.0, -0.9765625, 0.9765625);\n"
 "    }\n"
-"    out.v_args = vec4f(inv_pos.xy, focal_z, f32(spread_mode) + f32(is_linear_rgb) * 4.0);\n"
+"    out.v_args = vec4f(inv_pos.xy, focal_z, f32(spread_mode) + grad_tie);\n"
 "  } else if ((out.v_style_type & 0xF0u) == 0x40u) {\n"
 "    let inv_pos = inv_mats[style_upper] * " LOWQ_BMP_POS ";\n"
 "    let sizes = bitmap_sizes[out.v_style_id * 2u];\n"
@@ -622,29 +634,47 @@ BITMAP_OBJ_VS
 "  return out;\n"
 "}\n";
 
-// s28 lowq-corner-rule: radial / focal ramps are read at round(256 t),
-// linear ones at floor(256 t) (probe lowq_gradient_orient_probe: rad_c /
-// rad_frac / refl_rad fit round; every linear and step cell fits floor, an
-// exact integer tie reading the upper entry on axis-aligned ramps; rotated
-// ramps' ties go down from Flash's fixed-point error, not modelled). The
-// corner evaluation point moved to the vertex stage (LOWQ_VS_POSITION).
-#if MSAA_SAMPLES == 1
-#define LOWQ_RAD_BIAS " + 0.001953125"
-#else
-#define LOWQ_RAD_BIAS ""
-#endif
-
-// s28 w2-lowq-sample-point: Flash quality=low reads the 256-entry ramp at
-// the NEAREST-BELOW entry, floor(t * 256) (probe row 2: pixel k of a 32-px
-// black->white ramp is exactly 8k), not the hardware-linear lerp.
-#if MSAA_SAMPLES == 1
-#define LOWQ_GRADIENT_LOOKUP \
-"  if (row >= 0) {\n" \
-"    return textureLoad(gradient_tex, vec2i(i32(clamp(floor(clamp(t, 0.0, 1.0) * 256.0 + 0.001), 0.0, 255.0)), row), 0);\n" \
-"  }\n"
-#else
-#define LOWQ_GRADIENT_LOOKUP ""
-#endif
+// Flash Player reads ONE of a gradient ramp's 256 entries, at LOW and at HIGH.
+// With t in 1/256 units:
+// - linear: floor(256 t);
+// - radial with a reflect / repeat spread, and focal: round(256 t), ties to even;
+// - radial with a pad spread: Linux Flash takes the distance as
+//   rcpps(rsqrtps(r^2)), the SSE approximations (12 bits), rounds it to even and
+//   never goes below entry 8. Both approximations have a closed form on Intel:
+//   the operand's top mantissa bits pick a bin, the result is that of the bin's
+//   middle rounded to 1/8192 (checked on all 393216 operands tried).
+// The spread then wraps the ENTRY, not t. Fitted on Linux FP32 pictures of
+// acid-gradient (0 pixels off on both unrotated fills), gradient_focal_point and
+// regression/lowq_gradient_orient_probe; Windows cuts where Linux rounds.
+// The 0.0005 settles exact ties of a linear ramp (grad_tie in the vertex stage).
+#define GRADIENT_INDEX_FNS \
+"fn sse_rsqrt(x: f32) -> f32 {\n" \
+"  let b = bitcast<u32>(x);\n" \
+"  let e = i32(b >> 23u) - 127;\n" \
+"  let odd = e & 1;\n" \
+"  let mid = (1.0 + (f32((b & 0x7FFFFFu) >> 13u) + 0.5) / 1024.0) * f32(1 + odd);\n" \
+"  return ldexp(floor(8192.0 / sqrt(mid) + 0.5), -13 - (e - odd) / 2);\n" \
+"}\n" \
+"fn sse_rcp(x: f32) -> f32 {\n" \
+"  let b = bitcast<u32>(x);\n" \
+"  let e = i32(b >> 23u) - 127;\n" \
+"  let mid = 1.0 + (f32((b & 0x7FFFFFu) >> 12u) + 0.5) / 2048.0;\n" \
+"  return ldexp(floor(8192.0 / mid + 0.5), -13 - e);\n" \
+"}\n" \
+"fn spread_index(u: f32, mode: f32) -> f32 {\n" \
+"  let m = u32(mode + 0.5) & 0x3u;\n" \
+"  let i = i32(clamp(u, -1.0e8, 1.0e8));\n" \
+"  if (m == 1u) { let r = i & 511; return (f32(min(r, 511 - r)) + 0.5) / 256.0; }\n" \
+"  if (m == 2u) { return (f32(i & 255) + 0.5) / 256.0; }\n" \
+"  return (f32(clamp(i, 0, 255)) + 0.5) / 256.0;\n" \
+"}\n" \
+"fn linear_t(v_args: vec4f) -> f32 { return spread_index(floor(v_args.x * 256.0 + select(0.0005, -0.0005, v_args.w > 3.5)), v_args.w); }\n" \
+"fn radial_t(v_args: vec4f) -> f32 {\n" \
+"  let p = v_args.xy * 512.0 - 256.0;\n" \
+"  if ((u32(v_args.w + 0.5) & 0x3u) != 0u) { return spread_index(round(length(p)), v_args.w); }\n" \
+"  let r2 = clamp(dot(p, p), 64.0, 1.0e6);\n" \
+"  return spread_index(round(sse_rcp(sse_rsqrt(r2))), 0.0);\n" \
+"}\n"
 
 static const char* fragment_wgsl =
 "@group(0) @binding(4) var<storage, read> cxforms: array<vec4f>;\n"
@@ -689,23 +719,7 @@ static const char* fragment_wgsl =
 "  @location(6) @interpolate(flat) v_mip_size: vec2u,\n"
 "};\n"
 "\n"
-"fn apply_spread(t: f32, mode: f32) -> f32 {\n"
-"  let m = u32(mode + 0.5) & 0x3u;\n"
-"  if (m == 1u) {\n"
-"    // Reflect: triangle wave\n"
-"    let p = t - 2.0 * floor(t / 2.0);\n"
-"    return select(2.0 - p, p, p <= 1.0);\n"
-"  } else if (m == 2u) {\n"
-"    // Repeat: fract\n"
-"    return t - floor(t);\n"
-"  }\n"
-"  // Pad: clamp 0-1\n"
-"  return clamp(t, 0.0, 1.0);\n"
-"}\n"
-"\n"
-"// UVs are now in [0,1] range (normalization baked into inverse matrix)\n"
-"fn linear_t(v_args: vec4f) -> f32 { return apply_spread(v_args.x, v_args.w); }\n"
-"fn radial_t(v_args: vec4f) -> f32 { return apply_spread(length(v_args.xy * 2.0 - 1.0)" LOWQ_RAD_BIAS ", v_args.w); }\n"
+GRADIENT_INDEX_FNS
 "fn focal_radial_t(v_args: vec4f) -> f32 {\n"
 "  // Match Ruffle's focal gradient formula exactly (render/wgpu/shaders/gradient.wgsl)\n"
 "  let f = v_args.z;\n"
@@ -716,18 +730,7 @@ static const char* fragment_wgsl =
 "  d = d / l;\n"
 "  let denom = sqrt(max(1.0 - f * f * d.y * d.y, 0.0)) + f * d.x;\n"
 "  if (abs(denom) < 0.00001) { return 0.0; }\n"
-"  return apply_spread(l / denom" LOWQ_RAD_BIAS ", v_args.w);\n"
-"}\n"
-"\n"
-"fn linear_to_srgb_ch(c: f32) -> f32 {\n"
-"  if (c <= 0.0031308) { return c * 12.92; }\n"
-"  return 1.055 * pow(c, 1.0 / 2.4) - 0.055;\n"
-"}\n"
-"fn apply_linear_to_srgb(color: vec4f) -> vec4f {\n"
-"  var rgb = color.rgb;\n"
-"  if (color.a > 0.0) { rgb = rgb / color.a; }\n"
-"  let result = vec3f(linear_to_srgb_ch(rgb.r), linear_to_srgb_ch(rgb.g), linear_to_srgb_ch(rgb.b));\n"
-"  return vec4f(result * color.a, color.a);\n"
+"  return spread_index(round(l / denom * 256.0), v_args.w);\n"
 "}\n"
 "\n"
 "fn apply_cxform(color: vec4f, cxform_id: u32) -> vec4f {\n"
@@ -737,30 +740,11 @@ static const char* fragment_wgsl =
 "  return clamp(mult * color + add, vec4f(0.0), vec4f(1.0));\n"
 "}\n"
 "\n"
-"// Sample a gradient ramp (256x1) stored as `row` of the packed 256xN gradient\n"
-"// texture. textureLoad selects the row with EXACT integer coords (no V\n"
-"// filtering, so no bleed into adjacent ramps even on adapters whose linear\n"
-"// filtering doesn't land precisely on the texel center — e.g. SwiftShader),\n"
-"// and we lerp along U by hand to keep the smooth ramp. `t` is already in [0,1]\n"
-"// (spread/clamp applied by the *_t helpers).\n"
+"// Read a gradient ramp (256x1) stored as `row` of the packed 256xN gradient\n"
+"// texture. textureLoad takes exact integer coordinates, so no neighbouring\n"
+"// entry or ramp bleeds in. `t` is the middle of the entry (spread_index).\n"
 "fn sample_gradient(t: f32, row: i32) -> vec4f {\n"
-LOWQ_GRADIENT_LOOKUP
-"  // Replicate Ruffle's HARDWARE linear sampler on a 256-texel ramp with\n"
-"  // clamp-to-edge addressing: texcoord t maps to texel-space coord t*256, with\n"
-"  // texel centers at i+0.5, so the effective fractional index is t*256-0.5\n"
-"  // (clamped to [0,255]). Using t*255 here instead introduced a sub-pixel\n"
-"  // sampling-phase offset of (0.5 - t) ramp indices — invisible on slow\n"
-"  // pad/linear gradients but landing exactly on the steep parts and wrap edges\n"
-"  // of focal/repeat/reflect cycles. We keep textureLoad (not textureSample) to\n"
-"  // pick the ROW exactly (no V-filter bleed across ramps on SwiftShader) but\n"
-"  // do the U interpolation by hand to match the sampler convention.\n"
-"  let u = clamp(clamp(t, 0.0, 1.0) * 256.0 - 0.5, 0.0, 255.0);\n"
-"  let u0 = i32(floor(u));\n"
-"  let u1 = min(u0 + 1, 255);\n"
-"  let f = u - f32(u0);\n"
-"  let c0 = textureLoad(gradient_tex, vec2i(u0, row), 0);\n"
-"  let c1 = textureLoad(gradient_tex, vec2i(u1, row), 0);\n"
-"  return mix(c0, c1, f);\n"
+"  return textureLoad(gradient_tex, vec2i(i32(clamp(t, 0.0, 0.999) * 256.0), row), 0);\n"
 "}\n"
 "\n"
 // Sample one bitmap pool at (uv, layer). WGSL cannot index a binding by a
@@ -923,7 +907,6 @@ BITMAP_MIP_FNS
 "  // Gradients are packed one ramp per ROW of a 256xN 2D texture (not array layers —\n"
 "  // avoids the 256 maxTextureArrayLayers cap on some adapters); the row is selected\n"
 "  // with textureLoad (exact, no V-filter bleed); see sample_gradient.\n"
-"  let is_gradient = (in.v_style_type & 0xF0u) == 0x10u;\n"
 // Low byte = SWF fill type; bit 8 = clamp-to-content flag (bitmap fills only).
 "  let ftype = in.v_style_type & 0xFFu;\n"
 "  var color: vec4f;\n"
@@ -954,10 +937,6 @@ HQ_CLAMP_FS
 "    }\n"
 "  } else {\n"
 "    color = vec4f(0.0);\n"
-"  }\n"
-"  // LinearRGB gradients: ramp stored in linear space, convert to sRGB\n"
-"  if (is_gradient && (u32(in.v_args.w + 0.5) & 4u) != 0u) {\n"
-"    color = apply_linear_to_srgb(color);\n"
 "  }\n"
 "  // Ruffle's bitmap shader (render/wgpu/shaders/bitmap.wgsl) guards the whole\n"
 "  // colour-transform step with `if (color.a > 0.0)`: a FULLY TRANSPARENT texel\n"
@@ -6675,10 +6654,8 @@ void render_webgpu_draw_gradient_tris(WebGPURenderContext* ctx,
 	u32 sx = (u32)gradient_type | ((u32)spread_mode << 8) | ((u32)interpolation << 10);
 
 	// Style Y: gradient_id in lower 16, focal_encoded in upper 16
-	// Fixed8 focal ratios are exact in 1/16384 units; the +-0.98 clamp is
-	// applied in f32 in the shader, as Ruffle's wgpu backend does (lib.rs
-	// `focal_point.to_f32().clamp(-0.98, 0.98)`). Clamping to 0.98 here first
-	// encoded 0.97998 (16056/16384).
+	// Focal ratios are 1/256 steps, exact in 1/16384 units; the shader limits them
+	// to +-250/256, where Flash stops.
 	float focal_enc_src = focal_ratio;
 	if (focal_enc_src > 1.99f) focal_enc_src = 1.99f;
 	if (focal_enc_src < -1.99f) focal_enc_src = -1.99f;

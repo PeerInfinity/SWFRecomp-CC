@@ -223,10 +223,8 @@ typedef struct {
 	int is_gradient;
 	// Runtime gradient (T4): when `ramp` is non-NULL the gradient is shaded from
 	// this 256*4 RGBA8 buffer instead of the static gradient_data row; inv2d is
-	// pre-normalised (shape-local twips -> UV[0,1]); linear_out converts the
-	// sampled linear ramp back to sRGB (linearRGB interpolation).
+	// pre-normalised (shape-local twips -> UV[0,1]).
 	const uint8_t* ramp;
-	int linear_out;
 	// Bitmap fill (0x40-0x43, s26 w2-tail-bitmap-draw). Straight RGBA8
 	// texels; (ia..ity) map shape twips -> bitmap px.
 	const uint8_t* bmp;
@@ -398,16 +396,9 @@ static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 	return c;
 }
 
-// sRGB EOTF^-1 for linearRGB gradient output (mirror render_webgpu.c fs_main).
-static inline double cpu_linear_to_srgb(double c)
-{
-	if (c <= 0.0031308) return c * 12.92;
-	return 1.055 * pow(c, 1.0 / 2.4) - 0.055;
-}
-
 // Sample a runtime 256-row RGBA8 ramp at t in [0,1] (hardware-sampler phase,
-// clamp-to-edge, manual lerp), optionally converting linear->sRGB. Straight ARGB.
-static uint32_t grad_sample_ramp(const uint8_t* ramp, double t, int linear_out)
+// clamp-to-edge, manual lerp). Straight ARGB.
+static uint32_t grad_sample_ramp(const uint8_t* ramp, double t)
 {
 	if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
 	double u = t * 256.0 - 0.5;
@@ -420,12 +411,6 @@ static uint32_t grad_sample_ramp(const uint8_t* ramp, double t, int linear_out)
 	double g = c0[1] * (1.0 - f) + c1[1] * f;
 	double b = c0[2] * (1.0 - f) + c1[2] * f;
 	double a = c0[3] * (1.0 - f) + c1[3] * f;
-	if (linear_out)
-	{
-		r = cpu_linear_to_srgb(r / 255.0) * 255.0;
-		g = cpu_linear_to_srgb(g / 255.0) * 255.0;
-		b = cpu_linear_to_srgb(b / 255.0) * 255.0;
-	}
 	uint32_t ri = (uint32_t) (r + 0.5), gi = (uint32_t) (g + 0.5);
 	uint32_t bi = (uint32_t) (b + 0.5), ai = (uint32_t) (a + 0.5);
 	if (ri > 255) ri = 255; if (gi > 255) gi = 255;
@@ -645,7 +630,7 @@ static void raster_tri_aa(RasterCtx* R,
 				double gv = R->ib * sx + R->id * sy + R->ity;
 				double t = grad_t(R->style_type, gu, gv, R->focal_z, R->spread);
 				uint32_t sampled = R->ramp != NULL
-					? grad_sample_ramp(R->ramp, t, R->linear_out)
+					? grad_sample_ramp(R->ramp, t)
 					: grad_sample(R->style_id, t);
 				if (R->node_alpha < 0.999)
 				{
@@ -733,7 +718,7 @@ static void raster_tri(RasterCtx* R,
 				double gv = R->ib * sx + R->id * sy + R->ity;
 				double t = grad_t(R->style_type, gu, gv, R->focal_z, R->spread);
 				uint32_t sampled = R->ramp != NULL
-					? grad_sample_ramp(R->ramp, t, R->linear_out)
+					? grad_sample_ramp(R->ramp, t)
 					: grad_sample(R->style_id, t);
 				if (R->node_alpha < 0.999)
 				{
@@ -801,7 +786,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 		RasterCtx R;
 		R.buf = buf; R.W = W; R.H = H;
 		R.node_alpha = node_alpha;
-		R.ramp = NULL; R.linear_out = 0;   // static path: use gradient_data row
+		R.ramp = NULL;   // static path: use gradient_data row
 		R.bmp = NULL; R.bmp_mip = 0;
 
 		if (is_bmp)
@@ -918,7 +903,7 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 	RasterCtx R;
 	R.buf = buf; R.W = W; R.H = H;
 	R.node_alpha = node_alpha;
-	R.ramp = NULL; R.linear_out = 0; R.bmp = NULL; R.bmp_mip = 0;
+	R.ramp = NULL; R.bmp = NULL; R.bmp_mip = 0;
 
 	if (fill->kind == 2)
 	{
@@ -928,7 +913,6 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 		R.spread = fill->spread;
 		R.focal_z = (fill->grad_type == 0x13) ? fill->focal : 0.0;
 		R.ramp = fill->ramp;
-		R.linear_out = fill->interp == 1;
 		R.ia = fill->inv2d[0]; R.ib = fill->inv2d[1];
 		R.ic = fill->inv2d[2]; R.id = fill->inv2d[3];
 		R.itx = fill->inv2d[4]; R.ity = fill->inv2d[5];
@@ -1042,7 +1026,7 @@ void avm2_cpu_raster_morph(uint32_t* buf, int W, int H, int transparent,
 		RasterCtx R;
 		R.buf = buf; R.W = W; R.H = H;
 		R.node_alpha = node_alpha;
-		R.ramp = NULL; R.linear_out = 0; R.bmp = NULL; R.bmp_mip = 0;
+		R.ramp = NULL; R.bmp = NULL; R.bmp_mip = 0;
 		R.is_gradient = 0;
 		R.solid_argb = (a_out << 24) | (cr << 16) | (cg << 8) | cb;
 		raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2]);

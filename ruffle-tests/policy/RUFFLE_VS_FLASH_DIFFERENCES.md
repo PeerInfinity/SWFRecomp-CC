@@ -2217,3 +2217,26 @@ about it there is read from its source. **Decision for all:** match Flash. This 
   script that replaces one sees every step. Ruffle's class is native, and it fails the row.
 - **About 20 player functions call `ASnative` when they run** (`avm1/asnative_instrument`): `NetStream.play`, `Camera.get`, `SharedObject.getLocal`, `System.Product` and others. Ruffle binds
   them once. The upstream golden is from Windows, where `Camera.get()` and `Microphone.get()` give an object; graded against the FP32 LNX capture (⚖ the maintainer 2026-12-24).
+
+## s32 Gradients: one ramp entry per pixel, the ramp itself, focal ratios, and Linux against Windows (s32 w2-gradients, 2026-12-24)
+
+Captures (FP32, Linux and Windows): `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/wave-2-prep/filters-gradients/`
+and `.../pre-launch-oracles/win-vs-lnx/`, `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/`, and the trace
+`.../session28-fanout-reports/trace-provenance/from_gnash__misc-ming.all__GradientFillTest.r1.txt`. The goldens of `visual/gradient_same_ratios`,
+`gradient_nonsequential_ratios` and `avm2/graphics_gradients_nulls` are FP32 too. **Decision for all:** match Flash on Linux in the picture;
+`BitmapData.draw` readback follows Windows, because the trace golden is a Windows recording. Code: `gradient_ramp.h`, `render_webgpu.c`
+(`GRADIENT_INDEX_FNS`), `action.c` (`bd1_gradient_flush`).
+
+- **Lookup, LOW and HIGH alike:** Flash reads one of the 256 entries, at the pixel's top-left corner, and never interpolates between entries.
+  Linear: `floor(256 t)`. Ruffle samples at the pixel centre with a bilinear filter.
+- **Radials differ by platform.** Windows cuts the distance. Linux rounds it, and for a pad spread it takes `rcpps(rsqrtps(r^2))`, the 12-bit SSE
+  approximations, and never goes below entry 8: the centre of gnash `GradientFillTest`'s radials reads `0x0808ff` on Linux and `0x0000ff` on Windows.
+  The approximation tables are Intel's; another make of CPU may give other pixels (unverified).
+- **Duplicate and decreasing ratios:** the walk starts BEFORE the first record, so with ratios `[50, 50]` entry 51 still has the first colour; a
+  decreasing pair keeps its first colour for its one entry. Ruffle starts at the first record and gives a decreasing pair the second colour.
+- **`linearRGB`:** endpoints are cut to 8-bit linear light, the mix is cut to 8 bits, and the way back to sRGB is cut again (full scale returns 254).
+  Ruffle keeps the linear values in floating point and converts per pixel.
+- **Focal ratio from a script:** `trunc(255 f) / 256`, at most 250/256 either way; NaN gives -250/256. Ruffle: `trunc(256 f) / 256`, clamped at 0.98.
+- **Exact ties of a linear ramp** depend on Flash's fixed-point step along the scanline (step rounded down, start rounded up, 18 bits below one entry).
+  Readback has the whole rule; the renderer has its effect after the first few pixels of a span.
+- **UNVERIFIED:** a focal value above 250/256 stored in the SWF; `undefined` passed as the focal ratio; a focal ratio on an AVM2 linear gradient (ignored here).

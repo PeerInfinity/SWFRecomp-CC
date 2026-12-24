@@ -16,10 +16,11 @@ The rule it pins (fit with `fit_paint_point.py output.expected.png`; full write-
 `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-corner-rule-report.md`):
 
 - paint is evaluated at the pixel's TOP-LEFT corner, every orientation, mirror, skew and placement;
-- linear ramps read entry floor(256 t), radial and focal ones round(256 t);
+- linear ramps read entry floor(256 t), focal and reflect / repeat radial ones round(256 t); a pad radial takes the
+  distance as rcpps(rsqrtps(r^2)), rounds it and never goes below entry 8 (Linux Flash);
 - reflect / repeat spreads use the gradient matrix translation scaled by 255/256;
 - the object's device-pixel translation is rounded half-down (ceil(T - 0.5)) for the paint.
 
-Known residual (ours vs this golden): exact-integer ties on non-dyadic slopes (Flash's fixed-point error takes
-them one entry down), radial centre pixels (Flash's sqrt is coarse near r = 0), and the trailing edge of the two
-4.5..35.5 rects, which Flash includes.
+Known residual (ours vs this golden, 33 channels over tol 2): the first pixels of each span on the 135-degree ramps
+(Flash's fixed-point step puts an exact tie on the upper entry there, then on the lower one), and the trailing edge of
+the two 4.5..35.5 rects, which Flash includes.

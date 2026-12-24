@@ -955,3 +955,9 @@ regression/avm2_turned_text                         # render_webgpu_*_turned_lay
 # tier=1
 swf/define_shape_style_count/swf1                   # line style 300                2 cmp
 avm2/blend_transform                                # DIFFERENCE, SUBTRACT          1 cmp
+# s32 w2-gradients: gradient lookup, ramp walk and focal ratio (gradient_ramp.h,
+#   render_webgpu.c GRADIENT_INDEX_FNS). FP32 goldens; the first two are HIGH.
+# tier=1
+visual/gradient_same_ratios                         # duplicate ratios, linearRGB      1 cmp
+visual/gradient_nonsequential_ratios                # decreasing ratios                1 cmp
+visual/drawing_api/gradient_focal_point             # script focal ratios, LOW         1 cmp

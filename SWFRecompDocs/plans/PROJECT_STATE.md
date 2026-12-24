@@ -116,7 +116,6 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
 - **Trace:**
   - shumway `esc` and other runtime-compiled ABC (AOT ceiling);
   - the `avm2/avm1_root` temporal rule (two gates refuted);
-  - `GradientFillTest` (needs a Flash-exact gradient sampler first);
   - `eforin_*` and `date` (Flash itself is nondeterministic or platform UB);
   - rows whose goldens record a Flash crash or hang;
   - platform-split rows with Windows-FP32 goldens (soft: only if we decide to target Windows FP32).

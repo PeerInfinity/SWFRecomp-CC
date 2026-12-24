@@ -8075,29 +8075,6 @@ namespace SWFRecomp
 		return (u8) (start + t*diff);
 	}
 
-	// sRGB <-> linear conversion for linearRGB gradient interpolation mode
-	static float srgbToLinear(float c)
-	{
-		if (c <= 0.04045f)
-			return c / 12.92f;
-		return powf((c + 0.055f) / 1.055f, 2.4f);
-	}
-
-	static float linearToSrgb(float c)
-	{
-		if (c <= 0.0031308f)
-			return c * 12.92f;
-		return 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
-	}
-
-	static u8 linearRgbLerp(u8 start, u8 end, float t)
-	{
-		float s = srgbToLinear(start / 255.0);
-		float e = srgbToLinear(end / 255.0);
-		float result = s + t * (e - s);
-		return (u8)(linearToSrgb(result) * 255.0f + 0.5f);
-	}
-	
 	void SWF::recompileMatrix(MATRIX matrix, std::stringstream& out)
 	{
 		out << std::fixed << std::setprecision(15)

@@ -9691,7 +9691,7 @@ typedef struct
 	uint8_t  grad_spread;           // 0 pad, 1 reflect, 2 repeat
 	uint8_t  grad_interp;           // 0 rgb, 1 linearRGB
 	float    grad_focal;
-	uint8_t  grad_ramp[256 * 4];    // RGBA8 (sRGB for rgb interp, linear for linearRGB)
+	uint8_t  grad_ramp[256 * 4];    // RGBA8, always sRGB (gradient_ramp.h)
 	float    grad_fwd16[16];        // GPU: col-major, gradient[-16384,16384] -> local twips
 	float    grad_inv2d[6];         // CPU: local twips -> UV[0,1] (normalized inverse)
 	// bitmap (fill_kind==3) — s16 P5. Ruffle graphics.rs begin_bitmap_fill
@@ -10843,7 +10843,7 @@ static void gfx_finalize_path(Avm2GraphicsExt* g)
 //  SWFModernRuntime/include/gradient_ramp.h.)
 
 // 256-row RGBA8 ramp from stops (colors 0xRRGGBB, alphas 0..1, ratios 0..255).
-// linearRGB stores linear (shader/raster converts back). Mirrors action.c.
+// Mirrors action.c.
 static void gfx_gen_ramp(const uint32_t* colors, const float* alphas,
                          const uint8_t* ratios, int n, int linear, uint8_t* out)
 {
@@ -10859,13 +10859,13 @@ static void gfx_gen_ramp(const uint32_t* colors, const float* alphas,
 		stops[s].r = (colors[s] >> 16) & 0xFF;
 		stops[s].g = (colors[s] >> 8) & 0xFF;
 		stops[s].b = colors[s] & 0xFF;
-		stops[s].a = (uint8_t) (alphas[s] * 255.0f + 0.5f);
+		stops[s].a = (uint8_t) (alphas[s] * 255.0f);   // cut, as Flash: 50% is 127 (avm2/graphics_gradients)
 	}
 	// Ruffle truncates every ramp channel (`lerp(..) as u8`,
 	// render/wgpu/src/mesh.rs::CommonGradient::new); the recompiler's static
 	// gradient emitter already passes GRADIENT_RAMP_TRUNC (swf.cpp:7182).
 	gradient_ramp_build(stops, n,
-	                    linear ? GRADIENT_RAMP_LINEAR_U8 : GRADIENT_RAMP_SRGB,
+	                    linear ? GRADIENT_RAMP_LINEAR : GRADIENT_RAMP_SRGB,
 	                    GRADIENT_RAMP_TRUNC, out);
 }
 
@@ -11245,7 +11245,8 @@ static int gfx_build_gradient_style(Avm2Context* ctx, const Avm2Value* a,
 		interp = gfx_str_is(is, "linearRGB") ? 1 : 0;
 	}
 	double focal = n > 7 ? avm2_coerce_to_number(ctx, a[7]) : 0.0;
-	if (focal != 0.0) gt = 0x13;
+	focal = gradient_focal_from_script(focal);
+	if (focal != 0.0 && gt == 0x12) gt = 0x13;   // a linear gradient has no focal point
 
 	out->grad_type = gt; out->grad_spread = spread; out->grad_interp = interp;
 	out->grad_focal = (float) focal;
