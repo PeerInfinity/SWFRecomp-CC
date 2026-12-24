@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-23T21:13:53.514128+00:00",
-    "git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
-    "duration_seconds": 228.16,
+    "timestamp": "2026-12-24T00:32:33.330245+00:00",
+    "git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
+    "duration_seconds": 238.38,
     "total_available": 11,
     "shards": 30,
     "expected_shards": 30,
@@ -24,9 +24,9 @@
     {
       "test": "device_font_glyph_fallback",
       "phases": {
-        "recomp": 0.017,
-        "compile": 33.207,
-        "run": 0.425
+        "recomp": 0.015,
+        "compile": 34.648,
+        "run": 0.433
       },
       "num_frames": 1,
       "lines": {
@@ -34,15 +34,15 @@
         "expected_lines": 36,
         "matching_lines": 36
       },
-      "duration": 33.66,
+      "duration": 35.13,
       "status": "pass"
     },
     {
       "test": "device_font_kerning",
       "phases": {
         "recomp": 0.007,
-        "compile": 25.73,
-        "run": 0.937
+        "compile": 25.519,
+        "run": 0.923
       },
       "num_frames": 1,
       "lines": {
@@ -50,7 +50,7 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 26.7,
+      "duration": 26.47,
       "image_comparisons": {
         "embedded__output": {
           "status": "pass",
@@ -128,9 +128,9 @@
     {
       "test": "device_font_list",
       "phases": {
-        "recomp": 0.009,
-        "compile": 25.25,
-        "run": 0.326
+        "recomp": 0.019,
+        "compile": 34.61,
+        "run": 0.443
       },
       "num_frames": 1,
       "lines": {
@@ -138,15 +138,15 @@
         "expected_lines": 64,
         "matching_lines": 64
       },
-      "duration": 25.59,
+      "duration": 35.1,
       "status": "pass"
     },
     {
       "test": "device_font_name_case",
       "phases": {
-        "recomp": 0.012,
-        "compile": 1.885,
-        "run": 0.367
+        "recomp": 0.015,
+        "compile": 2.212,
+        "run": 0.46
       },
       "num_frames": 1,
       "lines": {
@@ -154,15 +154,15 @@
         "expected_lines": 13,
         "matching_lines": 13
       },
-      "duration": 2.27,
+      "duration": 2.7,
       "status": "pass"
     },
     {
       "test": "device_font_no_ink",
       "phases": {
-        "recomp": 0.014,
-        "compile": 34.633,
-        "run": 0.455
+        "recomp": 0.015,
+        "compile": 35.673,
+        "run": 0.447
       },
       "num_frames": 1,
       "lines": {
@@ -170,7 +170,7 @@
         "expected_lines": 18,
         "matching_lines": 4
       },
-      "duration": 35.14,
+      "duration": 36.18,
       "image_comparisons": {
         "embedded__output": {
           "status": "pass",
@@ -251,9 +251,9 @@
     {
       "test": "embed_matching/fallback_preferences",
       "phases": {
-        "recomp": 0.154,
-        "compile": 25.829,
-        "run": 1.057
+        "recomp": 0.209,
+        "compile": 34.303,
+        "run": 1.378
       },
       "num_frames": 1,
       "lines": {
@@ -261,7 +261,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 27.34,
+      "duration": 36.31,
       "image_comparisons": {
         "output": {
           "status": "fail",
@@ -302,9 +302,9 @@
     {
       "test": "embed_matching/match_style",
       "phases": {
-        "recomp": 0.024,
-        "compile": 32.572,
-        "run": 1.244
+        "recomp": 0.02,
+        "compile": 24.188,
+        "run": 0.843
       },
       "num_frames": 1,
       "lines": {
@@ -312,7 +312,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 34.04,
+      "duration": 25.21,
       "image_comparisons": {
         "output": {
           "status": "fail",
@@ -353,9 +353,9 @@
     {
       "test": "embed_matching/no_font_found",
       "phases": {
-        "recomp": 0.01,
-        "compile": 10.479,
-        "run": 0.529
+        "recomp": 0.009,
+        "compile": 9.024,
+        "run": 0.464
       },
       "num_frames": 1,
       "lines": {
@@ -363,7 +363,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 11.18,
+      "duration": 9.62,
       "image_comparisons": {
         "output": {
           "status": "pass",
@@ -403,9 +403,9 @@
     {
       "test": "embed_name_font_info_brute_force",
       "phases": {
-        "recomp": 0.007,
-        "compile": 2.064,
-        "run": 0.36
+        "recomp": 0.01,
+        "compile": 2.519,
+        "run": 0.408
       },
       "num_frames": 1,
       "lines": {
@@ -413,7 +413,7 @@
         "expected_lines": 801,
         "matching_lines": 561
       },
-      "duration": 2.44,
+      "duration": 2.95,
       "status": "output_mismatch",
       "detail": "240 line(s) differ (actual=801, expected=801)",
       "actual_output": "d_r TextFormat regular: 40\nd_r TextFormat italic: 40\nd_r TextFormat bold: 40\nd_r TextFormat bold italic: 40\nd_r html regular: 40\nd_r html italic: 40\nd_r html bold: 40\nd_r html bold italic: 40\nd_i TextFormat regular: 40\nd_i TextFormat italic: 40\nd_i TextFormat bold: 40\nd_i TextFormat bold italic: 40\nd_i html regular: 40\nd_i html italic: 40\nd_i html bold: 40\nd_i html bold italic: 40\nd_b TextFormat regular: 40\nd_b TextFormat italic: 40\nd_b TextFormat bold: 40\nd_b TextFormat bold italic: 40\nd_b html regular: 40\nd_b html italic: 40\nd_b html bold: 40\nd_b html bold italic: 40\nd_bi TextFormat regular: 40\nd_bi TextFormat italic: 40\nd_bi TextFormat bold: 40\nd_bi TextFormat bold italic: 40\nd_bi html regular: 40\nd_bi html italic: 40\nd_bi html bold: 40\nd_bi html bold italic: 40\na_I1_r_r TextFormat regular: 0\na_I1_r_r TextFormat italic: 0\na_I1_r_r TextFormat bold: 0\na_I1_r_r TextFormat bold italic: 0\na_I1_r_r html regular: 0\na_I1_r_r html italic: 0\na_I1_r_r html bold: 0\na_I1_r_r html bold italic: 0\na_I1_r_i TextFormat regular: 0\na_I1_r_i TextFormat italic: 40\na_I1_r_i TextFormat bold: 0\na_I1_r_i TextFormat bold italic: 0\na_I1_r_i html regular: 0\na_I1_r_i html italic: 40\na_I1_r_i html bold: 0\na_I1_r_i html bold italic: 0\na_I1_r_b TextFormat regular: 0\na_I1_r_b TextFormat italic: 0\n... (751 lines after) ...",
@@ -423,8 +423,8 @@
       "test": "embed_name_font_info_priority",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.589,
-        "run": 0.307
+        "compile": 1.43,
+        "run": 0.287
       },
       "num_frames": 1,
       "lines": {
@@ -432,7 +432,7 @@
         "expected_lines": 10,
         "matching_lines": 6
       },
-      "duration": 1.91,
+      "duration": 1.73,
       "status": "output_mismatch",
       "detail": "4 line(s) differ (actual=10, expected=10)",
       "actual_output": "... (1 lines before) ...\nTestFont (html): 0\nTestFont2: 40\nTestFont2 (html): 40\nInfoOnly: 0\nInfoOnly (html): 0\nItalic2: 0\nBold2: 0\nBoldItalic2: 0\nItalic1: 0",
@@ -441,9 +441,9 @@
     {
       "test": "embed_name_lookup",
       "phases": {
-        "recomp": 0.022,
-        "compile": 26.841,
-        "run": 0.591
+        "recomp": 0.02,
+        "compile": 25.99,
+        "run": 0.562
       },
       "num_frames": 1,
       "lines": {
@@ -451,7 +451,7 @@
         "expected_lines": 242,
         "matching_lines": 242
       },
-      "duration": 27.46,
+      "duration": 26.58,
       "status": "pass"
     }
   ]
