@@ -12,6 +12,11 @@ DefineFunction is emitted by hand here because MTASC emits DefineFunction2
 for SWF6+; the whole point of this test is exercising the type-1 arm.
 """
 import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 
 # ---- action helpers ----------------------------------------------------
 
@@ -88,7 +93,7 @@ do_action_tag = struct.pack('<HI', (12 << 6) | 0x3F, len(actions)) + actions
 show_frame_tag = struct.pack('<H', 1 << 6)
 end_tag = bytes([0x00, 0x00])
 
-rect_data = bytes([0x78, 0x00, 0x0F, 0xA0, 0x00, 0x00, 0x0F, 0xA0, 0x00])
+rect_data = stage_rect(200, 200)
 frame_rate = struct.pack('<H', 24 << 8)
 frame_count = struct.pack('<H', 1)
 

@@ -18,6 +18,11 @@ so the load succeeds offline and deterministically. Fixed by migrating
 fireLoadVarsCallback onto invokeFunctionValue in dispatch Stage 4.
 """
 import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 
 def push_string(s):
     item = b'\x00' + s.encode('utf-8') + b'\x00'
@@ -75,7 +80,7 @@ actions += push_string('loading') + TRACE + END
 
 do_action = struct.pack('<HI', (12 << 6) | 0x3F, len(actions)) + actions
 SHOW_FRAME = struct.pack('<H', 1 << 6)
-body = (bytes([0x78, 0x00, 0x0F, 0xA0, 0x00, 0x00, 0x0F, 0xA0, 0x00])
+body = (stage_rect(200, 200)
         + struct.pack('<H', 24 << 8) + struct.pack('<H', 2)
         + do_action + SHOW_FRAME + SHOW_FRAME + bytes([0, 0]))
 open('test.swf', 'wb').write(b'FWS' + struct.pack('<BI', 6, 8 + len(body)) + body)

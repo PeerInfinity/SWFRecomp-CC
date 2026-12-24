@@ -42,9 +42,12 @@ non-regression guard on the headless side.
 See SWFRecomp-CC-history:SWFRecompDocs/status/browser-root-side-gaps.md.
 """
 import struct
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 SHAPE_ID = 1
 FRAMES = 3
 
@@ -219,8 +222,7 @@ def build(path):
         tags += show_frame()
     tags += end_tag()
 
-    # RECT nbits=15, 0..4000 twips square (200x200 px stage).
-    stage = bytes([0x78, 0x00, 0x0F, 0xA0, 0x00, 0x00, 0x0F, 0xA0, 0x00])
+    stage = stage_rect(200, 200)
     body = stage + struct.pack('<H', 30 << 8) + struct.pack('<H', FRAMES) + tags
     file_length = 8 + len(body)
     path.write_bytes(b'FWS' + struct.pack('<BI', 8, file_length) + body)

@@ -61,6 +61,8 @@ import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 
 CHILD_CHAR_ID = 1
 CHILD_EXPORT = "childBitmap"
@@ -101,8 +103,7 @@ def build_child(path):
     tags += tag(1, b'')                     # ShowFrame
     tags += struct.pack('<H', 0)            # End
 
-    # RECT nbits=15, 0..8000 twips x 0..8000 twips (200x400 px stage, unused).
-    rect = bytes([0x78, 0x00, 0x0F, 0xA0, 0x00, 0x00, 0x0F, 0xA0, 0x00])
+    rect = stage_rect(200, 200)
     body = rect + struct.pack('<H', 24 << 8) + struct.pack('<H', 1) + tags
     file_length = 8 + len(body)
     path.write_bytes(b'FWS' + struct.pack('<BI', 8, file_length) + body)

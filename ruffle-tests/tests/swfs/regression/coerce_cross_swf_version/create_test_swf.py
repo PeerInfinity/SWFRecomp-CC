@@ -36,6 +36,11 @@ host's (v7) frame script. Without version switches on these paths they trace
 the marshalling repro coerce_type1_args lives too).
 """
 import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 
 # ---- action helpers ----------------------------------------------------
 
@@ -99,7 +104,7 @@ def build_swf(path, version, actions_per_frame):
             tags += struct.pack('<HI', (12 << 6) | 0x3F, len(actions)) + actions
         tags += struct.pack('<H', 1 << 6)  # ShowFrame
     tags += bytes([0x00, 0x00])            # End
-    rect_data = bytes([0x78, 0x00, 0x0F, 0xA0, 0x00, 0x00, 0x0F, 0xA0, 0x00])
+    rect_data = stage_rect(200, 200)
     frame_rate = struct.pack('<H', 24 << 8)
     frame_count = struct.pack('<H', len(actions_per_frame))
     body = rect_data + frame_rate + frame_count + tags

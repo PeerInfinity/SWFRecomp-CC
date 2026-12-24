@@ -34,6 +34,8 @@ Drop in a directory with `test.swf`, `output.txt`, and `test.toml`. Commit all
 three — no `.gitignore` edit is needed. Ship the SWF's generator
 (`create_test_swf.py`) next to it so the binary is reproducible, and open the
 generator's docstring with what the test pins down and which commit fixed it.
+Write the header RECT with `stage_rect(w_px, h_px)` from `_lib/avm1asm.py` (or another packer that computes nbits from
+the values), never as literal bytes: a mispacked RECT gives a negative stage, which draws nothing in the browser.
 
 Several of these SWFs are hand-assembled bytecode rather than compiler output,
 because MTASC emits `DefineFunction2` for SWF6+ and the type-1 (`DefineFunction`)

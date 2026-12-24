@@ -24,13 +24,13 @@ THE SHAPE
                      d = createEmptyMovieClip; d.loadMovie(same child)
     child.swf        (AVM1, SWF8, hand-built, 4 frames, silent, stop() on 4)
 
-ROWS (expected output is the Ruffle exporter's trace, not ours)
----------------------------------------------------------------
-    complete m cf:0 tf:4 fl:4 bt:35   onLoadComplete: counts are the movie's,
+ROWS (expected output is a Flash Player 32 capture, not ours)
+-------------------------------------------------------------
+    complete m cf:0 tf:4 fl:4 bt:34   onLoadComplete: counts are the movie's,
                                       its frame 1 has not run yet
-    init m cf:1 tf:4 fl:4 bt:35       onLoadInit: frame 1 has run
-    m [tf:4 fl:4 bt:35]               every distinct m row over 10 ticks
-    d [tf:4 fl:4 bt:35]               NEGATIVE CONTROL: the direct-loadMovie
+    init m cf:1 tf:4 fl:4 bt:34       onLoadInit: frame 1 has run
+    m [tf:4 fl:4 bt:34]               every distinct m row over 10 ticks
+    d [tf:4 fl:4 bt:34]               NEGATIVE CONTROL: the direct-loadMovie
                                       holder, correct before and after
     end m cf:4 d cf:4                 both playheads ran to the child's stop()
 
@@ -42,11 +42,12 @@ timing instead of the frame counts. The child is silent for the same reason.
 REVERT ATTRIBUTION (both modes)
 -------------------------------
     revert the Pre-phase frame-count write  complete/init read tf:1 fl:1,
-                                            m row reads [tf:1 fl:1 bt:35]
+                                            m row reads [tf:1 fl:1 bt:34]
     revert the Phase 2 currentframe write   init reads cf:0
     the d row and the end row never flip.
 
-Oracle: RUFFLE_LOCAL_FETCH_DIR=<dir> RUFFLE_MOVIE_URL=https://armorgames.com/test.swf \
+Oracle: tools/flash-oracle/run_trace.py (direct, pinned). First recorded with the Ruffle exporter:
+        RUFFLE_LOCAL_FETCH_DIR=<dir> RUFFLE_MOVIE_URL=https://armorgames.com/test.swf \
         ~/CC/ruffle/target/release/exporter test.swf out -s -f 20 --trace-log output.txt
         with test.swf and child.swf copied to <dir>/armorgames.com/. Without the
         local-fetch navigator the exporter cannot load child.swf at all (both
@@ -60,6 +61,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 
 CHILD_FRAMES = 4
 
@@ -97,8 +100,7 @@ def build_child(path):
     tags += show_frame()
     tags += end_tag()
 
-    # RECT nbits=15, 0..4000 twips square (200x200 px stage, never rendered).
-    rect = bytes([0x78, 0x00, 0x0F, 0xA0, 0x00, 0x00, 0x0F, 0xA0, 0x00])
+    rect = stage_rect(200, 200)
     body = rect + struct.pack('<H', 30 << 8) + struct.pack('<H', CHILD_FRAMES) + tags
     file_length = 8 + len(body)
     path.write_bytes(b'FWS' + struct.pack('<BI', 8, file_length) + body)

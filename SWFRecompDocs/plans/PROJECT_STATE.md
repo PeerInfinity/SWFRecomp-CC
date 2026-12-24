@@ -108,7 +108,7 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
 5. **Pixels, bitmaps:** turned `attachBitmap` outlines and the first column and row of shrunk smoothed bitmaps at HIGH; cache the mip
    levels of a bitmap shrunk 2x or more (now rebuilt on every draw).
 6. **`flash_fixes` candidates:** `acid-blend` and `acid-color-0` (their goldens are not Flash at LOW).
-7. **Fixtures:** about 45 `regression/` SWFs pack their stage RECT wrongly and draw nothing in the browser.
+7. **Fixtures: DONE 2026-12-24.** The 64 `regression/` SWFs (54 tests) whose stage decoded to -38.4 x 400 are now 200 x 200 (`stage_rect` in `_lib/avm1asm.py`).
 8. **Ask FP32 first:** AVM1 pen rounding and whole-pixel rounding in `hitTest`; buttons in a rewind.
 
 ## 3. Not worth doing (summary; full register in `NO_GO_REGISTER.md`)

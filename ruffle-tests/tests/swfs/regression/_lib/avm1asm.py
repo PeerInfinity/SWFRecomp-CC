@@ -138,12 +138,18 @@ def do_action(body):
     return tag(12, body + b'\x00')
 
 
+def stage_rect(w_px, h_px):
+    """SWF header RECT for a w_px x h_px stage at (0, 0): UB[5] nbits, then
+    SB[nbits] xmin, xmax, ymin, ymax in twips."""
+    w, h = w_px * 20, h_px * 20
+    nbits = max(w.bit_length(), h.bit_length()) + 1
+    return Bits().u(nbits, 5).s(0, nbits).s(w, nbits).s(0, nbits).s(h, nbits).bytes()
+
+
 def swf_file(path, frames, version=8, frame_rate=30, w=200, h=200, prefix=b''):
     """frames: list of per-frame tag bytes. `prefix` goes before frame 1
     (definitions). Writes an uncompressed SWF."""
-    W, H = w * 20, h * 20
-    nb = max(W.bit_length(), H.bit_length()) + 1
-    rect = Bits().u(nb, 5).s(0, nb).s(W, nb).s(0, nb).s(H, nb).bytes()
+    rect = stage_rect(w, h)
     tags = tag(9, bytes([255, 255, 255]))           # SetBackgroundColor
     tags += prefix
     tags += b''.join(f + show_frame() for f in frames) + end_tag()

@@ -4224,7 +4224,8 @@ The list is in `NO_GO_REGISTER.md` §2 "Overturned in s31". The ones worth remem
 - Bitmaps: the outline of turned `attachBitmap` clips at HIGH, the first column and row of shrunk smoothed bitmaps, and the black edge pixels Flash paints when an unsmoothed edge falls on a pixel centre.
   Not captured yet: a `loadMovie` image at 40 % and 150 %, a 1:1 `attachBitmap` at x.4, a turned AVM2 `Bitmap`. A bitmap shrunk 2x or more rebuilds its mips on every draw (about 0.5 ms per 512 x 512 draw on a real GPU, playbook §30): cache them until the `BitmapData` changes.
 - flash_fixes candidates: `acid-blend` and `acid-color-0` (their goldens are not Flash at LOW). FP32 LOW captures of eight such rows are in `w3-local-oracles/low-residues/`.
-**Fixtures:** about 45 `regression/` SWFs have a wrong stage RECT (their generators pack it wrongly, the width is off by 38 px). They draw nothing in the browser.
+**Fixtures: DONE 2026-12-24.** 64 `regression/` SWFs in 54 tests packed their stage RECT wrongly (it decoded to -38.4 x 400) and drew nothing in the browser. They are now 200 x 200, the size
+  the generators' comments gave; no trace moved except the child's byte count in `avm1_mcl_holder_totalframes` (Flash 32 capture). Generators must use `stage_rect` (`regression/README.md`).
 **Browser ladder:** `string_paths_other` (resolver gates in `resolveSlashPathToMCImpl`, `actionGetVariableImpl`, `actionSetVariable`); children dropped by a looping sprite get no unload
   (`action_execution_order_test12`); `unload_movie_removed_clip_targets` (cause unknown). Inventory: 371 sites, 20 `OPEN`, 18 unprobed.
 **Open oracle requests:** listed in `w2-local-oracles/VERDICTS.md`, and per report. Mouse-driven ones cannot run here.

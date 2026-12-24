@@ -89,6 +89,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 
 INNER_ID = 1          # the sprite placed at depth 1
 DEPTH = 1
@@ -185,8 +187,7 @@ def build_child(path):
     tags += show_frame()
     tags += end_tag()
 
-    # RECT nbits=15, 0..4000 twips square (200x200 px stage, never rendered).
-    rect = bytes([0x78, 0x00, 0x0F, 0xA0, 0x00, 0x00, 0x0F, 0xA0, 0x00])
+    rect = stage_rect(200, 200)
     body = rect + struct.pack('<H', 30 << 8) + struct.pack('<H', 1) + tags
     file_length = 8 + len(body)
     path.write_bytes(b'FWS' + struct.pack('<BI', 8, file_length) + body)

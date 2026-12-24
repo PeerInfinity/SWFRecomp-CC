@@ -7,6 +7,11 @@ and pushes the synthesized name argument unconditionally, with no clamp and no
 pad. So a type-1 __resolve declaring a param_count other than 1 mis-binds.
 """
 import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 
 def push_string(s):
     item = b'\x00' + s.encode('utf-8') + b'\x00'
@@ -57,7 +62,7 @@ actions += TRACE
 actions += push_string('done') + TRACE + END
 
 do_action = struct.pack('<HI', (12 << 6) | 0x3F, len(actions)) + actions
-body = (bytes([0x78,0x00,0x0F,0xA0,0x00,0x00,0x0F,0xA0,0x00])
+body = (stage_rect(200, 200)
         + struct.pack('<H', 24 << 8) + struct.pack('<H', 1)
         + do_action + struct.pack('<H', 1 << 6) + bytes([0,0]))
 open('test.swf','wb').write(b'FWS' + struct.pack('<BI', 8, 8+len(body)) + body)

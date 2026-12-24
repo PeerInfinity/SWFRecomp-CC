@@ -33,6 +33,11 @@ is harness-driven, so the ambient-version mismatch is injected in C rather
 than via a loaded sibling movie.
 """
 import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '_lib'))
+from avm1asm import stage_rect  # noqa: E402
 
 def push_string(s):
     item = b'\x00' + s.encode('utf-8') + b'\x00'
@@ -103,7 +108,7 @@ do_action_tag = struct.pack('<HI', (12 << 6) | 0x3F, len(actions)) + actions
 show_frame_tag = struct.pack('<H', 1 << 6)
 end_tag = bytes([0x00, 0x00])
 
-rect_data = bytes([0x78, 0x00, 0x0F, 0xA0, 0x00, 0x00, 0x0F, 0xA0, 0x00])
+rect_data = stage_rect(200, 200)
 frame_rate = struct.pack('<H', 24 << 8)
 frame_count = struct.pack('<H', 1)
 
