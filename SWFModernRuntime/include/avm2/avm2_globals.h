@@ -691,6 +691,13 @@ typedef struct Avm2DisplayObjectExt
 	// (m3d_tz_set) so the render walk's perspective arm reads a field, not
 	// a dynamic lookup per node per frame (w2-avm2-stage-view).
 	double render_tz;
+	// A 3D object (transform.matrix null, matrix3D live). `m3d` is its whole
+	// Matrix3D, row by row (x axis, y axis, z axis, translation in px); the 2D
+	// matrix above keeps the x / y part. scale_x, scale_y and rotation_deg hold
+	// the 3D values too; these are the other three. See m3d_compose.
+	uint8_t is_3d;
+	double rot_x, rot_y, scale_z;
+	float m3d[16];
 
 	// COMMITTED scrollRect. Ruffle keeps two rects per object: `next_scroll_
 	// rect`, which is what AS just wrote and what the `scrollRect` getter

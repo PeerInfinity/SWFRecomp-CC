@@ -901,3 +901,10 @@ regression/avm2_minified_bitmap_high                # runtime minified fills, HI
 regression/avm2_minified_bitmap_low                 # the same at LOW                  1 cmp
 regression/avm2_minified_bitmap_timeline_high       # 0x40 / 0x42 timeline fills, HIGH 1 cmp
 regression/avm2_minified_bitmap_timeline_low        # the same at LOW                  1 cmp
+
+# s31 w3-avm2-3d-strokes: 3D rotation, curve bounds, holes of thick curves, AVM1 hole, dissolve order (FP32)
+regression/avm2_rotation3d
+regression/avm2_pen_rounding                        # gfx_quad_extent             1 cmp
+regression/avm2_thick_curve_paint                   # stroke_pts_quad             1 cmp
+regression/avm1_thick_stroke                        # stroke_outline.h, AVM1      1 cmp
+regression/avm2_pixel_dissolve_order

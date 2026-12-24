@@ -1,0 +1,13 @@
+# FP32 LNX golden (HIGH, Flash's default). Budgets = our outliers: the edges of the holes and the outer round joins.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 2644
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 688
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

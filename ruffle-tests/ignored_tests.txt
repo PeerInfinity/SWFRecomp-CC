@@ -220,17 +220,6 @@ movieclip_library_state_values
 # See ACCEPTED_DIFFS.md Category 8 (s26 recount).
 movieclip_hittest_shapeflag
 
-# --- Flash-specific Feistel return value & coercion ---
-# 98.5% match (1351/1371; s26 trace-tail-audit P2). Test is `known_failure.panic` upstream — Ruffle
-# panics during execution and emits no `output.ruffle.txt` we could subset
-# against. The remaining diffs are all in the Feistel raw_perm_index return
-# value and the dest pixel placement, which depend on Flash's exact
-# argument-coercion semantics for objects with valueOf, null, and undefined
-# in the random_seed slot. Without a Flash Player oracle to confirm the exact
-# coerce_to_i32 path Flash takes, we can't match the expected output line-for-
-# line. See ACCEPTED_DIFFS.md.
-bitmap_data_thorough/pixelDissolve
-
 # (netstream_play_flv removed 2026-11-26, s29 w2-disposition-land: trace and image both pass
 #  since the FAAN IDCT, 7b6a69124.)
 

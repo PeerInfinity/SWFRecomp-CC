@@ -10179,7 +10179,8 @@ static void render_drawing_path(const DrawingRenderInfo* info)
 			src.emitted_twips = info->line_emitted_twips;
 			src.flags = info->line_snap_flags;
 			src.gen = info->line_soup_gen;
-			src.post = info->line_translucent ? actionDrawingUnionTris : NULL;
+			src.post = info->line_hole != NULL ? actionDrawingHolePost(info->line_hole)
+			         : info->line_translucent ? actionDrawingUnionTris : NULL;
 			u32 sn = 0;
 			const float* sv = renderer_stroke_snap(context, &src, info->transform_id, &sn);
 			if (sv != NULL && sn > 0) { lv = sv; ln = sn; }

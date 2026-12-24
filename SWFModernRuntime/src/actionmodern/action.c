@@ -9,9 +9,10 @@
 #include <setjmp.h>
 #include "tesselator.h"
 #include <curve_flatten.h>  // w2-gfx-flatten: lyon/Levien quadratic flattening
-#include <stroke_snap.h>    // s28 n-drawapi-stroke-snap: Flash device-space stroke rule
+#include <stroke_outline.h> // thick outlines and their holes; stroke_snap.h, both shared with AVM2
 #include <fixed16_matrix.h>  // 16.16 transform setters + matrix inverse, shared with AVM2
 #include <gradient_ramp.h>  // w2-gfx-gradient: Ruffle CommonGradient::new ramp walk
+#include <pixel_dissolve.h> // pixelDissolve's visiting order, shared with AVM2
 #include <html_img.h>       // w2-htmltext: shared AVM1/AVM2 htmlText <img> rules
 
 #include <libswf/generated_data.h>
@@ -14848,25 +14849,6 @@ static ActionVar bitmapDataHitTest(SWFAppContext* app_context, ActionVar* args, 
     return r;
 }
 
-// Feistel block size: minimum even number of bits to represent sequence_length-1
-static u32 feistel_block_size(u32 sequence_length) {
-    if (sequence_length < 2) sequence_length = 2;
-    u32 bits = 0;
-    u32 v = sequence_length - 1;
-    while (v > 0) { v /= 2; bits++; }
-    return bits + (bits % 2);  // Round up to even
-}
-
-// 1-round Feistel network: bijective mapping on [0, 2^block_size)
-static u32 feistel_index(u32 raw_idx, u32 block_size) {
-    u32 half = block_size / 2;
-    u32 mask = (1u << half) - 1;
-    u32 h1 = raw_idx >> half;
-    u32 h2 = raw_idx & mask;
-    u32 f = (h2 * h2 + 1) & mask;
-    return ((h1 ^ f) << half) | h2;
-}
-
 static ActionVar bitmapDataPixelDissolve(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
     (void)registers;
@@ -14949,13 +14931,12 @@ static ActionVar bitmapDataPixelDissolve(SWFAppContext* app_context, ActionVar* 
     int is_self = (src_bmp == dest_bmp);
     uint32_t premul_fill = dest_bmp->transparent ? premultiplyAlpha(fill_color) : (fill_color | 0xFF000000);
 
-    u32 seq_len = (u32)(eff_w * eff_h);
-    // PROTO(w1-trace-tail-audit): Flash's own oracle (bitmap_data_thorough/
-    // pixelDissolve) writes EVERY pixel for a negative numPixels (an unsigned
-    // count, clamped), and returns randomSeed unchanged for numPixels == 0
-    // (pixel (0,0) is still written below).
-    if (num_pixels < 0 || num_pixels > (int)seq_len) num_pixels = (int)seq_len;
-    int pd_return_seed = (num_pixels == 0);
+    // Flash leaves an area one pixel wide or high alone (captured in AVM2 only).
+    PixelDissolve pd;
+    if (!pixel_dissolve_init(&pd, eff_w, eff_h, random_seed, num_pixels)) {
+        r = makeF64((double)random_seed);
+        return r;
+    }
 
     // Write pixel (0,0) unconditionally
     {
@@ -14972,32 +14953,17 @@ static ActionVar bitmapDataPixelDissolve(SWFAppContext* app_context, ActionVar* 
         }
     }
 
-    u32 block_size = feistel_block_size(seq_len);
-    u32 perm_len = 1u << block_size;
-    u32 raw_idx = ((u32)random_seed) % perm_len;
-
-    for (int i = 0; i < num_pixels; i++) {
-        u32 feistel_idx = 0;
-        u32 loop_guard = 0;
-        while ((feistel_idx == 0 || feistel_idx >= seq_len) && seq_len != 1) {
-            raw_idx = (raw_idx + 1) % perm_len;
-            feistel_idx = feistel_index(raw_idx, block_size);
-            loop_guard++;
-            if (loop_guard > perm_len + 2) break;
-        }
-
-        int bx = (int)(feistel_idx % (u32)eff_w);
-        int by = (int)(feistel_idx / (u32)eff_w);
-        int wx = write_off_x + bx;
-        int wy = write_off_y + by;
-
+    u32 bx, by;
+    while (pixel_dissolve_next(&pd, &bx, &by)) {
+        int wx = write_off_x + (int)bx;
+        int wy = write_off_y + (int)by;
 
         if (wx >= 0 && wx < dest_bmp->width && wy >= 0 && wy < dest_bmp->height) {
             if (is_self) {
                 dest_bmp->pixels[wy * dest_bmp->width + wx] = premul_fill;
             } else {
-                int rx = read_off_x + bx;
-                int ry = read_off_y + by;
+                int rx = read_off_x + (int)bx;
+                int ry = read_off_y + (int)by;
                 if (rx >= 0 && rx < src_bmp->width && ry >= 0 && ry < src_bmp->height) {
                     dest_bmp->pixels[wy * dest_bmp->width + wx] = src_bmp->pixels[ry * src_bmp->width + rx];
                 }
@@ -15005,7 +14971,7 @@ static ActionVar bitmapDataPixelDissolve(SWFAppContext* app_context, ActionVar* 
         }
     }
 
-    r = makeF64(pd_return_seed ? (double)random_seed : (double)(int32_t)raw_idx);
+    r = makeF64((double)(int32_t)pd.state);
     return r;
 }
 
@@ -35713,6 +35679,55 @@ static int drawingSegDistHit(double px, double py, double x0, double y0,
 	return dist <= hw * hw;
 }
 
+// The same for a pending stroke wider than what it goes round: its outline, hole
+// included (stroke_outline.h). (px, py): the snapped point, local px. Returns -1
+// when the stroke is not that wide.
+static int drawingCmdOutlineHitTest(const DrawingState* ds, double px, double py,
+	double hw, int close_fill)
+{
+	size_t cap = 1;
+	for (u32 i = 0; i < ds->cmd_count; i++) cap += ds->cmds[i].type == 2 ? 65 : 1;
+	float* poly = (float*)malloc(cap * 2 * sizeof(float));
+	u32* starts = (u32*)malloc(((size_t)ds->cmd_count + 1) * sizeof(u32));
+	StrokeQuads quads = { 0 };
+	StrokeOutline ol;
+	u32 n = 0, nc = 0;
+	int hit = -1;
+	if (poly != NULL && starts != NULL) {
+		for (u32 i = 0; i < ds->cmd_count; i++) {
+			const DrawCmd* c = &ds->cmds[i];
+			if (c->type == 0 || nc == 0) starts[nc++] = n;
+			if (c->type == 2 && n > starts[nc - 1]) {
+				const float sx = poly[n * 2 - 2], sy = poly[n * 2 - 1];
+				CurveFlatten f = curve_flatten_init(sx, sy, c->cx, c->cy, c->x, c->y,
+				                                    drawingCurveFlattenTol());
+				int segs = curve_flatten_segs(&f);
+				if (segs > 64) segs = 64;
+				stroke_quads_add(&quads, n - 1, n - 1 + (u32)segs, c->cx, c->cy);
+				for (int k = 1; k < segs; k++, n++) {
+					float t = (float)k / (float)segs, u = 1.0f - t;
+					poly[n * 2] = u*u*sx + 2*u*t*c->cx + t*t*c->x;
+					poly[n * 2 + 1] = u*u*sy + 2*u*t*c->cy + t*t*c->y;
+				}
+			}
+			poly[n * 2] = c->x;
+			poly[n * 2 + 1] = c->y;
+			n++;
+		}
+		const StrokeOutlineStyle st = { (float)(hw * 20.0), ds->line_joints, ds->line_caps,
+		                                ds->line_miter };
+		if (stroke_outline_build(&ol, poly, n, starts, nc, close_fill, 0, 0, &quads, &st, NULL)) {
+			hit = stroke_outline_contains(&ol, px * 20.0 + STROKE_PICK_DX,
+			                              py * 20.0 + STROKE_PICK_DY);
+			stroke_outline_free(&ol);
+		}
+	}
+	free(quads.v);
+	free(starts);
+	free(poly);
+	return hit;
+}
+
 static int drawingCmdStrokeHitTest(const DrawingState* ds, double px, double py,
 	double hw, int close_fill)
 {
@@ -36170,29 +36185,11 @@ static void applyLineGradientStyleToMC(SWFAppContext* app_context, MovieClip* mc
 // Reproducing the SEGMENT COUNT (not just "a fine arc") is what makes our
 // polygon agree with Ruffle's to well under a pixel: a finer fan hugs the true
 // circle, which is strictly OUTSIDE lyon's inscribed chords.
-#define DRAWING_STROKE_TOL_TW 2.0f     // lyon's 0.1 px default, in twips
 // action.c is compiled without _DEFAULT_SOURCE, so <math.h> does not hand us
 // M_PI here (it appears in this file only inside a comment).
 #define DRAWING_STROKE_PI 3.14159265358979323846
 
-static u32 drawing_arc_segments(float radius_tw, float sweep_abs)
-{
-	if (!(radius_tw > 0.0f) || !(sweep_abs > 0.0f)) return 1;
-	// Finer at HIGH; same factor as avm2_display.c gfx_arc_segments.
-	float tol = DRAWING_STROKE_TOL_TW
-	            * (drawingCurveFlattenTol() < CURVE_FLATTEN_TOLERANCE ? 0.3f : 1.0f);
-	if (tol > radius_tw) tol = radius_tw;
-	float c = (radius_tw - tol) / radius_tw;
-	if (c < -1.0f) c = -1.0f; else if (c > 1.0f) c = 1.0f;
-	float step = 2.0f * acosf(c);
-	if (!(step > 1e-6f)) return 1;
-	float n_req = ceilf(sweep_abs / step);
-	if (!(n_req >= 1.0f)) n_req = 1.0f;
-	int subdiv = (int) lroundf(log2f(n_req));
-	if (subdiv < 0) subdiv = 0;
-	if (subdiv > 6) subdiv = 6;          // 64-segment ceiling
-	return 1u << subdiv;
-}
+#define drawing_arc_segments stroke_arc_segments
 
 // Upper bound on the vertices one join OR one cap can write at this
 // half-width, used to size the stroke vertex buffer.
@@ -36504,6 +36501,7 @@ static void drawingBuildStroke(DrawPath* path, float half_w)
 	free(path->stroke_soup_cen); path->stroke_soup_cen = NULL;
 	free(path->stroke_soup_sf); path->stroke_soup_sf = NULL;
 	path->stroke_soup_n = 0;
+	stroke_outline_free(&path->stroke_outline);
 	path->stroke_built_half_w = half_w;
 	if (poly == NULL || contour_count == 0) return;
 
@@ -36734,6 +36732,13 @@ static void drawingBuildStroke(DrawPath* path, float half_w)
 		// normalised CCW first) so each pixel is covered once. Opaque strokes
 		// are left alone (overlap is invisible, and md5-stable).
 		drawingUnionTranslucentStroke(path);
+		const StrokeOutlineStyle ost = { half_w, joints, caps, path->line_miter };
+		const StrokeOutlineTarget ot = { &path->line_verts, &path->line_vert_count,
+			&path->stroke_soup, &path->stroke_soup_cen, &path->stroke_soup_sf,
+			&path->stroke_soup_n, drawingUnionTris };
+		const StrokeQuads quads = { path->stroke_quads, path->stroke_quad_count, 0 };
+		stroke_outline_build(&path->stroke_outline, poly, poly_count, contour_starts,
+			contour_count, path->stroke_filled, 0, 0, &quads, &ost, &ot);
 	}
 	#undef _DR_CONTOUR_EXPLICIT_CLOSED
 	#undef _DR_CONTOUR_NEEDS_CLOSE
@@ -36756,6 +36761,7 @@ static void drawingFinalizePath(DrawingState* ds)
 	u32 poly_count = 0, poly_cap = 0;
 	u32* contour_starts = NULL;
 	u32 contour_count = 0, contour_cap = 0;
+	StrokeQuads quads = { 0 };
 
 	#define _DR_ADD_CONTOUR_START() do { \
 		if (contour_count >= contour_cap) { \
@@ -36790,6 +36796,8 @@ static void drawingFinalizePath(DrawingState* ds)
 			CurveFlatten cf_ = curve_flatten_init(sx, sy, c->cx, c->cy,
 			                                      c->x, c->y, drawingCurveFlattenTol());
 			int segs = curve_flatten_segs(&cf_);
+			if (ds->has_line && poly_count > contour_starts[contour_count - 1])
+				stroke_quads_add(&quads, poly_count - 1, poly_count - 1 + (u32) segs, c->cx, c->cy);
 			for (int seg = 1; seg <= segs; seg++) {
 				float t = (seg < cf_.count) ? curve_flatten_t(&cf_, seg) : 1.0f;
 				float u = 1.0f - t;
@@ -36936,6 +36944,9 @@ static void drawingFinalizePath(DrawingState* ds)
 	if (path->has_line && contour_count > 0) {
 		path->stroke_poly = poly;
 		path->stroke_poly_count = poly_count;
+		path->stroke_quads = quads.v;
+		path->stroke_quad_count = quads.n;
+		quads.v = NULL;
 		path->stroke_contours = contour_starts;
 		path->stroke_contour_count = contour_count;
 		path->stroke_filled = path->has_fill;
@@ -36945,6 +36956,7 @@ static void drawingFinalizePath(DrawingState* ds)
 		poly = NULL; contour_starts = NULL;  // ownership transferred to path
 	}
 
+	free(quads.v);
 	free(poly);
 	free(contour_starts);
 
@@ -37225,6 +37237,8 @@ static void drawingClear(MovieClip* mc)
 		free(ds->paths[i].stroke_soup);
 		free(ds->paths[i].stroke_soup_cen);
 		free(ds->paths[i].stroke_soup_sf);
+		free(ds->paths[i].stroke_quads);
+		stroke_outline_free(&ds->paths[i].stroke_outline);
 	}
 	free(ds->paths); ds->paths = NULL;
 	ds->path_count = ds->path_capacity = 0;
@@ -37435,6 +37449,7 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 		// (Flash oracle: lineStyle(1.5) draws as 1, 2.25 as 2).
 		info->line_soup = NULL;
 		info->line_soup_n = 0;
+		info->line_hole = NULL;
 		if (path->has_line && path->stroke_soup != NULL && path->stroke_soup_n > 0) {
 			float lw = path->line_width;
 			if (!(lw > 0.0f)) lw = 0.0f;
@@ -37448,6 +37463,7 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 			info->line_emitted_twips = 2.0f * path->stroke_built_half_w;
 			info->line_snap_flags = path->line_flags;
 			info->line_translucent = drawingStrokeIsTranslucent(path);
+			info->line_hole = path->stroke_outline.hole ? &path->stroke_outline : NULL;
 		}
 	}
 	return count;
@@ -37457,6 +37473,19 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 void actionDrawingUnionTris(float** verts, unsigned* count)
 {
 	drawingUnionTris(verts, count);
+}
+
+static const StrokeOutline* g_drawing_hole = NULL;
+
+static void drawing_hole_post(float** verts, unsigned* count)
+{
+	stroke_outline_post(g_drawing_hole, verts, count);
+}
+
+void (*actionDrawingHolePost(const StrokeOutline* ol))(float**, unsigned*)
+{
+	g_drawing_hole = ol;
+	return drawing_hole_post;
 }
 
 // ---------------------------------------------------------------------------
@@ -86416,8 +86445,10 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 											double _ws = (_sx > _sy) ? _sx : _sy;
 											double _minw = (_ws > 0.0) ? 1.0 / _ws : 1.0;
 											double _w = (_hds->line_w > _minw) ? _hds->line_w : _minw;
-											if (drawingCmdStrokeHitTest(_hds, klx, kly, 0.5 * _w, _pf))
-												hit = 1;
+											int _oh = drawingCmdOutlineHitTest(_hds, slx, sly, 0.5 * _w, _pf);
+											if (_oh < 0)
+												_oh = drawingCmdStrokeHitTest(_hds, klx, kly, 0.5 * _w, _pf);
+											if (_oh) hit = 1;
 										}
 									}
 									for (u32 _hdp = 0; _hdp < _hds->path_count && !hit; _hdp++) {
@@ -86460,6 +86491,13 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 												}
 												continue;  // hairline: distance only, skip its line triangles
 											}
+										}
+										// Wider than what it goes round: its outline, hole included
+										if (!hit && _hdpath->stroke_outline.pts != NULL) {
+											hit = stroke_outline_contains(&_hdpath->stroke_outline,
+											                              slx * 20.0 + STROKE_PICK_DX,
+											                              sly * 20.0 + STROKE_PICK_DY);
+											continue;
 										}
 										// Test line triangles
 										for (u32 _hdv = 0; _hdv + 5 < _hdpath->line_vert_count * 2 && !hit; _hdv += 6) {

@@ -420,51 +420,10 @@ the 293-line test causes this 4-line known-failure test to fail.
 > w2-disposition-land-oracle/tabindex/`) await an FP32 run. Stays ignored until a rule predicts
 > both the corpus row and the L3b captures.
 
-### `bitmap_data_thorough/pixelDissolve` — Flash's dissolve permutation is not Ruffle's Feistel (Ruffle panics)
+### ~~`bitmap_data_thorough/pixelDissolve`~~ — RESOLVED s31 (2026-12-24, `w3-avm2-3d-strokes`)
 
-> **Axis note (2026-08-01, session 9 pixel triage).** This entry is **trace-axis
-> only** — the diffs (~38 then, 20 since s26) are output *lines*. The test has no `[image_comparisons]`
-> block at all, so it disposes of nothing on the pixel side; earlier triage
-> prototypes wrongly carried it as an image disposition.
-
-<!-- image-axis: none -->
-
-
-**Ruffle test.toml:**
-```toml
-num_frames = 1
-known_failure.panic = "attempt to add with overflow"
-```
-
-**Status:** 1351 / 1371 (98.5%) match (was 1333, then 1335; +16 in s26
-`w1-trace-tail-audit`). The remaining 20 diff lines are the `pixelDissolve`
-return value and the dest pixel positions chosen by the permutation.
-
-**Mechanism (corrected s26, `SWFRecomp-CC-history:SWFRecompDocs/plans/session26-fanout-reports/w1-trace-tail-audit-report.md` §2):**
-Flash's dissolve permutation is not Ruffle's guessed Feistel: plain integer
-seeds diverge too, and Flash returns indices our permutation cannot reach.
-(The earlier text blamed coercion of non-integer seeds — `null`, `undefined`,
-`valueOf` — which was wrong.) On the 2×2 transparent block, seeds 0 / 2 / −1 / −2
-give Flash 2 / 1 / 2 / 1 vs ours 1 / 3 / 0 / 3, and Flash's `2` is unreachable
-from any start index under Ruffle's 1-round Feistel (`operations.rs:1748`,
-ported in `action.c`). Seeds 2 and 10 also differ, so Flash keys on more than
-`seed mod 4`; a 60-variant brute force matched at most 7/11 data points.
-
-**Fixed by s26 P2 (the +16):** `numPixels == 0` (`null`/`undefined`/`{}`/`0`)
-now returns `randomSeed` unchanged and still writes pixel (0,0); `numPixels < 0`
-is clamped to the full sequence length (Flash writes every pixel). The two
-return values on the negative-count blocks stay wrong (permutation lines).
-
-Ruffle panics with `attempt to add with overflow` while running this test, so
-no `output.ruffle.txt` exists for `ruffle_subset_match` to promote us. The
-expected `output.txt` was produced by Flash Player itself and IS the oracle;
-the Ruffle exporter cannot help because Ruffle's permutation is the guess
-being refuted.
-
-**Decision:** Accept; Ruffle known-failure (panic) prevents `ruffle_matched`
-promotion, and the remaining 20 lines need Flash's real permutation (L,
-unknowable without many more Flash captures). All sentinel return codes for
-missing/invalid args match.
+Passes line for line. Flash's order is a maximal-length shift register, not Ruffle's Feistel guess
+(`SWFModernRuntime/include/pixel_dissolve.h`; `RUFFLE_VS_FLASH_DIFFERENCES.md`, s31 w3-avm2-3d-strokes).
 
 ---
 
@@ -1235,7 +1194,7 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | `movieclip_hittest_shapeflag` | Hit test accuracy ('layers' shape geometry, line 71: FP32 true) | 0 (was 1) | **FIXED s30** w2-drift-smalls-land (recompiler layer marker) |
 | `movieclip_hittest_shapeflag` | Hit test accuracy (line 296: stroke minimum width ignored scale; FP32 false) | 0 (was 1) | **FIXED s30** w2-drift-smalls-land (scale-aware min stroke) |
 | `movieclip_hittest_shapeflag` | Hit test accuracy (Drawing API stroke tessellation) | 0 (was 1; line 137 no longer differs, s26) | Accept; tessellation boundary |
-| `bitmap_data_thorough/pixelDissolve` | Ruffle known failure (panic) + Flash's dissolve permutation is not Ruffle's Feistel (corrected s26) | 20 (trace lines; **no image comparison exists**; was ~38) | Accept; 98.5% match, no Ruffle oracle for `ruffle_matched` |
+| ~~`bitmap_data_thorough/pixelDissolve`~~ | **RESOLVED s31** (Flash's order recovered) | 0 | Removed from the ignore list |
 | `visual/video/colorconversion/h263` (**golden is NOT Flash**: B1 follow-up) | Spark IDCT precision, FAAN IDCT landed (Category 9) | 3 image outlier channels, max 1 | Accept (image axis only; trace passes). The single pixel (447,289) the FAAN arm predicted; tolerance 0 / max_outliers 0 upstream |
 | ~~`from_shumway/bitmapdata/getpixel-from-embedded`~~ | ~~JPEG decoder parity (Category 9)~~ | **0** | **RESOLVED 2026-11-24 (s27 `w2-jpeg-flash-decode`): IJG v7+ DCT-scaled chroma + truncating YCbCr reproduce Flash `200d04`; ignore entry pruned** |
 | ~~`visual/simple_shapes/masks`~~ | ~~Graphics: 1-sample rasteriser tie (Category 11)~~ | **0** | **RESOLVED 2026-10-16 (s22 `w2-float-verts`) — vertex quantization, not a tie; image-axis exclusion withdrawn** |

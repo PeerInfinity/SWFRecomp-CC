@@ -1,0 +1,13 @@
+# FP32 LNX golden (HIGH, Flash's default). Budgets = our outliers: the edges; the hole of the 100 px circle of radius 10 is up to 1 px off.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 8836
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 2722
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

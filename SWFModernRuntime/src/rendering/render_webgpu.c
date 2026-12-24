@@ -4374,6 +4374,10 @@ static size_t hairline_restage(WebGPURenderContext* ctx, size_t offset,
 {
 	if (hairline_run_n == 0 || num_verts == 0) return offset;
 	if (transform_id >= hairline_xform_slots) return offset;
+	// A perspective transform (an AVM2 object turned by rotationX / Y) is not the
+	// affine these rules work on: the stroke stays as built.
+	if (hairline_xform[(size_t) transform_id * 16 + 3] != 0.0f
+	    || hairline_xform[(size_t) transform_id * 16 + 7] != 0.0f) return offset;
 	const size_t end = offset + num_verts;
 
 	// First run ending after `offset` (runs are emitted in vertex order).
@@ -4604,6 +4608,7 @@ static int stroke_device_affine(const WebGPURenderContext* ctx, u32 transform_id
 {
 	if (hairline_xform == NULL || transform_id >= hairline_xform_slots) return 0;
 	const float* t = &hairline_xform[(size_t) transform_id * 16];
+	if (t[3] != 0.0f || t[7] != 0.0f) return 0;   // perspective: no affine
 	const float* p = hairline_stage;
 	const double a = (double) p[0] * t[0] + (double) p[4] * t[1];
 	const double b = (double) p[1] * t[0] + (double) p[5] * t[1];

@@ -51,6 +51,7 @@
 #include <memory/heap.h>
 #ifndef AVM2_BITMAP_KERNELS_ONLY
 #include <perlin_noise.h>
+#include <pixel_dissolve.h>
 #endif
 
 #include <avm2/avm2_gc.h>
@@ -1855,31 +1856,8 @@ static Avm2Value bd_histogram(Avm2Activation* act)
 }
 
 // ---------------------------------------------------------------------------
-// pixelDissolve (Feistel permutation, ported from Ruffle core/src/bitmap/operations.rs)
+// pixelDissolve (areas as Ruffle core/src/bitmap/operations.rs; order: pixel_dissolve.h)
 // ---------------------------------------------------------------------------
-
-static uint32_t feistel_block_size(uint32_t sequence_length)
-{
-	if (sequence_length < 2) sequence_length = 2;
-	uint32_t bit_number = 0, num = sequence_length - 1;
-	while (num > 0)
-	{
-		num /= 2;
-		bit_number++;
-	}
-	return bit_number + (bit_number % 2);
-}
-
-static uint32_t feistel_index(uint32_t raw, uint32_t block_size)
-{
-	uint32_t half = block_size / 2;
-	uint32_t h1 = raw >> half;
-	uint32_t h2 = raw & ((1u << half) - 1);
-	uint32_t fx = (h2 * h2 + 1) % (1u << half);
-	uint32_t nh1 = h2;
-	uint32_t nh2 = h1 ^ fx;
-	return (nh2 << half) | nh1;
-}
 
 static Avm2Value bd_pixel_dissolve(Avm2Activation* act)
 {
@@ -1929,18 +1907,14 @@ static Avm2Value bd_pixel_dissolve(Avm2Activation* act)
 	int32_t size_y = (int32_t) pr_h(&src_region);
 	pr_clamp_intersection(&dst_region, dx, dy, (int32_t) src_region.x_min,
 	                      (int32_t) src_region.y_min, size_x, size_y, &src_region);
-	// So does an area one pixel wide or high: Flash writes nothing there, not even
-	// its first pixel (same capture; the source of avm2/bitmapdata_pixeldissolve
-	// says so too).
-	if (pr_w(&dst_region) <= 1 || pr_h(&dst_region) <= 1)
+	// So does an area one pixel wide or high (pixel_dissolve.h).
+	PixelDissolve pd;
+	if (!pixel_dissolve_init(&pd, (int32_t) pr_w(&dst_region),
+	                         (int32_t) pr_h(&dst_region), random_seed, num_pixels))
 		return avm2_integer(random_seed);
 
-	uint32_t dw = pr_w(&dst_region);
 	uint32_t rox = src_region.x_min, roy = src_region.y_min;
 	uint32_t wox = dst_region.x_min, woy = dst_region.y_min;
-	uint32_t final_len = pr_w(&dst_region) * pr_h(&dst_region);
-	int64_t np = num_pixels;
-	if (np > (int64_t) final_len) np = (int64_t) final_len;
 	uint32_t setc = premul(fill_color, dst->transparency);
 
 	// write_pixel(base_point)
@@ -1954,31 +1928,10 @@ static Avm2Value bd_pixel_dissolve(Avm2Activation* act)
 
 	WRITE_PIXEL(0, 0);
 
-	uint32_t block_size = feistel_block_size(final_len);
-	uint32_t perm_len = 1u << block_size;
-	uint32_t raw = (uint32_t) ((int64_t) random_seed % (int64_t) perm_len);
-	// Rust: (random_seed % perm_len) as u32 — for negative seed the modulo is
-	// signed (can be negative), then cast to u32 (wrapping). Match that.
-	if (random_seed < 0)
-	{
-		int32_t m = (int32_t) ((int64_t) random_seed % (int64_t) perm_len);
-		raw = (uint32_t) m;
-	}
-	for (int64_t p = 0; p < np; p++)
-	{
-		uint32_t fpi = 0, loop = 0;
-		while ((fpi == 0 || fpi >= final_len) && final_len != 1)
-		{
-			raw = (raw + 1) % perm_len;
-			fpi = feistel_index(raw, block_size);
-			loop++;
-			if (loop > perm_len + 2) break;
-		}
-		uint32_t bx = fpi % dw, by = fpi / dw;
-		WRITE_PIXEL(bx, by);
-	}
+	uint32_t bx, by;
+	while (pixel_dissolve_next(&pd, &bx, &by)) WRITE_PIXEL(bx, by);
 	#undef WRITE_PIXEL
-	return avm2_integer((int32_t) raw);
+	return avm2_integer((int32_t) pd.state);
 }
 
 // ---------------------------------------------------------------------------

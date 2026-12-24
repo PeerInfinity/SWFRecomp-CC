@@ -8544,6 +8544,7 @@ static void tl_reset_display_state(Avm2Context* ctx, Avm2Object* line)
 	Avm2Value* is_3d = avm2_object_find_dynamic(line, "__m3dstub", 9);
 	if (is_3d != NULL) *is_3d = avm2_bool(false);
 	d->render_tz = 0;
+	d->is_3d = 0;
 	d->visible = 1;
 	d->mouse_enabled = d->mouse_children = 1;
 	d->double_click_enabled = 0;

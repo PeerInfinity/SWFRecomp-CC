@@ -49,6 +49,16 @@
 #define STROKE_FLAG_NO_HSCALE     2u
 #define STROKE_FLAG_NO_VSCALE     4u
 
+// The outline of a thick stroke (stroke_outline.h): closed contours in local
+// twips, one after another.
+typedef struct
+{
+	float*    pts;
+	uint32_t* ends;           // end index of each contour
+	uint32_t  n, count;
+	uint8_t   hole;           // painted from the outline (stroke_outline_paint)
+} StrokeOutline;
+
 typedef struct StrokeSnapSrc {
 	const float* xy;            // soup, local twips, n vertices
 	const float* cen;           // per-vertex centre, local twips

@@ -1817,7 +1817,7 @@ those. Behaviour marked unverified goes beyond either. **Decision for all:** mat
 - **`hitTestPoint` on a thick closed outline** (thick; `regression/avm2_thick_stroke_hit`,
   `avm2/graphics_draw_graphics_data`). A 255 px line round a 40 px square is not hit at the centre. Flash behaves as if
   it filled the two offset curves nonzero, inner corners joined by a straight edge. Our sample point is moved by a
-  fitted (-5, 8) twips. Unverified: whether the hole also shows when painted, and AVM1's `hitTest`.
+  fitted (-5, 8) twips. The hole is painted too, and AVM1 has it (s31 w3-avm2-3d-strokes entry).
 - **`rotationZ`** (`avm2/displayobject_rotation_z`). Setting it makes `transform.matrix` null and `matrix3D` live, with
   float32 sine and cosine; on a 2D object it reads 0 whatever `rotation` is. Ruffle treats the two as one property.
 - **`getObjectsUnderPoint`** (`from_shumway/getobjectsunderpoint`). The receiver is in the list when its own drawing is
@@ -1921,11 +1921,11 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w2-
 (FP32 LNX), graded by `regression/avm2_display_followups` and `regression/avm2_thick_stroke_paint`. Ruffle was read, not run, on them.
 
 - **Pen coordinates** go to the nearest twip: `moveTo` and `drawRect` at 9.33 read 9.35 from `getBounds`. Ruffle truncates (`Twips::from_pixels`).
-  Unverified: the other drawing methods, and an exact half twip (we take the even one).
+  The other drawing methods and half twips: s31 w3-avm2-3d-strokes entry.
 - **A thick closed outline has a hole** where its inner edge turns inside out: a 120 px line round a 40 px square leaves a 40 px diamond of
-  background. Ruffle fills it. Unverified: AVM1.
+  background. Ruffle fills it. AVM1 does the same (s31 w3-avm2-3d-strokes entry).
 - **`Transform.pixelBounds`** truncates the origin toward zero and rounds the size up, separately.
-- **`rotationZ`** drops a skew, reads 0 after NaN and 400 after 400; `rotation` then reads 400 too. Unverified: an infinity, and `scaleY`
+- **`rotationZ`** drops a skew, reads 0 after NaN and 400 after 400; `rotation` then reads 400 too. Unverified: `scaleY`
   after a skew was dropped.
 - **`BitmapData.pixelDissolve`** writes nothing, and returns the seed, when the area is one pixel wide or high, or `destPoint` is no int.
   Ruffle writes the first pixel. That one-pixel rule is also in the source of `avm2/bitmapdata_pixeldissolve`. Unverified: AVM1.
@@ -1970,3 +1970,23 @@ bilinearly (`render_webgpu.c` `BITMAP_MIP_VS`; fixtures `regression/avm2_minifie
 
 **Decision:** match Flash; the golden and the budgets are swapped through `flash_fixes`. Ours is 54 channels over tolerance 2 from FP32 HIGH and none
 over 12. Prune criterion: upstream records the golden at HIGH, or sets the test to LOW.
+
+## s31 3D rotation, curve bounds, thick curved outlines and pixelDissolve (s31 w3-avm2-3d-strokes, 2026-12-24)
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-avm2-display-followups-oracle/*.lnx.txt` and `*.lnx.png` (FP32 LNX). Ruffle was read, not run, on them.
+**Decision for all:** match Flash. Prune criterion: Ruffle passes the named fixtures.
+
+- **`rotationX`, `rotationY`, `rotationZ`, `scaleZ`, `z`** (`regression/avm2_rotation3d`). The matrix is scale, then the X, Y and Z turns, then the
+  position, in float32. The angles read back as written; an infinity stays, NaN reads 0. `width` and `height` are those of the corners in
+  perspective (55 degrees over the stage, centred on it), to a quarter pixel and then outwards to whole pixels. Ruffle has stubs. Flash
+  draws the object in that perspective too, as we do, but half a pixel right and down of ours, and it samples a turned `Bitmap` bilinearly
+  (`w3-avm2-3d-strokes-oracle/turned_paint.lnx.png`; not matched yet).
+- **`curveTo` and `cubicCurveTo` bounds** (`regression/avm2_pen_rounding`) are those of the curve, not of its control points. All drawing methods
+  round to the nearest twip; an exact half goes to the even one. Ruffle truncates the coordinates.
+- **AVM1 thick closed outlines** have the hole as well, painted and in `hitTest(x, y, true)` (`regression/avm1_thick_stroke`). Ruffle fills it.
+- **The hole of a thick curved outline has corners** (`regression/avm2_thick_curve_paint`). Flash offsets each quadratic as a quadratic and
+  scales its control arm by the unsigned ratio of the chords, so an edge that has turned inside out bows the wrong way. A quadratic that turns by
+  143 degrees is cut in two first, one of 90 is not. Unverified: where between them the limit lies.
+- **`BitmapData.pixelDissolve`** (`regression/avm2_pixel_dissolve_order`, AVM1 `bitmap_data_thorough/pixelDissolve`) visits the pixels in the
+  order of a maximal-length shift register ("A Digital Dissolve Effect", Graphics Gems) and returns the register's state. Ruffle guesses a
+  Feistel permutation. Unverified: registers of 5 bits and more (areas over 16 pixels).

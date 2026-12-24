@@ -78,7 +78,7 @@ more, so **about 85 of the 131 rm rows are real Flash gaps** (re-derive per row 
 (`ActionOrderTest3/4/5`, `PlaceAndRemove`, `extend_test`; s30 moved `test11` and `_test4` to pass), the AVM1
 native-object enumeration rows (`global_instance_decls`, `global_proto_decls_delete`, `argstest-v6/7/8`; s30 moved
 `global_proto_decls` to rm), `globals_monkeypatch`, `external_interface_monkeypatch`, `set_property_values/swf4`,
-`date`, `pixelDissolve`, `movieclip_hittest_shapeflag` (4 device-font lines, ACCEPTED), `sandbox_type_remote` ×2,
+`date`, `movieclip_hittest_shapeflag` (4 device-font lines, ACCEPTED), `sandbox_type_remote` ×2,
 `avm2/avm1_root`, `bom`, `loader_load`, `verify_method_info_duplicate`, `eforin_001/002`, `GradientFillTest`,
 `RegisterClassTest4`, `matrix_accuracy_test1`, shumway `esc`, `mixed_avm/avm1_loads_avm2`, and shumway
 `as3-loader/bug1157243/empty` (the known ±1 load intermittent: it passes locally and in most CI runs).

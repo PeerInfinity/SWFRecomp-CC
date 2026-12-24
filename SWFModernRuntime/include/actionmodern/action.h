@@ -4,6 +4,7 @@
 #include <variables.h>
 #include <stackvalue.h>
 #include <setjmp.h>
+#include <stroke_snap.h>
 
 // SWF version — set at startup from constants.h, controls runtime behavior
 extern int g_swf_version;
@@ -785,6 +786,9 @@ typedef struct {
 	// caps: the device width is too wide for any seam-splitting snap
 	// (action.c drawing_seam_join_wanted). 0 (memset) = seam caps.
 	u8 stroke_seam_join;
+	struct StrokeQuad* stroke_quads;  // the curves in stroke_poly (stroke_outline.h)
+	u32 stroke_quad_count;
+	StrokeOutline stroke_outline;  // of a stroke wider than what it goes round
 } DrawPath;
 
 typedef struct {
@@ -888,11 +892,14 @@ typedef struct {
 	float line_emitted_twips;  // full width the soup was built at
 	u32 line_snap_flags;
 	int line_translucent;      // the soup needs the union post-pass
+	const StrokeOutline* line_hole;  // painted from its outline (actionDrawingHolePost)
 } DrawingRenderInfo;
 
 // Non-zero union of a stroke triangle soup (translucent drawing-API strokes);
 // the renderer's StrokeSnapSrc.post for AVM1 (s28 n-drawapi-stroke-snap).
 void actionDrawingUnionTris(float** verts, unsigned* count);
+// The same for a stroke with a painted hole: names the outline, returns the hook.
+void (*actionDrawingHolePost(const StrokeOutline* ol))(float**, unsigned*);
 
 typedef void (*DrawingRenderCallback)(const DrawingRenderInfo* info, void* user_data);
 int actionIterateDrawings(DrawingRenderCallback cb, void* user_data);
