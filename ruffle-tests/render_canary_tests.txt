@@ -921,3 +921,8 @@ regression/avm2_curve_split                         # stroke_pts_quad           
 # s31 w3-attach-bitmap: AVM1 attachBitmap (sampler, origin snap, hard edges at HIGH)
 regression/avm1_attach_bitmap_high                  # smoothing argument, mips, HIGH  1 cmp
 regression/avm1_attach_bitmap_low                   # the same at LOW                 1 cmp
+# s31 w3-low-curves: LOW curves walked row by row and round joins / caps as 45-degree
+#   curves (render_webgpu.c lqs_bent, lqs_fan). FP32 LOW captures.
+# tier=1
+regression/lowq_curve_probe                         # one curve per cell, LOW           1 cmp
+regression/lowq_join_probe                          # round joins / caps, LOW           1 cmp

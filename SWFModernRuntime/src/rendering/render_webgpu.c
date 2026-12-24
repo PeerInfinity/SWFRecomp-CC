@@ -5013,16 +5013,9 @@ static void lqs_line(double x0, double y0, double x1, double y1, int w)
 //    straight, (2, -1) is not. 111 glyph curves of regression/
 //    lowq_glyph_probe_df2 (FP32 LOW): 11 wrong rows of 517, any other count
 //    gives 145 or more; two of the eight octants of a radius-10 circle.
-//  - FITTED, for d < 9: 32 chords with a lead of 0.22 px. 377 curves of the
-//    same probe: 147 wrong rows of 2777, against 247 for the best plain count.
-//    Not used in the fit: visual/simple_shapes/heavy_tesselation, 7285 -> 6350.
-//  - FITTED, larger curves: the power of two >= |a| / 1.5, no lead: 32 for
-//    circles of radius 77 and 100, 64 for a 275 x 200 px ellipse (FP32 LOW
-//    captures of visual/avm2_button_scroll_rect, avm2/
-//    displayobject_opaque_background, visual/simple_shapes/masks).
-//    Known wrong for |a| near 26: the circles of avm2/displayobject_mask and
-//    mouse_pick_dobj_mask want 16, a smaller circle wants 32.
-// Flash's own stepping of a bent curve is not known (s31 w3-low-residues).
+//  - Every other fill curve and thick-stroke edge is walked row by row, see
+//    lqs_bent. SWF_LOWQ_SCAN_WALK=0 restores the fitted chord counts below (32
+//    with a 0.22 px lead for d < 9, else the power of two >= |a| / 1.5).
 // lead == NULL: a thin stroke, drawn chord by chord, always by the last rule.
 static int lowq_scan_segs(double ax, double ay, double* lead)
 {
@@ -5039,10 +5032,73 @@ static int lowq_scan_segs(double ax, double ay, double* lead)
 	return n;
 }
 
+// A bent curve is walked down from its top end. Per row, with X = x'(t) and
+// Y = y'(t), a = y'' / 2, ax = x'' / 2 and a look-ahead d in t:
+//     slope = (X + ax d) / (Y + a d),  x += slope,  t += 1 / (Y + a d)
+// and neither x nor t is ever put back on the curve. d is
+//  - first row: the whole chord that covers the row, to the nearest 1 / (2 h)
+//    of t, when the curve steepens (a > 0); none when it flattens (a < 0);
+//  - later rows (and a = 0): half that chord; on rows 1 to 3 of a curve that
+//    starts flat, rounded down to a multiple of 1 / (2 h).
+// Flash Player 32, LOW: 52 wrong rows of 3300 on the 132 bent curves
+// of regression/lowq_curve_probe and 118 of 2777 on the glyph curves of
+// lowq_glyph_probe_df2; the fitted chord counts give 299 and 152. Not
+// used to find it: visual/simple_shapes/heavy_tesselation 6344 -> 3199 px,
+// avm2/displayobject_mask 8 -> 0, the two mouse_pick_dobj_mask rows 37 -> 2.
+// The rounding on rows 1 to 3 is fitted; the rest has no constant.
+static double lqs_ahead(double a, double Y, double u, int first, int flat)
+{
+	const double D = Y * Y + 4.0 * a;
+	const double d = 1.0 / fmax(Y + sqrt(fmax(0.0, D)), 1e-9);   // half the chord
+	if (first && a > 0.0) return fmax(1.0, floor(2.0 * d / u + 0.5 + 1e-9)) * u;
+	if (first) return a < 0.0 ? 0.0 : d;
+	return flat ? floor(d / u + 1e-9) * u : d;
+}
+
+// A bent curve that only goes down, (0, 0) - c - e relative to its top end
+// (x0, y0). Path points are whole px here.
+static void lqs_bent(double x0, double y0, double cx, double cy, double ex, double ey, int w)
+{
+	const int end = (int) ceil(y0 + ey < lqs_y1 ? y0 + ey : (double) lqs_y1);
+	const double ax = ex - 2.0 * cx, a = ey - 2.0 * cy;
+	const int flat = a > 0.0 && cy < 1e-6;
+	int r = (int) ceil(y0);
+	double x = x0, t = 0.0;
+	const int cut = r + 3;   // rows 1 to 3 (regression/lowq_curve_probe)
+	for (int first = 1; r < end; r++, first = 0)
+	{
+		if (r >= lqs_y0) lqs_add(r, x, w);
+		const double X = 2.0 * (cx + ax * t);
+		const double Y = fmax(0.0, 2.0 * (cy + a * t));
+		const double d = lqs_ahead(a, Y, 0.5 / ey, first, flat && r <= cut);
+		const double e = fmax(Y + a * d, 1e-6);
+		x = floor((x + (X + ax * d) / e) * 1048576.0 + 0.5) / 1048576.0;   // keep ties
+		t += 1.0 / e;
+	}
+}
+
 static void lqs_quad(double x0, double y0, double cx, double cy, double x1, double y1, int w)
 {
+	static int walk = -1;
+	if (walk < 0) walk = lowq_scan_opt("SWF_LOWQ_SCAN_WALK", 1);
 	double lead;
-	const int n = lowq_scan_segs(x0 - 2.0 * cx + x1, y0 - 2.0 * cy + y1, &lead);
+	const double A = x0 - 2.0 * cx + x1, B = y0 - 2.0 * cy + y1;
+	const int n = lowq_scan_segs(A, B, &lead);
+	if (walk && n > 1 && (cy - y0) * (y1 - cy) >= 0.0)
+	{
+		if (y1 > y0) lqs_bent(x0, y0, cx - x0, cy - y0, x1 - x0, y1 - y0, w);
+		else if (y1 < y0) lqs_bent(x1, y1, cx - x1, cy - y1, x0 - x1, y0 - y1, -w);
+		return;
+	}
+	if (walk && n > 1)   // turns back in y: two curves that meet on a whole px
+	{
+		const double t = (y0 - cy) / B, u = 1.0 - t;
+		const double lx = lqs_rhe(u * x0 + t * cx), rx = lqs_rhe(u * cx + t * x1), my = lqs_rhe(u * y0 + t * cy);
+		const double mx = lqs_rhe(u * u * x0 + 2.0 * u * t * cx + t * t * x1);
+		if (my != y0) lqs_quad(x0, y0, lx, my, mx, my, w);
+		if (my != y1) lqs_quad(mx, my, rx, my, x1, y1, w);
+		return;
+	}
 	double P[65][2], C[65][2];
 	for (int i = 0; i <= n; i++)
 	{
@@ -5271,7 +5327,9 @@ static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const doub
 //           LQS_FULL_JOIN);
 //   W >= 4  the outline of half width h = W / 2 (integer division: 5 draws as
 //           4), every offset vector rounded to whole px; round caps and joins
-//           are the chords of 45-degree arcs, their points rounded too. At
+//           are 45-degree arcs, their points rounded too (exact in most cells of
+//           regression/lowq_join_probe where the leg is a multiple of 45
+//           degrees; caps at other angles are not solved). At
 //           h = 2 an axis-aligned or 45-degree line has no caps.
 // (regression/lowq_stroke_probe, Flash Player 32.) The segments are one
 // non-zero union, so a translucent stroke paints each pixel once.
@@ -5312,21 +5370,25 @@ static void lqs_arc_pt(double cx, double cy, double h, double a, double out[2])
 	out[1] = lqs_rhe(cy + h * sin(a));
 }
 
-// Fan from angle a0 over sweep (signed), chords of 45 degrees.
+// Fan from angle a0 over sweep (signed): arcs of 45 degrees from a0, the last
+// one shorter, each a curve whose three points round to whole px.
 static void lqs_fan(double cx, double cy, double h, double a0, double sweep)
 {
-	double P[11][2];
-	int n = 0;
-	P[n][0] = cx; P[n][1] = cy; n++;
-	const double step = sweep > 0.0 ? LQS_PI / 4.0 : -LQS_PI / 4.0;
+	const int w = sweep > 0.0 ? 1 : -1;
 	const int m = (int) ceil(fabs(sweep) / (LQS_PI / 4.0) - 1e-6);
-	for (int i = 0; i < m && n < 10; i++)
+	double a = a0, p[2], c[2], q[2];
+	lqs_arc_pt(cx, cy, h, a0, p);
+	lqs_line(cx, cy, p[0], p[1], w);
+	for (int i = 1; i <= m; i++)
 	{
-		lqs_arc_pt(cx, cy, h, a0 + i * step, P[n]);
-		n++;
+		const double b = i == m ? a0 + sweep : a0 + w * i * (LQS_PI / 4.0);
+		lqs_arc_pt(cx, cy, h / cos(0.5 * (b - a)), 0.5 * (a + b), c);
+		lqs_arc_pt(cx, cy, h, b, q);
+		lqs_quad(p[0], p[1], c[0], c[1], q[0], q[1], w);
+		p[0] = q[0]; p[1] = q[1];
+		a = b;
 	}
-	lqs_arc_pt(cx, cy, h, a0 + sweep, P[n]); n++;
-	lqs_poly((const double (*)[2]) P, n);
+	lqs_line(p[0], p[1], cx, cy, w);
 }
 
 typedef struct { double x0, y0, cx, cy, x1, y1; int curve; } LqsSeg;

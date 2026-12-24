@@ -1,0 +1,13 @@
+num_ticks = 1
+
+# s31 w3-low-curves. Golden = Flash Player 32 quality LOW (Linux capture).
+# Round joins and caps, stroke widths 4 to 12 (rows), turns of 30, 45, 60, 90,
+# 120 and 135 degrees in two quadrants (columns) (render_webgpu.c lqs_fan).
+# Budget = the measured residual, 396 px (1188 channels): mostly the end caps of legs that are
+# not at a multiple of 45 degrees, which are not solved.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 1188
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

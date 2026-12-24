@@ -1,11 +1,12 @@
 # FP32 Linux capture at quality low. Inside the shapes everything is exact; the
-# budget is the outline of the circle.
+# budget was the outline of the circle (138 channels); s31 w3-low-curves draws
+# it exactly.
 # See regression/README.md.
 num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 0
-max_outliers = 138
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

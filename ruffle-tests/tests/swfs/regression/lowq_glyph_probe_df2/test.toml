@@ -12,10 +12,10 @@ num_ticks = 1
 # for SWF >= 7 (this SWF is version 8). The rest: glyph raster (chords) and
 # the 48 px row's baseline, which sits 1 px lower in Flash.
 # s31 w3-low-residues: 5673 channels with the LOW scan (render_webgpu.c lowq_scan);
-# the budget was 12891.
+# the budget was 12891. s31 w3-low-curves: 5316 (lqs_bent); the budget was 5700.
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 5700
+max_outliers = 5350
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }
