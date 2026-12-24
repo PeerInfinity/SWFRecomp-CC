@@ -2097,3 +2097,17 @@ output is each test's `output.ruffle.txt`. **Decision for all:** match Flash. Pr
   `Warning: Object is not a function` (100 times, then `Warning: Reached warning limit of 100`). `_name` of an object is `""`. Ruffle stores 0 for the strings.
 - **SWF 4 scales** are read from the 16.16 matrix: `_xscale = 2` reads 1.9989013671875, `-5` reads 4.998779296875. `_rotation` reads 90 while `_xscale` is 0.
 - UNVERIFIED: SWF 4 `_rotation` of a clip with a non-zero scale (ours: the value set), and which SWF 4 strings with spaces, signs or exponents are numbers.
+
+## s32 AVM1 strokes, bounds and buttons (s32 w1-avm1-captured-rules, 2026-12-24)
+
+FP32 captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/`. Ruffle was not run on these movies.
+
+- **`hitTest(x, y, true)` on Drawing API strokes** (`regression/avm1_hittest_strokes`): the point goes to a whole stage pixel, a
+  half to the even one; a straight stroke of 1 to 3 px covers whole pixels, a wider one a rectangle on the quarter-pixel grid.
+- **`getBounds` of drawn paths** (`regression/avm1_pen_rounding`, SWF 8): coordinates are cut toward zero to a twip, a line adds
+  half of its width cut to whole px, and the extreme of a curve carries the rounding of 16.16 arithmetic (up to 1.5 twips).
+  In an SWF 6 movie a curve counts by its control point (`from_gnash/misc-ming.all/DrawingApiTest` line 154).
+- **Native members of a placed button** (`regression/avm1_button_members_swf{6,7,8,9}`): `tabIndex`, and from SWF 8 `blendMode`,
+  `cacheAsBitmap`, `filters` and `scale9Grid`, never are own properties and `delete` returns false.
+- **Instance numbers after a rewind over a button** (`regression/avm1_button_rewind_*`): one for an unnamed button and one for each
+  unnamed child of its UP state, also when the button itself has a name.

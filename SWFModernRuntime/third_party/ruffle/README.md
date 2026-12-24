@@ -73,7 +73,7 @@ Generated tables (`unicode_case_tables.h`, `avm1_native_table.inc`) come from Ru
 | SWFModernRuntime/src/actionmodern/action.c | copyPixelsUnpremultiplyRound | core/src/bitmap/operations.rs (copy_pixels_with_alpha_source, :1214) | close model |  |  |
 | SWFModernRuntime/src/actionmodern/action.c | decimal_shift | core/src/avm1/value.rs (decimal_shift) | port |  |  |
 | SWFModernRuntime/src/actionmodern/action.c | drawingGenerateGradientRamp (256-texel walk) | render/wgpu/src/mesh.rs (CommonGradient::new) | close model |  |  |
-| SWFModernRuntime/src/actionmodern/action.c | drawingSegDistHit + stroke hit test over pending cmds | render/src/shape_utils.rs (draw_command_stroke_hit_test / hit_test_stroke) | port |  |  |
+| SWFModernRuntime/src/actionmodern/action.c | drawingCmdStrokeHitTest: stroke hit test over pending cmds (the distance test itself was replaced in s32) | render/src/shape_utils.rs (draw_command_stroke_hit_test / hit_test_stroke) | port |  |  |
 | SWFModernRuntime/src/actionmodern/action.c | drawingWindingLine / drawingCmdWindingHitTest | render/src/shape_utils.rs (winding_number_line, :991) | close model |  |  |
 | SWFModernRuntime/src/actionmodern/action.c | flash.geom Point / Matrix / Rectangle methods (pointClone..rectUnion, section header ~11298) | core/src/avm1/globals/flash/geom/Point.as, Rectangle.as, Matrix.as | port | 82b84d3e5 / c717e9dc8 / ee9791463 |  |
 | SWFModernRuntime/src/actionmodern/action.c | flash_format_double | core/src/avm1/value.rs (f64_to_string, :627-809) | port |  |  |

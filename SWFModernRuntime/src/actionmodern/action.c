@@ -5626,6 +5626,7 @@ static void avm1MinSwfTagObject(ASObject* o, const char* path);
 static u16 avm1MinSwfWriteKeep(void);
 static int avm1MinSwfMcMethodHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len);
 static int avm1MinSwfMcAccessorHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len);
+static int buttonMemberIsAccessor(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len);
 static void avm1MinSwfDropFieldDefaults(SWFAppContext* app_context, ASObject* props);
 
 // Add a stub function property to a prototype object.
@@ -35843,22 +35844,6 @@ static double htSnapStagePx(double stage_twips)
 	return nearbyint(px);   // default rounding mode = half-to-even
 }
 
-// The point the STROKE tests use. Flash's strokes are hit as if they lay half a stage
-// pixel right and down of their centreline: a hairline at x = 300 covers [300, 301],
-// so with rule 3's ties a vertical one is missed at x = 300 and a horizontal one is
-// hit at its own y (regression/avm1_hittest_hairline, all 26 lines), and a 1.8 px
-// stroke is missed 0.71 px up-left of its centreline (gnash DrawingApiTest.as:261).
-// (dx, dy) is the snapped stage point relative to the clip's origin; the result is in
-// the clip's local px, nudged down and then left to settle the ties.
-static void htStrokePointLocal(double dx, double dy,
-	double a, double b, double c, double d, double inv_det, double* lx, double* ly)
-{
-	dx -= 0.5 + 1e-6;
-	dy -= 0.5 - 1e-4;
-	*lx = (d * dx - c * dy) * inv_det;
-	*ly = (-b * dx + a * dy) * inv_det;
-}
-
 static double htQuarterPx(double v) { return floor(v * 4.0 + 0.5) / 4.0; }
 
 // Edge function sign of (px, py) against edge a->b, with the tie broken by
@@ -36028,36 +36013,208 @@ static int drawingCmdWindingHitTestStage(const DrawingState* ds,
 	return drawingCmdWindingHitTestCtx(ds, &w);
 }
 
-// s25 w1-pixel-drawing PROTOTYPE: port of Ruffle render/src/shape_utils.rs
-// draw_command_stroke_hit_test / hit_test_stroke over the PENDING command list
-// (round caps/joins: distance to the closest point of each segment). Curves are
-// flattened finely; Ruffle solves the cubic exactly, which only differs on the
-// stroke boundary itself.
-static int drawingSegDistHit(double px, double py, double x0, double y0,
-	double x1, double y1, double hw)
+// ---------------------------------------------------------------------------
+// FP32's `hitTest(x, y, true)` on a Drawing-API stroke (regression/
+// avm1_hittest_strokes and avm1_hittest_hairline). The point is the whole
+// stage pixel of htSnapStagePx, as for fills. The stroke has the shape that
+// Flash paints at HIGH (stroke_snap.h), in stage px:
+//  - u = round(4 * width); W = 1 for u <= 4, 2 for u == 8, 3 for u == 12, else
+//    the width is floor(u / 2) / 2. A lineStyle width is cut to whole px first.
+//  - A horizontal or vertical segment of W = 1..3 is the whole-pixel band
+//    [L, L + W), L = floor((E - 2W + 2) / 4), E its place in 1/4 px; a wider
+//    one is a rectangle on the 1/4-px grid. Edge ties go as for fills.
+//  - Any other segment is its plain outline, tested HT_SLANT_DX / DY from the point.
+//    Fitted: the captured slants run 2:1, so they fix the offset across that slope
+//    only. (-10, 6) twips is the best pair that also misses a 1.8-px 45-degree stroke
+//    0.71 px up-left of its centre line (FP32, gnash DrawingApiTest.as:261, SWF 6),
+//    which STROKE_PICK_DX / DY of the thick outlines (stroke_outline.h) hits.
+//  - The point must lie in the clip's bounds on the 1/4-px grid, a hairline
+//    counting 1/4 px to each side. So the right side of a 1-px square at a whole
+//    pixel, whose band starts there, is never hit.
+// Open: 7 of the capture's 298 lines (regression/avm1_hittest_strokes leaves them
+// out), slanted and curved strokes whose edge passes within 1/4 px of the point. No outline on the 1/4-px grid gives them all:
+// the 2-px slant is hit at (200, 201) with the clip at (200.25, 200.35) and not
+// with it 1/4 px further right and down.
+// Not captured: round and square caps, joins.
+#define HT_SLANT_DX (-10.0)
+#define HT_SLANT_DY 6.0
+typedef struct {
+	const double* m;       // the clip's world matrix, stage px
+	double px, py;         // the snapped stage point
+	double gate[4];        // the clip's world bounds, stage px: x0, y0, x1, y1
+} HtStage;
+
+typedef struct { double w; int W; } HtPen;   // device width in px; snapped width or 0
+
+static HtPen htStrokePen(float line_w, u8 flags, const double* m)
 {
-	if (px < fmin(x0, x1) - hw || px > fmax(x0, x1) + hw) return 0;
-	if (py < fmin(y0, y1) - hw || py > fmax(y0, y1) + hw) return 0;
-	double abx = x1 - x0, aby = y1 - y0, apx = px - x0, apy = py - y0;
-	double dot_a = abx * apx + aby * apy, dist;
-	if (dot_a <= 0.0) dist = apx * apx + apy * apy;
-	else {
-		double bpx = px - x1, bpy = py - y1;
-		double dot_b = abx * bpx + aby * bpy;
-		if (dot_b >= 0.0) dist = bpx * bpx + bpy * bpy;
-		else {
-			double len = abx * abx + aby * aby;
-			double ex = apx - dot_a * abx / len, ey = apy - dot_a * aby / len;
-			dist = ex * ex + ey * ey;
-		}
-	}
-	return dist <= hw * hw;
+	double s = hypot(m[0] + m[2], m[1] + m[3]) / sqrt(2.0);
+	const int no = flags & (STROKE_FLAG_NO_HSCALE | STROKE_FLAG_NO_VSCALE);
+	if (no == (STROKE_FLAG_NO_HSCALE | STROKE_FLAG_NO_VSCALE)) s = 1.0;
+	else if (no == STROKE_FLAG_NO_VSCALE) s = fabs(m[0] + m[2]);
+	else if (no == STROKE_FLAG_NO_HSCALE) s = fabs(m[1] + m[3]);
+	const double u = floor(4.0 * floor(line_w) * s + 0.5);
+	HtPen p = { 0.0, 0 };
+	if (flags & STROKE_FLAG_PIXEL_HINTING) p.W = u < 8.0 ? 1 : (int) (u / 4.0);
+	else if (u <= 4.0) p.W = 1;
+	else if (u == 8.0) p.W = 2;
+	else if (u == 12.0) p.W = 3;
+	p.w = p.W ? (double) p.W : floor(u / 2.0) / 2.0;
+	return p;
 }
 
-// The same for a pending stroke wider than what it goes round: its outline, hole
-// included (stroke_outline.h). (px, py): the snapped point, local px. Returns -1
-// when the stroke is not that wide.
-static int drawingCmdOutlineHitTest(const DrawingState* ds, double px, double py,
+// The span [lo, hi) of an axis-aligned stroke across its direction; c: 1/4-px place.
+static void htStrokeBand(double c, HtPen p, double* lo, double* hi)
+{
+	*lo = p.W ? floor((4.0 * c - 2.0 * p.W + 2.0) / 4.0) : c - 0.5 * p.w;
+	*hi = *lo + p.w;
+}
+
+// The gate of the comment above, for a stroke of declared width line_w.
+static int htStrokeGate(const HtStage* st, float line_w)
+{
+	const double q = floor(line_w) < 1.0 ? 0.25 : 0.0;
+	return htQuarterPx(st->gate[0] - q) <= st->px && st->px <= htQuarterPx(st->gate[2] + q)
+	    && htQuarterPx(st->gate[1] - q) <= st->py && st->py <= htQuarterPx(st->gate[3] + q);
+}
+
+static int htInDisc(double x, double y, double cx, double cy, double r)
+{
+	return (x - cx) * (x - cx) + (y - cy) * (y - cy) < r * r;
+}
+
+typedef struct { double x, y; int whole; } HtVert;   // stage px; whole: a path point
+
+static HtVert htStrokeVert(const double* m, const float* p)
+{
+	const double tx = p[0] * 20.0, ty = p[1] * 20.0;
+	HtVert v = { m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5], 0 };
+	// The inner points of a flattened curve are no path points: they stay put.
+	v.whole = fabs(tx - rint(tx)) < 1e-3 && fabs(ty - rint(ty)) < 1e-3;
+	if (v.whole) { v.x = htQuarterPx(v.x); v.y = htQuarterPx(v.y); }
+	return v;
+}
+
+// 1 = horizontal, 2 = vertical, 0 = neither (or no length).
+static int htStrokeAxis(const HtVert* a, const HtVert* b)
+{
+	const int h = fabs(a->y - b->y) < 1e-9, v = fabs(a->x - b->x) < 1e-9;
+	return h == v || !a->whole || !b->whole ? 0 : h ? 1 : 2;
+}
+
+// ea, eb: how far a square cap carries the segment past its ends.
+static int htStrokeSegment(const HtStage* st, const HtVert* a, const HtVert* b, HtPen p,
+	double ea, double eb)
+{
+	const int axis = htStrokeAxis(a, b);
+	double lo, hi;
+	if (axis != 0) {
+		const double c0 = axis == 1 ? a->x : a->y, c1 = axis == 1 ? b->x : b->y;
+		const double e0 = c0 < c1 ? c0 - ea : c1 - eb, e1 = c0 < c1 ? c1 + eb : c0 + ea;
+		htStrokeBand(axis == 1 ? a->y : a->x, p, &lo, &hi);
+		return axis == 1 ? e0 < st->px && st->px <= e1 && lo <= st->py && st->py < hi
+		                 : lo < st->px && st->px <= hi && e0 <= st->py && st->py < e1;
+	}
+	const double dx = b->x - a->x, dy = b->y - a->y, len = hypot(dx, dy);
+	if (len < 1e-9) return 0;
+	const double qx = st->px + HT_SLANT_DX / 20.0 - a->x;
+	const double qy = st->py + HT_SLANT_DY / 20.0 - a->y;
+	const double along = (qx * dx + qy * dy) / len, off = (qy * dx - qx * dy) / len;
+	return along >= -ea && along <= len + eb && fabs(off) <= 0.5 * p.w + 1e-7;
+}
+
+// The corner between the segments a-b and b-c.
+static int htStrokeJoin(const HtStage* st, const HtVert* a, const HtVert* b, const HtVert* c,
+	HtPen p, u8 joints, float miter)
+{
+	const double h = 0.5 * p.w;
+	double ux = b->x - a->x, uy = b->y - a->y, vx = c->x - b->x, vy = c->y - b->y;
+	const double lu = hypot(ux, uy), lv = hypot(vx, vy);
+	if (lu < 1e-9 || lv < 1e-9) return 0;
+	ux /= lu; uy /= lu; vx /= lv; vy /= lv;
+	const int aa = htStrokeAxis(a, b), ac = htStrokeAxis(b, c);
+	const double dot = ux * vx + uy * vy, cross = ux * vy - uy * vx;
+	double x = st->px, y = st->py, bx = b->x, by = b->y;
+	if (aa == 0 || ac == 0) { x += HT_SLANT_DX / 20.0; y += HT_SLANT_DY / 20.0; }
+	else {
+		// Both bands: the corner is where they meet. The nudge settles ties as fills do.
+		double lo, hi;
+		x -= 1e-6; y += 1e-5;
+		if (aa != ac) {
+			htStrokeBand(b->x, p, &lo, &hi); bx = 0.5 * (lo + hi);
+			htStrokeBand(b->y, p, &lo, &hi); by = 0.5 * (lo + hi);
+		}
+	}
+	// Round, or the slight turn between two chords of a curve.
+	if (joints == 0 || dot > 0.9) return htInDisc(x, y, bx, by, h);
+	const double sd = cross > 0.0 ? -1.0 : 1.0;   // the outer side
+	const double n0x = -uy * sd * h, n0y = ux * sd * h, n1x = -vy * sd * h, n1y = vx * sd * h;
+	double poly[4][2] = { { bx, by }, { bx + n0x, by + n0y } };
+	int n = 2, w = 0;
+	if (joints == 1 && 2.0 <= (double) miter * miter * (1.0 + dot)) {
+		poly[n][0] = bx + (n0x + n1x) / (1.0 + dot);
+		poly[n++][1] = by + (n0y + n1y) / (1.0 + dot);
+	}
+	poly[n][0] = bx + n1x;
+	poly[n++][1] = by + n1y;
+	for (int i = 0; i < n; i++) {
+		const double* q = poly[i];
+		const double* r = poly[(i + 1) % n];
+		w += drawingWindingLine(x, y, q[0], q[1], r[0], r[1]);
+	}
+	return w != 0;
+}
+
+// A round cap where the path that comes from `a` ends at `b`. W = 1 has none.
+static int htStrokeRoundCap(const HtStage* st, const HtVert* a, const HtVert* b, HtPen p)
+{
+	const int axis = htStrokeAxis(a, b);
+	double x = b->x, y = b->y, lo, hi;
+	if (p.W == 1) return 0;
+	if (axis == 0) return htInDisc(st->px + HT_SLANT_DX / 20.0, st->py + HT_SLANT_DY / 20.0,
+	                               x, y, 0.5 * p.w);
+	htStrokeBand(axis == 1 ? y : x, p, &lo, &hi);
+	if (axis == 1) y = 0.5 * (lo + hi); else x = 0.5 * (lo + hi);
+	return htInDisc(st->px - 1e-6, st->py + 1e-5, x, y, 0.5 * p.w);
+}
+
+typedef struct { float w, miter; u8 joints, caps, flags; int filled; } HtStrokeStyle;
+
+// The contours of `poly` (local px, first vertices in `starts`), stroked.
+static int htStrokePolyHit(const HtStage* st, const float* poly, u32 n, const u32* starts,
+	u32 contours, const HtStrokeStyle* s)
+{
+	const HtPen p = htStrokePen(s->w, s->flags, st->m);
+	for (u32 ci = 0; ci < contours; ci++) {
+		const u32 from = starts[ci], to = ci + 1 < contours ? starts[ci + 1] : n;
+		if (to < from + 2) continue;
+		const float *f = &poly[from * 2], *l = &poly[(to - 1) * 2];
+		const int shut = to > from + 2 && f[0] == l[0] && f[1] == l[1];
+		const int closed = shut || (s->filled && to > from + 2);
+		const u32 nv = to - from - (shut ? 1 : 0), segs = closed ? nv : nv - 1;
+		const double ext = !closed && s->caps == 2 && p.W != 1 ? 0.5 * p.w : 0.0;
+		const HtVert first = htStrokeVert(st->m, f);
+		HtVert a = first;
+		for (u32 i = 0; i < segs; i++) {
+			const HtVert b = htStrokeVert(st->m, &f[((i + 1) % nv) * 2]);
+			const int last = i + 1 == segs;
+			if (htStrokeSegment(st, &a, &b, p, i == 0 ? ext : 0.0, last ? ext : 0.0)) return 1;
+			if (!closed && s->caps == 0 && i == 0 && htStrokeRoundCap(st, &b, &a, p)) return 1;
+			if (!closed && s->caps == 0 && last && htStrokeRoundCap(st, &a, &b, p)) return 1;
+			if (closed || !last) {
+				const HtVert c = htStrokeVert(st->m, &f[((i + 2) % nv) * 2]);
+				if (htStrokeJoin(st, &a, &b, &c, p, s->joints, s->miter)) return 1;
+			}
+			a = b;
+		}
+	}
+	return 0;
+}
+
+// The stroke of the PENDING command list (no endFill yet): (px, py) is the snapped
+// point in local px, `st` the same on the stage. A stroke wider than what it goes
+// round is tested by its outline, hole included (stroke_outline.h).
+static int drawingCmdStrokeHitTest(const DrawingState* ds, const HtStage* st, double px, double py,
 	double hw, int close_fill)
 {
 	size_t cap = 1;
@@ -36067,7 +36224,7 @@ static int drawingCmdOutlineHitTest(const DrawingState* ds, double px, double py
 	StrokeQuads quads = { 0 };
 	StrokeOutline ol;
 	u32 n = 0, nc = 0;
-	int hit = -1;
+	int hit = 0;
 	if (poly != NULL && starts != NULL) {
 		for (u32 i = 0; i < ds->cmd_count; i++) {
 			const DrawCmd* c = &ds->cmds[i];
@@ -36089,47 +36246,23 @@ static int drawingCmdOutlineHitTest(const DrawingState* ds, double px, double py
 			poly[n * 2 + 1] = c->y;
 			n++;
 		}
-		const StrokeOutlineStyle st = { (float)(hw * 20.0), ds->line_joints, ds->line_caps,
+		const StrokeOutlineStyle os = { (float)(hw * 20.0), ds->line_joints, ds->line_caps,
 		                                ds->line_miter };
-		if (stroke_outline_build(&ol, poly, n, starts, nc, close_fill, 0, 0, &quads, &st, NULL)) {
+		if (stroke_outline_build(&ol, poly, n, starts, nc, close_fill, 0, 0, &quads, &os, NULL)) {
 			hit = stroke_outline_contains(&ol, px * 20.0 + STROKE_PICK_DX,
 			                              py * 20.0 + STROKE_PICK_DY);
 			stroke_outline_free(&ol);
+		}
+		else if (htStrokeGate(st, ds->line_w)) {
+			const HtStrokeStyle s = { ds->line_w, ds->line_miter, ds->line_joints, ds->line_caps,
+			                          ds->line_flags, close_fill };
+			hit = htStrokePolyHit(st, poly, n, starts, nc, &s);
 		}
 	}
 	free(quads.v);
 	free(starts);
 	free(poly);
 	return hit;
-}
-
-static int drawingCmdStrokeHitTest(const DrawingState* ds, double px, double py,
-	double hw, int close_fill)
-{
-	if (ds == NULL || ds->cmd_count == 0) return 0;
-	double cx = 0.0, cy = 0.0, fsx = 0.0, fsy = 0.0;
-	int has_start = 0;
-	for (u32 i = 0; i < ds->cmd_count; i++) {
-		const DrawCmd* c = &ds->cmds[i];
-		if (c->type == 0) { cx = fsx = c->x; cy = fsy = c->y; has_start = 1; continue; }
-		if (!has_start) { fsx = cx; fsy = cy; has_start = 1; }
-		if (c->type == 1) {
-			if (drawingSegDistHit(px, py, cx, cy, c->x, c->y, hw)) return 1;
-		} else if (c->type == 2) {
-			double sx = cx, sy = cy, prx = sx, pry = sy;
-			for (int k = 1; k <= 64; k++) {
-				double t = k / 64.0, u = 1.0 - t;
-				double qx = u*u*sx + 2*u*t*(double)c->cx + t*t*(double)c->x;
-				double qy = u*u*sy + 2*u*t*(double)c->cy + t*t*(double)c->y;
-				if (drawingSegDistHit(px, py, prx, pry, qx, qy, hw)) return 1;
-				prx = qx; pry = qy;
-			}
-		}
-		cx = c->x; cy = c->y;
-	}
-	if (close_fill && has_start && (cx != fsx || cy != fsy))
-		if (drawingSegDistHit(px, py, cx, cy, fsx, fsy, hw)) return 1;
-	return 0;
 }
 
 static void drawingUpdateBounds(MovieClip* mc, float x, float y)
@@ -36143,6 +36276,43 @@ static void drawingUpdateBounds(MovieClip* mc, float x, float y)
 		if (x > mc->draw_xmax) mc->draw_xmax = x;
 		if (y < mc->draw_ymin) mc->draw_ymin = y;
 		if (y > mc->draw_ymax) mc->draw_ymax = y;
+	}
+}
+
+// The extreme of one coordinate of a curve between its anchors (p1 if there is none),
+// in Flash's 16.16 arithmetic: the parameter t and its square to the nearest 1/65536, then
+// p0 + 2 t (c - p0) + t^2 (p0 - 2c + p1) in twips with each product rounded on its own,
+// half away from zero. So the result can be more than a twip off the true one: anchors
+// 0 and 2 twips with the control point at 400 reach 202, not 200.5 (FP32,
+// regression/avm1_pen_rounding, `curveTo` rows). Coordinates are whole twips here.
+static double drawingRoundAway(double v) { return v < 0.0 ? -floor(0.5 - v) : floor(v + 0.5); }
+static double drawingCurveExtreme(double p0, double c, double p1)
+{
+	const double a = drawingRoundAway(p0 * 20.0), b = drawingRoundAway(c * 20.0) - a;
+	const double d = drawingRoundAway(p1 * 20.0) - a - 2.0 * b;
+	if (d == 0.0 || !(-b / d > 0.0 && -b / d < 1.0)) return p1;
+	const double t = drawingRoundAway(-b / d * 65536.0), t2 = drawingRoundAway(t * t / 65536.0);
+	return (a + 2.0 * drawingRoundAway(t * b / 65536.0) + drawingRoundAway(t2 * d / 65536.0)) / 20.0;
+}
+
+// Adds a lineTo, or a curveTo with control point (cx, cy), from the pen to (x, y)
+// to the clip's bounds (FP32, regression/avm1_pen_rounding): coordinates as they
+// are recorded, i.e. cut to a twip, a curve by its true extent, and on each side
+// half the line's width, itself cut to whole px. SWF 7 and below: a curve by its
+// control point, and all of the width (FP32, gnash DrawingApiTest.as:154, SWF 6).
+static void drawingBoundsTo(MovieClip* mc, const DrawingState* ds, int curve,
+	double cx, double cy, double x, double y)
+{
+	double h = ds->has_line && ds->line_w > 0.0f ? floor(ds->line_w) : 0.0;
+	if (g_swf_version >= 8) h *= 0.5;
+	double p[3][2] = { { ds->pen_x, ds->pen_y }, { x, y }, { x, y } };
+	for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) p[i][k] = drawingQuantizeTwips(p[i][k]);
+	const double c[2] = { drawingQuantizeTwips(cx), drawingQuantizeTwips(cy) };
+	for (int k = 0; k < 2 && curve; k++)
+		p[2][k] = g_swf_version < 8 ? c[k] : drawingCurveExtreme(p[0][k], c[k], p[1][k]);
+	for (int i = ds->pen_set ? 0 : 1; i < 3; i++) {
+		drawingUpdateBounds(mc, (float) (p[i][0] - h), (float) (p[i][1] - h));
+		drawingUpdateBounds(mc, (float) (p[i][0] + h), (float) (p[i][1] + h));
 	}
 }
 
@@ -64547,7 +64717,8 @@ void actionSetMember(SWFAppContext* app_context)
 				ActionVar _sv = {0};
 				_sv.type = ACTION_STACK_VALUE_ARRAY;
 				_sv.data.numeric_value = (u64)(uintptr_t) _snap;
-				setProperty(app_context, (ASObject*)mc->dynamic_props, "filters", 7, &_sv);
+				setPropertyWithFlags(app_context, (ASObject*)mc->dynamic_props, "filters", 7, &_sv,
+				                     mc->is_button_mc ? PROPERTY_FLAGS_DONTENUM : PROPERTY_FLAGS_DEFAULT);
 				avm1SetRuntimeFilters(mc, _snap);
 				return;
 			}
@@ -65863,7 +66034,19 @@ void actionSetMember(SWFAppContext* app_context)
 					if (mc == &root_movieclip) setGlobalVariableByName(prop_name, &value_var);
 					return;
 				}
-				// Text fields and buttons: fall through to normal (enumerable) storage
+				// Text fields and buttons: fall through to the store below.
+			}
+			// The accessors of a button. scale9Grid ignores a value that is not an object.
+			if (mc->is_button_mc && buttonMemberIsAccessor(app_context, mc, prop_name, prop_name_len))
+			{
+				if (prop_name_len == 10 && value_var.type != ACTION_STACK_VALUE_OBJECT
+				    && value_var.type != ACTION_STACK_VALUE_UNDEFINED && value_var.type != ACTION_STACK_VALUE_NULL)
+					return;
+				if (mc->dynamic_props == NULL)
+					mc->dynamic_props = (void*) allocDynamicProps(app_context, 4);
+				setPropertyWithFlags(app_context, (ASObject*) mc->dynamic_props, prop_name, prop_name_len,
+				                     &value_var, PROPERTY_FLAGS_DONTENUM);
+				return;
 			}
 			// Store in dynamic_props
 			if (mc->dynamic_props == NULL)
@@ -66192,6 +66375,10 @@ void actionDelete(SWFAppContext* app_context)
 			if (mc != NULL && prop_name != NULL &&
 			    prop_name_len == 8 && memcmp(prop_name, "tabIndex", 8) == 0 &&
 			    !(mc == &root_movieclip && g_tab_root_raw)) {
+				PUSH(ACTION_STACK_VALUE_BOOLEAN, 0ULL);
+				return;
+			}
+			if (buttonMemberIsAccessor(app_context, mc, prop_name, prop_name_len)) {
 				PUSH(ACTION_STACK_VALUE_BOOLEAN, 0ULL);
 				return;
 			}
@@ -75086,18 +75273,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 					double y = varToDouble(&args[1]);
 					DrawingState* ds = getOrCreateDrawingState(_with_mc);
 					drawingEnsurePen(ds);   // implicit start at the origin
-					// Always fold endpoints into bounds (covers fills); when a line
-					// style is active, expand by the FULL line thickness on each side
-					// (Flash semantics — not half) at both endpoints with the current
-					// segment's thickness.
-					float h = ds->has_line ? ds->line_w : 0.0f;
-					if (g_swf_version >= 8) h *= 0.5f; // SWF8+: half thickness per side (SWF<=7: full)
-					if (ds->pen_set) {
-						drawingUpdateBounds(_with_mc, ds->pen_x - h, ds->pen_y - h);
-						drawingUpdateBounds(_with_mc, ds->pen_x + h, ds->pen_y + h);
-					}
-					drawingUpdateBounds(_with_mc, x - h, y - h);
-					drawingUpdateBounds(_with_mc, x + h, y + h);
+					drawingBoundsTo(_with_mc, ds, 0, 0, 0, x, y);
 					drawingAddCmd(ds, 1, x, y, 0, 0);
 					ds->pen_x = x; ds->pen_y = y; ds->pen_set = 1;
 				}
@@ -75109,16 +75285,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 					double ay = varToDouble(&args[3]);
 					DrawingState* ds = getOrCreateDrawingState(_with_mc);
 					drawingEnsurePen(ds);   // implicit start at the origin
-					float h = ds->has_line ? ds->line_w : 0.0f;
-					if (g_swf_version >= 8) h *= 0.5f; // SWF8+: half thickness per side (SWF<=7: full)
-					if (ds->pen_set) {
-						drawingUpdateBounds(_with_mc, ds->pen_x - h, ds->pen_y - h);
-						drawingUpdateBounds(_with_mc, ds->pen_x + h, ds->pen_y + h);
-					}
-					drawingUpdateBounds(_with_mc, cx - h, cy - h);
-					drawingUpdateBounds(_with_mc, cx + h, cy + h);
-					drawingUpdateBounds(_with_mc, ax - h, ay - h);
-					drawingUpdateBounds(_with_mc, ax + h, ay + h);
+					drawingBoundsTo(_with_mc, ds, 1, cx, cy, ax, ay);
 					drawingAddCmd(ds, 2, ax, ay, cx, cy);
 					ds->pen_x = ax; ds->pen_y = ay; ds->pen_set = 1;
 				}
@@ -80837,7 +81004,7 @@ static int avm1MinSwfMcMethodHidden(SWFAppContext* app_context, MovieClip* mc, c
 // not live at the running version: its prototype slot is version-hidden, or a script replaced it with a
 // value (then it is an ordinary property). An ASSetPropFlags unhide makes the accessor live again.
 // FP32 observers.v5/v6/v7: `_root.blendMode` reads undefined and `_root.opaqueBackground = "W"` reads
-// back "W". Fields and buttons follow the same rule; only a clip was captured.
+// back "W". Buttons too (regression/avm1_button_members_swf{6,7}); fields follow the same rule, not captured.
 static const char* const k_tf_v8_names[5] = { "filters", "sharpness", "thickness", "antiAliasType", "gridFitType" };
 static int avm1MinSwfMcAccessorHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len)
 {
@@ -80855,6 +81022,21 @@ static int avm1MinSwfMcAccessorHidden(SWFAppContext* app_context, MovieClip* mc,
 	ASObject* proto = is_field ? g_textfield_constructor.prototype_obj : getMovieClipPrototype(g_swf_version);
 	ASProperty* p = proto ? findPropertyRaw(proto, canon, len) : NULL;
 	return p == NULL || isPropertyHiddenAtVersion(p->flash_flags) || p->value.type != ACTION_STACK_VALUE_UNDEFINED;
+}
+
+// 1 when `name` is a getter-setter pair of Button.prototype for this placed button: `tabIndex` at every
+// version, and the four SWF 8 members where they are live. We keep the written value in a DontEnum slot
+// of the button; a script sees no own member, `delete` answers false and keeps the value, and for..in
+// lists the name where the prototype has it (FP32, regression/avm1_button_members_swf{6,7,8,9}).
+static int buttonMemberIsAccessor(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len)
+{
+	static const char* const k_v8[] = { "blendMode", "cacheAsBitmap", "filters", "scale9Grid" };
+	if (mc == NULL || !mc->is_button_mc || name == NULL) return 0;
+	if (len == 8 && memcmp(name, "tabIndex", 8) == 0) return 1;
+	for (int i = 0; i < 4; i++)
+		if (strlen(k_v8[i]) == len && memcmp(name, k_v8[i], len) == 0)
+			return !avm1MinSwfMcAccessorHidden(app_context, mc, name, len);
+	return 0;
 }
 
 // Our text fields carry their defaults as own slots. Below SWF8 the five SWF8 ones must not answer.
@@ -86986,12 +87168,13 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 
 					// Check bounding box first (fast reject)
 					int hit = (ptx >= gxmin && ptx <= gxmax && pty >= gymin && pty <= gymax);
-					if (!hit && shape_flag && mc != NULL && mc->drawing_state != NULL) {
-						// 3 twips of slack: the fill is quantized to 1/4 stage px
-						// (5 twips), so an edge at 20.05 px acts as 20.
+					if (shape_flag) {
+						// The shape arity asks about the snapped point only. Slack: a
+						// hairline reaches 1/4 stage px out, and edges round to 1/4 px
+						// (htStrokeGate has the exact limits).
 						double sptw = snap_px * 20.0, sptwy = snap_py * 20.0;
-						hit = (sptw >= gxmin - 3.0 && sptw <= gxmax + 3.0 &&
-						       sptwy >= gymin - 3.0 && sptwy <= gymax + 3.0);
+						hit = (sptw >= gxmin - 7.5 && sptw <= gxmax + 7.5 &&
+						       sptwy >= gymin - 7.5 && sptwy <= gymax + 7.5);
 					}
 					// FP32: both arities gate on the CURRENT bounds; the shape
 					// test below then runs under the previous world matrix
@@ -87061,7 +87244,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 							htPrevWorldMatrix(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
 							_hwtx *= 20.0; _hwty *= 20.0; // pixels→twips
 							hit = ng_hitTestShapeFromDL(_htdl, _htm,
-								_hwa, _hwb, _hwc, _hwd, _hwtx, _hwty, ptx, pty);
+								_hwa, _hwb, _hwc, _hwd, _hwtx, _hwty,
+								snap_px * 20.0, snap_py * 20.0);
 						}
 						// Also check drawing API shapes
 						if (!hit && mc != NULL && mc->draw_has_bounds && mc->drawing_state != NULL) {
@@ -87071,112 +87255,65 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 							double ddet = _hwa*_hwd - _hwb*_hwc;
 							if (ddet != 0.0) {
 								double dinv = 1.0 / ddet;
-								double dpx = ptx / 20.0, dpy = pty / 20.0; // stage pixels
-								double dsx = dpx - _hwtx, dsy = dpy - _hwty;
-								double dlx = (_hwd*dsx - _hwc*dsy) * dinv;
-								double dly = (-_hwb*dsx + _hwa*dsy) * dinv;
 								// The snapped stage point in local px, for the fills.
 								double sdx = snap_px - _hwtx, sdy = snap_py - _hwty;
 								double slx = (_hwd*sdx - _hwc*sdy) * dinv;
 								double sly = (-_hwb*sdx + _hwa*sdy) * dinv;
-								double klx, kly;   // the same for the strokes
-								htStrokePointLocal(snap_px - _hwtx, snap_py - _hwty,
-								                   _hwa, _hwb, _hwc, _hwd, dinv, &klx, &kly);
 								double _hm[6] = { _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty };
-								// Bounds fast reject (pixels), on either point; quantizing
-								// the fill to 1/4 stage px can move an edge 1/8 px out.
-								double _bslack = 0.125 * sqrt(fabs(dinv));
-								if ((dlx >= mc->draw_xmin && dlx <= mc->draw_xmax &&
-								     dly >= mc->draw_ymin && dly <= mc->draw_ymax) ||
-								    (slx >= mc->draw_xmin - _bslack && slx <= mc->draw_xmax + _bslack &&
-								     sly >= mc->draw_ymin - _bslack && sly <= mc->draw_ymax + _bslack)) {
-									// Test against actual drawing path triangles (in twips)
-									double ltx = klx * 20.0, lty = kly * 20.0;
-									DrawingState* _hds = (DrawingState*)mc->drawing_state;
-									// Un-finalized commands (no endFill called yet) — do a
-									// winding-number test directly on the cmd list. Mirrors
-									// Ruffle's `Drawing::hit_test` over `current_fill`
-									// (`core/src/drawing.rs:359`) and gives proper corner
-									// behavior (Flash excludes bottom-right corner via the
-									// half-open y interval), which the previous "any cmds →
-									// hit" fallback over-approximated.
-									// s25 w1-pixel-drawing PROTOTYPE: Ruffle Drawing::hit_test
-									// order: the pending fill (auto-closes) only when a fill
-									// style is live, then the pending stroke by distance.
-									if (_hds->cmd_count > 0) {
-										int _pf = _hds->has_fill || _hds->has_gradient || _hds->has_bitmap_fill;
-										if (_pf && drawingCmdWindingHitTestStage(_hds, _hm, snap_px, snap_py))
-											hit = 1;
-										if (!hit && _hds->has_line) {
-											double _sx = sqrt(_hwa*_hwa + _hwb*_hwb), _sy = sqrt(_hwc*_hwc + _hwd*_hwd);
-											double _ws = (_sx > _sy) ? _sx : _sy;
-											double _minw = (_ws > 0.0) ? 1.0 / _ws : 1.0;
-											double _w = (_hds->line_w > _minw) ? _hds->line_w : _minw;
-											int _oh = drawingCmdOutlineHitTest(_hds, slx, sly, 0.5 * _w, _pf);
-											if (_oh < 0)
-												_oh = drawingCmdStrokeHitTest(_hds, klx, kly, 0.5 * _w, _pf);
-											if (_oh) hit = 1;
-										}
+								const HtStage _hst = { _hm, snap_px, snap_py,
+								                       { gxmin / 20.0, gymin / 20.0, gxmax / 20.0, gymax / 20.0 } };
+								DrawingState* _hds = (DrawingState*)mc->drawing_state;
+								// Un-finalized commands (no endFill called yet) — do a
+								// winding-number test directly on the cmd list. Mirrors
+								// Ruffle's `Drawing::hit_test` over `current_fill`
+								// (`core/src/drawing.rs:359`) and gives proper corner
+								// behavior (Flash excludes bottom-right corner via the
+								// half-open y interval), which the previous "any cmds →
+								// hit" fallback over-approximated.
+								// s25 w1-pixel-drawing PROTOTYPE: Ruffle Drawing::hit_test
+								// order: the pending fill (auto-closes) only when a fill
+								// style is live, then the pending stroke by distance.
+								if (_hds->cmd_count > 0) {
+									int _pf = _hds->has_fill || _hds->has_gradient || _hds->has_bitmap_fill;
+									if (_pf && drawingCmdWindingHitTestStage(_hds, _hm, snap_px, snap_py))
+										hit = 1;
+									if (!hit && _hds->has_line) {
+										double _sx = sqrt(_hwa*_hwa + _hwb*_hwb), _sy = sqrt(_hwc*_hwc + _hwd*_hwd);
+										double _ws = (_sx > _sy) ? _sx : _sy;
+										double _minw = (_ws > 0.0) ? 1.0 / _ws : 1.0;
+										double _w = (_hds->line_w > _minw) ? _hds->line_w : _minw;
+										hit = drawingCmdStrokeHitTest(_hds, &_hst, slx, sly, 0.5 * _w, _pf);
 									}
-									for (u32 _hdp = 0; _hdp < _hds->path_count && !hit; _hdp++) {
-										DrawPath* _hdpath = &_hds->paths[_hdp];
-										// Test fill triangles
-										for (u32 _hdv = 0; _hdv + 5 < _hdpath->fill_vert_count * 2 && !hit; _hdv += 6) {
-											float* fv = &_hdpath->fill_verts[_hdv];
-											// FP32 stage-space model (htSnapStagePx): the snapped point,
-											// the triangle quantized to 1/4 stage px, edge ties nudged
-											// down then left. Was local, closed (every edge in). A
-											// zero-area triangle (a hairline's width-0 stroke quad, a
-											// collapsed cap) never hits (s25 w2-avm1-with-scope: gnash
-											// DrawingApiTest.as:125).
-											if (drawingTriHitStage(fv, _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty,
-											                       snap_px, snap_py))
-												hit = 1;
-										}
-										// s26 w1-avm1-dispatch-scope PROTOTYPE (item 3): a committed
-										// stroke thinner than one screen pixel (hairline lineStyle(0)
-										// included) is hit by distance to its retained polyline at
-										// Ruffle's half-width 0.5 * max(width, 1 screen px)
-										// (shape_utils draw_command_stroke_hit_test). Its line_verts
-										// are only scale-rebuilt by the graphics renderer, so before
-										// this the triangle test missed in no-graphics (and before
-										// the first render) and hit after it.
-										if (!hit && _hdpath->has_line && _hdpath->stroke_poly != NULL) {
-											double _csx = sqrt(_hwa*_hwa + _hwb*_hwb), _csy = sqrt(_hwc*_hwc + _hwd*_hwd);
-											double _cws = (_csx > _csy) ? _csx : _csy;
-											double _cminw = (_cws > 0.0) ? 1.0 / _cws : 1.0;
-											if ((double)_hdpath->line_width <= _cminw) {
-												double _chw = 0.5 * _cminw;
-												const float* _cp = _hdpath->stroke_poly;
-												for (u32 _cci = 0; _cci < _hdpath->stroke_contour_count && !hit; _cci++) {
-													u32 _ccs = _hdpath->stroke_contours[_cci];
-													u32 _cce = (_cci + 1 < _hdpath->stroke_contour_count) ? _hdpath->stroke_contours[_cci + 1] : _hdpath->stroke_poly_count;
-													for (u32 _cvi = _ccs; _cvi + 1 < _cce && !hit; _cvi++)
-														if (drawingSegDistHit(klx, kly, _cp[_cvi*2], _cp[_cvi*2+1], _cp[_cvi*2+2], _cp[_cvi*2+3], _chw)) hit = 1;
-													if (!hit && _hdpath->stroke_filled && _cce > _ccs + 2)
-														if (drawingSegDistHit(klx, kly, _cp[(_cce-1)*2], _cp[(_cce-1)*2+1], _cp[_ccs*2], _cp[_ccs*2+1], _chw)) hit = 1;
-												}
-												continue;  // hairline: distance only, skip its line triangles
-											}
-										}
-										// Wider than what it goes round: its outline, hole included
-										if (!hit && _hdpath->stroke_outline.pts != NULL) {
-											hit = stroke_outline_contains(&_hdpath->stroke_outline,
-											                              slx * 20.0 + STROKE_PICK_DX,
-											                              sly * 20.0 + STROKE_PICK_DY);
-											continue;
-										}
-										// Test line triangles
-										for (u32 _hdv = 0; _hdv + 5 < _hdpath->line_vert_count * 2 && !hit; _hdv += 6) {
-											float* lv = &_hdpath->line_verts[_hdv];
-											if (fabs(((double)lv[2] - lv[0]) * ((double)lv[5] - lv[1]) -
-											         ((double)lv[4] - lv[0]) * ((double)lv[3] - lv[1])) < 1e-9) continue;  // zero-area: see above
-											double d1 = (ltx - (double)lv[2]) * ((double)lv[1] - (double)lv[3]) - ((double)lv[0] - (double)lv[2]) * (lty - (double)lv[3]);
-											double d2 = (ltx - (double)lv[4]) * ((double)lv[3] - (double)lv[5]) - ((double)lv[2] - (double)lv[4]) * (lty - (double)lv[5]);
-											double d3 = (ltx - (double)lv[0]) * ((double)lv[5] - (double)lv[1]) - ((double)lv[4] - (double)lv[0]) * (lty - (double)lv[1]);
-											if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0)))
-												hit = 1;
-										}
+								}
+								for (u32 _hdp = 0; _hdp < _hds->path_count && !hit; _hdp++) {
+									DrawPath* _hdpath = &_hds->paths[_hdp];
+									// Test fill triangles
+									for (u32 _hdv = 0; _hdv + 5 < _hdpath->fill_vert_count * 2 && !hit; _hdv += 6) {
+										float* fv = &_hdpath->fill_verts[_hdv];
+										// FP32 stage-space model (htSnapStagePx): the snapped point,
+										// the triangle quantized to 1/4 stage px, edge ties nudged
+										// down then left. Was local, closed (every edge in). A
+										// zero-area triangle (a hairline's width-0 stroke quad, a
+										// collapsed cap) never hits (s25 w2-avm1-with-scope: gnash
+										// DrawingApiTest.as:125).
+										if (drawingTriHitStage(fv, _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty,
+										                       snap_px, snap_py))
+											hit = 1;
+									}
+									// Wider than what it goes round: its outline, hole included
+									if (!hit && _hdpath->stroke_outline.pts != NULL) {
+										hit = stroke_outline_contains(&_hdpath->stroke_outline,
+										                              slx * 20.0 + STROKE_PICK_DX,
+										                              sly * 20.0 + STROKE_PICK_DY);
+										continue;
+									}
+									if (!hit && _hdpath->has_line && _hdpath->stroke_poly != NULL
+									    && htStrokeGate(&_hst, _hdpath->line_width)) {
+										const HtStrokeStyle _hss = { _hdpath->line_width, _hdpath->line_miter,
+											_hdpath->line_joints, _hdpath->line_caps, _hdpath->line_flags,
+											_hdpath->stroke_filled };
+										hit = htStrokePolyHit(&_hst, _hdpath->stroke_poly, _hdpath->stroke_poly_count,
+											_hdpath->stroke_contours, _hdpath->stroke_contour_count, &_hss);
 									}
 								}
 							}
@@ -87326,21 +87463,12 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 		else if (method_name_len == 6 && strncasecmp(method_name, "lineTo", 6) == 0)
 		{
 			// lineTo(x, y) — draw line segment, record command.
-			// Always fold endpoints into bounds (covers fills); when a line style is active,
-			// expand by the FULL line thickness on each side (Flash semantics, not half).
 			if (num_args >= 2 && mc != NULL) {
 				double x = varToDouble(&args[0]);
 				double y = varToDouble(&args[1]);
 				DrawingState* ds = getOrCreateDrawingState(mc);
 				drawingEnsurePen(ds);   // implicit start at the origin
-				float h = ds->has_line ? ds->line_w : 0.0f;
-				if (g_swf_version >= 8) h *= 0.5f; // SWF8+: half thickness per side (SWF<=7: full)
-				if (ds->pen_set) {
-					drawingUpdateBounds(mc, ds->pen_x - h, ds->pen_y - h);
-					drawingUpdateBounds(mc, ds->pen_x + h, ds->pen_y + h);
-				}
-				drawingUpdateBounds(mc, x - h, y - h);
-				drawingUpdateBounds(mc, x + h, y + h);
+				drawingBoundsTo(mc, ds, 0, 0, 0, x, y);
 				drawingAddCmd(ds, 1, x, y, 0, 0); // LINE_TO
 				ds->pen_x = x; ds->pen_y = y; ds->pen_set = 1;
 			}
@@ -87351,7 +87479,6 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 		else if (method_name_len == 7 && strncasecmp(method_name, "curveTo", 7) == 0)
 		{
 			// curveTo(cx, cy, ax, ay) — quadratic Bezier curve.
-			// Conservative bounds: expand at start, control, and anchor by full line thickness when stroked.
 			if (num_args >= 4 && mc != NULL) {
 				double cx = varToDouble(&args[0]);
 				double cy = varToDouble(&args[1]);
@@ -87359,16 +87486,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				double ay = varToDouble(&args[3]);
 				DrawingState* ds = getOrCreateDrawingState(mc);
 				drawingEnsurePen(ds);   // implicit start at the origin
-				float h = ds->has_line ? ds->line_w : 0.0f;
-				if (g_swf_version >= 8) h *= 0.5f; // SWF8+: half thickness per side (SWF<=7: full)
-				if (ds->pen_set) {
-					drawingUpdateBounds(mc, ds->pen_x - h, ds->pen_y - h);
-					drawingUpdateBounds(mc, ds->pen_x + h, ds->pen_y + h);
-				}
-				drawingUpdateBounds(mc, cx - h, cy - h);
-				drawingUpdateBounds(mc, cx + h, cy + h);
-				drawingUpdateBounds(mc, ax - h, ay - h);
-				drawingUpdateBounds(mc, ax + h, ay + h);
+				drawingBoundsTo(mc, ds, 1, cx, cy, ax, ay);
 				drawingAddCmd(ds, 2, ax, ay, cx, cy); // CURVE_TO
 				ds->pen_x = ax; ds->pen_y = ay; ds->pen_set = 1;
 			}
@@ -88193,6 +88311,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					// false for them to match Flash.
 					if ((MC_IS_TEXTFIELD(mc) || _hop_props->native_type == NATIVE_TEXTFIELD) &&
 					    isNativeTextFieldProperty(_hop_name, _hop_len)) {
+						_hop_result = 0;
+					} else if (buttonMemberIsAccessor(app_context, mc, _hop_name, _hop_len)) {
 						_hop_result = 0;
 					} else {
 						ASProperty* _hop_prop = findPropertyRaw(_hop_props, _hop_name, _hop_len);

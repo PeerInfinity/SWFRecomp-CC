@@ -13603,11 +13603,12 @@ static void ng_rewind_shadow_finish(SWFAppContext* app_context)
 // number even when the object on the stage survives and keeps its own name (FP32:
 // gnash loop_test10, `/instance3` after a rewind over the `instance1` tag, and
 // `/instance9` after one loop of a two-frame clip that holds `instance7`;
-// regression/avm1_rewind_instance_numbers_{sprite,button,text}). A button takes one
-// more for its unnamed child, a clip in every state. Assumed from that one shape:
-// each unnamed clip, button or text field among the children of the state it shows
-// counts, nested buttons with theirs, a child clip without its own children; and a
-// NAMED button takes none. Shapes never have a number.
+// regression/avm1_rewind_instance_numbers_{sprite,button,text}). A button also takes
+// one for each unnamed child of its UP state, and a named button takes only those
+// (FP32, regression/avm1_button_rewind_{over,two,named,hitonly}: a child that is in
+// the over or the hit state only takes none). Shapes never have a number. We read the
+// children of the state the button shows, which is UP unless the pointer is on it;
+// assumed: a nested button counts with its children, a child clip without its own.
 // SWF_REWIND_INSTANCE_NUMBER=0 (browser -DSWF_REWIND_INSTANCE_NUMBER_OFF).
 static void ng_take_button_child_numbers(const DisplayObject* btn)
 {
@@ -13627,10 +13628,10 @@ static void ng_rewind_take_instance_number(size_t depth, size_t char_id)
 #ifdef SWF_REWIND_INSTANCE_NUMBER_OFF
 	s = 0;
 #endif
-	if (g_pending_instance_name != NULL || !display_list[depth].instance_name_owned) return;
 	if (s < 0) { const char* e = getenv("SWF_REWIND_INSTANCE_NUMBER"); s = !(e && e[0] == '0'); }
 	if (!s) return;
-	ng_increment_auto_instance_counter();
+	if (g_pending_instance_name == NULL && display_list[depth].instance_name_owned)
+		ng_increment_auto_instance_counter();
 	if (dictionary[char_id].type == CHAR_TYPE_BUTTON)
 		ng_take_button_child_numbers(&display_list[depth]);
 }

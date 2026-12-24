@@ -112,6 +112,15 @@ int g_loopback_replay = 0;
 // immediately before funcs[current_frame] runs (so it's scoped tightly to the
 // root frame re-run and doesn't leak into advance_sprite_frames).
 int g_loopback_replay_armed = 0;
+// The natural wrap that leaves clips of later frames on the stage is an implicit
+// goto to frame 1 (Ruffle run_goto(1, is_implicit)): the survivors keep their state
+// and the others go. Set at the end of the last frame's tick; ng_beginNaturalWrap
+// arms the rewind at the top of the next tick, whose own frame call is the replay, and
+// ng_endNaturalWrap closes it. As in swf.c. Until session 32 frame 1 also ran inside the
+// last frame's tick, so a loop had one tick less than it has frames
+// (regression/avm1_two_frame_loop_rate).
+static int g_pending_natural_wrap_promote = 0;
+static int g_wrap_promote_active = 0;
 size_t catch_up_target = 0;   // target frame for backward goto protection
 int g_deferred_goto_play = 0; // Set when gotoAndPlay targets root from inside a sprite
 int g_deferred_root_goto = 0; // Set when GotoFrame targets root from inside a sprite — skip re-running current frame
@@ -216,6 +225,43 @@ static void ng_runPendingRootGoto(SWFAppContext* app_context, frame_func* funcs)
 		// After catch-up, the goto's advance is consumed; fall through
 		// to the normal advance logic below.
 	}
+}
+
+// 1 at the end of the tick that ran the last frame, when the recompiler-emitted wrap
+// (no script goto) goes back over a clip placed after the target. Not after
+// FSCommand:quit (shumway/fuzz/81004241...).
+static int ng_naturalWrapNeedsRewind(void)
+{
+	extern int g_force_quit;
+	extern DisplayObject* display_list;
+	extern size_t max_depth;
+	if (goto_from_action || next_frame >= current_frame
+	    || current_frame + 1 != g_frame_count || g_force_quit) return 0;
+	for (size_t d = 1; d <= max_depth && d < 16384; d++)
+		if (display_list[d].char_id != 0 && display_list[d].placed_at_frame > next_frame) return 1;
+	return 0;
+}
+
+static void ng_beginNaturalWrap(SWFAppContext* app_context)
+{
+	extern void actionRewindCleanup(SWFAppContext* app_context);
+	if (!g_pending_natural_wrap_promote) return;
+	g_pending_natural_wrap_promote = 0;
+	ng_display_clear_after(app_context, current_frame);
+	actionRewindCleanup(app_context);
+	g_natural_wrap_cleanup_pending = 1;
+	catch_up_backward = 1;
+	catch_up_target = current_frame;
+	g_wrap_promote_active = 1;
+}
+
+static void ng_endNaturalWrap(SWFAppContext* app_context)
+{
+	extern void ng_display_cleanup_unplaced_after(SWFAppContext*, size_t);
+	if (!g_wrap_promote_active) return;
+	g_wrap_promote_active = 0;
+	catch_up_backward = 0;
+	ng_display_cleanup_unplaced_after(app_context, current_frame);
 }
 
 // Event-callback entry (timer.c processTimers, after each batch of timers due
@@ -1146,6 +1192,8 @@ void swfStart(SWFAppContext* app_context)
 			    && !hasClipEnterFrameHandlers()) break;
 		}
 
+		ng_beginNaturalWrap(app_context);
+
 		// Process deferred unloadMovie state (MC properties change on next frame)
 		extern void actionProcessDeferredUnloads(void);
 		actionProcessDeferredUnloads();
@@ -1278,6 +1326,7 @@ void swfStart(SWFAppContext* app_context)
 					g_loopback_replay_armed = 0;
 					funcs[current_frame](app_context);
 					g_loopback_replay = 0;
+					ng_endNaturalWrap(app_context);
 					// If a goto inside the script inlined the target frame's body
 					// AND the recompiler-emitted last-frame wrap-back fired
 					// afterward (signature: next_frame=0; manual_next_frame=1),
@@ -1305,6 +1354,9 @@ void swfStart(SWFAppContext* app_context)
 					break;
 				}
 			}
+			// The replay did not run (root stopped by a handler since): never leave
+			// catch_up_backward set across a tick.
+			ng_endNaturalWrap(app_context);
 			// Fallback: if root is stopped (no frame function ran), flush pending
 			// ENTER_FRAME directly. Without this, dynamic MCs (createEmptyMovieClip)
 			// with onEnterFrame handlers would never get dispatched while root is stopped.
@@ -1501,64 +1553,6 @@ void swfStart(SWFAppContext* app_context)
 		for (;;)
 		{
 		if (--goto_retry_limit <= 0) break;
-		// Phase 4 (TRANSFORMED_BY_SCRIPT_WRAP_BACK): treat the recompiler-emitted
-		// natural backward wrap (`manual_next_frame=1; next_frame=0` at end of last
-		// frame, with no script-initiated goto) as an implicit goto so the existing
-		// catch-up path runs. In Ruffle, run_frame_internal converts the past-end
-		// wrap into `run_goto(1, is_implicit=true)` (NextFrame::First branch in
-		// movie_clip.rs:1303), which aggregates final-frame placements via
-		// survives_rewind and applies them through apply_place_object — preserving
-		// matrix-by-script entries and removing entries with no matching final
-		// placement. Routing natural-wrap through goto-style catch-up gives us the
-		// same semantics: tagPlaceObject2's catch_up_backward survives branch is
-		// gated on transformed_by_script (Phase 3), and ng_display_cleanup_unplaced_after
-		// removes stale entries (e.g. an MC placed only on the final frame when
-		// frame 0 doesn't re-place it). Key test: place_and_remove_object_insane_test.
-		// Only fire when current_frame is at the LAST timeline frame — this is
-		// the recompiler-emitted end-of-movie wrap-back. If a script already
-		// performed a goto earlier in the frame (e.g. dontremove's script_2
-		// GotoFrame(1)), current_frame was reset to the goto target (1), not
-		// the last frame (2). The recompiler emits its natural-wrap
-		// unconditionally at end of last frame, but ng_executeGotoCatchUp has
-		// already handled the transition; treating this as natural-wrap would
-		// re-run funcs[target] inline, double-firing target frame's scripts.
-		if (manual_next_frame && !goto_from_action && next_frame < current_frame
-		    && current_frame + 1 == g_frame_count
-		    && !g_force_quit)
-		{
-			// Only fire when there are display-list entries placed at frames
-			// after the wrap target. The catch-up's inline funcs[target]
-			// re-runs target frame's DoAction scripts, which double-fires
-			// trace-only iterations like avm1/looping where the trace-per-
-			// frame model expects exactly one trace per natural tick. Stale
-			// entries are the load-bearing signal: we need the catch-up to
-			// remove unsurvivors (mc_green at depth 4 in
-			// place_and_remove_object_insane_test) and apply
-			// transformed_by_script preservation. Tests without such entries
-			// don't need the catch-up replay.
-			//
-			// Also skip when FSCommand:quit was issued during this frame —
-			// the SWF asked to terminate, so re-running funcs[target] inline
-			// just duplicates the most recent script's trace
-			// (shumway/fuzz/81004241… queues FSCommand:quit on its last
-			// frame which then emits the natural-wrap; the outer loop's
-			// g_force_quit check terminates the next tick, so the inline
-			// catch-up's funcs[target] only adds spurious trace output).
-			extern DisplayObject* display_list;
-			extern size_t max_depth;
-			int has_stale = 0;
-			for (size_t d = 1; d <= max_depth && d < 16384; d++) {
-				if (display_list[d].char_id != 0
-				    && display_list[d].placed_at_frame > next_frame) {
-					has_stale = 1;
-					break;
-				}
-			}
-			if (has_stale) {
-				goto_from_action = 1;
-				g_natural_wrap_cleanup_pending = 1;
-			}
-		}
 		// Goto catch-up: when an action (GotoFrame, GoToLabel, etc.) triggered
 		// a goto, process intermediate frame tags inline to match Flash's behavior.
 		// Flash processes PlaceObject/RemoveObject for intermediate frames within
@@ -1762,7 +1756,9 @@ void swfStart(SWFAppContext* app_context)
 			// ng_executeGotoCatchUp, which handles its own cleanup; this
 			// branch only runs for the recompiler-emitted natural wrap-back
 			// at the end of the last frame (goto_from_action == 0).
-			if (!goto_from_action && next_frame < current_frame)
+			if (ng_naturalWrapNeedsRewind())
+				g_pending_natural_wrap_promote = 1;
+			else if (!goto_from_action && next_frame < current_frame)
 			{
 				extern void actionInvalidateCachedMovieClip(SWFAppContext*, const char*, int);
 				for (size_t d = 1; d <= max_depth && d < 16384; d++)
