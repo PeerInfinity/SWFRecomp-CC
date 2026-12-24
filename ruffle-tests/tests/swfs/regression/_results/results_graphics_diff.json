@@ -1,22 +1,22 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T09:22:00.342355+00:00",
-    "old_git_sha": "da3470847531210aefad7c813e9b5310f53c1b04",
-    "new_timestamp": "2026-12-24T10:36:16.823218+00:00",
-    "new_git_sha": "d1d5ee7ae27b7ee1e5079944282c846e504d59c7",
+    "old_timestamp": "2026-12-24T10:36:16.823218+00:00",
+    "old_git_sha": "d1d5ee7ae27b7ee1e5079944282c846e504d59c7",
+    "new_timestamp": "2026-12-24T13:43:55.502794+00:00",
+    "new_git_sha": "4ac92a1551ff9f7b928b0599424f5619e93fd127",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 426,
+    "old_pass": 428,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 426,
-    "old_total": 426,
+    "old_effective_pass": 428,
+    "old_total": 428,
     "old_pass_rate": 100.0,
-    "new_pass": 428,
+    "new_pass": 433,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 428,
-    "new_total": 428,
+    "new_effective_pass": 433,
+    "new_total": 433,
     "new_pass_rate": 100.0,
     "old_mismatched_lines": 0,
     "new_mismatched_lines": 0,
@@ -25,13 +25,13 @@
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 426,
-    "added": 2,
+    "unchanged": 428,
+    "added": 5,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm2_bitmap_objects_high",
+      "test": "avm1_attach_bitmap_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -43,7 +43,43 @@
       }
     },
     {
-      "test": "avm2_bitmap_objects_low",
+      "test": "avm1_attach_bitmap_low",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm1_attached_one_frame_enterframe",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 21,
+        "expected_lines": 21,
+        "matching_lines": 21
+      }
+    },
+    {
+      "test": "lowq_curve_probe",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "lowq_join_probe",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
