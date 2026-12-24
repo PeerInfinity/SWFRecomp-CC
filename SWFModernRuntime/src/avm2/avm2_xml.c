@@ -449,9 +449,9 @@ static int name_parses_index(const E4XName* name, uint32_t* out)
 }
 
 // XML.setNotification: node-level notifications (FP32 golden
-// from_avmplus/e4x/XML/setNotification grades the command names; the
-// value/detail arguments of the node commands are unverified). Building the
-// arguments allocates wrappers, so callers ask xml_notify_needed first.
+// from_avmplus/e4x/XML/setNotification grades the command names, FP32 capture
+// regression/avm2_misc_rules the target / value / detail arguments). Building
+// the arguments allocates wrappers, so callers ask xml_notify_needed first.
 static int xml_notify_needed(const E4XNode* node)
 {
 	for (; node != NULL; node = node->parent)
@@ -489,10 +489,23 @@ static void xml_notify_changed(Avm2Context* ctx, E4XNode* parent,
 	avm2_xml_notify(ctx, parent, "nodeChanged", value, xml_node_value(ctx, prior));
 }
 
-static void xml_notify_text(Avm2Context* ctx, E4XNode* node, const Avm2String* text)
+// Child `index` of `elem` is a new text node: the text node is the target. An
+// empty string leaves no node, and the element stands in (unverified).
+static void xml_notify_text(Avm2Context* ctx, E4XNode* elem, uint32_t index,
+                            const Avm2String* text)
+{
+	if (!xml_notify_needed(elem)) return;
+	avm2_xml_notify(ctx, index < elem->child_count ? elem->children[index] : elem,
+	                "textSet", avm2_string(text), avm2_undefined());
+}
+
+static Avm2Object* ns_to_object(Avm2Context* ctx, const E4XNamespace* ns);
+static void xml_notify_namespace(Avm2Context* ctx, E4XNode* node,
+                                 const char* command, const E4XNamespace* ns)
 {
 	if (!xml_notify_needed(node)) return;
-	avm2_xml_notify(ctx, node, "textSet", avm2_string(text), avm2_undefined());
+	avm2_xml_notify(ctx, node, command,
+	                avm2_object_value(ns_to_object(ctx, ns)), avm2_undefined());
 }
 
 // `node` left `parent`.
@@ -650,7 +663,7 @@ static void xml_set_local(Avm2Context* ctx, Avm2Object* xml_obj, E4XNode* node,
 		{
 			avm2_e4x_replace(ctx, slot, 0, avm2_string(c_str));
 		}
-		if (first != NULL) xml_notify_text(ctx, slot, c_str);
+		if (first != NULL) xml_notify_text(ctx, slot, 0, c_str);
 		else if (xml_notify_needed(node))
 			xml_notify_added(ctx, node, xml_node_value(ctx, slot));
 	}
@@ -658,8 +671,14 @@ static void xml_set_local(Avm2Context* ctx, Avm2Object* xml_obj, E4XNode* node,
 	{
 		Avm2Value cv = c_is_string ? avm2_string(c_str) : c;
 		avm2_e4x_replace(ctx, node, index, cv);
-		if (c_is_string) xml_notify_text(ctx, node, c_str);
-		else if (first != NULL) xml_notify_changed(ctx, node, cv, first);
+		// A string becomes a text node (textSet), and that node is then the
+		// child that was added; setChildren("zz") sends both.
+		if (c_is_string)
+		{
+			xml_notify_text(ctx, node, index, c_str);
+			if (xml_notify_needed(node)) cv = xml_node_value(ctx, node->children[index]);
+		}
+		if (first != NULL) xml_notify_changed(ctx, node, cv, first);
 		else xml_notify_added(ctx, node, cv);
 	}
 }
@@ -864,7 +883,8 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 				list->items[index] = parent->children[q];
 				if (appended) xml_notify_added(ctx, parent, value);
 				else if (vx != NULL) xml_notify_changed(ctx, parent, value, child);
-				else xml_notify_text(ctx, parent, avm2_coerce_to_string(ctx, value));
+				else xml_notify_text(ctx, parent, (uint32_t) q,
+				                     avm2_coerce_to_string(ctx, value));
 				return;
 			}
 		}
@@ -1657,6 +1677,7 @@ static Avm2Value n_xml_set_name(Avm2Activation* act)
 		local = avm2_coerce_to_string(ctx, name);
 	}
 	if (!avm2_e4x_is_xml_name(local)) throw_1117(ctx, local);
+	const Avm2String* previous = node->local;
 	node->local = local;
 	if (node->kind == E4X_PI || uri == NULL || uri->len == 0)
 	{
@@ -1683,7 +1704,12 @@ static Avm2Value n_xml_set_name(Avm2Activation* act)
 			avm2_e4x_add_in_scope_namespace(ctx, node, &add);
 		}
 	}
-	avm2_xml_notify(ctx, node, "nameSet", name, avm2_string(local));
+	// Flash's detail depends on the argument: the PREVIOUS local name for a
+	// string (regression/avm2_misc_rules), the NEW one for a QName
+	// (avm2/xml_notification_bubbling).
+	const Avm2String* detail = q != NULL ? local : previous;
+	avm2_xml_notify(ctx, node, "nameSet", name,
+	                detail != NULL ? avm2_string(detail) : avm2_null());
 	return avm2_undefined();
 }
 
@@ -1816,11 +1842,7 @@ static Avm2Value n_xml_set_namespace(Avm2Activation* act)
 	{
 		avm2_e4x_add_in_scope_namespace(ctx, node, &ns);
 	}
-	if (xml_notify_needed(node))
-	{
-		avm2_xml_notify(ctx, node, "namespaceSet",
-		                avm2_object_value(ns_to_object(ctx, &ns)), avm2_undefined());
-	}
+	xml_notify_namespace(ctx, node, "namespaceSet", &ns);
 	return avm2_undefined();
 }
 
@@ -1840,6 +1862,7 @@ static Avm2Value n_xml_add_namespace(Avm2Activation* act)
 	E4XNode* node = this_xml_node(act);
 	E4XNamespace ns = ns_from_value(ctx, arg_or_undef(act, 0));
 	avm2_e4x_add_in_scope_namespace(ctx, node, &ns);
+	xml_notify_namespace(ctx, node, "namespaceAdded", &ns);
 	return act->this_val;
 }
 
@@ -1894,6 +1917,8 @@ static void remove_namespace_rec(Avm2Context* ctx, E4XNode* node,
 	{
 		remove_namespace_rec(ctx, node->children[i], ns);
 	}
+	// Children first, and every element visited reports, declared here or not.
+	xml_notify_namespace(ctx, node, "namespaceRemoved", ns);
 }
 
 static Avm2Value n_xml_remove_namespace(Avm2Activation* act)
@@ -2376,6 +2401,10 @@ static Avm2Value n_xml_replace(Avm2Activation* act)
 		E4XNode* dummy = avm2_e4x_node_new(ctx, E4X_ELEMENT, NULL);
 		avm2_e4x_insert_at(ctx, node, first_idx, dummy);
 		avm2_e4x_replace(ctx, node, first_idx, value);
+		if (avm2_xml_ext_of(value) != NULL || avm2_xmllist_ext_of(value) != NULL)
+		{
+			xml_notify_changed(ctx, node, value, first);
+		}
 	}
 	return act->this_val;
 }
@@ -3107,6 +3136,12 @@ typedef struct Avm2XmlNodeExt
 
 static Avm2Class* g_xmlnode_class;
 static Avm2Class* g_xmldocument_class;
+
+// `new flash.xml.XMLDocument(source)` for the AMF0 reader (avm2_amf.c).
+Avm2Value avm2_xmldocument_new(Avm2Context* ctx, Avm2Value source)
+{
+	return avm2_class_construct(ctx, g_xmldocument_class, &source, 1);
+}
 
 static Avm2XmlNodeExt* xmlnode_ext(Avm2Context* ctx, Avm2Value v)
 {

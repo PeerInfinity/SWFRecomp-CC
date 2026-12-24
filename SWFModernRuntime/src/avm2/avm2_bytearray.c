@@ -989,24 +989,19 @@ static Avm2Value ba_write_bytes_native(Avm2Activation* act)
 	}
 	uint32_t offset = avm2_coerce_to_u32(ctx, arg_or_undef(act, 1));
 	uint32_t length = avm2_coerce_to_u32(ctx, arg_or_undef(act, 2));
-	uint32_t amnt = (length != 0)
-		? length
-		: (src->len > offset ? src->len - offset : 0);
-	if (src == ba)
-	{
-		// Same array: validate the source range then memmove within.
-		if ((uint64_t) offset + amnt > ba->len) throw_eof(ctx);
-		uint32_t pos = ba->position;
-		if ((uint64_t) pos + amnt > 0xFFFFFFFFull) throw_2006(ctx);
-		if (ba->len < pos + amnt) ba_set_length(ctx, ba, pos + amnt);
-		memmove(ba->bytes + pos, ba->bytes + offset, amnt);
-		ba->position += amnt;
-	}
-	else
-	{
-		const uint8_t* p = ba_read_at(ctx, src, amnt, offset);
-		ba_write_bytes(ctx, ba, p, amnt);
-	}
+	// FP32 (avm2/bytearray_read_write_bytes): an offset past the end, or a
+	// range that leaves the source, is a RangeError and not an EOFError; an
+	// empty range writes nothing, so it does not grow this array either.
+	if (offset > src->len) throw_2006(ctx);
+	uint32_t amnt = (length != 0) ? length : src->len - offset;
+	if (amnt > src->len - offset) throw_2006(ctx);
+	if (amnt == 0) return avm2_undefined();
+	uint32_t pos = ba->position;
+	if ((uint64_t) pos + amnt > 0xFFFFFFFFull) throw_2006(ctx);
+	if (ba->len < pos + amnt) ba_set_length(ctx, ba, pos + amnt);
+	// After the growth: `src` can be this array.
+	memmove(ba->bytes + pos, src->bytes + offset, amnt);
+	ba->position = pos + amnt;
 	return avm2_undefined();
 }
 
@@ -1028,19 +1023,22 @@ static Avm2Value ba_read_bytes_native(Avm2Activation* act)
 	}
 	uint32_t offset = avm2_coerce_to_u32(ctx, arg_or_undef(act, 1));
 	uint32_t length = avm2_coerce_to_u32(ctx, arg_or_undef(act, 2));
-	uint32_t amnt = (length != 0) ? length : ba_bytes_available(ba);
-	if (dst == ba)
+	// FP32 (avm2/bytearray_read_write_bytes): the end-of-file check comes
+	// before the target range check, and a failed read moves nothing. The
+	// target grows to offset + count even when no byte is read; the length
+	// is also set when it is already equal, which clamps the position of an
+	// empty array that reads into itself.
+	uint32_t avail = ba_bytes_available(ba);
+	uint32_t amnt = (length != 0) ? length : avail;
+	if (amnt > avail) throw_eof(ctx);
+	if ((uint64_t) offset + amnt > 0xFFFFFFFFull) throw_2006(ctx);
+	uint32_t pos = ba->position;
+	if (offset + amnt >= dst->len) ba_set_length(ctx, dst, offset + amnt);
+	if (amnt > 0)
 	{
-		uint32_t pos = ba->position;
-		if ((uint64_t) pos + amnt > ba->len) throw_eof(ctx);
-		if ((uint64_t) offset + amnt > 0xFFFFFFFFull) throw_2006(ctx);
-		if (ba->len < offset + amnt) ba_set_length(ctx, ba, offset + amnt);
-		memmove(ba->bytes + offset, ba->bytes + pos, amnt);
-	}
-	else
-	{
-		const uint8_t* p = ba_read_bytes(ctx, ba, amnt);
-		ba_write_at(ctx, dst, p, amnt, offset);
+		// After the growth: `dst` can be this array.
+		memmove(dst->bytes + offset, ba->bytes + pos, amnt);
+		ba->position = pos + amnt;
 	}
 	return avm2_undefined();
 }

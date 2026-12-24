@@ -1686,14 +1686,14 @@ static Avm2Value rd0_value(Rd* r)
 		}
 		case M0_XML:
 		{
-			// Read as a String (Ruffle amf0 read), but the slot is still
-			// reserved: XML is referenceable on the WRITE side, so skipping it
-			// here would shift every later index in a Flash-produced stream.
+			// "xml document": a flash.xml.XMLDocument, and referenceable
+			// (avm2/amf0_date_xml_reference).
 			uint32_t len = rd_u32be(r);
 			const uint8_t* p = rd_bytes(r, len);
-			Avm2Value s = avm2_string(avm2_string_new(ctx, (const char*) p, len));
-			rd0_ref_reserve(r, s);
-			return s;
+			Avm2Value doc = avm2_xmldocument_new(
+				ctx, avm2_string(avm2_string_new(ctx, (const char*) p, len)));
+			rd0_ref_reserve(r, doc);
+			return doc;
 		}
 		case M0_NULL: return avm2_null();
 		case M0_UNDEF: return avm2_undefined();

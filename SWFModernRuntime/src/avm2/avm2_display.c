@@ -7826,8 +7826,15 @@ static Avm2Value us_get_endian(Avm2Activation* act)
 static Avm2Value us_set_endian(Avm2Activation* act)
 {
 	Avm2UrlStreamExt* ext = url_stream_ext_of(this_obj(act));
-	int little = avm2_enum_param(act->ctx, AVM2_ENUM_ENDIAN,
-	                             act->argc > 0 ? act->args[0] : avm2_undefined());
+	Avm2Value v = act->argc > 0 ? act->args[0] : avm2_undefined();
+	if (v.kind == AVM2_VALUE_NULL || v.kind == AVM2_VALUE_UNDEFINED)
+	{
+		// Not ByteArray's "endian": the native names the type (FP32 capture,
+		// regression/avm2_misc_rules).
+		avm2_throw_error(act->ctx, act->ctx->builtins.type_error_class,
+		                 "Error #2007: Parameter String must be non-null.");
+	}
+	int little = avm2_enum_param(act->ctx, AVM2_ENUM_ENDIAN, v);
 	if (ext != NULL) ext->buf.endian_little = (uint8_t) little;
 	return avm2_undefined();
 }
@@ -11634,8 +11641,9 @@ static Avm2Value gfx_draw_triangles(Avm2Activation* act)
 	return avm2_undefined();
 }
 
-// Read a carrier's public property. The IGraphicsData classes are non-sealed
-// natives, so a ctor-assigned field and an AS3 write share one dynamic slot.
+// Read a carrier's public property. The ctor creates every declared field as a
+// dynamic slot, which an AS3 write then updates; the classes are sealed, so no
+// other name can be added.
 static Avm2Value gfx_prop(Avm2Object* o, const char* name, uint32_t nlen)
 {
 	Avm2Value* v = avm2_object_find_dynamic(o, name, nlen);
@@ -12115,7 +12123,8 @@ static Avm2Value graphicstrianglepath_init(Avm2Activation* act)
 // `undefined` for every style field. Each ctor now stores its arguments under
 // the property names playerglobal declares (Ruffle
 // core/src/avm2/globals/flash/display/Graphics*Fill.as / GraphicsStroke.as);
-// the classes are non-sealed, so AS3 writes hit the same dynamic slots.
+// AS3 writes hit the same dynamic slots. The classes are sealed (#1056 for any
+// other name), so a ctor must store every declared field.
 
 // Store arg `argi` (or `dflt` when it is missing/undefined) under `name`.
 static void gfx_carrier_store(Avm2Activation* act, Avm2Object* self,
@@ -12319,17 +12328,19 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 	gtp->instance_init.debug_name = "GraphicsTrianglePath";
 	avm2_builtin_add_getset(ctx, gtp, "culling", gtp_culling_get, gtp_culling_set);
 	disp_implements(ctx, gtp, igd, igpath);
+	gtp->flags |= AVM2_CLASS_FLAG_SEALED | AVM2_CLASS_FLAG_FINAL;
 	g_graphicstrianglepath_class = gtp;
 
-	// Fill / stroke IGraphicsData carriers — non-sealed so AS3 can set their
-	// properties (colors/matrix/fill/...); Part B reads them, and each ctor
-	// stores its arguments under those same names.
+	// Fill / stroke IGraphicsData carriers: each ctor stores its arguments
+	// (colors/matrix/fill/...) under the declared names, AS3 can rewrite them,
+	// and Part B reads them. Sealed + final like every IGraphicsData class.
 	Avm2Class* gsolid = avm2_builtin_class_api(ctx, "flash.display",
 	                                           "GraphicsSolidFill",
 	                                           object_class, 10);
 	disp_implements(ctx, gsolid, igd, igfill);
 	gsolid->instance_init.fn = graphicssolidfill_init;
 	gsolid->instance_init.debug_name = "GraphicsSolidFill";
+	gsolid->flags |= AVM2_CLASS_FLAG_SEALED | AVM2_CLASS_FLAG_FINAL;
 	g_graphicssolidfill_class = gsolid;
 
 	Avm2Class* ggrad = avm2_builtin_class_api(ctx, "flash.display",
@@ -12342,6 +12353,7 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 	avm2_builtin_add_getset(ctx, ggrad, "spreadMethod", ggrad_spread_get, ggrad_spread_set);
 	avm2_builtin_add_getset(ctx, ggrad, "interpolationMethod", ggrad_interpolation_get,
 	           ggrad_interpolation_set);
+	ggrad->flags |= AVM2_CLASS_FLAG_SEALED | AVM2_CLASS_FLAG_FINAL;
 	g_graphicsgradientfill_class = ggrad;
 
 	Avm2Class* gstrk = avm2_builtin_class_api(ctx, "flash.display",
@@ -12354,6 +12366,7 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 	           gstrk_scale_mode_set);
 	avm2_builtin_add_getset(ctx, gstrk, "caps", gstrk_caps_get, gstrk_caps_set);
 	avm2_builtin_add_getset(ctx, gstrk, "joints", gstrk_joints_get, gstrk_joints_set);
+	gstrk->flags |= AVM2_CLASS_FLAG_SEALED | AVM2_CLASS_FLAG_FINAL;
 	g_graphicsstroke_class = gstrk;
 
 	// GraphicsShaderFill: a drawGraphicsData carrier like the five above, and
@@ -12364,6 +12377,7 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 	disp_implements(ctx, gsf, igd, igfill);
 	gsf->instance_init.fn = graphicsshaderfill_init;
 	gsf->instance_init.debug_name = "GraphicsShaderFill";
+	gsf->flags |= AVM2_CLASS_FLAG_SEALED | AVM2_CLASS_FLAG_FINAL;
 	g_graphicsshaderfill_class = gsf;
 
 	// GraphicsPathCommand (int) + GraphicsPathWinding (string) constant holders.
@@ -12407,19 +12421,21 @@ static void avm2_graphics_register(Avm2Context* ctx, Avm2Class* graphics,
 
 	// The two remaining IGraphicsData carriers. GraphicsBitmapFill/
 	// GraphicsEndFill sit in the same drawGraphicsData stream as the three
-	// registered above, so they get the same non-sealed shape + marker.
+	// registered above, so they get the same shape + marker.
 	Avm2Class* gbmp = avm2_builtin_class_api(ctx, "flash.display",
 	                                         "GraphicsBitmapFill",
 	                                         object_class, 10);
 	disp_implements(ctx, gbmp, igd, igfill);
 	gbmp->instance_init.fn = graphicsbitmapfill_init;
 	gbmp->instance_init.debug_name = "GraphicsBitmapFill";
+	gbmp->flags |= AVM2_CLASS_FLAG_SEALED | AVM2_CLASS_FLAG_FINAL;
 	g_graphicsbitmapfill_class = gbmp;
 
 	Avm2Class* gend = avm2_builtin_class_api(ctx, "flash.display",
 	                                         "GraphicsEndFill",
 	                                         object_class, 10);
 	disp_implements(ctx, gend, igd, igfill);
+	gend->flags |= AVM2_CLASS_FLAG_SEALED | AVM2_CLASS_FLAG_FINAL;
 	g_graphicsendfill_class = gend;
 }
 

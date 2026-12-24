@@ -1424,6 +1424,159 @@ static void array_super_init(Avm2Context* ctx, Avm2Object* obj,
 	array_init_ctor_args(ctx, obj, args, argc);
 }
 
+// ---------------------------------------------------------------------------
+// Generic Array.prototype.push / pop / shift / unshift (avmplus Array.as): any
+// receiver with a `length`, whose value is read as uint and WRAPS when it
+// passes 2^32 (the AS3 methods above clamp or wrap by their own rules).
+// ---------------------------------------------------------------------------
+
+typedef struct { char s[12]; uint32_t len; } IndexName;
+static IndexName index_name(uint32_t i)
+{
+	IndexName n;
+	n.len = (uint32_t) snprintf(n.s, sizeof(n.s), "%u", i);
+	return n;
+}
+
+// Receiver for the generic path, or NULL to use the AS3 method body: a real
+// Array has the same semantics there (short of a length overflow), and a
+// sealed `extends Array` has its own error reporting.
+static Avm2Object* generic_receiver(Avm2Activation* act)
+{
+	if (this_array(act) != NULL || sealed_receiver(act)) return NULL;
+	return act->this_val.kind == AVM2_VALUE_OBJECT ? act->this_val.u.obj : NULL;
+}
+
+static uint32_t gen_length(Avm2Activation* act, Avm2Object* o)
+{
+	return avm2_coerce_to_u32(act->ctx, avm2_get_public_property(
+		act->ctx, avm2_object_value(o), "length", 6, NULL));
+}
+
+static void gen_set_length(Avm2Activation* act, Avm2Object* o, uint32_t n)
+{
+	avm2_set_public_property(act->ctx, avm2_object_value(o), "length", 6,
+	                         avm2_uint_value(n));
+}
+
+static int gen_has(Avm2Activation* act, Avm2Object* o, uint32_t i)
+{
+	if (o->kind == AVM2_OBJ_VECTOR) return i < avm2_vector_ext(o)->length;
+	Avm2ByteArrayExt* ba = avm2_bytearray_ext_of(avm2_object_value(o));
+	if (ba != NULL) return i < ba->len;
+	IndexName n = index_name(i);
+	return avm2_has_public_property(act->ctx, avm2_object_value(o), n.s, n.len);
+}
+
+static Avm2Value gen_get(Avm2Activation* act, Avm2Object* o, uint32_t i)
+{
+	IndexName n = index_name(i);
+	return avm2_get_public_property(act->ctx, avm2_object_value(o), n.s, n.len, NULL);
+}
+
+static void gen_set(Avm2Activation* act, Avm2Object* o, uint32_t i, Avm2Value v)
+{
+	if (o->kind == AVM2_OBJ_VECTOR)
+	{
+		avm2_vector_set_index(act->ctx, o, i, v);
+		return;
+	}
+	if (o->kind == AVM2_OBJ_ARRAY && i != UINT32_MAX)
+	{
+		avm2_array_set(act->ctx, o, i, v);
+		return;
+	}
+	Avm2ByteArrayExt* ba = avm2_bytearray_ext_of(avm2_object_value(o));
+	if (ba != NULL)
+	{
+		uint8_t byte = (uint8_t) avm2_coerce_to_u32(act->ctx, v);
+		if (i >= ba->len) avm2_bytearray_set_length_public(act->ctx, ba, i + 1);
+		ba->bytes[i] = byte;
+		return;
+	}
+	// 2^32-1 is not an array index: it lands as an ordinary property.
+	IndexName n = index_name(i);
+	const Avm2String* name = avm2_string_new(act->ctx, n.s, n.len);
+	avm2_set_public_property(act->ctx, avm2_object_value(o), name->utf8, name->len, v);
+}
+
+static void gen_delete(Avm2Object* o, uint32_t i)
+{
+	if (o->kind == AVM2_OBJ_VECTOR
+	    || avm2_bytearray_ext_of(avm2_object_value(o)) != NULL) return;
+	IndexName n = index_name(i);
+	avm2_object_delete_dynamic(o, n.s, n.len);
+}
+
+static Avm2Value array_proto_push(Avm2Activation* act)
+{
+	Avm2Object* o = generic_receiver(act);
+	if (o == NULL)
+	{
+		o = this_array(act);
+		if (o == NULL || avm2_array_ext(o)->length <= UINT32_MAX - act->argc)
+		{
+			return array_push(act);
+		}
+	}
+	uint32_t n = gen_length(act, o);
+	for (uint32_t i = 0; i < act->argc; i++) gen_set(act, o, n++, act->args[i]);
+	gen_set_length(act, o, n);
+	return avm2_uint_value(n);
+}
+
+static Avm2Value array_proto_pop(Avm2Activation* act)
+{
+	Avm2Object* o = generic_receiver(act);
+	if (o == NULL) return array_pop(act);
+	uint32_t n = gen_length(act, o);
+	Avm2Value v = avm2_undefined();
+	if (n != 0)
+	{
+		v = gen_get(act, o, --n);
+		gen_delete(o, n);
+	}
+	gen_set_length(act, o, n);
+	return v;
+}
+
+static Avm2Value array_proto_shift(Avm2Activation* act)
+{
+	Avm2Object* o = generic_receiver(act);
+	if (o == NULL) return array_shift(act);
+	uint32_t n = gen_length(act, o);
+	Avm2Value v = avm2_undefined();
+	if (n != 0)
+	{
+		v = gen_get(act, o, 0);
+		for (uint32_t k = 1; k < n; k++)
+		{
+			if (gen_has(act, o, k)) gen_set(act, o, k - 1, gen_get(act, o, k));
+			else gen_delete(o, k - 1);
+		}
+		gen_delete(o, --n);
+	}
+	gen_set_length(act, o, n);
+	return v;
+}
+
+static Avm2Value array_proto_unshift(Avm2Activation* act)
+{
+	Avm2Object* o = generic_receiver(act);
+	if (o == NULL) return array_unshift(act);
+	uint32_t n = gen_length(act, o);
+	for (uint32_t k = n; k > 0; k--)
+	{
+		uint32_t d = k + act->argc - 1;
+		if (gen_has(act, o, k - 1)) gen_set(act, o, d, gen_get(act, o, k - 1));
+		else gen_delete(o, d);
+	}
+	for (uint32_t i = 0; i < act->argc; i++) gen_set(act, o, i, act->args[i]);
+	n += act->argc;
+	gen_set_length(act, o, n);
+	return avm2_uint_value(n);
+}
+
 void avm2_register_array(Avm2Context* ctx)
 {
 	Avm2Builtins* b = &ctx->builtins;
@@ -1476,6 +1629,18 @@ void avm2_register_array(Avm2Context* ctx)
 	avm2_builtin_add_method(ctx, cls, "insertAt", array_insert_at);
 	avm2_builtin_add_method(ctx, cls, "removeAt", array_remove_at);
 
+	// avmplus declares every one of these as `AS3 function`; the public name is
+	// the generic prototype function registered below.
+	for (uint32_t i = 0; i < cls->ivtable.count; i++)
+	{
+		Avm2PropEntry* e = &cls->ivtable.entries[i];
+		if (e->kind == AVM2_PROP_METHOD && e->method.fn != NULL
+		    && e->defining_class == cls)
+		{
+			e->as3_strict = 1;
+		}
+	}
+
 	avm2_builtin_add_static_const(ctx, cls, "CASEINSENSITIVE", avm2_integer(1));
 	avm2_builtin_add_static_const(ctx, cls, "DESCENDING", avm2_integer(2));
 	avm2_builtin_add_static_const(ctx, cls, "UNIQUESORT", avm2_integer(4));
@@ -1507,10 +1672,10 @@ void avm2_register_array(Avm2Context* ctx)
 	avm2_proto_add_function_n(ctx, proto, "join", array_join, 1);
 	avm2_proto_add_function_n(ctx, proto, "lastIndexOf", array_last_index_of, 2);
 	avm2_proto_add_function_n(ctx, proto, "map", array_map, 2);
-	avm2_proto_add_function_n(ctx, proto, "pop", array_pop, 0);
-	avm2_proto_add_function_n(ctx, proto, "push", array_push, 0);
+	avm2_proto_add_function_n(ctx, proto, "pop", array_proto_pop, 0);
+	avm2_proto_add_function_n(ctx, proto, "push", array_proto_push, 0);
 	avm2_proto_add_function_n(ctx, proto, "reverse", array_reverse, 0);
-	avm2_proto_add_function_n(ctx, proto, "shift", array_shift, 0);
+	avm2_proto_add_function_n(ctx, proto, "shift", array_proto_shift, 0);
 	avm2_proto_add_function_n(ctx, proto, "slice", array_slice, 2);
 	avm2_proto_add_function_n(ctx, proto, "some", array_some, 2);
 	avm2_proto_add_function_n(ctx, proto, "sort", array_sort_proto, 0);
@@ -1518,5 +1683,5 @@ void avm2_register_array(Avm2Context* ctx)
 	avm2_proto_add_function_n(ctx, proto, "splice", array_splice, 0);
 	avm2_proto_add_function_n(ctx, proto, "toLocaleString", array_to_locale_string, 0);
 	avm2_proto_add_function_n(ctx, proto, "toString", array_to_string, 0);
-	avm2_proto_add_function_n(ctx, proto, "unshift", array_unshift, 0);
+	avm2_proto_add_function_n(ctx, proto, "unshift", array_proto_unshift, 0);
 }

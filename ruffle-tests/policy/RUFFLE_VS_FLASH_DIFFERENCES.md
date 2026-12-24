@@ -1800,6 +1800,20 @@ re-captured on our FP32 projector in this session, so anything beyond the golden
 - **Slot ids past the trait count** (`avm2/slot_holes_fail`, `avm2/slot_id_exceeds_trait_count`; FP32 captures in the
   s29 slot-id entry above). Now implemented: the ABC is rejected at load with VerifyError #1107. Classes with an
   ancestor outside the ABC other than `Object` are not checked (`avm2/slots_force_autoassigned`).
+## s31 `XML.setNotification` arguments and `URLStream.endian` errors (s31 w2-avm2-core, 2026-12-24)
+
+FP32 LNX capture `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w2-prep/avm2_misc/lnx.txt`
+(test: `regression/avm2_misc_rules`). The Ruffle side is read from its source, not run.
+**Decision:** match Flash. Prune criterion: Ruffle passes the fixture.
+
+- **`XML.setNotification`**, completing the entry above (its "unverified" arguments). `textSet`: the target is the new
+  TEXT node, not its element. `nodeChanged`: value = new node, detail = old node, and `replace()` sends it too.
+  `setChildren("zz")` sends `textSet`, then `nodeAdded` with the text node as value. `addNamespace` sends
+  `namespaceAdded`; `removeNamespace` sends `namespaceRemoved` for every descendant element first, then for the node.
+  `nameSet` after `setName(string)`: detail = the OLD local name (after `setName(QName)` it is the new one,
+  `avm2/xml_notification_bubbling`). Ruffle sends only `nameSet` and the attribute commands.
+- **`URLStream.endian`**. `null` is `TypeError #2007: Parameter String must be non-null.` and a bad value is
+  `#2008: Parameter type must be one of the accepted values.` Ruffle throws #2008 naming `endian` for both.
 
 ## s31 AVM1 jumps, levels, transforms, hit tests and BitmapData (s31 w2-avm1-rows, 2026-12-23)
 

@@ -1130,6 +1130,8 @@ namespace abc
 		// Find[PropStrict]: trailing local scope entries the walk must skip
 		// (emitted as `scope_n - N`; 0 = unchanged). SlotSpecResult::find_scope_cut.
 		int scope_cut = 0;
+		// CallProperty: early-bound int/uint convert method, SlotSpecResult::int_convert.
+		int int_convert = 0;
 	};
 
 	// The `*_test` inline for a comparison opcode (returns a plain int rather
@@ -1584,7 +1586,10 @@ namespace abc
 					// as GetPropertyStatic: block-scoped static per site.
 					out << "\t{ static Avm2InlineCache __ic; sp -= " << (op.arg2 + 1)
 					    << "; " << (is_void ? "" : "stk[sp] = ")
-					    << "avm2_op_callproperty_ic(act, stk[sp], " << op.arg1
+					    << (os.int_convert == 1 ? "avm2_op_call_int_convert"
+					        : os.int_convert == 2 ? "avm2_op_call_uint_convert"
+					        : "avm2_op_callproperty_ic")
+					    << "(act, stk[sp], " << op.arg1
 					    << ", &stk[sp + 1], " << op.arg2 << ", &__ic);"
 					    << (is_void ? "" : " sp++;") << " }" << endl;
 				}
@@ -2012,6 +2017,12 @@ namespace abc
 		// emitted walk must not look at (emitted as `scope_n - N`). See
 		// classProvablyLacksName / the scope-skip block in analyzeSlotSpec.
 		std::vector<int> find_scope_cut;
+		// At an AS3::toFixed / toPrecision / toExponential call whose receiver
+		// is STATICALLY int (1) or uint (2): Flash binds the call to int's /
+		// uint's own method, which calls Number's, so a throw reports both
+		// frames. The runtime value cannot tell (int, uint and Number share a
+		// class there), so the static type is passed on (avm2_op_call_int_convert).
+		std::vector<char> int_convert;
 	};
 	// --- Step-0 census for the typed-value levers (temp tool, env-gated:
 	// SWF_CENSUS_TYPEDOPS=<csv path>). Read-only: it reports the static operand
@@ -2175,6 +2186,27 @@ namespace abc
 		return ifq.empty();
 	}
 
+	// SlotSpecResult::int_convert for one call: 0 unless the name is one of the
+	// three convert methods, the AS3 namespace is open at the site (the public
+	// name is a prototype function) and the receiver is statically int / uint.
+	static char intConvertKind(const AbcFile& abc, u32 mn_idx, TK k, char conv)
+	{
+		const char kind = conv ? conv : k == TK_INT ? 1 : k == TK_UINT ? 2 : 0;
+		if (kind == 0) return 0;
+		const AbcMultiname& mn = abc.pool.multinames[mn_idx];
+		const string& name = abc.pool.strings[mn.name];
+		if (name != "toFixed" && name != "toPrecision" && name != "toExponential") return 0;
+		static const string as3 = "http://adobe.com/AS3/2006/builtin";
+		auto is_as3 = [&](u32 ns) {
+			return abc.pool.strings[abc.pool.namespaces[ns].name] == as3;
+		};
+		if (mn.kind == MultinameKind::QName || mn.kind == MultinameKind::QNameA)
+			return is_as3(mn.ns) ? kind : 0;
+		for (u32 ns : abc.pool.ns_sets[mn.ns_set])
+			if (is_as3(ns)) return kind;
+		return 0;
+	}
+
 	static SlotSpecResult analyzeSlotSpec(const AbcTypeModel& M, const AbcFile& abc,
 	                                      const EmitBody& body)
 	{
@@ -2189,6 +2221,7 @@ namespace abc
 		R.store_slot.assign(body.ir.ops.size(), -1);
 		R.store_coerce_mn.assign(body.ir.ops.size(), 0);
 		R.find_scope_cut.assign(body.ir.ops.size(), 0);
+		R.int_convert.assign(body.ir.ops.size(), 0);
 		std::vector<int>& spec = R.slot;
 		if (!body.verified) return R;
 		// A/B baseline toggles (interleaved before/after measurement):
@@ -2274,7 +2307,9 @@ namespace abc
 		// Per-stack-slot value: compile-time provenance (is_this/fp_mn/cls, all
 		// path-invariant by construction) plus a static TYPE (NOT path-invariant
 		// — reset at branch-target merges below).
-		struct SV { bool is_this = false; int fp_mn = -1; int cls = -1; TV type; };
+		// `conv`: result of an `int(x)` (1) / `uint(x)` (2) conversion call. Kept
+		// apart from `type` so that it never feeds the coerce elision.
+		struct SV { bool is_this = false; int fp_mn = -1; int cls = -1; TV type; char conv = 0; };
 		std::vector<SV> st;
 		auto pop = [&]() -> SV { if (st.empty()) return SV{}; SV v = st.back(); st.pop_back(); return v; };
 		auto push = [&](SV v) { st.push_back(v); };
@@ -2384,7 +2419,7 @@ namespace abc
 			const IrOp& op = body.ir.ops[i];
 			if (targets.count((u32) i))
 			{
-				for (SV& s : st) s.type = TV{};
+				for (SV& s : st) { s.type = TV{}; s.conv = 0; }
 				for (u32 l = 0; l < localTy.size(); l++)
 					if (localWritten[l]) localTy[l] = TV{};
 				scope_model_ok = false;   // scope depth no longer provable
@@ -2600,9 +2635,16 @@ namespace abc
 			    && !mnLazyName(abc, op.arg1))
 			{
 				SV recv = peek(op.arg2);   // receiver sits below the args
+				R.int_convert[i] = intConvertKind(abc, op.arg1, recv.type.k, recv.conv);
 				u32 pops, pushes; irStackEffect(op, abc, pops, pushes);
 				for (u32 k = 0; k < pops; k++) pop();
 				SV r;
+				if (recv.fp_mn == (int) op.arg1 && op.arg2 == 1)
+				{
+					const string& nm = M.localName(op.arg1);
+					if ((nm == "int" || nm == "uint") && M.uniqueClassByName(nm) < 0)
+						r.conv = nm == "int" ? 1 : 2;
+				}
 				if (recv.type.k == TK_INST)
 					r.type = M.memberReadType(recv.type.inst, M.localName(op.arg1));
 				for (u32 k = 0; k < pushes; k++) push(k + 1 == pushes ? r : SV{});
@@ -2666,6 +2708,12 @@ namespace abc
 				bool both = numeric(peek(0).type.k) && numeric(peek(1).type.k);
 				pop(); pop(); SV r; if (both) r.type = TV{ TK_NUM }; push(r);
 				continue;
+			}
+			if (op.op == IrOpcode::CallPropVoid && !mnLazyNs(abc, op.arg1)
+			    && !mnLazyName(abc, op.arg1))
+			{
+				const SV recv = peek(op.arg2);
+				R.int_convert[i] = intConvertKind(abc, op.arg1, recv.type.k, recv.conv);
 			}
 			u32 pops, pushes; irStackEffect(op, abc, pops, pushes);
 			for (u32 k = 0; k < pops; k++) pop();
@@ -3123,6 +3171,9 @@ namespace abc
 			os.cmp_target = cmp_target[i];
 			os.op_skip = op_skip[i] != 0;
 			os.scope_cut = spec.find_scope_cut[i];
+			// Class / script initializers run in avmplus's interpreter, which
+			// dispatches on the value and never early-binds to int / uint.
+			os.int_convert = bc.interp_mode ? 0 : spec.int_convert[i];
 			if (!emitOp(out, bc, op, os))
 			{
 				out << "\tavm2_unimplemented_op(act, \"" << escapeCString(desc)

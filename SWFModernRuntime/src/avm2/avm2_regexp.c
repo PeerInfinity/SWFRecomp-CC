@@ -568,24 +568,26 @@ static char* re_preprocess(Avm2Context* ctx, const Avm2String* src,
 	// affected patterns match nothing today. (from_avmplus recursion/pcre_*)
 	int has_backref = 0;
 	int demote = (re_count_captures(s, len, &has_backref) >= RE_MAX_CAPTURES) && !has_backref;
-	// \A and \z have no ES spelling, and libregexp reads them as the letters.
+	// \A, \z and \Z have no ES spelling, and libregexp reads them as the letters.
 	// They become lookarounds (not ^ and $, which /m would change). PCRE
 	// refuses a quantifier after either, so the regex then never matches;
 	// libregexp allows one after a lookahead but not after a lookbehind, hence
-	// the empty lookbehind closing \z (avm2/regexp_input_anchors).
+	// the empty lookbehind closing \z (avm2/regexp_input_anchors). \Z also
+	// matches before one newline that ends the subject.
 	static const char subject_start[] = "(?<![\\s\\S])";
 	static const char subject_end[] = "(?![\\s\\S])(?<=)";
+	static const char subject_end_nl[] = "(?=\\n?(?![\\s\\S]))(?<=)";
 	uint32_t anchors = 0;
 	for (uint32_t k = 0; k + 1 < len; k++)
 	{
 		if (s[k] == '\\')
 		{
 			k++;
-			if (s[k] == 'A' || s[k] == 'z') anchors++;
+			if (s[k] == 'A' || s[k] == 'z' || s[k] == 'Z') anchors++;
 		}
 	}
 	char* out = avm2_alloc(ctx, (demote ? len * 3 : len)
-	                            + anchors * (uint32_t) sizeof(subject_end) + 1);
+	                            + anchors * (uint32_t) sizeof(subject_end_nl) + 1);
 	uint32_t n = 0;
 	int in_class = 0;
 	uint32_t i = 0;
@@ -594,9 +596,10 @@ static char* re_preprocess(Avm2Context* ctx, const Avm2String* src,
 		char c = s[i];
 		if (c == '\\' && i + 1 < len)
 		{
-			if (!in_class && (s[i + 1] == 'A' || s[i + 1] == 'z'))
+			if (!in_class && (s[i + 1] == 'A' || s[i + 1] == 'z' || s[i + 1] == 'Z'))
 			{
-				const char* sub = s[i + 1] == 'A' ? subject_start : subject_end;
+				const char* sub = s[i + 1] == 'A' ? subject_start
+				                : s[i + 1] == 'z' ? subject_end : subject_end_nl;
 				size_t sub_len = strlen(sub);
 				memcpy(out + n, sub, sub_len);
 				n += (uint32_t) sub_len;

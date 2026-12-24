@@ -1,0 +1,4 @@
+# output.txt = the matching lines of the Flash Player 32 (LNX) capture
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w2-prep/avm2_misc/lnx.txt
+# test.swf is that capture's SWF with the calls of the other sections removed (create_test_swf.py).
+num_ticks = 1

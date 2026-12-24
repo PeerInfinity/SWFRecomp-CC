@@ -1631,11 +1631,10 @@ static void add_number_statics(Avm2Context* ctx, Avm2Class* cls)
 //
 // The receiver class is always Number here even for an `int`/`uint` receiver:
 // avm2_value_class maps AVM2_VALUE_INTEGER and AVM2_VALUE_NUMBER alike to
-// Number, so a primitive never reaches int's or uint's own vtable. That is
-// also why FP's SECOND frame for an int receiver ("int/...::toFixed()" outside
-// "Number/...::toFixed()") is not reproduced -- it is a STATIC-type rule, not
-// a value-kind one, and int and uint are the same runtime value here. See the
-// session-18 w2-avmplus-numerics report.
+// Number, so a primitive never reaches int's or uint's own vtable. FP's SECOND
+// frame for an int receiver ("int/...::toFixed()" outside
+// "Number/...::toFixed()") is a STATIC-type rule, not a value-kind one, so the
+// recompiler picks it: avm2_op_call_int_convert / avm2_op_call_uint_convert.
 #define AS3_BUILTIN_NS "http://adobe.com/AS3/2006/builtin::"
 
 static Avm2Value convert_framed(Avm2Activation* act, Avm2MethodFn self,

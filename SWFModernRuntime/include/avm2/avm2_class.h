@@ -56,6 +56,11 @@ typedef struct Avm2PropEntry
 	// (avmplus.describeTypeJSON) must skip it or every implemented member is
 	// reported twice.
 	uint8_t is_iface_alias;
+	// Builtin method that avmplus declares in the AS3 namespace ONLY, with a
+	// separate generic function of the same name on the prototype (Array). A
+	// multiname site without that namespace must not see the trait: it falls
+	// through to dynamic / prototype lookup (as3/Array/length_mods).
+	uint8_t as3_strict;
 	uint32_t slot_index;
 	uint32_t type_mn;               // slot type multiname (coerce on write); 0 = any
 	Avm2AbcFileRt* type_file;       // file whose pools type_mn/value index (NULL = none)

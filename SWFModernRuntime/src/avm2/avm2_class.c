@@ -190,6 +190,31 @@ int avm2_mn_has_public_ns(const Avm2AbcFileData* data, uint32_t mn_idx)
 	}
 }
 
+// Does the site's QName / namespace set name the AS3 builtin namespace?
+static int mn_has_as3_ns(const Avm2AbcFileData* data, uint32_t mn_idx)
+{
+	const Avm2AbcMultiname* mn = &data->multinames[mn_idx];
+	const uint32_t* idx = &mn->ns;
+	uint32_t count = 1;
+	if (mn->kind == 0x09 || mn->kind == 0x0e)
+	{
+		const Avm2AbcNsSet* set = &data->ns_sets[mn->ns_set];
+		idx = set->ns_indices;
+		count = set->count;
+	}
+	for (uint32_t i = 0; i < count; i++)
+	{
+		const Avm2AbcNamespace* ns = &data->namespaces[idx[i]];
+		const Avm2String* uri = &data->strings[ns->name];
+		if (avm2_ns_fold(ns->kind) == 0x16 && uri->len == sizeof(AS3_NS) - 1
+		    && memcmp(uri->utf8, AS3_NS, sizeof(AS3_NS) - 1) == 0)
+		{
+			return 1;
+		}
+	}
+	return 0;
+}
+
 int avm2_mn_match(const Avm2AbcFileData* data, uint32_t mn_idx, const Avm2PropKey* key)
 {
 	const Avm2AbcMultiname* mn = &data->multinames[mn_idx];
@@ -433,6 +458,7 @@ const Avm2PropEntry* avm2_vtable_find_mn(const Avm2VTable* vt, const Avm2AbcFile
 			if (ix->nodes[n].hash != h) continue;
 			const Avm2PropEntry* e = &vt->entries[ix->nodes[n].entry];
 			if (!avm2_mn_match(data, mn_idx, &e->key)) continue;
+			if (e->as3_strict && !mn_has_as3_ns(data, mn_idx)) continue;
 			if (!multi) return e;
 			if (entry_more_derived(e, found)) found = e;
 		}
@@ -441,6 +467,7 @@ const Avm2PropEntry* avm2_vtable_find_mn(const Avm2VTable* vt, const Avm2AbcFile
 	for (uint32_t i = 0; i < vt->count; i++)
 	{
 		if (!avm2_mn_match(data, mn_idx, &vt->entries[i].key)) continue;
+		if (vt->entries[i].as3_strict && !mn_has_as3_ns(data, mn_idx)) continue;
 		if (!multi) return &vt->entries[i];
 		if (entry_more_derived(&vt->entries[i], found)) found = &vt->entries[i];
 	}
@@ -818,6 +845,9 @@ void avm2_vtable_add_traits(Avm2Context* ctx, Avm2VTable* vt, Avm2AbcFileRt* fil
 			// (class_supercalls_errors).
 			Avm2PropEntry old = *existing;
 			Avm2PropKey saved_key = existing->key;
+			// `override AS3 function push` stays AS3-only; a public trait of
+			// the same name is visible to public sites.
+			e.as3_strict = (uint8_t) (old.as3_strict && e.key.ns_len > 0);
 			*existing = e;
 			existing->key = saved_key;
 			// Protected/interface members are aliased under other

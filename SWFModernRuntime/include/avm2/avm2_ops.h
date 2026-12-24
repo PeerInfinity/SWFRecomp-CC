@@ -409,6 +409,13 @@ Avm2Value avm2_op_callproperty(Avm2Activation* act, Avm2Value recv, uint32_t mn_
 // cached (xmlish + no_index excluded), so a matching vt is byte-identical.
 Avm2Value avm2_op_callproperty_ic(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
                                   const Avm2Value* args, uint32_t argc, Avm2InlineCache* ic);
+// AS3::toFixed / toPrecision / toExponential on a receiver whose STATIC type is
+// int / uint: Flash runs int's (uint's) own method, which calls Number's. Same
+// call, with that extra stack frame around it.
+Avm2Value avm2_op_call_int_convert(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
+                                   const Avm2Value* args, uint32_t argc, Avm2InlineCache* ic);
+Avm2Value avm2_op_call_uint_convert(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
+                                    const Avm2Value* args, uint32_t argc, Avm2InlineCache* ic);
 Avm2Value avm2_op_callproperty_dyn(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
                                    Avm2Value name, const Avm2Value* args, uint32_t argc);
 Avm2Value avm2_op_callproplex(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,

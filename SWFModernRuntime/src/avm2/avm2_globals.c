@@ -2254,9 +2254,18 @@ static void dt_desc_free(DtDesc* d)
 	memset(d, 0, sizeof(*d));
 }
 
+// A class in a private namespace with an EMPTY uri (a file-private class as
+// ASC writes it) is spelled "::Name" by describeType: avmplus only leaves the
+// separator out for the public namespace (regress/bug_539328). Other printers
+// (stack frames, error text) keep avm2_class_qname_colons_buf's spelling.
 static char* dt_class_qname(const Avm2Class* cls)
 {
 	char buf[512];
+	if (cls->name.ns_kind == 0x05 && cls->name.ns_len == 0)
+	{
+		snprintf(buf, sizeof(buf), "::%.*s", (int) cls->name.name_len, cls->name.name);
+		return dt_sdup(buf);
+	}
 	avm2_class_qname_colons_buf(cls, buf, (int) sizeof(buf));
 	return dt_sdup(buf);
 }
@@ -2295,7 +2304,8 @@ static int dt_mn_name_buf(const Avm2AbcFileData* data, uint32_t mn_idx,
 			                (int) k.ns_len, k.ns_uri,
 			                (int) k.name_len, k.name);
 		}
-		return snprintf(buf, size, "%.*s", (int) k.name_len, k.name);
+		return snprintf(buf, size, "%s%.*s", k.ns_kind == 0x05 ? "::" : "",
+		                (int) k.name_len, k.name);
 	}
 	const char* n = NULL;
 	uint32_t nl = 0;
@@ -5853,6 +5863,15 @@ static void dt_collect_vtable(Avm2Context* ctx, DtDesc* d, const Avm2VTable* vt,
 		                          e->kind == AVM2_PROP_SLOT ? DT_DESC_SLOT
 		                          : e->kind == AVM2_PROP_METHOD ? DT_DESC_METHOD
 		                                                        : DT_DESC_ACCESSOR))
+		{
+			continue;
+		}
+		// A playerglobal `public var` that our runtime backs with an accessor
+		// pair (GraphicsPath.commands / data): the descriptor pass reports it
+		// as the <variable> it is in Flash, so it is not an <accessor> too.
+		if (e->kind != AVM2_PROP_SLOT && e->kind != AVM2_PROP_METHOD
+		    && dt_desc_lookup(e->defining_class, DT_DESC_SLOT,
+		                      (const char*) e->key.name, e->key.name_len) != NULL)
 		{
 			continue;
 		}

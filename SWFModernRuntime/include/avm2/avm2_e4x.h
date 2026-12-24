@@ -205,6 +205,8 @@ Avm2XmlExt* avm2_xml_ext_of(Avm2Value v);
 Avm2XmlListExt* avm2_xmllist_ext_of(Avm2Value v);
 int avm2_value_is_xmlish(Avm2Value v);  // XML or XMLList
 
+// `new flash.xml.XMLDocument(source)`.
+Avm2Value avm2_xmldocument_new(Avm2Context* ctx, Avm2Value source);
 // The cached wrapper for a node (creates + caches on first use).
 Avm2Object* avm2_xml_object_for_node(Avm2Context* ctx, E4XNode* node);
 Avm2Object* avm2_xmllist_new(Avm2Context* ctx, Avm2Object* target_object,

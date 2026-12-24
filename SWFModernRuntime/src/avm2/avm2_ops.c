@@ -3272,6 +3272,43 @@ Avm2Value avm2_op_callproperty_ic(Avm2Activation* act, Avm2Value recv, uint32_t 
 	return callproperty_static_impl(act, recv, mn_idx, args, argc, ic);
 }
 
+static Avm2Value call_convert_framed(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
+                                     const Avm2Value* args, uint32_t argc,
+                                     Avm2InlineCache* ic, int is_uint)
+{
+	static const char* const frames[2][3] = {
+#define CONVERT_FRAMES(cls) { cls "/http://adobe.com/AS3/2006/builtin::toFixed", \
+                              cls "/http://adobe.com/AS3/2006/builtin::toPrecision", \
+                              cls "/http://adobe.com/AS3/2006/builtin::toExponential" }
+		CONVERT_FRAMES("int"), CONVERT_FRAMES("uint"),
+#undef CONVERT_FRAMES
+	};
+	const char* name;
+	uint32_t name_len;
+	avm2_mn_name(act->file->data, mn_idx, &name, &name_len);
+	// The recompiler emits this op for the three names only.
+	const int m = name[2] == 'F' ? 0 : name[2] == 'P' ? 1 : 2;
+	Avm2Context* ctx = act->ctx;
+	const uint32_t depth0 = ctx->call_depth;
+	const Avm2MethodRef ref = { NULL, NULL, frames[is_uint][m], 0, 0 };
+	avm2_callstack_push(ctx, &ref, NULL);
+	Avm2Value r = avm2_op_callproperty_ic(act, recv, mn_idx, args, argc, ic);
+	ctx->call_depth = depth0;   // a throw longjmps past this; the unwind resets it
+	return r;
+}
+
+Avm2Value avm2_op_call_int_convert(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
+                                   const Avm2Value* args, uint32_t argc, Avm2InlineCache* ic)
+{
+	return call_convert_framed(act, recv, mn_idx, args, argc, ic, 0);
+}
+
+Avm2Value avm2_op_call_uint_convert(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
+                                    const Avm2Value* args, uint32_t argc, Avm2InlineCache* ic)
+{
+	return call_convert_framed(act, recv, mn_idx, args, argc, ic, 1);
+}
+
 static Avm2Value callproperty_qname(Avm2Activation* act, Avm2Value recv,
                                     const Avm2QNameExt* q,
                                     const Avm2Value* args, uint32_t argc);
