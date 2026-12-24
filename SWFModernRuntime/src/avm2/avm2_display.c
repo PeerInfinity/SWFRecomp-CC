@@ -17696,6 +17696,42 @@ static Avm2Value doc_are_inaccessible_objects_under_point(Avm2Activation* act)
 	return avm2_bool(false);
 }
 
+// The frontmost display object of ANY kind whose own shape covers the stage
+// point (twips), or NULL. Same visibility, mask and clip-layer rules as
+// getObjectsUnderPoint above, but children are tried front to back and before
+// the node itself, so the first hit is the one drawn on top.
+static Avm2Object* topmost_object_under_point(Avm2Context* ctx, Avm2Object* node,
+                                              double px, double py)
+{
+	Avm2DisplayObjectExt* next = avm2_display_ext_of(ctx, node);
+	if (next == NULL) return NULL;
+	if (node != ctx->stage)
+	{
+		if (!next->visible && next->maskee == NULL) return NULL;
+		if (next->mask != NULL
+		    && !hit_test_shape_obj(ctx, next->mask, px, py, HT_SKIP_INVISIBLE))
+			return NULL;
+	}
+	if (node->cls != NULL && next->btn_up != NULL
+	    && class_is_a(node->cls, ctx->builtins.simple_button_class))
+	{
+		Avm2Object* hit = topmost_object_under_point(ctx, next->btn_up, px, py);
+		if (hit != NULL) return hit;
+	}
+	for (uint32_t i = next->render_len; i > 0; i--)
+	{
+		if (goup_clip_layer_hidden(ctx, next, i - 1)) continue;
+		Avm2Object* hit = topmost_object_under_point(ctx, next->render_list[i - 1],
+		                                             px, py);
+		if (hit != NULL) return hit;
+	}
+	if (node != ctx->stage
+	    && hit_test_shape_obj(ctx, node, px, py,
+	                          HT_SKIP_MASK | HT_SKIP_INVISIBLE | HT_SKIP_CHILDREN))
+		return node;
+	return NULL;
+}
+
 // --- Drag (Sprite.startDrag / stopDrag / dropTarget; Ruffle update_drag) ---
 static Avm2Object* g_drag_object;
 static int g_drag_lock_center;
@@ -17739,10 +17775,15 @@ static void update_drag(Avm2Context* ctx)
 	}
 	ext->mtx_tx = (int32_t) nearbyint(nx);
 	ext->mtx_ty = (int32_t) nearbyint(ny);
-	// dropTarget = object under the mouse with the dragged object hidden.
+	// dropTarget = the frontmost display object under the mouse with the dragged
+	// object hidden. Flash returns the Shape itself, not the Sprite that would
+	// receive the click (golden avm2/sprite_dropTarget: `instance1`..`instance4`
+	// are the shapes inside drop1..drop3).
 	uint8_t was_vis = ext->visible;
 	ext->visible = 0;
-	g_drag_drop_target = run_mouse_pick(ctx);
+	g_drag_drop_target = ctx->stage != NULL
+		? topmost_object_under_point(ctx, ctx->stage, g_mouse_x * 20.0, g_mouse_y * 20.0)
+		: NULL;
 	ext->visible = was_vis;
 }
 

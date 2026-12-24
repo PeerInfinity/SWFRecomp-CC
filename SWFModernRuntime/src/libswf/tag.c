@@ -7167,10 +7167,9 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				}
 
 				// Phase 1e: build transient enumeration list from the
-				// snapshot. Depths whose old child wasn't preserved by
-				// the new state (different char_id or removed) remain
-				// visible to for-in for one tick — mirrors Ruffle's
-				// deferred destruction of removed button-state children.
+				// snapshot. A child the new state did not preserve (different
+				// char_id or removed) stays visible to for-in for one tick when
+				// it has an unload handler still to run.
 				// Done BEFORE actionDrainOnloadAndScript so the for-in
 				// inside the just-queued script_2 already sees them.
 				for (size_t i = 0; i < g_btn_transient_count; i++)
@@ -7191,11 +7190,6 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 					size_t new_char = (j <= obj->sprite_max_depth)
 						? obj->sprite_display_list[j].char_id : 0;
 					if (new_char == g_btn_state_old_chars[j]) continue; // preserved
-					if (g_btn_transient_count >= BTN_STATE_SNAP_MAX) break;
-					g_btn_transient_names[g_btn_transient_count++] =
-						strdup(g_btn_state_old_names[j]);
-
-
 					// Fire AS-level onUnload on the just-removed button-state
 					// child. Mirrors Ruffle's set_state → remove_child →
 					// avm1_unload path. ButtonEventsTest registers
@@ -7213,12 +7207,21 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 					// shift `mc->depth = -j - 16386` is exactly the value
 					// the test's `myDepth = -(getDepth()+32769-16383)`
 					// formula needs to recover the original SWF depth.
+					//
+					// Only a child with an unload handler stays reachable: Flash
+					// keeps such a clip until the handler has run and removes any
+					// other child at once (misc-ming.all/ButtonPropertiesTest: a
+					// for-in in onRollOver no longer finds the UP state's clip).
+					if (actionFireOnUnload(app_context, g_btn_state_old_names[j],
+					                       (int)j + 1))
 					{
-						extern void actionFireOnUnload(SWFAppContext*, const char*, int);
-						actionFireOnUnload(app_context,
-							g_btn_state_old_names[j],
-							(int)j + 1);
+						if (g_btn_transient_count < BTN_STATE_SNAP_MAX)
+							g_btn_transient_names[g_btn_transient_count++] =
+								strdup(g_btn_state_old_names[j]);
 					}
+					else
+						actionInvalidateCachedMovieClip(app_context,
+							g_btn_state_old_names[j], (int)j + 1);
 				}
 
 				// Drain AQ_KIND_SCRIPT entries queued by the state's new
@@ -13108,8 +13111,28 @@ void dispatch_clip_event_roll(SWFAppContext* app_context)
 // ---------------------------------------------------------------------------
 // These are GLOBAL clip events — fire on ALL clips in the display list that
 // have a matching clip action, regardless of mouse position.
+//
+// Order: newest clip first (the instantiation order `place_seq` records,
+// descending), whatever the depths. Flash golden: misc-ming.all/key_event_test
+// places ls1 at a higher depth than ls2 but creates it first, and fires
+// ls3, ls2, ls1. Same rule as the onEnterFrame clip events.
+//
+// The clips are collected before any handler runs, because a handler can place
+// or remove clips and can reallocate a display list. No DisplayObject pointer
+// is kept across a call; a clip an earlier handler removed is skipped.
+typedef struct {
+	MovieClip* mc;
+	const ClipAction* actions;
+	size_t action_count;
+	size_t place_seq;
+} ClipFlagEntry;
 
-static void dispatch_clip_event_flag_dl(SWFAppContext* app_context,
+typedef struct {
+	ClipFlagEntry* v;
+	size_t n, cap;
+} ClipFlagList;
+
+static void clip_event_flag_collect(SWFAppContext* app_context, ClipFlagList* out,
     DisplayObject* dl, size_t dl_max_depth, uint32_t flag, MovieClip* parent_mc)
 {
 	for (size_t i = 1; i <= dl_max_depth; i++)
@@ -13117,52 +13140,62 @@ static void dispatch_clip_event_flag_dl(SWFAppContext* app_context,
 		DisplayObject* obj = &dl[i];
 		if (obj->char_id == 0) continue;
 
-		// Fire matching clip actions on this entry
-		if (obj->clip_action_count > 0)
-		{
-			int has_flag = 0;
-			for (size_t a = 0; a < obj->clip_action_count; a++)
-			{
-				if (obj->clip_actions[a].event_flags & flag) { has_flag = 1; break; }
-			}
-			if (has_flag)
-			{
-				MovieClip* saved_ctx = g_current_context;
-				if (obj->instance_name)
-				{
-					MovieClip* mc = actionFindOrCreateMovieClip(app_context,
-					    obj->instance_name, parent_mc);
-					if (mc) actionSetCurrentContext(mc);
-				}
-				for (size_t a = 0; a < obj->clip_action_count; a++)
-				{
-					if (obj->clip_actions[a].event_flags & flag)
-						obj->clip_actions[a].action(app_context);
-				}
-				actionSetCurrentContext(saved_ctx);
-			}
-		}
+		int has_flag = 0;
+		for (size_t a = 0; a < obj->clip_action_count; a++)
+			if (obj->clip_actions[a].event_flags & flag) { has_flag = 1; break; }
+		int has_children = obj->sprite_display_list != NULL && obj->sprite_max_depth > 0;
+		if (!has_flag && !has_children) continue;
 
-		// Recurse into sprite children
-		if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0)
+		MovieClip* mc = NULL;
+		if (obj->instance_name)
+			mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
+
+		if (has_flag)
 		{
-			MovieClip* child_parent = parent_mc;
-			if (obj->instance_name)
+			if (out->n == out->cap)
 			{
-				MovieClip* mc = actionFindOrCreateMovieClip(app_context,
-				    obj->instance_name, parent_mc);
-				if (mc) child_parent = mc;
+				size_t nc = out->cap ? out->cap * 2 : 16;
+				ClipFlagEntry* nv = realloc(out->v, nc * sizeof(ClipFlagEntry));
+				if (nv == NULL) return;
+				out->v = nv;
+				out->cap = nc;
 			}
-			dispatch_clip_event_flag_dl(app_context,
-			    obj->sprite_display_list, obj->sprite_max_depth, flag, child_parent);
+			ClipFlagEntry e = { mc, obj->clip_actions, obj->clip_action_count, obj->place_seq };
+			// Insertion keeps the list sorted, newest first. Equal keys (0 = a
+			// clip no placement path stamped) keep their walk order.
+			size_t k = out->n++;
+			while (k > 0 && out->v[k - 1].place_seq < e.place_seq)
+			{
+				out->v[k] = out->v[k - 1];
+				k--;
+			}
+			out->v[k] = e;
 		}
+		if (has_children)
+			clip_event_flag_collect(app_context, out, obj->sprite_display_list,
+			    obj->sprite_max_depth, flag, mc ? mc : parent_mc);
 	}
 }
 
 void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag)
 {
-	dispatch_clip_event_flag_dl(app_context, display_list, max_depth, flag,
+	ClipFlagList list = {0};
+	clip_event_flag_collect(app_context, &list, display_list, max_depth, flag,
 	    &root_movieclip);
+	for (size_t i = 0; i < list.n; i++)
+	{
+		ClipFlagEntry* e = &list.v[i];
+		if (e->mc != NULL && (e->mc->avm1_removed || e->mc->pending_removal
+		                      || e->mc->depth == INT_MIN))
+			continue;
+		MovieClip* saved_ctx = g_current_context;
+		if (e->mc != NULL) actionSetCurrentContext(e->mc);
+		for (size_t a = 0; a < e->action_count; a++)
+			if (e->actions[a].event_flags & flag)
+				e->actions[a].action(app_context);
+		actionSetCurrentContext(saved_ctx);
+	}
+	free(list.v);
 }
 
 void tagDefineShape(SWFAppContext* app_context, CharacterType type, size_t char_id,

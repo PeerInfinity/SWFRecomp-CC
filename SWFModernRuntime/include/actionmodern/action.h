@@ -115,6 +115,7 @@ struct MovieClip {
 	s32 sr_xmin, sr_ymin, sr_xmax, sr_ymax;
 	// AS2 event dispatch state
 	u8 mc_mouse_inside;    // 1 if mouse is currently inside this MC's hit area
+	u8 scroller_pending;   // 1 while a script-made `scroll` change still has its onScroller call queued
 	u8 mc_as_pressed;      // 1 if button was pressed while mouse was inside this MC
 	u8 proto_read;         // s31 w2-init-action-order: `__proto__` was read once (action.c initFirstProtoRead)
 	u8 ts_stale_source;    // 1 if this MC was used as the source of a duplicateMovieClip call, or inherited the flag from such a source. Ruffle rejects `new TextSnapshot(mc)` for these in AVM1 (as_movie_clip() returns None), so we skip setting NATIVE_TEXTSNAPSHOT and getText returns undefined.
@@ -330,7 +331,7 @@ int actionMCHasOnUnloadProperty(const char* name, int swf_depth);
 // Enqueue the AS-set onUnload handler on a MovieClip being removed (deferred — fires at next ShowFrame drain).
 // Lookup happens at queue time so the (func, mc) pair is captured. The depth shift (mc->depth = -(swf_depth)-1-16384)
 // and avm1_removed=1 happen at drain time inside the dispatcher so same-frame typeof(mc) returns 'movieclip' until ShowFrame.
-void actionFireOnUnload(SWFAppContext* app_context, const char* instance_name, int swf_depth);
+int actionFireOnUnload(SWFAppContext* app_context, const char* instance_name, int swf_depth);
 // Fire all pending deferred onUnload handlers (queued by removeMovieClip); call from tagShowFrame
 void actionFirePendingUnloads(SWFAppContext* app_context);
 // Enqueue a tag-level CLIP_EVENT_UNLOAD clip-action callback. The action fn pointer is recompiler-emitted

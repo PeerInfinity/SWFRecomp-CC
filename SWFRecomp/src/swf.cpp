@@ -7904,9 +7904,10 @@ namespace SWFRecomp
 					}
 				}
 
-				// Fallback: empty states fall back to up
-				if (over_records.empty()) over_records = up_records;
-				if (down_records.empty()) down_records = over_records;
+				// A state without records shows nothing: Flash takes the previous
+				// state's children off the stage and puts none on (golden
+				// from_gnash/misc-ming.all/ButtonPropertiesTest, which has no OVER
+				// record). It does not fall back to another state.
 
 				// Generate per-state frame functions
 				const char* state_names[] = { "up", "over", "down" };
