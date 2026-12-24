@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-24 13:10 UTC
+**Date**: 2026-12-24 23:14 UTC
 
-**Git SHA**: `4ac92a1551`
+**Git SHA**: `b2dad80831`
 
-**Run Duration**: 4m 1s
+**Run Duration**: 3m 20s
 
 ## Summary
 
@@ -23,18 +23,18 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `auto_size/height` | 1 | 31.0s |  |
-| 2 | `auto_size/return` | 12 | 34.3s |  |
-| 3 | `auto_size/width` | 6 | 24.0s |  |
-| 4 | `br_at_start` | 0 | 1.2s |  |
-| 5 | `html_entity_parsing` | 213 | 7.2s |  |
-| 6 | `html_entity_whitespace` | 6 | 1.6s |  |
-| 7 | `links_in_scrolled_text` | 1 | 1.7s |  |
-| 8 | `style_changes_in_html` | 0 | 21.4s |  |
-| 9 | `text_caret_placement_align` | 248 | 31.1s |  |
-| 10 | `text_caret_placement_leading` | 244 | 37.2s |  |
-| 11 | `text_caret_placement_scroll` | 108 | 27.2s |  |
-| 12 | `text_caret_placement_translated_bounds` | 140 | 22.6s |  |
+| 1 | `auto_size/height` | 1 | 27.5s |  |
+| 2 | `auto_size/return` | 12 | 25.8s |  |
+| 3 | `auto_size/width` | 6 | 23.6s |  |
+| 4 | `br_at_start` | 0 | 1.5s |  |
+| 5 | `html_entity_parsing` | 213 | 1.7s |  |
+| 6 | `html_entity_whitespace` | 6 | 1.5s |  |
+| 7 | `links_in_scrolled_text` | 1 | 1.5s |  |
+| 8 | `style_changes_in_html` | 0 | 21.9s |  |
+| 9 | `text_caret_placement_align` | 248 | 29.4s |  |
+| 10 | `text_caret_placement_leading` | 244 | 24.3s |  |
+| 11 | `text_caret_placement_scroll` | 108 | 18.9s |  |
+| 12 | `text_caret_placement_translated_bounds` | 140 | 21.9s |  |
 
 ## Near-Passing Tests
 
