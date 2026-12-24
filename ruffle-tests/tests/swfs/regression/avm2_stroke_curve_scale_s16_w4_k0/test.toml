@@ -4,23 +4,24 @@
 # (0.1 px) exceeds every check. See regression/README.md.
 # s31 w2-high-sample-bias: re-pinned for the HIGH vertex grid (10106 -> 10110,
 # 9130 -> 9143, 5233 -> 5249, 2662 -> 2680; the four sibling rows moved closer to FP32).
+# Re-pinned in s31 w3-high-residues for the finer round caps / joins (gfx_arc_segments).
 num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 0
-max_outliers = 10110
+max_outliers = 10086
 
 [[image_comparisons.output.checks]]
 tolerance = 16
-max_outliers = 9143
+max_outliers = 9109
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 5249
+max_outliers = 5214
 
 [[image_comparisons.output.checks]]
 tolerance = 128
-max_outliers = 2680
+max_outliers = 2664
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

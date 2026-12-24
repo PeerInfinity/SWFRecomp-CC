@@ -1,0 +1,16 @@
+# Test adapted from Shumway at https://github.com/mozilla/shumway/tree/master/test/swfs/acid
+
+num_ticks = 1
+
+# Budgets for the Flash Player 32 HIGH golden (flash_fixes): our measured outliers.
+# Upstream's (70000 / 20000 / 6000 / 300) were set against a LOW recording.
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 54
+
+[[image_comparisons.output.checks]]
+tolerance = 12
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

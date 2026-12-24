@@ -1,0 +1,10 @@
+# FP32 Linux capture. 0 outliers at tolerance 1: the 2277 channels that differ
+# are all 1 level (edge coverage). See regression/README.md.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 1
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

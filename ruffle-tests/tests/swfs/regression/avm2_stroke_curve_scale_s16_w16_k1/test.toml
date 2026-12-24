@@ -2,23 +2,24 @@
 # == fp32.win.high.png). Budgets = OUR outliers after gfx_curve_tol_scale
 # (HIGH 0.01 px drawing-API flattening), so the rows GUARD that rule: master
 # (0.1 px) exceeds every check. See regression/README.md.
+# Re-pinned in s31 w3-high-residues for the finer round caps / joins (gfx_arc_segments).
 num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 0
-max_outliers = 19494
+max_outliers = 16501
 
 [[image_comparisons.output.checks]]
 tolerance = 16
-max_outliers = 18421
+max_outliers = 15372
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 14313
+max_outliers = 11365
 
 [[image_comparisons.output.checks]]
 tolerance = 128
-max_outliers = 8658
+max_outliers = 6648
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

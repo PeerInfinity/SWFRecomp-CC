@@ -28,6 +28,7 @@ typedef struct BitmapPool
 	u32 layers;      // allocated array layers
 	u32 used;        // static: members uploaded; dynamic: layers used this frame
 	u32 cap;         // dynamic: growth ceiling in layers
+	u32 levels;      // mip levels allocated (1 = no mips)
 } BitmapPool;
 #define BITMAP_STATIC_POOLS 8
 #define BITMAP_DYNAMIC_POOLS 4

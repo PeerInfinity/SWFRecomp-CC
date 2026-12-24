@@ -1,0 +1,22 @@
+# FP32 Linux HIGH golden. Budgets = OUR outliers, not a parity verdict (see
+# regression/README.md): they guard the round cap / join arc step.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 13371
+
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 10383
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 4440
+
+[[image_comparisons.output.checks]]
+tolerance = 128
+max_outliers = 2064
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

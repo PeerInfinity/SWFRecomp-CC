@@ -1,0 +1,15 @@
+# FP32 Linux capture at quality high. Inside the shapes everything is within 2 levels;
+# the budgets are our edge coverage (circle, diagonal, fractional edges).
+# See regression/README.md.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 855
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

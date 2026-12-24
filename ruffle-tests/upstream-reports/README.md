@@ -2,12 +2,13 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 1 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 107 are not worth filing one by one: 41 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 66 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 2 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 107 are not worth filing one by one: 41 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 66 are pixel goldens, judged separately.
 
 ## The findings
 
 **Worth filing** (trace, strong: a clear FP32 disproof of a deterministic golden, nothing found upstream):
 - [`avm1/movieclip_hittest_shapeflag`](avm1/movieclip_hittest_shapeflag.md): three `hitTest(x, y, true)` calls are false in FP32 and true in the golden; Linux (pinned twice, unpinned) and Windows agree. Upstream: none found; possibly related ([#3244](https://github.com/ruffle-rs/ruffle/issues/3244)): nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the current and the previous frame, which could explain the three false results; unverified.
+- [`from_shumway/acid/acid-bitmap-fill`](from_shumway/acid/acid-bitmap-fill.md): the golden is a quality=low recording but the test runs at high: FP32 LOW is 3 channels from it, FP32 HIGH 298,085; Windows HIGH is within 4 channels of Linux.
 
 **Known upstream** (the same finding is in an open Ruffle issue or PR; don't file):
 - [`avm1/goto_rewind_movieclip_replace`](avm1/goto_rewind_movieclip_replace.md): FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` rewind; Linux and Windows agree, and FP32 equals Ruffle's own output. Upstream: known upstream ([PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344)): PR #25344 (open) swaps in a Flash-recorded golden with the same finding, tried in 12 Flash versions. Don't file; our `flash_fixes` entry becomes redundant when it merges.
@@ -24,12 +25,12 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## What is counted
 
-**109 reports:**
-- 91 tests with a `flash_fixes` correction (102 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**110 reports:**
+- 92 tests with a `flash_fixes` correction (104 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 16 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 24, image 66, nondeterministic 2, trace 17. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 24, image 66, image/toml 1, nondeterministic 2, trace 17. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -91,6 +92,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_gnash/misc-ming.all/place_object_test` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test.md) |
 | `from_gnash/misc-ming.all/place_object_test2` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test2.md) |
 | `from_gnash/misc-ming.all/register_class/RegisterClassTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/register_class/RegisterClassTest4.md) |
+| `from_shumway/acid/acid-bitmap-fill` | image/toml | strong | flash_fixes ×2 | 49,166 ch over tol 12 (max Δ 154); test.toml +6 / −14 lines |  | [report](from_shumway/acid/acid-bitmap-fill.md) |
 | `from_shumway/acid/acid-color` | image | image | flash_fixes ×2 | 675 ch over tol 3 (max Δ 6); 2 ch over tol 3 (max Δ 4) |  | [report](from_shumway/acid/acid-color.md) |
 | `from_shumway/acid/acid-filter` | image | image | flash_fixes ×1 | 536 ch over tol 4 (max Δ 255) |  | [report](from_shumway/acid/acid-filter.md) |
 | `from_shumway/acid/acid-gradient-1` | image | image | flash_fixes ×1 | 384 ch over tol 1 (max Δ 255) |  | [report](from_shumway/acid/acid-gradient-1.md) |
@@ -151,7 +153,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 102 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 104 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -257,3 +259,5 @@ All 102 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 100 | `visual/filters/blur_quality` | `output.expected.png` | image | 2026-12-23 | [report](visual/filters/blur_quality.md) |
 | 101 | `avm2/symbol_class_conflict` | `output.expected.png` | image | 2026-12-23 | [report](avm2/symbol_class_conflict.md) |
 | 102 | `avm1/form_loader_encoding_2` | `output.txt` | trace | 2026-12-23 | [report](avm1/form_loader_encoding_2.md) |
+| 103 | `from_shumway/acid/acid-bitmap-fill` | `output.expected.png` | image | 2026-12-24 | [report](from_shumway/acid/acid-bitmap-fill.md) |
+| 104 | `from_shumway/acid/acid-bitmap-fill` | `test.toml` | toml | 2026-12-24 | [report](from_shumway/acid/acid-bitmap-fill.md) |

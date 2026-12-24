@@ -1120,5 +1120,27 @@
     "reason": "The golden is the log converted from windows-1252 to UTF-8 as a whole after recording (its third line is not valid UTF-8). In the raw log the first line holds the UTF-8 file's own bytes. The fix restores that line; lines 2 and 3 keep the cp1252 spelling of their bytes, which a UTF-8 text file cannot hold as they are.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 w3-oracle-followups",
     "added": "2026-12-23"
+  },
+  {
+    "test": "from_shumway/acid/acid-bitmap-fill",
+    "file": "output.expected.png",
+    "upstream_sha256": "6b6116c05d3deb2bf25f5d1463880db9b810a9910240dbd6fd4bf6852b8283a0",
+    "fix": "from_shumway/acid/acid-bitmap-fill/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 HIGH capture SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.high.lnx.png (s31 coordinator, Linux, quality=high, the quality test.toml asks for; Windows HIGH the same within 4 channels). SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.low.lnx.png = FP32 LOW",
+    "reason": "The golden is a LOW recording graded at HIGH: FP32 LOW differs from it in 3 channels, FP32 HIGH in 298,085. Minified bitmap fills are nearest at LOW and bilinear at HIGH. Ours after the mip sampler: 54 channels over tolerance 2 from FP32 HIGH, none over 12.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 acid-bitmap-fill FP32 HIGH swap",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_shumway/acid/acid-bitmap-fill",
+    "file": "test.toml",
+    "upstream_sha256": "671e022a848d44d00fcfe844a4aeb6cc505922da76686400e0a5c93d60752bcd",
+    "fix": "from_shumway/acid/acid-bitmap-fill/test.toml",
+    "kind": "toml",
+    "evidence": "Our measured outliers against the same capture (SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.high.lnx.png)",
+    "reason": "Upstream's budgets (tolerance 12: 70000, 32: 20000, 64: 6000, 128: 300) allow for a golden of the wrong quality. With the HIGH golden they would let any sampler pass.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 acid-bitmap-fill FP32 HIGH swap",
+    "added": "2026-12-24"
   }
 ]

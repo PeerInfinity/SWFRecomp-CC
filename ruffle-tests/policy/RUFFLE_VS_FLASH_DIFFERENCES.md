@@ -1457,8 +1457,8 @@ FP32 LOW (wrapper `draw()`, LAYER-only content) on Linux and Windows is byte-ide
 Ruffle-made and is 178 720 channels over tolerance from Flash; ours at `2d40d3799` (TSNAP + LOW stroke raster) is
 138 478. The row went pass → fail in s29 when TSNAP moved us toward Flash (priced).
 
-**Decision:** match Flash; golden swapped through `flash_fixes`. The row stays fail, now graded against Flash. Prune
-criterion: upstream re-bakes the golden from Flash, or a later model makes ours match.
+**Decision:** match Flash; golden swapped through `flash_fixes`. The row passes since s31 `w3-minified-bitmaps` (LOW minified bitmap
+fills): ours is byte-identical to FP32 LOW. Prune criterion: upstream re-bakes the golden from Flash.
 
 ## s30 AVM2 layer-group fixtures: Ruffle golden → FP32 `--screen` (s30 coordinator, 2026-11-27)
 
@@ -1956,3 +1956,17 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w2-
   SWF 15 the selection stays, cut to the text. The field type makes no difference.
 
 **Decision for all:** match Flash, except where stated. Prune criterion: Ruffle passes the named rows.
+
+## s31 acid-bitmap-fill FP32 HIGH swap (s31 w3-minified-bitmaps, 2026-12-24)
+
+**Test:** `from_shumway/acid/acid-bitmap-fill` (quality HIGH in `test.toml`).
+
+The upstream golden is a Flash recording made at quality LOW, but the test runs at HIGH. FP32 LOW differs from it in 3 channels and
+FP32 HIGH in 298 085 (Linux; Windows HIGH is the same within 4 channels). Captures:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.{high,low}.lnx.png`.
+The two qualities draw a minified bitmap fill differently: both read a mip level, LOW takes the nearest texel and HIGH filters
+bilinearly (`render_webgpu.c` `BITMAP_MIP_VS`; fixtures `regression/avm2_minified_bitmap_*`). Upstream's budgets are wide enough
+(70 000 channels over tolerance 12) to pass a renderer that does neither. How Ruffle samples a minified fill is unverified.
+
+**Decision:** match Flash; the golden and the budgets are swapped through `flash_fixes`. Ours is 54 channels over tolerance 2 from FP32 HIGH and none
+over 12. Prune criterion: upstream records the golden at HIGH, or sets the test to LOW.

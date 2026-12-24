@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 102,
+ "fixes_entries": 104,
  "reports": [
   {
    "test": "avm1/form_loader_encoding_2",
@@ -417,6 +417,14 @@
    "strength": "host-dependent or trivial",
    "report": "from_gnash/misc-ming.all/register_class/RegisterClassTest4.md",
    "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/acid/acid-bitmap-fill",
+   "source": "flash_fixes",
+   "kind": "image/toml",
+   "strength": "strong",
+   "report": "from_shumway/acid/acid-bitmap-fill.md",
+   "fixes_entries": 2
   },
   {
    "test": "from_shumway/acid/acid-color",

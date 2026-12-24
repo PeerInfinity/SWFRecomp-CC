@@ -1,0 +1,14 @@
+# FP32 Linux capture at quality high. 392 channels are 2 levels off, none more.
+# See regression/README.md.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 1
+max_outliers = 392
+
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

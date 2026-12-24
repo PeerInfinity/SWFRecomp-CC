@@ -254,9 +254,8 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // Text soups (style bit 16) are exempt: their glyphs are placed on the CPU
 // (tf_glyph_quarter_snap), and flash_text_TextField2 (Flash golden) moves away.
 // The paint stays where it was on screen (hq_paint): only the edges move. A
-// bitmap fill drawn at scale 1 also keeps its UNSNAPPED translation (hq_bmp,
-// from the slot's z column): acid-bitmap-fill fits that, acid-blend-2's
-// scaled fill fits the snapped one. No capture isolates that rule yet.
+// bitmap fill's paint follows the 1/4-px translation snap at every scale
+// (regression/avm2_bitmap_paint_snap, FP32).
 // Device px: the target size W x H rides in the stage matrix's free z column
 // (high_put_target; it multiplies z = 0), 0 = off (SWF_HIGH_QGRID=0).
 #define LOWQ_VS_POSITION "  out.position = stage_transform.matrix * transform * pos;\n" FAR_TRANSLATION_FIX("stage_transform.matrix") \
@@ -276,14 +275,117 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "      hq_paint = vec4f(pos.x + (hq_m[1].y * dq.x - hq_m[1].x * dq.y) / det, pos.y + (hq_m[0].x * dq.y - hq_m[0].y * dq.x) / det, 0.0, 1.0);\n" \
 "    }\n" \
 "  }\n" \
-"  var hq_bmp = hq_paint;\n" \
-"  if (hq_wh.x > 0.0 && all(transform[0].xy == vec2f(1.0, 0.0)) && all(transform[1].xy == vec2f(0.0, 1.0))) {\n" \
-"    hq_bmp = vec4f(hq_paint.xy + transform[2].xy, 0.0, 1.0);\n" \
-"  }\n"
+
 #define LOWQ_PAINT_POS "hq_paint"
-#define LOWQ_BMP_POS "hq_bmp"
+#define LOWQ_BMP_POS "hq_paint"
 #define LOWQ_SPREAD_FIX ""
 #endif
+
+// Flash's sampler for a bitmap fill (0x40 to 0x43) drawn at 1:1 or smaller, at
+// both qualities. Fitted on FP32 captures (SWFRecomp-CC-history:SWFRecompDocs/
+// plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/; fixtures
+// regression/avm2_minified_bitmap_*, avm1_minified_bitmap_timeline_high).
+// - (A, C) and (B, D) = texels stepped per device px along x and y, for u and
+//   v; wu = hypot(A, C), wv = hypot(B, D). Level = floor(log2(min(wu, wv))),
+//   capped by how often both sizes halve evenly (bitmap_mip_cap).
+// - Mip texel = floor(sum of 2 x 2 texels / 4) per channel, level by level;
+//   built at upload (bitmap_write_mips).
+// - LOW, and unsmoothed fills at HIGH: the nearest texel of the level. HIGH
+//   smoothed: bilinear inside the level, cut to 8 bits.
+// - The origin is the object's translation as the display list snapped it: whole
+//   px at LOW, 1/4 px at HIGH, level by level.
+// - Each step is FLOORED to 16.16 and multiplied by the absolute px position.
+//   That decides which texel an exact tie reads, so the fragment stage works in
+//   16.16 integers: u = step * (px + 0.5 - origin) + base.
+// - The sample is the pixel centre moved by (wu - |A| - |C|) / 2 texels in u and
+//   likewise in v. That is 0 for an axis-aligned fill.
+// Magnified fills, and Bitmap / video quads (slot.z = 0), keep the other
+// samplers. Kill switch: SWF_BITMAP_MIP=0 (slot.z stays 0).
+// mip_step: a step in 16.16 units; f32 noise around a whole number is removed,
+// because the origin multiplies it.
+#define BITMAP_MIP_STEP_FN \
+"fn mip_step(j: vec2f) -> vec2f {\n" \
+"  let e = j * 65536.0; let r = round(e);\n" \
+"  return select(e, r, abs(e - r) <= abs(j) * 0.04);\n" \
+"}\n"
+#define BITMAP_MIP_VS \
+"    let mip_wh = stage_transform.matrix[2].xy;\n" \
+"    if (mip_wh.x > 0.0 && (slot.z & 0x100u) != 0u) {\n" \
+"      let im = inv_mats[style_upper];\n" \
+"      let sm = stage_transform.matrix;\n" \
+"      let ax = vec2f((sm[0].x * transform[0].x + sm[1].x * transform[0].y) * mip_wh.x, -(sm[0].y * transform[0].x + sm[1].y * transform[0].y) * mip_wh.y) * 0.5;\n" \
+"      let ay = vec2f((sm[0].x * transform[1].x + sm[1].x * transform[1].y) * mip_wh.x, -(sm[0].y * transform[1].x + sm[1].y * transform[1].y) * mip_wh.y) * 0.5;\n" \
+"      let md = ax.x * ay.y - ay.x * ax.y;\n" \
+"      if (abs(md) > 1e-12) {\n" \
+"        let jx = (im[0].xy * ay.y - im[1].xy * ax.y) / md;\n" \
+"        let jy = (im[1].xy * ax.x - im[0].xy * ay.x) / md;\n" \
+"        let ww = vec2f(length(vec2f(jx.x, jy.x)), length(vec2f(jx.y, jy.y)));\n" \
+"        let wmin = min(ww.x, ww.y) * 1.0001;\n" \
+"        let reach = (abs(jx) * mip_wh.x + abs(jy) * mip_wh.y) * 2.0 + abs(im[3].xy);\n" \
+"        if (wmin >= 1.0 && max(reach.x, reach.y) < 32000.0) {\n" \
+"          let o4 = sm * vec4f(transform[3].xy, 0.0, 1.0);\n" \
+"          let o = vec2f(o4.x * 0.5 + 0.5, 0.5 - o4.y * 0.5) * mip_wh;\n" \
+"          let o16 = round(o * 16.0);\n" \
+"          let ex = mip_step(jx); let ey = mip_step(jy);\n" \
+"          let fx = floor(ex); let fy = floor(ey);\n" \
+"          let base = im[3].xy * 65536.0 - ((ex - fx) * o16.x + (ey - fy) * o16.y) / 16.0\n" \
+"                   + (ww - abs(jx) - abs(jy)) * 32768.0;\n" \
+"          let lv = min(u32(floor(log2(wmin))), slot.z & 0xFu);\n" \
+"          out.v_mip_step = vec4i(vec2i(fx), vec2i(fy));\n" \
+"          out.v_mip_base = vec4i(vec2i(o16), vec2i(round(base)));\n" \
+"          out.v_mip_size = sizes.xy >> vec2u(lv);\n" \
+"          out.v_style_type = out.v_style_type | 0x200u | (lv << 10u);\n" \
+"        }\n" \
+"      }\n" \
+"    }\n"
+#if MSAA_SAMPLES != 1
+#define BITMAP_MIP_SMOOTH "(style & 2u) == 0u"
+#define HQ_REPEAT_FN \
+"fn hq_repeat_bilinear(pool: u32, xy: vec2f, ratio: vec2f, layer: i32) -> vec4f {\n" \
+"  let bd = max(round(ratio * vec2f(pool_dims(pool))), vec2f(1.0));\n" \
+"  let p = xy * bd - vec2f(0.5); let f = p - floor(p);\n" \
+"  let t0 = floor(p) - floor(floor(p) / bd) * bd;\n" \
+"  let t1 = select(t0 + vec2f(1.0), vec2f(0.0), t0 + vec2f(1.0) >= bd);\n" \
+"  return bilinear_cut(pool, vec2i(t0), vec2i(t1), f, layer, 0u);\n" \
+"}\n"
+// A magnified repeating fill (0x40) wraps at the tile seam and is cut to 8 bits
+// (regression/avm2_bitmap_paint_snap, FP32).
+#define HQ_REPEAT_FS "      color = hq_repeat_bilinear(in.v_style_id >> 16u, in.v_args.xy, bm_ratio, i32(in.v_style_id & 0xFFFFu));\n"
+#else
+#define BITMAP_MIP_SMOOTH "false"
+#define HQ_REPEAT_FN ""
+#define HQ_REPEAT_FS \
+"      let uv = fract(in.v_args.xy) * bm_ratio;\n" \
+"      color = sample_bitmap(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu), true);\n"
+#endif
+#define BITMAP_MIP_FNS \
+"fn bilinear_cut(pool: u32, i0: vec2i, i1: vec2i, f: vec2f, layer: i32, lv: u32) -> vec4f {\n" \
+"  var a = pool_texel_lv(pool, i0, layer, lv); var b = pool_texel_lv(pool, vec2i(i1.x, i0.y), layer, lv);\n" \
+"  var c = pool_texel_lv(pool, vec2i(i0.x, i1.y), layer, lv); var d = pool_texel_lv(pool, i1, layer, lv);\n" \
+"  if (pool < 8u) { a = vec4f(a.rgb * a.a, a.a); b = vec4f(b.rgb * b.a, b.a); c = vec4f(c.rgb * c.a, c.a); d = vec4f(d.rgb * d.a, d.a); }\n" \
+"  let r = floor(mix(mix(a, b, f.x), mix(c, d, f.x), f.y) * 255.0 + 0.01) / 255.0;\n" \
+"  if (pool >= 8u) { return r; }\n" \
+"  if (r.a <= 0.0) { return vec4f(0.0); }\n" \
+"  return vec4f(r.rgb / r.a, r.a);\n" \
+"}\n" \
+HQ_REPEAT_FN \
+"fn mip_index(i: vec2i, n: vec2i, rep: bool) -> vec2i {\n" \
+"  if (rep) { return ((i % n) + n) % n; }\n" \
+"  return clamp(i, vec2i(0), n - vec2i(1));\n" \
+"}\n" \
+"fn mip_sample(in: FragmentInput) -> vec4f {\n" \
+"  let style = in.v_style_type; let pool = in.v_style_id >> 16u; let layer = i32(in.v_style_id & 0xFFFFu);\n" \
+"  let lv = (style >> 10u) & 15u; let n = max(vec2i(in.v_mip_size), vec2i(1)); let rep = (style & 1u) == 0u;\n" \
+"  let q = vec2i(floor(in.position.xy)) * 16 + vec2i(8) - in.v_mip_base.xy;\n" \
+"  let qi = q >> vec2u(4u); let qf = q & vec2i(15);\n" \
+"  let u = in.v_mip_step.xy * qi.x + in.v_mip_step.zw * qi.y + ((in.v_mip_step.xy * qf.x + in.v_mip_step.zw * qf.y) >> vec2u(4u)) + in.v_mip_base.zw;\n" \
+"  if (" BITMAP_MIP_SMOOTH ") {\n" \
+"    let w = (u >> vec2u(lv)) - vec2i(32768); let i = w >> vec2u(16u);\n" \
+"    return bilinear_cut(pool, mip_index(i, n, rep), mip_index(i + vec2i(1), n, rep), vec2f(w & vec2i(65535)) / 65536.0, layer, lv);\n" \
+"  }\n" \
+"  return pool_texel_lv(pool, mip_index(u >> vec2u(16u + lv), n, rep), layer, lv);\n" \
+"}\n"
+#define BITMAP_MIP_FS "  if ((in.v_style_type & 0x200u) != 0u) { color = mip_sample(in); } else\n"
 
 static const char* vertex_wgsl =
 "@group(0) @binding(0) var<storage, read> transforms: array<mat4x4f>;\n"
@@ -313,8 +415,12 @@ static const char* vertex_wgsl =
 "  @location(1) @interpolate(flat) v_style_id: u32,\n"
 "  @location(2) v_args: vec4f,\n"
 "  @location(3) @interpolate(flat) v_cxform_id: u32,\n"
+"  @location(4) @interpolate(flat) v_mip_step: vec4i,\n"
+"  @location(5) @interpolate(flat) v_mip_base: vec4i,\n"
+"  @location(6) @interpolate(flat) v_mip_size: vec2u,\n"
 "};\n"
 "\n"
+BITMAP_MIP_STEP_FN
 "@vertex\n"
 "fn vs_main(in: VertexInput, @builtin(instance_index) instance_id: u32) -> VertexOutput {\n"
 "  var out: VertexOutput;\n"
@@ -354,6 +460,7 @@ LOWQ_SPREAD_FIX
 // previous frame may have written. Forwarded as bit 8 of v_style_type; the
 // fragment stage compares the fill type on the low byte only.
 "    out.v_style_type = out.v_style_type | ((in.style.x >> 3u) & 0x100u);\n"
+BITMAP_MIP_VS
 // Repeating fills (0x40/0x42) tile on the bitmap's own size: v_args.xy is the
 // position in TILE units, v_args.zw scales one tile back into layer UV. The
 // clipped arm (0x41/0x43) keeps the old expression character-for-character so
@@ -429,10 +536,14 @@ static const char* fragment_wgsl =
 "@group(2) @binding(15) var bitmap_pool11: texture_2d_array<f32>;\n"
 "\n"
 "struct FragmentInput {\n"
+"  @builtin(position) position: vec4f,\n"
 "  @location(0) @interpolate(flat) v_style_type: u32,\n"
 "  @location(1) @interpolate(flat) v_style_id: u32,\n"
 "  @location(2) v_args: vec4f,\n"
 "  @location(3) @interpolate(flat) v_cxform_id: u32,\n"
+"  @location(4) @interpolate(flat) v_mip_step: vec4i,\n"
+"  @location(5) @interpolate(flat) v_mip_base: vec4i,\n"
+"  @location(6) @interpolate(flat) v_mip_size: vec2u,\n"
 "};\n"
 "\n"
 "fn apply_spread(t: f32, mode: f32) -> f32 {\n"
@@ -573,23 +684,24 @@ LOWQ_GRADIENT_LOOKUP
 // settles the fixture; 1e-3 also moves from_shumway/acid/acid-blend's
 // periodic NEAR-tie columns (4 -> 275 outliers vs its Ruffle golden), where
 // Flash's behaviour is unmeasured. The moved set is monotone in the bias.
-"fn pool_texel(pool: u32, ij: vec2i, layer: i32) -> vec4f {\n"
+"fn pool_texel_lv(pool: u32, ij: vec2i, layer: i32, lv: u32) -> vec4f {\n"
 "  switch (pool) {\n"
-"    case 0u: { return textureLoad(bitmap_pool0, ij, layer, 0); }\n"
-"    case 1u: { return textureLoad(bitmap_pool1, ij, layer, 0); }\n"
-"    case 2u: { return textureLoad(bitmap_pool2, ij, layer, 0); }\n"
-"    case 3u: { return textureLoad(bitmap_pool3, ij, layer, 0); }\n"
-"    case 4u: { return textureLoad(bitmap_pool4, ij, layer, 0); }\n"
-"    case 5u: { return textureLoad(bitmap_pool5, ij, layer, 0); }\n"
-"    case 6u: { return textureLoad(bitmap_pool6, ij, layer, 0); }\n"
-"    case 7u: { return textureLoad(bitmap_pool7, ij, layer, 0); }\n"
-"    case 8u: { return textureLoad(bitmap_pool8, ij, layer, 0); }\n"
-"    case 9u: { return textureLoad(bitmap_pool9, ij, layer, 0); }\n"
-"    case 10u: { return textureLoad(bitmap_pool10, ij, layer, 0); }\n"
-"    case 11u: { return textureLoad(bitmap_pool11, ij, layer, 0); }\n"
+"    case 0u: { return textureLoad(bitmap_pool0, ij, layer, lv); }\n"
+"    case 1u: { return textureLoad(bitmap_pool1, ij, layer, lv); }\n"
+"    case 2u: { return textureLoad(bitmap_pool2, ij, layer, lv); }\n"
+"    case 3u: { return textureLoad(bitmap_pool3, ij, layer, lv); }\n"
+"    case 4u: { return textureLoad(bitmap_pool4, ij, layer, lv); }\n"
+"    case 5u: { return textureLoad(bitmap_pool5, ij, layer, lv); }\n"
+"    case 6u: { return textureLoad(bitmap_pool6, ij, layer, lv); }\n"
+"    case 7u: { return textureLoad(bitmap_pool7, ij, layer, lv); }\n"
+"    case 8u: { return textureLoad(bitmap_pool8, ij, layer, lv); }\n"
+"    case 9u: { return textureLoad(bitmap_pool9, ij, layer, lv); }\n"
+"    case 10u: { return textureLoad(bitmap_pool10, ij, layer, lv); }\n"
+"    case 11u: { return textureLoad(bitmap_pool11, ij, layer, lv); }\n"
 "    default: { return vec4f(0.0); }\n"
 "  }\n"
 "}\n"
+"fn pool_texel(pool: u32, ij: vec2i, layer: i32) -> vec4f { return pool_texel_lv(pool, ij, layer, 0u); }\n"
 "fn pool_dims(pool: u32) -> vec2i {\n"
 "  switch (pool) {\n"
 "    case 8u: { return vec2i(textureDimensions(bitmap_pool8)); }\n"
@@ -614,6 +726,7 @@ LOWQ_GRADIENT_LOOKUP
 "  let t = floor(uv * vec2f(dim) + vec2f(NEAREST_TIE));\n"
 "  return pool_texel(pool, clamp(vec2i(t), vec2i(0), dim - vec2i(1)), layer);\n"
 "}\n"
+BITMAP_MIP_FNS
 "fn sample_bitmap(pool: u32, uv: vec2f, layer: i32, smoothed: bool) -> vec4f {\n"
 "  var c = vec4f(0.0);\n"
 "  if (smoothed) {\n"
@@ -671,6 +784,7 @@ LOWQ_GRADIENT_LOOKUP
 // Low byte = SWF fill type; bit 8 = clamp-to-content flag (bitmap fills only).
 "  let ftype = in.v_style_type & 0xFFu;\n"
 "  var color: vec4f;\n"
+BITMAP_MIP_FS
 "  if (ftype == 0x00u) {\n"
 "    color = in.v_args;\n"
 "  } else if (ftype == 0x10u) {\n"
@@ -684,8 +798,7 @@ LOWQ_GRADIENT_LOOKUP
 "    if (ftype == 0x42u) {\n"
 "      color = bitmap_nearest_repeat(in.v_style_id >> 16u, in.v_args.xy, bm_ratio, i32(in.v_style_id & 0xFFFFu));\n"
 "    } else {\n"
-"      let uv = fract(in.v_args.xy) * bm_ratio;\n"
-"      color = sample_bitmap(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu), true);\n"
+HQ_REPEAT_FS
 "    }\n"
 "  } else if (ftype == 0x41u || ftype == 0x43u) {\n"
 "    var uv = in.v_args.xy;\n"
@@ -1784,11 +1897,85 @@ static u32 dynamic_pool_cap(WebGPURenderContext* ctx, u32 pw, u32 ph)
 	return (u32)cap;
 }
 
+// Flash's mip levels (BITMAP_MIP_VS). Levels 1..cap exist while BOTH sizes halve
+// evenly: 33 x 33 has none, 50 x 30 has one.
+static u32 bitmap_mip_cap(u32 w, u32 h)
+{
+	u32 n = 0;
+	while (n < 15 && w > 1 && h > 1 && !((w | h) & 1)) { w >>= 1; h >>= 1; n++; }
+	return n;
+}
+
+static int bitmap_mip_on(void)
+{
+	static int on = -1;
+	if (on < 0)
+	{
+		const char* e = getenv("SWF_BITMAP_MIP");
+		on = !(e != NULL && e[0] == '0');
+	}
+	return on;
+}
+
+// Build levels 1..levels of a w x h RGBA8 image and upload them to one layer.
+// `row` = texels per source row (the +1 edge column is skipped). Straight-alpha
+// texels (static pools) are averaged premultiplied, like Flash's, and stored
+// straight again.
+static void bitmap_write_mips(WebGPURenderContext* ctx, BitmapPool* p, u32 layer,
+                              const u32* rgba, u32 row, u32 w, u32 h, u32 levels,
+                              int straight)
+{
+	if (levels == 0) return;
+	u8* cur = (u8*) malloc((size_t) w * h * 4);
+	u8* out = straight ? (u8*) malloc((size_t) (w / 2) * (h / 2) * 4) : NULL;
+	if (cur == NULL || (straight && out == NULL)) { free(cur); free(out); return; }
+	for (u32 y = 0; y < h; y++) memcpy(cur + (size_t) y * w * 4, rgba + (size_t) y * row, (size_t) w * 4);
+	if (straight)
+		for (size_t i = 0; i < (size_t) w * h * 4; i += 4)
+			for (int c = 0; c < 3; c++) cur[i + c] = (u8) ((cur[i + c] * cur[i + 3] + 127) / 255);
+	for (u32 l = 1; l <= levels; l++)
+	{
+		const u32 nw = w >> 1, nh = h >> 1;
+		// In place: a destination texel never lies ahead of its sources.
+		for (u32 y = 0; y < nh; y++)
+			for (u32 x = 0; x < nw; x++)
+			{
+				const u8* a = cur + ((size_t) (2 * y) * w + 2 * x) * 4;
+				const u8* b = a + (size_t) w * 4;
+				u8* d = cur + ((size_t) y * nw + x) * 4;
+				for (int c = 0; c < 4; c++) d[c] = (u8) ((a[c] + a[c + 4] + b[c] + b[c + 4]) >> 2);
+			}
+		w = nw; h = nh;
+		const u8* up = cur;
+		if (straight)
+		{
+			for (size_t i = 0; i < (size_t) w * h * 4; i += 4)
+			{
+				const u32 al = cur[i + 3];
+				for (int c = 0; c < 3; c++) out[i + c] = al ? (u8) ((cur[i + c] * 255u + al / 2) / al) : 0;
+				out[i + 3] = (u8) al;
+			}
+			up = out;
+		}
+		WGPUTexelCopyTextureInfo dest = {0};
+		dest.texture = p->tex;
+		dest.mipLevel = l;
+		dest.origin = (WGPUOrigin3D){0, 0, layer};
+		WGPUTexelCopyBufferLayout layout = {0};
+		layout.bytesPerRow = w * 4;
+		layout.rowsPerImage = h;
+		WGPUExtent3D extent = {w, h, 1};
+		wgpuQueueWriteTexture(ctx->queue, &dest, up, (size_t) w * h * 4, &layout, &extent);
+	}
+	free(cur);
+	free(out);
+}
+
 // (Re)allocate pool `pi` as a (w x h x layers) RGBA8 array. A previous texture
 // is only released: draws already recorded against it this frame hold it
 // through their bind group until the queue has executed them.
 static void bitmap_pool_alloc(WebGPURenderContext* ctx, u32 pi, u32 w, u32 h,
-                              u32 layers, const char* label)
+                              u32 layers, u32 levels, const char* label)
 {
 	BitmapPool* p = &ctx->bitmap_pools[pi];
 	if (p->view) wgpuTextureViewRelease(p->view);
@@ -1799,7 +1986,7 @@ static void bitmap_pool_alloc(WebGPURenderContext* ctx, u32 pi, u32 w, u32 h,
 	tex_desc.dimension = WGPUTextureDimension_2D;
 	tex_desc.size = (WGPUExtent3D){w, h, layers};
 	tex_desc.format = WGPUTextureFormat_RGBA8Unorm;
-	tex_desc.mipLevelCount = 1;
+	tex_desc.mipLevelCount = levels;
 	tex_desc.sampleCount = 1;
 	tex_desc.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
 	texture_scope_push(ctx);
@@ -1809,23 +1996,24 @@ static void bitmap_pool_alloc(WebGPURenderContext* ctx, u32 pi, u32 w, u32 h,
 	WGPUTextureViewDescriptor view_desc = {0};
 	view_desc.dimension = WGPUTextureViewDimension_2DArray;
 	view_desc.arrayLayerCount = layers;
-	view_desc.mipLevelCount = 1;
+	view_desc.mipLevelCount = levels;
 	p->view = wgpuTextureCreateView(p->tex, &view_desc);
 
 	p->w = w;
 	p->h = h;
 	p->layers = layers;
+	p->levels = levels;
 	bitmap_pool_log("[render] bitmap pool %u (%s): %ux%u x %u layers = %.1f MiB",
 	                pi, label, w, h, layers,
 	                (double)w * (double)h * 4.0 * (double)layers / (1024.0 * 1024.0));
 }
 
-// GPU slot-table entry for `slot`: {content, padded}, {pool, layer}.
+// GPU slot-table entry for `slot`: {content, padded}, {pool, layer, mip word}.
 static void write_bitmap_slot(WebGPURenderContext* ctx, u32 slot, u32 cw, u32 ch,
-                              u32 pi, u32 layer)
+                              u32 pi, u32 layer, u32 mip_word)
 {
 	BitmapPool* p = &ctx->bitmap_pools[pi];
-	u32 e[8] = { cw, ch, p->w, p->h, pi, layer, 0, 0 };
+	u32 e[8] = { cw, ch, p->w, p->h, pi, layer, mip_word, 0 };
 	wgpuQueueWriteBuffer(ctx->queue, ctx->bitmap_sizes_buffer,
 		(uint64_t)slot * sizeof(e), e, sizeof(e));
 }
@@ -1859,7 +2047,7 @@ static void dynamic_bitmap_capacity_hit(WebGPURenderContext* ctx, u32 pi)
 // 0 — the draw must be dropped — when the slot table or the pool's ceiling is
 // exhausted. Callers guard src <= dynamic_bitmap_max, so a pool always fits.
 static int dynamic_bitmap_acquire(WebGPURenderContext* ctx, u32 src_w, u32 src_h,
-                                  u32* out_slot, u32* out_pool, u32* out_layer)
+                                  u32 mips, u32* out_slot, u32* out_pool, u32* out_layer)
 {
 	if (ctx->dynamic_bitmap_used >= ctx->dynamic_bitmap_capacity)
 	{
@@ -1893,7 +2081,9 @@ static int dynamic_bitmap_acquire(WebGPURenderContext* ctx, u32 src_w, u32 src_h
 	// size (same reallocation path as growth, so draws already recorded this
 	// frame keep the old texture).
 	int resized = p->w != 0 && (p->w != pw || p->h != ph);
-	if (resized || p->used >= p->layers)
+	// A pool gets mip levels only once a minified fill needs them.
+	u32 levels = p->levels > mips + 1 ? p->levels : mips + 1;
+	if (resized || p->used >= p->layers || levels > p->levels)
 	{
 		if (p->w == 0 || resized) p->cap = dynamic_pool_cap(ctx, pw, ph);
 		if (p->used >= p->cap)
@@ -1904,10 +2094,13 @@ static int dynamic_bitmap_acquire(WebGPURenderContext* ctx, u32 src_w, u32 src_h
 		u32 want = p->layers ? p->layers : DYNAMIC_POOL_INITIAL_LAYERS;
 		if (p->used >= want) want *= 2;
 		if (want > p->cap) want = p->cap;
+		// Mip levels add a third to the allocation.
+		size_t fit = BITMAP_ARRAY_HARD_LIMIT / 4 * 3 / ((size_t) pw * ph * 4);
+		if (levels > 1 && want > fit) want = (u32) (fit > p->used ? fit : p->used + 1);
 		// Layers used earlier this frame stay in the old texture (their draws
 		// were recorded against the old bind group); `used` keeps counting so
 		// no layer index repeats within the frame.
-		bitmap_pool_alloc(ctx, pi, pw, ph, want, "bitmap_dynamic_pool");
+		bitmap_pool_alloc(ctx, pi, pw, ph, want, levels, "bitmap_dynamic_pool");
 		rebuild_fragment_sampler_bg(ctx);
 	}
 	*out_layer = p->used++;
@@ -2019,7 +2212,16 @@ static void build_static_bitmap_pools(WebGPURenderContext* ctx)
 	for (u32 k = 0; k < BITMAP_STATIC_POOLS; k++)
 	{
 		if (cnt[k] == 0) continue;
-		bitmap_pool_alloc(ctx, k, pw[k], ph[k], cnt[k], "bitmap_static_pool");
+		u32 levels = 1;
+		for (u32 i = 0; i < n && bitmap_mip_on(); i++)
+		{
+			if (pool_of[i] != k) continue;
+			u32 m = bitmap_mip_cap(ctx->bitmap_sizes[8 * i], ctx->bitmap_sizes[8 * i + 1]) + 1;
+			if (m > levels) levels = m;
+		}
+		// Mip levels add a third to the allocation; without room, draw unminified.
+		if ((size_t) pw[k] * ph[k] * 4 * cnt[k] > BITMAP_ARRAY_HARD_LIMIT / 4 * 3) levels = 1;
+		bitmap_pool_alloc(ctx, k, pw[k], ph[k], cnt[k], levels, "bitmap_static_pool");
 		total_mib += (double)pw[k] * (double)ph[k] * 4.0 * cnt[k] / (1024.0 * 1024.0);
 	}
 
@@ -2074,13 +2276,16 @@ static void build_static_bitmap_pools(WebGPURenderContext* ctx)
 		layout.rowsPerImage = up_h;
 		WGPUExtent3D extent = {up_w, up_h, 1};
 		wgpuQueueWriteTexture(ctx->queue, &dest, temp, up_bytes, &layout, &extent);
+		u32 mips = bitmap_mip_cap(width, height);
+		if (mips > p->levels - 1) mips = p->levels - 1;
+		if (bitmap_mip_on()) bitmap_write_mips(ctx, p, layer, temp, up_w, width, height, mips, 1);
 		free(temp);
 
 		ctx->bitmap_sizes[8 * i + 2] = p->w;
 		ctx->bitmap_sizes[8 * i + 3] = p->h;
 		ctx->bitmap_sizes[8 * i + 4] = k;
 		ctx->bitmap_sizes[8 * i + 5] = layer;
-		ctx->bitmap_sizes[8 * i + 6] = 0;
+		ctx->bitmap_sizes[8 * i + 6] = bitmap_mip_on() ? (0x100u | mips) : 0;
 		ctx->bitmap_sizes[8 * i + 7] = 0;
 	}
 	free(pool_of);
@@ -5168,7 +5373,7 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 
 	// Allocate a dynamic slot + a pool layer that fits the source.
 	u32 bmp_slot, bmp_pool, bmp_layer;
-	if (!dynamic_bitmap_acquire(ctx, src_w, src_h, &bmp_slot, &bmp_pool, &bmp_layer))
+	if (!dynamic_bitmap_acquire(ctx, src_w, src_h, 0, &bmp_slot, &bmp_pool, &bmp_layer))
 		return;
 	BitmapPool* pool = &ctx->bitmap_pools[bmp_pool];
 
@@ -5220,7 +5425,7 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 		// style 0x43 (clipped, non-smoothed), so the shader normalizes by the
 		// padded half — `inv_pos / padded`; the content half is recorded
 		// truthfully for completeness.
-		write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer);
+		write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer, 0);
 
 		free(temp);
 	}
@@ -5303,6 +5508,28 @@ void render_webgpu_draw_bitmap_quad(WebGPURenderContext* ctx,
 		x_twips, y_twips, transform_id, cxform_id);
 }
 
+// How many mip levels this draw of a w x h fill can read: the level the shader
+// picks (BITMAP_MIP_VS), with a little headroom for its f32 arithmetic. A fill that
+// is not minified needs none, so an animated bitmap costs nothing extra. If the
+// transform is not mirrored on the CPU, all levels.
+static u32 bitmap_mips_needed(const WebGPURenderContext* ctx, u32 transform_id,
+                              const float* m, u32 w, u32 h)
+{
+	const u32 cap = bitmap_mip_cap(w, h);
+	double k[7];
+	if (cap == 0 || !stroke_device_affine(ctx, transform_id, k, NULL)) return cap;
+	// Device px per texel, then its inverse. k maps local twips.
+	const double a = 20.0 * (k[0] * m[0] + k[1] * m[1]), c = 20.0 * (k[0] * m[2] + k[1] * m[3]);
+	const double b = 20.0 * (k[3] * m[0] + k[4] * m[1]), d = 20.0 * (k[3] * m[2] + k[4] * m[3]);
+	const double det = fabs(a * d - b * c);
+	if (!(det > 1e-12)) return cap;
+	const double wu = sqrt(c * c + d * d) / det, wv = sqrt(a * a + b * b) / det;
+	const double step = (wu < wv ? wu : wv) * 1.001;
+	u32 n = 0;
+	while (n < cap && step >= (double) (2u << n)) n++;
+	return n;
+}
+
 // ---------------------------------------------------------------------------
 // render_webgpu_draw_bitmap_tris — bitmap-filled triangles for the Drawing
 // API's beginBitmapFill. Source `argb_pixels` is uploaded as a
@@ -5330,8 +5557,9 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 		vertex_count = MAX_DYNAMIC_VERTICES - ctx->dynamic_vertex_used;
 	if (vertex_count == 0) return;
 
+	u32 mips = bitmap_mip_on() ? bitmap_mips_needed(ctx, transform_id, user_matrix6, src_w, src_h) : 0;
 	u32 bmp_slot, bmp_pool, bmp_layer;
-	if (!dynamic_bitmap_acquire(ctx, src_w, src_h, &bmp_slot, &bmp_pool, &bmp_layer))
+	if (!dynamic_bitmap_acquire(ctx, src_w, src_h, mips, &bmp_slot, &bmp_pool, &bmp_layer))
 		return;
 	BitmapPool* pool = &ctx->bitmap_pools[bmp_pool];
 
@@ -5368,7 +5596,9 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 
 		// content = the source size: the repeat period for repeat=true, the
 		// clamp box for repeat=false (style bit 11 below).
-		write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer);
+		bitmap_write_mips(ctx, pool, bmp_layer, dst, up_w, src_w, src_h, mips, 0);
+		write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer,
+		                  bitmap_mip_on() ? (0x100u | mips) : 0);
 
 		free(dst);
 	}

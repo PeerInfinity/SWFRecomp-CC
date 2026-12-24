@@ -893,3 +893,11 @@ regression/avm2_thick_stroke_paint                  # gfx_paint_outline         
 regression/avm2_display_followups                   # pixelBounds, rotationZ      0 cmp
 # s31 w3-oracle-followups: runs in a missing style draw nothing and later runs move left (Flash picture)
 regression/avm1_embed_mixed_style_v8
+# s31 w3-high-residues / w3-minified-bitmaps: bitmap-fill paint (snap, seam wrap, mips) and fine round caps / joins
+from_shumway/acid/acid-bitmap-fill                  # minified smoothed fills, 8 mats  1 cmp
+regression/avm2_bitmap_paint_snap                   # paint snap, scale 1 and tiled    1 cmp
+regression/avm2_tight_quadratics                    # thick tight curves, round caps   1 cmp
+regression/avm2_minified_bitmap_high                # runtime minified fills, HIGH     1 cmp
+regression/avm2_minified_bitmap_low                 # the same at LOW                  1 cmp
+regression/avm2_minified_bitmap_timeline_high       # 0x40 / 0x42 timeline fills, HIGH 1 cmp
+regression/avm2_minified_bitmap_timeline_low        # the same at LOW                  1 cmp

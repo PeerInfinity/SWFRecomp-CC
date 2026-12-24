@@ -36178,7 +36178,9 @@ static void applyLineGradientStyleToMC(SWFAppContext* app_context, MovieClip* mc
 static u32 drawing_arc_segments(float radius_tw, float sweep_abs)
 {
 	if (!(radius_tw > 0.0f) || !(sweep_abs > 0.0f)) return 1;
-	float tol = DRAWING_STROKE_TOL_TW;
+	// Finer at HIGH; same factor as avm2_display.c gfx_arc_segments.
+	float tol = DRAWING_STROKE_TOL_TW
+	            * (drawingCurveFlattenTol() < CURVE_FLATTEN_TOLERANCE ? 0.3f : 1.0f);
 	if (tol > radius_tw) tol = radius_tw;
 	float c = (radius_tw - tol) / radius_tw;
 	if (c < -1.0f) c = -1.0f; else if (c > 1.0f) c = 1.0f;

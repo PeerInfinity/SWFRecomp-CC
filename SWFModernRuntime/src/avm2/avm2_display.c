@@ -9268,11 +9268,16 @@ static void gfx_reset(Avm2GraphicsExt* g)
 // drawing_emit_round_join / drawing_emit_stroke_cap — see the long comment
 // there for why the lyon SEGMENT COUNT (not just "a fine arc") is reproduced.
 #define GFX_STROKE_TOL_TW 2.0f          // lyon's 0.1 px default, in twips
+static float gfx_curve_tol_scale(void);
 
 static uint32_t gfx_arc_segments(float radius_tw, float sweep_abs)
 {
 	if (!(radius_tw > 0.0f) || !(sweep_abs > 0.0f)) return 1;
-	float tol = GFX_STROKE_TOL_TW;
+	// Finer at HIGH, like the curves (gfx_curve_tol_scale): under a scaled clip
+	// lyon's few chords show as a polygonal cap or join. 0.3 is a compromise
+	// fitted on FP32 captures: 0.1 is closer still under scale, but moves the
+	// unscaled rows (acid-shapes, *_drawapi_stroke_snap) away from Flash.
+	float tol = GFX_STROKE_TOL_TW * (gfx_curve_tol_scale() < 1.0f ? 0.3f : 1.0f);
 	if (tol > radius_tw) tol = radius_tw;
 	float c = (radius_tw - tol) / radius_tw;
 	if (c < -1.0f) c = -1.0f; else if (c > 1.0f) c = 1.0f;
@@ -20659,8 +20664,7 @@ static void avm2_render_video(Avm2Context* ctx, Avm2Object* obj,
 // z-column x / y (m[8], m[9]; the column multiplies z = 0). hairline_restage
 // (render_webgpu.c) strokes a 1-px noScale hairline under a non-axis matrix
 // at the UNSNAPPED translation (from_shumway/acid/acid-stroke-0). Not inside
-// a cached / filtered subtree (no TSNAP there). At HIGH: a bitmap fill's
-// paint anchor (render_webgpu.c hq_bmp).
+// a cached / filtered subtree (no TSNAP there).
 static int g_avm2_tsnap_off;
 static double g_avm2_tsnap_acc[2];
 static int g_avm2_filter_active;

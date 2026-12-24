@@ -1,0 +1,81 @@
+# `from_shumway/acid/acid-bitmap-fill`
+
+- **Upstream test:** [`tests/tests/swfs/from_shumway/acid/acid-bitmap-fill`](https://github.com/ruffle-rs/ruffle/tree/master/tests/tests/swfs/from_shumway/acid/acid-bitmap-fill) in `ruffle-rs/ruffle`
+- **Kind:** image/toml
+- **Marked known_failure by Ruffle:** no
+- **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
+- **Date added:** 2026-12-24
+- **SWFRecomp-CC handling:** the FP32 file is stored in `ruffle-tests/flash_fixes/` and replaces the downloaded golden on every run ([`fixes.json`](../../../flash_fixes/fixes.json)).
+
+## Finding
+
+### `output.expected.png`
+
+- **Ruffle's golden:** [`output.expected.png`](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/from_shumway/acid/acid-bitmap-fill/output.expected.png) (sha256 `6b6116c05d3deb2b…`)
+- **FP32 capture:** [`flash_fixes/from_shumway/acid/acid-bitmap-fill/output.expected.png`](../../../flash_fixes/from_shumway/acid/acid-bitmap-fill/output.expected.png)
+- **Diff (golden vs FP32, Ruffle's metric):** 49,166 channel outliers (21,915 pixels) over tolerance 12 (test's `max_outliers` 70000); max channel delta 154; image 800x600.
+
+**Capture evidence:** Flash Player 32 HIGH capture [`SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.high.lnx.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.high.lnx.png) (s31 coordinator, Linux, quality=high, the quality test.toml asks for; Windows HIGH the same within 4 channels). [`SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.low.lnx.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.low.lnx.png) = FP32 LOW
+
+**Why the golden is not FP32:** The golden is a LOW recording graded at HIGH: FP32 LOW differs from it in 3 channels, FP32 HIGH in 298,085. Minified bitmap fills are nearest at LOW and bilinear at HIGH. Ours after the mip sampler: 54 channels over tolerance 2 from FP32 HIGH, none over 12.
+
+**Cross-reference:** `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` §s31 acid-bitmap-fill FP32 HIGH swap.
+
+### `test.toml`
+
+- **Ruffle's test config:** [`test.toml`](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/from_shumway/acid/acid-bitmap-fill/test.toml) (sha256 `671e022a848d44d0…`)
+- **Corrected test config:** [`flash_fixes/from_shumway/acid/acid-bitmap-fill/test.toml`](../../../flash_fixes/from_shumway/acid/acid-bitmap-fill/test.toml)
+- **Diff:** +6 / −14 lines (Ruffle 24 lines, corrected 16 lines).
+
+```diff
+--- a/test.toml (Ruffle)
++++ b/test.toml (corrected)
+@@ -2,23 +2,15 @@
+ 
+ num_ticks = 1
+ 
+-# TODO We could do better here.
++# Budgets for the Flash Player 32 HIGH golden (flash_fixes): our measured outliers.
++# Upstream's (70000 / 20000 / 6000 / 300) were set against a LOW recording.
++[[image_comparisons.output.checks]]
++tolerance = 2
++max_outliers = 54
+ 
+ [[image_comparisons.output.checks]]
+ tolerance = 12
+-max_outliers = 70000
+-
+-[[image_comparisons.output.checks]]
+-tolerance = 32
+-max_outliers = 20000
+-
+-[[image_comparisons.output.checks]]
+-tolerance = 64
+-max_outliers = 6000
+-
+-[[image_comparisons.output.checks]]
+-tolerance = 128
+-max_outliers = 300
++max_outliers = 0
+ 
+ [player_options]
+ with_renderer = { optional = false, quality = "high" }
+```
+
+**Capture evidence:** Our measured outliers against the same capture ([`SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.high.lnx.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/acid-bitmap-fill.high.lnx.png))
+
+**Why the golden is not FP32:** Upstream's budgets (tolerance 12: 70000, 32: 20000, 64: 6000, 128: 300) allow for a golden of the wrong quality. With the HIGH golden they would let any sampler pass.
+
+**Cross-reference:** `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` §s31 acid-bitmap-fill FP32 HIGH swap.
+
+## Capture method
+
+`tools/flash-oracle/validate_images.py` / `run_image.py`: the SWF is loaded in an AS3 wrapper and the stage is captured with `BitmapData.draw()` at the tick and quality named in `test.toml` (here quality `low`, as the test runs). Linux runs under Xvfb, `LC_ALL=C`; the projector window is pinned to the stage size.
+
+## Reproduce
+
+1. Download the test from `ruffle-rs/ruffle` (`ruffle-tests/download_tests.sh <suite>`).
+2. Run it in Flash Player 32 with the method above (`tools/flash-oracle/README.md` has the setup; the projectors are Adobe's own downloads and are not redistributed).
+3. Compare the output with the upstream golden and with the FP32 file linked above.
+
+_Generated by `scripts/generate_upstream_reports.py`. Nothing has been filed at `ruffle-rs/ruffle`._

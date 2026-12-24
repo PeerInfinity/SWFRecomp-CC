@@ -104,6 +104,8 @@ STRENGTH_LABEL = {"strong": "strong", "known": "known upstream", "design": "Ruff
 STRONG = {
     "avm1/movieclip_hittest_shapeflag": "three `hitTest(x, y, true)` calls are false in FP32 and true in the golden; "
                                         "Linux (pinned twice, unpinned) and Windows agree",
+    "from_shumway/acid/acid-bitmap-fill": "the golden is a quality=low recording but the test runs at high: FP32 LOW is 3 "
+                                          "channels from it, FP32 HIGH 298,085; Windows HIGH is within 4 channels of Linux",
 }
 KNOWN = {
     "avm1/goto_rewind_movieclip_replace": "FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` "
