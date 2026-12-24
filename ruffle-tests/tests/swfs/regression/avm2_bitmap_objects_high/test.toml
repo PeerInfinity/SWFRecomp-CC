@@ -1,11 +1,11 @@
-# FP32 Linux capture at quality high. Everything is within 3 levels except the first
-# column and row of the shrunk smoothed Bitmaps and the fractional edges.
+# FP32 Linux capture at quality high. Everything is within 3 levels but for
+# 6 channels, off by at most 10.
 # See regression/README.md.
 num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 3
-max_outliers = 1121
+max_outliers = 6
 
 [[image_comparisons.output.checks]]
 tolerance = 64

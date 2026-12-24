@@ -3546,6 +3546,9 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
             pass
     else:
         mode_defines = ["-DNO_GRAPHICS"]
+        # Nothing is drawn, but scripts can read the stage quality.
+        if get_msaa_samples(test_dir) == 1:
+            mode_defines.append("-DMSAA_SAMPLES=1")
 
     # Archipelago (opt-in via WITH_AP=1): define WITH_AP + add APCpp include for
     # the C sources, and collect the prebuilt static libs for the link step.

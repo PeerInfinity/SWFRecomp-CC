@@ -1,0 +1,16 @@
+# FP32 Linux capture at quality high (SWFRecomp-CC-history: SWFRecompDocs/plans/
+# session32-fanout-reports/pre-launch-oracles/avm1_loaded_image.high.lnx.png).
+# Left over: 14 edge pixels, each one coverage step off.
+# See regression/README.md.
+num_ticks = 12
+
+[[image_comparisons.output.checks]]
+tolerance = 3
+max_outliers = 35
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

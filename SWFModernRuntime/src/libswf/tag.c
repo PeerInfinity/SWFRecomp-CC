@@ -3534,11 +3534,11 @@ static void apply_dynamic_mc_transforms(SWFAppContext* app_context)
 				if (cab_snaps((DisplayObject*)pa->display_obj)) cached = 1;
 			}
 		}
-		// s31 w3-attach-bitmap: a clip holding an attachBitmap snaps to Flash's grid
-		// (whole px at LOW, 1/4 px at HIGH; regression/avm1_attach_bitmap_*). Clips
+		// s31 w3-attach-bitmap: a clip holding an attachBitmap or a loaded image snaps to Flash's
+		// grid (whole px at LOW, 1/4 px at HIGH; regression/avm1_attach_bitmap_*, avm1_loaded_image_*). Clips
 		// with a drawing are left alone: this is the clip's own level only, on the
 		// composed translation; a dynamic parent is not snapped first.
-		if (mc->attached_bitmap_pixels != NULL && mc->attached_bitmap_sampling != 0
+		if (mc->attached_bitmap_pixels != NULL
 		    && mc->drawing_state == NULL && !cached
 		    && lowq_tsnap_on() && !actionDynamicClipInFilter(mc)) {
 			const double k = 20.0 / ((context != NULL && context->stage_scale > 0.0f)
@@ -10550,12 +10550,10 @@ static void attached_bitmap_render_cb(const AttachedBitmapInfo* info, void* user
 				cx_slot = slot;
 			}
 		}
-		if (info->sampling != 0)
-			renderer_draw_bitmap_object(context, info->pixels, info->width,
-				info->height, info->sampling == 2, 1, info->xform_slot, cx_slot);
-		else
-			renderer_draw_bitmap_quad(context, info->pixels, info->width,
-				info->height, 0.0f, 0.0f, info->xform_slot, cx_slot);
+		const int kind = info->sampling == 0 ? BITMAP_KIND_LOADED
+			: (info->sampling & 4) ? BITMAP_KIND_ATTACHED_OPAQUE : BITMAP_KIND_ATTACHED;
+		renderer_draw_bitmap_object(context, info->pixels, info->width,
+			info->height, (info->sampling & 3) == 2, kind, 0, info->xform_slot, cx_slot);
 		return;
 	}
 	renderer_draw_bitmap_quad(context, info->pixels, info->width, info->height,

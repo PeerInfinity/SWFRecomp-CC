@@ -2061,3 +2061,19 @@ kept beside them as `output.recorded-on-another-host.txt`. A future camera or mi
 
 Settings only (same ruling): `avm2/error_1034_debug_string` gets the time zone of its recording, `avm2/soundchannel_soundcomplete` a sound device and two more ticks.
 **Prune criterion:** upstream records these tests on Linux, or we start to imitate a Windows machine.
+
+## s32 Edges of `attachBitmap`, loaded images and turned bitmaps (s32 w1-bitmap-edges, 2026-12-24)
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/avm1_loaded_image.{high,low}.lnx.png`,
+`avm2_turned_bitmap.{high,low}.lnx.png`, and `session31-fanout-reports/w3-bitmap-objects-probe/` (FP32 LNX). Ruffle was not run on them.
+**Decision for all:** match Flash. Prune criterion: Ruffle passes the named fixtures.
+
+- **`attachBitmap` at 1:1** is copied unchanged to a whole pixel, smoothed or not (`regression/avm1_loaded_image_*`, rows 4 and 5). At HIGH the
+  position rounds to a quarter pixel first, so an offset of .4 already moves it by one; at LOW .6 does.
+- **An unsmoothed `attachBitmap` has black pixels at HIGH** where Flash reads past the bitmap: every partly covered pixel of a turned one, and the
+  left column and top row (or right and bottom) of a scaled one whose edge falls on a pixel centre (`regression/avm1_attach_bitmap_high`). This looks
+  like a Flash bug; we replicate it for bitmaps without alpha. UNVERIFIED: a transparent `BitmapData`.
+- **An image loaded with `loadMovie`** never reads a mip level, however much it is shrunk, and is never smoothed (`regression/avm1_loaded_image_*`).
+- **Turned bitmaps at HIGH** are antialiased with 16 points per pixel (`regression/avm2_turned_bitmap_high`, `from_shumway/acid/acid-image`).
+- **A shrunk smoothed bitmap** does not blend its first and last texels: `attachBitmap` takes one texel, an AVM2 `Bitmap` the mean over the pixel's
+  area (`regression/avm1_attach_bitmap_high`, `avm2_bitmap_objects_high`). UNVERIFIED: a turned AVM2 `Bitmap`.

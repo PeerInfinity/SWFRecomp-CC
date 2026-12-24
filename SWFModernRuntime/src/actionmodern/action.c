@@ -810,7 +810,13 @@ int g_main_movie_swf_version = 5;  // Main movie's SWF version — set once by m
                                    // _root reports the right value even when ensureGlobalInit
                                    // happens to first run inside an ImportAssets context.
 float g_soundbuftime = 5.0f; // _soundbuftime — stage-wide property (per-root, not per-MC)
-char g_stage_quality[16] = "HIGH"; // _quality / _highquality — stage-wide, not per-MC
+// _quality / _highquality — stage-wide, not per-MC. Starts at the quality the movie is
+// built for, as g_avm2_stage_quality does.
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+char g_stage_quality[16] = "LOW";
+#else
+char g_stage_quality[16] = "HIGH";
+#endif
 int g_use_network = 0;       // UseNetwork flag from FileAttributes tag
 u32 g_max_call_depth = 256;  // Default; overridden by tagScriptLimits()
 u8 g_execution_halted = 0;   // Set when recursion limit is hit; halts all further script execution
@@ -6268,6 +6274,7 @@ typedef struct {
     int32_t height;
     uint8_t transparent; // 0 = opaque (alpha always 0xFF), 1 = transparent
     uint8_t disposed;    // 1 = disposed (all operations return -1)
+    uint8_t no_alpha;    // loadBitmap: every texel was opaque
 } BitmapDataNative;
 
 static ASObject* g_bitmapdata_prototype = NULL;
@@ -14125,7 +14132,7 @@ static ActionVar bitmapDataClone(SWFAppContext* app_context, ActionVar* args, u3
     if (src_proto != NULL) {
         setProperty(app_context, clone_obj, "__proto__", 9, src_proto);
     }
-    BitmapDataNative* clone_bmp = (BitmapDataNative*) malloc(sizeof(BitmapDataNative));
+    BitmapDataNative* clone_bmp = (BitmapDataNative*) calloc(1, sizeof(BitmapDataNative));
     clone_bmp->width = bmp->width;
     clone_bmp->height = bmp->height;
     clone_bmp->transparent = bmp->transparent;
@@ -14146,6 +14153,15 @@ static ActionVar bitmapDataDispose(SWFAppContext* app_context, ActionVar* args, 
     BitmapDataNative* bmp = getBitmapNative(obj);
     ActionVar r = {0}; r.type = ACTION_STACK_VALUE_UNDEFINED;
     if (!bmp || bmp->disposed) { r = makeF64(-1); return r; }
+    // Clips that show it share the pixel buffer: they show nothing from now on.
+    extern MovieClip* child_mc_cache[]; extern int child_mc_count;
+    for (int i = 0; i < child_mc_count; i++) {
+        MovieClip* mc = child_mc_cache[i];
+        if (mc != NULL && bmp->pixels != NULL && mc->attached_bitmap_pixels == bmp->pixels)
+            mc->attached_bitmap_pixels = NULL;
+    }
+    if (bmp->pixels != NULL && root_movieclip.attached_bitmap_pixels == bmp->pixels)
+        root_movieclip.attached_bitmap_pixels = NULL;
     free(bmp->pixels);
     bmp->pixels = NULL;
     bmp->disposed = 1;
@@ -14632,7 +14648,7 @@ static ActionVar bitmapDataCompare(SWFAppContext* app_context, ActionVar* args, 
     proto_var.type = ACTION_STACK_VALUE_OBJECT;
     proto_var.data.numeric_value = (u64) g_bitmapdata_prototype;
     setProperty(app_context, diff_obj, "__proto__", 9, &proto_var);
-    BitmapDataNative* diff_bmp = (BitmapDataNative*) malloc(sizeof(BitmapDataNative));
+    BitmapDataNative* diff_bmp = (BitmapDataNative*) calloc(1, sizeof(BitmapDataNative));
     diff_bmp->width = bmp->width;
     diff_bmp->height = bmp->height;
     diff_bmp->transparent = 1;
@@ -16805,12 +16821,15 @@ static ActionVar bitmapDataLoadBitmap(SWFAppContext* app_context, ActionVar* arg
     if (set_proto)
         setProperty(app_context, obj, "__proto__", 9, &proto_var);
 
-    BitmapDataNative* bmp = (BitmapDataNative*) malloc(sizeof(BitmapDataNative));
+    BitmapDataNative* bmp = (BitmapDataNative*) calloc(1, sizeof(BitmapDataNative));
     bmp->width = (int32_t)width;
     bmp->height = (int32_t)height;
     // A JPEG without an alpha plane loads as an opaque BitmapData (FP32: gnash
     // LoadBitmapTest.c:120). Ruffle always says transparent.
     bmp->transparent = ng_bitmapHasNoAlpha((u16)char_id) ? 0 : 1;
+    // What `transparent` is for a lossless image without alpha has no capture, but
+    // Flash draws one as opaque (attachBitmap edges, regression/avm1_attach_bitmap_high).
+    bmp->no_alpha = 1;
     bmp->disposed = 0;
     size_t pxsize = (size_t)num_pixels * sizeof(uint32_t);
     bmp->pixels = (uint32_t*) malloc(pxsize);
@@ -16824,6 +16843,7 @@ static ActionVar bitmapDataLoadBitmap(SWFAppContext* app_context, ActionVar* arg
         uint32_t g = (px >> 8) & 0xFF;
         uint32_t r = (px >> 0) & 0xFF;  // stored in B position (byte0)
         bmp->pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
+        if (a != 255) bmp->no_alpha = 0;
     }
     setBitmapNative(obj, bmp);
 
@@ -16920,7 +16940,7 @@ static void pushBitmapDataConstruct(SWFAppContext* app_context, ActionVar* args,
     proto_var.type = ACTION_STACK_VALUE_OBJECT;
     proto_var.data.numeric_value = (u64) g_bitmapdata_prototype;
     setProperty(app_context, bmp, "__proto__", 9, &proto_var);
-    BitmapDataNative* native = (BitmapDataNative*) malloc(sizeof(BitmapDataNative));
+    BitmapDataNative* native = (BitmapDataNative*) calloc(1, sizeof(BitmapDataNative));
     native->width = iw;
     native->height = ih;
     native->transparent = (uint8_t)transparent;
@@ -70897,7 +70917,7 @@ void actionNewMethod(SWFAppContext* app_context)
 					proto_var.type = ACTION_STACK_VALUE_OBJECT;
 					proto_var.data.numeric_value = (u64) g_bitmapdata_prototype;
 					setProperty(app_context, bmp, "__proto__", 9, &proto_var);
-					BitmapDataNative* native = (BitmapDataNative*) malloc(sizeof(BitmapDataNative));
+					BitmapDataNative* native = (BitmapDataNative*) calloc(1, sizeof(BitmapDataNative));
 					native->width = iw;
 					native->height = ih;
 					native->transparent = (uint8_t)transparent;
@@ -71445,7 +71465,7 @@ void actionNewMethod(SWFAppContext* app_context)
 				proto_var.data.numeric_value = (u64) g_bitmapdata_prototype;
 				setProperty(app_context, bmp, "__proto__", 9, &proto_var);
 				// Allocate pixel buffer
-				BitmapDataNative* native = (BitmapDataNative*) malloc(sizeof(BitmapDataNative));
+				BitmapDataNative* native = (BitmapDataNative*) calloc(1, sizeof(BitmapDataNative));
 				native->width = iw;
 				native->height = ih;
 				native->transparent = (uint8_t)transparent;
@@ -74073,7 +74093,7 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 			uint32_t fill_color = 0xFFFFFFFF;
 			if (num_args >= 4) fill_color = doubleToUint32(varToDoubleSimple(&args[3]));
 			if (!transparent) fill_color = fill_color | 0xFF000000;
-			BitmapDataNative* native = (BitmapDataNative*) malloc(sizeof(BitmapDataNative));
+			BitmapDataNative* native = (BitmapDataNative*) calloc(1, sizeof(BitmapDataNative));
 			native->width = iw;
 			native->height = ih;
 			native->transparent = (uint8_t)transparent;
@@ -84614,10 +84634,12 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					mc->draw_ymax = (float)bmp->height;
 					mc->draw_has_bounds = 1;
 					// Store bitmap pixels on the MC for rendering
+					// (attached_bitmap_sampling: see action.h).
 					mc->attached_bitmap_pixels = bmp->pixels;
 					mc->attached_bitmap_width = (u16)bmp->width;
 					mc->attached_bitmap_height = (u16)bmp->height;
-					mc->attached_bitmap_sampling = (num_args >= 4 && as_truthy(app_context, &args[3])) ? 2 : 1;
+					mc->attached_bitmap_sampling = ((num_args >= 4 && as_truthy(app_context, &args[3])) ? 2 : 1)
+					                             | (bmp->transparent && !bmp->no_alpha ? 0 : 4);
 				}
 			}
 			if (args != NULL) FREE(args);

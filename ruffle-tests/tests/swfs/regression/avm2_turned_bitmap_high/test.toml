@@ -1,0 +1,17 @@
+# FP32 Linux capture at quality high (SWFRecomp-CC-history: SWFRecompDocs/plans/
+# session32-fanout-reports/pre-launch-oracles/avm2_turned_bitmap.high.lnx.png).
+# Left over: the first and last texels of the smoothed bitmaps shrunk to .4 at 10, 30
+# and 200 degrees (370 channels), a few outline pixels.
+# See regression/README.md.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 3
+max_outliers = 445
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

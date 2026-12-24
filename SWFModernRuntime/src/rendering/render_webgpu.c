@@ -301,10 +301,12 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 //   reads, so the fragment stage works in 16.16 integers:
 //   u = step * (px + 0.5 - origin) + base.
 // - The sample is the pixel centre moved by (wu - |A| - |C|) / 2 texels in u and
-//   likewise in v. That is 0 for an axis-aligned bitmap.
-// This path serves draws whose slot.z has bit 8. Enlarged smoothed ones at HIGH and
-// enlarged Bitmap objects read level 0 through the plain samplers; video and images
-// loaded by AVM1 keep slot.z = 0 (no capture). Kill switch: SWF_BITMAP_MIP=0.
+//   likewise in v; by (wu - ||A| - |C||) / 2 where A and C are both negative (the
+//   200-degree cells of avm2_turned_bitmap_*). That is 0 for an axis-aligned bitmap.
+// - Edge rules of Bitmap objects: see BITMAP_OBJ_FNS.
+// This path serves draws whose slot.z has bit 8. Enlarged smoothed ones at HIGH (but
+// for a turned Bitmap object) and enlarged Bitmap objects read level 0 through the plain samplers; video keeps
+// slot.z = 0 (no capture). Kill switch: SWF_BITMAP_MIP=0.
 // Enlarged fills take the integer path where they are nearest (the plain sampler
 // loses exact ties to f32 noise, x1.5 in avm2_bitmap_objects_*); HIGH smoothed ones
 // have no ties to lose. Bitmap objects decide on the CPU (draw_bitmap_object).
@@ -312,7 +314,7 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 #define BITMAP_MIP_ENLARGED "true"
 #define BITMAP_MIP_BIAS "0.0"
 #else
-#define BITMAP_MIP_ENLARGED "(out.v_style_type & 2u) != 0u"
+#define BITMAP_MIP_ENLARGED "(out.v_style_type & 2u) != 0u || (slot.z & 0x400u) != 0u"
 // In 1/65536 texel. Fitted on one cell of ties (avm2_minified_bitmap_timeline_high,
 // 0x42 at .45 px), which accepts 1.2 to 1.8; every other capture is indifferent.
 #define BITMAP_MIP_BIAS "1.5"
@@ -364,12 +366,13 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "            let ki = i32(1u << lv); let k = f32(ki);\n" \
 "            let lx = fx / ki; let ly = fy / ki;\n" \
 "            let ww = vec2f(length(vec2f(ex.x, ey.x)), length(vec2f(ex.y, ey.y)));\n" \
-"            let base = (im[3].xy * 65536.0 + (ww - abs(ex) - abs(ey)) * 0.5\n" \
+"            let off = select(abs(ex) + abs(ey), abs(abs(ex) - abs(ey)), (ex < vec2f(0.0)) & (ey < vec2f(0.0)));\n" \
+"            let base = (im[3].xy * 65536.0 + (ww - off) * 0.5\n" \
 "                      - ((rx + vec2f(fx - lx * ki)) * o16.x + (ry + vec2f(fy - ly * ki)) * o16.y) / 16.0) / k + " BITMAP_MIP_BIAS ";\n" \
 "            out.v_mip_step = vec4i(lx, ly);\n" \
 "            out.v_mip_base = vec4i(vec2i(o16), vec2i(round(base)));\n" \
 "            out.v_mip_size = sizes.xy >> vec2u(lv);\n" \
-"            out.v_style_type = out.v_style_type | 0x200u | (lv << 10u);\n" \
+"            out.v_style_type = out.v_style_type | 0x200u | (lv << 10u) | ((slot.z & 0xFC00u) << 8u);\n" \
 "          }\n" \
 "        }\n" \
 "      }\n" \
@@ -400,6 +403,98 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "      if ((in.v_style_type & 0x4000u) != 0u) { color = sample_bitmap(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu), true); }\n" \
 "      else { color = bitmap_nearest_clamp(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu)); }\n"
 #endif
+// Edge rules of Bitmap objects at HIGH, on top of the sampler. Mip word (slot.z) bits,
+// set by render_webgpu_draw_bitmap_object; v_style_type carries them 8 bits higher.
+// Exact on FP32 captures (regression/avm2_turned_bitmap_*, avm1_loaded_image_*,
+// avm1_attach_bitmap_*, avm2_bitmap_objects_*).
+// - COVER: a turned bitmap. The four corners round to 1/4 px and coverage counts 4 x 4
+//   points per pixel, at x + (k + 1/2) / 4 and y + j / 4. The quad is drawn larger and
+//   the shader does the counting, because 4 MSAA samples give a quarter of the levels.
+// - BLACK: with COVER, a pixel not wholly covered is black (unsmoothed attachBitmap).
+// - OUTSIDE: a sample outside the bitmap is black (the same, not turned: a pixel centre
+//   exactly on the left or top edge).
+// - A shrunk, smoothed bitmap does not blend where one of the two texels is the first
+//   or lies past the last. POINT (attachBitmap): Flash takes the upper left texel of
+//   the four. MEAN (AVM2 Bitmap): the mean over the pixel's area, measured from there.
+#define BITMAP_OBJ_COVER   0x0400u
+#define BITMAP_OBJ_BLACK   0x0800u
+#define BITMAP_OBJ_OUTSIDE 0x1000u
+#define BITMAP_OBJ_POINT   0x2000u
+#define BITMAP_OBJ_MEAN    0x4000u
+#if MSAA_SAMPLES != 1
+// v_args = corners 1 and 3 (px); corner 0 is v_mip_base.xy (1/16 px); corner 2 is
+// corner 1 + 3 - 0 plus the small difference in the upper half of v_mip_size (1/4 px).
+#define BITMAP_OBJ_VS \
+"    if ((out.v_style_type & 0x40000u) != 0u) {\n" \
+"      let om = stage_transform.matrix * transform; let ow = stage_transform.matrix[2].xy;\n" \
+"      let im = inv_mats[style_upper];\n" \
+"      let p0 = -im[3].xy / vec2f(im[0].x, im[1].y); let p2 = (content - im[3].xy) / vec2f(im[0].x, im[1].y);\n" \
+"      let oa = vec4f(p0, p2.x, p0.y); let ob = vec4f(p2, p0.x, p2.y);\n" \
+"      let c0 = obj_corner(om, ow, oa.xy); let c1 = obj_corner(om, ow, oa.zw);\n" \
+"      let c2 = obj_corner(om, ow, ob.xy); let c3 = obj_corner(om, ow, ob.zw);\n" \
+"      out.v_args = vec4f(c1, c3);\n" \
+"      out.v_mip_size = out.v_mip_size | (vec2u(clamp((c2 - c1 - c3 + c0) * 4.0 + 8.0, vec2f(0.0), vec2f(15.0))) << vec2u(16u));\n" \
+/* No integer path, so nothing counts: back to the bitmap's own edges. */ \
+"    } else if ((slot.z & 0x400u) != 0u) {\n" \
+"      let im = inv_mats[style_upper]; let t = clamp(inv_pos.xy, vec2f(0.0), content);\n" \
+"      out.position = stage_transform.matrix * transform * vec4f((t - im[3].xy) / vec2f(im[0].x, im[1].y), 0.0, 1.0);\n" \
+"      out.v_args = vec4f(t / padded, out.v_args.zw);\n" \
+"    }\n"
+#define BITMAP_OBJ_CORNER_FN \
+"fn obj_corner(m: mat4x4f, wh: vec2f, p: vec2f) -> vec2f {\n" \
+"  let o = m * vec4f(p, 0.0, 1.0);\n" \
+"  return floor(vec2f(o.x * 0.5 + 0.5, 0.5 - o.y * 0.5) * wh * 4.0 + 0.5) * 0.25;\n" \
+"}\n"
+#define BITMAP_OBJ_FNS \
+"fn obj_cover(in: FragmentInput) -> f32 {\n" \
+"  let px = floor(in.position.xy);\n" \
+"  let c0 = floor(vec2f(in.v_mip_base.xy) * 0.25 + 0.5) * 0.25;\n" \
+"  let c1 = round(in.v_args.xy * 4.0) * 0.25; let c3 = round(in.v_args.zw * 4.0) * 0.25;\n" \
+"  let c2 = c1 + c3 - c0 + (vec2f(in.v_mip_size >> vec2u(16u)) - 8.0) * 0.25;\n" \
+"  var c = array<vec2f, 5>(c0 - px, c1 - px, c2 - px, c3 - px, c0 - px);\n" \
+"  var n = 0.0;\n" \
+"  for (var j = 0; j < 4; j++) {\n" \
+"    let y = f32(j) * 0.25; var l = 1e9; var r = -1e9;\n" \
+"    for (var i = 0; i < 4; i++) {\n" \
+"      var a = c[i]; var b = c[i + 1];\n" \
+"      if (a.y > b.y) { let t = a; a = b; b = t; }\n" \
+"      if (a.y <= y && y < b.y) { let x = a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y); l = min(l, x); r = max(r, x); }\n" \
+"    }\n" \
+"    n += max(clamp(ceil(r * 4.0 - 0.5), 0.0, 4.0) - clamp(ceil(l * 4.0 - 0.5), 0.0, 4.0), 0.0);\n" \
+"  }\n" \
+"  return n / 16.0;\n" \
+"}\n" \
+"fn obj_border(in: FragmentInput, w: vec2i, n: vec2i, pool: u32, layer: i32, lv: u32) -> vec4f {\n" \
+"  let i = w >> vec2u(16u);\n" \
+"  if ((in.v_style_type & 0x200000u) != 0u) { return pool_texel_lv(pool, clamp(i, vec2i(0), n - vec2i(1)), layer, lv); }\n" \
+"  let s = vec2f(abs(in.v_mip_step.xy) + abs(in.v_mip_step.zw)) / 65536.0;\n" \
+"  let f = vec2f(w & vec2i(65535)) / 65536.0; var c = vec4f(0.0);\n" \
+"  for (var y = 0; y < 4; y++) {\n" \
+"    let hy = max(min(f32(y) + 1.0, f.y + s.y) - max(f32(y), f.y), 0.0);\n" \
+"    for (var x = 0; x < 4; x++) {\n" \
+"      let hx = max(min(f32(x) + 1.0, f.x + s.x) - max(f32(x), f.x), 0.0);\n" \
+"      if (hx * hy > 0.0) { c += pool_texel_lv(pool, clamp(i + vec2i(x, y), vec2i(0), n - vec2i(1)), layer, lv) * hx * hy; }\n" \
+"    }\n" \
+"  }\n" \
+"  return floor(c / (s.x * s.y) * 255.0 + 0.01) / 255.0;\n" \
+"}\n"
+#define BITMAP_OBJ_FS \
+"  var cover = 1.0;\n" \
+"  if ((in.v_style_type & 0x40200u) == 0x40200u) {\n" \
+"    cover = obj_cover(in);\n" \
+"    if (cover <= 0.0) { discard; }\n" \
+"  }\n"
+#define BITMAP_OBJ_BLACK_FS "  if (cover < 1.0 && (in.v_style_type & 0x80000u) != 0u) { color = vec4f(0.0, 0.0, 0.0, 1.0); }\n"
+// Flash cuts the blend to 8 bits, the GPU rounds it.
+#define BITMAP_OBJ_OUT "  if (cover < 1.0) { color = color * cover - vec4f(vec3f(0.47 / 255.0), 0.0); }\n"
+#else   // LOW: the scan converts the outline (draw_bitmap_quad), nothing is smoothed
+#define BITMAP_OBJ_VS ""
+#define BITMAP_OBJ_CORNER_FN ""
+#define BITMAP_OBJ_FNS "fn obj_border(in: FragmentInput, w: vec2i, n: vec2i, pool: u32, layer: i32, lv: u32) -> vec4f { return vec4f(0.0); }\n"
+#define BITMAP_OBJ_FS ""
+#define BITMAP_OBJ_BLACK_FS ""
+#define BITMAP_OBJ_OUT ""
+#endif
 #define BITMAP_MIP_FNS \
 "fn bilinear_cut(pool: u32, i0: vec2i, i1: vec2i, f: vec2f, layer: i32, lv: u32) -> vec4f {\n" \
 "  var a = pool_texel_lv(pool, i0, layer, lv); var b = pool_texel_lv(pool, vec2i(i1.x, i0.y), layer, lv);\n" \
@@ -415,17 +510,21 @@ HQ_REPEAT_FN \
 "  if (rep) { return ((i % n) + n) % n; }\n" \
 "  return clamp(i, vec2i(0), n - vec2i(1));\n" \
 "}\n" \
+BITMAP_OBJ_FNS \
 "fn mip_sample(in: FragmentInput) -> vec4f {\n" \
 "  let style = in.v_style_type; let pool = in.v_style_id >> 16u; let layer = i32(in.v_style_id & 0xFFFFu);\n" \
-"  let lv = (style >> 10u) & 15u; let n = max(vec2i(in.v_mip_size), vec2i(1)); let rep = (style & 1u) == 0u;\n" \
+"  let lv = (style >> 10u) & 15u; let n = max(vec2i(in.v_mip_size & vec2u(0xFFFFu)), vec2i(1)); let rep = (style & 1u) == 0u;\n" \
 "  let q = vec2i(floor(in.position.xy)) * 16 + vec2i(8) - in.v_mip_base.xy;\n" \
 "  let qi = q >> vec2u(4u); let qf = q & vec2i(15);\n" \
 "  let u = in.v_mip_step.xy * qi.x + in.v_mip_step.zw * qi.y + ((in.v_mip_step.xy * qf.x + in.v_mip_step.zw * qf.y) >> vec2u(4u)) + in.v_mip_base.zw;\n" \
 "  if (" BITMAP_MIP_SMOOTH ") {\n" \
 "    let w = u - vec2i(32768); let i = w >> vec2u(16u);\n" \
+"    if ((style & 0x600000u) != 0u && (any(i <= vec2i(0)) || any(i >= n - vec2i(1)))) { return obj_border(in, w, n, pool, layer, lv); }\n" \
 "    return bilinear_cut(pool, mip_index(i, n, rep), mip_index(i + vec2i(1), n, rep), vec2f(w & vec2i(65535)) / 65536.0, layer, lv);\n" \
 "  }\n" \
-"  return pool_texel_lv(pool, mip_index(u >> vec2u(16u), n, rep), layer, lv);\n" \
+"  let t = u >> vec2u(16u);\n" \
+"  if ((style & 0x100000u) != 0u && (any(t < vec2i(0)) || any(t >= n))) { return vec4f(0.0, 0.0, 0.0, 1.0); }\n" \
+"  return pool_texel_lv(pool, mip_index(t, n, rep), layer, lv);\n" \
 "}\n"
 #define BITMAP_MIP_FS "  if ((in.v_style_type & 0x200u) != 0u) { color = mip_sample(in); } else\n"
 
@@ -463,6 +562,7 @@ static const char* vertex_wgsl =
 "};\n"
 "\n"
 BITMAP_MIP_SNAP_FN
+BITMAP_OBJ_CORNER_FN
 "@vertex\n"
 "fn vs_main(in: VertexInput, @builtin(instance_index) instance_id: u32) -> VertexOutput {\n"
 "  var out: VertexOutput;\n"
@@ -514,6 +614,7 @@ BITMAP_MIP_VS
 "    } else {\n"
 "      out.v_args = vec4f(inv_pos.x / padded.x, inv_pos.y / padded.y, 1.0, 1.0);\n"
 "    }\n"
+BITMAP_OBJ_VS
 "  } else {\n"
 "    out.v_args = vec4f(0.0);\n"
 "  }\n"
@@ -826,6 +927,7 @@ BITMAP_MIP_FNS
 // Low byte = SWF fill type; bit 8 = clamp-to-content flag (bitmap fills only).
 "  let ftype = in.v_style_type & 0xFFu;\n"
 "  var color: vec4f;\n"
+BITMAP_OBJ_FS
 BITMAP_MIP_FS
 "  if (ftype == 0x00u) {\n"
 "    color = in.v_args;\n"
@@ -864,8 +966,11 @@ HQ_CLAMP_FS
 "  // the bitmap-only test here. s17 P3: cab_mask_transform's masker is a bitmap\n"
 "  // whose last column is alpha 0 under a ColorTransform with alphaOffset 64 —\n"
 "  // without the guard that column masked at 25 percent instead of 0.\n"
+BITMAP_OBJ_BLACK_FS
 "  if ((in.v_style_type & 0xF0u) == 0x40u && color.a <= 0.0) { return color; }\n"
-"  return apply_cxform(color, in.v_cxform_id);\n"
+"  color = apply_cxform(color, in.v_cxform_id);\n"
+BITMAP_OBJ_OUT
+"  return color;\n"
 "}\n"
 "\n"
 "@fragment\n"
@@ -2013,6 +2118,71 @@ static void bitmap_write_mips(WebGPURenderContext* ctx, BitmapPool* p, u32 layer
 	free(out);
 }
 
+// --- Kept layers -------------------------------------------------------------
+// A bitmap shrunk 2x or more needs mip levels, built on the CPU and uploaded. Its
+// pool layer is therefore kept: the next draw of the same pixels, in this frame or a
+// later one, uses the layer again and uploads nothing. No memory is added: the layers
+// are the pool's own, and any other upload may take one no draw has used this frame,
+// the one unused for longest first.
+// The key says the pixels are the same:
+// - a caller's version, which every writer renews (Avm2BitmapDataExt.version, the
+//   global clock of avm2_bitmapdata_touch), or
+// - without one (AVM1 bitmaps, loaded images, fills), a 64-bit hash of the pixels, so
+//   no writer has to report anything.
+// SWF_BITMAP_KEEP=0 turns it off. SWF_BITMAP_KEEP_STATS=1 prints the uploads of each
+// frame. SWF_BITMAP_KEEP_CHECK=1 compares the pixels on every reuse, and aborts if a
+// writer forgot to renew a version.
+static u32 g_bitmap_frame = 1;
+static struct { u32 uploads, mips, reused; } g_bitmap_stats;
+
+static int bitmap_keep_opt(int which)
+{
+	static int v[3] = { -1, -1, -1 };
+	static const char* name[3] = { "SWF_BITMAP_KEEP", "SWF_BITMAP_KEEP_STATS", "SWF_BITMAP_KEEP_CHECK" };
+	if (v[which] < 0)
+	{
+		const char* e = getenv(name[which]);
+		v[which] = e != NULL ? e[0] != '0' : which == 0;
+	}
+	return v[which];
+}
+
+static u64 bitmap_hash(const u32* px, size_t n, u64 h)
+{
+	const u64 m = 0x9E3779B97F4A7C15ull;
+	u64 a = h ^ 0x243F6A8885A308D3ull, b = h + 0x13198A2E03707344ull;
+	u64 c = h ^ 0xA4093822299F31D0ull, d = h + 0x082EFA98EC4E6C89ull;
+	size_t i = 0;
+	#define BITMAP_HASH_MIX(x, k) do { u64 q_; memcpy(&q_, px + i + (k), 8); (x) = ((x) ^ q_) * m; (x) ^= (x) >> 29; } while (0)
+	for (; i + 8 <= n; i += 8)
+	{
+		BITMAP_HASH_MIX(a, 0); BITMAP_HASH_MIX(b, 2); BITMAP_HASH_MIX(c, 4); BITMAP_HASH_MIX(d, 6);
+	}
+	#undef BITMAP_HASH_MIX
+	for (; i < n; i++) { a = (a ^ px[i]) * m; a ^= a >> 29; }
+	a = (a ^ (b << 17 | b >> 47)) * m; a ^= a >> 32;
+	a = (a ^ (c << 31 | c >> 33)) * m; a ^= a >> 32;
+	a = (a ^ (d << 43 | d >> 21)) * m; a ^= a >> 32;
+	return a;
+}
+
+// The key of a draw, 0 = keep nothing. `wrap`: the edge column and row are a wrap copy.
+static u64 bitmap_keep_key(const u32* px, u32 w, u32 h, u32 mips, int wrap, u64 version)
+{
+	if (mips == 0 || !bitmap_keep_opt(0)) return 0;
+	const u64 k = version ? version << 2 | 3u : (bitmap_hash(px, (size_t) w * h, 0) & ~(u64) 3) | 1u;
+	return wrap ? k ^ (1ull << 63) : k;
+}
+
+static void bitmap_frame_begin(void)
+{
+	if (bitmap_keep_opt(1) && g_bitmap_stats.uploads + g_bitmap_stats.reused != 0)
+		fprintf(stderr, "[bitmap-keep] frame %u: uploads %u, mip builds %u, reused %u\n", g_bitmap_frame,
+		        g_bitmap_stats.uploads, g_bitmap_stats.mips, g_bitmap_stats.reused);
+	memset(&g_bitmap_stats, 0, sizeof(g_bitmap_stats));
+	g_bitmap_frame++;
+}
+
 // (Re)allocate pool `pi` as a (w x h x layers) RGBA8 array. A previous texture
 // is only released: draws already recorded against it this frame hold it
 // through their bind group until the queue has executed them.
@@ -2045,6 +2215,14 @@ static void bitmap_pool_alloc(WebGPURenderContext* ctx, u32 pi, u32 w, u32 h,
 	p->h = h;
 	p->layers = layers;
 	p->levels = levels;
+	if (pi >= BITMAP_STATIC_POOLS)
+	{
+		// New texture: nothing is kept. The layers used so far this frame count on.
+		free(p->kept);
+		p->next = 0;
+		p->kept = (BitmapLayer*) calloc(layers, sizeof(BitmapLayer));
+		for (u32 i = 0; p->kept != NULL && i < p->used && i < layers; i++) p->kept[i].frame = g_bitmap_frame;
+	}
 	bitmap_pool_log("[render] bitmap pool %u (%s): %ux%u x %u layers = %.1f MiB",
 	                pi, label, w, h, layers,
 	                (double)w * (double)h * 4.0 * (double)layers / (1024.0 * 1024.0));
@@ -2088,8 +2266,10 @@ static void dynamic_bitmap_capacity_hit(WebGPURenderContext* ctx, u32 pi)
 // fits (src_w x src_h), creating or growing that pool when it is full. Returns
 // 0 — the draw must be dropped — when the slot table or the pool's ceiling is
 // exhausted. Callers guard src <= dynamic_bitmap_max, so a pool always fits.
+// Returns 2 when the layer already holds the pixels `key` names (kept layers).
 static int dynamic_bitmap_acquire(WebGPURenderContext* ctx, u32 src_w, u32 src_h,
-                                  u32 mips, u32* out_slot, u32* out_pool, u32* out_layer)
+                                  u32 mips, u64 key, const u32* px,
+                                  u32* out_slot, u32* out_pool, u32* out_layer)
 {
 	if (ctx->dynamic_bitmap_used >= ctx->dynamic_bitmap_capacity)
 	{
@@ -2123,6 +2303,23 @@ static int dynamic_bitmap_acquire(WebGPURenderContext* ctx, u32 src_w, u32 src_h
 	// size (same reallocation path as growth, so draws already recorded this
 	// frame keep the old texture).
 	int resized = p->w != 0 && (p->w != pw || p->h != ph);
+	if (key != 0 && !resized && p->kept != NULL)
+		for (u32 i = 0; i < p->layers; i++)
+		{
+			BitmapLayer* e = &p->kept[i];
+			if (e->key != key || e->w != src_w || e->h != src_h || e->levels < mips) continue;
+			if (e->check != 0 && e->check != bitmap_hash(px, (size_t) src_w * src_h, 1))
+			{
+				fprintf(stderr, "[bitmap-keep] a %ux%u bitmap changed without a new version\n", src_w, src_h);
+				abort();
+			}
+			if (e->frame != g_bitmap_frame) { e->frame = g_bitmap_frame; p->used++; }
+			g_bitmap_stats.reused++;
+			*out_layer = i;
+			*out_pool = pi;
+			*out_slot = ctx->dynamic_bitmap_base + ctx->dynamic_bitmap_used++;
+			return 2;
+		}
 	// A pool gets mip levels only once a minified fill needs them.
 	u32 levels = p->levels > mips + 1 ? p->levels : mips + 1;
 	if (resized || p->used >= p->layers || levels > p->levels)
@@ -2145,7 +2342,26 @@ static int dynamic_bitmap_acquire(WebGPURenderContext* ctx, u32 src_w, u32 src_h
 		bitmap_pool_alloc(ctx, pi, pw, ph, want, levels, "bitmap_dynamic_pool");
 		rebuild_fragment_sampler_bg(ctx);
 	}
-	*out_layer = p->used++;
+	u32 layer = p->used;
+	if (p->kept != NULL)
+	{
+		// Unused this frame: one that keeps nothing, else the one unused for longest.
+		// `next` only moves on during a frame, so the first kind costs one pass a frame.
+		while (p->next < p->layers && (p->kept[p->next].frame == g_bitmap_frame || p->kept[p->next].key != 0)) p->next++;
+		layer = p->next;
+		if (layer == p->layers)
+			for (u32 i = 0; i < p->layers; i++)
+				if (p->kept[i].frame != g_bitmap_frame
+				    && (layer == p->layers || p->kept[i].frame < p->kept[layer].frame)) layer = i;
+		if (layer == p->layers) return 0;
+		const BitmapLayer e = { key, key != 0 && bitmap_keep_opt(2) ? bitmap_hash(px, (size_t) src_w * src_h, 1) : 0,
+		                        src_w, src_h, mips, g_bitmap_frame };
+		p->kept[layer] = e;
+	}
+	g_bitmap_stats.uploads++;
+	if (mips != 0) g_bitmap_stats.mips++;
+	p->used++;
+	*out_layer = layer;
 	*out_pool = pi;
 	*out_slot = ctx->dynamic_bitmap_base + ctx->dynamic_bitmap_used++;
 	return 1;
@@ -3902,7 +4118,8 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 	ctx->dynamic_gradient_used = 0;
 	ctx->dynamic_bitmap_used = 0;
 	for (u32 i = BITMAP_STATIC_POOLS; i < BITMAP_POOL_COUNT; i++)
-		ctx->bitmap_pools[i].used = 0;
+		ctx->bitmap_pools[i].used = ctx->bitmap_pools[i].next = 0;
+	bitmap_frame_begin();
 	// Filter uniform slots only have to stay distinct WITHIN a frame (the frame's
 	// commands have all run by the time the next frame's writes land), so the
 	// ring restarts here rather than growing without bound.
@@ -6491,6 +6708,7 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	u32 dst_w, u32 dst_h,
 	float x_twips, float y_twips, u32 mips, u32 mip_word, int smooth,
 	const float* rect,   // the area to paint (x0, y0, x1, y1), NULL = the bitmap's own
+	u64 version,         // of the pixels, 0 = unknown (bitmap_keep_key)
 	u32 transform_id, u32 cxform_id)
 {
 	if (!ctx->renderer_ok || argb_pixels == NULL) return;
@@ -6500,9 +6718,12 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 
 	// Allocate a dynamic slot + a pool layer that fits the source.
 	u32 bmp_slot, bmp_pool, bmp_layer;
-	if (!dynamic_bitmap_acquire(ctx, src_w, src_h, mips, &bmp_slot, &bmp_pool, &bmp_layer))
-		return;
+	const int got = dynamic_bitmap_acquire(ctx, src_w, src_h, mips,
+		bitmap_keep_key(argb_pixels, src_w, src_h, mips, 0, version), argb_pixels,
+		&bmp_slot, &bmp_pool, &bmp_layer);
+	if (!got) return;
 	BitmapPool* pool = &ctx->bitmap_pools[bmp_pool];
+	write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer, mip_word);
 
 	// Upload ARGB pixels as RGBA to the pool layer.
 	//
@@ -6513,6 +6734,7 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	// — the +1 edge-clamp row/col covers the boundary texel — and leave the
 	// rest of the layer untouched (never sampled, even though a previous frame
 	// may have written it).
+	if (got == 1)
 	{
 		u32 bw = pool->w;
 		u32 bh = pool->h;
@@ -6548,12 +6770,7 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 		WGPUExtent3D extent = {up_w, up_h, 1};
 		wgpuQueueWriteTexture(ctx->queue, &dest, temp, up_bytes, &layout, &extent);
 
-		// Slot entry: {content, padded}, {pool, layer}. This quad is emitted as
-		// style 0x43 (clipped, non-smoothed), so the shader normalizes by the
-		// padded half — `inv_pos / padded`; the content half is recorded
-		// truthfully for completeness.
 		bitmap_write_mips(ctx, pool, bmp_layer, dst, up_w, src_w, src_h, mips, 0);
-		write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer, mip_word);
 
 		free(temp);
 	}
@@ -6620,6 +6837,13 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 
 	stage_dyn_verts(ctx, vert_base, verts, 6);
 
+	// A turned bitmap at LOW: Flash fills its outline like any shape's
+	// (regression/avm2_turned_bitmap_low), so the scan replaces the triangles.
+	const float outline[5][3] = {
+		{ 5.0f, x0.f, y0.f }, { 2.0f, x1.f, y0.f }, { 2.0f, x1.f, y1.f }, { 2.0f, x0.f, y1.f }, { 2.0f, x0.f, y0.f }
+	};
+	if (mip_word & 0x200u) render_webgpu_lowq_fill_path(ctx, outline, 5, 0, 6);
+
 	// Switch to premultiplied alpha blending for bitmap rendering — through
 	// bind_premul_pipeline so an open clip mask survives the switch.
 	bind_premul_pipeline(ctx);
@@ -6635,7 +6859,7 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 	u32 transform_id, u32 cxform_id)
 {
 	draw_bitmap_quad(ctx, argb_pixels, src_w, src_h, dst_w, dst_h,
-		x_twips, y_twips, 0, 0, 0, NULL, transform_id, cxform_id);
+		x_twips, y_twips, 0, 0, 0, NULL, 0, transform_id, cxform_id);
 }
 
 // A Bitmap with a 3D property. Flash Player 32 (regression/avm2_turned_paint) maps
@@ -6654,13 +6878,13 @@ void render_webgpu_draw_bitmap_quad_turned(WebGPURenderContext* ctx,
 		memcpy(px + (size_t) (y + 2) * pw + 2, argb_pixels + (size_t) y * w, (size_t) w * 4);
 	g_quad_turned = 1;
 	draw_bitmap_quad(ctx, px, pw, ph, pw, ph,
-		x_twips - 40.0f, y_twips - 40.0f, 0, 0, 1, NULL, transform_id, cxform_id);
+		x_twips - 40.0f, y_twips - 40.0f, 0, 0, 1, NULL, 0, transform_id, cxform_id);
 	g_quad_turned = 0;
 	free(px);
 }
 
 // Unscaled wrapper — quad geometry matches source dims (no GPU sample-stretch).
-// Used by AVM1 loaded images and the video render fallback when declared bounds are 0.
+// Used by the video render fallback when declared bounds are 0.
 void render_webgpu_draw_bitmap_quad(WebGPURenderContext* ctx,
 	const uint32_t* argb_pixels, u32 bmp_width, u32 bmp_height,
 	float x_twips, float y_twips,
@@ -6693,25 +6917,45 @@ static u32 bitmap_mips_needed(const WebGPURenderContext* ctx, u32 transform_id,
 	return n;
 }
 
-// An AVM2 Bitmap object or an AVM1 attachBitmap, by Flash's sampler (BITMAP_MIP_VS). Bitmap objects are
-// the main draw of blitting games, so the draw only leaves the plain nearest quad
-// when the sampler can show: shrunk, or smoothed (HIGH only) and not lying 1:1 on
-// whole pixels. Mips are built only for a level the draw reads (shrunk by 2 or more).
-// `avm1`: an attachBitmap. Flash does not antialias its edges at HIGH when it is
-// scaled, as it does an AVM2 Bitmap's (regression/avm1_attach_bitmap_high).
+// Whether the vertex shader takes the integer path for this affine (BITMAP_MIP_VS):
+// the coverage count needs it. a, b, c, d = device px per texel, tx, ty = the origin.
+static int bitmap_obj_in_range(const WebGPURenderContext* ctx, double a, double b, double c, double d,
+                               double tx, double ty)
+{
+	const double det = fabs(a * d - b * c), wh = (double) (ctx->width > ctx->height ? ctx->width : ctx->height);
+	const double m = fmax(fmax(fabs(a), fabs(b)), fmax(fabs(c), fabs(d)));
+	return 4.0 * wh * m / det < 31000.0 && m < 180.0 && fabs(tx) < 16000.0 && fabs(ty) < 16000.0;
+}
+
+// An AVM2 Bitmap object, an AVM1 attachBitmap or an image AVM1 loaded, by Flash's
+// sampler (BITMAP_MIP_VS). Bitmap objects are the main draw of blitting games, so the
+// draw only leaves the plain nearest quad when the sampler can show: shrunk, turned, or
+// smoothed (HIGH only) and not lying 1:1 on whole pixels. Mips are built only for a
+// level the draw reads (shrunk by 2 or more), and kept (`version`: bitmap_keep_key).
+// What differs by `kind` (FP32 captures, regression/avm1_attach_bitmap_*,
+// avm1_loaded_image_*, avm2_turned_bitmap_*):
+// - A loaded image follows the AVM2 Bitmap, never smoothed, but always reads the
+//   full-size image, however much it is shrunk.
+// - An attachBitmap that is not turned has no antialiased edge at HIGH. At 1:1 it is
+//   copied unchanged to the nearest whole pixel; scaled, a pixel is painted whole if
+//   its centre lies in the area. Turned ones are antialiased.
+// - Where an unsmoothed attachBitmap reads past the bitmap it is black. Seen on an
+//   opaque bitmap only; a transparent one keeps repeating its last texel.
 void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
-	const uint32_t* argb_pixels, u32 w, u32 h, int smooth, int avm1,
+	const uint32_t* argb_pixels, u32 w, u32 h, int smooth, int kind, uint64_t version,
 	u32 transform_id, u32 cxform_id)
 {
 	static const float unit[6] = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
 	u32 mips = 0, word = 0;
 	double k[7];
-	float rect[4];
+	float rect[4], x_twips = 0.0f, y_twips = 0.0f;
 	const float* area = NULL;
-	const int hard_edges = avm1 && MSAA_SAMPLES > 1;   // LOW has no others
+	const int attached = kind == BITMAP_KIND_ATTACHED || kind == BITMAP_KIND_ATTACHED_OPAQUE;
+	const int high = MSAA_SAMPLES > 1;
 #if MSAA_SAMPLES == 1
 	smooth = 0;
 #endif
+	if (kind == BITMAP_KIND_LOADED) smooth = 0;
 	if (w == 0 || h == 0 || !bitmap_mip_on() || !stroke_device_affine(ctx, transform_id, k, NULL))
 		smooth = 0;
 	else
@@ -6721,24 +6965,44 @@ void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
 		const double det = fabs(a * d - b * c), eps = 1e-5;
 		if (fabs(a - 1.0) < eps && fabs(d - 1.0) < eps && fabs(b) < eps && fabs(c) < eps)
 		{
-			if (fabs(k[2] - floor(k[2] + 0.5)) < 1e-3 && fabs(k[5] - floor(k[5] + 0.5)) < 1e-3)
+			// HIGH: from the origin on Flash's 1/4-px grid (.4 px moves a pixel on).
+			const double g = attached && high ? 4.0 : 1e6;
+			const double fx = floor(floor(k[2] * g + 0.5) / g + 0.5) - k[2];
+			const double fy = floor(floor(k[5] * g + 0.5) / g + 0.5) - k[5];
+			if (attached || (fabs(fx) < 1e-3 && fabs(fy) < 1e-3))
 				smooth = 0;
+			if (attached && high && (fabs(fx) >= 1e-3 || fabs(fy) >= 1e-3))
+			{
+				x_twips = (float) (20.0 * fx);
+				y_twips = (float) (20.0 * fy);
+			}
 			if (smooth) word = 0x100u;
 		}
 		else if (det > 1e-12)
 		{
 			const double wu = sqrt(c * c + d * d) / det, wv = sqrt(a * a + b * b) / det;
 			const int straight = fabs(b) < eps && fabs(c) < eps;
+			const int quarter = fabs(a) < eps && fabs(d) < eps;
+			const int shrunk = (wu < wv ? wu : wv) > 1.0 + eps;
+			const int black = high && kind == BITMAP_KIND_ATTACHED_OPAQUE && !smooth;
 			// A turned bitmap needs the integer path at any scale: Flash moves its samples.
-			if (!straight || (wu < wv ? wu : wv) > 1.0 + eps)
+			if (!straight || shrunk)
 			{
-				mips = bitmap_mips_needed(ctx, transform_id, unit, w, h);
-				word = 0x100u | mips | (MSAA_SAMPLES == 1 && !straight ? 0x200u : 0u);
+				if (kind != BITMAP_KIND_LOADED) mips = bitmap_mips_needed(ctx, transform_id, unit, w, h);
+				word = 0x100u | mips | (!high && !straight ? 0x200u : 0u);
 			}
 			// The plain sampler loses exact ties to f32 noise (x1.5).
-			if (avm1 && !smooth) word |= 0x100u;
-			if (hard_edges && straight)
+			if (kind != BITMAP_KIND_AVM2 && !smooth) word |= 0x100u;
+			if (smooth && shrunk)
 			{
+				if (attached) word |= BITMAP_OBJ_POINT;
+				// The mean is known for steps along the axes only. A step of 3 or
+				// more (an odd size has no mip level to read) was never captured.
+				else if ((straight || quarter) && fmax(wu, wv) / (double) (1u << mips) < 3.0) word |= BITMAP_OBJ_MEAN;
+			}
+			if (high && attached && straight)
+			{
+				if (black) word |= BITMAP_OBJ_OUTSIDE;
 				// Whole pixels: those whose centre lies in the area, its edges
 				// on the 1/4-px grid and included.
 				for (int i = 0; i < 2; i++)
@@ -6752,9 +7016,20 @@ void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
 					if (fabs(lo - (e < o ? e : o)) > 1e-3 || fabs(hi - (e < o ? o : e)) > 1e-3) area = rect;
 				}
 			}
+			// The shader counts the coverage of a turned one; the quad reaches 2 px
+			// further on every side. Inside a mask capture the plain quad is the mask.
+			else if (high && !straight && ctx->mask_capture_depth == 0
+			         && w < 65536u && h < 65536u && bitmap_obj_in_range(ctx, a, b, c, d, k[2], k[5]))
+			{
+				const double mx = 40.0 * wu, my = 40.0 * wv;
+				word |= BITMAP_OBJ_COVER | (black ? BITMAP_OBJ_BLACK : 0u);
+				rect[0] = (float) -mx; rect[2] = (float) (20.0 * w + mx);
+				rect[1] = (float) -my; rect[3] = (float) (20.0 * h + my);
+				area = rect;
+			}
 		}
 	}
-	draw_bitmap_quad(ctx, argb_pixels, w, h, w, h, 0.0f, 0.0f, mips, word, smooth, area,
+	draw_bitmap_quad(ctx, argb_pixels, w, h, w, h, x_twips, y_twips, mips, word, smooth, area, version,
 		transform_id, cxform_id);
 }
 
@@ -6787,11 +7062,18 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 
 	u32 mips = bitmap_mip_on() ? bitmap_mips_needed(ctx, transform_id, user_matrix6, src_w, src_h) : 0;
 	u32 bmp_slot, bmp_pool, bmp_layer;
-	if (!dynamic_bitmap_acquire(ctx, src_w, src_h, mips, &bmp_slot, &bmp_pool, &bmp_layer))
-		return;
+	const int got = dynamic_bitmap_acquire(ctx, src_w, src_h, mips,
+		bitmap_keep_key(argb_pixels, src_w, src_h, mips, repeat, 0), argb_pixels,
+		&bmp_slot, &bmp_pool, &bmp_layer);
+	if (!got) return;
 	BitmapPool* pool = &ctx->bitmap_pools[bmp_pool];
+	// content = the source size: the repeat period for repeat=true, the
+	// clamp box for repeat=false (style bit 11 below).
+	write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer,
+	                  bitmap_mip_on() ? (0x100u | mips) : 0);
 
 	// (src+1)^2 region: wrap copy for repeat, edge copy for clipped.
+	if (got == 1)
 	{
 		u32 up_w = src_w + 1, up_h = src_h + 1;
 		size_t up_bytes = (size_t)up_w * up_h * 4;
@@ -6822,11 +7104,7 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 		WGPUExtent3D extent = {up_w, up_h, 1};
 		wgpuQueueWriteTexture(ctx->queue, &dest, dst, up_bytes, &layout, &extent);
 
-		// content = the source size: the repeat period for repeat=true, the
-		// clamp box for repeat=false (style bit 11 below).
 		bitmap_write_mips(ctx, pool, bmp_layer, dst, up_w, src_w, src_h, mips, 0);
-		write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer,
-		                  bitmap_mip_on() ? (0x100u | mips) : 0);
 
 		free(dst);
 	}
@@ -10464,6 +10742,8 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 	{
 		if (ctx->bitmap_pools[i].view) wgpuTextureViewRelease(ctx->bitmap_pools[i].view);
 		if (ctx->bitmap_pools[i].tex) wgpuTextureRelease(ctx->bitmap_pools[i].tex);
+		free(ctx->bitmap_pools[i].kept);
+		ctx->bitmap_pools[i].kept = NULL;
 	}
 	if (ctx->bitmap_sampler) wgpuSamplerRelease(ctx->bitmap_sampler);
 	if (ctx->bitmap_sampler_linear) wgpuSamplerRelease(ctx->bitmap_sampler_linear);

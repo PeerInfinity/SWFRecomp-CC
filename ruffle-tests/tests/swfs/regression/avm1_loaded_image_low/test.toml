@@ -1,0 +1,12 @@
+# FP32 Linux capture at quality low (SWFRecomp-CC-history: SWFRecompDocs/plans/
+# session32-fanout-reports/pre-launch-oracles/avm1_loaded_image.low.lnx.png).
+# Left over: 2 outline pixels of the image turned at x1.5.
+# See regression/README.md.
+num_ticks = 12
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 6
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

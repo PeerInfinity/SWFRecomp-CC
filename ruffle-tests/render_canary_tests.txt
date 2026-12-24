@@ -931,3 +931,12 @@ regression/lowq_join_probe                          # round joins / caps, LOW   
 #   lqs_cap, lqs_fan). FP32 LOW capture.
 # tier=1
 regression/lowq_cap_probe                           # round caps, LOW                 1 cmp
+# s32 w1-bitmap-edges: loaded images, turned bitmaps, kept mip levels
+#   (render_webgpu_draw_bitmap_object, BITMAP_OBJ_FNS, "Kept layers").
+# tier=1
+regression/avm1_loaded_image_high                   # loadMovie, attachBitmap at 1:1   1 cmp
+regression/avm1_loaded_image_low                    # the same at LOW                  1 cmp
+regression/avm2_turned_bitmap_high                  # turned Bitmaps, 16-point edges   1 cmp
+regression/avm2_turned_bitmap_low                   # the same at LOW                  1 cmp
+regression/avm1_bitmap_keep                         # writes to shrunk bitmaps, AVM1   1 cmp
+regression/avm2_bitmap_keep                         # the same, AVM2                   1 cmp

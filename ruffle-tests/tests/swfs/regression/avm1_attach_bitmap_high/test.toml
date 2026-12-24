@@ -1,15 +1,15 @@
-# FP32 Linux capture at quality high. Left over: the outline of the turned bitmaps,
-# the first column and row of the shrunk smoothed ones, and black edge pixels.
+# FP32 Linux capture at quality high. Left over: a few pixels of the turned bitmaps
+# (10 of the smoothed ones, 2 of the others) and 2 of a shrunk one.
 # See regression/README.md.
 num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 3
-max_outliers = 4390
+max_outliers = 37
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 1269
+max_outliers = 4
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

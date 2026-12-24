@@ -20915,7 +20915,8 @@ static void avm2_render_bitmap(Avm2Context* ctx, Avm2Object* obj,
 	if (ext->is_3d && renderer_fit_dynamic_bitmap(context, pw + 4, ph + 4))
 		renderer_draw_bitmap_quad_turned(context, px, pw, ph, px_x, px_y, xid, cxid);
 	else if (px == bd->pixels && !ext->is_3d)
-		renderer_draw_bitmap_object(context, px, pw, ph, ext->smoothing, 0, xid, cxid);
+		renderer_draw_bitmap_object(context, px, pw, ph, ext->smoothing, BITMAP_KIND_AVM2,
+		                            bd->version, xid, cxid);
 	else
 		renderer_draw_bitmap_quad_scaled(context, px, pw, ph, pw, ph,
 			px_x, px_y, xid, cxid);

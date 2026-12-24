@@ -22,7 +22,8 @@ int decodeAndAttachImageToMC(MovieClip* mc, const unsigned char* data, int data_
 	}
 
 	if (mc->attached_bitmap_pixels != NULL) {
-		free(mc->attached_bitmap_pixels);
+		// An attachBitmap's pixels (sampling != 0) belong to its BitmapData.
+		if (mc->attached_bitmap_sampling == 0) free(mc->attached_bitmap_pixels);
 		mc->attached_bitmap_pixels = NULL;
 	}
 

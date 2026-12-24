@@ -20,6 +20,14 @@ typedef struct SWFAppContext SWFAppContext;
 // beginBitmapFill) uploads go to BITMAP_DYNAMIC_POOLS nominal-square pools
 // created on first use and grown by reallocation. See "Bitmap texture pools"
 // in render_webgpu.c.
+// What a layer of a dynamic pool holds ("Kept layers" in render_webgpu.c).
+typedef struct BitmapLayer
+{
+	uint64_t key;     // names the pixels; 0 = not to be used again
+	uint64_t check;   // SWF_BITMAP_KEEP_CHECK: a hash of the pixels, else 0
+	u32 w, h, levels;
+	u32 frame;        // the last frame that drew it
+} BitmapLayer;
 typedef struct BitmapPool
 {
 	WGPUTexture tex;
@@ -29,6 +37,8 @@ typedef struct BitmapPool
 	u32 used;        // static: members uploaded; dynamic: layers used this frame
 	u32 cap;         // dynamic: growth ceiling in layers
 	u32 levels;      // mip levels allocated (1 = no mips)
+	BitmapLayer* kept;   // dynamic: one entry per layer
+	u32 next;            // dynamic: no layer before it is free and keeps nothing
 } BitmapPool;
 #define BITMAP_STATIC_POOLS 8
 #define BITMAP_DYNAMIC_POOLS 4
@@ -471,7 +481,10 @@ void render_webgpu_draw_bitmap_quad(WebGPURenderContext* context, const uint32_t
 // cannot (logged once). See render_webgpu.c.
 int render_webgpu_fit_dynamic_bitmap(WebGPURenderContext* ctx, u32 src_w, u32 src_h);
 void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* context, const uint32_t* argb_pixels, u32 src_w, u32 src_h, u32 dst_w, u32 dst_h, float x_twips, float y_twips, u32 transform_id, u32 cxform_id);
-void render_webgpu_draw_bitmap_object(WebGPURenderContext* context, const uint32_t* argb_pixels, u32 w, u32 h, int smooth, int avm1, u32 transform_id, u32 cxform_id);
+// `kind` of render_webgpu_draw_bitmap_object. `version`: a number that is new whenever
+// the pixels are, 0 = unknown.
+enum { BITMAP_KIND_AVM2 = 0, BITMAP_KIND_ATTACHED, BITMAP_KIND_ATTACHED_OPAQUE, BITMAP_KIND_LOADED };
+void render_webgpu_draw_bitmap_object(WebGPURenderContext* context, const uint32_t* argb_pixels, u32 w, u32 h, int smooth, int kind, uint64_t version, u32 transform_id, u32 cxform_id);
 void render_webgpu_draw_bitmap_quad_turned(WebGPURenderContext* context, const uint32_t* argb_pixels, u32 w, u32 h, float x_twips, float y_twips, u32 transform_id, u32 cxform_id);
 void render_webgpu_draw_bitmap_tris(WebGPURenderContext* context, const float* xy_pairs, u32 vertex_count, const uint32_t* argb_pixels, u32 src_w, u32 src_h, const float* user_matrix6, int repeat, int smooth, u32 transform_id, u32 cxform_id);
 void render_webgpu_begin_clip_mask(WebGPURenderContext* context);

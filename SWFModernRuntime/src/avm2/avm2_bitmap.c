@@ -949,13 +949,15 @@ void avm2_bitmapdata_touch(Avm2BitmapDataExt* bd)
 
 // Mutating BitmapData methods are registered through this wrapper, which
 // bumps the receiver's content version BEFORE the call (a throw part-way
-// through a write still leaves the version moved). Derived caches are only
-// consulted at render time, after the script has returned.
+// through a write still leaves the version moved) and again after it: draw() can
+// render the receiver's own old pixels before it writes the new ones.
 #define BD_MUTATOR(fn) \
 	static Avm2Value fn##__mut(Avm2Activation* act) \
 	{ \
 		avm2_bitmapdata_touch(avm2_bitmapdata_ext_of(act->ctx, act->this_val)); \
-		return fn(act); \
+		Avm2Value ret = fn(act); \
+		avm2_bitmapdata_touch(avm2_bitmapdata_ext_of(act->ctx, act->this_val)); \
+		return ret; \
 	}
 
 static Avm2Value bitmapdata_init(Avm2Activation* act)

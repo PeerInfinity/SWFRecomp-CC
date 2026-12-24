@@ -1,0 +1,11 @@
+# A shrunk Bitmap must show the new pixels after every BitmapData write (the renderer
+# keeps its uploaded mip levels until then). The expected picture is computed by
+# create_test_swf.py from flat colours, NOT a Flash capture. See regression/README.md.
+num_ticks = 8
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }
