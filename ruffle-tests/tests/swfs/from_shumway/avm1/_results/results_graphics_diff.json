@@ -1,17 +1,17 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-23T23:04:30.049238+00:00",
+    "old_timestamp": "2026-12-24T00:32:33.358972+00:00",
     "old_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
-    "new_timestamp": "2026-12-24T00:32:33.358972+00:00",
-    "new_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
+    "new_timestamp": "2026-12-24T01:56:51.364437+00:00",
+    "new_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
     "partial": false,
-    "same_commit": true
+    "same_commit": false
   },
   "summary": {
-    "old_pass": 45,
+    "old_pass": 47,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 45,
-    "old_total": 45,
+    "old_effective_pass": 47,
+    "old_total": 47,
     "old_pass_rate": 100.0,
     "new_pass": 47,
     "new_ruffle_matched": 0,
@@ -25,34 +25,9 @@
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 45,
-    "added": 2,
+    "unchanged": 47,
+    "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "mouse-transparency",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
-      }
-    },
-    {
-      "test": "moviecliploader",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 7,
-        "expected_lines": 7,
-        "matching_lines": 7
-      }
-    }
-  ]
+  "changes": []
 }

@@ -1,17 +1,17 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-23T23:04:30.012189+00:00",
+    "old_timestamp": "2026-12-24T00:32:33.318893+00:00",
     "old_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
-    "new_timestamp": "2026-12-24T00:32:33.318893+00:00",
-    "new_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
+    "new_timestamp": "2026-12-24T01:56:51.326864+00:00",
+    "new_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
     "partial": false,
-    "same_commit": true
+    "same_commit": false
   },
   "summary": {
-    "old_pass": 11,
+    "old_pass": 12,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 11,
-    "old_total": 11,
+    "old_effective_pass": 12,
+    "old_total": 12,
     "old_pass_rate": 100.0,
     "new_pass": 12,
     "new_ruffle_matched": 0,
@@ -25,22 +25,9 @@
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 11,
-    "added": 1,
+    "unchanged": 12,
+    "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "text_caret_placement_translated_bounds",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 140,
-        "expected_lines": 140,
-        "matching_lines": 140
-      }
-    }
-  ]
+  "changes": []
 }

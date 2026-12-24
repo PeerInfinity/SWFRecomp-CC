@@ -1,14 +1,14 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T00:32:35.401342+00:00",
+    "timestamp": "2026-12-24T01:56:52.911044+00:00",
     "suite": "avm2",
     "stem": "results_graphics",
-    "git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
+    "git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51449751016",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51449751016",
-    "run_attempt": "2"
+    "run_id": "51462133614",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51462133614",
+    "run_attempt": "1"
   },
   "tests_with_comparisons": 116,
   "comparisons": 131,
@@ -2486,14 +2486,14 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 200 outliers (limit 300), max difference 113 (4 checks)",
+      "message": "Image check passed: 211 outliers (limit 300), max difference 113 (4 checks)",
       "max_diff": 113,
       "expected_source": "repo",
       "width": 550,
       "height": 400,
       "total_channels": 880000,
       "diff_channels": 4576,
-      "mean_diff": 0.1402,
+      "mean_diff": 0.1418,
       "checks": [
         {
           "tolerance": 0,
@@ -2504,25 +2504,25 @@
         {
           "tolerance": 16,
           "max_outliers": 4000,
-          "outliers": 2616,
+          "outliers": 2635,
           "passed": true
         },
         {
           "tolerance": 32,
           "max_outliers": 1800,
-          "outliers": 1456,
+          "outliers": 1478,
           "passed": true
         },
         {
           "tolerance": 64,
           "max_outliers": 300,
-          "outliers": 200,
+          "outliers": 211,
           "passed": true
         }
       ],
       "applicable_checks": 4,
       "failed_checks": 0,
-      "outliers": 200,
+      "outliers": 211,
       "max_outliers": 300,
       "tolerance": 64,
       "excess_outliers": 0

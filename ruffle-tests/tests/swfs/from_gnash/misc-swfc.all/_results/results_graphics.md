@@ -1,53 +1,54 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-24 00:32 UTC
+**Date**: 2026-12-24 01:56 UTC
 
-**Git SHA**: `12953aa24a`
+**Git SHA**: `0d4c9e000d`
 
-**Run Duration**: 8m 44s
+**Run Duration**: 7m 60s
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
 | Total tests | 24 |
-| Passing | **17** (70.8%) |
+| Passing | **18** (75.0%) |
 | Ruffle-matched | 5 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **22** (91.7%) |
-| Failing | 2 |
+| Effective pass | **23** (95.8%) |
+| Failing | 1 |
 | Total expected lines | 660 |
-| Matching lines | 601 (91.1%) |
-| Mismatched lines | 59 |
+| Matching lines | 604 (91.5%) |
+| Mismatched lines | 56 |
 
 ### Failure Breakdown
 
 | Category | Count | % of Failures |
 |----------|-------|---------------|
-| Output Mismatch | 2 | 100.0% |
+| Output Mismatch | 1 | 100.0% |
 
 ## Passing Tests
 
-**17 tests passing**
+**18 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `action_execution_order_test12` | 22 | 21.5s |  |
-| 2 | `button_test1` | 31 | 3.6s |  |
-| 3 | `edittext_test1` | 47 | 32.3s |  |
-| 4 | `gotoFrameFromInterval` | 23 | 27.3s |  |
-| 5 | `gotoFrameFromInterval2` | 23 | 20.1s |  |
-| 6 | `gotoFrameLabelAsFunction` | 6 | 25.7s |  |
-| 7 | `hello` | 4 | 21.7s |  |
-| 8 | `mouse_drag_test` | 12 | 2.1s |  |
-| 9 | `movieclip_destruction_test2` | 56 | 28.3s |  |
-| 10 | `movieclip_destruction_test3` | 18 | 17.2s |  |
-| 11 | `movieclip_destruction_test4` | 40 | 25.4s |  |
-| 12 | `opcode_guard_test2` | 24 | 18.3s |  |
-| 13 | `soft_reference_test1` | 45 | 26.6s |  |
-| 14 | `sound` | 7 | 20.0s |  |
-| 15 | `stackscope` | 11 | 26.6s |  |
-| 16 | `submoviegetvar` | 4 | 16.3s |  |
-| 17 | `swf4opcode` | 117 | 30.4s |  |
+| 1 | `action_execution_order_test12` | 22 | 20.7s |  |
+| 2 | `button_test1` | 31 | 3.2s |  |
+| 3 | `edittext_test1` | 47 | 24.7s |  |
+| 4 | `gotoFrameFromInterval` | 23 | 25.6s |  |
+| 5 | `gotoFrameFromInterval2` | 23 | 20.9s |  |
+| 6 | `gotoFrameLabelAsFunction` | 6 | 17.4s |  |
+| 7 | `hello` | 4 | 19.9s |  |
+| 8 | `matrix_accuracy_test1` | 18 | 3.2s |  |
+| 9 | `mouse_drag_test` | 12 | 3.2s |  |
+| 10 | `movieclip_destruction_test2` | 56 | 3.2s |  |
+| 11 | `movieclip_destruction_test3` | 18 | 29.3s |  |
+| 12 | `movieclip_destruction_test4` | 40 | 21.5s |  |
+| 13 | `opcode_guard_test2` | 24 | 22.8s |  |
+| 14 | `soft_reference_test1` | 45 | 23.5s |  |
+| 15 | `sound` | 7 | 21.5s |  |
+| 16 | `stackscope` | 11 | 21.2s |  |
+| 17 | `submoviegetvar` | 4 | 21.7s |  |
+| 18 | `swf4opcode` | 117 | 27.1s |  |
 
 ## Ruffle-Matched Tests
 
@@ -55,22 +56,21 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `action_execution_order_test10` | 11 | 14 | 28.6s |  |
-| 2 | `matrix_accuracy_test1__fp9` | 7 | 7 | 26.6s |  |
-| 3 | `movieclip_destruction_test1` | 12 | 52 | 23.5s |  |
-| 4 | `movieclip_destruction_test3__fp9` | 12 | 12 | 25.4s |  |
-| 5 | `registerclass_test3` | 12 | 20 | 26.3s |  |
+| 1 | `action_execution_order_test10` | 11 | 14 | 26.5s |  |
+| 2 | `matrix_accuracy_test1__fp9` | 7 | 7 | 27.3s |  |
+| 3 | `movieclip_destruction_test1` | 12 | 52 | 28.5s |  |
+| 4 | `movieclip_destruction_test3__fp9` | 12 | 12 | 22.2s |  |
+| 5 | `registerclass_test3` | 12 | 20 | 22.5s |  |
 
 ## Near-Passing Tests
 
 Tests with output mismatch but >= 50% line match rate (low-hanging fruit).
 
-**2 tests** within reach
+**1 tests** within reach
 
 | # | Test | Match Rate | Matching | Total | Diff Lines | Notes |
 |---|------|------------|----------|-------|------------|-------|
 | 1 | `action_execution_order_test12__fp9` | 86.4% | 19 | 22 | 3 |  |
-| 2 | `matrix_accuracy_test1` | 83.3% | 15 | 18 | 3 |  |
 
 ## Segfaults
 
@@ -86,9 +86,8 @@ No timeouts.
 
 ## All Output Mismatches
 
-**2 tests** with output mismatch, sorted by match rate (best first)
+**1 tests** with output mismatch, sorted by match rate (best first)
 
 | # | Test | Match Rate | Matching/Total | Actual | Expected | Notes |
 |---|------|------------|----------------|--------|----------|-------|
 | 1 | `action_execution_order_test12__fp9` | 86.4% | 19/22 | 22 | 22 |  |
-| 2 | `matrix_accuracy_test1` | 83.3% | 15/18 | 18 | 18 |  |

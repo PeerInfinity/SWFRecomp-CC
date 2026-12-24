@@ -1,177 +1,337 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-23T23:04:30.065278+00:00",
+    "old_timestamp": "2026-12-24T00:32:33.374551+00:00",
     "old_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
-    "new_timestamp": "2026-12-24T00:32:33.374551+00:00",
-    "new_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
+    "new_timestamp": "2026-12-24T01:56:51.380128+00:00",
+    "new_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
     "partial": false,
-    "same_commit": true
+    "same_commit": false
   },
   "summary": {
-    "old_pass": 201,
-    "old_ruffle_matched": 96,
-    "old_effective_pass": 297,
-    "old_total": 359,
-    "old_pass_rate": 56.0,
+    "old_pass": 208,
+    "old_ruffle_matched": 101,
+    "old_effective_pass": 309,
+    "old_total": 371,
+    "old_pass_rate": 56.1,
     "new_pass": 208,
     "new_ruffle_matched": 101,
     "new_effective_pass": 309,
     "new_total": 371,
     "new_pass_rate": 56.1,
-    "old_mismatched_lines": 43976,
+    "old_mismatched_lines": 44227,
     "new_mismatched_lines": 44227,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 359,
-    "added": 12,
+    "unchanged": 352,
+    "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "MovieClipLoader-v7",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "ruffle_matched",
-      "old_lines": null,
+      "test": "argstest-v6",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2192,
+        "matching_lines": 75
+      },
       "new_lines": {
-        "actual_lines": 47,
-        "expected_lines": 165,
-        "matching_lines": 47
+        "actual_lines": 3303,
+        "expected_lines": 2192,
+        "matching_lines": 75
       }
     },
     {
-      "test": "MovieClipLoader-v8",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "ruffle_matched",
-      "old_lines": null,
+      "test": "argstest-v6__fp10",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2184,
+        "matching_lines": 89
+      },
       "new_lines": {
-        "actual_lines": 47,
-        "expected_lines": 165,
-        "matching_lines": 47
+        "actual_lines": 3303,
+        "expected_lines": 2184,
+        "matching_lines": 89
       }
     },
     {
-      "test": "NetConnection-v5",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
+      "test": "argstest-v6__fp11",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2231,
+        "matching_lines": 94
+      },
       "new_lines": {
-        "actual_lines": 7,
-        "expected_lines": 7,
-        "matching_lines": 7
+        "actual_lines": 3303,
+        "expected_lines": 2231,
+        "matching_lines": 94
       }
     },
     {
-      "test": "NetConnection-v6",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
+      "test": "argstest-v6__fp13",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2191,
+        "matching_lines": 77
+      },
       "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 126
+        "actual_lines": 3303,
+        "expected_lines": 2191,
+        "matching_lines": 77
       }
     },
     {
-      "test": "NetConnection-v6__fp9",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "ruffle_matched",
-      "old_lines": null,
+      "test": "argstest-v6__fp14",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2231,
+        "matching_lines": 94
+      },
       "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 121
+        "actual_lines": 3303,
+        "expected_lines": 2231,
+        "matching_lines": 94
       }
     },
     {
-      "test": "NetConnection-v7",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
+      "test": "argstest-v6__fp18",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2191,
+        "matching_lines": 77
+      },
       "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 126
+        "actual_lines": 3303,
+        "expected_lines": 2191,
+        "matching_lines": 77
       }
     },
     {
-      "test": "NetConnection-v7__fp9",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "ruffle_matched",
-      "old_lines": null,
+      "test": "argstest-v6__fp9",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2114,
+        "matching_lines": 100
+      },
       "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 121
+        "actual_lines": 3303,
+        "expected_lines": 2114,
+        "matching_lines": 100
       }
     },
     {
-      "test": "NetConnection-v8",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
+      "test": "argstest-v7",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2061,
+        "matching_lines": 71
+      },
       "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 126
+        "actual_lines": 3303,
+        "expected_lines": 2061,
+        "matching_lines": 71
       }
     },
     {
-      "test": "NetConnection-v8__fp9",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "ruffle_matched",
-      "old_lines": null,
+      "test": "argstest-v7__fp10",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2058,
+        "matching_lines": 95
+      },
       "new_lines": {
-        "actual_lines": 126,
-        "expected_lines": 126,
-        "matching_lines": 121
+        "actual_lines": 3303,
+        "expected_lines": 2058,
+        "matching_lines": 95
       }
     },
     {
-      "test": "NetStream-v5",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
+      "test": "argstest-v7__fp11",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2102,
+        "matching_lines": 83
+      },
       "new_lines": {
-        "actual_lines": 6,
-        "expected_lines": 6,
-        "matching_lines": 6
+        "actual_lines": 3303,
+        "expected_lines": 2102,
+        "matching_lines": 83
       }
     },
     {
-      "test": "NetStream-v6",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
+      "test": "argstest-v7__fp13",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2060,
+        "matching_lines": 101
+      },
       "new_lines": {
-        "actual_lines": 80,
-        "expected_lines": 80,
-        "matching_lines": 80
+        "actual_lines": 3303,
+        "expected_lines": 2060,
+        "matching_lines": 101
       }
     },
     {
-      "test": "NetStream-v7",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
+      "test": "argstest-v7__fp14",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2102,
+        "matching_lines": 83
+      },
       "new_lines": {
-        "actual_lines": 80,
-        "expected_lines": 80,
-        "matching_lines": 80
+        "actual_lines": 3303,
+        "expected_lines": 2102,
+        "matching_lines": 83
+      }
+    },
+    {
+      "test": "argstest-v7__fp18",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 2060,
+        "matching_lines": 101
+      },
+      "new_lines": {
+        "actual_lines": 3303,
+        "expected_lines": 2060,
+        "matching_lines": 101
+      }
+    },
+    {
+      "test": "argstest-v7__fp9",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3307,
+        "expected_lines": 1996,
+        "matching_lines": 51
+      },
+      "new_lines": {
+        "actual_lines": 3303,
+        "expected_lines": 1996,
+        "matching_lines": 51
+      }
+    },
+    {
+      "test": "argstest-v8",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3661,
+        "expected_lines": 2434,
+        "matching_lines": 83
+      },
+      "new_lines": {
+        "actual_lines": 3657,
+        "expected_lines": 2434,
+        "matching_lines": 83
+      }
+    },
+    {
+      "test": "argstest-v8__fp11",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3661,
+        "expected_lines": 2479,
+        "matching_lines": 95
+      },
+      "new_lines": {
+        "actual_lines": 3657,
+        "expected_lines": 2479,
+        "matching_lines": 95
+      }
+    },
+    {
+      "test": "argstest-v8__fp13",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3661,
+        "expected_lines": 2433,
+        "matching_lines": 45
+      },
+      "new_lines": {
+        "actual_lines": 3657,
+        "expected_lines": 2433,
+        "matching_lines": 45
+      }
+    },
+    {
+      "test": "argstest-v8__fp14",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3661,
+        "expected_lines": 2479,
+        "matching_lines": 95
+      },
+      "new_lines": {
+        "actual_lines": 3657,
+        "expected_lines": 2479,
+        "matching_lines": 95
+      }
+    },
+    {
+      "test": "argstest-v8__fp18",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3661,
+        "expected_lines": 2433,
+        "matching_lines": 45
+      },
+      "new_lines": {
+        "actual_lines": 3657,
+        "expected_lines": 2433,
+        "matching_lines": 45
       }
     }
   ]

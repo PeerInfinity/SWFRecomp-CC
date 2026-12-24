@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-24 00:32 UTC
+**Date**: 2026-12-24 01:56 UTC
 
-**Git SHA**: `12953aa24a`
+**Git SHA**: `0d4c9e000d`
 
-**Run Duration**: 52m 9s
+**Run Duration**: 51m 42s
 
 **Filtered**: 0 tests ignored out of 157 available
 
@@ -13,179 +13,175 @@
 | Metric | Value |
 |--------|-------|
 | Total tests | 157 |
-| Passing | **153** (97.5%) |
+| Passing | **155** (98.7%) |
 | Ruffle-matched | 2 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **155** (98.7%) |
-| Failing | 2 |
+| Effective pass | **157** (100.0%) |
+| Failing | 0 |
 | Total expected lines | 415 |
-| Matching lines | 336 (81.0%) |
-| Mismatched lines | 79 |
-
-### Failure Breakdown
-
-| Category | Count | % of Failures |
-|----------|-------|---------------|
-| Output Mismatch | 2 | 100.0% |
+| Matching lines | 366 (88.2%) |
+| Mismatched lines | 49 |
 
 ## Passing Tests
 
-**153 tests passing**
+**155 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `avm2_button_scroll_rect` | 2 | 35.1s |  |
-| 2 | `bitmapdata_copypixels_with_alpha_oob` | 0 | 10.6s |  |
-| 3 | `blend_across_masks_issue_24549` | 0 | 27.3s |  |
-| 4 | `blend_modes/add` | 0 | 27.7s |  |
-| 5 | `blend_modes/alpha_no_layer` | 0 | 20.3s |  |
-| 6 | `blend_modes/darken` | 0 | 2.1s |  |
-| 7 | `blend_modes/difference` | 0 | 1.9s |  |
-| 8 | `blend_modes/erase_no_layer` | 0 | 1.8s |  |
-| 9 | `blend_modes/hardlight` | 0 | 1.9s |  |
-| 10 | `blend_modes/invert` | 0 | 1.9s |  |
-| 11 | `blend_modes/layer_alpha` | 0 | 3.4s |  |
-| 12 | `blend_modes/layer_erase` | 0 | 1.9s |  |
-| 13 | `blend_modes/lighten` | 0 | 3.3s |  |
-| 14 | `blend_modes/masked_layer_cached_children` | 0 | 34.9s |  |
-| 15 | `blend_modes/multiply` | 0 | 3.2s |  |
-| 16 | `blend_modes/overlay` | 0 | 2.9s |  |
-| 17 | `blend_modes/overlay_onto_stage` | 0 | 3.1s |  |
-| 18 | `blend_modes/screen` | 0 | 28.3s |  |
-| 19 | `blend_modes/shader_as_mask` | 0 | 38.9s |  |
-| 20 | `blend_modes/shader_without_shader` | 1 | 36.1s |  |
-| 21 | `blend_modes/subtract` | 0 | 3.4s |  |
-| 22 | `bmd_draw_with_msaa_issue_10579` | 0 | 28.4s |  |
-| 23 | `cache_as_bitmap/avm1_color` | 0 | 27.6s |  |
-| 24 | `cache_as_bitmap/avm2_button` | 0 | 27.7s |  |
-| 25 | `cache_as_bitmap/avm2_button_state` | 0 | 28.3s |  |
-| 26 | `cache_as_bitmap/bitmap_changed` | 0 | 36.0s |  |
-| 27 | `cache_as_bitmap/cab_bitmapdata_invalidate` | 0 | 35.2s |  |
-| 28 | `cache_as_bitmap/cab_mask_alpha` | 0 | 36.9s |  |
-| 29 | `cache_as_bitmap/cab_mask_filters` | 0 | 36.0s |  |
-| 30 | `cache_as_bitmap/cab_mask_transform` | 0 | 33.8s |  |
-| 31 | `cache_as_bitmap/cab_mask_triangle` | 0 | 11.8s |  |
-| 32 | `cache_as_bitmap/children_changed` | 0 | 2.5s |  |
-| 33 | `cache_as_bitmap/color_transform` | 0 | 26.1s |  |
-| 34 | `cache_as_bitmap/contains_grown_filter` | 0 | 26.1s |  |
-| 35 | `cache_as_bitmap/drawing_api` | 0 | 2.2s |  |
-| 36 | `cache_as_bitmap/edittext_hscroll` | 1 | 19.6s |  |
-| 37 | `cache_as_bitmap/edittext_scroll` | 0 | 20.2s |  |
-| 38 | `cache_as_bitmap/edittext_selection` | 0 | 20.1s |  |
-| 39 | `cache_as_bitmap/masks` | 0 | 9.2s |  |
-| 40 | `cache_as_bitmap/morph` | 0 | 21.8s |  |
-| 41 | `cache_as_bitmap/nested_color_transform` | 0 | 25.6s |  |
-| 42 | `cache_as_bitmap/nested_matrix` | 0 | 2.4s |  |
-| 43 | `cache_as_bitmap/nested_rotation` | 0 | 2.5s |  |
-| 44 | `cache_as_bitmap/oversize/swf_10_masks` | 0 | 33.0s |  |
-| 45 | `cache_as_bitmap/oversize/swf_10_too_big` | 0 | 9.3s |  |
-| 46 | `cache_as_bitmap/oversize/swf_9_masks` | 0 | 28.1s |  |
-| 47 | `cache_as_bitmap/oversize/swf_9_too_big` | 0 | 8.2s |  |
-| 48 | `cache_as_bitmap/scroll_rect` | 0 | 22.2s |  |
-| 49 | `cache_as_bitmap/scroll_rect_scaled` | 0 | 21.3s |  |
-| 50 | `cache_as_bitmap/shape_changed` | 0 | 2.3s |  |
-| 51 | `cache_as_bitmap/text` | 0 | 17.5s |  |
-| 52 | `color_transform_issue_9698` | 0 | 17.0s |  |
-| 53 | `define_bits_jpeg2_huge` | 19 | 19.2s |  |
-| 54 | `define_bits_lossless2_rgb15` | 0 | 1.7s |  |
-| 55 | `definefont4` | 0 | 75.3s |  |
-| 56 | `drawing_api/cursor` | 0 | 26.1s |  |
-| 57 | `drawing_api/drawing_order` | 0 | 26.1s |  |
-| 58 | `drawing_api/fills_and_lines` | 0 | 2.8s |  |
-| 59 | `drawing_api/gradient_focal_point` | 0 | 26.2s |  |
-| 60 | `drawing_api/lines_in_open_fill` | 0 | 27.3s |  |
-| 61 | `edittext/edittext_background_basic` | 0 | 21.0s |  |
-| 62 | `edittext/edittext_background_basic_scale2` | 0 | 20.7s |  |
-| 63 | `edittext/edittext_border_basic` | 0 | 1.8s |  |
-| 64 | `edittext/edittext_border_basic_scale2` | 0 | 1.6s |  |
-| 65 | `edittext/edittext_border_filters` | 0 | 1.8s |  |
-| 66 | `edittext/edittext_border_transform` | 0 | 22.6s |  |
-| 67 | `edittext/edittext_bounds_vs_position` | 0 | 22.1s |  |
-| 68 | `edittext/edittext_caret_empty` | 0 | 22.9s |  |
-| 69 | `edittext/edittext_caret_multiline` | 0 | 29.3s |  |
-| 70 | `edittext/edittext_device_transform_basic` | 24 | 29.2s |  |
-| 71 | `edittext/edittext_device_transform_small_rotation` | 0 | 27.3s |  |
-| 72 | `edittext/edittext_device_transform_small_shear` | 0 | 27.6s |  |
-| 73 | `edittext/edittext_gutter` | 0 | 35.5s |  |
-| 74 | `edittext/edittext_justify` | 0 | 23.1s |  |
-| 75 | `edittext/edittext_negative_bounds` | 0 | 1.9s |  |
-| 76 | `edittext/edittext_selection_color` | 0 | 29.7s |  |
-| 77 | `edittext/edittext_selection_font_size` | 0 | 18.6s |  |
-| 78 | `edittext/edittext_selection_leading` | 12 | 23.0s |  |
-| 79 | `edittext/edittext_underline` | 0 | 32.4s |  |
-| 80 | `edittext/edittext_underline_scale2` | 0 | 32.4s |  |
-| 81 | `filters/any_blur_scales_with_screen` | 0 | 24.4s |  |
-| 82 | `filters/avm1_convolution_initialization` | 18 | 2.2s |  |
-| 83 | `filters/bevel` | 0 | 26.4s |  |
-| 84 | `filters/bevel_full` | 0 | 27.6s |  |
-| 85 | `filters/bevel_inner` | 0 | 4.0s |  |
-| 86 | `filters/bevel_outer` | 0 | 4.2s |  |
-| 87 | `filters/blur_fractional` | 0 | 31.7s |  |
-| 88 | `filters/blur_pass_scaling` | 0 | 36.1s |  |
-| 89 | `filters/blur_quality` | 0 | 24.6s |  |
-| 90 | `filters/blur_scales_with_screen` | 0 | 18.7s |  |
-| 91 | `filters/blur_size_grows` | 0 | 18.8s |  |
-| 92 | `filters/color_matrix` | 0 | 2.0s |  |
-| 93 | `filters/color_matrix_transparent` | 0 | 24.8s |  |
-| 94 | `filters/displacement_map` | 0 | 34.7s |  |
-| 95 | `filters/displacement_map_scales_with_screen` | 0 | 35.6s |  |
-| 96 | `filters/displacement_map_through_applyFilter` | 0 | 32.9s |  |
-| 97 | `filters/displacement_map_through_filters` | 0 | 9.4s |  |
-| 98 | `filters/drop_shadow` | 0 | 3.5s |  |
-| 99 | `filters/drop_shadow_angles` | 0 | 26.9s |  |
-| 100 | `filters/drop_shadow_scales_with_screen` | 0 | 26.0s |  |
-| 101 | `filters/empty_child_filter_bounds` | 0 | 26.1s |  |
-| 102 | `filters/glow` | 0 | 4.0s |  |
-| 103 | `filters/glow_pass_scaling` | 0 | 35.1s |  |
-| 104 | `filters/glow_with_alpha_strength` | 0 | 22.5s |  |
-| 105 | `filters/glow_without_composite_source` | 0 | 20.4s |  |
-| 106 | `focus_highlight/focus_highlight_avm1_button` | 6 | 20.3s |  |
-| 107 | `focus_highlight/focus_highlight_avm2_button_bounds` | 1 | 25.7s |  |
-| 108 | `focus_highlight/focus_highlight_basic` | 0 | 2.7s |  |
-| 109 | `focus_highlight/focus_highlight_empty_clip` | 0 | 34.0s |  |
-| 110 | `focus_highlight/focus_highlight_move` | 0 | 26.5s |  |
-| 111 | `focus_highlight/focus_highlight_render` | 0 | 27.8s |  |
-| 112 | `fonts/advance_u16` | 0 | 26.3s |  |
-| 113 | `fonts/device-font` | 0 | 35.0s |  |
-| 114 | `fonts/duplicate_font` | 0 | 23.6s |  |
-| 115 | `fonts/font_lookup_as3` | 0 | 7.4s |  |
-| 116 | `fonts/glyph` | 0 | 6.5s |  |
-| 117 | `fonts/leading_define_font` | 0 | 16.2s |  |
-| 118 | `fonts/leading_device_font` | 0 | 6.8s |  |
-| 119 | `fonts/leading_embedded_font` | 0 | 38.0s |  |
-| 120 | `gradient_issue_9892` | 0 | 28.8s |  |
-| 121 | `gradient_nonsequential_ratios` | 0 | 28.4s |  |
-| 122 | `gradient_radial_same_ratios` | 0 | 28.2s |  |
-| 123 | `gradient_same_ratios` | 0 | 2.7s |  |
-| 124 | `layout/line_vertical_align` | 0 | 26.6s |  |
-| 125 | `mask_far_translation` | 0 | 26.1s |  |
-| 126 | `opaque_background` | 0 | 20.3s |  |
-| 127 | `scale_rotation_cache` | 106 | 20.9s |  |
-| 128 | `scroll_rect_culling` | 0 | 27.0s |  |
-| 129 | `simple_shapes/gradients/focal_radial` | 0 | 17.5s |  |
-| 130 | `simple_shapes/gradients/gradients` | 0 | 2.0s |  |
-| 131 | `simple_shapes/gradients/radial` | 0 | 2.1s |  |
-| 132 | `simple_shapes/gradients/reflect` | 0 | 2.1s |  |
-| 133 | `simple_shapes/gradients/repeat` | 0 | 2.0s |  |
-| 134 | `simple_shapes/heavy_tesselation` | 0 | 51.9s |  |
-| 135 | `simple_shapes/layers` | 0 | 20.6s |  |
-| 136 | `simple_shapes/masks` | 0 | 1.9s |  |
-| 137 | `simple_shapes/masks_equal_clipdepth` | 0 | 1.6s |  |
-| 138 | `simple_shapes/overlaps` | 0 | 1.8s |  |
-| 139 | `simple_shapes/scroll_rect_mask` | 0 | 2.6s |  |
-| 140 | `simple_shapes/strokes/scale` | 0 | 1.9s |  |
-| 141 | `simple_shapes/text_field_mask` | 0 | 1.9s |  |
-| 142 | `simple_shapes/winding_rule` | 0 | 24.2s |  |
-| 143 | `static_text_offstage` | 0 | 25.0s |  |
-| 144 | `text/String_path_variable_button` | 0 | 31.5s |  |
-| 145 | `video/colorconversion/h263` | 0 | 27.2s |  |
-| 146 | `video/colorconversion/vp6` | 0 | 2.9s |  |
-| 147 | `video/colorconversion/vp6a` | 0 | 3.3s |  |
-| 148 | `video/deblocking` | 0 | 28.7s |  |
-| 149 | `video/h264` | 0 | 45.7s |  |
-| 150 | `video/h264_multinalu` | 0 | 37.6s |  |
-| 151 | `video/vp6_alphaoffset` | 0 | 29.0s |  |
-| 152 | `video/vp6_dispsize` | 0 | 29.5s |  |
-| 153 | `video/vp6_inter_frames` | 0 | 31.9s |  |
+| 1 | `avm1_beginfill_undefined` | 37 | 25.8s |  |
+| 2 | `avm2_button_scroll_rect` | 2 | 33.1s |  |
+| 3 | `avm2_fill_u32max` | 28 | 33.0s |  |
+| 4 | `bitmapdata_copypixels_with_alpha_oob` | 0 | 10.2s |  |
+| 5 | `blend_across_masks_issue_24549` | 0 | 25.5s |  |
+| 6 | `blend_modes/add` | 0 | 26.0s |  |
+| 7 | `blend_modes/alpha_no_layer` | 0 | 21.2s |  |
+| 8 | `blend_modes/darken` | 0 | 2.1s |  |
+| 9 | `blend_modes/difference` | 0 | 1.9s |  |
+| 10 | `blend_modes/erase_no_layer` | 0 | 1.8s |  |
+| 11 | `blend_modes/hardlight` | 0 | 1.9s |  |
+| 12 | `blend_modes/invert` | 0 | 1.9s |  |
+| 13 | `blend_modes/layer_alpha` | 0 | 2.1s |  |
+| 14 | `blend_modes/layer_erase` | 0 | 1.3s |  |
+| 15 | `blend_modes/lighten` | 0 | 2.1s |  |
+| 16 | `blend_modes/masked_layer_cached_children` | 0 | 26.0s |  |
+| 17 | `blend_modes/multiply` | 0 | 2.0s |  |
+| 18 | `blend_modes/overlay` | 0 | 1.9s |  |
+| 19 | `blend_modes/overlay_onto_stage` | 0 | 2.9s |  |
+| 20 | `blend_modes/screen` | 0 | 26.5s |  |
+| 21 | `blend_modes/shader_as_mask` | 0 | 36.9s |  |
+| 22 | `blend_modes/shader_without_shader` | 1 | 33.9s |  |
+| 23 | `blend_modes/subtract` | 0 | 3.1s |  |
+| 24 | `bmd_draw_with_msaa_issue_10579` | 0 | 26.2s |  |
+| 25 | `cache_as_bitmap/avm1_color` | 0 | 22.2s |  |
+| 26 | `cache_as_bitmap/avm2_button` | 0 | 21.8s |  |
+| 27 | `cache_as_bitmap/avm2_button_state` | 0 | 22.5s |  |
+| 28 | `cache_as_bitmap/bitmap_changed` | 0 | 28.8s |  |
+| 29 | `cache_as_bitmap/cab_bitmapdata_invalidate` | 0 | 29.1s |  |
+| 30 | `cache_as_bitmap/cab_mask_alpha` | 0 | 31.2s |  |
+| 31 | `cache_as_bitmap/cab_mask_filters` | 0 | 34.8s |  |
+| 32 | `cache_as_bitmap/cab_mask_transform` | 0 | 32.3s |  |
+| 33 | `cache_as_bitmap/cab_mask_triangle` | 0 | 11.7s |  |
+| 34 | `cache_as_bitmap/children_changed` | 0 | 2.6s |  |
+| 35 | `cache_as_bitmap/color_transform` | 0 | 24.9s |  |
+| 36 | `cache_as_bitmap/contains_grown_filter` | 0 | 25.0s |  |
+| 37 | `cache_as_bitmap/drawing_api` | 0 | 2.0s |  |
+| 38 | `cache_as_bitmap/edittext_hscroll` | 1 | 20.6s |  |
+| 39 | `cache_as_bitmap/edittext_scroll` | 0 | 20.6s |  |
+| 40 | `cache_as_bitmap/edittext_selection` | 0 | 20.6s |  |
+| 41 | `cache_as_bitmap/masks` | 0 | 8.7s |  |
+| 42 | `cache_as_bitmap/morph` | 0 | 20.7s |  |
+| 43 | `cache_as_bitmap/nested_color_transform` | 0 | 17.2s |  |
+| 44 | `cache_as_bitmap/nested_matrix` | 0 | 1.9s |  |
+| 45 | `cache_as_bitmap/nested_rotation` | 0 | 2.0s |  |
+| 46 | `cache_as_bitmap/oversize/swf_10_masks` | 0 | 25.5s |  |
+| 47 | `cache_as_bitmap/oversize/swf_10_too_big` | 0 | 6.8s |  |
+| 48 | `cache_as_bitmap/oversize/swf_9_masks` | 0 | 26.1s |  |
+| 49 | `cache_as_bitmap/oversize/swf_9_too_big` | 0 | 7.2s |  |
+| 50 | `cache_as_bitmap/scroll_rect` | 0 | 20.4s |  |
+| 51 | `cache_as_bitmap/scroll_rect_scaled` | 0 | 20.1s |  |
+| 52 | `cache_as_bitmap/shape_changed` | 0 | 1.8s |  |
+| 53 | `cache_as_bitmap/text` | 0 | 27.3s |  |
+| 54 | `color_transform_issue_9698` | 0 | 26.7s |  |
+| 55 | `define_bits_jpeg2_huge` | 19 | 28.6s |  |
+| 56 | `define_bits_lossless2_rgb15` | 0 | 2.6s |  |
+| 57 | `definefont4` | 0 | 117.5s |  |
+| 58 | `drawing_api/cursor` | 0 | 26.2s |  |
+| 59 | `drawing_api/drawing_order` | 0 | 26.8s |  |
+| 60 | `drawing_api/fills_and_lines` | 0 | 3.1s |  |
+| 61 | `drawing_api/gradient_focal_point` | 0 | 26.6s |  |
+| 62 | `drawing_api/lines_in_open_fill` | 0 | 34.3s |  |
+| 63 | `edittext/edittext_background_basic` | 0 | 26.7s |  |
+| 64 | `edittext/edittext_background_basic_scale2` | 0 | 26.6s |  |
+| 65 | `edittext/edittext_border_basic` | 0 | 2.6s |  |
+| 66 | `edittext/edittext_border_basic_scale2` | 0 | 2.4s |  |
+| 67 | `edittext/edittext_border_filters` | 0 | 2.7s |  |
+| 68 | `edittext/edittext_border_transform` | 0 | 27.4s |  |
+| 69 | `edittext/edittext_bounds_vs_position` | 0 | 26.7s |  |
+| 70 | `edittext/edittext_caret_empty` | 0 | 27.7s |  |
+| 71 | `edittext/edittext_caret_multiline` | 0 | 35.4s |  |
+| 72 | `edittext/edittext_device_transform_basic` | 24 | 35.4s |  |
+| 73 | `edittext/edittext_device_transform_small_rotation` | 0 | 24.4s |  |
+| 74 | `edittext/edittext_device_transform_small_shear` | 0 | 24.6s |  |
+| 75 | `edittext/edittext_gutter` | 0 | 31.6s |  |
+| 76 | `edittext/edittext_justify` | 0 | 38.5s |  |
+| 77 | `edittext/edittext_negative_bounds` | 0 | 2.9s |  |
+| 78 | `edittext/edittext_selection_color` | 0 | 48.8s |  |
+| 79 | `edittext/edittext_selection_font_size` | 0 | 30.9s |  |
+| 80 | `edittext/edittext_selection_leading` | 12 | 37.6s |  |
+| 81 | `edittext/edittext_underline` | 0 | 28.8s |  |
+| 82 | `edittext/edittext_underline_scale2` | 0 | 28.6s |  |
+| 83 | `filters/any_blur_scales_with_screen` | 0 | 21.3s |  |
+| 84 | `filters/avm1_convolution_initialization` | 18 | 1.9s |  |
+| 85 | `filters/bevel` | 0 | 21.9s |  |
+| 86 | `filters/bevel_full` | 0 | 22.9s |  |
+| 87 | `filters/bevel_inner` | 0 | 3.2s |  |
+| 88 | `filters/bevel_outer` | 0 | 3.4s |  |
+| 89 | `filters/blur_fractional` | 0 | 26.8s |  |
+| 90 | `filters/blur_pass_scaling` | 0 | 29.8s |  |
+| 91 | `filters/blur_quality` | 0 | 29.5s |  |
+| 92 | `filters/blur_scales_with_screen` | 0 | 22.1s |  |
+| 93 | `filters/blur_size_grows` | 0 | 22.1s |  |
+| 94 | `filters/color_matrix` | 0 | 2.3s |  |
+| 95 | `filters/color_matrix_transparent` | 0 | 29.2s |  |
+| 96 | `filters/displacement_map` | 0 | 30.1s |  |
+| 97 | `filters/displacement_map_scales_with_screen` | 0 | 30.5s |  |
+| 98 | `filters/displacement_map_through_applyFilter` | 0 | 28.4s |  |
+| 99 | `filters/displacement_map_through_filters` | 0 | 8.5s |  |
+| 100 | `filters/drop_shadow` | 0 | 3.3s |  |
+| 101 | `filters/drop_shadow_angles` | 0 | 24.8s |  |
+| 102 | `filters/drop_shadow_scales_with_screen` | 0 | 23.1s |  |
+| 103 | `filters/empty_child_filter_bounds` | 0 | 22.3s |  |
+| 104 | `filters/glow` | 0 | 3.3s |  |
+| 105 | `filters/glow_pass_scaling` | 0 | 30.2s |  |
+| 106 | `filters/glow_with_alpha_strength` | 0 | 24.1s |  |
+| 107 | `filters/glow_without_composite_source` | 0 | 21.5s |  |
+| 108 | `focus_highlight/focus_highlight_avm1_button` | 6 | 21.6s |  |
+| 109 | `focus_highlight/focus_highlight_avm2_button_bounds` | 1 | 27.4s |  |
+| 110 | `focus_highlight/focus_highlight_basic` | 0 | 3.6s |  |
+| 111 | `focus_highlight/focus_highlight_empty_clip` | 0 | 26.9s |  |
+| 112 | `focus_highlight/focus_highlight_move` | 0 | 20.9s |  |
+| 113 | `focus_highlight/focus_highlight_render` | 0 | 22.1s |  |
+| 114 | `fonts/advance_u16` | 0 | 20.9s |  |
+| 115 | `fonts/device-font` | 0 | 27.1s |  |
+| 116 | `fonts/duplicate_font` | 0 | 30.0s |  |
+| 117 | `fonts/font_lookup_as3` | 0 | 9.1s |  |
+| 118 | `fonts/glyph` | 0 | 8.9s |  |
+| 119 | `fonts/leading_define_font` | 0 | 22.3s |  |
+| 120 | `fonts/leading_device_font` | 0 | 3.5s |  |
+| 121 | `fonts/leading_embedded_font` | 0 | 34.1s |  |
+| 122 | `gradient_issue_9892` | 0 | 25.8s |  |
+| 123 | `gradient_nonsequential_ratios` | 0 | 25.4s |  |
+| 124 | `gradient_radial_same_ratios` | 0 | 25.5s |  |
+| 125 | `gradient_same_ratios` | 0 | 2.2s |  |
+| 126 | `layout/line_vertical_align` | 0 | 30.0s |  |
+| 127 | `mask_far_translation` | 0 | 29.3s |  |
+| 128 | `opaque_background` | 0 | 22.9s |  |
+| 129 | `scale_rotation_cache` | 106 | 23.0s |  |
+| 130 | `scroll_rect_culling` | 0 | 30.1s |  |
+| 131 | `simple_shapes/gradients/focal_radial` | 0 | 30.4s |  |
+| 132 | `simple_shapes/gradients/gradients` | 0 | 2.9s |  |
+| 133 | `simple_shapes/gradients/radial` | 0 | 3.2s |  |
+| 134 | `simple_shapes/gradients/reflect` | 0 | 3.1s |  |
+| 135 | `simple_shapes/gradients/repeat` | 0 | 3.1s |  |
+| 136 | `simple_shapes/heavy_tesselation` | 0 | 77.5s |  |
+| 137 | `simple_shapes/layers` | 0 | 26.8s |  |
+| 138 | `simple_shapes/masks` | 0 | 2.8s |  |
+| 139 | `simple_shapes/masks_equal_clipdepth` | 0 | 2.5s |  |
+| 140 | `simple_shapes/overlaps` | 0 | 2.8s |  |
+| 141 | `simple_shapes/scroll_rect_mask` | 0 | 2.3s |  |
+| 142 | `simple_shapes/strokes/scale` | 0 | 1.8s |  |
+| 143 | `simple_shapes/text_field_mask` | 0 | 1.7s |  |
+| 144 | `simple_shapes/winding_rule` | 0 | 20.4s |  |
+| 145 | `static_text_offstage` | 0 | 21.2s |  |
+| 146 | `text/String_path_variable_button` | 0 | 25.6s |  |
+| 147 | `video/colorconversion/h263` | 0 | 20.9s |  |
+| 148 | `video/colorconversion/vp6` | 0 | 1.9s |  |
+| 149 | `video/colorconversion/vp6a` | 0 | 2.1s |  |
+| 150 | `video/deblocking` | 0 | 21.8s |  |
+| 151 | `video/h264` | 0 | 29.8s |  |
+| 152 | `video/h264_multinalu` | 0 | 24.5s |  |
+| 153 | `video/vp6_alphaoffset` | 0 | 19.6s |  |
+| 154 | `video/vp6_dispsize` | 0 | 18.9s |  |
+| 155 | `video/vp6_inter_frames` | 0 | 20.2s |  |
 
 ## Ruffle-Matched Tests
 
@@ -193,18 +189,16 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `edittext/edittext_device_transform_metrics` | 8 | 8 | 36.0s |  |
-| 2 | `edittext/edittext_device_transform_negative` | 41 | 41 | 10.9s |  |
+| 1 | `edittext/edittext_device_transform_metrics` | 8 | 8 | 31.7s |  |
+| 2 | `edittext/edittext_device_transform_negative` | 41 | 41 | 9.5s |  |
 
 ## Near-Passing Tests
 
 Tests with output mismatch but >= 50% line match rate (low-hanging fruit).
 
-**1 tests** within reach
+**0 tests** within reach
 
-| # | Test | Match Rate | Matching | Total | Diff Lines | Notes |
-|---|------|------------|----------|-------|------------|-------|
-| 1 | `avm1_beginfill_undefined` | 59.5% | 22 | 37 | 15 |  |
+No tests above 50% match threshold.
 
 ## Segfaults
 
@@ -220,9 +214,6 @@ No timeouts.
 
 ## All Output Mismatches
 
-**2 tests** with output mismatch, sorted by match rate (best first)
+**0 tests** with output mismatch, sorted by match rate (best first)
 
-| # | Test | Match Rate | Matching/Total | Actual | Expected | Notes |
-|---|------|------------|----------------|--------|----------|-------|
-| 1 | `avm1_beginfill_undefined` | 59.5% | 22/37 | 34 | 37 |  |
-| 2 | `avm2_fill_u32max` | 46.4% | 13/28 | 28 | 28 |  |
+No output mismatches.

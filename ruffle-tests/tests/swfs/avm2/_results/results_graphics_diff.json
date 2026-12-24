@@ -1,11 +1,11 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-23T23:04:29.965168+00:00",
+    "old_timestamp": "2026-12-24T00:32:33.274518+00:00",
     "old_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
-    "new_timestamp": "2026-12-24T00:32:33.274518+00:00",
-    "new_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
+    "new_timestamp": "2026-12-24T01:56:51.278894+00:00",
+    "new_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
     "partial": false,
-    "same_commit": true
+    "same_commit": false
   },
   "summary": {
     "old_pass": 1326,
@@ -13,21 +13,230 @@
     "old_effective_pass": 1359,
     "old_total": 1391,
     "old_pass_rate": 95.3,
-    "new_pass": 1326,
-    "new_ruffle_matched": 33,
-    "new_effective_pass": 1359,
+    "new_pass": 1338,
+    "new_ruffle_matched": 32,
+    "new_effective_pass": 1370,
     "new_total": 1391,
-    "new_pass_rate": 95.3,
+    "new_pass_rate": 96.2,
     "old_mismatched_lines": 6341,
-    "new_mismatched_lines": 6341,
+    "new_mismatched_lines": 4636,
     "increased_mismatches": 0,
-    "decreased_mismatches": 0,
-    "newly_passing": 0,
+    "decreased_mismatches": 1705,
+    "newly_passing": 11,
     "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 1391,
+    "status_changed": 13,
+    "unchanged": 1378,
     "added": 0,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "amf0_date_xml_reference",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 13,
+        "expected_lines": 13,
+        "matching_lines": 11
+      },
+      "new_lines": {
+        "actual_lines": 13,
+        "expected_lines": 13,
+        "matching_lines": 13
+      }
+    },
+    {
+      "test": "bitmapdata_compare",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 187,
+        "expected_lines": 212,
+        "matching_lines": 62
+      },
+      "new_lines": {
+        "actual_lines": 212,
+        "expected_lines": 212,
+        "matching_lines": 212
+      }
+    },
+    {
+      "test": "bitmapdata_generatefilterrect",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 267,
+        "expected_lines": 275,
+        "matching_lines": 33
+      },
+      "new_lines": {
+        "actual_lines": 275,
+        "expected_lines": 275,
+        "matching_lines": 275
+      }
+    },
+    {
+      "test": "bitmapdata_generatefilterrect_offset_up",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 11,
+        "expected_lines": 11,
+        "matching_lines": 1
+      },
+      "new_lines": {
+        "actual_lines": 11,
+        "expected_lines": 11,
+        "matching_lines": 11
+      }
+    },
+    {
+      "test": "bitmapdata_merge",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 1115,
+        "expected_lines": 1235,
+        "matching_lines": 426
+      },
+      "new_lines": {
+        "actual_lines": 1235,
+        "expected_lines": 1235,
+        "matching_lines": 1235
+      }
+    },
+    {
+      "test": "bitmapdata_palettemap_coercion",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 58,
+        "expected_lines": 58,
+        "matching_lines": 55
+      },
+      "new_lines": {
+        "actual_lines": 58,
+        "expected_lines": 58,
+        "matching_lines": 58
+      }
+    },
+    {
+      "test": "bitmapdata_palettemap_index",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 4,
+        "expected_lines": 4,
+        "matching_lines": 3
+      },
+      "new_lines": {
+        "actual_lines": 4,
+        "expected_lines": 4,
+        "matching_lines": 4
+      }
+    },
+    {
+      "test": "displacementmapfilter_components",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 48,
+        "expected_lines": 48,
+        "matching_lines": 34
+      },
+      "new_lines": {
+        "actual_lines": 48,
+        "expected_lines": 48,
+        "matching_lines": 48
+      }
+    },
+    {
+      "test": "displayobject_globaltolocal",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 45,
+        "expected_lines": 45,
+        "matching_lines": 17
+      },
+      "new_lines": {
+        "actual_lines": 45,
+        "expected_lines": 45,
+        "matching_lines": 45
+      }
+    },
+    {
+      "test": "displayobject_rotation_fixed_point",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 110,
+        "expected_lines": 110,
+        "matching_lines": 28
+      },
+      "new_lines": {
+        "actual_lines": 110,
+        "expected_lines": 110,
+        "matching_lines": 110
+      }
+    },
+    {
+      "test": "displayobject_rotation_nan_mirrored",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
+        "matching_lines": 4
+      },
+      "new_lines": {
+        "actual_lines": 5,
+        "expected_lines": 5,
+        "matching_lines": 5
+      }
+    },
+    {
+      "test": "displayobject_scale_fixed_point",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 79,
+        "expected_lines": 79,
+        "matching_lines": 19
+      },
+      "new_lines": {
+        "actual_lines": 79,
+        "expected_lines": 79,
+        "matching_lines": 79
+      }
+    },
+    {
+      "test": "graphics_draw_graphics_data",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "ruffle_matched",
+      "old_lines": {
+        "actual_lines": 199,
+        "expected_lines": 333,
+        "matching_lines": 24
+      },
+      "new_lines": {
+        "actual_lines": 333,
+        "expected_lines": 333,
+        "matching_lines": 327
+      }
+    }
+  ]
 }

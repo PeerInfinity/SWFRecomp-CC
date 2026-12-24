@@ -1,14 +1,20 @@
 # Ruffle Test Results Diff
 
-**Previous:** `12953aa24a8f` (2026-12-23T23:04:30.078917+00:00)
-**Current:** `12953aa24a8f` (2026-12-24T00:32:33.389230+00:00)
-*Re-run on same commit — no comparison available.*
+**Previous:** `12953aa24a8f` (2026-12-24T00:32:33.389230+00:00)
+**Current:** `0d4c9e000d0e` (2026-12-24T01:56:51.394029+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 16 | 17 | +1 |
-| Total | 23 | 24 | +1 |
-| Pass rate | 69.6% | 70.8% | +1.2% |
-| Mismatched lines | 59 | 59 | 0 |
+| Passing | 17 | 18 | +1 |
+| Total | 24 | 24 | 0 |
+| Pass rate | 70.8% | 75.0% | +4.2% |
+| Mismatched lines | 59 | 56 | -3 |
+|   Decreased | | | -3 |
+
+## Newly Passing (1)
+
+| Test | Previous Status | Lines (prev) | Lines (now) |
+|------|----------------|--------------|-------------|
+| `matrix_accuracy_test1` | output_mismatch | 15/18 | 18/18 |
