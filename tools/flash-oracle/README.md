@@ -34,7 +34,7 @@ record is `SWFRecomp-CC-history:SWFRecompDocs/plans/flash-oracle-report.md`.
 - **AS3 compiler:** Apache Flex SDK `~/CC/flex-sdk` (`mxmlc`, playerglobal 11.1). `capture/build.sh` rebuilds the
   wrapper. **`-omit-trace-statements=false` is mandatory**: flex-config.xml defaults to stripping `trace()`, and the
   wrapper then runs silently with an empty flashlog.
-- **xgrab** (X screenshot + XTest typing): `gcc -O2 -o xgrab/xgrab xgrab/xgrab.c -lX11 -lXtst`. The binary is gitignored.
+- **xgrab** (X screenshot, XTest typing and mouse): `gcc -O2 -o xgrab/xgrab xgrab/xgrab.c -lX11 -lXtst`. The binary is gitignored.
 - **Ruffle's `cargo testutils execute`** works too (Linux only). `~/CC/ruffle/.flash_players.toml` (gitignored there)
   points at the Linux projector. The build lives outside the checkout, made under the lock:
   `flock /tmp/swfrecomp-cpu.lock env CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=~/CC/flashplayer/ruffle-target cargo build -p tests --bin tests`
@@ -51,6 +51,7 @@ python3 tools/flash-oracle/run_trace.py <test_dir> --diff            # vs <test_
 python3 tools/flash-oracle/run_trace.py <test_dir> -o flash.txt      # save
 python3 tools/flash-oracle/run_trace.py <test_dir> --windows --diff  # Windows projector
 python3 tools/flash-oracle/run_trace.py <test_dir> --type CD --type-after "before:"   # XTest typing (input.json fixtures)
+python3 tools/flash-oracle/run_trace.py <test_dir> --mouse --type-after "ready"       # replay input.json's left-button mouse events
 python3 tools/flash-oracle/run_trace.py <test_dir> --wrapped         # exact num_frames cut (see limits)
 python3 tools/flash-oracle/run_trace.py <test_dir> --no-pin --diff   # direct WITHOUT the window pin (old behaviour)
 python3 tools/flash-oracle/run_trace.py <test_dir> --overrun 0       # hard cut at the cap (see "Run cap")
@@ -163,6 +164,9 @@ tick k depends on the child's VM:
   the cut varied.
 - **Typed input:** XTest keys go to the projector's toplevel with **no click**. A click on empty stage clears Flash's
   text focus (measured).
+- **Mouse input (`--mouse`):** real XTest pointer events on the pinned stage, one step every 250 ms, so several events
+  of one tick become several ticks. It starts when `--type-after` appears in the log, so the test must trace something
+  first. Give `--max-duration` room for the whole replay: a short test's own cap can end the run first.
 
 ## Validation (2026-11-23)
 
@@ -267,5 +271,5 @@ at 1:1 from its frame 1. The Windows projector (no X tree) is released after a f
 - `run_trace.py`, `run_image.py`, `validate_images.py`, `sweep_goldens.py`: the CLIs above.
 - `capture/CaptureWrapper.as` + `build.sh` → `CaptureWrapper.swf` (committed, 4.7 KB).
 - `capture/System/PinStub.as` + `build.sh` (MTASC) → `PinStub.swf` (committed): the direct-mode window pin.
-- `xgrab/xgrab.c`: X window tree, root screenshot (PPM), and XTest typing.
+- `xgrab/xgrab.c`: X window tree, root screenshot (PPM), and XTest typing and mouse.
 - `probes/tick_avm1`, `probes/tick_avm2`: the tick-alignment probes (MTASC / mxmlc sources + SWFs).

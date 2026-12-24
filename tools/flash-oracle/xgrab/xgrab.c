@@ -6,6 +6,11 @@
  * focus (no click), then type TEXT with XTest, delay_ms between characters
  * (default 150). Used by run_trace.py --type for input-driven fixtures.
  *
+ * xgrab --mouse STEPS [delay_ms]: replay real mouse input on the stage (the
+ * largest child window of the largest toplevel), delay_ms after each step
+ * (default 250). STEPS is space-separated: "x,y" moves, "D" / "U" press and
+ * release the left button. Used by run_trace.py --mouse.
+ *
  * Build: gcc -O2 -o xgrab xgrab.c -lX11 -lXtst */
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -66,6 +71,26 @@ int main(int argc, char **argv) {
             XFlush(d); usleep(delay * 1000);
         }
         fprintf(stderr, "typed into 0x%lx %dx%d\n", best_win, best_w, best_h);
+        return 0;
+    }
+    if (argc >= 3 && strcmp(argv[1], "--mouse") == 0) {
+        Window rr, pp, *kids = NULL; unsigned n = 0;
+        XQueryTree(d, r, &rr, &pp, &kids, &n);
+        for (unsigned i = 0; i < n; i++) tree(d, kids[i], 1, 0, 0);
+        if (!best_win) { fprintf(stderr, "no window\n"); return 1; }
+        Window top = best_win; int tx = best_x, ty = best_y;
+        XQueryTree(d, top, &rr, &pp, &kids, &n);
+        best_area = 0;
+        for (unsigned i = 0; i < n; i++) tree(d, kids[i], 1, tx, ty);
+        int delay = argc >= 4 ? atoi(argv[3]) : 250, steps = 0;
+        for (char *s = strtok(argv[2], " "); s; s = strtok(NULL, " "), steps++) {
+            int x, y;
+            if (*s == 'D' || *s == 'U') XTestFakeButtonEvent(d, 1, *s == 'D', 0);
+            else if (sscanf(s, "%d,%d", &x, &y) == 2)
+                XTestFakeMotionEvent(d, -1, best_x + x, best_y + y, 0);
+            XFlush(d); usleep(delay * 1000);
+        }
+        fprintf(stderr, "%d mouse steps on 0x%lx at %d,%d %dx%d\n", steps, best_win, best_x, best_y, best_w, best_h);
         return 0;
     }
     tree(d, r, 0, 0, 0);

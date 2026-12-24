@@ -68,6 +68,35 @@ def type_trigger(marker, text, delay_ms=150):
     return (marker, fn)
 
 
+def mouse_steps(test_dir):
+    """input.json's mouse events as xgrab --mouse steps (left button only)."""
+    import json
+    steps, at = [], None
+    for ev in json.load(open(os.path.join(test_dir, "input.json"))):
+        kind = ev["type"]
+        if kind not in ("MouseMove", "MouseDown", "MouseUp"):
+            if kind != "Wait":
+                raise SystemExit(f"--mouse cannot replay {kind}")
+            continue
+        pos = tuple(round(v) for v in ev["pos"])
+        if pos != at:
+            steps.append("%d,%d" % pos)
+            at = pos
+        if kind != "MouseMove":
+            steps.append("D" if kind == "MouseDown" else "U")
+    return " ".join(steps)
+
+
+def mouse_trigger(marker, steps, delay_ms=250):
+    import subprocess
+
+    def fn(denv):
+        r = subprocess.run([XGRAB, "--mouse", steps, str(delay_ms)], env=denv,
+                           capture_output=True, text=True)
+        print(f"# mouse after {marker!r}: {r.stderr.strip().splitlines()[-1:]}", file=sys.stderr)
+    return (marker, fn)
+
+
 def run_direct(test_dir, swf, frames, rate, log_warnings, max_duration=None, max_idle=None,
                windows=False, triggers=(), pin=True, quality=None, fonts=(), overrun=None, fonts_conf=None):
     """pin: start from capture/PinStub.swf, which loads the test into _level0
@@ -164,6 +193,10 @@ def main():
                     "--type-after appears in the log (Linux direct mode)")
     ap.add_argument("--type-after", default="", help="log marker that triggers --type (default: first trace)")
     ap.add_argument("--type-delay-ms", type=int, default=150)
+    ap.add_argument("--mouse", action="store_true",
+                    help="replay input.json's mouse events (XTest, left button) once --type-after "
+                    "appears in the log (Linux direct mode)")
+    ap.add_argument("--mouse-delay-ms", type=int, default=250)
     ap.add_argument("--fonts-conf", action="store_true",
                     help="use the test's own fonts.conf (Linux direct mode)")
     ap.add_argument("--log-warnings", action="store_true",
@@ -201,6 +234,8 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         else:
             trig = [type_trigger(a.type_after, a.type, a.type_delay_ms)] if a.type else []
+            if a.mouse:
+                trig.append(mouse_trigger(a.type_after, mouse_steps(d), a.mouse_delay_ms))
             log, reason = run_direct(d, swf, frames, info["rate"], lw, a.max_duration, a.max_idle,
                                      triggers=trig, pin=not a.no_pin,
                                      quality=run_image.toml_quality(toml),
