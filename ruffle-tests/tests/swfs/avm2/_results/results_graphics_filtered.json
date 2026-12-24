@@ -6,19 +6,19 @@
     "total_available": 1391,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 30,
+    "ignored_count": 23,
     "filtered": true
   },
-  "total": 1361,
-  "pass": 1329,
-  "ruffle_matched": 18,
-  "fail": 14,
-  "pass_rate": 97.6,
-  "effective_pass": 1347,
-  "effective_pass_rate": 99.0,
+  "total": 1368,
+  "pass": 1330,
+  "ruffle_matched": 21,
+  "fail": 17,
+  "pass_rate": 97.2,
+  "effective_pass": 1351,
+  "effective_pass_rate": 98.8,
   "breakdown": {
-    "output_mismatch": 14,
-    "ruffle_matched": 18
+    "output_mismatch": 17,
+    "ruffle_matched": 21
   },
   "tests": [
     {
@@ -14222,6 +14222,25 @@
       "status": "pass"
     },
     {
+      "test": "loader_applicationDomain",
+      "phases": {
+        "recomp": 0.009,
+        "compile": 8.258,
+        "run": 0.385
+      },
+      "num_frames": 4,
+      "lines": {
+        "actual_lines": 0,
+        "expected_lines": 4,
+        "matching_lines": 0
+      },
+      "duration": 8.66,
+      "status": "output_mismatch",
+      "detail": "4 line(s) differ (actual=0, expected=4)",
+      "actual_output": "",
+      "expected_output": "[class PropertyChangeEvent]\n[class ByteArrayAsset]\n[class Test]\n[class Test]"
+    },
+    {
       "test": "loader_bitmap_transparency",
       "phases": {
         "recomp": 0.009,
@@ -20237,6 +20256,25 @@
       "status": "pass"
     },
     {
+      "test": "simplebutton_childevents_multichild",
+      "phases": {
+        "recomp": 0.009,
+        "compile": 8.256,
+        "run": 0.375
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 132,
+        "expected_lines": 152,
+        "matching_lines": 51
+      },
+      "duration": 8.65,
+      "ruffle_diff_count": 101,
+      "ours_diff_count": 101,
+      "status": "ruffle_matched",
+      "detail": "diffs 101 \u2286 ruffle 101"
+    },
+    {
       "test": "simplebutton_childevents_nested",
       "phases": {
         "recomp": 0.013,
@@ -20462,6 +20500,44 @@
       },
       "duration": 29.29,
       "status": "pass"
+    },
+    {
+      "test": "slot_holes_fail",
+      "phases": {
+        "recomp": 0.007,
+        "compile": 8.126,
+        "run": 0.382
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 0
+      },
+      "duration": 8.52,
+      "ruffle_diff_count": 1,
+      "ours_diff_count": 1,
+      "status": "ruffle_matched",
+      "detail": "diffs 1 \u2286 ruffle 1"
+    },
+    {
+      "test": "slot_id_exceeds_trait_count",
+      "phases": {
+        "recomp": 0.008,
+        "compile": 3.012,
+        "run": 0.381
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 1,
+        "expected_lines": 3,
+        "matching_lines": 0
+      },
+      "duration": 3.41,
+      "ruffle_diff_count": 3,
+      "ours_diff_count": 3,
+      "status": "ruffle_matched",
+      "detail": "diffs 3 \u2286 ruffle 3"
     },
     {
       "test": "slots_force_autoassigned",
@@ -23147,6 +23223,22 @@
       "detail": "diffs 7 \u2286 ruffle 7"
     },
     {
+      "test": "swf_9_goto_in_construct_frame",
+      "phases": {
+        "recomp": 0.01,
+        "compile": 10.259,
+        "run": 0.482
+      },
+      "num_frames": 3,
+      "lines": {
+        "actual_lines": 19,
+        "expected_lines": 19,
+        "matching_lines": 19
+      },
+      "duration": 10.76,
+      "status": "pass"
+    },
+    {
       "test": "swf_9_goto_in_enter_frame",
       "phases": {
         "recomp": 0.01,
@@ -23324,6 +23416,25 @@
       },
       "duration": 10.4,
       "status": "pass"
+    },
+    {
+      "test": "swz",
+      "phases": {
+        "recomp": 0.007,
+        "compile": 10.592,
+        "run": 0.495
+      },
+      "num_frames": 10,
+      "lines": {
+        "actual_lines": 0,
+        "expected_lines": 2,
+        "matching_lines": 0
+      },
+      "duration": 11.1,
+      "status": "output_mismatch",
+      "detail": "2 line(s) differ (actual=0, expected=2)",
+      "actual_output": "",
+      "expected_output": "[class ByteArrayAsset]\n[class BitmapAsset]"
     },
     {
       "test": "symbol_class_binary_data",
@@ -25339,6 +25450,26 @@
       },
       "duration": 7.13,
       "status": "pass"
+    },
+    {
+      "test": "verify_method_info_duplicate",
+      "phases": {
+        "recomp": 0.004,
+        "compile": 0.64,
+        "run": 0.33
+      },
+      "num_frames": 2,
+      "error_signature": "VerifyError: Error #1121: Method Test/hello() has a duplicate method body.",
+      "lines": {
+        "actual_lines": 1,
+        "expected_lines": 2,
+        "matching_lines": 1
+      },
+      "duration": 0.98,
+      "status": "output_mismatch",
+      "detail": "1 line(s) differ (actual=1, expected=2)",
+      "actual_output": "VerifyError: Error #1121: Method Test/hello() has a duplicate method body.",
+      "expected_output": "VerifyError: Error #1121: Method Test/hello() has a duplicate method body.\nReferenceError: Error #1065: Variable Test is not defined."
     },
     {
       "test": "verify_method_info_oob",

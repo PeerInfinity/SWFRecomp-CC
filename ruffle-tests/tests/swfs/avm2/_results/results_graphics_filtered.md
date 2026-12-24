@@ -6,30 +6,30 @@
 
 **Run Duration**: 291m 21s
 
-**Filtered**: 30 tests ignored out of 1391 available
+**Filtered**: 23 tests ignored out of 1391 available
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 1361 |
-| Passing | **1329** (97.6%) |
-| Ruffle-matched | 18 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **1347** (99.0%) |
-| Failing | 14 |
-| Total expected lines | 173029 |
-| Matching lines | 168699 (97.5%) |
-| Mismatched lines | 4330 |
+| Total tests | 1368 |
+| Passing | **1330** (97.2%) |
+| Ruffle-matched | 21 (diffs ⊆ Ruffle's against Flash) |
+| Effective pass | **1351** (98.8%) |
+| Failing | 17 |
+| Total expected lines | 173212 |
+| Matching lines | 168770 (97.4%) |
+| Mismatched lines | 4442 |
 
 ### Failure Breakdown
 
 | Category | Count | % of Failures |
 |----------|-------|---------------|
-| Output Mismatch | 14 | 100.0% |
+| Output Mismatch | 17 | 100.0% |
 
 ## Passing Tests
 
-**1329 tests passing**
+**1330 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
@@ -1164,208 +1164,209 @@
 | 1129 | `superinterface_instanceof` | 18 | 10.6s |  |
 | 1130 | `swf8` | 1 | 10.5s |  |
 | 1131 | `swf_10_queued_goto_scripts_construct` | 52 | 11.0s |  |
-| 1132 | `swf_9_goto_in_enter_frame` | 17 | 10.6s |  |
-| 1133 | `swf_9_goto_in_enter_frame_handler` | 19 | 10.7s |  |
-| 1134 | `swf_9_goto_in_enter_frame_simple` | 15 | 10.7s |  |
-| 1135 | `swf_9_goto_in_exit_frame_handler` | 19 | 1.7s |  |
-| 1136 | `swf_9_goto_in_removed_from_stage_handler` | 19 | 10.4s |  |
-| 1137 | `swf_9_queued_goto_scripts` | 6 | 10.7s |  |
-| 1138 | `swf_9_queued_goto_scripts_construct` | 28 | 1.7s |  |
-| 1139 | `swf_9_versioning` | 2 | 10.6s |  |
-| 1140 | `swf_wrong_frame_count` | 38 | 10.9s |  |
-| 1141 | `swf_wrong_frame_count_isplaying` | 22 | 10.4s |  |
-| 1142 | `symbol_class_binary_data` | 8 | 10.5s |  |
-| 1143 | `symbol_class_conflict` | 4 | 39.2s |  |
-| 1144 | `symbol_class_root_not_zero` | 1 | 10.5s |  |
-| 1145 | `symbolclass_invalid_utf8` | 2 | 10.6s |  |
-| 1146 | `system_exit` | 3 | 10.7s |  |
-| 1147 | `system_setclipboard_null` | 1 | 10.5s |  |
-| 1148 | `tab_ordering_arrows` | 998 | 40.8s |  |
-| 1149 | `tab_ordering_automatic_advanced` | 184 | 11.7s |  |
-| 1150 | `tab_ordering_automatic_basic` | 45 | 10.8s |  |
-| 1151 | `tab_ordering_children` | 116 | 11.0s |  |
-| 1152 | `tab_ordering_custom_basic` | 34 | 46.3s |  |
-| 1153 | `tab_ordering_properties` | 732 | 11.0s |  |
-| 1154 | `tab_ordering_stage_tab_children` | 32 | 10.3s |  |
-| 1155 | `tab_ordering_stage_tab_children_remove_root` | 5 | 10.2s |  |
-| 1156 | `tab_ordering_tabbable` | 47 | 10.5s |  |
-| 1157 | `tabstop_properties` | 105 | 35.6s |  |
-| 1158 | `text_element_basic` | 34 | 10.4s |  |
-| 1159 | `text_engine_fontdescription` | 27 | 10.5s |  |
-| 1160 | `text_engine_groupelement` | 64 | 11.5s |  |
-| 1161 | `text_run` | 7 | 10.2s |  |
-| 1162 | `textblock_createline_errors` | 23 | 10.5s |  |
-| 1163 | `textblock_createline_fte` | 9 | 34.8s |  |
-| 1164 | `textblock_properties` | 118 | 10.7s |  |
-| 1165 | `textblock_recreate_text_line_width` | 5 | 10.5s |  |
-| 1166 | `textblock_releaselines` | 752 | 11.9s |  |
-| 1167 | `textbox_click` | 37 | 35.4s |  |
-| 1168 | `textfield_default_text_format_null` | 20 | 10.3s |  |
-| 1169 | `textfield_event` | 66 | 10.9s |  |
-| 1170 | `textfield_focusin_event` | 9 | 10.3s |  |
-| 1171 | `textfield_get_text_format_args` | 567 | 10.5s |  |
-| 1172 | `textfield_input_dead_keys_windows` | 15 | 10.3s |  |
-| 1173 | `textfield_input_events` | 25 | 47.1s |  |
-| 1174 | `textfield_set_text_format_args` | 904 | 10.5s |  |
-| 1175 | `textfield_unload` | 39 | 35.9s |  |
-| 1176 | `textformat` | 1134 | 10.7s |  |
-| 1177 | `textformat_display` | 14 | 10.5s |  |
-| 1178 | `textformat_font_max_length` | 4 | 10.2s |  |
-| 1179 | `textjustifier_locale` | 132 | 10.5s |  |
-| 1180 | `textline_atom_index_at_char_index` | 40 | 11.3s |  |
-| 1181 | `textline_has_tabs` | 47 | 10.3s |  |
-| 1182 | `textline_inapplicable_properties` | 10 | 10.3s |  |
-| 1183 | `textline_metrics` | 20 | 10.4s |  |
-| 1184 | `textline_name` | 1 | 10.2s |  |
-| 1185 | `textline_raw_text_length` | 30 | 10.3s |  |
-| 1186 | `textline_splitting_basic` | 76 | 10.5s |  |
-| 1187 | `textline_throwerror` | 30 | 10.3s |  |
-| 1188 | `textline_validity` | 162 | 10.4s |  |
-| 1189 | `throw` | 3 | 10.3s |  |
-| 1190 | `timeline_scripts` | 3 | 35.1s |  |
-| 1191 | `timer` | 90 | 12.0s |  |
-| 1192 | `timer_checks_per_frame` | 6 | 11.1s |  |
-| 1193 | `timer_events` | 3 | 10.5s |  |
-| 1194 | `timer_finished` | 11 | 10.6s |  |
-| 1195 | `timer_invalid_delay` | 30 | 10.3s |  |
-| 1196 | `timer_reset` | 8 | 34.5s |  |
-| 1197 | `timer_setdelay` | 5 | 25.9s |  |
-| 1198 | `timer_tie_order` | 64 | 7.2s |  |
-| 1199 | `timer_timeout_ids` | 11 | 6.8s |  |
-| 1200 | `trace` | 12 | 6.6s |  |
-| 1201 | `truthiness` | 30 | 6.7s |  |
-| 1202 | `try_catch` | 11 | 6.7s |  |
-| 1203 | `try_catch_typed` | 12 | 6.6s |  |
-| 1204 | `typeof` | 30 | 6.6s |  |
-| 1205 | `uint_constr` | 92 | 6.6s |  |
-| 1206 | `uint_toexponential` | 1215 | 6.7s |  |
-| 1207 | `uint_tofixed` | 1215 | 6.6s |  |
-| 1208 | `uint_toprecision` | 1125 | 6.6s |  |
-| 1209 | `uint_tostring` | 3375 | 6.6s |  |
-| 1210 | `uncaught_error_basic` | 2 | 6.5s |  |
-| 1211 | `unchecked_function` | 15 | 6.6s |  |
-| 1212 | `unescape` | 28 | 6.6s |  |
-| 1213 | `url_loader` | 25 | 6.7s |  |
-| 1214 | `url_vars` | 27 | 6.6s |  |
-| 1215 | `urlrequest` | 18 | 6.6s |  |
-| 1216 | `urlstream_basic` | 5 | 6.6s |  |
-| 1217 | `urshift` | 1058 | 6.7s |  |
-| 1218 | `utils3d` | 7 | 6.6s |  |
-| 1219 | `vector3d` | 397 | 6.6s |  |
-| 1220 | `vector3d_near_equals` | 80 | 6.6s |  |
-| 1221 | `vector_class` | 36 | 6.5s |  |
-| 1222 | `vector_class_call` | 11 | 6.5s |  |
-| 1223 | `vector_coercion` | 66 | 6.5s |  |
-| 1224 | `vector_concat` | 90 | 6.6s |  |
-| 1225 | `vector_constr` | 107 | 6.6s |  |
-| 1226 | `vector_enumeration` | 5 | 6.6s |  |
-| 1227 | `vector_every` | 92 | 6.6s |  |
-| 1228 | `vector_filter` | 95 | 6.6s |  |
-| 1229 | `vector_holes` | 24 | 6.6s |  |
-| 1230 | `vector_indexing_cutoffs` | 18 | 6.6s |  |
-| 1231 | `vector_indexof` | 302 | 6.6s |  |
-| 1232 | `vector_insertat` | 270 | 6.6s |  |
-| 1233 | `vector_int_access` | 4 | 6.5s |  |
-| 1234 | `vector_int_delete` | 11 | 6.5s |  |
-| 1235 | `vector_join` | 58 | 6.5s |  |
-| 1236 | `vector_join_reentrant` | 96 | 6.6s |  |
-| 1237 | `vector_lastindexof` | 302 | 6.6s |  |
-| 1238 | `vector_legacy` | 10 | 6.5s |  |
-| 1239 | `vector_map` | 85 | 6.5s |  |
-| 1240 | `vector_object_final` | 1 | 6.5s |  |
-| 1241 | `vector_object_toString` | 10 | 34.5s |  |
-| 1242 | `vector_prototype_some` | 125 | 26.0s |  |
-| 1243 | `vector_pushpop` | 255 | 8.3s |  |
-| 1244 | `vector_reborrow_bug` | 10 | 7.3s |  |
-| 1245 | `vector_removeat` | 172 | 8.3s |  |
-| 1246 | `vector_reverse` | 232 | 8.3s |  |
-| 1247 | `vector_shiftunshift` | 252 | 7.2s |  |
-| 1248 | `vector_slice` | 331 | 8.5s |  |
-| 1249 | `vector_sort` | 905 | 14.1s |  |
-| 1250 | `vector_sort_arguments` | 355 | 7.4s |  |
-| 1251 | `vector_splice` | 693 | 9.9s |  |
-| 1252 | `vector_splice_fixed_bug_compat` | 4 | 7.3s |  |
-| 1253 | `vector_tostring` | 79 | 7.7s |  |
-| 1254 | `verification` | 8 | 7.2s |  |
-| 1255 | `verify_abnormal_loop` | 1 | 7.1s |  |
-| 1256 | `verify_dxns_without_flag` | 3 | 7.4s |  |
-| 1257 | `verify_exception_target_two_jumps` | 1 | 7.2s |  |
-| 1258 | `verify_exception_targets_edge_case` | 1 | 7.1s |  |
-| 1259 | `verify_illegal_opcode` | 1 | 2.6s |  |
-| 1260 | `verify_jump_to_middle_of_op` | 1 | 7.1s |  |
-| 1261 | `verify_lookup_switch_edge_case` | 1 | 7.1s |  |
-| 1262 | `verify_method_info_oob` | 1 | 1.0s |  |
-| 1263 | `verify_stack` | 5 | 7.2s |  |
-| 1264 | `verify_typecheck` | 4 | 7.2s |  |
-| 1265 | `verify_unreachable_exception` | 2 | 7.1s |  |
-| 1266 | `versioned_isplaying` | 2 | 7.2s |  |
-| 1267 | `virtual_properties` | 16 | 7.3s |  |
-| 1268 | `weird_number_bound_methods` | 12 | 7.2s |  |
-| 1269 | `with` | 4 | 7.3s |  |
-| 1270 | `worker_terminate` | 56 | 7.7s |  |
-| 1271 | `wrong_arg_count` | 7 | 7.4s |  |
-| 1272 | `xml_abstract_equality` | 36 | 7.5s |  |
-| 1273 | `xml_advanced` | 52 | 7.3s |  |
-| 1274 | `xml_appendchild` | 10 | 7.2s |  |
-| 1275 | `xml_appendchild_swf_v21` | 13 | 7.5s |  |
-| 1276 | `xml_as_attribute` | 9 | 7.3s |  |
-| 1277 | `xml_attribute` | 35 | 7.4s |  |
-| 1278 | `xml_attribute_name` | 40 | 7.2s |  |
-| 1279 | `xml_basic` | 33 | 7.3s |  |
-| 1280 | `xml_child` | 25 | 7.3s |  |
-| 1281 | `xml_childindex` | 7 | 7.2s |  |
-| 1282 | `xml_children` | 43 | 7.7s |  |
-| 1283 | `xml_class_call` | 9 | 7.2s |  |
-| 1284 | `xml_contains` | 197 | 7.4s |  |
-| 1285 | `xml_copy` | 20 | 29.1s |  |
-| 1286 | `xml_ctor_from_tostring` | 23 | 22.3s |  |
-| 1287 | `xml_delete` | 114 | 6.9s |  |
-| 1288 | `xml_descendants` | 83 | 6.7s |  |
-| 1289 | `xml_duplicate_attribute` | 14 | 6.8s |  |
-| 1290 | `xml_elements` | 6 | 6.8s |  |
-| 1291 | `xml_equals_namespace_check` | 2 | 6.8s |  |
-| 1292 | `xml_explicit_use_namespace` | 5 | 6.5s |  |
-| 1293 | `xml_getdescendants_qname` | 21 | 6.7s |  |
-| 1294 | `xml_has_property_via_in` | 26 | 6.9s |  |
-| 1295 | `xml_hasownproperty` | 6 | 6.8s |  |
-| 1296 | `xml_ignore_white` | 6 | 7.1s |  |
-| 1297 | `xml_length` | 2 | 6.8s |  |
-| 1298 | `xml_list_as_attribute` | 9 | 6.5s |  |
-| 1299 | `xml_list_concat` | 20 | 6.8s |  |
-| 1300 | `xml_list_ctor_errors` | 34 | 7.1s |  |
-| 1301 | `xml_list_delete_clear_parent` | 6 | 6.9s |  |
-| 1302 | `xml_list_enumerate` | 4 | 6.9s |  |
-| 1303 | `xml_many_namespace_declarations` | 2 | 7.0s |  |
-| 1304 | `xml_methods_settings` | 3 | 6.7s |  |
-| 1305 | `xml_mismatched_tag` | 45 | 6.8s |  |
-| 1306 | `xml_namespace` | 39 | 6.9s |  |
-| 1307 | `xml_namespace_methods` | 245 | 6.9s |  |
-| 1308 | `xml_namespaced_property` | 7 | 6.8s |  |
-| 1309 | `xml_no_namespace` | 1 | 7.2s |  |
-| 1310 | `xml_nodekind` | 3 | 6.9s |  |
-| 1311 | `xml_normalize` | 35 | 7.1s |  |
-| 1312 | `xml_notification_bubbling` | 361 | 6.8s |  |
-| 1313 | `xml_parent` | 8 | 7.2s |  |
-| 1314 | `xml_set_children` | 17 | 7.1s |  |
-| 1315 | `xml_set_name` | 34 | 7.1s |  |
-| 1316 | `xml_settings` | 6 | 2.5s |  |
-| 1317 | `xml_simple_complex_content` | 47 | 6.7s |  |
-| 1318 | `xml_socket` | 11 | 6.9s |  |
-| 1319 | `xml_text` | 7 | 6.5s |  |
-| 1320 | `xml_tostring` | 6 | 6.5s |  |
-| 1321 | `xml_tostring_namespace` | 12 | 6.8s |  |
-| 1322 | `xml_unescaping` | 23 | 7.0s |  |
-| 1323 | `xml_unescaping_nul_char_ref` | 19 | 7.1s |  |
-| 1324 | `xml_weird_ignores` | 54 | 7.1s |  |
-| 1325 | `xml_wildcard` | 11 | 7.4s |  |
-| 1326 | `xmldocument` | 254 | 7.4s |  |
-| 1327 | `xmldocument_tostring` | 32 | 7.5s |  |
-| 1328 | `xmlnode` | 3540 | 7.8s |  |
-| 1329 | `zero_frame_clip` | 3 | 8.5s |  |
+| 1132 | `swf_9_goto_in_construct_frame` | 19 | 10.8s |  |
+| 1133 | `swf_9_goto_in_enter_frame` | 17 | 10.6s |  |
+| 1134 | `swf_9_goto_in_enter_frame_handler` | 19 | 10.7s |  |
+| 1135 | `swf_9_goto_in_enter_frame_simple` | 15 | 10.7s |  |
+| 1136 | `swf_9_goto_in_exit_frame_handler` | 19 | 1.7s |  |
+| 1137 | `swf_9_goto_in_removed_from_stage_handler` | 19 | 10.4s |  |
+| 1138 | `swf_9_queued_goto_scripts` | 6 | 10.7s |  |
+| 1139 | `swf_9_queued_goto_scripts_construct` | 28 | 1.7s |  |
+| 1140 | `swf_9_versioning` | 2 | 10.6s |  |
+| 1141 | `swf_wrong_frame_count` | 38 | 10.9s |  |
+| 1142 | `swf_wrong_frame_count_isplaying` | 22 | 10.4s |  |
+| 1143 | `symbol_class_binary_data` | 8 | 10.5s |  |
+| 1144 | `symbol_class_conflict` | 4 | 39.2s |  |
+| 1145 | `symbol_class_root_not_zero` | 1 | 10.5s |  |
+| 1146 | `symbolclass_invalid_utf8` | 2 | 10.6s |  |
+| 1147 | `system_exit` | 3 | 10.7s |  |
+| 1148 | `system_setclipboard_null` | 1 | 10.5s |  |
+| 1149 | `tab_ordering_arrows` | 998 | 40.8s |  |
+| 1150 | `tab_ordering_automatic_advanced` | 184 | 11.7s |  |
+| 1151 | `tab_ordering_automatic_basic` | 45 | 10.8s |  |
+| 1152 | `tab_ordering_children` | 116 | 11.0s |  |
+| 1153 | `tab_ordering_custom_basic` | 34 | 46.3s |  |
+| 1154 | `tab_ordering_properties` | 732 | 11.0s |  |
+| 1155 | `tab_ordering_stage_tab_children` | 32 | 10.3s |  |
+| 1156 | `tab_ordering_stage_tab_children_remove_root` | 5 | 10.2s |  |
+| 1157 | `tab_ordering_tabbable` | 47 | 10.5s |  |
+| 1158 | `tabstop_properties` | 105 | 35.6s |  |
+| 1159 | `text_element_basic` | 34 | 10.4s |  |
+| 1160 | `text_engine_fontdescription` | 27 | 10.5s |  |
+| 1161 | `text_engine_groupelement` | 64 | 11.5s |  |
+| 1162 | `text_run` | 7 | 10.2s |  |
+| 1163 | `textblock_createline_errors` | 23 | 10.5s |  |
+| 1164 | `textblock_createline_fte` | 9 | 34.8s |  |
+| 1165 | `textblock_properties` | 118 | 10.7s |  |
+| 1166 | `textblock_recreate_text_line_width` | 5 | 10.5s |  |
+| 1167 | `textblock_releaselines` | 752 | 11.9s |  |
+| 1168 | `textbox_click` | 37 | 35.4s |  |
+| 1169 | `textfield_default_text_format_null` | 20 | 10.3s |  |
+| 1170 | `textfield_event` | 66 | 10.9s |  |
+| 1171 | `textfield_focusin_event` | 9 | 10.3s |  |
+| 1172 | `textfield_get_text_format_args` | 567 | 10.5s |  |
+| 1173 | `textfield_input_dead_keys_windows` | 15 | 10.3s |  |
+| 1174 | `textfield_input_events` | 25 | 47.1s |  |
+| 1175 | `textfield_set_text_format_args` | 904 | 10.5s |  |
+| 1176 | `textfield_unload` | 39 | 35.9s |  |
+| 1177 | `textformat` | 1134 | 10.7s |  |
+| 1178 | `textformat_display` | 14 | 10.5s |  |
+| 1179 | `textformat_font_max_length` | 4 | 10.2s |  |
+| 1180 | `textjustifier_locale` | 132 | 10.5s |  |
+| 1181 | `textline_atom_index_at_char_index` | 40 | 11.3s |  |
+| 1182 | `textline_has_tabs` | 47 | 10.3s |  |
+| 1183 | `textline_inapplicable_properties` | 10 | 10.3s |  |
+| 1184 | `textline_metrics` | 20 | 10.4s |  |
+| 1185 | `textline_name` | 1 | 10.2s |  |
+| 1186 | `textline_raw_text_length` | 30 | 10.3s |  |
+| 1187 | `textline_splitting_basic` | 76 | 10.5s |  |
+| 1188 | `textline_throwerror` | 30 | 10.3s |  |
+| 1189 | `textline_validity` | 162 | 10.4s |  |
+| 1190 | `throw` | 3 | 10.3s |  |
+| 1191 | `timeline_scripts` | 3 | 35.1s |  |
+| 1192 | `timer` | 90 | 12.0s |  |
+| 1193 | `timer_checks_per_frame` | 6 | 11.1s |  |
+| 1194 | `timer_events` | 3 | 10.5s |  |
+| 1195 | `timer_finished` | 11 | 10.6s |  |
+| 1196 | `timer_invalid_delay` | 30 | 10.3s |  |
+| 1197 | `timer_reset` | 8 | 34.5s |  |
+| 1198 | `timer_setdelay` | 5 | 25.9s |  |
+| 1199 | `timer_tie_order` | 64 | 7.2s |  |
+| 1200 | `timer_timeout_ids` | 11 | 6.8s |  |
+| 1201 | `trace` | 12 | 6.6s |  |
+| 1202 | `truthiness` | 30 | 6.7s |  |
+| 1203 | `try_catch` | 11 | 6.7s |  |
+| 1204 | `try_catch_typed` | 12 | 6.6s |  |
+| 1205 | `typeof` | 30 | 6.6s |  |
+| 1206 | `uint_constr` | 92 | 6.6s |  |
+| 1207 | `uint_toexponential` | 1215 | 6.7s |  |
+| 1208 | `uint_tofixed` | 1215 | 6.6s |  |
+| 1209 | `uint_toprecision` | 1125 | 6.6s |  |
+| 1210 | `uint_tostring` | 3375 | 6.6s |  |
+| 1211 | `uncaught_error_basic` | 2 | 6.5s |  |
+| 1212 | `unchecked_function` | 15 | 6.6s |  |
+| 1213 | `unescape` | 28 | 6.6s |  |
+| 1214 | `url_loader` | 25 | 6.7s |  |
+| 1215 | `url_vars` | 27 | 6.6s |  |
+| 1216 | `urlrequest` | 18 | 6.6s |  |
+| 1217 | `urlstream_basic` | 5 | 6.6s |  |
+| 1218 | `urshift` | 1058 | 6.7s |  |
+| 1219 | `utils3d` | 7 | 6.6s |  |
+| 1220 | `vector3d` | 397 | 6.6s |  |
+| 1221 | `vector3d_near_equals` | 80 | 6.6s |  |
+| 1222 | `vector_class` | 36 | 6.5s |  |
+| 1223 | `vector_class_call` | 11 | 6.5s |  |
+| 1224 | `vector_coercion` | 66 | 6.5s |  |
+| 1225 | `vector_concat` | 90 | 6.6s |  |
+| 1226 | `vector_constr` | 107 | 6.6s |  |
+| 1227 | `vector_enumeration` | 5 | 6.6s |  |
+| 1228 | `vector_every` | 92 | 6.6s |  |
+| 1229 | `vector_filter` | 95 | 6.6s |  |
+| 1230 | `vector_holes` | 24 | 6.6s |  |
+| 1231 | `vector_indexing_cutoffs` | 18 | 6.6s |  |
+| 1232 | `vector_indexof` | 302 | 6.6s |  |
+| 1233 | `vector_insertat` | 270 | 6.6s |  |
+| 1234 | `vector_int_access` | 4 | 6.5s |  |
+| 1235 | `vector_int_delete` | 11 | 6.5s |  |
+| 1236 | `vector_join` | 58 | 6.5s |  |
+| 1237 | `vector_join_reentrant` | 96 | 6.6s |  |
+| 1238 | `vector_lastindexof` | 302 | 6.6s |  |
+| 1239 | `vector_legacy` | 10 | 6.5s |  |
+| 1240 | `vector_map` | 85 | 6.5s |  |
+| 1241 | `vector_object_final` | 1 | 6.5s |  |
+| 1242 | `vector_object_toString` | 10 | 34.5s |  |
+| 1243 | `vector_prototype_some` | 125 | 26.0s |  |
+| 1244 | `vector_pushpop` | 255 | 8.3s |  |
+| 1245 | `vector_reborrow_bug` | 10 | 7.3s |  |
+| 1246 | `vector_removeat` | 172 | 8.3s |  |
+| 1247 | `vector_reverse` | 232 | 8.3s |  |
+| 1248 | `vector_shiftunshift` | 252 | 7.2s |  |
+| 1249 | `vector_slice` | 331 | 8.5s |  |
+| 1250 | `vector_sort` | 905 | 14.1s |  |
+| 1251 | `vector_sort_arguments` | 355 | 7.4s |  |
+| 1252 | `vector_splice` | 693 | 9.9s |  |
+| 1253 | `vector_splice_fixed_bug_compat` | 4 | 7.3s |  |
+| 1254 | `vector_tostring` | 79 | 7.7s |  |
+| 1255 | `verification` | 8 | 7.2s |  |
+| 1256 | `verify_abnormal_loop` | 1 | 7.1s |  |
+| 1257 | `verify_dxns_without_flag` | 3 | 7.4s |  |
+| 1258 | `verify_exception_target_two_jumps` | 1 | 7.2s |  |
+| 1259 | `verify_exception_targets_edge_case` | 1 | 7.1s |  |
+| 1260 | `verify_illegal_opcode` | 1 | 2.6s |  |
+| 1261 | `verify_jump_to_middle_of_op` | 1 | 7.1s |  |
+| 1262 | `verify_lookup_switch_edge_case` | 1 | 7.1s |  |
+| 1263 | `verify_method_info_oob` | 1 | 1.0s |  |
+| 1264 | `verify_stack` | 5 | 7.2s |  |
+| 1265 | `verify_typecheck` | 4 | 7.2s |  |
+| 1266 | `verify_unreachable_exception` | 2 | 7.1s |  |
+| 1267 | `versioned_isplaying` | 2 | 7.2s |  |
+| 1268 | `virtual_properties` | 16 | 7.3s |  |
+| 1269 | `weird_number_bound_methods` | 12 | 7.2s |  |
+| 1270 | `with` | 4 | 7.3s |  |
+| 1271 | `worker_terminate` | 56 | 7.7s |  |
+| 1272 | `wrong_arg_count` | 7 | 7.4s |  |
+| 1273 | `xml_abstract_equality` | 36 | 7.5s |  |
+| 1274 | `xml_advanced` | 52 | 7.3s |  |
+| 1275 | `xml_appendchild` | 10 | 7.2s |  |
+| 1276 | `xml_appendchild_swf_v21` | 13 | 7.5s |  |
+| 1277 | `xml_as_attribute` | 9 | 7.3s |  |
+| 1278 | `xml_attribute` | 35 | 7.4s |  |
+| 1279 | `xml_attribute_name` | 40 | 7.2s |  |
+| 1280 | `xml_basic` | 33 | 7.3s |  |
+| 1281 | `xml_child` | 25 | 7.3s |  |
+| 1282 | `xml_childindex` | 7 | 7.2s |  |
+| 1283 | `xml_children` | 43 | 7.7s |  |
+| 1284 | `xml_class_call` | 9 | 7.2s |  |
+| 1285 | `xml_contains` | 197 | 7.4s |  |
+| 1286 | `xml_copy` | 20 | 29.1s |  |
+| 1287 | `xml_ctor_from_tostring` | 23 | 22.3s |  |
+| 1288 | `xml_delete` | 114 | 6.9s |  |
+| 1289 | `xml_descendants` | 83 | 6.7s |  |
+| 1290 | `xml_duplicate_attribute` | 14 | 6.8s |  |
+| 1291 | `xml_elements` | 6 | 6.8s |  |
+| 1292 | `xml_equals_namespace_check` | 2 | 6.8s |  |
+| 1293 | `xml_explicit_use_namespace` | 5 | 6.5s |  |
+| 1294 | `xml_getdescendants_qname` | 21 | 6.7s |  |
+| 1295 | `xml_has_property_via_in` | 26 | 6.9s |  |
+| 1296 | `xml_hasownproperty` | 6 | 6.8s |  |
+| 1297 | `xml_ignore_white` | 6 | 7.1s |  |
+| 1298 | `xml_length` | 2 | 6.8s |  |
+| 1299 | `xml_list_as_attribute` | 9 | 6.5s |  |
+| 1300 | `xml_list_concat` | 20 | 6.8s |  |
+| 1301 | `xml_list_ctor_errors` | 34 | 7.1s |  |
+| 1302 | `xml_list_delete_clear_parent` | 6 | 6.9s |  |
+| 1303 | `xml_list_enumerate` | 4 | 6.9s |  |
+| 1304 | `xml_many_namespace_declarations` | 2 | 7.0s |  |
+| 1305 | `xml_methods_settings` | 3 | 6.7s |  |
+| 1306 | `xml_mismatched_tag` | 45 | 6.8s |  |
+| 1307 | `xml_namespace` | 39 | 6.9s |  |
+| 1308 | `xml_namespace_methods` | 245 | 6.9s |  |
+| 1309 | `xml_namespaced_property` | 7 | 6.8s |  |
+| 1310 | `xml_no_namespace` | 1 | 7.2s |  |
+| 1311 | `xml_nodekind` | 3 | 6.9s |  |
+| 1312 | `xml_normalize` | 35 | 7.1s |  |
+| 1313 | `xml_notification_bubbling` | 361 | 6.8s |  |
+| 1314 | `xml_parent` | 8 | 7.2s |  |
+| 1315 | `xml_set_children` | 17 | 7.1s |  |
+| 1316 | `xml_set_name` | 34 | 7.1s |  |
+| 1317 | `xml_settings` | 6 | 2.5s |  |
+| 1318 | `xml_simple_complex_content` | 47 | 6.7s |  |
+| 1319 | `xml_socket` | 11 | 6.9s |  |
+| 1320 | `xml_text` | 7 | 6.5s |  |
+| 1321 | `xml_tostring` | 6 | 6.5s |  |
+| 1322 | `xml_tostring_namespace` | 12 | 6.8s |  |
+| 1323 | `xml_unescaping` | 23 | 7.0s |  |
+| 1324 | `xml_unescaping_nul_char_ref` | 19 | 7.1s |  |
+| 1325 | `xml_weird_ignores` | 54 | 7.1s |  |
+| 1326 | `xml_wildcard` | 11 | 7.4s |  |
+| 1327 | `xmldocument` | 254 | 7.4s |  |
+| 1328 | `xmldocument_tostring` | 32 | 7.5s |  |
+| 1329 | `xmlnode` | 3540 | 7.8s |  |
+| 1330 | `zero_frame_clip` | 3 | 8.5s |  |
 
 ## Ruffle-Matched Tests
 
-**18 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
+**21 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
@@ -1380,19 +1381,22 @@
 | 9 | `loader_events_2` | 30 | 30 | 9.0s |  |
 | 10 | `number_convert_errors` | 706 | 706 | 9.4s |  |
 | 11 | `primitive_bound_methods` | 1 | 1 | 7.3s |  |
-| 12 | `swf_9_goto_in_added_handler` | 7 | 7 | 38.4s |  |
-| 13 | `swf_9_goto_in_added_handler_order` | 13 | 13 | 10.9s |  |
-| 14 | `swf_9_goto_in_added_to_stage_handler` | 7 | 7 | 10.7s |  |
-| 15 | `swf_9_goto_in_frame_constructed_handler` | 4 | 5 | 1.7s |  |
-| 16 | `textblock_line_changes` | 42 | 44 | 10.9s |  |
-| 17 | `textblock_recreateline` | 137 | 138 | 10.9s |  |
-| 18 | `uncaught_errors_stringified` | 15 | 15 | 6.7s |  |
+| 12 | `simplebutton_childevents_multichild` | 101 | 101 | 8.7s |  |
+| 13 | `slot_holes_fail` | 1 | 1 | 8.5s |  |
+| 14 | `slot_id_exceeds_trait_count` | 3 | 3 | 3.4s |  |
+| 15 | `swf_9_goto_in_added_handler` | 7 | 7 | 38.4s |  |
+| 16 | `swf_9_goto_in_added_handler_order` | 13 | 13 | 10.9s |  |
+| 17 | `swf_9_goto_in_added_to_stage_handler` | 7 | 7 | 10.7s |  |
+| 18 | `swf_9_goto_in_frame_constructed_handler` | 4 | 5 | 1.7s |  |
+| 19 | `textblock_line_changes` | 42 | 44 | 10.9s |  |
+| 20 | `textblock_recreateline` | 137 | 138 | 10.9s |  |
+| 21 | `uncaught_errors_stringified` | 15 | 15 | 6.7s |  |
 
 ## Near-Passing Tests
 
 Tests with output mismatch but >= 50% line match rate (low-hanging fruit).
 
-**8 tests** within reach
+**9 tests** within reach
 
 | # | Test | Match Rate | Matching | Total | Diff Lines | Notes |
 |---|------|------------|----------|-------|------------|-------|
@@ -1404,6 +1408,7 @@ Tests with output mismatch but >= 50% line match rate (low-hanging fruit).
 | 6 | `loader_image_root` | 73.3% | 33 | 45 | 12 |  |
 | 7 | `simplebutton_properties` | 64.4% | 38 | 59 | 21 |  |
 | 8 | `regexp_split_empty_match` | 61.4% | 162 | 264 | 102 |  |
+| 9 | `verify_method_info_duplicate` | 50.0% | 1 | 2 | 1 |  |
 
 ## Segfaults
 
@@ -1419,7 +1424,7 @@ No timeouts.
 
 ## All Output Mismatches
 
-**14 tests** with output mismatch, sorted by match rate (best first)
+**17 tests** with output mismatch, sorted by match rate (best first)
 
 | # | Test | Match Rate | Matching/Total | Actual | Expected | Notes |
 |---|------|------------|----------------|--------|----------|-------|
@@ -1431,9 +1436,12 @@ No timeouts.
 | 6 | `loader_image_root` | 73.3% | 33/45 | 45 | 45 |  |
 | 7 | `simplebutton_properties` | 64.4% | 38/59 | 59 | 59 |  |
 | 8 | `regexp_split_empty_match` | 61.4% | 162/264 | 264 | 264 |  |
-| 9 | `regexp_input_anchors` | 41.1% | 86/209 | 209 | 209 |  |
-| 10 | `enum_string_values` | 26.3% | 199/757 | 690 | 757 |  |
-| 11 | `stage_align_scale_mode` | 19.4% | 28/144 | 84 | 144 |  |
-| 12 | `graphics_data_properties` | 2.9% | 39/1346 | 643 | 1346 |  |
-| 13 | `sprite_properties` | 1.4% | 1/72 | 7 | 72 |  |
-| 14 | `graphics_path_swf_12` | 0.0% | 0/6 | 2 | 6 |  |
+| 9 | `verify_method_info_duplicate` | 50.0% | 1/2 | 1 | 2 |  |
+| 10 | `regexp_input_anchors` | 41.1% | 86/209 | 209 | 209 |  |
+| 11 | `enum_string_values` | 26.3% | 199/757 | 690 | 757 |  |
+| 12 | `stage_align_scale_mode` | 19.4% | 28/144 | 84 | 144 |  |
+| 13 | `graphics_data_properties` | 2.9% | 39/1346 | 643 | 1346 |  |
+| 14 | `sprite_properties` | 1.4% | 1/72 | 7 | 72 |  |
+| 15 | `graphics_path_swf_12` | 0.0% | 0/6 | 2 | 6 |  |
+| 16 | `loader_applicationDomain` | 0.0% | 0/4 | 0 | 4 |  |
+| 17 | `swz` | 0.0% | 0/2 | 0 | 2 |  |
