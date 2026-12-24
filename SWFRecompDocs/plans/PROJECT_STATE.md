@@ -189,7 +189,8 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
   browser defines as `0`; the scan does not see those.
 - **Status:** ACTIVE. It is a local ladder between sessions.
 - **Next steps, in order:** (1) the two memory-safety gates, `dlr_rebase_queue_cb` and `dlr_scrub_queue_cb` (`tag.c`): a display list
-  that grows can leave queued constructors with a stale pointer; (2) the other 16 `unprobed` gates, one probe movie each.
+  that grows can leave queued constructors with a stale pointer; (2) clicks inside a loaded movie do nothing in the browser (Doodle Jump and
+  Snake loaded into a clip; cause unknown, not checked natively); (3) the other 16 `unprobed` gates, one probe movie each.
 - **Ruled out:**
   - "Browser gaps are action.c arms." The eager-init, advance-order and parked-frame gaps were in `tag.c`/`swf.c` (arc §28 standing verdicts).
   - The action.c-only `SWF_BROWSER_ARMS_TU` harness as a verdict. Confirm in the real browser via child_probe (memory `browser-wasm-gate-inventory`, s27).
