@@ -1794,6 +1794,17 @@ static int ng_measure_substr_twips(int font_idx, int em, u16 font_height,
 	return w;
 }
 
+// SWF 8 and up: a word broken by characters keeps its trailing spaces on its
+// last line, as an unbroken word does. Returns the end of the line that broke at
+// `brk` in the segment [.., seg_end): past the spaces when only they are left.
+// Flash golden: gnash TextField.as:972, 6 px of room, widest line "o " = 10 px.
+static size_t ng_hang_spaces_after_break(const char* text, size_t brk, size_t seg_end)
+{
+	size_t p = brk;
+	while (p < seg_end && text[p] == ' ') p++;
+	return p == seg_end ? p : brk;
+}
+
 static int ng_wrap_count_lines(int font_idx, int em, u16 font_height,
     const char* text, size_t text_len, int field_width_twips, int swf_version,
     int left_margin_twips, int right_margin_twips, int indent_twips,
@@ -1977,6 +1988,13 @@ static int ng_wrap_count_lines(int font_idx, int em, u16 font_height,
 				last_fitting_w = ng_measure_substr_twips(font_idx, em, font_height, text, seg_start, last_fitting_pos, letter_spacing_twips);
 			}
 			if (last_fitting_w > max_line_w) max_line_w = last_fitting_w;
+			if (is_swf8) {
+				size_t hang_end = ng_hang_spaces_after_break(text, (size_t)last_fitting_pos, seg_end);
+				if (hang_end > (size_t)last_fitting_pos) {
+					last_fitting_pos = (int)hang_end;
+					last_fitting_w = ng_measure_substr_twips(font_idx, em, font_height, text, seg_start, hang_end, letter_spacing_twips);
+				}
+			}
 			if (last_fitting_w > max_line_w_full) max_line_w_full = last_fitting_w;
 			line_count++;
 			cur_line_w = 0;
@@ -2498,6 +2516,7 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 					cur_line_w = 0;
 					cur_line_max_fh = 0;
 					cur_avail = base_avail;
+					if (is_swf8) last_fitting_pos = ng_hang_spaces_after_break(hline, last_fitting_pos, seg_end);
 					seg_start = last_fitting_pos;
 				} else {
 					u16 fh = cur_line_max_fh > 0 ? cur_line_max_fh : base_font_height;

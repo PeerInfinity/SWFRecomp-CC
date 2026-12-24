@@ -2012,6 +2012,24 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-
   sharper; a `Bitmap` is filtered as Flash does. Ruffle does none of it.
 - UNVERIFIED: `mouseX` / `mouseY` in a turned object, filters, masks and `BitmapData.draw` of one (ours: flat), an object behind the eye.
 
+## s32 AVM1 text fields: removed fields, borrowed `getBounds`, `replaceSel`, root `_parent`, input autoSize, broken words (s32 w1-gnash-textfield, 2026-12-24)
+
+**Tests:** `from_gnash/actionscript.all/TextField-v6`, `-v7`, `-v8` (goldens `output.fp13-17.txt`, recorded from Flash).
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__TextField-v{6,7,8}.r1.txt` (FP32 LNX). They
+equal the goldens except on the lines that depend on the device font: there Times New Roman replaced the Noto Sans of the goldens.
+Ruffle's output is the `output.fp13-17.ruffle.txt` next to each golden. Line numbers are those of gnash's `TextField.as`.
+
+- **`typeof` of a variable that holds a removed field** (811, 816) is `movieclip`, until a field takes the name again. Ruffle: `object`.
+- **`TextField.prototype.getBounds = MovieClip.prototype.getBounds`** (848, 853) works: it answers the field's box. Ruffle: undefined.
+- **`replaceSel()`** without an argument (1128) does nothing; below SWF 8 **`replaceSel("")`** on a range (1115) does nothing either. Ruffle
+  replaces the range: by nothing, or by `undefined` when a SWF 7+ call has no argument.
+- **`_parent = x` on the root timeline** (1199, there through `with (field)`) makes a variable that `_root._parent` then reads. Ruffle drops it.
+- **Width of an input field with `autoSize`** (1016, 1020): 2.5 px for the caret, as in Ruffle, but a device-font field gets a whole number of pixels, from the
+  unrounded advances: 63 in Noto Sans, 56 in Times New Roman. Ruffle: 62.5. The exact rounding is fitted to these two values.
+- **A word broken by characters, SWF 8 and up** (972) keeps its trailing space on its last line: `textWidth` 10, the width of `"o "`. Ruffle: 9.
+
+**Decision for all:** match Flash. Prune criterion: Ruffle passes the three rows.
+
 ## s32 seven LOW goldens that are not Flash (s32 coordinator, 2026-12-24)
 
 Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/` (FP32 at quality LOW, Linux and Windows; `RESULTS.txt`).
