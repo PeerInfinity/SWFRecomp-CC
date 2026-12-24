@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# The golden is Flash's picture. What differs is the antialiasing of the glyphs, in the
+# flat field as in the turned ones.
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 5700
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 150
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

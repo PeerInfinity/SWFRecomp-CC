@@ -946,3 +946,7 @@ regression/avm2_bitmap_keep                         # the same, AVM2            
 regression/lowq_flat_probe                          # curves flat at one end, LOW       1 cmp
 regression/lowq_turnback_probe                      # curves that turn back in y, LOW   1 cmp
 regression/lowq_thin_curve_probe                    # curved strokes 1 to 3 px, LOW     1 cmp
+# s32 w1-3d-objects: turned objects painted through a flat bitmap, text included; the parts of a cubic (FP32)
+regression/avm2_turned_container
+regression/avm2_cubic_split                         # gfx_add_cubic_part            1 cmp
+regression/avm2_turned_text                         # render_webgpu_*_turned_layer  1 cmp

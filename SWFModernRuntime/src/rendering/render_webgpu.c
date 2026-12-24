@@ -3991,6 +3991,7 @@ static void high_put_target(float* t, int w, int h)
 }
 #endif
 
+static void turned_layers_new_frame(void);   // with render_webgpu_begin_turned_layer
 static void lowq_upload_stage(WebGPURenderContext* ctx, const float* m)
 {
 #if MSAA_SAMPLES == 1
@@ -4199,6 +4200,7 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 	ctx->mask_capture_depth = 0;
 	ctx->mask_save_sp = 0;
 
+	turned_layers_new_frame();
 	WGPURenderPassDescriptor rp_desc = {0};
 	rp_desc.label = WGPU_LABEL("render_pass");
 	rp_desc.colorAttachmentCount = 1;
@@ -9033,6 +9035,7 @@ int render_webgpu_begin_child_layer(WebGPURenderContext* ctx)
 	return 1;
 }
 
+static void note_pass_target(WGPUTextureView view, WGPUTextureView msaa, WGPUTextureView ds);
 void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 {
 	float group_off = 0.0f;
@@ -9063,6 +9066,7 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	ds_att.stencilLoadOp = WGPULoadOp_Load;
 	ds_att.stencilStoreOp = WGPUStoreOp_Store;
 	WGPURenderPassDescriptor rp_desc = {0};
+	note_pass_target(ctx->filter_view_a, ctx->filter_msaa_view, ctx->filter_ds_view);
 	rp_desc.label = WGPU_LABEL("offscreen_pass_resume");
 	rp_desc.colorAttachmentCount = 1;
 	rp_desc.colorAttachments = &color_att;
@@ -9147,6 +9151,16 @@ static int nested_b_swap(WebGPURenderContext* ctx, int level)
 	WGPUTextureView v = ctx->filter_view_b; ctx->filter_view_b = g_nested_b_view[level]; g_nested_b_view[level] = v;
 	return 1;
 }
+
+// Where the open pass draws, NULL = the main surface: begin_turned_layer comes back to it.
+static WGPUTextureView g_pass_view, g_pass_msaa, g_pass_ds;
+static void note_pass_target(WGPUTextureView view, WGPUTextureView msaa, WGPUTextureView ds)
+{
+	g_pass_view = view;
+	g_pass_msaa = msaa;
+	g_pass_ds = ds;
+}
+
 static void begin_group_pass_on(WebGPURenderContext* ctx, WGPUTextureView view,
                                 WGPUTextureView msaa_view, WGPUTextureView ds_view)
 {
@@ -9170,6 +9184,7 @@ static void begin_group_pass_on(WebGPURenderContext* ctx, WGPUTextureView view,
 	ds_att.stencilLoadOp = WGPULoadOp_Load;
 	ds_att.stencilStoreOp = WGPUStoreOp_Store;
 	WGPURenderPassDescriptor rp_desc = {0};
+	note_pass_target(view, msaa_view, ds_view);
 	rp_desc.label = WGPU_LABEL("nested_filter_group_resume");
 	rp_desc.colorAttachmentCount = 1;
 	rp_desc.colorAttachments = &color_att;
@@ -9259,6 +9274,7 @@ void render_webgpu_resume_pass(WebGPURenderContext* ctx)
 	ds_att.stencilStoreOp = WGPUStoreOp_Store;
 
 	WGPURenderPassDescriptor rp_desc = {0};
+	note_pass_target(NULL, NULL, NULL);
 	rp_desc.label = WGPU_LABEL("resume_pass");
 	rp_desc.colorAttachmentCount = 1;
 	rp_desc.colorAttachments = &color_att;
@@ -9543,6 +9559,7 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 	ds_att.stencilClearValue = 0;
 
 	WGPURenderPassDescriptor rp_desc = {0};
+	note_pass_target(ctx->filter_view_a, ctx->filter_msaa_view, ds_att.view);
 	rp_desc.label = WGPU_LABEL("offscreen_pass");
 	rp_desc.colorAttachmentCount = 1;
 	rp_desc.colorAttachments = &color_att;
@@ -10657,11 +10674,370 @@ void render_webgpu_run_color_matrix(WebGPURenderContext* ctx, const float* m20)
 }
 
 // ---------------------------------------------------------------------------
+// The bitmap of an object with a 3D property. Flash paints such an object flat, one
+// texel per local pixel, and stretches that over the projected quad, from the centre
+// of the first texel to the centre of the last, with a bilinear filter (FP32,
+// regression/avm2_turned_paint, avm2_turned_text). Between begin and end every draw
+// lands in the bitmap, whose own stage is the box (x0, y0, w, h), in whole pixels of
+// the object's space. The textures are kept from frame to frame by size, so an object
+// that stays the same size allocates nothing. Not nested; the caller draws the
+// geometry itself when begin returns 0.
+// ---------------------------------------------------------------------------
+#define TURNED_LAYER_MAX 64
+#define TURNED_LAYER_TEXELS (4u << 20)
+
+typedef struct
+{
+	u32 w, h;
+	u32 frame;   // the frame that used it last
+	WGPUTexture tex, msaa, ds;
+	WGPUTextureView view, msaa_view, ds_view;
+	WGPUBuffer stage_buf, quad_buf;
+	WGPUBindGroup stage_bg, quad_bg;
+} TurnedLayer;
+
+static TurnedLayer g_turned_layers[TURNED_LAYER_MAX];
+static u32 g_turned_frame = 1;
+static WGPURenderPipeline g_turned_pipeline;
+static WGPUSampler g_turned_sampler;
+static struct
+{
+	TurnedLayer* open;
+	int width, height;
+	float x0, y0, scale;   // the box's corner (twips); the outer stage_scale
+	const float* stage;
+	float stage_copy[16], own[16];
+	WGPUBindGroup uniform_bg;
+	WGPUTextureView view, msaa, ds;
+	u32 mask_ref;
+	int mask_capture_depth;
+} g_turned;
+
+static void turned_layers_new_frame(void)
+{
+	g_turned_frame++;
+	note_pass_target(NULL, NULL, NULL);
+}
+
+static const char* turned_layer_wgsl =
+	"struct Q { m: mat4x4f, rect: vec4f, size: vec4f };\n"
+	"@group(0) @binding(0) var tex: texture_2d<f32>;\n"
+	"@group(0) @binding(1) var samp: sampler;\n"
+	"@group(0) @binding(2) var<uniform> q: Q;\n"
+	"struct VSOut { @builtin(position) pos: vec4f, @location(0) texel: vec2f };\n"
+	"@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> VSOut {\n"
+	"  var c = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0),\n"
+	"                          vec2f(1.0, 0.0), vec2f(1.0, 1.0), vec2f(0.0, 1.0));\n"
+	"  var out: VSOut;\n"
+	"  out.pos = q.m * vec4f(mix(q.rect.xy, q.rect.zw, c[vi]), 0.0, 1.0);\n"
+	"  out.texel = 0.5 + c[vi] * (q.size.xy - 1.0);\n"
+	"  return out;\n"
+	"}\n"
+	"@fragment fn fs_main(@location(0) texel: vec2f) -> @location(0) vec4f {\n"
+	"  return textureSampleLevel(tex, samp, texel / q.size.xy, 0.0);\n"
+	"}\n";
+
+static int turned_pipeline_ready(WebGPURenderContext* ctx)
+{
+	if (g_turned_pipeline != NULL) return 1;
+	WGPUSamplerDescriptor sd = {0};
+	sd.label = WGPU_LABEL("turned_layer_sampler");
+	sd.addressModeU = sd.addressModeV = sd.addressModeW = WGPUAddressMode_ClampToEdge;
+	sd.magFilter = sd.minFilter = WGPUFilterMode_Linear;
+	sd.mipmapFilter = WGPUMipmapFilterMode_Nearest;
+	sd.lodMaxClamp = 32.0f;
+	sd.maxAnisotropy = 1;
+	g_turned_sampler = wgpuDeviceCreateSampler(ctx->device, &sd);
+
+	WGPUShaderModule sm = create_shader(ctx->device, turned_layer_wgsl, "turned_layer_shader");
+	WGPUBlendState bs = {0};   // premultiplied over
+	bs.color.srcFactor = WGPUBlendFactor_One;
+	bs.color.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
+	bs.color.operation = WGPUBlendOperation_Add;
+	bs.alpha = bs.color;
+	WGPUColorTargetState ct = {0};
+	ct.format = ctx->surface_format;
+	ct.blend = &bs;
+	ct.writeMask = WGPUColorWriteMask_All;
+	WGPUFragmentState fs = {0};
+	fs.module = sm;
+	fs.entryPoint = WGPU_LABEL("fs_main");
+	fs.targetCount = 1;
+	fs.targets = &ct;
+	WGPUDepthStencilState ds = {0};   // inside the clip that is open
+	ds.format = WGPUTextureFormat_Depth24PlusStencil8;
+	ds.depthWriteEnabled = 0;
+	ds.depthCompare = WGPUCompareFunction_Always;
+	ds.stencilFront.compare = WGPUCompareFunction_Equal;
+	ds.stencilFront.failOp = WGPUStencilOperation_Keep;
+	ds.stencilFront.depthFailOp = WGPUStencilOperation_Keep;
+	ds.stencilFront.passOp = WGPUStencilOperation_Keep;
+	ds.stencilBack = ds.stencilFront;
+	ds.stencilReadMask = 0xFF;
+	ds.stencilWriteMask = 0x00;
+	WGPURenderPipelineDescriptor rpd = {0};
+	rpd.label = WGPU_LABEL("turned_layer_pipeline");
+	rpd.vertex.module = sm;
+	rpd.vertex.entryPoint = WGPU_LABEL("vs_main");
+	rpd.fragment = &fs;
+	rpd.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+	rpd.multisample.count = MSAA_SAMPLES;
+	rpd.multisample.mask = 0xFFFFFFFF;
+	rpd.depthStencil = &ds;
+	g_turned_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+	wgpuShaderModuleRelease(sm);
+	return g_turned_pipeline != NULL && g_turned_sampler != NULL;
+}
+
+static void turned_layer_release(TurnedLayer* l)
+{
+	if (l->quad_bg) wgpuBindGroupRelease(l->quad_bg);
+	if (l->stage_bg) wgpuBindGroupRelease(l->stage_bg);
+	if (l->quad_buf) wgpuBufferRelease(l->quad_buf);
+	if (l->stage_buf) wgpuBufferRelease(l->stage_buf);
+	if (l->view) wgpuTextureViewRelease(l->view);
+	if (l->msaa_view) wgpuTextureViewRelease(l->msaa_view);
+	if (l->ds_view) wgpuTextureViewRelease(l->ds_view);
+	if (l->tex) wgpuTextureRelease(l->tex);
+	if (l->msaa) wgpuTextureRelease(l->msaa);
+	if (l->ds) wgpuTextureRelease(l->ds);
+	memset(l, 0, sizeof(*l));
+}
+
+static void turned_layers_free(void)
+{
+	for (int i = 0; i < TURNED_LAYER_MAX; i++) turned_layer_release(&g_turned_layers[i]);
+	if (g_turned_pipeline) { wgpuRenderPipelineRelease(g_turned_pipeline); g_turned_pipeline = NULL; }
+	if (g_turned_sampler) { wgpuSamplerRelease(g_turned_sampler); g_turned_sampler = NULL; }
+}
+
+static WGPUTexture turned_texture(WebGPURenderContext* ctx, u32 w, u32 h, WGPUTextureFormat format,
+                                  u32 samples, WGPUTextureUsage usage)
+{
+	WGPUTextureDescriptor td = {0};
+	td.label = WGPU_LABEL("turned_layer");
+	td.dimension = WGPUTextureDimension_2D;
+	td.size = (WGPUExtent3D){w, h, 1};
+	td.format = format;
+	td.mipLevelCount = 1;
+	td.sampleCount = samples;
+	td.usage = usage;
+	return wgpuDeviceCreateTexture(ctx->device, &td);
+}
+
+// A layer of that size this frame has not used yet: a kept one, else a new one in a
+// free slot or in place of the one unused for longest.
+static TurnedLayer* turned_layer_acquire(WebGPURenderContext* ctx, u32 w, u32 h)
+{
+	TurnedLayer* pick = NULL;
+	for (int i = 0; i < TURNED_LAYER_MAX; i++)
+	{
+		TurnedLayer* l = &g_turned_layers[i];
+		if (l->frame == g_turned_frame) continue;
+		if (l->w == w && l->h == h) { l->frame = g_turned_frame; return l; }
+		if (pick == NULL || l->frame < pick->frame) pick = l;
+	}
+	if (pick == NULL) return NULL;
+	turned_layer_release(pick);
+	pick->tex = turned_texture(ctx, w, h, ctx->surface_format, 1,
+		WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding);
+	pick->ds = turned_texture(ctx, w, h, WGPUTextureFormat_Depth24PlusStencil8, MSAA_SAMPLES,
+		WGPUTextureUsage_RenderAttachment);
+#if MSAA_SAMPLES != 1
+	pick->msaa = turned_texture(ctx, w, h, ctx->surface_format, MSAA_SAMPLES,
+		WGPUTextureUsage_RenderAttachment);
+#endif
+	WGPUBufferDescriptor bd = {0};
+	bd.label = WGPU_LABEL("turned_layer_uniform");
+	bd.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
+	bd.size = 64;
+	pick->stage_buf = wgpuDeviceCreateBuffer(ctx->device, &bd);
+	bd.size = 96;
+	pick->quad_buf = wgpuDeviceCreateBuffer(ctx->device, &bd);
+	if (pick->tex == NULL || pick->ds == NULL || pick->stage_buf == NULL || pick->quad_buf == NULL)
+	{
+		turned_layer_release(pick);
+		return NULL;
+	}
+	pick->view = wgpuTextureCreateView(pick->tex, NULL);
+	pick->ds_view = wgpuTextureCreateView(pick->ds, NULL);
+	if (pick->msaa != NULL) pick->msaa_view = wgpuTextureCreateView(pick->msaa, NULL);
+
+	WGPUBindGroupEntry e[3] = {0};
+	e[0].binding = 0;
+	e[0].buffer = pick->stage_buf;
+	e[0].size = 64;
+	e[1].binding = 1;
+	e[1].buffer = ctx->transform_id_buf;
+	e[1].size = 16;
+	WGPUBindGroupDescriptor bgd = {0};
+	bgd.label = WGPU_LABEL("turned_layer_bg");
+	bgd.layout = ctx->vertex_uniform_bgl;
+	bgd.entryCount = 2;
+	bgd.entries = e;
+	pick->stage_bg = wgpuDeviceCreateBindGroup(ctx->device, &bgd);
+	memset(e, 0, sizeof(e));
+	e[0].binding = 0;
+	e[0].textureView = pick->view;
+	e[1].binding = 1;
+	e[1].sampler = g_turned_sampler;
+	e[2].binding = 2;
+	e[2].buffer = pick->quad_buf;
+	e[2].size = 96;
+	WGPUBindGroupLayout bgl = wgpuRenderPipelineGetBindGroupLayout(g_turned_pipeline, 0);
+	bgd.layout = bgl;
+	bgd.entryCount = 3;
+	pick->quad_bg = wgpuDeviceCreateBindGroup(ctx->device, &bgd);
+	wgpuBindGroupLayoutRelease(bgl);
+	pick->w = w;
+	pick->h = h;
+	pick->frame = g_turned_frame;
+	return pick;
+}
+
+int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u32 w, u32 h)
+{
+	if (!ctx->renderer_ok || ctx->render_pass == NULL || g_turned.open != NULL
+	    || ctx->mask_capture_depth > 0) return 0;
+	const u32 dmax = ctx->max_texture_dimension_2d ? ctx->max_texture_dimension_2d : 8192;
+	if (w == 0 || h == 0 || w > dmax || h > dmax || w > TURNED_LAYER_TEXELS / h) return 0;
+	if (!turned_pipeline_ready(ctx)) return 0;
+	TurnedLayer* l = turned_layer_acquire(ctx, w, h);
+	if (l == NULL) return 0;
+
+	render_webgpu_suspend_pass(ctx);
+	g_turned.open = l;
+	g_turned.width = ctx->width;
+	g_turned.height = ctx->height;
+	g_turned.scale = ctx->stage_scale;
+	g_turned.stage = ctx->stage_to_ndc;
+	memcpy(g_turned.stage_copy, hairline_stage, sizeof(g_turned.stage_copy));
+	g_turned.uniform_bg = ctx->vertex_uniform_bg;
+	g_turned.view = g_pass_view;
+	g_turned.msaa = g_pass_msaa;
+	g_turned.ds = g_pass_ds;
+	g_turned.mask_ref = ctx->mask_ref;
+	g_turned.mask_capture_depth = ctx->mask_capture_depth;
+	g_turned.x0 = (float) x0 * 20.0f;
+	g_turned.y0 = (float) y0 * 20.0f;
+
+	float* m = g_turned.own;
+	memset(m, 0, sizeof(g_turned.own));
+	m[0] = 0.1f / (float) w;
+	m[5] = -0.1f / (float) h;
+	m[10] = m[15] = 1.0f;
+	m[12] = -1.0f - g_turned.x0 * m[0];
+	m[13] = 1.0f - g_turned.y0 * m[5];
+	ctx->width = (int) w;
+	ctx->height = (int) h;
+	ctx->stage_scale = 1.0f;
+	ctx->stage_to_ndc = m;
+	ctx->vertex_uniform_bg = l->stage_bg;
+	ctx->mask_ref = 0;
+	ctx->offscreen_depth++;
+	hairline_note_stage(m);
+	float t[16];
+	memcpy(t, m, sizeof(t));
+#if MSAA_SAMPLES == 1
+	lowq_put_target(t, (int) w, (int) h, 0);
+#else
+	high_put_target(t, (int) w, (int) h);
+#endif
+	wgpuQueueWriteBuffer(ctx->queue, l->stage_buf, 0, t, sizeof(t));
+
+	WGPURenderPassColorAttachment color_att = {0};
+	color_att.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
+#if MSAA_SAMPLES == 1
+	color_att.view = l->view;
+	color_att.storeOp = WGPUStoreOp_Store;
+#else
+	color_att.view = l->msaa_view;
+	color_att.resolveTarget = l->view;
+	color_att.storeOp = WGPUStoreOp_Discard;
+#endif
+	color_att.loadOp = WGPULoadOp_Clear;
+	WGPURenderPassDepthStencilAttachment ds_att = {0};
+	ds_att.view = l->ds_view;
+	ds_att.depthLoadOp = WGPULoadOp_Clear;
+	ds_att.depthStoreOp = WGPUStoreOp_Discard;
+	ds_att.depthClearValue = 1.0f;
+	ds_att.stencilLoadOp = WGPULoadOp_Clear;
+	ds_att.stencilStoreOp = WGPUStoreOp_Discard;
+	WGPURenderPassDescriptor rp_desc = {0};
+	rp_desc.label = WGPU_LABEL("turned_layer_pass");
+	rp_desc.colorAttachmentCount = 1;
+	rp_desc.colorAttachments = &color_att;
+	rp_desc.depthStencilAttachment = &ds_att;
+	ctx->render_pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
+	restore_draw_pipeline(ctx);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
+	return 1;
+}
+
+// Back to the pass that was open, and draws the bitmap there. `world`: the object's
+// space (twips) -> stage twips, column-major, its fourth row the perspective divisor.
+// NULL = draw nothing.
+void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world)
+{
+	TurnedLayer* l = g_turned.open;
+	if (l == NULL) return;
+	g_turned.open = NULL;
+	render_webgpu_suspend_pass(ctx);
+	ctx->width = g_turned.width;
+	ctx->height = g_turned.height;
+	ctx->stage_scale = g_turned.scale;
+	ctx->stage_to_ndc = g_turned.stage;
+	ctx->vertex_uniform_bg = g_turned.uniform_bg;
+	ctx->mask_ref = g_turned.mask_ref;
+	ctx->mask_capture_depth = g_turned.mask_capture_depth;
+	ctx->offscreen_depth--;
+	hairline_note_stage(g_turned.stage_copy);
+	if (g_turned.view != NULL)
+		begin_group_pass_on(ctx, g_turned.view, g_turned.msaa, g_turned.ds);
+	else
+		render_webgpu_resume_pass(ctx);
+	if (world == NULL) return;
+
+	float q[24], s[16];
+	memcpy(s, g_turned.stage_copy, sizeof(s));
+	if (ctx->filter_pad > 0)   // the padded target's stage matrix (begin_offscreen_pass)
+	{
+		const float kx = (float) ctx->width / (float) (ctx->width + 2 * ctx->filter_pad);
+		const float ky = (float) ctx->height / (float) (ctx->height + 2 * ctx->filter_pad);
+		s[0] *= kx; s[4] *= kx; s[12] *= kx;
+		s[1] *= ky; s[5] *= ky; s[13] *= ky;
+	}
+	for (int c = 0; c < 4; c++)
+		for (int r = 0; r < 4; r++)
+			q[c * 4 + r] = s[r] * world[c * 4] + s[4 + r] * world[c * 4 + 1]
+			             + s[8 + r] * world[c * 4 + 2] + s[12 + r] * world[c * 4 + 3];
+	q[16] = g_turned.x0;
+	q[17] = g_turned.y0;
+	q[18] = g_turned.x0 + (float) l->w * 20.0f;
+	q[19] = g_turned.y0 + (float) l->h * 20.0f;
+	q[20] = (float) l->w;
+	q[21] = (float) l->h;
+	q[22] = q[23] = 0.0f;
+	wgpuQueueWriteBuffer(ctx->queue, l->quad_buf, 0, q, sizeof(q));
+	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, g_turned_pipeline);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, l->quad_bg, 0, NULL);
+	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
+	wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
+	restore_draw_pipeline(ctx);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
+}
+
+// ---------------------------------------------------------------------------
 // render_webgpu_free: release all GPU resources
 // ---------------------------------------------------------------------------
 void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 {
 	(void)app_context;
+	turned_layers_free();
 	release_color_matrix_resources();
 
 	// Nested-filter backdrop twins (render_webgpu_begin_nested_filter). Only

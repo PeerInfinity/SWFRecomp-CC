@@ -1,14 +1,13 @@
 num_ticks = 1
 
-# Flash stretches a flat bitmap of each object over its quad and filters it; we
-# draw the geometry, so the edges inside a shape are sharper than Flash's.
+# Flash stretches a flat bitmap of each object over its quad and filters it; so do we.
 [[image_comparisons.output.checks]]
 tolerance = 16
-max_outliers = 6400
+max_outliers = 20
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 300
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

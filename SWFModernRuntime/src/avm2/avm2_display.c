@@ -4864,23 +4864,25 @@ static void m3d_eye(double c[2], double* focal)
 }
 
 // A local point as the perspective shows it, to a quarter of a pixel. 0 = behind the
-// eye (UNVERIFIED what Flash does there).
+// eye: `out` is still the mirrored place the division gives, which is what Flash's
+// localToGlobal answers there (regression/avm2_turned_container); a box has none.
 static int xf3_project(const Xf3* m, double x, double y, double out[2])
 {
 	double c[2], focal;
 	m3d_eye(c, &focal);
 	const double w = 1.0 + (x * m->v[0][2] + y * m->v[1][2] + m->v[3][2]) / focal;
 	out[0] = out[1] = 0.0;
-	if (!(w > 0.0) || !isfinite(w)) return 0;
+	if (w == 0.0 || !isfinite(w)) return 0;
 	for (int k = 0; k < 2; k++)
 	{
 		const double p = c[k] + (x * m->v[0][k] + y * m->v[1][k] + m->v[3][k] - c[k]) / w;
 		out[k] = nearbyint(p / 5.0) * 5.0;
 	}
-	return 1;
+	return w > 0.0;
 }
 
-// The local point (z = 0) seen at a stage point, to the nearest twip.
+// The local point (z = 0) seen at a stage point, to the nearest twip. 0 = none, or one
+// behind the eye, which `lx`, `ly` still hold (globalToLocal answers it).
 static int xf3_unproject(const Xf3* m, double px, double py, double* lx, double* ly)
 {
 	double c[2], focal, a[2][2], b[2];
@@ -4898,10 +4900,9 @@ static int xf3_unproject(const Xf3* m, double px, double py, double* lx, double*
 	if (det == 0.0 || !isfinite(det)) return 0;
 	const double x = (b[0] * a[1][1] - b[1] * a[0][1]) / det;
 	const double y = (b[1] * a[0][0] - b[0] * a[1][0]) / det;
-	if (!(1.0 + (x * m->v[0][2] + y * m->v[1][2] + m->v[3][2]) / focal > 0.0)) return 0;
 	*lx = nearbyint(x);
 	*ly = nearbyint(y);
-	return 1;
+	return 1.0 + (x * m->v[0][2] + y * m->v[1][2] + m->v[3][2]) / focal > 0.0;
 }
 
 // Stage twips -> local twips for the hit tests.
@@ -5279,6 +5280,17 @@ static Avm2Value do_local3d_to_global(Avm2Activation* act)
 	return avm2_class_construct(ctx, avm2_display_point_class(ctx), args, 2);
 }
 
+// The box hitTestObject compares. A flat object inside a turned one has an empty box at
+// the stage's origin, which still touches others (regression/avm2_turned_container),
+// as hitTestPoint finds nothing in it either.
+static Rect hit_object_box(Avm2Context* ctx, Avm2Object* obj)
+{
+	const Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
+	if (ext != NULL && !ext->is_3d && m3d_in_chain(ctx, ext->parent))
+		return (Rect) { 1, 0, 0, 0, 0 };
+	return stage_bounds(ctx, obj);
+}
+
 static Avm2Value do_hit_test_object(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
@@ -5294,7 +5306,7 @@ static Avm2Value do_hit_test_object(Avm2Activation* act)
 	// world_bounds applies pending autosize bounds on TextFields.
 	avm2_text_apply_pending_bounds(ctx, self);
 	avm2_text_apply_pending_bounds(ctx, other);
-	Rect ra = stage_bounds(ctx, self), rb = stage_bounds(ctx, other);
+	Rect ra = hit_object_box(ctx, self), rb = hit_object_box(ctx, other);
 	int hit = ra.valid && rb.valid
 	          && ra.xmin <= rb.xmax && rb.xmin <= ra.xmax
 	          && ra.ymin <= rb.ymax && rb.ymin <= ra.ymax;
@@ -5378,22 +5390,62 @@ static int m3d_size_px(Avm2Context* ctx, Avm2Object* obj, double out[2])
 	Rect r = { 0, 0, 0, 0, 0 };
 	out[0] = out[1] = 0.0;
 	if (!m3d_is_finite(ext->m3d) && ext->is_3d) return 1;
-	(void) m3d_bounds(ctx, obj, parent, &m, &r);
+	if (!ext->is_3d && parent != NULL)
+	{
+		// Flat, with something turned inside: its own box first, to the twip, then its
+		// matrix, a half up. The scale is the one that was set, not the 16.16 one of the
+		// matrix (six sizes, regression/avm2_turned_container).
+		Rect own = { 0, 0, 0, 0, 0 };
+		const Mat id = mat_identity();
+		(void) m3d_bounds(ctx, obj, obj, &id, &own);
+		double k[4] = { m.a, m.b, m.c, m.d };
+		if (ext->scale_rot_cached && ext->skew == 0.0)
+		{
+			const double turn = ext->rotation_deg * (M_PI / 180.0);
+			k[0] = ext->scale_x * cos(turn);
+			k[1] = ext->scale_x * sin(turn);
+			k[2] = -ext->scale_y * sin(turn);
+			k[3] = ext->scale_y * cos(turn);
+		}
+		for (int i = 0; own.valid && i < 4; i++)
+		{
+			const double x = (i & 1) ? own.xmax : own.xmin;
+			const double y = (i & 2) ? own.ymax : own.ymin;
+			rect_union_point(&r, floor(k[0] * x + k[2] * y + 0.5),
+			                 floor(k[1] * x + k[3] * y + 0.5));
+		}
+	}
+	else
+		(void) m3d_bounds(ctx, obj, parent, &m, &r);
 	out[0] = rect_width_px(&r);
 	out[1] = rect_height_px(&r);
 	return 1;
+}
+
+// The same for a getter. A field on the stage reads its box in perspective too
+// (regression/avm2_turned_text), any other its flat size (avm2/edittext_autosize_lazy_bounds_props).
+static int m3d_getter_size(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext,
+                           double out[2])
+{
+	if (!g_m3d_any) return 0;
+	if (ext->edittext != NULL)
+	{
+		if (!is_on_stage(ctx, obj)) return 0;
+		avm2_text_apply_pending_bounds(ctx, obj);
+	}
+	return m3d_size_px(ctx, obj, out);
 }
 
 static Avm2Value do_get_width(Avm2Activation* act)
 {
 	Avm2DisplayObjectExt* ext = this_display(act);
 	if (ext == NULL) return avm2_number(0);
+	double size[2];
+	if (m3d_getter_size(act->ctx, this_obj(act), ext, size)) return avm2_number(size[0]);
 	if (ext->edittext != NULL)
 	{
 		return avm2_number(avm2_text_get_width_px(act->ctx, this_obj(act)));
 	}
-	double size[2];
-	if (m3d_size_px(act->ctx, this_obj(act), size)) return avm2_number(size[0]);
 	Rect r = display_bounds(act->ctx, this_obj(act), 1);
 	return avm2_number(rect_width_px(&r));
 }
@@ -5402,12 +5454,12 @@ static Avm2Value do_get_height(Avm2Activation* act)
 {
 	Avm2DisplayObjectExt* ext = this_display(act);
 	if (ext == NULL) return avm2_number(0);
+	double size[2];
+	if (m3d_getter_size(act->ctx, this_obj(act), ext, size)) return avm2_number(size[1]);
 	if (ext->edittext != NULL)
 	{
 		return avm2_number(avm2_text_get_height_px(act->ctx, this_obj(act)));
 	}
-	double size[2];
-	if (m3d_size_px(act->ctx, this_obj(act), size)) return avm2_number(size[1]);
 	Rect r = display_bounds(act->ctx, this_obj(act), 1);
 	return avm2_number(rect_height_px(&r));
 }
@@ -9608,8 +9660,8 @@ static Avm2Class* g_graphics_class;
 
 // T4 Part B — runtime Graphics geometry recording. One recorded pen command
 // (pixels; cx/cy = quadratic control for CURVE). type: 0 move, 1 line, 2 curve,
-// 3 = one quadratic of a cubic's lyon approximation (unquantized, flattened at
-// 0.8 * tol; see gfx_add_cubic).
+// 3 = one of the quadratics Flash makes of a cubic (flattened at 0.8 * tol; see
+// gfx_add_cubic).
 typedef struct { uint8_t type; float x, y, cx, cy; } Avm2GfxCmd;
 
 // A non-solid STROKE style. Ruffle models a stroke as a fill applied to the
@@ -11678,69 +11730,66 @@ static Avm2Value gfx_draw_round_rect_complex(Avm2Activation* act)
 	return avm2_undefined();
 }
 
-// Port of lyon_geom 1.0.6 `CubicBezierSegment::for_each_flattened_with_t`,
-// which is how Ruffle's tessellator flattens a drawing-API cubic. Ruffle keeps
-// the cubic itself (anchors and controls in whole twips like every pen
-// command); lyon splits it into num_quadratics(0.4 * tol) equal-t sub-cubics
-// (`split_range`), turns each into one quadratic (`to_quadratic`) and flattens
-// that at 0.8 * tol. The derived quadratics are NOT re-quantized to twips, so
-// they are recorded as cmd type 3, which gfx_flatten_cmds flattens at the
-// 0.8 * tol. All arithmetic is f32 in lyon's operation order.
+// Flash draws a cubic as quadratics: it is halved until a single quadratic misses it by
+// no more than half a pixel, |p3 - 3 c2 + 3 c1 - p0| * sqrt(3) / 36, and each piece's
+// control point is (3 (c1 + c2) - p0 - p3) / 4, all to the nearest twip. FP32 picture,
+// regression/avm2_cubic_split: nine cubics give the limit as 0.48 to 0.67 px, and their
+// thick outlines show each joint. Recorded as cmd type 3 (gfx_flatten_cmds).
+static void gfx_add_cubic_part(Avm2GraphicsExt* g, const double p[4][2], int depth)
+{
+	double e[2];
+	for (int k = 0; k < 2; k++) e[k] = p[3][k] - 3.0 * p[2][k] + 3.0 * p[1][k] - p[0][k];
+	if (depth > 0 && hypot(e[0], e[1]) * sqrt(3.0) / 36.0 > 10.0)
+	{
+		double l[4][2], r[4][2];
+		for (int k = 0; k < 2; k++)
+		{
+			const double m = nearbyint((p[1][k] + p[2][k]) / 2.0);
+			l[0][k] = p[0][k];
+			r[3][k] = p[3][k];
+			l[1][k] = nearbyint((p[0][k] + p[1][k]) / 2.0);
+			r[2][k] = nearbyint((p[2][k] + p[3][k]) / 2.0);
+			l[2][k] = nearbyint((l[1][k] + m) / 2.0);
+			r[1][k] = nearbyint((m + r[2][k]) / 2.0);
+			l[3][k] = r[0][k] = nearbyint((l[2][k] + r[1][k]) / 2.0);
+		}
+		gfx_add_cubic_part(g, l, depth - 1);
+		gfx_add_cubic_part(g, r, depth - 1);
+		return;
+	}
+	if (g->cmd_count >= g->cmd_cap)
+	{
+		g->cmd_cap = g->cmd_cap ? g->cmd_cap * 2 : 64;
+		g->cmds = realloc(g->cmds, g->cmd_cap * sizeof(Avm2GfxCmd));
+	}
+	Avm2GfxCmd* c = &g->cmds[g->cmd_count++];
+	c->type = 3;
+	c->cx = (float) (nearbyint((3.0 * (p[1][0] + p[2][0]) - p[0][0] - p[3][0]) / 4.0) / 20.0);
+	c->cy = (float) (nearbyint((3.0 * (p[1][1] + p[2][1]) - p[0][1] - p[3][1]) / 4.0) / 20.0);
+	c->x = g->pen_x = (float) (p[3][0] / 20.0);
+	c->y = g->pen_y = (float) (p[3][1] / 20.0);
+	g->pen_set = 1;
+}
+
 static void gfx_add_cubic(Avm2GraphicsExt* g, double c1x, double c1y, double c2x,
                           double c2y, double ax, double ay)
 {
-	float f0x = g->pen_x, f0y = g->pen_y;
-	float f1x = (float) gfx_quantize_twips(c1x), f1y = (float) gfx_quantize_twips(c1y);
-	float f2x = (float) gfx_quantize_twips(c2x), f2y = (float) gfx_quantize_twips(c2y);
-	float f3x = (float) gfx_quantize_twips(ax), f3y = (float) gfx_quantize_twips(ay);
-	// num_quadratics_impl(0.4 * tol).
-	float ex = f0x - 3.0f * f1x + 3.0f * f2x - f3x;
-	float ey = f0y - 3.0f * f1y + 3.0f * f2y - f3y;
-	float qtol = CURVE_FLATTEN_TOLERANCE * 0.4f;
-	float nq = ceilf(powf((ex * ex + ey * ey) / (432.0f * qtol * qtol), 1.0f / 6.0f));
-	if (!(nq >= 1.0f)) nq = 1.0f;           // lyon's max(1); also catches NaN
-	if (nq > 1024.0f) nq = 1024.0f;         // non-finite input guard
-	uint32_t n = (uint32_t) nq;
-	float step = 1.0f / nq, t0 = 0.0f;
-	// Derivative hull for split_range: d = (C1 - P0, C2 - C1, P3 - C2).
-	float d0x = f1x - f0x, d0y = f1y - f0y;
-	float d1x = f2x - f1x, d1y = f2y - f1y;
-	float d2x = f3x - f2x, d2y = f3y - f2y;
-	#define GFX_CUB(t, a, b, c, d) ((a) * ((1.0f - (t)) * (1.0f - (t)) * (1.0f - (t))) \
-		+ (b) * 3.0f * ((1.0f - (t)) * (1.0f - (t))) * (t) \
-		+ (c) * 3.0f * (1.0f - (t)) * ((t) * (t)) + (d) * ((t) * (t) * (t)))
-	#define GFX_QUAD(t, a, b, c) ((a) * ((1.0f - (t)) * (1.0f - (t))) \
-		+ (b) * 2.0f * (1.0f - (t)) * (t) + (c) * ((t) * (t)))
-	for (uint32_t i = 0; i < n; i++)
-	{
-		// The last step ends at t = 1 exactly, as in lyon.
-		float t1 = (i + 1 == n) ? 1.0f : t0 + step, dt = t1 - t0;
-		float sx = GFX_CUB(t0, f0x, f1x, f2x, f3x), sy = GFX_CUB(t0, f0y, f1y, f2y, f3y);
-		float ex1 = GFX_CUB(t1, f0x, f1x, f2x, f3x), ey1 = GFX_CUB(t1, f0y, f1y, f2y, f3y);
-		float k1x = sx + GFX_QUAD(t0, d0x, d1x, d2x) * dt;
-		float k1y = sy + GFX_QUAD(t0, d0y, d1y, d2y) * dt;
-		float k2x = ex1 - GFX_QUAD(t1, d0x, d1x, d2x) * dt;
-		float k2y = ey1 - GFX_QUAD(t1, d0y, d1y, d2y) * dt;
-		// to_quadratic: ctrl = ((3*C1 - P0)/2 + (3*C2 - P3)/2) / 2.
-		float qcx = ((k1x * 3.0f - sx) * 0.5f + (k2x * 3.0f - ex1) * 0.5f) * 0.5f;
-		float qcy = ((k1y * 3.0f - sy) * 0.5f + (k2y * 3.0f - ey1) * 0.5f) * 0.5f;
-		if (g->cmd_count >= g->cmd_cap)
-		{
-			g->cmd_cap = g->cmd_cap ? g->cmd_cap * 2 : 64;
-			g->cmds = realloc(g->cmds, g->cmd_cap * sizeof(Avm2GfxCmd));
-		}
-		Avm2GfxCmd* c = &g->cmds[g->cmd_count++];
-		c->type = 3; c->x = ex1; c->y = ey1; c->cx = qcx; c->cy = qcy;
-		g->pen_x = ex1; g->pen_y = ey1; g->pen_set = 1;
-		t0 = t1;
-	}
-	#undef GFX_CUB
-	#undef GFX_QUAD
+	const double px[4][2] = {
+		{ g->pen_x, g->pen_y },
+		{ gfx_quantize_twips(c1x), gfx_quantize_twips(c1y) },
+		{ gfx_quantize_twips(c2x), gfx_quantize_twips(c2y) },
+		{ gfx_quantize_twips(ax), gfx_quantize_twips(ay) },
+	};
+	double p[4][2];
+	for (int i = 0; i < 4; i++)
+		for (int k = 0; k < 2; k++) p[i][k] = nearbyint(px[i][k] * 20.0);
+	// 10 halvings divide the miss by 2^30.
+	gfx_add_cubic_part(g, p, 10);
 }
 
 // cubicCurveTo(c1x, c1y, c2x, c2y, ax, ay). Our command stream carries
-// quadratics only, so the cubic is recorded as lyon's own quadratic
-// approximation (gfx_add_cubic), which is what Ruffle's tessellator flattens.
+// quadratics only, so the cubic is recorded as the ones Flash makes of it
+// (gfx_add_cubic).
 static Avm2Value gfx_cubic_curve_to(Avm2Activation* act)
 {
 	Avm2DisplayObjectExt* ext = graphics_owner_ext(act);
@@ -23024,6 +23073,7 @@ static Avm2Object* g_avm2_alpha_masker = NULL;
 // is skipped exactly once, for that object only — a descendant with its own
 // blendMode is untouched by it.
 static Avm2Object* g_avm2_blend_wrapped = NULL;
+static int g_avm2_blend_per_draw = 0;   // the draws carry the blend mode, not a layer
 // s25 layer groups: LAYER (2) groups currently open in an offscreen; ALPHA /
 // ERASE are only honoured when > 0 (twin of tag.c g_layer_group_depth).
 static int g_avm2_layer_group_depth = 0;
@@ -23153,9 +23203,10 @@ static Mat avm2_w3_concat(const Mat* parent, Avm2W3* w3, const Avm2DisplayObject
 // Flash paints an object with a 3D property flat into a bitmap, two transparent pixels
 // wider on each side, and stretches that over its quad from the centre of the first
 // pixel to the centre of the last (FP32 picture, regression/avm2_turned_paint: under
-// 1/255 rms in eight cells). We draw the geometry itself, grown by the same half pixel
-// on each side; its inner edges stay sharper than Flash's bilinear ones. A Bitmap is
-// that bitmap already: renderer_draw_bitmap_quad_turned.
+// 1/255 rms in eight cells). avm2_turned_layer does the same. This is for the objects
+// it refuses: their geometry is drawn itself, grown by the same half pixel on each side,
+// so its inner edges are sharper than Flash's bilinear ones. A Bitmap is that bitmap
+// already: renderer_draw_bitmap_quad_turned.
 static void avm2_w3_grow(Avm2Context* ctx, Avm2Object* obj)
 {
 	const Rect b = display_bounds(ctx, obj, 0);
@@ -23206,6 +23257,98 @@ static int avm2_w3_project(Mat* out)
 	g_avm2_persp_w[0] = wx;
 	g_avm2_persp_w[1] = wy;
 	g_avm2_persp_w[2] = w0;
+	return 1;
+}
+
+// The object whose flat bitmap is being painted (avm2_turned_layer): it draws under the
+// identity, without its mask, which clips the finished quad.
+static Avm2Object* g_avm2_flat_root = NULL;
+
+// `obj`'s space -> the space of `root`, an ancestor of it or itself. 0 = it is not.
+static int avm2_flat_matrix(Avm2Context* ctx, Avm2Object* obj, const Avm2Object* root, Mat* out)
+{
+	*out = mat_identity();
+	while (obj != root)
+	{
+		const Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, obj);
+		if (e == NULL) return 0;
+		const Mat own = ext_matrix(e);
+		*out = mat_mul(&own, out);
+		obj = e->parent;
+	}
+	return 1;
+}
+
+// Can everything in `obj` be painted into the bitmap of `root`? Not a turned object (it
+// has a bitmap of its own), nor what needs a layer the size of the stage: a filter, a
+// blend mode, a mask of two cached objects.
+static int avm2_flat_paintable(Avm2Context* ctx, Avm2Object* obj, const Avm2Object* root)
+{
+	const Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, obj);
+	if (e == NULL) return 1;
+	if (obj != root)
+	{
+		if (!e->visible) return 1;
+		if (e->is_3d || e->filter_count > 0 || e->blend_mode_id > 1 || e->blend_shader_on)
+			return 0;
+		if (e->mask != NULL)
+		{
+			Mat unused;
+			if (!avm2_flat_matrix(ctx, e->mask, root, &unused)) return 0;
+			const Avm2DisplayObjectExt* me = avm2_display_ext_of(ctx, e->mask);
+			if (avm2_is_bitmap_cached(obj, e) && me != NULL && avm2_is_bitmap_cached(e->mask, me))
+				return 0;
+		}
+	}
+	Avm2Object* state = avm2_button_state_child(e);
+	if (state != NULL && !avm2_flat_paintable(ctx, state, root)) return 0;
+	for (uint32_t i = 0; i < e->render_len; i++)
+		if (!avm2_flat_paintable(ctx, e->render_list[i], root)) return 0;
+	return 1;
+}
+
+static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
+                             const Mat* parent_world, double parent_alpha,
+                             const Avm2Cx* parent_cx);
+
+// Paints `obj` as Flash does: flat into a bitmap, two transparent texels wider at the
+// left and top and three at the right and bottom, and that over its quad
+// (render_webgpu_begin_turned_layer). `draw_world` and g_avm2_persp_w: its projection.
+// 0 = not possible now, nothing drawn.
+static int avm2_turned_layer(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext,
+                             const Mat* draw_world, double parent_alpha, const Avm2Cx* parent_cx)
+{
+	Rect b = display_bounds(ctx, obj, 0);
+	if (ext->has_scroll_rect)
+		b = (Rect) { 1, 0, (double) ext->sr_xmax - ext->sr_xmin,
+		             0, (double) ext->sr_ymax - ext->sr_ymin };
+	if (!b.valid) return 0;
+	const double x0 = floor(b.xmin / 20.0) - 2.0, y0 = floor(b.ymin / 20.0) - 2.0;
+	const double w = ceil(b.xmax / 20.0) + 3.0 - x0, h = ceil(b.ymax / 20.0) + 3.0 - y0;
+	if (!(w < 8192.0) || !(h < 8192.0) || !(fabs(x0) < 1e8) || !(fabs(y0) < 1e8)) return 0;
+	float m16[16];
+	g_avm2_persp_on = 1;
+	avm2_world_to_mat16(draw_world, m16);
+	g_avm2_persp_on = 0;
+	if (!renderer_begin_turned_layer(context, (int) x0, (int) y0, (uint32_t) w, (uint32_t) h))
+		return 0;
+
+	Avm2Object* saved_root = g_avm2_flat_root;
+	const Avm2W3 saved_w3 = g_avm2_w3;
+	const int saved_off = g_avm2_tsnap_off;
+	const double saved_acc[2] = { g_avm2_tsnap_acc[0], g_avm2_tsnap_acc[1] };
+	const Mat id = mat_identity();
+	g_avm2_flat_root = obj;
+	g_avm2_w3 = (Avm2W3) { 0, 0, 0, 0, 0, 1, 0 };
+	g_avm2_tsnap_off = 0;
+	g_avm2_tsnap_acc[0] = g_avm2_tsnap_acc[1] = 0.0;
+	avm2_render_node(ctx, obj, &id, parent_alpha, parent_cx);
+	g_avm2_flat_root = saved_root;
+	g_avm2_w3 = saved_w3;
+	g_avm2_tsnap_off = saved_off;
+	g_avm2_tsnap_acc[0] = saved_acc[0];
+	g_avm2_tsnap_acc[1] = saved_acc[1];
+	renderer_end_turned_layer(context, m16);
 	return 1;
 }
 
@@ -23629,9 +23772,12 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 			// its group, so ALPHA / ERASE descendants are honoured in it.
 			int filtered_layer = bm == 2 && ext->filter_count > 0;
 			if (filtered_layer) g_avm2_layer_group_depth++;
+			const int saved_per_draw = g_avm2_blend_per_draw;
+			g_avm2_blend_per_draw = 1;
 			renderer_set_blend_mode(context, bm);
 			avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
 			renderer_set_blend_mode(context, 0);
+			g_avm2_blend_per_draw = saved_per_draw;
 			if (filtered_layer) g_avm2_layer_group_depth--;
 		}
 		g_avm2_blend_wrapped = saved_blend;
@@ -23680,8 +23826,12 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 
 	const Avm2W3 saved_w3 = g_avm2_w3, saved_w3_paint = g_avm2_w3_paint;
 	const Mat saved_w3_paint_xy = g_avm2_w3_paint_xy;
-	const int turned = saved_w3.on || ext->is_3d;
-	Mat local = ext_matrix(ext);
+	const int flat_root = obj == g_avm2_flat_root;
+	const int turned = !flat_root && (saved_w3.on || ext->is_3d);
+	// Painted through a bitmap (avm2_turned_layer); a Bitmap is one already.
+	const int flat = turned && ext->is_3d && !ext->is_bitmap && g_avm2_mask_capture == 0
+	                 && !g_avm2_blend_per_draw && avm2_flat_paintable(ctx, obj, obj);
+	Mat local = flat_root ? mat_identity() : ext_matrix(ext);
 	Mat world;
 	if (turned)
 	{
@@ -23692,7 +23842,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 		{
 			g_avm2_w3_paint = g_avm2_w3;
 			g_avm2_w3_paint_xy = world;
-			if (!ext->is_bitmap) avm2_w3_grow(ctx, obj);
+			if (!ext->is_bitmap && !flat) avm2_w3_grow(ctx, obj);
 		}
 	}
 	else
@@ -23702,7 +23852,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 	double tsnap_saved_acc[2] = { g_avm2_tsnap_acc[0], g_avm2_tsnap_acc[1] };
 	g_avm2_tsnap_origin[0] = parent_world->tx;   // s30 w1-lowq-residues prototype
 	g_avm2_tsnap_origin[1] = parent_world->ty;
-	if (!turned) avm2_lowq_tsnap(obj, ext, &world);   // s29 w2-lowq-tsnap
+	if (!turned && !flat_root) avm2_lowq_tsnap(obj, ext, &world);   // s29 w2-lowq-tsnap
 	// s27: a LAYER group's own alpha is applied at its composite instead.
 	int lga_own = (obj == g_avm2_lga_strip);
 	if (lga_own) g_avm2_lga_strip = NULL;
@@ -23722,7 +23872,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 
 	// opaqueBackground — painted UNDER this node and outside its own mask /
 	// scrollRect, exactly where Ruffle's render_base emits it.
-	if (g_avm2_mask_capture == 0 && z_visible)
+	if (g_avm2_mask_capture == 0 && z_visible && !flat)
 		avm2_draw_opaque_background(ctx, obj, ext, &draw_world);
 
 	// DisplayObject.mask — clip this node AND its whole subtree to the masker's
@@ -23735,13 +23885,15 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 	uint32_t saved_clip_ref = 0;
 	int pushed_mask = 0;
 	if (ext->mask != NULL && g_avm2_mask_capture == 0
-	    && obj != g_avm2_alpha_maskee)
+	    && obj != g_avm2_alpha_maskee && !flat_root)
 	{
 		Avm2DisplayObjectExt* mext = avm2_display_ext_of(ctx, ext->mask);
 		if (mext != NULL)
 		{
 			Mat mpw = mext->parent != NULL
 				? display_world_matrix(ctx, mext->parent) : mat_identity();
+			if (g_avm2_flat_root != NULL)
+				(void) avm2_flat_matrix(ctx, mext->parent, g_avm2_flat_root, &mpw);
 			saved_clip_ref = renderer_clip_ref(context);
 			const Avm2W3 own_w3 = g_avm2_w3;
 			g_avm2_w3 = (Avm2W3) { 0, 0, 0, 0, 0, 1, 0 };
@@ -23750,6 +23902,28 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 			pushed_mask = 1;
 			g_avm2_cur_cx = node_cx;
 		}
+	}
+
+	if (flat)
+	{
+		const int done = !z_visible || avm2_turned_layer(ctx, obj, ext, &draw_world,
+		                                                 parent_alpha, parent_cx);
+		g_avm2_cur_cx = node_cx;
+		if (done)
+		{
+			if (pushed_mask) renderer_restore_clip(context, saved_clip_ref);
+			g_avm2_w3 = saved_w3;
+			g_avm2_w3_paint = saved_w3_paint;
+			g_avm2_w3_paint_xy = saved_w3_paint_xy;
+			g_avm2_tsnap_off = tsnap_saved_off;
+			g_avm2_tsnap_acc[0] = tsnap_saved_acc[0];
+			g_avm2_tsnap_acc[1] = tsnap_saved_acc[1];
+			return;
+		}
+		// No bitmap to be had: the geometry itself.
+		avm2_w3_grow(ctx, obj);
+		(void) avm2_w3_project(&draw_world);
+		avm2_draw_opaque_background(ctx, obj, ext, &draw_world);
 	}
 
 	// scrollRect — the crop, then the scroll. Ruffle pushes this stencil AFTER

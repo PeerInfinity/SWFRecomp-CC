@@ -486,6 +486,9 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* context, const u
 enum { BITMAP_KIND_AVM2 = 0, BITMAP_KIND_ATTACHED, BITMAP_KIND_ATTACHED_OPAQUE, BITMAP_KIND_LOADED };
 void render_webgpu_draw_bitmap_object(WebGPURenderContext* context, const uint32_t* argb_pixels, u32 w, u32 h, int smooth, int kind, uint64_t version, u32 transform_id, u32 cxform_id);
 void render_webgpu_draw_bitmap_quad_turned(WebGPURenderContext* context, const uint32_t* argb_pixels, u32 w, u32 h, float x_twips, float y_twips, u32 transform_id, u32 cxform_id);
+// The bitmap of an object with a 3D property (see the definition). 0 = not now.
+int  render_webgpu_begin_turned_layer(WebGPURenderContext* context, int x0_px, int y0_px, u32 w, u32 h);
+void render_webgpu_end_turned_layer(WebGPURenderContext* context, const float* world16);
 void render_webgpu_draw_bitmap_tris(WebGPURenderContext* context, const float* xy_pairs, u32 vertex_count, const uint32_t* argb_pixels, u32 src_w, u32 src_h, const float* user_matrix6, int repeat, int smooth, u32 transform_id, u32 cxform_id);
 void render_webgpu_begin_clip_mask(WebGPURenderContext* context);
 void render_webgpu_end_clip_mask(WebGPURenderContext* context);

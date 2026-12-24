@@ -230,8 +230,8 @@ static void stroke_pts_side(StrokePts* o, const StrokeVert* v, uint32_t n, int c
 }
 
 // Adds the vertex that ends an edge from the last one. A quadratic that turns by
-// more than a right angle is cut in halves first (FP32 capture: one of 143
-// degrees is, one of 90 is not; where between them the limit lies is open).
+// more than a right angle is cut in halves first (FP32 captures: one of 92
+// degrees is, regression/avm2_cubic_split; one of 90 is not, avm2_curve_split).
 static uint32_t stroke_add_vert(StrokeVert* v, uint32_t n, double x, double y,
                                 const double* c, int depth)
 {

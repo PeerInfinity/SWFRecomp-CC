@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# The golden is Flash's picture. What differs is the antialiasing of the edges and a
+# third of a pixel at the bottom of the loop.
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 8300
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 2750
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

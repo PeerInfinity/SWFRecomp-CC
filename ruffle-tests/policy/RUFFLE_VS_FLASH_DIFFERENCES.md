@@ -2111,3 +2111,25 @@ FP32 captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-report
   `cacheAsBitmap`, `filters` and `scale9Grid`, never are own properties and `delete` returns false.
 - **Instance numbers after a rewind over a button** (`regression/avm1_button_rewind_*`): one for an unnamed button and one for each
   unnamed child of its UP state, also when the button itself has a name.
+
+## s32 Turned containers, turned text and the parts of a cubic (s32 w1-3d-objects, 2026-12-24)
+
+Captures (FP32 LNX, HIGH): `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-3d-queries-oracle/{turned_container.lnx.txt,cubic_split.lnx.png}`,
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-avm2-3d-strokes-oracle/{curve_split,turned_paint}.lnx.png`,
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/avm2_turned_text/`. Ruffle was read, not run, on them.
+**Decision for all:** match Flash. Prune criterion: Ruffle passes the named fixtures.
+
+- **`cubicCurveTo`** (`regression/avm2_cubic_split`, `avm2_curve_split`): Flash halves the cubic, each midpoint rounded to the nearest twip, until
+  |p3 - 3 c2 + 3 c1 - p0| * sqrt(3) / 36 is at most half a pixel, and takes the quadratic with the control point (3 (c1 + c2) - p0 - p3) / 4 for each
+  part. Captures bound that limit between 0.48 and 0.67 px. This closes the open point in the s31 entry on thick curves. A thick quadratic is cut
+  when it turns by more than 90 degrees: one of 92 is, one of 90 is not.
+- **`hitTestObject` with a flat object inside a turned one** (`regression/avm2_turned_container`): Flash uses an empty box at the stage's corner (0, 0) for
+  that object. A box that covers the corner hits it, one over the drawn object does not. This looks like a Flash bug; we replicate it.
+- **`width` / `height` of a flat object that holds a turned one**: its own box to the twip, then its scale and rotation, not rounded to pixels.
+- **`localToGlobal` of a point behind the eye** answers the point mirrored through the eye, as the division gives it. Boxes ignore such points.
+- **`width` / `height` of a turned `TextField`** (`regression/avm2_turned_text`) are those of its projection, like any turned object's, while it
+  is on the stage. Off the stage they are the flat ones (`avm2/edittext_autosize_lazy_bounds_props`).
+- **Paint** (`regression/avm2_turned_paint`, `avm2_turned_text`): ours now paints the flat bitmap as Flash does, text included, so the s31 remark that our inner
+  edges are sharper holds only for an object with a turned, filtered or blended object in it, or a mask from outside it.
+- UNVERIFIED: a turned object under a filter, a mask, `cacheAsBitmap`, a blend mode or in `BitmapData.draw`, a `perspectiveProjection` set by the script,
+  the bitmap's texel size on a scaled stage, and its filter at LOW.
