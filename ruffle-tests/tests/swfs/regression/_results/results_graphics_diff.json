@@ -1,22 +1,22 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T06:54:17.669887+00:00",
-    "old_git_sha": "4335a51ebc08490bee8fb269921888f860f5a502",
-    "new_timestamp": "2026-12-24T09:22:00.342355+00:00",
-    "new_git_sha": "da3470847531210aefad7c813e9b5310f53c1b04",
+    "old_timestamp": "2026-12-24T09:22:00.342355+00:00",
+    "old_git_sha": "da3470847531210aefad7c813e9b5310f53c1b04",
+    "new_timestamp": "2026-12-24T10:36:16.823218+00:00",
+    "new_git_sha": "d1d5ee7ae27b7ee1e5079944282c846e504d59c7",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 401,
+    "old_pass": 426,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 401,
-    "old_total": 401,
+    "old_effective_pass": 426,
+    "old_total": 426,
     "old_pass_rate": 100.0,
-    "new_pass": 426,
+    "new_pass": 428,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 426,
-    "new_total": 426,
+    "new_effective_pass": 428,
+    "new_total": 428,
     "new_pass_rate": 100.0,
     "old_mismatched_lines": 0,
     "new_mismatched_lines": 0,
@@ -25,145 +25,13 @@
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 401,
-    "added": 25,
+    "unchanged": 426,
+    "added": 2,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm1_loadvars_root_goto",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 8,
-        "expected_lines": 8,
-        "matching_lines": 8
-      }
-    },
-    {
-      "test": "avm1_loadvars_root_goto_last_frame",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 8,
-        "expected_lines": 8,
-        "matching_lines": 8
-      }
-    },
-    {
-      "test": "avm1_minified_bitmap_timeline_high",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm1_textfield_delete_native_v6",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 40,
-        "expected_lines": 40,
-        "matching_lines": 40
-      }
-    },
-    {
-      "test": "avm1_textfield_delete_native_v8",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 40,
-        "expected_lines": 40,
-        "matching_lines": 40
-      }
-    },
-    {
-      "test": "avm1_textfield_restrict_empty_v10",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 31,
-        "expected_lines": 31,
-        "matching_lines": 31
-      }
-    },
-    {
-      "test": "avm1_textfield_restrict_empty_v6",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 31,
-        "expected_lines": 31,
-        "matching_lines": 31
-      }
-    },
-    {
-      "test": "avm1_textfield_restrict_empty_v8",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 31,
-        "expected_lines": 31,
-        "matching_lines": 31
-      }
-    },
-    {
-      "test": "avm1_textfield_restrict_empty_v9",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 31,
-        "expected_lines": 31,
-        "matching_lines": 31
-      }
-    },
-    {
-      "test": "avm1_textfield_scripted_edits_render",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 21,
-        "expected_lines": 21,
-        "matching_lines": 21
-      }
-    },
-    {
-      "test": "avm1_thick_stroke",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 9
-      }
-    },
-    {
-      "test": "avm2_bitmap_paint_snap",
+      "test": "avm2_bitmap_objects_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -175,31 +43,7 @@
       }
     },
     {
-      "test": "avm2_curve_split",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm2_hole_ties",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 85,
-        "expected_lines": 85,
-        "matching_lines": 85
-      }
-    },
-    {
-      "test": "avm2_minified_bitmap_high",
+      "test": "avm2_bitmap_objects_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -208,126 +52,6 @@
         "actual_lines": 1,
         "expected_lines": 1,
         "matching_lines": 1
-      }
-    },
-    {
-      "test": "avm2_minified_bitmap_low",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
-      }
-    },
-    {
-      "test": "avm2_minified_bitmap_timeline_high",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm2_minified_bitmap_timeline_low",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm2_pen_rounding",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 211,
-        "expected_lines": 211,
-        "matching_lines": 211
-      }
-    },
-    {
-      "test": "avm2_pixel_dissolve_order",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 119,
-        "expected_lines": 119,
-        "matching_lines": 119
-      }
-    },
-    {
-      "test": "avm2_rotation3d",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 48,
-        "expected_lines": 48,
-        "matching_lines": 48
-      }
-    },
-    {
-      "test": "avm2_thick_curve_paint",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm2_tight_quadratics",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 17,
-        "expected_lines": 17,
-        "matching_lines": 17
-      }
-    },
-    {
-      "test": "avm2_turned_paint",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm2_turned_query",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 86,
-        "expected_lines": 86,
-        "matching_lines": 86
       }
     }
   ]
