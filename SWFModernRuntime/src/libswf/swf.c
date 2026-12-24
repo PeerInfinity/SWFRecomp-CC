@@ -199,7 +199,6 @@ int g_goto_inlined_in_caller_frame = 0;
 // that follows a natural backward timeline wrap; consulted by tagPlaceObject2.
 int g_loopback_replay = 0;
 int g_loopback_replay_armed = 0;
-#ifdef OFFSCREEN_RENDER
 // Phase 4 (TRANSFORMED_BY_SCRIPT_WRAP_BACK) — DEFERRED BY ONE TICK.
 // The natural end-of-movie wrap is a *next-tick* event: tick N still displays
 // the last frame, tick N+1 displays frame 0. Applying the promoted goto inside
@@ -208,11 +207,12 @@ int g_loopback_replay_armed = 0;
 // displayed and every later capture was one tick early. Key test:
 // from_gnash/misc-ming.all/loop/simple_loop_test (period 3 instead of 4).
 // See the consumption site at the top of the tick loop.
+// Every swf.c build (s31 browser-root-wrap): the browser took the light wrap
+// path below for these wraps too, which re-placed the surviving clips fresh.
 static int g_pending_natural_wrap_promote = 0;
 // Set for exactly the tick that replays frame 0 under the deferred promotion,
 // so the close-out half (catch_up_backward reset + unsurvivor sweep) runs once.
 static int g_wrap_promote_active = 0;
-#endif
 
 #ifndef OFFSCREEN_RENDER
 // Browser root-DoAction entry marker (see the frame-entry gate in tagMain).
@@ -686,7 +686,6 @@ void tagMain(SWFAppContext* app_context)
 		swfGcMaybeCollect(app_context);
 
 		current_frame = next_frame;
-#ifdef OFFSCREEN_RENDER
 		// Phase 4 (TRANSFORMED_BY_SCRIPT_WRAP_BACK), *deferred half*.
 		// The previous tick's end-of-movie wrap asked for survives_rewind
 		// cleanup semantics; apply the cleanup here, at the top of the tick
@@ -708,6 +707,7 @@ void tagMain(SWFAppContext* app_context)
 			g_wrap_promote_active = 1;
 		}
 
+#ifdef OFFSCREEN_RENDER
 		// Capture scheduling: request a readback before this tick's frame
 		// renders. With HEADLESS_RENDER_ENABLED on, this is a no-op unless
 		// CAPTURE_TRIGGERS asks for the current tick or any last_frame.
@@ -1200,7 +1200,6 @@ void tagMain(SWFAppContext* app_context)
 			{ extern int g_suppress_root_doaction; g_suppress_root_doaction = 0; }
 #endif
 			g_loopback_replay = 0;
-#ifdef OFFSCREEN_RENDER
 			// Phase 4 deferred promotion, close-out half — mirrors the
 			// catch-up loop's `catch_up_backward = 0;
 			// ng_display_cleanup_unplaced_after(target)` tail.
@@ -1210,7 +1209,6 @@ void tagMain(SWFAppContext* app_context)
 				catch_up_backward = 0;
 				ng_display_cleanup_unplaced_after(app_context, current_frame);
 			}
-#endif
 			// Every swf.c build (s28 browser-root-goto: the browser's root gotos
 			// inline the target frame too).
 			// If a goto inside the script inlined the target frame's body
@@ -1260,7 +1258,6 @@ void tagMain(SWFAppContext* app_context)
 			tagShowFrame(app_context);
 		}
 #endif
-#ifdef OFFSCREEN_RENDER
 		// Safety net: if the frame_func gate above declined to run (root
 		// stopped / past-last-frame), the deferred promotion's close-out
 		// never fired. Never leave catch_up_backward latched across a tick.
@@ -1271,6 +1268,7 @@ void tagMain(SWFAppContext* app_context)
 			ng_display_cleanup_unplaced_after(app_context, current_frame);
 		}
 
+#ifdef OFFSCREEN_RENDER
 		// Fallback flush: if frame_func didn't run (root stopped,
 		// past-last-frame, ...), flush enter_frame here so clip event
 		// ENTER_FRAME and onEnterFrame handlers still fire.
@@ -1458,7 +1456,7 @@ void tagMain(SWFAppContext* app_context)
 			next_frame = current_frame;
 		}
 #endif
-#ifdef OFFSCREEN_RENDER
+#endif  // OFFSCREEN_RENDER -- the wrap promotion runs in every swf.c build
 		// Phase 4 (TRANSFORMED_BY_SCRIPT_WRAP_BACK), ported from swf_core.c
 		// (~line 1257): promote a natural backward wrap that leaves stale
 		// later-frame display-list entries into an implicit backward goto so
@@ -1469,9 +1467,9 @@ void tagMain(SWFAppContext* app_context)
 		// non-surviving entries fresh, resetting script-written transforms
 		// and skipping depth renames. Key test:
 		// place_and_remove_object_insane_test (the last strict no-graphics /
-		// graphics parity gap). OFFSCREEN_RENDER-only for now: browser-WASM
-		// keeps the light wrap path its restart flows were tuned on (see the
-		// Snake note above ng_display_clear_after) pending probe coverage.
+		// graphics parity gap). The browser takes it too since s31
+		// browser-root-wrap; its slot is right after its own
+		// ng_runPendingRootGoto above, so a root goto has already been consumed.
 		extern int g_force_quit;
 		if (manual_next_frame && !goto_from_action && next_frame < current_frame
 		    && current_frame + 1 == g_frame_count
@@ -1502,7 +1500,7 @@ void tagMain(SWFAppContext* app_context)
 				g_pending_natural_wrap_promote = 1;
 			}
 		}
-#endif
+#ifdef OFFSCREEN_RENDER  // resumes the block closed above the promotion
 		ng_runPendingRootGoto(app_context);
 
 		// Process deferred failed-load state and direct loadMovie inits
@@ -1730,6 +1728,9 @@ void tagMain(SWFAppContext* app_context)
 			// the menu re-renders correctly. (A separate clone-rendering
 			// issue may still leave the snake invisible on restart even
 			// after this cleanup — tracked as a follow-up.)
+			// (s31 browser-root-wrap: Snake no longer comes through here. Its
+			// restart goes from frame index 56 straight to 3, a goto, and the
+			// browser log shows no natural wrap.)
 			//
 			// OFFSCREEN_RENDER skip on the last tick of the run: the
 			// wrap-back is preparation for the next tick's frame_0 which
@@ -1744,14 +1745,12 @@ void tagMain(SWFAppContext* app_context)
 #else
 			int _wrap_is_last_tick = 0;
 #endif
-#ifdef OFFSCREEN_RENDER
 			// The Phase-4 deferred promotion owns this wrap — it will run the
 			// survives_rewind cleanup at the top of the next tick. Running the
 			// light path here as well would clear the display list a tick
 			// early (the tick's captures already happened, but the deferred
 			// half's modify-vs-replace decisions read the pre-wrap entries).
 			if (g_pending_natural_wrap_promote) _wrap_is_last_tick = 1;
-#endif
 			if (!goto_from_action && next_frame < current_frame && !_wrap_is_last_tick)
 			{
 				extern void actionInvalidateCachedMovieClip(SWFAppContext*, const char*, int);
