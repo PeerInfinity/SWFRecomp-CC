@@ -1842,3 +1842,24 @@ Prune criterion: Ruffle passes the named row.
   centreline. Unverified: strokes on a stage that is not at scale 1.
 - **`applyFilter` with a DisplacementMapFilter** whose map is undefined or disposed copies the source and returns 0, and a
   displaced sample truncates (`regression/avm1_flash_misc_capture`, FP32 capture). Ruffle was not run on this fixture.
+
+## s31 AVM1 text: TextSnapshot selection, SWF 5 byte strings, embedded-font widths (s31 w2-avm1-text, 2026-12-23)
+
+- **TextSnapshot selection and run info** (`from_gnash/misc-ming.all/TextSnapshotTest`; `output.fp10.txt` is the Flash recording). Ruffle
+  stubs `setSelected`, `getSelected`, `getSelectedText`, `getTextRunInfo` and `hitTestTextNearPos`. In Flash the selection belongs to the
+  static text: every snapshot over it shares it and taking a new snapshot clears it. `getTextRunInfo(start, end)` includes `end`, and its
+  elements have no prototype. Unverified: `hitTestTextNearPos` hits, and the newlines of `getSelectedText(true)` for a selection with gaps.
+- **SWF 5 strings are byte strings** (`from_gnash/actionscript.all/String-v5`, `XML-v5`; the goldens are Flash recordings). `trace` prints bytes
+  that form valid UTF-8 as they are, `ord` / `charCodeAt` read a byte, `chr(865)` is `"a"`, and `XML.load` keeps a UTF-8 BOM as text. Ruffle
+  decodes literals as windows-1252 and prints them re-encoded. Unverified: that `XML.load` converts from windows-1252 (only the BOM is
+  graded; we follow `avm1/form_loader_encoding_2`), and how a text field shows such a string.
+- **Function plus string in SWF 5** (`String-v5`, String.as:1095): `"" + fn` is `""`, because a function without its own `valueOf` or `toString`
+  has no primitive value there. Ruffle gives `[type Function]`.
+- **embedFonts text that mixes styles, SWF 8 and below** (`regression/avm1_embed_mixed_style_v8`, FP32 capture
+  `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w1-fonts-embed/mixed_v8.lnx.txt`). A run whose exact style
+  is not embedded measures 0 by itself. Ruffle's own output was not run for it.
+- **`textWidth` of an embedded-font field, SWF 6** (`regression/avm1_embed_smalltext_textwidth_v6`, capture `smalltext_on_v6.lnx.txt` in the same
+  directory): includes the left margin and the indent, and SmallText advances are not rounded up; SWF 7 does the opposite on both. Ruffle's
+  own output was not run for it.
+
+**Decision for all:** match Flash. Prune criterion: Ruffle passes the named rows.

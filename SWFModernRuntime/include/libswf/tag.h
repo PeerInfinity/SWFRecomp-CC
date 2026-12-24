@@ -659,6 +659,18 @@ void ng_record_font_small_text(u16 font_id);
 void ng_setSmallTextCeilMode(int mode);
 s32 ng_font_kerning_by_idx(int font_idx, u16 left, u16 right);
 int ng_find_font_with_metrics(u16 font_id);
+// One TEXTRECORD of a DefineText: the style shared by `count` static-text
+// entries from `text_start` (combined numbering). Read by AVM1 TextSnapshot.
+typedef struct {
+	u32 text_start;
+	u32 count;
+	u16 font_id;
+	u16 height;      // twips
+	u32 color;       // 0xRRGGBB
+	double m[4];     // TextMatrix a b c d
+} NgTextRecord;
+const NgTextRecord* ng_findTextRecord(u32 text_index);
+void tagTextRecordStyle(size_t text_start, size_t count, u16 font_id, u16 height, u32 color, double a, double b, double c, double d);
 int ng_font_find_glyph(int font_idx, u16 code_point);
 size_t ng_font_get_glyph_base(int font_idx);
 int ng_font_is_builtin(int font_idx);

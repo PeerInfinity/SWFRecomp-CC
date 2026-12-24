@@ -892,7 +892,8 @@ int ng_findEmbeddedFontId(const char* name, int bold, int italic, u16* out_id)
 // Flash 32 measured on both sides: a SWF 8 movie finds only the exact
 // (name, bold, italic) face (fonts/embed_name_font_info_brute_force, d_*), a
 // SWF 15 AVM1 movie finds a regular face for a bold request
-// (fonts/embed_name_lookup). Where between 9 and 15 it switches is unmeasured.
+// (fonts/embed_name_lookup); the same movie at every version in between
+// switches exactly at 9.
 #define NG_EMBED_STYLE_FALLBACK_MIN_SWF 9
 
 int ng_embeddedFontStyleMissing(const char* name, int bold, int italic)
@@ -3036,6 +3037,54 @@ static u32 ng_rebase_style_word(u32 style_type, u32 style_index,
 		return style_index;
 	}
 	return (hi << 16) | lo;
+}
+
+// Styles of the static-text records, sorted by text_start (AVM1 TextSnapshot).
+static NgTextRecord* ng_text_records = NULL;
+static size_t ng_text_record_count = 0;
+static size_t ng_text_record_cap = 0;
+
+// Number of records that start at or before text_index.
+static size_t ng_text_records_upto(u32 text_index)
+{
+	size_t lo = 0, hi = ng_text_record_count;
+	while (lo < hi) {
+		size_t mid = lo + (hi - lo) / 2;
+		if (ng_text_records[mid].text_start <= text_index) lo = mid + 1; else hi = mid;
+	}
+	return lo;
+}
+
+const NgTextRecord* ng_findTextRecord(u32 text_index)
+{
+	size_t n = ng_text_records_upto(text_index);
+	if (n == 0) return NULL;
+	const NgTextRecord* r = &ng_text_records[n - 1];
+	return text_index - r->text_start < r->count ? r : NULL;
+}
+
+void tagTextRecordStyle(size_t text_start, size_t count, u16 font_id, u16 height, u32 color,
+    double a, double b, double c, double d)
+{
+	u32 start = (u32) text_start + ng_movieTextBase(g_current_movie_id);
+	size_t at = ng_text_records_upto(start);
+	// Idempotent: a movie whose define tags run again updates its records.
+	if (at > 0 && ng_text_records[at - 1].text_start == start) {
+		at--;
+	} else {
+		if (ng_text_record_count >= ng_text_record_cap
+		    && !ng_table_grow((void**)&ng_text_records, &ng_text_record_cap, sizeof(*ng_text_records), 64)) return;
+		memmove(&ng_text_records[at + 1], &ng_text_records[at],
+		        (ng_text_record_count - at) * sizeof(*ng_text_records));
+		ng_text_record_count++;
+	}
+	NgTextRecord* r = &ng_text_records[at];
+	r->text_start = start;
+	r->count = (u32) count;
+	r->font_id = font_id;
+	r->height = height;
+	r->color = color;
+	r->m[0] = a; r->m[1] = b; r->m[2] = c; r->m[3] = d;
 }
 
 void ng_buildMovieRenderTables(SWFAppContext* app_context)

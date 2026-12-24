@@ -1514,6 +1514,206 @@ static int tsArgTruthy(ActionVar* arg)
 	return 0;  // undefined, null
 }
 
+// --- TextSnapshot fields and selection ---
+//
+// A snapshot covers the static texts (DefineText placements) of one clip, in
+// depth order. TsField describes one of them; the array is kept as raw bytes
+// in the hidden string property "__ts_fields__", so it is freed with the
+// snapshot object.
+//
+// The selection belongs to the static text on the stage, not to the snapshot:
+// every snapshot over it sees the same flags, and taking a new snapshot clears
+// them (gnash TextSnapshotTest.c:183-195, FP32). It lives in g_ts_sel, indexed
+// by the DisplayObject's ts_sel_id.
+typedef struct
+{
+	u32 sel_id;         // index into g_ts_sel
+	u32 first;          // snapshot index of the first character
+	u32 end;            // snapshot index one past the last character
+	u32 text_start;     // combined text table index of the first character
+	u32 xform_start;    // combined transform table row of the first glyph
+	double m[6];        // placement matrix a b c d tx ty (translation in twips)
+} TsField;
+
+typedef struct { u8* bits; u32 count; } TsSelection;
+static TsSelection* g_ts_sel = NULL;
+static u32 g_ts_sel_cap = 0;
+static u32 g_ts_sel_next = 1;   // 0 = "never captured"
+
+static void tsClearSelection(u32 id)
+{
+	if (id < g_ts_sel_cap && g_ts_sel[id].bits != NULL)
+		memset(g_ts_sel[id].bits, 0, g_ts_sel[id].count);
+}
+
+static int tsIsSelected(const TsField* f, u32 i)
+{
+	if (f->sel_id >= g_ts_sel_cap) return 0;
+	const TsSelection* s = &g_ts_sel[f->sel_id];
+	return s->bits != NULL && i - f->first < s->count && s->bits[i - f->first];
+}
+
+static void tsSelect(const TsField* f, u32 i, int on)
+{
+	if (f->sel_id >= g_ts_sel_cap)
+	{
+		if (!on) return;
+		u32 cap = f->sel_id + 32;
+		TsSelection* n = (TsSelection*) realloc(g_ts_sel, cap * sizeof(TsSelection));
+		if (n == NULL) return;
+		memset(n + g_ts_sel_cap, 0, (cap - g_ts_sel_cap) * sizeof(TsSelection));
+		g_ts_sel = n;
+		g_ts_sel_cap = cap;
+	}
+	TsSelection* s = &g_ts_sel[f->sel_id];
+	if (s->bits == NULL)
+	{
+		if (!on) return;
+		s->bits = (u8*) calloc(f->end - f->first, 1);
+		if (s->bits == NULL) return;
+		s->count = f->end - f->first;
+	}
+	if (i - f->first < s->count) s->bits[i - f->first] = (u8) (on != 0);
+}
+
+static void tsAddField(TsField** fields, u32* count, DisplayObject* obj, u32 end)
+{
+	extern Character* dictionary;
+	u32 first = *count > 0 ? (*fields)[*count - 1].end : 0;
+	if (end <= first) return;
+	TsField* n = (TsField*) realloc(*fields, (*count + 1) * sizeof(TsField));
+	if (n == NULL) return;
+	*fields = n;
+	if (obj->ts_sel_id == 0) obj->ts_sel_id = g_ts_sel_next++;
+	tsClearSelection(obj->ts_sel_id);
+
+	TsField* f = &n[(*count)++];
+	memset(f, 0, sizeof(*f));
+	f->sel_id = obj->ts_sel_id;
+	f->first = first;
+	f->end = end;
+	f->text_start = (u32) dictionary[obj->char_id].text_start;
+	f->xform_start = (u32) dictionary[obj->char_id].transform_start;
+	f->m[0] = f->m[3] = 1.0;
+	float (*td)[16] = ng_entryTransformData(obj);
+	if (td != NULL)
+	{
+		const float* p = td[obj->transform_id];
+		f->m[0] = p[0]; f->m[1] = p[1]; f->m[2] = p[4];
+		f->m[3] = p[5]; f->m[4] = p[12]; f->m[5] = p[13];
+	}
+}
+
+static void tsStoreFields(SWFAppContext* app_context, ASObject* ts_obj, const TsField* fields, u32 count)
+{
+	if (count == 0) return;
+	size_t bytes = count * sizeof(TsField);
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_STRING;
+	v.str_size = (u32) (bytes / sizeof(uint16_t));
+	v.data.string_data.heap_ptr = (uint16_t*) malloc(bytes + sizeof(uint16_t));
+	if (v.data.string_data.heap_ptr == NULL) return;
+	memcpy(v.data.string_data.heap_ptr, fields, bytes);
+	v.data.string_data.heap_ptr[v.str_size] = 0;
+	v.data.string_data.owns_memory = true;
+	setPropertyWithFlags(app_context, ts_obj, "__ts_fields__", 13, &v, PROPERTY_FLAGS_DONTENUM);
+}
+
+// malloc'd copy of the snapshot's fields (NULL when it covers no static text).
+static TsField* tsLoadFields(ASObject* ts_obj, u32* count)
+{
+	*count = 0;
+	ActionVar* v = getProperty(ts_obj, "__ts_fields__", 13);
+	if (v == NULL || v->type != ACTION_STACK_VALUE_STRING) return NULL;
+	size_t bytes = (size_t) v->str_size * sizeof(uint16_t);
+	TsField* fields = (TsField*) malloc(bytes + 1);
+	if (fields == NULL) return NULL;
+	memcpy(fields, varGetU16Ptr(v), bytes);
+	*count = (u32) (bytes / sizeof(TsField));
+	return fields;
+}
+
+static ASObject* tsNativeThis(void* this_obj)
+{
+	ASObject* obj = (ASObject*) this_obj;
+	return (obj != NULL && obj->native_type == NATIVE_TEXTSNAPSHOT) ? obj : NULL;
+}
+
+// A character index argument: ToInt32, with negatives clamped to 0.
+static u32 tsIndexArg(SWFAppContext* app_context, ActionVar* arg)
+{
+	int32_t i = ecmaToInt32(tsArgToDouble_ctx(app_context, arg));
+	return i < 0 ? 0 : (u32) i;
+}
+
+// Metrics and geometry of one snapshot character. Matrix terms are in the
+// coordinates of the clip the snapshot was taken from, translations in twips.
+typedef struct
+{
+	const char* font;
+	u32 color;             // 0xRRGGBB
+	int height;            // twips
+	double m[6];           // a b c d tx ty
+	double corner[4][2];   // twips; bottom left, bottom right, top right, top left
+	int has_metrics;       // the font has a layout table, so corners are a real box
+} TsGlyph;
+
+static double tsFixed(double v) { return rint(v * 65536.0) / 65536.0; }
+
+static int tsGlyphInfo(SWFAppContext* app_context, const TsField* f, u32 i, u16 code, TsGlyph* g)
+{
+	u32 at = f->text_start + (i - f->first);
+	const NgTextRecord* rec = ng_findTextRecord(at);
+	if (rec == NULL || app_context->transform_data == NULL) return 0;
+	memset(g, 0, sizeof(*g));
+	g->font = ng_getFontNameSWFDefined(rec->font_id);
+	g->color = rec->color;
+	g->height = rec->height;
+
+	// The baked glyph row holds TextMatrix * pen; only its translation is
+	// needed, because the linear part also carries the height/EM scale.
+	const float* row = (const float*) app_context->transform_data
+		+ (size_t) (f->xform_start + (i - f->first)) * 16;
+	const double* p = f->m;
+	g->m[0] = tsFixed(p[0] * rec->m[0] + p[2] * rec->m[1]);
+	g->m[1] = tsFixed(p[1] * rec->m[0] + p[3] * rec->m[1]);
+	g->m[2] = tsFixed(p[0] * rec->m[2] + p[2] * rec->m[3]);
+	g->m[3] = tsFixed(p[1] * rec->m[2] + p[3] * rec->m[3]);
+	g->m[4] = rint(p[0] * row[12] + p[2] * row[13] + p[4]);
+	g->m[5] = rint(p[1] * row[12] + p[3] * row[13] + p[5]);
+
+	// The box spans the font's own advance and ascent/descent, each rounded to
+	// a twip (TextSnapshotTest.c:220-281), not the record's advance.
+	double x1 = 0, top = 0, bottom = 0;
+	s16 ascent, descent;
+	int em;
+	int fi = ng_find_font_with_metrics(rec->font_id);
+	if (fi >= 0 && !ng_font_is_builtin(fi) && ng_font_get_metrics(fi, &ascent, &descent, &em) && em > 0)
+	{
+		double k = (double) rec->height / em;
+		s32 adv = ng_font_glyph_advance_by_idx(fi, ng_font_find_glyph(fi, code));
+		if (adv < 0) adv = 0;
+		x1 = rint(adv * k);
+		top = -rint(ascent * k);
+		bottom = rint(descent * k);
+		g->has_metrics = adv > 0 && bottom > top;
+	}
+	const double cx[4] = { 0, x1, x1, 0 }, cy[4] = { bottom, bottom, top, top };
+	for (int c = 0; c < 4; c++)
+	{
+		g->corner[c][0] = rint(g->m[0] * cx[c] + g->m[2] * cy[c] + g->m[4]);
+		g->corner[c][1] = rint(g->m[1] * cx[c] + g->m[3] * cy[c] + g->m[5]);
+	}
+	return 1;
+}
+
+// UTF-16 text of a native snapshot, or NULL.
+static const uint16_t* tsText(ASObject* obj)
+{
+	ActionVar* tv = getProperty(obj, "__ts_text__", 11);
+	return (tv != NULL && tv->type == ACTION_STACK_VALUE_STRING) ? varGetU16Ptr(tv) : NULL;
+}
+
 // Capture text content from a MovieClip's display list into a TextSnapshot object.
 // Stores "__ts_text__" (UTF-16), "__ts_count__" (F64), "__ts_nl__" (UTF-16, '0'/'1' per char).
 static void textSnapshotCapture(SWFAppContext* app_context, ASObject* ts_obj, MovieClip* mc)
@@ -1544,6 +1744,8 @@ static void textSnapshotCapture(SWFAppContext* app_context, ASObject* ts_obj, Mo
 	uint16_t nl_buf[4096];  // '0' or '1' per character
 	size_t text_len = 0;
 	int first_entry = 1;
+	TsField* fields = NULL;  // the captured static texts, in reading order
+	u32 field_count = 0;
 
 	if (dl != NULL) {
 		for (size_t d = 1; d <= dl_max && text_len < 4090; d++) {
@@ -1570,8 +1772,11 @@ static void textSnapshotCapture(SWFAppContext* app_context, ASObject* ts_obj, Mo
 				text_len++;
 			}
 			if (tsz > 0) first_entry = 0;
+			tsAddField(&fields, &field_count, &dl[d], (u32) text_len);
 		}
 	}
+	tsStoreFields(app_context, ts_obj, fields, field_count);
+	free(fields);
 
 	// Store text as UTF-16 string property
 	ActionVar tv = {0};
@@ -1622,50 +1827,219 @@ static ActionVar builtin_ts_getCount(SWFAppContext* app_context, ActionVar* args
 	return ret;
 }
 
-// TextSnapshot.getSelected(start, end) — always returns a boolean (stub).
-// With !=2 args returns undefined.
-static ActionVar builtin_ts_getSelected_stub(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+// TextSnapshot.setSelected(start, end[, selected = true]): flags [start, end).
+static ActionVar builtin_ts_setSelected(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
-	(void)app_context; (void)args; (void)registers; (void)this_obj;
+	(void)registers;
 	ActionVar ret = {0};
-	if (arg_count == 2) {
-		ret.type = ACTION_STACK_VALUE_BOOLEAN;
-		ret.data.numeric_value = 0;
-	} else {
-		ret.type = ACTION_STACK_VALUE_UNDEFINED;
-	}
+	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	ASObject* obj = tsNativeThis(this_obj);
+	if (obj == NULL || arg_count < 2 || arg_count > 3) return ret;
+	u32 start = tsIndexArg(app_context, &args[0]);
+	u32 end = tsIndexArg(app_context, &args[1]);
+	int on = (arg_count > 2) ? tsArgTruthy(&args[2]) : 1;
+
+	u32 n;
+	TsField* fields = tsLoadFields(obj, &n);
+	for (u32 k = 0; k < n; k++)
+		for (u32 i = start > fields[k].first ? start : fields[k].first; i < end && i < fields[k].end; i++)
+			tsSelect(&fields[k], i, on);
+	free(fields);
 	return ret;
 }
 
-// TextSnapshot.getSelectedText([includeNewlines]) — always returns a string (stub).
-// With >1 args returns undefined.
-static ActionVar builtin_ts_getSelectedText_stub(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+// TextSnapshot.getSelected(start, end): true if any character of
+// [start, max(end, start + 1)) is selected. Undefined unless called with 2
+// arguments (TextSnapshotTest.c:163-181).
+static ActionVar builtin_ts_getSelected(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
-	(void)app_context; (void)args; (void)registers; (void)this_obj;
+	(void)registers;
 	ActionVar ret = {0};
-	if (arg_count <= 1) {
-		ret.type = ACTION_STACK_VALUE_STRING;
-		ret.str_size = 0;
-		ret.data.numeric_value = (u64) u16_empty;
-	} else {
-		ret.type = ACTION_STACK_VALUE_UNDEFINED;
-	}
+	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	ASObject* obj = tsNativeThis(this_obj);
+	if (obj == NULL || arg_count != 2) return ret;
+	u32 start = tsIndexArg(app_context, &args[0]);
+	u32 end = tsIndexArg(app_context, &args[1]);
+	if (end <= start) end = start + 1;
+
+	u32 n;
+	int found = 0;
+	TsField* fields = tsLoadFields(obj, &n);
+	for (u32 k = 0; k < n && !found; k++)
+		for (u32 i = start > fields[k].first ? start : fields[k].first; i < end && i < fields[k].end && !found; i++)
+			found = tsIsSelected(&fields[k], i);
+	free(fields);
+	ret.type = ACTION_STACK_VALUE_BOOLEAN;
+	ret.data.numeric_value = (u64) found;
 	return ret;
 }
 
-// TextSnapshot.hitTestTextNearPos(x, y[, closeDist]) — always returns a number (stub).
-// Real method returns index of character closest to (x, y) within closeDist, or -1.
-// With >3 args it returns undefined (matches Flash's arg-count gate).
+// TextSnapshot.getSelectedText([includeNewlines]): the selected characters,
+// optionally with a newline between two static texts.
+static ActionVar builtin_ts_getSelectedText(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)app_context; (void)registers;
+	ActionVar ret = {0};
+	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	ASObject* obj = tsNativeThis(this_obj);
+	if (obj == NULL || arg_count > 1) return ret;
+	int newlines = (arg_count > 0) ? tsArgTruthy(&args[0]) : 0;
+
+	u32 n, len = 0;
+	const uint16_t* text = tsText(obj);
+	TsField* fields = tsLoadFields(obj, &n);
+	ret.type = ACTION_STACK_VALUE_STRING;
+	ret.data.numeric_value = (u64) u16_empty;
+	// Each static text adds at most one newline.
+	uint16_t* out = (n > 0 && text != NULL)
+		? (uint16_t*) malloc((fields[n - 1].end + n + 1) * sizeof(uint16_t)) : NULL;
+	if (out != NULL)
+	{
+		for (u32 k = 0; k < n; k++)
+		{
+			int broke = !newlines || len == 0;
+			for (u32 i = fields[k].first; i < fields[k].end; i++)
+			{
+				if (!tsIsSelected(&fields[k], i)) continue;
+				if (!broke) { out[len++] = '\n'; broke = 1; }
+				out[len++] = text[i];
+			}
+		}
+		out[len] = 0;
+		ret.str_size = len;
+		ret.data.string_data.heap_ptr = out;
+		ret.data.string_data.owns_memory = true;
+	}
+	free(fields);
+	return ret;
+}
+
+static ActionVar makeStringActionVar(SWFAppContext* app_context, const char* str, u32 len);
+
+static void tsSetNumber(SWFAppContext* app_context, ASObject* obj, const char* name, double v)
+{
+	ActionVar n = {0};
+	n.type = ACTION_STACK_VALUE_F64;
+	VAL(double, &n.data.numeric_value) = v;
+	setProperty(app_context, obj, name, (u32) strlen(name), &n);
+}
+
+// TextSnapshot.getTextRunInfo(start, end): one object per character of
+// [start, max(end, start + 1)], end INCLUDED (4, 10 gives 7 entries). The
+// objects have no prototype: `el.hasOwnProperty(...)` is undefined in FP32
+// (TextSnapshotTest.c:202-284).
+static ActionVar builtin_ts_getTextRunInfo(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)registers;
+	ActionVar ret = {0};
+	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	ASObject* obj = tsNativeThis(this_obj);
+	if (obj == NULL || arg_count != 2) return ret;
+	u32 start = tsIndexArg(app_context, &args[0]);
+	u32 end = tsIndexArg(app_context, &args[1]);
+	if (end <= start) end = start + 1;
+
+	ASArray* arr = allocArray(app_context, 4);
+	u32 n, at = 0;
+	const uint16_t* text = tsText(obj);
+	TsField* fields = tsLoadFields(obj, &n);
+	for (u32 k = 0; k < n && text != NULL; k++)
+	{
+		for (u32 i = start > fields[k].first ? start : fields[k].first; i <= end && i < fields[k].end; i++)
+		{
+			TsGlyph g;
+			if (!tsGlyphInfo(app_context, &fields[k], i, text[i], &g)) continue;
+			ASObject* el = allocObject(app_context, 20);
+			tsSetNumber(app_context, el, "indexInRun", i);
+			ActionVar v = {0};
+			v.type = ACTION_STACK_VALUE_BOOLEAN;
+			v.data.numeric_value = (u64) tsIsSelected(&fields[k], i);
+			setProperty(app_context, el, "selected", 8, &v);
+			v = makeStringActionVar(app_context, g.font, (u32) strlen(g.font));
+			setProperty(app_context, el, "font", 4, &v);
+			tsSetNumber(app_context, el, "color", g.color);
+			tsSetNumber(app_context, el, "height", g.height / 20.0);
+			tsSetNumber(app_context, el, "matrix_a", g.m[0]);
+			tsSetNumber(app_context, el, "matrix_b", g.m[1]);
+			tsSetNumber(app_context, el, "matrix_c", g.m[2]);
+			tsSetNumber(app_context, el, "matrix_d", g.m[3]);
+			tsSetNumber(app_context, el, "matrix_tx", g.m[4] / 20.0);
+			tsSetNumber(app_context, el, "matrix_ty", g.m[5] / 20.0);
+			for (int c = 0; c < 4; c++)
+			{
+				char name[16];
+				snprintf(name, sizeof(name), "corner%dx", c);
+				tsSetNumber(app_context, el, name, g.corner[c][0] / 20.0);
+				snprintf(name, sizeof(name), "corner%dy", c);
+				tsSetNumber(app_context, el, name, g.corner[c][1] / 20.0);
+			}
+			ActionVar ev = {0};
+			ev.type = ACTION_STACK_VALUE_OBJECT;
+			ev.data.numeric_value = (u64) (uintptr_t) el;
+			setArrayElement(app_context, arr, at++, &ev);
+			releaseObject(app_context, el);
+		}
+	}
+	free(fields);
+	ret.type = ACTION_STACK_VALUE_ARRAY;
+	ret.data.numeric_value = (u64) (uintptr_t) arr;
+	return ret;
+}
+
+// Squared distance (twips) from (x, y) to a character box; 0 inside it.
+static double tsBoxDistance2(const TsGlyph* g, double x, double y)
+{
+	int neg = 0, pos = 0;
+	double best = INFINITY;
+	for (int c = 0; c < 4; c++)
+	{
+		const double* a = g->corner[c];
+		const double* b = g->corner[(c + 1) & 3];
+		double dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+		double cross = dx * (y - a[1]) - dy * (x - a[0]);
+		if (cross < 0) neg = 1;
+		if (cross > 0) pos = 1;
+		double t = len2 > 0 ? ((x - a[0]) * dx + (y - a[1]) * dy) / len2 : 0;
+		t = t < 0 ? 0 : (t > 1 ? 1 : t);
+		double ex = a[0] + t * dx - x, ey = a[1] + t * dy - y;
+		if (ex * ex + ey * ey < best) best = ex * ex + ey * ey;
+	}
+	return (neg && pos) ? best : 0;
+}
+
+// TextSnapshot.hitTestTextNearPos(x, y[, closeDist = 0]): index of the
+// character whose box holds (x, y), else of the nearest one within closeDist
+// pixels, else -1. A font without a layout table is never hit (Flash docs).
+// No Flash capture covers a hit yet.
 static ActionVar builtin_ts_hitTestTextNearPos(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
-	(void)app_context; (void)args; (void)registers; (void)this_obj;
+	(void)registers;
 	ActionVar ret = {0};
-	if (arg_count >= 2 && arg_count <= 3) {
-		ret.type = ACTION_STACK_VALUE_F64;
-		VAL(double, &ret.data.numeric_value) = -1.0;
-	} else {
-		ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	ASObject* obj = tsNativeThis(this_obj);
+	if (obj == NULL || arg_count < 2 || arg_count > 3) return ret;
+	double x = tsArgToDouble_ctx(app_context, &args[0]) * 20.0;
+	double y = tsArgToDouble_ctx(app_context, &args[1]) * 20.0;
+	double dist = (arg_count > 2) ? tsArgToDouble_ctx(app_context, &args[2]) * 20.0 : 0.0;
+	if (!(dist > 0)) dist = 0;
+
+	double hit = -1.0, best = INFINITY;
+	u32 n;
+	const uint16_t* text = tsText(obj);
+	TsField* fields = tsLoadFields(obj, &n);
+	for (u32 k = 0; k < n && text != NULL; k++)
+	{
+		for (u32 i = fields[k].first; i < fields[k].end; i++)
+		{
+			TsGlyph g;
+			if (!tsGlyphInfo(app_context, &fields[k], i, text[i], &g) || !g.has_metrics) continue;
+			double d2 = tsBoxDistance2(&g, x, y);
+			if (d2 <= dist * dist && d2 < best) { best = d2; hit = i; }
+		}
 	}
+	free(fields);
+	ret.type = ACTION_STACK_VALUE_F64;
+	VAL(double, &ret.data.numeric_value) = hit;
 	return ret;
 }
 
@@ -22908,6 +23282,7 @@ typedef struct {
 	ASObject* doc;
 	const char* content;
 	u32 content_length;
+	u8 byte_strings;   // loaded by SWF 5 or below code: the file is cp1252
 } XmlLoadDeferred;
 
 static void aq_dispatch_xml_load(SWFAppContext* app_context, void* user) {
@@ -22965,7 +23340,16 @@ static void aq_dispatch_xml_load(SWFAppContext* app_context, void* user) {
 			// Build raw src string and call this.onData(src). Default onData
 			// parses and fires onLoad(true); overrides may intercept.
 			u32 src_u16_len;
-			uint16_t* src_u16 = utf8_to_u16(app_context, d->content, d->content_length, &src_u16_len);
+			// SWF 5 reads the file as cp1252, so a UTF-8 BOM becomes three
+			// characters of text before the root element (gnash XML.as:881-898, FP32).
+			int dec_len = 0;
+			char* dec = d->byte_strings
+				? swf5_loaded_text_to_utf8((const unsigned char*) d->content, (int) d->content_length, &dec_len)
+				: NULL;
+			uint16_t* src_u16 = dec != NULL
+				? utf8_to_u16(app_context, dec, (u32) dec_len, &src_u16_len)
+				: utf8_to_u16(app_context, d->content, d->content_length, &src_u16_len);
+			free(dec);
 			ActionVar src_arg = {0};
 			src_arg.type = ACTION_STACK_VALUE_STRING;
 			src_arg.str_size = src_u16_len;
@@ -23052,6 +23436,7 @@ static ActionVar builtin_xml_load(SWFAppContext* app_context, ActionVar* args, u
 		d->doc = doc;
 		d->content = success ? data->content : NULL;
 		d->content_length = success ? (u32)data->content_length : 0;
+		d->byte_strings = EFFECTIVE_SWF_VERSION() <= 5;
 		retainObject(doc);
 		actionQueueCallbackEx(app_context, aq_dispatch_xml_load, (void*)d,
 		                      AQ_PRIORITY_NORMAL, NULL, /*is_unload=*/0, AQ_KIND_SCRIPT);
@@ -24986,6 +25371,7 @@ static size_t extractTextFieldParams(SWFAppContext* app_context, MovieClip* mc,
 	int* out_left_margin_twips, int* out_right_margin_twips, int* out_indent_twips);
 static void applyAutoSize(SWFAppContext* app_context, MovieClip* mc, int skip_if_empty);
 static int tf_embedded_font_missing(MovieClip* mc, u16 font_id);
+static size_t tf_drop_missing_runs(MovieClip* mc, char* utf8, size_t len);
 static void tf_note_font_style(SWFAppContext* app_context, MovieClip* mc, int missing);
 static int tf_font_style_missing(MovieClip* mc, const char* name, int bold, int italic);
 
@@ -25027,8 +25413,9 @@ typedef struct {
 } TFRunTable;
 static TFRunTable* tf_get_table(MovieClip* mc);
 static TFRunTable* tf_find_table(MovieClip* mc);
+static int tf_html_run_font_missing(const TFRun* r);
 static void tf_get_defaults(MovieClip* mc, TFRun* def);
-static int tf_runs_font_style_missing(MovieClip* mc, const TFRunTable* table);
+static int tf_runs_font_style_missing(const TFRunTable* table);
 static int tf_apply_new_format_font(MovieClip* mc, TFRun* def);
 static int tf_parse_html(TFRunTable* table, const char* html, u32 html_len,
                          const TFRun* defaults, int condense_white, int swf_version, int is_multiline);
@@ -25369,7 +25756,7 @@ static void tfRebuildFromHtml(SWFAppContext* app_context, MovieClip* mc,
 			fid_val.type = ACTION_STACK_VALUE_F64;
 			VAL(double, &fid_val.data.numeric_value) = (double)found_fid;
 			setProperty(app_context, props, "_tf_fontId", 10, &fid_val);
-			tf_note_font_style(app_context, mc, tf_runs_font_style_missing(mc, table));
+			tf_note_font_style(app_context, mc, tf_runs_font_style_missing(table));
 		}
 		// Leading: only overwrite if not already set by setTextFormat /
 		// setNewTextFormat (which is more authoritative than the parsed default).
@@ -32746,6 +33133,20 @@ static void tf_ps_on_typed_plain(SWFAppContext* app_context, MovieClip* mc, u32 
 
 static u32 tf_cx_rgb(u32 rgb);
 
+// The span table without the LRU stamp bump (rendering and measuring must not
+// change which table is evicted).
+static const TFPlainSpans* tf_ps_peek(MovieClip* mc)
+{
+	for (int i = 0; i < TF_PS_MAX_TABLES; i++)
+		if (g_tf_ps_tables[i].mc == mc) return &g_tf_ps_tables[i];
+	return NULL;
+}
+
+static int tf_ps_span_missing(MovieClip* mc, const TFPSSpan* sp)
+{
+	return tf_font_style_missing(mc, sp->f.font, sp->f.bold, sp->f.italic);
+}
+
 // s26 w2-avm1-text-resolve (item 5b): the render colours of a plain (no run
 // table) field from its TFPlainSpans (Ruffle renders FormatSpans; textColor /
 // new_text_format only seed new text). Non-touching lookup (no LRU stamp
@@ -32755,15 +33156,19 @@ static u32 tf_cx_rgb(u32 rgb);
 // byte range and returns the run count (> 1). Chars past the model's length
 // take the last span (tf_ps_ensure_spans' rule).
 static int tf_ps_render_runs(MovieClip* mc, const char* utf8, size_t utf8_len, u32* io_color,
-                             u16 font_height, u8 align, TextFieldGlyphRun* out_runs)
+                             u16 font_height, u8 align, int embed, TextFieldGlyphRun* out_runs)
 {
-	TFPlainSpans* ps = NULL;
-	for (int i = 0; i < TF_PS_MAX_TABLES; i++)
-		if (g_tf_ps_tables[i].mc == mc) { ps = &g_tf_ps_tables[i]; break; }
+	const TFPlainSpans* ps = tf_ps_peek(mc);
 	if (ps == NULL || !ps->has_spans || ps->span_count == 0) return 0;
 	int uniform = 1;
 	for (u32 i = 1; i < ps->span_count; i++)
 		if (ps->spans[i].f.color != ps->spans[0].f.color) { uniform = 0; break; }
+	u8 miss[TF_PS_MAX_SPANS] = {0};
+	if (embed)
+		for (u32 i = 0; i < ps->span_count; i++) {
+			miss[i] = (u8)tf_ps_span_missing(mc, &ps->spans[i]);
+			if (miss[i] != miss[0]) uniform = 0;
+		}
 	if (uniform) { *io_color = ps->spans[0].f.color; return 1; }
 	int n = 0;
 	u32 si = 0, left = ps->spans[0].len;
@@ -32780,7 +33185,7 @@ static int tf_ps_render_runs(MovieClip* mc, const char* utf8, size_t utf8_len, u
 		if (!boundary && left == 0 && si + 1 < ps->span_count) {
 			u32 nx = si + 1;
 			while (nx + 1 < ps->span_count && ps->spans[nx].len == 0) nx++;
-			boundary = (ps->spans[nx].f.color != ps->spans[cur].f.color);
+			boundary = (ps->spans[nx].f.color != ps->spans[cur].f.color || miss[nx] != miss[cur]);
 		}
 		if (boundary) {
 			if (n >= TF_MAX_RUNS) break;
@@ -32791,7 +33196,7 @@ static int tf_ps_render_runs(MovieClip* mc, const char* utf8, size_t utf8_len, u
 			r->font_height = font_height;
 			r->align = align;
 			r->bullet = 0;
-			r->font_id = 0;
+			r->font_id = miss[cur] ? TF_RUN_FONT_NONE : 0;
 			r->kerning = 0;
 			run_start = b;
 		}
@@ -34313,6 +34718,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		// Get font info: _tf_fontId/_tf_fontHeight from TextFormat, or static metadata
 		u16 font_id = 0;
 		u16 font_height = 240; // 12px default
+		int embed_fonts = 0;
 		{
 			ActionVar* fid_prop = getProperty(props, "_tf_fontId", 10);
 			ActionVar* fh_prop = getProperty(props, "_tf_fontHeight", 14);
@@ -34335,6 +34741,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 				ActionVar* ef = getProperty(props, "embedFonts", 10);
 				int embed = (ef && ef->type == ACTION_STACK_VALUE_BOOLEAN &&
 				             ef->data.numeric_value != 0);
+				embed_fonts = embed;
 				if (!embed) {
 					const char* fname = ng_getFontName(font_id);
 					if (fname == NULL || fname[0] != '_') {
@@ -34443,6 +34850,10 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 					    && _rf != font_id)
 						_tfg_runs[ri].font_id = _rf;
 				}
+				// SWF 8 and below: a run whose style is not embedded draws
+				// nothing and takes no room.
+				if (embed_fonts && tf_html_run_font_missing(r))
+					_tfg_runs[ri].font_id = TF_RUN_FONT_NONE;
 			}
 			runs_out = _tfg_runs;
 			run_count_out = rc;
@@ -34486,7 +34897,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 				                                  font_height,
 				                                  mc->ng_textfield_idx >= 0
 				                                      ? (u8)ng_getTextFieldAlign(mc->ng_textfield_idx) : 0,
-				                                  _tfg_runs);
+				                                  embed_fonts, _tfg_runs);
 				if (_ps_nruns > 1) {
 					runs_out = _tfg_runs;
 					run_count_out = _ps_nruns;
@@ -34944,6 +35355,7 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 			def.color = text_color & 0x00FFFFFF;
 			def.font_height = (s16)font_height;
 			def.align = ng_getTextFieldAlign(tf_idx);
+			strncpy(def.font_name, ng_getFontNameSWFDefined(font_id), 63);
 			int is_ml = (tf_flags & 0x0002) != 0;
 			tf_parse_html(&otf_html_table, raw_html, (u32)strlen(raw_html),
 				&def, 0, g_swf_version, is_ml);
@@ -34958,7 +35370,8 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 					otf_html_runs[ri].font_height = (u16)r->font_height;
 					otf_html_runs[ri].align = r->align;
 					otf_html_runs[ri].bullet = 0;
-					otf_html_runs[ri].font_id = 0;
+					otf_html_runs[ri].font_id =
+						((tf_flags & 0x0080) && tf_html_run_font_missing(r)) ? TF_RUN_FONT_NONE : 0;
 					otf_html_runs[ri].kerning = r->kerning ? 1 : 0;
 				}
 				emit_runs = otf_html_runs;
@@ -39602,6 +40015,18 @@ static int isDateObjectSWF6(ActionVar* obj_var)
 	return (obj->native_type == NATIVE_DATE);
 }
 
+// 1 when a SWF 5 function has no primitive value: its Function.prototype is
+// hidden, so only an own valueOf / toString can give it one. It then converts
+// as undefined (gnash String.as:1095: "" + fn is "", FP32).
+static int swf5FunctionIsUndefined(const ActionVar* v)
+{
+	if (g_swf_version >= 6 || v->type != ACTION_STACK_VALUE_FUNCTION) return 0;
+	ASFunction* f = (ASFunction*)(uintptr_t) v->data.numeric_value;
+	return !(f != NULL && f->own_props != NULL &&
+	         (getProperty(f->own_props, "valueOf", 7) != NULL ||
+	          getProperty(f->own_props, "toString", 8) != NULL));
+}
+
 void actionAdd2(SWFAppContext* app_context, char* str_buffer)
 {
 	// Flash Add2 algorithm:
@@ -39642,6 +40067,10 @@ void actionAdd2(SWFAppContext* app_context, char* str_buffer)
 			a_vo = objectCallToString(app_context, &a_raw, &a_vo_found);
 		else
 			a_vo = objectCallValueOf(app_context, &a_raw, &a_vo_found);
+		if (swf5FunctionIsUndefined(&a_raw)) {
+			a_vo.type = ACTION_STACK_VALUE_UNDEFINED;
+			a_vo.data.numeric_value = 0;
+		}
 		a_vo_is_prim = (a_vo.type != ACTION_STACK_VALUE_OBJECT &&
 		                a_vo.type != ACTION_STACK_VALUE_ARRAY &&
 		                a_vo.type != ACTION_STACK_VALUE_FUNCTION);
@@ -39656,6 +40085,10 @@ void actionAdd2(SWFAppContext* app_context, char* str_buffer)
 			b_vo = objectCallToString(app_context, &b_raw, &b_vo_found);
 		else
 			b_vo = objectCallValueOf(app_context, &b_raw, &b_vo_found);
+		if (swf5FunctionIsUndefined(&b_raw)) {
+			b_vo.type = ACTION_STACK_VALUE_UNDEFINED;
+			b_vo.data.numeric_value = 0;
+		}
 		b_vo_is_prim = (b_vo.type != ACTION_STACK_VALUE_OBJECT &&
 		                b_vo.type != ACTION_STACK_VALUE_ARRAY &&
 		                b_vo.type != ACTION_STACK_VALUE_FUNCTION);
@@ -41144,6 +41577,9 @@ void actionCharToAscii(SWFAppContext* app_context)
 	// Flash returns U+FFFD for surrogate code units (supplementary chars)
 	uint16_t unit = str[0];
 	float code = (unit >= 0xD800 && unit <= 0xDFFF) ? 65533.0f : (float)unit;
+	// SWF 5 and below: a string is bytes, so this is the byte.
+	if (EFFECTIVE_SWF_VERSION() <= 5 && cp1252_from_unit(unit) >= 0)
+		code = (float) cp1252_from_unit(unit);
 	PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &code));
 }
 
@@ -41405,6 +41841,31 @@ void actionStop(SWFAppContext* app_context)
 	is_playing = 0;
 }
 
+// trace() output of a string. SWF 5 and below hold byte strings (here: the
+// cp1252 decoding of each byte), and Flash prints bytes that form valid UTF-8
+// as they are: the literal C3 B6 prints "ö" (gnash String.as:758, FP32).
+// Bytes that are not UTF-8 print as cp1252 (avm1/swf5_encoding).
+static int traceTextToUtf8(const uint16_t* u16, u32 len, char* out, size_t out_size)
+{
+	if (EFFECTIVE_SWF_VERSION() <= 5) {
+		int high = 0;
+		for (u32 i = 0; i < len && !high; i++) high = u16[i] >= 0x80;
+		if (high && len < out_size) {
+			u32 i = 0;
+			for (; i < len; i++) {
+				int b = cp1252_from_unit(u16[i]);
+				if (b < 0) break;
+				out[i] = (char) b;
+			}
+			if (i == len && utf8_is_valid((const unsigned char*) out, (int) len)) {
+				out[len] = '\0';
+				return (int) len;
+			}
+		}
+	}
+	return (int) u16_to_utf8(u16, len, out, out_size);
+}
+
 void actionTrace(SWFAppContext* app_context)
 {
 	if (g_execution_halted) { POP(); return; }
@@ -41428,7 +41889,7 @@ void actionTrace(SWFAppContext* app_context)
 			if (u16 != NULL && u16_len > 0)
 			{
 				char utf8_buf[4096];
-				int utf8_len = u16_to_utf8(u16, u16_len, utf8_buf, sizeof(utf8_buf));
+				int utf8_len = traceTextToUtf8(u16, u16_len, utf8_buf, sizeof(utf8_buf));
 				// Replace \r with \n in output (Flash uses \r internally as line separator)
 				for (int ti = 0; ti < utf8_len; ti++) {
 					if (utf8_buf[ti] == '\r') utf8_buf[ti] = '\n';
@@ -41498,7 +41959,7 @@ void actionTrace(SWFAppContext* app_context)
 				if (u16 && fn_ts.str_size > 0)
 				{
 					char utf8_buf[4096];
-					int utf8_len = u16_to_utf8(u16, fn_ts.str_size, utf8_buf, sizeof(utf8_buf));
+					int utf8_len = traceTextToUtf8(u16, fn_ts.str_size, utf8_buf, sizeof(utf8_buf));
 					fwrite(utf8_buf, 1, utf8_len, stdout);
 				}
 				printf("\n");
@@ -41650,7 +42111,7 @@ void actionTrace(SWFAppContext* app_context)
 						if (_tr_u16 && _tr_elem->str_size > 0)
 						{
 							char _tr_utf8[4096];
-							int _tr_utf8_len = u16_to_utf8(_tr_u16, _tr_elem->str_size, _tr_utf8, sizeof(_tr_utf8));
+							int _tr_utf8_len = traceTextToUtf8(_tr_u16, _tr_elem->str_size, _tr_utf8, sizeof(_tr_utf8));
 							fwrite(_tr_utf8, 1, _tr_utf8_len, stdout);
 						}
 					}
@@ -41707,7 +42168,7 @@ void actionTrace(SWFAppContext* app_context)
 				if (u16 && ts.str_size > 0)
 				{
 					char utf8_buf[4096];
-					int utf8_len = u16_to_utf8(u16, ts.str_size, utf8_buf, sizeof(utf8_buf));
+					int utf8_len = traceTextToUtf8(u16, ts.str_size, utf8_buf, sizeof(utf8_buf));
 					fwrite(utf8_buf, 1, utf8_len, stdout);
 				}
 				printf("\n");
@@ -41739,7 +42200,7 @@ void actionTrace(SWFAppContext* app_context)
 					if (u16 != NULL && u16_len > 0)
 					{
 						char utf8_buf[4096];
-						int utf8_len = u16_to_utf8(u16, u16_len, utf8_buf, sizeof(utf8_buf));
+						int utf8_len = traceTextToUtf8(u16, u16_len, utf8_buf, sizeof(utf8_buf));
 						fwrite(utf8_buf, 1, utf8_len, stdout);
 					}
 				}
@@ -41772,7 +42233,7 @@ void actionTrace(SWFAppContext* app_context)
 					if (u16 && ts.str_size > 0)
 					{
 						char utf8_buf[4096];
-						int utf8_len = u16_to_utf8(u16, ts.str_size, utf8_buf, sizeof(utf8_buf));
+						int utf8_len = traceTextToUtf8(u16, ts.str_size, utf8_buf, sizeof(utf8_buf));
 						fwrite(utf8_buf, 1, utf8_len, stdout);
 					}
 					printf("\n");
@@ -42870,6 +43331,8 @@ static int avm1LoadFormIntoMC(SWFAppContext* app_context, MovieClip* mc, const c
 	}
 	char* buf = (cs == LEGACY_CS_UTF8)
 		? formFlashLenientUtf8(fbytes, len)
+		: (cs == LEGACY_CS_WINDOWS_1252 && !avm1_system_use_codepage())
+		? swf5_loaded_text_to_utf8((const unsigned char*) data->content, len, NULL)
 		: legacy_charset_to_utf8((const unsigned char*) data->content, len, cs, NULL);
 	if (buf != NULL) {
 		parseURLEncodedVars(app_context, buf, mc);
@@ -47098,14 +47561,14 @@ static void initTextSnapshotPrototype(SWFAppContext* app_context, ASFunction* ct
 	} while(0)
 
 	TS_REAL_METHOD("getCount",           8, builtin_ts_getCount);
-	TS_STUB_METHOD("setSelected",       11);
-	TS_REAL_METHOD("getSelected",       11, builtin_ts_getSelected_stub);
+	TS_REAL_METHOD("setSelected",       11, builtin_ts_setSelected);
+	TS_REAL_METHOD("getSelected",       11, builtin_ts_getSelected);
 	TS_REAL_METHOD("getText",            7, builtin_ts_getText);
-	TS_REAL_METHOD("getSelectedText",   15, builtin_ts_getSelectedText_stub);
+	TS_REAL_METHOD("getSelectedText",   15, builtin_ts_getSelectedText);
 	TS_REAL_METHOD("hitTestTextNearPos",18, builtin_ts_hitTestTextNearPos);
 	TS_REAL_METHOD("findText",           8, builtin_ts_findText);
 	TS_STUB_METHOD("setSelectColor",    14);
-	TS_STUB_METHOD("getTextRunInfo",    14);
+	TS_REAL_METHOD("getTextRunInfo",    14, builtin_ts_getTextRunInfo);
 
 	#undef TS_REAL_METHOD
 	#undef TS_STUB_METHOD
@@ -57859,6 +58322,9 @@ void actionAsciiToChar(SWFAppContext* app_context, char* str_buffer)
 	// Wrap to 16-bit unsigned: & 0xFFFF
 	uint16_t code = (uint16_t)((unsigned int)varToInt32(&a) & 0xFFFF);
 
+	// SWF 5 and below: one byte (chr(865) is "a", gnash String.as:757, FP32).
+	if (EFFECTIVE_SWF_VERSION() <= 5) code = cp1252_to_unit((unsigned char) (code & 0xFF));
+
 	// Code 0 → empty string
 	if (code == 0) {
 		PUSH_U16(u16_empty, 0);
@@ -59685,11 +60151,7 @@ void actionEquals2(SWFAppContext* app_context)
 		{
 			ActionVar* fv = fvs[fi];
 			if (fv->type != ACTION_STACK_VALUE_FUNCTION) continue;
-			ASFunction* ff = (ASFunction*)(uintptr_t) fv->data.numeric_value;
-			int has_own = ff != NULL && ff->own_props != NULL &&
-			              (getProperty(ff->own_props, "valueOf", 7) != NULL ||
-			               getProperty(ff->own_props, "toString", 8) != NULL);
-			if (!has_own) {
+			if (swf5FunctionIsUndefined(fv)) {
 				fv->type = ACTION_STACK_VALUE_UNDEFINED;
 				fv->data.numeric_value = 0;
 			} else {
@@ -63890,7 +64352,7 @@ void actionSetMember(SWFAppContext* app_context)
 							fid_val.type = ACTION_STACK_VALUE_F64;
 							VAL(double, &fid_val.data.numeric_value) = (double)found_fid;
 							setProperty(app_context, props, "_tf_fontId", 10, &fid_val);
-							tf_note_font_style(app_context, mc, tf_runs_font_style_missing(mc, table));
+							tf_note_font_style(app_context, mc, tf_runs_font_style_missing(table));
 						}
 						// Sync leading: only overwrite _tf_leading if the HTML explicitly specified
 						// a leading value (via <textformat> tag). Otherwise, preserve the existing
@@ -64316,6 +64778,7 @@ void actionSetMember(SWFAppContext* app_context)
 				size_t _hs_len = extractTextFieldParams(app_context, mc, _hs_utf8,
 					&_hs_fid, &_hs_fh, &_hs_ld, &_hs_ww, &_hs_fwt, &_hs_lm, &_hs_rm, &_hs_ind);
 				setDeviceFontModeForMC(mc);
+				_hs_len = tf_drop_missing_runs(mc, _hs_utf8, _hs_len);
 				int _hs_tw = ng_computeTextWidth(_hs_fid, _hs_fh, _hs_utf8, _hs_len,
 					0, 0, g_swf_version, 0, 0, 0, 0, getLetterSpacingTwips(mc)) / 20;
 				int _hs_vw = (int)mc->width - 4;
@@ -65318,7 +65781,8 @@ static __attribute__((noinline)) int computeTextFieldDimension(
 	// s27 n-levels-5plus: margins/indent are read for unwrapped fields too —
 	// they move the origin default TAB stops count from (Flash oracle
 	// regression/avm1_edittext_tabstops_metric); the unwrapped
-	// ng_computeTextWidth path uses them for nothing else.
+	// ng_computeTextWidth path uses them for nothing else (SWF 6 adds them
+	// to an embedded field's textWidth below).
 	if (word_wrap || mc->dynamic_props) {
 		// field_width_twips = textfield width in twips minus 2*GUTTER (40 twips each side)
 		if (word_wrap) field_width_twips = (int)(mc->width * 20.0f) - 80;
@@ -65389,11 +65853,21 @@ static __attribute__((noinline)) int computeTextFieldDimension(
 		}
 		int ls_twips = getLetterSpacingTwips(mc);
 		setDeviceFontModeForMC(mc);
-		ng_setSmallTextCeilMode(1);  // s30 w2-rm-avm1-gnash-land (SmallText ceil)
+		ng_setSmallTextCeilMode(g_swf_version >= 7);  // SmallText ceil: SWF 7 and up
+		utf8_len = tf_drop_missing_runs(mc, utf8, utf8_len);
 		int tw_twips = ng_computeTextWidth(font_id, font_height, utf8, utf8_len,
 		    word_wrap, field_width_twips, g_swf_version,
 		    left_margin_twips, right_margin_twips, indent_twips, align, ls_twips);
 		ng_setSmallTextCeilMode(0);
+		// SWF 6 and below: an embedded-font field's textWidth includes the left
+		// margin and the indent (Flash 32, regression/avm1_embed_smalltext_textwidth_v6:
+		// all 12 fields; the SWF 7 build of that movie does not). Unwrapped text
+		// only, and device fonts are not measured.
+		if (g_swf_version <= 6 && !word_wrap && tw_twips > 0) {
+			ActionVar* _v6_ef = getProperty((ASObject*)mc->dynamic_props, "embedFonts", 10);
+			if (_v6_ef != NULL && _v6_ef->type == ACTION_STACK_VALUE_BOOLEAN && _v6_ef->data.numeric_value)
+				tw_twips += left_margin_twips + indent_twips;
+		}
 		// Device text keeps its aspect ratio: textWidth is reported in the
 		// field's local space, i.e. scaled by d/a of the concatenated matrix
 		// (Ruffle edit_text.rs layout_to_local_matrix device_font_scale_x;
@@ -65495,7 +65969,9 @@ static int tf_embedded_font_missing(MovieClip* mc, u16 font_id)
 	if (!(ef && ef->type == ACTION_STACK_VALUE_BOOLEAN && ef->data.numeric_value)) return 0;
 	if (!ng_isSwfEmbeddedFont(font_id)) return 1;
 	ActionVar* sm = getProperty((ASObject*)mc->dynamic_props, "_tf_fontStyleMiss", 17);
-	return sm != NULL && sm->type == ACTION_STACK_VALUE_F64 && sm->data.numeric_value != 0;
+	if (sm != NULL && sm->type == ACTION_STACK_VALUE_F64 && sm->data.numeric_value != 0) return 1;
+	TFRunTable* table = tf_find_table(mc);
+	return table != NULL && tf_runs_font_style_missing(table);
 }
 
 // Records whether the format just resolved into _tf_fontId names a face the
@@ -65524,15 +66000,69 @@ static int tf_font_style_missing(MovieClip* mc, const char* name, int bold, int 
 	return 1;
 }
 
-// The field measures and draws through one face, so html counts as missing
-// only when every run with text misses.
-static int tf_runs_font_style_missing(MovieClip* mc, const TFRunTable* table)
+// An html run names its own face, bold and italic included, so a tag field's
+// face gets no exemption: at SWF 8 a field on a bold-only font whose html has
+// no <b> measures 0 (Flash 32, regression/avm1_embed_mixed_style_v8).
+static int tf_html_run_font_missing(const TFRun* r)
+{
+	return ng_embeddedFontStyleMissing(r->font_name, r->bold, r->italic);
+}
+
+// Removes from `utf8` (the field's text, line breaks as \n or \r) the
+// characters of every run whose style is not embedded: at SWF 8 and below such
+// a run measures 0 by itself and the runs around it keep their width.
+// Returns the new length; line breaks stay.
+static size_t tf_drop_missing_runs(MovieClip* mc, char* utf8, size_t len)
+{
+	extern int g_swf_version;
+	if (g_swf_version >= 9 || mc == NULL || mc->dynamic_props == NULL || len == 0) return len;
+	ActionVar* ef = getProperty((ASObject*)mc->dynamic_props, "embedFonts", 10);
+	if (!(ef && ef->type == ACTION_STACK_VALUE_BOOLEAN && ef->data.numeric_value)) return len;
+	size_t out = 0;
+	TFRunTable* table = tf_find_table(mc);
+	if (table != NULL && table->run_count > 0) {
+		if (table->text_len != len) return len;
+		size_t pos = 0;
+		for (u32 i = 0; i < table->run_count && pos < len; i++) {
+			const TFRun* r = &table->runs[i];
+			size_t end = (size_t)r->start + r->length;
+			if (end > len) end = len;
+			while (pos < r->start && pos < len) utf8[out++] = utf8[pos++];
+			int miss = tf_html_run_font_missing(r);
+			for (; pos < end; pos++)
+				if (!miss || utf8[pos] == '\n' || utf8[pos] == '\r') utf8[out++] = utf8[pos];
+		}
+		while (pos < len) utf8[out++] = utf8[pos++];
+	} else {
+		const TFPlainSpans* ps = tf_ps_peek(mc);
+		if (ps == NULL || !ps->has_spans || ps->span_count == 0) return len;
+		u32 si = 0, left = ps->spans[0].len;
+		int miss = tf_ps_span_missing(mc, &ps->spans[0]);
+		for (size_t pos = 0; pos < len; ) {
+			while (left == 0 && si + 1 < ps->span_count) {
+				si++;
+				left = ps->spans[si].len;
+				miss = tf_ps_span_missing(mc, &ps->spans[si]);
+			}
+			unsigned char c = (unsigned char)utf8[pos];
+			size_t nb = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+			u32 units = nb == 4 ? 2 : 1;
+			left = left > units ? left - units : 0;
+			for (; nb > 0 && pos < len; nb--, pos++)
+				if (!miss || c == '\n' || c == '\r') utf8[out++] = utf8[pos];
+		}
+	}
+	return out;
+}
+
+// 1 when no run with text has an embedded face, so the whole field is blank.
+static int tf_runs_font_style_missing(const TFRunTable* table)
 {
 	int seen = 0;
 	for (u32 i = 0; i < table->run_count; i++) {
 		const TFRun* r = &table->runs[i];
 		if (r->length == 0) continue;
-		if (!tf_font_style_missing(mc, r->font_name, r->bold, r->italic)) return 0;
+		if (!tf_html_run_font_missing(r)) return 0;
 		seen = 1;
 	}
 	return seen;
@@ -65741,6 +66271,7 @@ static void applyAutoSize(SWFAppContext* app_context, MovieClip* mc, int skip_if
 		}
 		int _as_ls = getLetterSpacingTwips(mc);
 		setDeviceFontModeForMC(mc);
+		_as_len = tf_drop_missing_runs(mc, _as_utf8, _as_len);
 		tw_twips = ng_computeTextWidth(_as_fid, _as_fh, _as_utf8, _as_len,
 			_as_ww, _as_fwt, g_swf_version, _as_lm, _as_rm, _as_ind, _as_align, _as_ls);
 		th_twips = ng_computeTextHeight(_as_fid, _as_fh, _as_ld, _as_utf8, _as_len,
@@ -65810,6 +66341,7 @@ static __attribute__((noinline)) int computeScrollProperty(
 	if (is_maxhscroll) {
 		// maxhscroll = max(0, textWidth - visible_width_px)
 		// visible_width_px = field_width - 2*gutter(2px) = field_width - 4
+		utf8_len = tf_drop_missing_runs(mc, utf8, utf8_len);
 		int text_w = ng_computeTextWidth(font_id, font_height, utf8, utf8_len,
 			0, 0, g_swf_version, 0, 0, 0, 0, ls_twips) / 20; // non-wrap to get full text width (twips→px)
 		int visible_w = (int)mc->width - 4; // subtract 2*gutter (2px each side)
@@ -78560,6 +79092,8 @@ static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffe
 {
 	(void)str_buffer;
 	int slen = (int)str_len; // UTF-16 code unit count
+	// SWF 5 and below map the case of ASCII letters only (gnash ASnative.as:217, FP32).
+	const int byte_strings = EFFECTIVE_SWF_VERSION() <= 5;
 	method_name = swf6CanonBuiltinName(method_name, method_name_len, k_swf6_string_methods); // s27 item 6
 
 	// toUpperCase() - no arguments
@@ -78571,7 +79105,7 @@ static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffe
 			uint16_t c = str_value[i];
 			if (c >= 'a' && c <= 'z') {
 				result[i] = c - ('a' - 'A');
-			} else if (c > 0x7F) {
+			} else if (c > 0x7F && !byte_strings) {
 				// Binary search in lower-to-upper table
 				int lo = 0, hi = CASE_MAP_LOWER_TO_UPPER_COUNT - 1;
 				uint16_t mapped = c;
@@ -78599,7 +79133,7 @@ static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffe
 			uint16_t c = str_value[i];
 			if (c >= 'A' && c <= 'Z') {
 				result[i] = c + ('a' - 'A');
-			} else if (c > 0x7F) {
+			} else if (c > 0x7F && !byte_strings) {
 				// Binary search in upper-to-lower table
 				int lo = 0, hi = CASE_MAP_UPPER_TO_LOWER_COUNT - 1;
 				uint16_t mapped = c;
@@ -78666,6 +79200,8 @@ static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffe
 		{
 			// Return UTF-16 code unit value
 			float code = (float)str_value[index];
+			if (EFFECTIVE_SWF_VERSION() <= 5 && cp1252_from_unit(str_value[index]) >= 0)
+				code = (float) cp1252_from_unit(str_value[index]);
 			PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &code));
 		}
 		return 1;

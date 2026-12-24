@@ -381,6 +381,9 @@ typedef struct DisplayObject
 	// Load clip event waiting for the goto's deferred frame-1 script
 	// (tag.c queue_clip_load_events).
 	u8 load_deferred;
+	// AVM1 TextSnapshot: selection slot of a static text (CHAR_TYPE_TEXT),
+	// assigned by the first snapshot that covers it; 0 = none.
+	u32 ts_sel_id;
 } DisplayObject;
 
 typedef struct KeyState {

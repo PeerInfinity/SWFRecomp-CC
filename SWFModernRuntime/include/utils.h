@@ -116,3 +116,22 @@ LegacyCharset legacy_charset_detect(const unsigned char* body, int len);
 // or re-encoded, so the default form-loader path stays byte-identical.
 char* legacy_charset_to_utf8(const unsigned char* body, int len,
                              LegacyCharset cs, int* out_len);
+
+// ---------------------------------------------------------------------------
+// SWF 5 and below: strings are byte strings
+// ---------------------------------------------------------------------------
+// The runtime keeps such a string as UTF-16, one unit per byte, each byte
+// decoded as cp1252 (the five unassigned bytes map to the C1 control of the
+// same value), so units and bytes correspond one to one.
+uint16_t cp1252_to_unit(unsigned char b);
+int cp1252_from_unit(uint16_t u);   // the byte, or -1 when there is none
+int utf8_is_valid(const unsigned char* p, int n);
+
+// Text a SWF 5 movie loads (loadVariables, XML.load) as UTF-8 of the byte
+// string it becomes. Flash converts the file from cp1252 to UTF-8 and those
+// bytes are the string: a file holding C3 84 traces as two characters
+// (avm1/form_loader_encoding_2), where the literal C3 84 traces as one. Only a
+// file that is itself UTF-8 can be mistaken for the literal, so only that one
+// takes the second step; a Latin-1 file keeps one unit per character, which is
+// what text fields need. malloc'd, NUL-terminated.
+char* swf5_loaded_text_to_utf8(const unsigned char* body, int len, int* out_len);

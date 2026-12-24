@@ -1045,6 +1045,10 @@ void actionSetTextFieldAnchorWindow(void* unit);
 void actionBeginTextFieldDepthPass(int swf_max_depth);
 int actionHasTextFieldAtDepth(int swf_depth);
 
+// font_id of a run whose style the SWF does not embed (SWF 8 and below): it
+// draws nothing and advances nothing.
+#define TF_RUN_FONT_NONE 0xFFFF
+
 // Per-run formatting info (color, font_height) keyed by UTF-8 byte offsets
 // into TextFieldGlyphInfo.text_utf8. Runs cover the text consecutively. Used
 // only when text was set via htmlText/text with a TFRunTable populated; for
@@ -1056,7 +1060,7 @@ typedef struct TextFieldGlyphRun {
     u16 font_height; // twips
     u8 align;        // 0=left, 1=right, 2=center, 3=justify
     u8 bullet;       // non-zero when the run is inside <li>
-    u16 font_id;     // s24 w2-text-pitch: per-run EMBEDDED face (<b>/<i>/<font face>), 0 = info->font_id
+    u16 font_id;     // s24 w2-text-pitch: per-run EMBEDDED face (<b>/<i>/<font face>), 0 = info->font_id, TF_RUN_FONT_NONE = skip the run
     u8 kerning;      // s25 w2-acid-text-kerning: TextFormat.kerning; applies the font's kern pairs
 } TextFieldGlyphRun;
 

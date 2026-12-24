@@ -8939,7 +8939,8 @@ static int tf_soft_wrap_breaks(const TextFieldGlyphInfo* info, size_t** out)
 		float a = 0.0f;
 		if (cp != '\n' && cp != '\r') {
 			int fi = base_fi;
-			if (fid) { int f2 = ng_find_font_with_metrics(fid); if (f2 >= 0) fi = f2; }
+			if (fid == TF_RUN_FONT_NONE) fi = -1;
+			else if (fid) { int f2 = ng_find_font_with_metrics(fid); if (f2 >= 0) fi = f2; }
 			s16 asc, dsc; int em = 1024;
 			if (fi >= 0 && ng_font_get_metrics(fi, &asc, &dsc, &em) && em) {
 				int gi = ng_font_find_glyph(fi, cp);
@@ -9568,6 +9569,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 				continue;
 			}
 
+			if (cur_fid == TF_RUN_FONT_NONE) continue;
 			TF_RESOLVE_RUN_FONT(cur_fid);
 			int glyph_idx = ng_font_find_glyph(run_font_idx, cp);
 			if (glyph_idx < 0) continue;
@@ -9932,6 +9934,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			continue;
 		}
 
+		if (cur_fid == TF_RUN_FONT_NONE) continue;
 		TF_RESOLVE_RUN_FONT(cur_fid);
 		int glyph_idx = ng_font_find_glyph(run_font_idx, cp);
 		if (glyph_idx < 0) continue; // missing glyph — skip

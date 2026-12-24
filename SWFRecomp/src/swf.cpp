@@ -3665,6 +3665,13 @@ namespace SWFRecomp
 				// top of earlier text instead of continuing the line.
 				MATRIX temp_matrix = matrix;
 
+				// A TEXTRECORD without a font or colour keeps the previous one's.
+				u16 font_id = 0;
+				u16 text_height = 0;
+				u8 r = 0;
+				u8 g = 0;
+				u8 b = 0;
+
 				size_t text_record_count = 0;
 				while (true)
 				{
@@ -3744,13 +3751,8 @@ namespace SWFRecomp
 
 					size_t current_field = 0;
 
-					u16 font_id;
-					u8 r;
-					u8 g;
-					u8 b;
 					s16 x_offset;
 					s16 y_offset;
-					u16 text_height;
 
 					u32 cxform_id = 0;
 
@@ -3919,6 +3921,24 @@ namespace SWFRecomp
 							 << to_string(text_bounds_ymin) << ", "
 							 << to_string(text_bounds_ymax)
 							 << ");";
+
+					// Per-record style for TextSnapshot.getTextRunInfo.
+					if (text_size > 0)
+					{
+						char record_info[256];
+						snprintf(record_info, sizeof(record_info),
+							"%u, 0x%02X%02X%02X, %.17g, %.17g, %.17g, %.17g",
+							(unsigned) text_height, r, g, b,
+							(double) matrix.scale_x, (double) matrix.rotateskew_0,
+							(double) matrix.rotateskew_1, (double) matrix.scale_y);
+						tag_init << endl
+								 << "\t" << "tagTextRecordStyle("
+								 << to_string(text_start) << ", "
+								 << to_string(text_size) << ", "
+								 << charId(font_id) << ", "
+								 << record_info
+								 << ");";
+					}
 				}
 
 				break;
