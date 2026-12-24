@@ -3,9 +3,9 @@
 *Tests on the [ignored list](../ignored_tests.txt) are excluded.*  
 *See [RUFFLE_RESULTS_GRAPHICS.md](RUFFLE_RESULTS_GRAPHICS.md) for unfiltered results.*
 
-**Commit:** `4ac92a1551ff`  
-**Date:** 2026-12-24 13:43 UTC  
-**Total duration:** 16h19m04s
+**Commit:** `5922d822eb55`  
+**Date:** 2026-12-24 18:15 UTC  
+**Total duration:** 14h47m01s
 
 ## Results by Suite
 
@@ -159,17 +159,17 @@ Tests with `output_mismatch` status but ≥80% of expected lines matching.
 
 - **Pass:** 865/873 (99.1%)
 - **Ignored:** 9 tests
-- **Duration:** 1h38m29s across 30 shards
+- **Duration:** 1h11m19s across 30 shards
 - **Lines:** 126,676/129,827 matching (97.6%)
-- **Avg test duration:** 6.7s — slowest: `prototype_properties` (59.7s)
+- **Avg test duration:** 4.8s — slowest: `netstream_play_flv_screen` (33.4s)
 
 ### avm2
 
 - **Pass:** 1364/1370 (99.6%)
 - **Ignored:** 21 tests
-- **Duration:** 5h04m44s across 30 shards
+- **Duration:** 4h37m46s across 30 shards
 - **Lines:** 173,208/173,274 matching (99.96%)
-- **Avg test duration:** 13.1s — slowest: `away3d_advanced_shallow_water_demo` (85.8s)
+- **Avg test duration:** 11.9s — slowest: `away3d_advanced_shallow_water_demo` (123.8s)
 
 ### fonts
 
@@ -190,53 +190,53 @@ Tests with `output_mismatch` status but ≥80% of expected lines matching.
 
 - **Pass:** 212/352 (60.2%)
 - **Ignored:** 19 tests
-- **Duration:** 40m47s across 30 shards
+- **Duration:** 32m23s across 30 shards
 - **Lines:** 78,346/82,021 matching (95.5%)
-- **Avg test duration:** 6.8s — slowest: `MovieClip-v7__fp19` (63.6s)
+- **Avg test duration:** 5.3s — slowest: `MovieClip-v8` (59.8s)
 
 ### from_gnash/misc-ming.all
 
 - **Pass:** 101/119 (84.9%)
 - **Ignored:** 1 tests
-- **Duration:** 39m54s across 30 shards
+- **Duration:** 36m34s across 30 shards
 - **Lines:** 5,379/5,910 matching (91.0%)
-- **Avg test duration:** 19.9s — slowest: `matrix_test` (95.3s)
+- **Avg test duration:** 18.2s — slowest: `matrix_test` (122.6s)
 
 ### from_gnash/misc-mtasc.all
 
 - **Pass:** 8/9 (88.9%)
-- **Duration:** 3m26s across 30 shards
+- **Duration:** 27s across 30 shards
 - **Lines:** 230/231 matching (99.6%)
-- **Avg test duration:** 22.9s — slowest: `levels` (31.8s)
+- **Avg test duration:** 3.0s — slowest: `levels` (5.4s)
 
 ### from_gnash/misc-swfc.all
 
 - **Pass:** 21/24 (87.5%)
-- **Duration:** 8m23s across 30 shards
+- **Duration:** 6m27s across 30 shards
 - **Lines:** 639/660 matching (96.8%)
-- **Avg test duration:** 21.0s — slowest: `gotoFrameFromInterval` (30.6s)
+- **Avg test duration:** 16.1s — slowest: `swf4opcode` (29.1s)
 
 ### from_gnash/misc-swfmill.all
 
 - **Pass:** 20/22 (90.9%)
-- **Duration:** 8m09s across 30 shards
+- **Duration:** 3m12s across 30 shards
 - **Lines:** 129/139 matching (92.8%)
-- **Avg test duration:** 22.2s — slowest: `initaction_in_definesprite` (29.4s)
+- **Avg test duration:** 8.7s — slowest: `dict_callframe` (31.9s)
 
 ### from_shumway
 
 - **Pass:** 219/223 (98.2%)
 - **Ignored:** 6 tests
-- **Duration:** 57m58s across 30 shards
+- **Duration:** 49m50s across 30 shards
 - **Lines:** 2,386/2,409 matching (99.0%)
-- **Avg test duration:** 14.8s — slowest: `acid/acid-large` (87.4s)
+- **Avg test duration:** 12.8s — slowest: `acid/acid-large` (82.7s)
 
 ### from_shumway/avm1
 
 - **Pass:** 47/47 (100%)
-- **Duration:** 3m21s across 30 shards
+- **Duration:** 2m57s across 30 shards
 - **Lines:** 491/491 matching (100%)
-- **Avg test duration:** 4.2s — slowest: `hitarea` (29.4s)
+- **Avg test duration:** 3.7s — slowest: `hitarea` (27.8s)
 
 ### import_assets
 
@@ -255,9 +255,9 @@ Tests with `output_mismatch` status but ≥80% of expected lines matching.
 ### regression
 
 - **Pass:** 433/433 (100%)
-- **Duration:** 1h37m05s across 30 shards
+- **Duration:** 1h29m18s across 30 shards
 - **Lines:** 7,469/7,469 matching (100%)
-- **Avg test duration:** 13.4s — slowest: `avm2_parent_child_render` (39.0s)
+- **Avg test duration:** 12.3s — slowest: `lowq_join_probe` (39.0s)
 
 ### stage3d
 

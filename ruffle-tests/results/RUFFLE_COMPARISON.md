@@ -1,8 +1,8 @@
 # SWFRecomp vs Ruffle vs Flash Player 32
 
-**Generated:** 2026-12-24 13:44 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
+**Generated:** 2026-12-24 18:15 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
 
-**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51580925053
+**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51635935908
 
 Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, `mode=graphics`), **Ruffle's own state** (the `known_failure` / `ignore` flags in the upstream `test.toml`), and **the golden's FP32 status** where a real Flash Player 32 capture exists. The project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image comparisons are a separate track and are not graded here.
 
@@ -53,16 +53,16 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 | Suite | Ruffle commit | Snapshot |
 |---|---|---|
 | audio | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
-| avm1 | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
-| avm2 | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
+| avm1 | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
+| avm2 | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
 | fonts | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
 | from_avmplus | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
-| from_gnash/actionscript.all | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
-| from_gnash/misc-ming.all | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
-| from_gnash/misc-mtasc.all | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
-| from_gnash/misc-swfc.all | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
-| from_gnash/misc-swfmill.all | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
-| from_shumway | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
+| from_gnash/actionscript.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
+| from_gnash/misc-ming.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
+| from_gnash/misc-mtasc.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
+| from_gnash/misc-swfc.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
+| from_gnash/misc-swfmill.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
+| from_shumway | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
 | import_assets | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
 | mixed_avm | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
 | stage3d | [`a2040c9aea`](https://github.com/ruffle-rs/ruffle/tree/a2040c9aea45a91f73cfef708bf5f8a9b74446a4) | 2026-12-24 |
