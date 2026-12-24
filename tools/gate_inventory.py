@@ -947,8 +947,10 @@ def markdown_report(sites, root, existing_path=None):
     # ---- flagged tables --------------------------------------------------
     w("## Flagged: browser-WASM receives no code")
     w("")
-    w("The deliverable. `triage` is intentionally empty — a follow-up session with")
-    w("deep runtime context fills it with `intentional` / `suspicious` / `bug`.")
+    w("`triage` says whether a browser run shows a difference: `OPEN` (it does, or the")
+    w("code leaves no doubt and the verdict says so), `closed` (no observable effect, or")
+    w("the probe matched), `unprobed`. Verdicts are carried over on regeneration as long")
+    w("as the gate itself is unchanged; an empty cell is a new or edited gate.")
     w("Absence of an `#else` **is** the signal: a site counts even when the missing")
     w("arm is next to a shared fallthrough.")
     w("")
@@ -1045,6 +1047,7 @@ def _emit_table_body(w, rows, depends_col=False):
     cols.append("triage")
     w("| " + " | ".join(cols) + " |")
     w("|" + "---|" * len(cols))
+    rendered = []
     for s in rows:
         lines = "/".join(
             "–" if s.per_config[n]["state"] == "unreachable"
@@ -1060,8 +1063,9 @@ def _emit_table_body(w, rows, depends_col=False):
             macros = sorted({m for n in CONFIG_NAMES
                              for m in s.per_config[n]["macros"]})
             cells.append(", ".join("`%s`" % m for m in macros) or "—")
-        cells.append(_TRIAGE.get("%s:%d-%d" % (s.path, s.start, s.end), ""))
-        w("| " + " | ".join(cells) + " |")
+        rendered.append(cells)
+    for cells, verdict in zip(rendered, _triage_lookup(rendered)):
+        w("| " + " | ".join(cells + [verdict]) + " |")
     w("")
 
 
@@ -1078,10 +1082,31 @@ def _read_preserved(path):
 
 # Triage values previously filled into the flagged tables. Harvested from the
 # existing report before regeneration so a regen never wipes the triage pass.
-# Keyed by the site cell ("path:start-end"). Line numbers shift when sources
-# change, so a stale key simply drops back to empty — the authoritative
-# cluster rulings live in the hand-written tail, which is always preserved.
+# Keyed by what identifies the gate itself (_triage_key: path, function,
+# condition, enclosing gates, line counts) plus its ordinal among identical
+# keys, so a verdict follows its gate when the lines around it move. A gate
+# whose own content changed drops back to empty and needs a new verdict. When
+# the number of identical gates changed, all of them drop: which one went is
+# not knowable from the report.
 _TRIAGE = {}
+
+
+def _triage_key(cells):
+    """cells: a rendered row (site, function, condition, enclosing, lines, ...)."""
+    path = cells[0].replace("`", "").rsplit(":", 1)[0]
+    return (path,) + tuple(cells[1:5])
+
+
+def _triage_lookup(rows_cells):
+    """Triage values for one table's rows, in order."""
+    keys = [_triage_key(c) for c in rows_cells]
+    seen, out = {}, []
+    for k in keys:
+        vals = _TRIAGE.get(k, [])
+        n = seen.get(k, 0)
+        seen[k] = n + 1
+        out.append(vals[n] if len(vals) == keys.count(k) else "")
+    return out
 
 
 def _harvest_triage(path):
@@ -1091,11 +1116,12 @@ def _harvest_triage(path):
         for line in fh:
             if not line.startswith("| `"):
                 continue
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if len(cells) < 3 or not cells[-1]:
-                continue
-            key = cells[0].replace("`", "")
-            _TRIAGE[key] = cells[-1]
+            # `\|` inside a condition is an escaped cell character.
+            cells = [c.strip() for c in
+                     re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            if len(cells) < 7 or not re.search(r"`:\d+-\d+$", cells[0]):
+                continue  # the by-file summary rows
+            _TRIAGE.setdefault(_triage_key(cells), []).append(cells[-1])
 
 
 # --------------------------------------------------------------------------
