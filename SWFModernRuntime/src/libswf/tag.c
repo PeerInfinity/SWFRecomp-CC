@@ -7951,7 +7951,6 @@ void dispatch_enterframe_clip_actions(SWFAppContext* app_context,
 	dispatch_enterframe_clip_actions_impl(app_context, dl, dl_max, parent_mc, 0);
 }
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 // s27 w2-loaded-shell-land: clip-event enterFrame for every movie loaded into a
 // dynamic holder's shell (MovieClip.loaded_dl_shell), dispatched from the
 // loaded-movie driver (actionAdvancePlayingLevels) after the root's frame
@@ -7979,7 +7978,6 @@ void ng_dispatch_loaded_shell_enterframe(SWFAppContext* app_context)
 			sd[k]->sprite_max_depth, mc, 0);
 	}
 }
-#endif
 
 // Per-tick ROOT dispatch: the root display_list plus every attachMovie'd
 // clip's standalone child list (all builds since s30 browser-clip-event-order).

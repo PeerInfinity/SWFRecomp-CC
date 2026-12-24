@@ -24006,7 +24006,6 @@ extern void ng_rootDLLeave(int swapped, DisplayObject* sdl, size_t smax, size_t 
 // s27 phase 3: a path walked from the ROOT reads the root movie's list even
 // while a loaded movie's list is the active one.
 static MovieClip* resolveSlashPathToMC(SWFAppContext* app_context, const char* path, u32 path_len, MovieClip* start_mc) {
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	extern MovieClip root_movieclip;
 	if (start_mc == &root_movieclip) {
 		DisplayObject* _sdl = NULL; size_t _smax = 0, _scap = 0;
@@ -24015,7 +24014,6 @@ static MovieClip* resolveSlashPathToMC(SWFAppContext* app_context, const char* p
 		ng_rootDLLeave(_sw, _sdl, _smax, _scap);
 		return r;
 	}
-#endif
 	return resolveSlashPathToMCImpl(app_context, path, path_len, start_mc);
 }
 static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const char* path, u32 path_len, MovieClip* start_mc) {
@@ -28267,17 +28265,12 @@ typedef struct {
 	int on;
 	int rootdl_tok;
 } ChildDLSwap;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 extern int ng_rootDLStashPush(void);
 extern void ng_rootDLStashPop(int token);
 extern int ng_rootDLEnter(DisplayObject** sdl, size_t* smax, size_t* scap);
 extern void ng_rootDLLeave(int swapped, DisplayObject* sdl, size_t smax, size_t scap);
 #define ROOTDL_PUSH() ng_rootDLStashPush()
 #define ROOTDL_POP(t) ng_rootDLStashPop(t)
-#else
-#define ROOTDL_PUSH() 0
-#define ROOTDL_POP(t) ((void)(t))
-#endif
 
 static void childDLSwapIn(DisplayObject* owner, ChildDLSwap* s)
 {
@@ -28622,16 +28615,12 @@ int actionChildMovieBareGoto(SWFAppContext* app_context, long frame0, int rel, i
 	return 1;
 }
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 extern void ng_dispatch_loaded_shell_enterframe(SWFAppContext* app_context);
-#endif
 int g_level_advance_ran_this_tick = 0;
 void actionAdvancePlayingLevels(SWFAppContext* app_context)
 {
 	g_level_advance_ran_this_tick = 1;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	ng_dispatch_loaded_shell_enterframe(app_context);
-#endif
 	if (g_level_advance_count == 0) { childDeferredScriptsPrune(); return; }
 	// s28 w2-loaded-shell-land: Flash runs loaded movies'
 	// frames NEWEST load first (avm1_loaded_order_create_vs_load: by LOAD, not
@@ -61168,7 +61157,6 @@ int actionCall(SWFAppContext* app_context)
 	frame_func* call_funcs = g_frame_funcs;
 	size_t call_count = g_frame_count;
 	MovieClip* call_ctx = NULL;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// If current context is a sprite (not root), use the sprite's frame functions
 	// Use g_current_context (affected by tellTarget), NOT g_base_clip.
 	// Ruffle: target_clip_or_root() — the clip set by SetTarget, or root.
@@ -61185,7 +61173,6 @@ int actionCall(SWFAppContext* app_context)
 			}
 		}
 	}
-#endif
 
 	// Helper: execute a frame function with state save/restore.
 	// Sets g_tag_skip_mode=1 so only DoAction scripts run (tags are skipped).
@@ -61310,7 +61297,6 @@ int actionCall(SWFAppContext* app_context)
 		size_t target_count = call_count;
 		size_t target_char_id = 0;  // for sprite label lookup
 		MovieClip* call_target_mc = NULL;  // MC to switch context to during call
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 		if (target) {
 			// Resolve slash path to MovieClip
 			MovieClip* start_mc_for_resolve = (target[0] == '/') ? &root_movieclip : (call_ctx ? call_ctx : &root_movieclip);
@@ -61343,7 +61329,6 @@ int actionCall(SWFAppContext* app_context)
 			DisplayObject* dobj = (DisplayObject*)call_ctx->display_obj;
 			if (dobj->char_id > 0) target_char_id = dobj->char_id;
 		}
-#endif
 
 		// Check if frame_part is numeric or a label
 		char* endptr;
@@ -61362,16 +61347,12 @@ int actionCall(SWFAppContext* app_context)
 		} else {
 			// Frame label lookup
 			int label_frame = -1;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			if (target_char_id > 0) {
 				extern int ng_findSpriteLabelFrame(size_t char_id, const char* label);
 				label_frame = ng_findSpriteLabelFrame(target_char_id, frame_part);
 			} else {
 				label_frame = findFrameByLabel(frame_part);
 			}
-#else
-			label_frame = findFrameByLabel(frame_part);
-#endif
 			if (label_frame >= 0 && target_funcs && (size_t)label_frame < target_count) {
 				CALL_FRAME_FUNC(target_funcs, label_frame, call_target_mc ? call_target_mc : call_ctx);
 			}
@@ -66651,7 +66632,6 @@ static void actionGetMemberImpl(SWFAppContext* app_context);
 
 void actionGetMember(SWFAppContext* app_context)
 {
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// s27 phase 3: `_root.x` from a loaded movie's frame reads the ROOT list.
 	extern MovieClip root_movieclip;
 	if (STACK_SECOND_TOP_TYPE == ACTION_STACK_VALUE_MOVIECLIP
@@ -66663,7 +66643,6 @@ void actionGetMember(SWFAppContext* app_context)
 		swf5TextFieldRefToClip(app_context);
 		return;
 	}
-#endif
 	actionGetMemberImpl(app_context);
 	swf5TextFieldRefToClip(app_context);
 }

@@ -753,7 +753,10 @@ void tagMain(SWFAppContext* app_context)
 			root_movieclip.currentframe = (int)_disp_frame + 1;
 		}
 
-#ifdef OFFSCREEN_RENDER  // resumes the tick block opened above
+		// Every swf.c build (s31 browser-loaded-movies). The browser had a copy
+		// of this block without the deferred unloads and the MovieClipLoader
+		// promotion, so a loadClip issued by a playing movie fired no event and
+		// its movie never ran. Fixture: regression/avm1_mcl_load_tick.
 
 		// Clear g_defer_sprite_init at tick boundary. ng_executeGotoCatchUp
 		// intentionally leaves it set so the calling frame's tagShowFrame
@@ -807,38 +810,6 @@ void tagMain(SWFAppContext* app_context)
 			extern void actionPromotePendingMCLLoads(SWFAppContext* app_context);
 			actionPromotePendingMCLLoads(app_context);
 		}
-#endif
-
-#if defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)
-		// Tick boundary: clear g_defer_sprite_init, which ng_executeGotoCatchUp
-		// leaves set for the rest of the calling tick (see the OFFSCREEN block
-		// above). The browser reaches the catch-up since s28 browser-root-goto.
-		{ extern int g_defer_sprite_init; g_defer_sprite_init = 0; }
-
-		// Browser-WASM: run the same pending-removal finalize + dead-child cascade
-		// the OFFSCREEN block above runs. Without it, nested timeline-placed
-		// children (auto-named "instanceN") of clips removed via removeMovieClip
-		// are never invalidated — they orphan in child_mc_cache (parent depth =
-		// INT_MIN but the child still live) and accumulate every frame. Metanet
-		// "N"'s title demo continuously spawns + removes objects/particles whose
-		// sub-clips leaked this way: the "instance" clip count climbed unbounded,
-		// ratcheting per-frame render/scan cost until the game froze. The cascade
-		// keys off parent->depth == INT_MIN, which removeMovieClip already sets, so
-		// it reaches every orphan + grandchild. (Mirrors swf_core.c / the OFFSCREEN
-		// path, which already call this each tick.)
-		{
-			extern void actionFinalizePendingRemovals(SWFAppContext* app_context);
-			actionFinalizePendingRemovals(app_context);
-		}
-
-		// Browser-WASM dead-slot reclaim (see actionReclaimDeadChildMCSlots for
-		// the full rationale — the pass originated here for the Metanet "N"
-		// instanceN leak and is now shared with the CI modes).
-		{
-			extern void actionReclaimDeadChildMCSlots(void);
-			actionReclaimDeadChildMCSlots();
-		}
-#endif
 
 #ifndef OFFSCREEN_RENDER
 		// Per-frame AS2 input dispatch.
@@ -2027,8 +1998,9 @@ void swfStart(SWFAppContext* app_context)
 	parse_capture_triggers();
 #endif
 
-#ifdef OFFSCREEN_RENDER
 	// Initialize root display sentinel and set root_movieclip.display_obj.
+	// Every swf.c build (s31 browser-loaded-movies: in the browser the root
+	// clip had no display_obj, url or byte size).
 	// Mirrors swf_core.c (line ~815) and swf_headless.c (line ~862). Without
 	// this, root_movieclip.display_obj is NULL when actionImportAssets runs
 	// from frame_0, and the imported SWF's init code that resolves through
@@ -2059,7 +2031,6 @@ void swfStart(SWFAppContext* app_context)
 		extern MovieClip root_movieclip;
 		root_movieclip.byte_size = SWF_FILE_SIZE;
 	}
-#endif
 #endif
 
 	tagInit(app_context);
