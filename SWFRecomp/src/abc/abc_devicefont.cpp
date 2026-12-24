@@ -254,7 +254,7 @@ uint32_t findTable(const std::vector<uint8_t>& data, uint32_t font_start,
 // `OS/2.sTypoDescender = -200`.
 void readVMetrics(const std::vector<uint8_t>& data, uint32_t font_start,
                   int32_t* ascent, int32_t* descent, int32_t* leading,
-                  uint16_t* upem)
+                  uint16_t* upem, bool hhea_only)
 {
 	*ascent = *descent = *leading = 0;
 	*upem = 1000;
@@ -291,6 +291,17 @@ void readVMetrics(const std::vector<uint8_t>& data, uint32_t font_start,
 		win_asc = (int32_t) beU16(t + 74);
 		win_desc = (int32_t) beU16(t + 76);
 		use_typo = version >= 4 && (fs_selection & 0x80) != 0;
+	}
+
+	// A device face, as Flash measures it: hhea as it stands, whatever
+	// USE_TYPO_METRICS says and even with a zero descender
+	// (fonts/device_font_no_ink); OS/2 only when hhea has neither.
+	if (hhea_only && (hhea_asc != 0 || hhea_desc != 0))
+	{
+		*ascent = hhea_asc;
+		*descent = -hhea_desc;
+		*leading = hhea_gap;
+		return;
 	}
 
 	if (has_os2 && use_typo)
@@ -354,20 +365,22 @@ std::string cEsc(const std::string& s)
 
 // Loads one declared face. Returns false when the TTF is missing/unparsable.
 bool loadFaceData(const std::vector<uint8_t>& data, DeviceFaceDef& fd,
-                  const std::vector<uint16_t>* only_codes);
+                  const std::vector<uint16_t>* only_codes,
+                  bool hhea_only = false);
 
 bool loadFace(const std::string& path, DeviceFaceDef& fd,
-              const std::vector<uint16_t>* only_codes = NULL)
+              const std::vector<uint16_t>* only_codes = NULL,
+              bool hhea_only = false)
 {
 	std::vector<uint8_t> data;
 	if (!readFile(path, data)) return false;
-	return loadFaceData(data, fd, only_codes);
+	return loadFaceData(data, fd, only_codes, hhea_only);
 }
 
 // The in-memory body of loadFace: an OpenType/TrueType file already read into
 // `data` (a test.toml device face, or a DefineFont4 FontData blob).
 bool loadFaceData(const std::vector<uint8_t>& data, DeviceFaceDef& fd,
-                  const std::vector<uint16_t>* only_codes)
+                  const std::vector<uint16_t>* only_codes, bool hhea_only)
 {
 	int font_start = stbtt_GetFontOffsetForIndex(data.data(), 0);
 	if (font_start < 0) return false;
@@ -376,7 +389,7 @@ bool loadFaceData(const std::vector<uint8_t>& data, DeviceFaceDef& fd,
 
 	int32_t asc = 0, desc = 0, gap = 0;
 	uint16_t upem = 1000;
-	readVMetrics(data, (uint32_t) font_start, &asc, &desc, &gap, &upem);
+	readVMetrics(data, (uint32_t) font_start, &asc, &desc, &gap, &upem, hhea_only);
 	fd.em_square = upem;
 	fd.ascent = asc;
 	fd.descent = desc;
@@ -648,7 +661,7 @@ static void collectDeviceFonts(std::vector<DeviceFaceDef>& faces,
 				fd.bold = (*ft)["bold"].value_or(false);
 				fd.italic = (*ft)["italic"].value_or(false);
 				if (fd.family.empty() || path.empty()) continue;
-				if (!loadFace(path, fd))
+				if (!loadFace(path, fd, NULL, true))
 				{
 					fprintf(stderr, "SWFRecomp: device font '%s' (%s) could not "
 					        "be loaded; ignoring\n", fd.family.c_str(),
