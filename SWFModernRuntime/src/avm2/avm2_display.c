@@ -5981,11 +5981,7 @@ static Avm2LoaderInfoExt* loaderinfo_ext_of(Avm2Context* ctx, Avm2Object* o)
 
 static uint32_t root_swf_size(void)
 {
-#ifdef SWF_ONDISK_SIZE
-	return (uint32_t) SWF_ONDISK_SIZE;
-#else
-	return 0;
-#endif
+	return swfOnDiskSize();
 }
 
 static const Avm2String* root_swf_url(Avm2Context* ctx)

@@ -2128,4 +2128,16 @@ void getDataFilesMaxImageDims(int* out_w, int* out_h) {
 }
 #endif
 
+// SWF_ONDISK_SIZE is different for every test, so only this file may read it:
+// a large file that does (action.c, avm2_display.c) is compiled again for every
+// test instead of coming from ccache.
+u32 swfOnDiskSize(void)
+{
+#ifdef SWF_ONDISK_SIZE
+	return (u32) SWF_ONDISK_SIZE;
+#else
+	return 0;
+#endif
+}
+
 #endif // !NO_GRAPHICS

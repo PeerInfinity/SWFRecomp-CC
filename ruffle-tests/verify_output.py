@@ -3488,6 +3488,9 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
             swf_file_size = struct.unpack("<I", swf_header[4:8])[0]
         else:
             swf_file_size = test_swf.stat().st_size
+        # These sizes differ for every test. Only small files may read them
+        # (swf.c, swf_core.c): a runtime file that does misses ccache on every
+        # test. action.c did on 2026-12-24, and CI ran into its step timeouts.
         extra_defines.append(f"-DSWF_FILE_SIZE={swf_file_size}")
         _avail = _swf_available_len(test_swf)
         if _avail is not None and _avail < swf_file_size:

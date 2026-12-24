@@ -45467,12 +45467,9 @@ static ActionVar builtin_mcl_getProgress(SWFAppContext* app_context, ActionVar* 
         extern MovieClip root_movieclip;
         if (loaded.type == ACTION_STACK_VALUE_UNDEFINED && target_mc == &root_movieclip) {
             loaded.type = ACTION_STACK_VALUE_F64;
-#ifdef SWF_ONDISK_SIZE
             // The bytes that came over the wire (avm1/mcl_getprogress).
-            VAL(double, &loaded.data.numeric_value) = (double)SWF_ONDISK_SIZE;
-#else
-            VAL(double, &loaded.data.numeric_value) = (double)root_movieclip.byte_size;
-#endif
+            u32 ondisk = swfOnDiskSize();
+            VAL(double, &loaded.data.numeric_value) = ondisk ? (double)ondisk : (double)root_movieclip.byte_size;
             total = loaded;
         }
 
