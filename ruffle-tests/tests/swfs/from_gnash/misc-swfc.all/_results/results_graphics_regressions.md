@@ -1,14 +1,12 @@
 # Graphics vs Trace Mode Differences
 
-Trace: 18/24 passing | Graphics: 17/24 passing
+Trace: 18/24 passing | Graphics: 18/24 passing
 
-## Graphics Regressions (1 tests)
+## Graphics Regressions (0 tests)
 
 Tests that **pass** in trace mode but **fail** in graphics mode.
 
-| # | Test | Graphics Status | Detail |
-|---|------|-----------------|--------|
-| 1 | `matrix_accuracy_test1` | Output Mismatch | 15/18 lines match |
+No regressions.
 
 ## Graphics Improvements (0 tests)
 
