@@ -1,25 +1,25 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T03:16:48.203498+00:00",
+    "timestamp": "2026-12-24T05:25:40.508982+00:00",
     "suite": "visual",
     "stem": "results_graphics",
-    "git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
+    "git_sha": "28748fbfa7fcd60442471bfda7759a167fc8754f",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51485879085",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51485879085",
+    "run_id": "51508563979",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51508563979",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 154,
   "comparisons": 262,
   "ignored": 2,
-  "pass": 195,
-  "fail": 67,
+  "pass": 196,
+  "fail": 66,
   "skip": 0,
   "no_render": 8,
   "fail_known_failure": 4,
   "ruffle_matched_fail": 0,
-  "pass_rate": 74.4,
+  "pass_rate": 74.8,
   "results": [
     {
       "suite": "visual",
@@ -4611,30 +4611,29 @@
       "comparison": "output",
       "trace_status": "pass",
       "known_failure": false,
-      "status": "fail",
-      "message": "Image comparison failed: 205332 outliers exceed limit of 0, max difference 9",
-      "reason": "pixel_mismatch",
-      "max_diff": 9,
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 800,
       "height": 800,
       "total_channels": 2560000,
-      "diff_channels": 1026687,
-      "mean_diff": 1.7717,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 6,
           "max_outliers": 0,
-          "outliers": 205332,
-          "passed": false
+          "outliers": 0,
+          "passed": true
         }
       ],
       "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 205332,
+      "failed_checks": 0,
+      "outliers": 0,
       "max_outliers": 0,
       "tolerance": 6,
-      "excess_outliers": 205332
+      "excess_outliers": 0
     },
     {
       "suite": "visual",

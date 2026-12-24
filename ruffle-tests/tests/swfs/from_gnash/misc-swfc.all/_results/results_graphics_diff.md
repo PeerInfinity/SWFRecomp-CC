@@ -1,22 +1,15 @@
 # Ruffle Test Results Diff
 
-**Previous:** `a6c2271e396e` (2026-12-24T02:57:08.425384+00:00)
-**Current:** `662097b285bd` (2026-12-24T03:16:46.420628+00:00)
+**Previous:** `662097b285bd` (2026-12-24T03:16:46.420628+00:00)
+**Current:** `28748fbfa7fc` (2026-12-24T05:25:37.317705+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 18 | 21 | +3 |
+| Passing | 21 | 21 | 0 |
 | Total | 24 | 24 | 0 |
-| Pass rate | 75.0% | 87.5% | +12.5% |
-| Mismatched lines | 56 | 21 | -35 |
-|   Decreased | | | -35 |
+| Pass rate | 87.5% | 87.5% | 0% |
+| Mismatched lines | 21 | 21 | 0 |
 
-## Newly Passing (3)
-
-| Test | Previous Status | Lines (prev) | Lines (now) |
-|------|----------------|--------------|-------------|
-| `action_execution_order_test10` | ruffle_matched | 5/16 | 16/16 |
-| `movieclip_destruction_test1` | ruffle_matched | 40/52 | 52/52 |
-| `registerclass_test3` | ruffle_matched | 15/27 | 27/27 |
+No changes detected.

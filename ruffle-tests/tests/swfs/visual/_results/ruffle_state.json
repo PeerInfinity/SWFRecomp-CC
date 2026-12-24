@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-24T03:37:14.726137+00:00",
+"generated": "2026-12-24T05:26:45.773761+00:00",
 "suite": "visual",
 "ruffle_commit": "a2040c9aea45a91f73cfef708bf5f8a9b74446a4",
 "tests": 157
@@ -580,7 +580,10 @@
 "filters/blur_quality": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/blur_scales_with_screen": {
 "toml": true,

@@ -1,133 +1,201 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T02:57:08.392405+00:00",
-    "old_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
-    "new_timestamp": "2026-12-24T03:16:46.381266+00:00",
-    "new_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
+    "old_timestamp": "2026-12-24T03:16:46.381266+00:00",
+    "old_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
+    "new_timestamp": "2026-12-24T05:25:37.278804+00:00",
+    "new_git_sha": "28748fbfa7fcd60442471bfda7759a167fc8754f",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 352,
+    "old_pass": 360,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 352,
-    "old_total": 353,
-    "old_pass_rate": 99.7,
-    "new_pass": 360,
+    "old_effective_pass": 360,
+    "old_total": 360,
+    "old_pass_rate": 100.0,
+    "new_pass": 374,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 360,
-    "new_total": 360,
+    "new_effective_pass": 374,
+    "new_total": 374,
     "new_pass_rate": 100.0,
-    "old_mismatched_lines": 1,
+    "old_mismatched_lines": 0,
     "new_mismatched_lines": 0,
     "increased_mismatches": 0,
-    "decreased_mismatches": 1,
-    "newly_passing": 1,
+    "decreased_mismatches": 0,
+    "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 1,
-    "unchanged": 352,
-    "added": 7,
+    "status_changed": 0,
+    "unchanged": 360,
+    "added": 14,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm1_embed_mixed_style_v15",
+      "test": "avm1_remove_place_clip_actions",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 17,
-        "expected_lines": 17,
-        "matching_lines": 17
+        "actual_lines": 55,
+        "expected_lines": 55,
+        "matching_lines": 55
       }
     },
     {
-      "test": "avm1_embed_mixed_style_v8",
+      "test": "avm1_remove_place_rename_pending_unload",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 17,
-        "expected_lines": 17,
-        "matching_lines": 17
+        "actual_lines": 32,
+        "expected_lines": 32,
+        "matching_lines": 32
       }
     },
     {
-      "test": "avm1_embed_smalltext_textwidth_v6",
+      "test": "avm1_rewind_ratio_instance_number",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 87,
-        "expected_lines": 87,
-        "matching_lines": 87
+        "actual_lines": 15,
+        "expected_lines": 15,
+        "matching_lines": 15
       }
     },
     {
-      "test": "avm1_flash_misc_capture",
+      "test": "avm1_version_gating_observers_swf5",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 19,
-        "expected_lines": 19,
-        "matching_lines": 19
+        "actual_lines": 185,
+        "expected_lines": 185,
+        "matching_lines": 185
       }
     },
     {
-      "test": "avm1_hittest_hairline",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 28,
-        "expected_lines": 28,
-        "matching_lines": 27
-      },
-      "new_lines": {
-        "actual_lines": 28,
-        "expected_lines": 28,
-        "matching_lines": 28
-      }
-    },
-    {
-      "test": "avm1_lines_in_open_fill",
+      "test": "avm1_version_gating_observers_swf6",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
+        "actual_lines": 185,
+        "expected_lines": 185,
+        "matching_lines": 185
       }
     },
     {
-      "test": "avm2_misc_rules",
+      "test": "avm1_version_gating_observers_swf7",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 46,
-        "expected_lines": 46,
-        "matching_lines": 46
+        "actual_lines": 185,
+        "expected_lines": 185,
+        "matching_lines": 185
       }
     },
     {
-      "test": "avm2_textfield_script_edits",
+      "test": "avm1_version_gating_presence_swf10",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 21,
-        "expected_lines": 21,
-        "matching_lines": 21
+        "actual_lines": 208,
+        "expected_lines": 208,
+        "matching_lines": 208
+      }
+    },
+    {
+      "test": "avm1_version_gating_presence_swf5",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 208,
+        "expected_lines": 208,
+        "matching_lines": 208
+      }
+    },
+    {
+      "test": "avm1_version_gating_presence_swf6",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 208,
+        "expected_lines": 208,
+        "matching_lines": 208
+      }
+    },
+    {
+      "test": "avm1_version_gating_presence_swf7",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 208,
+        "expected_lines": 208,
+        "matching_lines": 208
+      }
+    },
+    {
+      "test": "avm1_version_gating_presence_swf8",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 208,
+        "expected_lines": 208,
+        "matching_lines": 208
+      }
+    },
+    {
+      "test": "avm2_bitmap_points",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 64,
+        "expected_lines": 64,
+        "matching_lines": 64
+      }
+    },
+    {
+      "test": "avm2_draw_triangles_bounds",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 9,
+        "expected_lines": 9,
+        "matching_lines": 9
+      }
+    },
+    {
+      "test": "avm2_thick_stroke_hit",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 101,
+        "expected_lines": 101,
+        "matching_lines": 101
       }
     }
   ]
