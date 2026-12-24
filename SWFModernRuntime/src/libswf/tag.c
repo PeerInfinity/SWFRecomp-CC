@@ -12843,29 +12843,13 @@ static void dispatch_clip_event_press_dl(SWFAppContext* app_context,
 		// without updating transform_data).
 		u32 tid = obj->transform_id;
 		float (*_otd)[16] = ng_entryTransformData(obj);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
-		double ca = (double)_otd[tid][0];
-		double cb = (double)_otd[tid][1];
-		double cc = (double)_otd[tid][4];
-		double cd = (double)_otd[tid][5];
-		double ctx_v = (double)_otd[tid][12];
-		double cty_v = (double)_otd[tid][13];
-		if (g_drag_target_name[0] != '\0' && obj->instance_name &&
-		    strcmp(obj->instance_name, g_drag_target_name) == 0)
-		{
-			ctx_v = (double)g_drag_virt_x;
-			cty_v = (double)g_drag_virt_y;
-		}
-#else
-		// Browser-WASM: where a script or a drag put the clip. A clip dropped
-		// off-centre is not at the pointer, so the test-mode rule above misses
-		// it on the next press (regression/avm1_drag_pick_up_again).
+		// Where a script or a drag put the clip: one dropped off-centre is not at
+		// the pointer (regression/avm1_drag_pick_up_again, Flash Player 32).
 		float _oa = _otd[tid][0], _ob = _otd[tid][1], _oc = _otd[tid][4], _od = _otd[tid][5];
 		float _ox = _otd[tid][12], _oy = _otd[tid][13];
 		extern void ng_overlayEntryAsTransform(DisplayObject*, float*, float*, float*, float*, float*, float*);
 		ng_overlayEntryAsTransform(obj, &_oa, &_ob, &_oc, &_od, &_ox, &_oy);
 		double ca = _oa, cb = _ob, cc = _oc, cd = _od, ctx_v = _ox, cty_v = _oy;
-#endif
 		double na = ma*ca + mc_m*cb, nb = mb*ca + md*cb;
 		double nc = ma*cc + mc_m*cd, nd = mb*cc + md*cd;
 		double ntx = ma*ctx_v + mc_m*cty_v + mtx;
@@ -13019,29 +13003,13 @@ static void dispatch_clip_event_roll_dl(SWFAppContext* app_context,
 		// matches dispatch_clip_event_press_dl).
 		u32 tid = obj->transform_id;
 		float (*_otd)[16] = ng_entryTransformData(obj);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
-		double ca = (double)_otd[tid][0];
-		double cb = (double)_otd[tid][1];
-		double cc = (double)_otd[tid][4];
-		double cd = (double)_otd[tid][5];
-		double ctx_v = (double)_otd[tid][12];
-		double cty_v = (double)_otd[tid][13];
-		if (g_drag_target_name[0] != '\0' && obj->instance_name &&
-		    strcmp(obj->instance_name, g_drag_target_name) == 0)
-		{
-			ctx_v = (double)g_drag_virt_x;
-			cty_v = (double)g_drag_virt_y;
-		}
-#else
-		// Browser-WASM: where a script or a drag put the clip. A clip dropped
-		// off-centre is not at the pointer, so the test-mode rule above misses
-		// it on the next press (regression/avm1_drag_pick_up_again).
+		// Where a script or a drag put the clip: one dropped off-centre is not at
+		// the pointer (regression/avm1_drag_pick_up_again, Flash Player 32).
 		float _oa = _otd[tid][0], _ob = _otd[tid][1], _oc = _otd[tid][4], _od = _otd[tid][5];
 		float _ox = _otd[tid][12], _oy = _otd[tid][13];
 		extern void ng_overlayEntryAsTransform(DisplayObject*, float*, float*, float*, float*, float*, float*);
 		ng_overlayEntryAsTransform(obj, &_oa, &_ob, &_oc, &_od, &_ox, &_oy);
 		double ca = _oa, cb = _ob, cc = _oc, cd = _od, ctx_v = _ox, cty_v = _oy;
-#endif
 		double na = ma*ca + mc_m*cb, nb = mb*ca + md*cb;
 		double nc = ma*cc + mc_m*cd, nd = mb*cc + md*cd;
 		double ntx = ma*ctx_v + mc_m*cty_v + mtx;

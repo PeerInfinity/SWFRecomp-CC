@@ -1,0 +1,7 @@
+ready
+press d 20,20 drop=[]
+release d 80,70 drop=[/t]
+press d 80,70 drop=[/t]
+release d 20,140 drop=[]
+press k 150,20 drop=[]
+release k 180,40 drop=[]
