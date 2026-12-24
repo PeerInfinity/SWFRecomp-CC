@@ -1,26 +1,21 @@
 # Ruffle Test Results Diff
 
-**Previous:** `a6c2271e396e` (2026-12-24T02:57:08.402418+00:00)
-**Current:** `662097b285bd` (2026-12-24T03:16:46.393785+00:00)
+**Previous:** `662097b285bd` (2026-12-24T03:16:46.393785+00:00)
+**Current:** `28748fbfa7fc` (2026-12-24T05:25:37.291888+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 218 | 219 | +1 |
+| Passing | 219 | 221 | +2 |
 | Total | 229 | 229 | 0 |
-| Pass rate | 95.2% | 95.6% | +0.4% |
-| Mismatched lines | 70 | 64 | -6 |
-|   Decreased | | | -6 |
+| Pass rate | 95.6% | 96.5% | +0.9% |
+| Mismatched lines | 64 | 47 | -17 |
+|   Decreased | | | -17 |
 
-## Newly Passing (1)
+## Newly Passing (2)
 
 | Test | Previous Status | Lines (prev) | Lines (now) |
 |------|----------------|--------------|-------------|
-| `acid/acid-textfield` | ruffle_matched | 9/15 | 15/15 |
-
-## Line Count Changed (1)
-
-| Test | Status | Lines (prev) | Lines (now) | Diff |
-|------|--------|--------------|-------------|------|
-| `flash_text_TextField` | ruffle_matched | 0/0 | 0/0 | 0 |
+| `acid/acid-shapes-testing` | ruffle_matched | 108/120 | 120/120 |
+| `getobjectsunderpoint` | ruffle_matched | 29/34 | 34/34 |

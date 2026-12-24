@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-24 03:16 UTC
+**Date**: 2026-12-24 05:25 UTC
 
-**Git SHA**: `662097b285`
+**Git SHA**: `28748fbfa7`
 
-**Run Duration**: 8m 25s
+**Run Duration**: 9m 2s
 
 **Filtered**: 0 tests ignored out of 22 available
 
@@ -33,26 +33,26 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `afunc_dict` | 2 | 21.8s |  |
-| 2 | `background` | 0 | 20.1s |  |
-| 3 | `dict_callframe` | 3 | 26.8s |  |
-| 4 | `dict_cross` | 3 | 20.3s |  |
-| 5 | `dict_event` | 5 | 25.6s |  |
-| 6 | `dict_override` | 2 | 21.2s |  |
-| 7 | `func_dict` | 3 | 17.8s |  |
-| 8 | `initaction_in_definesprite` | 2 | 28.4s |  |
-| 9 | `jump_after_end` | 3 | 27.5s |  |
-| 10 | `jump_to_prev_block` | 1 | 20.7s |  |
-| 11 | `missing_bitmap` | 0 | 27.7s |  |
-| 12 | `mixed-bytecode-as2` | 1 | 28.0s |  |
-| 13 | `registers` | 36 | 16.8s |  |
-| 14 | `tags_after_last_showframe` | 1 | 20.7s |  |
-| 15 | `trace-as2/arguments` | 8 | 30.0s |  |
-| 16 | `trace-as2/root_onload` | 4 | 21.6s |  |
-| 17 | `trace-as2/shortstack` | 2 | 20.8s |  |
-| 18 | `trace-as2/super` | 8 | 21.9s |  |
-| 19 | `trace-as2/this` | 8 | 20.3s |  |
-| 20 | `zeroframe_definesprite` | 3 | 22.6s |  |
+| 1 | `afunc_dict` | 2 | 20.7s |  |
+| 2 | `background` | 0 | 24.3s |  |
+| 3 | `dict_callframe` | 3 | 24.2s |  |
+| 4 | `dict_cross` | 3 | 27.5s |  |
+| 5 | `dict_event` | 5 | 21.0s |  |
+| 6 | `dict_override` | 2 | 26.6s |  |
+| 7 | `func_dict` | 3 | 23.3s |  |
+| 8 | `initaction_in_definesprite` | 2 | 26.8s |  |
+| 9 | `jump_after_end` | 3 | 27.3s |  |
+| 10 | `jump_to_prev_block` | 1 | 26.9s |  |
+| 11 | `missing_bitmap` | 0 | 23.1s |  |
+| 12 | `mixed-bytecode-as2` | 1 | 21.1s |  |
+| 13 | `registers` | 36 | 28.0s |  |
+| 14 | `tags_after_last_showframe` | 1 | 22.8s |  |
+| 15 | `trace-as2/arguments` | 8 | 27.5s |  |
+| 16 | `trace-as2/root_onload` | 4 | 26.6s |  |
+| 17 | `trace-as2/shortstack` | 2 | 30.3s |  |
+| 18 | `trace-as2/super` | 8 | 19.4s |  |
+| 19 | `trace-as2/this` | 8 | 20.9s |  |
+| 20 | `zeroframe_definesprite` | 3 | 28.5s |  |
 
 ## Ruffle-Matched Tests
 
@@ -60,7 +60,7 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `trace-as2/arguments__fp10` | 1 | 1 | 20.6s |  |
+| 1 | `trace-as2/arguments__fp10` | 1 | 1 | 16.5s |  |
 
 ## Near-Passing Tests
 

@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-24T03:37:14.726137+00:00",
+"generated": "2026-12-24T05:26:45.773761+00:00",
 "suite": "avm2",
 "ruffle_commit": "a2040c9aea45a91f73cfef708bf5f8a9b74446a4",
 "tests": 1389
@@ -6134,7 +6134,10 @@
 "symbol_class_conflict": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "symbol_class_root_not_zero": {
 "toml": true,

@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-24 03:16 UTC
+**Date**: 2026-12-24 05:25 UTC
 
-**Git SHA**: `662097b285`
+**Git SHA**: `28748fbfa7`
 
-**Run Duration**: 3m 35s
+**Run Duration**: 3m 49s
 
 ## Summary
 
@@ -25,13 +25,13 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `enum` | 19 | 19.3s |  |
-| 2 | `exception` | 35 | 27.9s |  |
-| 3 | `function_test` | 26 | 21.0s |  |
-| 4 | `hello` | 8 | 25.0s |  |
-| 5 | `implementsOpTest` | 28 | 22.3s |  |
-| 6 | `inheritance` | 22 | 17.9s |  |
-| 7 | `levels` | 68 | 30.5s |  |
+| 1 | `enum` | 19 | 23.6s |  |
+| 2 | `exception` | 35 | 24.4s |  |
+| 3 | `function_test` | 26 | 29.3s |  |
+| 4 | `hello` | 8 | 21.8s |  |
+| 5 | `implementsOpTest` | 28 | 27.9s |  |
+| 6 | `inheritance` | 22 | 23.6s |  |
+| 7 | `levels` | 68 | 29.2s |  |
 | 8 | `super_test1` | 17 | 28.3s |  |
 
 ## Ruffle-Matched Tests
@@ -40,7 +40,7 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `TextFieldTest` | 1 | 1 | 22.6s |  |
+| 1 | `TextFieldTest` | 1 | 1 | 20.8s |  |
 
 ## Near-Passing Tests
 

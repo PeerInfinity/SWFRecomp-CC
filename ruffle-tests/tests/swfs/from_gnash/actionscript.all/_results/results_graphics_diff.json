@@ -1,129 +1,337 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T02:57:08.411946+00:00",
-    "old_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
-    "new_timestamp": "2026-12-24T03:16:46.405541+00:00",
-    "new_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
+    "old_timestamp": "2026-12-24T03:16:46.405541+00:00",
+    "old_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
+    "new_timestamp": "2026-12-24T05:25:37.303656+00:00",
+    "new_git_sha": "28748fbfa7fcd60442471bfda7759a167fc8754f",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 208,
-    "old_ruffle_matched": 101,
+    "old_pass": 212,
+    "old_ruffle_matched": 97,
     "old_effective_pass": 309,
     "old_total": 371,
-    "old_pass_rate": 56.1,
+    "old_pass_rate": 57.1,
     "new_pass": 212,
     "new_ruffle_matched": 97,
     "new_effective_pass": 309,
     "new_total": 371,
     "new_pass_rate": 57.1,
-    "old_mismatched_lines": 44377,
-    "new_mismatched_lines": 44332,
-    "increased_mismatches": 0,
-    "decreased_mismatches": 45,
+    "old_mismatched_lines": 44332,
+    "new_mismatched_lines": 44504,
+    "increased_mismatches": 399,
+    "decreased_mismatches": 227,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 4,
-    "unchanged": 365,
+    "status_changed": 0,
+    "unchanged": 352,
     "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "BitmapData-v8",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 417,
-        "expected_lines": 417,
-        "matching_lines": 409
-      },
-      "new_lines": {
-        "actual_lines": 417,
-        "expected_lines": 417,
-        "matching_lines": 417
-      }
-    },
-    {
-      "test": "String-v5",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 358,
-        "expected_lines": 358,
-        "matching_lines": 350
-      },
-      "new_lines": {
-        "actual_lines": 358,
-        "expected_lines": 358,
-        "matching_lines": 358
-      }
-    },
-    {
-      "test": "Transform-v8",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 101,
-        "expected_lines": 101,
-        "matching_lines": 94
-      },
-      "new_lines": {
-        "actual_lines": 101,
-        "expected_lines": 101,
-        "matching_lines": 101
-      }
-    },
-    {
-      "test": "Transform-v8__fp9",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 101,
-        "expected_lines": 101,
-        "matching_lines": 94
-      },
-      "new_lines": {
-        "actual_lines": 101,
-        "expected_lines": 101,
-        "matching_lines": 100
-      }
-    },
-    {
-      "test": "XML-v5",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 449,
-        "expected_lines": 449,
-        "matching_lines": 440
-      },
-      "new_lines": {
-        "actual_lines": 449,
-        "expected_lines": 449,
-        "matching_lines": 449
-      }
-    },
-    {
-      "test": "XML-v5__fp9",
+      "test": "argstest-v6",
       "change_type": "changed",
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 449,
-        "expected_lines": 449,
-        "matching_lines": 434
+        "actual_lines": 3358,
+        "expected_lines": 2192,
+        "matching_lines": 51
       },
       "new_lines": {
-        "actual_lines": 449,
-        "expected_lines": 449,
-        "matching_lines": 441
+        "actual_lines": 3309,
+        "expected_lines": 2192,
+        "matching_lines": 82
+      }
+    },
+    {
+      "test": "argstest-v6__fp10",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2184,
+        "matching_lines": 86
+      },
+      "new_lines": {
+        "actual_lines": 3309,
+        "expected_lines": 2184,
+        "matching_lines": 85
+      }
+    },
+    {
+      "test": "argstest-v6__fp11",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2231,
+        "matching_lines": 115
+      },
+      "new_lines": {
+        "actual_lines": 3309,
+        "expected_lines": 2231,
+        "matching_lines": 77
+      }
+    },
+    {
+      "test": "argstest-v6__fp13",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2191,
+        "matching_lines": 64
+      },
+      "new_lines": {
+        "actual_lines": 3309,
+        "expected_lines": 2191,
+        "matching_lines": 48
+      }
+    },
+    {
+      "test": "argstest-v6__fp14",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2231,
+        "matching_lines": 115
+      },
+      "new_lines": {
+        "actual_lines": 3309,
+        "expected_lines": 2231,
+        "matching_lines": 77
+      }
+    },
+    {
+      "test": "argstest-v6__fp18",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2191,
+        "matching_lines": 64
+      },
+      "new_lines": {
+        "actual_lines": 3309,
+        "expected_lines": 2191,
+        "matching_lines": 48
+      }
+    },
+    {
+      "test": "argstest-v6__fp9",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2114,
+        "matching_lines": 45
+      },
+      "new_lines": {
+        "actual_lines": 3309,
+        "expected_lines": 2114,
+        "matching_lines": 36
+      }
+    },
+    {
+      "test": "argstest-v7",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2061,
+        "matching_lines": 67
+      },
+      "new_lines": {
+        "actual_lines": 3316,
+        "expected_lines": 2061,
+        "matching_lines": 45
+      }
+    },
+    {
+      "test": "argstest-v7__fp10",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2058,
+        "matching_lines": 84
+      },
+      "new_lines": {
+        "actual_lines": 3316,
+        "expected_lines": 2058,
+        "matching_lines": 46
+      }
+    },
+    {
+      "test": "argstest-v7__fp11",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2102,
+        "matching_lines": 113
+      },
+      "new_lines": {
+        "actual_lines": 3316,
+        "expected_lines": 2102,
+        "matching_lines": 34
+      }
+    },
+    {
+      "test": "argstest-v7__fp13",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2060,
+        "matching_lines": 53
+      },
+      "new_lines": {
+        "actual_lines": 3316,
+        "expected_lines": 2060,
+        "matching_lines": 45
+      }
+    },
+    {
+      "test": "argstest-v7__fp14",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2102,
+        "matching_lines": 113
+      },
+      "new_lines": {
+        "actual_lines": 3316,
+        "expected_lines": 2102,
+        "matching_lines": 34
+      }
+    },
+    {
+      "test": "argstest-v7__fp18",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 2060,
+        "matching_lines": 53
+      },
+      "new_lines": {
+        "actual_lines": 3316,
+        "expected_lines": 2060,
+        "matching_lines": 45
+      }
+    },
+    {
+      "test": "argstest-v7__fp9",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3358,
+        "expected_lines": 1996,
+        "matching_lines": 100
+      },
+      "new_lines": {
+        "actual_lines": 3316,
+        "expected_lines": 1996,
+        "matching_lines": 53
+      }
+    },
+    {
+      "test": "argstest-v8",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2434,
+        "matching_lines": 37
+      },
+      "new_lines": {
+        "actual_lines": 3706,
+        "expected_lines": 2434,
+        "matching_lines": 63
+      }
+    },
+    {
+      "test": "argstest-v8__fp11",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2479,
+        "matching_lines": 83
+      },
+      "new_lines": {
+        "actual_lines": 3706,
+        "expected_lines": 2479,
+        "matching_lines": 127
+      }
+    },
+    {
+      "test": "argstest-v8__fp13",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2433,
+        "matching_lines": 39
+      },
+      "new_lines": {
+        "actual_lines": 3706,
+        "expected_lines": 2433,
+        "matching_lines": 80
+      }
+    },
+    {
+      "test": "argstest-v8__fp14",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2479,
+        "matching_lines": 83
+      },
+      "new_lines": {
+        "actual_lines": 3706,
+        "expected_lines": 2479,
+        "matching_lines": 127
+      }
+    },
+    {
+      "test": "argstest-v8__fp18",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 3712,
+        "expected_lines": 2433,
+        "matching_lines": 39
+      },
+      "new_lines": {
+        "actual_lines": 3706,
+        "expected_lines": 2433,
+        "matching_lines": 80
       }
     }
   ]
