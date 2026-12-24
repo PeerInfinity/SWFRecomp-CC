@@ -2197,3 +2197,22 @@ Ruffle's side was read in `core/src/streams.rs`, not run. **Decision for all:** 
   in all four scale modes (`onResize` in `noScale` only), that `close()` sends nothing and reads `time` 0, and `error` as the level of `Seek.InvalidTime`. They also show what we do not do yet: `Seek.Complete` one frame after
   every valid `Seek.Notify`, `Buffer.Full` after it, `bufferLength` 0.133 for a silent file. `avm1/netstream_seek_flv` in FP32 prints `onMetaData` before `Buffer.Full`, so its golden's order is Ruffle's, not Flash's.
 - **The hour that clocks skip in spring** (`regression/avm1_date_clock_changes`, `avm2_date_clock_changes`): 2:30 on 9 March 2025 in US Pacific time is 1:30 in AVM1 and 3:30 in AVM2. Ruffle's side was not run.
+## s32 AVM1: the rest of the target path rules, SWF 4 scales, and wrappers that call by name (s32 w2-avm1-paths, 2026-12-24)
+
+Captures (FP32 LNX): `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/path_probe_swf6.lnx.txt` and `scale_probe_swf4.lnx.txt`;
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/` for the corpus rows. Ruffle was not run on the two probes: what this entry says
+about it there is read from its source. **Decision for all:** match Flash. This replaces the UNVERIFIED line of the s32 entry on target paths above.
+
+- **`this` in a target path** (`regression/avm1_target_path_rules`): `getProperty`, `setProperty` and `SetTarget` take it as a plain name, so no clip is found. `eval` takes it as the
+  keyword, at the start of the path only. Ruffle's `resolve_target_path` has a TODO on this.
+- **`:/` at the end** names a clip only right after a level name (`_level0:/`, not `a:/`), for the same three actions.
+- **`eval` reads a level name after any `/`** (`a/_level0`). In Ruffle only the first name can be a level.
+- **`setProperty` finds the same clips as `getProperty`**, and prints the same debug line for a primitive on the path. Ruffle also shares one resolver, but prints nothing.
+- **When the debug line is printed**: always, by a debug player with default settings. It does not depend on `ErrorReportingEnable`: captures without any `Warning:` line have it.
+  We still leave it out for `eval`, because four goldens lack the line that their FP32 captures have (gnash `getvariable-v6..8`, `path_format_test`).
+- **SWF 4 `_xscale`, `_yscale`, `_rotation`** (`regression/avm1_swf4_scale`) are all worked out from the 16.16 matrix on each read, and a write keeps the other axis as the matrix
+  has it. Our `_rotation` can be up to 8/65536 degree off at angles that are not a multiple of 45: Flash's arctangent is not known.
+- **`ExternalInterface` is a script class in Flash** (`avm1/external_interface_monkeypatch`, passes): its functions call each other by name through `flash.external.ExternalInterface`, so a
+  script that replaces one sees every step. Ruffle's class is native, and it fails the row.
+- **About 20 player functions call `ASnative` when they run** (`avm1/asnative_instrument`): `NetStream.play`, `Camera.get`, `SharedObject.getLocal`, `System.Product` and others. Ruffle binds
+  them once. Our output equals the FP32 LNX capture; the golden is from Windows, where `Camera.get()` and `Microphone.get()` give an object.
