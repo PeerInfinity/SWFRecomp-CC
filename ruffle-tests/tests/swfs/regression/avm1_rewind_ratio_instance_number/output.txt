@@ -1,0 +1,15 @@
+A f1 instance1
+B f1 instance2
+root f1
+C f1 instance3
+root f2
+x 0 0
+root f3
+x 50 60
+root f1
+C f1 instance6
+root f2
+x 50 60
+root f3
+x 50 60
+root f4

@@ -1228,9 +1228,8 @@ DisplayObject* g_exec_eager_built_obj = NULL;
 // iteration where mid-iter additions are never visited. See
 // SWFRecompDocs/plans/defer-newly-placed-sprite-advance-plan.md.
 size_t g_tick_count = 0;
-// Browser-WASM only (always 0 in the CI modes): set while a nested sprite
-// replays frame 0 on a natural loop wrap; silences the refused-Place warning
-// for surviving same-char children (see advance_sprite_frames).
+// Always 0 since s31 browser-load-slot: the browser's nested loop wraps raise
+// g_loopback_replay like the CI modes, so this and its two tests can go.
 int g_nested_loopback_quiet = 0;
 
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
@@ -1876,25 +1875,11 @@ static void advance_sprite_frames_impl(SWFAppContext* app_context)
 		// mirroring the root timeline's natural-wrap replay semantics.
 		if (frame < ch->sprite_frame_count && ch->sprite_frame_funcs[frame] != NULL)
 		{
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			extern int g_loopback_replay;
 			int _lb_saved_replay = g_loopback_replay;
 			if (lb_wrapped) g_loopback_replay = 1;
-#else
-			// Browser-WASM keeps a surviving same-char child by REFUSING frame 0's
-			// re-place of it (tagPlaceObject2's occupied-depth gate); that refusal is
-			// the survives_rewind outcome, not Ruffle's avm_warning case, so don't
-			// print the warning for it. Every attached clip that loops reaches this
-			// since the s24 shared attached-clip pump.
-			int _lb_saved_quiet = g_nested_loopback_quiet;
-			if (lb_wrapped) g_nested_loopback_quiet = 1;
-#endif
 			CALL_FRAME(app_context, obj, ch->sprite_frame_funcs[frame]);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			g_loopback_replay = _lb_saved_replay;
-#else
-			g_nested_loopback_quiet = _lb_saved_quiet;
-#endif
 		}
 		(void)lb_wrapped;
 
@@ -13683,7 +13668,6 @@ static int clip_load_is_for(void* user, void* obj)
 static void queue_clip_load_events(SWFAppContext* app_context, size_t depth)
 {
 	display_list[depth].load_deferred = 0;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// A clip a goto places runs its frame-1 script after the replay; that is
 	// where process_sprite_init_at_depth moves its load event
 	// (action_execution_order_test6 `4+x+5+xx`, FP32). A clip the sweep removes
@@ -13694,7 +13678,6 @@ static void queue_clip_load_events(SWFAppContext* app_context, size_t depth)
 	{
 		display_list[depth].load_deferred = 1;
 	}
-#endif
 	queue_clip_load_events_kind(app_context, depth, AQ_KIND_SCRIPT);
 }
 
@@ -13711,7 +13694,6 @@ static void queue_placed_mc_onload(SWFAppContext* app_context, size_t depth, siz
 {
 	DisplayObject* obj = &display_list[depth];
 	obj->onload_queued = 0;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	extern int g_swf_version;
 	extern int actionGotoCatchupActive(void);
 	extern void* lookupRegisteredClassByCharId(size_t char_id, int swf_version, const char** out_export_name);
@@ -13727,9 +13709,6 @@ static void queue_placed_mc_onload(SWFAppContext* app_context, size_t depth, siz
 	if (mc == NULL) return;
 	obj->onload_queued = 1;
 	actionQueuePlacedMCOnLoad(mc, !has_events);
-#else
-	(void)app_context; (void)char_id;
-#endif
 }
 
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER) // reopen gate
@@ -14228,7 +14207,6 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 		return;
 	}
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// During backward goto catch-up, if the same character is already at this depth,
 	// preserve it (update transform only) instead of destroying and re-creating.
 	// Flash preserves existing child movieclips during backward goto; their scripts
@@ -14467,7 +14445,6 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 			}
 		}
 	}
-#endif
 
 	// Root timeline loop-back preservation: when re-placing the SAME character at a depth
 	// that already has an initialized sprite FROM A PREVIOUS FRAME, treat as modify
@@ -15019,6 +14996,9 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	    && display_list[depth].ratio == ratio
 	    && display_list[depth].place_gen != g_place_gen)
 	{
+		// In a rewind this is the survives_rewind case of the block below.
+		if (catch_up_backward || g_loopback_replay)
+			ng_rewind_take_instance_number(depth, char_id);
 		if (!display_list[depth].transformed_by_script) {
 			display_list[depth].transform_id = transform_id;
 			ng_cache_transform(&display_list[depth], transform_id);
@@ -15041,7 +15021,6 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	}
 #endif
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// During backward goto catch-up, preserve existing sprite at same depth/char
 	{
 		extern int catch_up_backward;
@@ -15184,7 +15163,6 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 			}
 		}
 	}
-#endif
 
 	// char_id=0 means "modify existing entry" (PlaceObject2 without HasCharacter)
 	if (char_id == 0 && display_list[depth].char_id != 0)
@@ -16422,7 +16400,6 @@ static void fire_entry_unloads(SWFAppContext* app_context,
 	// making child MC's display_obj a dangling pointer.
 	if (obj->instance_name != NULL)
 	{
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 		// s31 w1-exec-order: the child's own onUnload METHOD runs too, before its
 		// parent's (gnash action_execution_order_extend_test `mc_blu user-defined
 		// UNLOAD executed`, FP32). The invalidation below hides the clip from
@@ -16432,7 +16409,6 @@ static void fire_entry_unloads(SWFAppContext* app_context,
 			extern void actionQueueOwnOnUnload(MovieClip* mc);
 			actionQueueOwnOnUnload(actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc));
 		}
-#endif
 		actionInvalidateCachedMovieClip(app_context, obj->instance_name, (int)i);
 	}
 }
