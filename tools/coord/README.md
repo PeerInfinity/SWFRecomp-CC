@@ -12,7 +12,7 @@ headers from [`templates/`](templates/).
 
 | Tool | Use |
 |---|---|
-| `land_branch.sh <branch> <scratch>` | 3-way land a `fanout/<slug>` branch's `SWFModernRuntime/`, `SWFRecomp/`, `ruffle-tests/` changes into the shared tree: text via `git merge-file`, `fixes.json` as a JSON union, binaries copied. Refuses peer-dirty files. `--help`. |
+| `land_branch.sh <branch> <scratch>` | 3-way land a `fanout/<slug>` branch's changes (everything but the session report dir) into the shared tree: text via `git merge-file`, `fixes.json` as a JSON union, binaries copied. Refuses peer-dirty files. `--help`. |
 | `archive_branch.sh [-n] <branch> <report dir>` | Copy the branch's report files (NEW or CHANGED blobs under `<report dir>`) into the history checkout (`$HISTORY`, default `../SWFRecomp-CC-history`). Also the closeout "cmp every blob" check before pruning `fanout/*`: prune when it prints 0 NEW / 0 CHANGED. `--help`. |
 | `watch_reports.sh` | `SP=<scratch> REPORT_DIR=SWFRecompDocs/plans/sessionN-fanout-reports`, with `$SP/slugs` (one per line) and `$SP/delivered`. Exits printing the slug(s) whose `fanout/<slug>` carries a final report (not "interim", no placeholders, plus `<slug>.patch` for w2/w3). Run with `run_in_background`; re-launch after each delivery. `--help`. |
 | `allrows.py <ref> <stem>` | Every `suite/test → status` of one results commit as JSON (stem `results_graphics` or `results`). |

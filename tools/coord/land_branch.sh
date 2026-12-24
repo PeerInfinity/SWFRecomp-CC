@@ -4,9 +4,10 @@
 usage() {
   cat <<'EOF'
 usage: tools/coord/land_branch.sh <branch> <scratch dir>
-Run from the SWFRecomp-CC main tree. Lands the branch's changes under
-SWFModernRuntime/ SWFRecomp/ ruffle-tests/ (reports are NOT landed: archive them to
-the history repo with tools/coord/archive_branch.sh).
+Run from the SWFRecomp-CC main tree. Lands every file the branch changed, except those
+under SWFRecompDocs/plans/session*-fanout-reports/ (reports are NOT landed: archive them
+to the history repo with tools/coord/archive_branch.sh). Files outside SWFModernRuntime/
+SWFRecomp/ ruffle-tests/ are also listed at the end, so that you look at them.
   - text files: git merge-file (ours=HEAD, base=merge-base, theirs=branch);
     conflicts left marked in <scratch>/m.*, listed at the end
   - fixes.json: JSON union by (test,file), indent=2
@@ -22,8 +23,9 @@ set -u; B=$1; SP=$2
 git rev-parse --verify -q "$B^{commit}" >/dev/null || { echo "no such branch/commit: $B" >&2; exit 2; }
 case "$SP" in ""|/|.|..|"$HOME") echo "refusing scratch dir '$SP'" >&2; exit 2;; esac
 rm -rf "$SP"; mkdir -p "$SP"
-MB=$(git merge-base "$B" HEAD); git diff --name-only --diff-filter=AMR "$MB" "$B" -- SWFModernRuntime SWFRecomp ruffle-tests > "$SP/files"
-git diff --name-only --diff-filter=D "$MB" "$B" -- SWFModernRuntime SWFRecomp ruffle-tests > "$SP/deleted"
+PATHS=(. ":(exclude,glob)SWFRecompDocs/plans/session*-fanout-reports/**")
+MB=$(git merge-base "$B" HEAD); git diff --name-only --diff-filter=AMR "$MB" "$B" -- "${PATHS[@]}" > "$SP/files"
+git diff --name-only --diff-filter=D "$MB" "$B" -- "${PATHS[@]}" > "$SP/deleted"
 : > "$SP/conflicts"; : > "$SP/dirty"
 while read f; do k=$(echo "$f" | tr / _)
   if ! git diff --quiet -- "$f" 2>/dev/null; then echo "$f" >> "$SP/dirty"; continue; fi
@@ -44,3 +46,5 @@ PY
 done < "$SP/files"
 echo "files: $(wc -l < "$SP/files")  conflicts: $(wc -l < "$SP/conflicts")  peer-dirty: $(wc -l < "$SP/dirty")  deleted: $(wc -l < "$SP/deleted")"
 cat "$SP/conflicts" "$SP/dirty"
+grep -vE '^(SWFModernRuntime|SWFRecomp|ruffle-tests)/' "$SP/files" "$SP/deleted" -h | sed 's/^/outside the code directories: /'
+exit 0
