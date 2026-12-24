@@ -951,9 +951,11 @@ static Avm2Value sd_set_bytecode(Avm2Activation* act)
 	Avm2ByteArrayExt* ba = avm2_bytearray_ext_of(bv);
 	if (ba == NULL)
 	{
+		char dbg[256];
+		avm2_sort_arg_error_str(ctx, bv, dbg, sizeof(dbg));
 		avm2_throw_error(ctx, ctx->builtins.type_error_class,
 		                 "Error #1034: Type Coercion failed: cannot convert "
-		                 "value to flash.utils.ByteArray.");
+		                 "%s to flash.utils.ByteArray.", dbg);
 	}
 	PbjShader* sh = NULL;
 	int err = pbj_parse(ba->bytes, ba->len, &sh);

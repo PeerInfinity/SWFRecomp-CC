@@ -422,6 +422,83 @@ void avm2_callstack_frame_name(Avm2Context* ctx, const Avm2CallFrame* f,
 	snprintf(buf, size, "global$init()");
 }
 
+// avmplus AvmCore::atomToErrorString: how a #1034 message names a value.
+// Every spelling is Flash's (avm2/error_1034_debug_string, both FP32 hosts):
+//   "text"                      a String, quoted
+//   ns::Name$                   a class object
+//   Function                    a function that is not a method closure
+//   MC{<receiver> <frame>}@addr a method closure
+//   []@addr                     an Array or any subclass of it
+//   <date text>@addr            a Date
+//   the bare URI                a Namespace
+//   ns::Name@addr               any other object
+//   ToString                    a primitive
+// A class outside the public namespaces prints its local name only, as in a
+// stack frame. The address is a fixed placeholder.
+void avm2_sort_arg_error_str(Avm2Context* ctx, Avm2Value v, char* buf, int size)
+{
+	if (v.kind == AVM2_VALUE_STRING)
+	{
+		snprintf(buf, size, "\"%.*s\"",
+		         v.u.str->len > 100 ? 100 : (int) v.u.str->len, v.u.str->utf8);
+		return;
+	}
+	if (v.kind == AVM2_VALUE_OBJECT && v.u.obj != NULL)
+	{
+		Avm2Object* o = v.u.obj;
+		char cq[192];
+		if (o->kind == AVM2_OBJ_CLASS && o->class_ref != NULL)
+		{
+			frame_class_name(o->class_ref, cq, sizeof(cq));
+			snprintf(buf, size, "%s$", cq);
+			return;
+		}
+		if (o->kind == AVM2_OBJ_FUNCTION)
+		{
+			if (!o->fn_has_receiver || o->fn_bound_class == NULL
+			    || o->fn_receiver.kind != AVM2_VALUE_OBJECT
+			    || o->fn_receiver.u.obj == NULL
+			    || o->fn_receiver.u.obj->kind == AVM2_OBJ_FUNCTION)
+			{
+				snprintf(buf, size, "Function");
+				return;
+			}
+			Avm2CallFrame f;
+			memset(&f, 0, sizeof(f));
+			f.method = o->fn_method;
+			f.bound_class = o->fn_bound_class;
+			char recv[128];
+			avm2_sort_arg_error_str(ctx, o->fn_receiver, recv, sizeof(recv));
+			avm2_callstack_frame_name(ctx, &f, cq, sizeof(cq));
+			snprintf(buf, size, "MC{%s %s}@00000000000", recv, cq);
+			return;
+		}
+		if (o->kind == AVM2_OBJ_ARRAY)
+		{
+			snprintf(buf, size, "[]@00000000000");
+			return;
+		}
+		Avm2NamespaceExt* ns = avm2_namespace_ext_of(v);
+		if (ns != NULL)
+		{
+			snprintf(buf, size, "%.*s", ns->uri != NULL ? (int) ns->uri->len : 0,
+			         ns->uri != NULL ? ns->uri->utf8 : "");
+			return;
+		}
+		if (avm2_date_ext_of(v) != NULL)
+		{
+			const Avm2String* d = avm2_date_full_string(ctx, v);
+			snprintf(buf, size, "<%.*s>@00000000000", (int) d->len, d->utf8);
+			return;
+		}
+		frame_class_name(avm2_value_class(ctx, v), cq, sizeof(cq));
+		snprintf(buf, size, "%s@00000000000", cq);
+		return;
+	}
+	const Avm2String* str = avm2_coerce_to_string(ctx, v);
+	snprintf(buf, size, "%.*s", str->len > 100 ? 100 : (int) str->len, str->utf8);
+}
+
 // Is `cls` in the Error family (its constructor frames are excluded from
 // stack snapshots)?
 static int class_is_error_family(Avm2Context* ctx, Avm2Class* cls)
@@ -567,6 +644,20 @@ Avm2Value avm2_try_exc(const Avm2TryFrameStorage* st)
 	return ((const Avm2TryFrame*) (const void*) st->opaque.bytes)->exc;
 }
 
+// The uncaught value's toString(), or NULL when that throws: the player drops
+// the second error without a word (avm2/uncaught_errors_stringified).
+static const Avm2String* uncaught_to_string(Avm2Context* ctx, Avm2Value v)
+{
+	const Avm2String* volatile s = NULL;
+	const int overflow = ctx->stack_overflow_pending;
+	Avm2TryFrame tf;
+	avm2_try_push_catch_all_silent(ctx, &tf);
+	if (setjmp(tf.jb) == 0) s = avm2_coerce_to_string(ctx, v);
+	avm2_try_pop_frame(&tf);
+	ctx->stack_overflow_pending = overflow;
+	return s;
+}
+
 static void print_uncaught(Avm2Context* ctx, Avm2Value v)
 {
 	// Ruffle Avm2::uncaught_error (avm2.rs): in Debug player mode — what the
@@ -579,7 +670,12 @@ static void print_uncaught(Avm2Context* ctx, Avm2Value v)
 	// Only frames the PLAYER LOOP discards reach here — a catch-all the
 	// runtime installs to render the error itself is marked `silent`
 	// (loader_error_in_root_ctor would otherwise print its line twice).
-	const Avm2String* s = avm2_coerce_to_string(ctx, v);
+	const Avm2String* s = uncaught_to_string(ctx, v);
+	if (s == NULL)
+	{
+		uncaught_to_string(ctx, v);
+		return;
+	}
 	const Avm2String* tail = NULL;
 	if (v.kind == AVM2_VALUE_OBJECT && v.u.obj != NULL)
 	{
@@ -600,6 +696,9 @@ static void print_uncaught(Avm2Context* ctx, Avm2Value v)
 	putchar('\n');
 	fflush(stdout);
 	fprintf(stderr, "AVM2 uncaught error: %.*s\n", (int) s->len, s->utf8);
+	// The debug player asks for the text a second time, for its error dialog;
+	// a script's toString sees both calls (avm2/uncaught_errors_stringified).
+	uncaught_to_string(ctx, v);
 }
 
 _Noreturn void avm2_throw(Avm2Context* ctx, Avm2Value value)

@@ -738,10 +738,12 @@ decision for the coordinator:
   rules and Linux applies historical tz rules.
 - gnash `Math-v5..8`: Linux == Ruffle's output.
 - gnash `ASnative-v5..8`, `MovieClip-v8` (blendMode `darken` vs `normal`), `TextFormat-v8`,
-  `MovieClipLoader-v7/8`, `argstest-v6`, and `Microphone-v6..8` / `Sound-v6..8` / `soundchannel_soundcomplete` (no
+  `argstest-v6`, and `Microphone-v6..8` / `Sound-v6..8` / `soundchannel_soundcomplete` (no
   audio or mic device on the Xvfb host).
-- `html_text_img_parsing` (#2124 vs #2035), `uncaught_errors_stringified`, `loader-events` (Linux adds 4096/8192
+- `html_text_img_parsing` (#2124 vs #2035), `loader-events` (Linux adds 4096/8192
   progress chunks), `flash_text_TextField2`, `asnative_instrument`.
+- Not platform splits after all (s32 w1-platform-rows): gnash `MovieClipLoader-v7/8` and `uncaught_errors_stringified`. Both
+  were gaps in our runtime.
 
 **Version variant:** gnash `Date-v5..8` grade `output.fp10.txt`. FP32 (Linux == Windows) prints
 `-6.77681005679424e+19` where FP10 printed `…748e+19`, on 3 lines.

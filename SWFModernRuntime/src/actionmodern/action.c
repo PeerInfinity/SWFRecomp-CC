@@ -720,6 +720,22 @@ static ASObject* getSuperSearchStart(void) {
 // Forward declarations for MC property helpers (defined in WITH section)
 static int getMCBuiltinProperty(MovieClip* mc, const char* name, u32 name_len, ActionVar* result);
 static int setMCBuiltinProperty(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 name_len, ActionVar* value);
+
+// `_lockroot = v`: non-zero numbers, non-empty strings and every object are true.
+// `num` is the value as a number, read only when it is one.
+static u8 mcLockrootTruth(const ActionVar* v, double num)
+{
+	switch (v->type) {
+	case ACTION_STACK_VALUE_BOOLEAN:   return v->data.numeric_value ? 1 : 0;
+	case ACTION_STACK_VALUE_NULL:
+	case ACTION_STACK_VALUE_UNDEFINED: return 0;
+	case ACTION_STACK_VALUE_STRING:    return v->str_size > 0 ? 1 : 0;
+	case ACTION_STACK_VALUE_OBJECT:
+	case ACTION_STACK_VALUE_FUNCTION:
+	case ACTION_STACK_VALUE_ARRAY:     return 1;
+	default:                           return (!isnan(num) && num != 0.0) ? 1 : 0;
+	}
+}
 static void applyInitObjectPropToMC(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 name_len, ActionVar* value);
 
 // Stored app_context for use by setVariableOnLocalScope (called from variables.c
@@ -6422,6 +6438,7 @@ static ActionVar builtin_noop_func(SWFAppContext* app_context, ActionVar* args, 
 
 // Forward declaration — definition lives next to builtin_asnative below.
 static ActionVar builtin_assetnative(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj);
+static ActionVar builtin_asconstructor(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj);
 static ActionVar builtin_assetnativeaccessor(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj);
 
 // (builtin_setTimeout_impl / builtin_setInterval_impl / builtin_clearInterval_impl
@@ -6521,7 +6538,7 @@ static void init_global_funcs(void)
 		{&g_clearRequestHeaders_func, "clearRequestHeaders", (Function2Ptr)builtin_noop_func},
 		// setInterval / clearInterval / setTimeout / clearTimeout are set up in timer.c;
 		// initTimerFunctions() (called lazily via the accessors above) builds their ASFunctions.
-		{&g_asconstructor_func, "ASconstructor", (Function2Ptr)builtin_noop_func},
+		{&g_asconstructor_func, "ASconstructor", (Function2Ptr)builtin_asconstructor},
 		{&g_enableDebugConsole_func, "enableDebugConsole", (Function2Ptr)builtin_noop_func},
 		{&g_ASSetNative_func, "ASSetNative", (Function2Ptr)builtin_assetnative},
 		{&g_ASSetNativeAccessor_func, "ASSetNativeAccessor", (Function2Ptr)builtin_assetnativeaccessor},
@@ -8636,6 +8653,9 @@ static ActionVar funcPrototypeVar(ASFunction* func)
 // Handles class 2 (ASNew), class 101 (Object.prototype), class 100 (global functions), class 200 (Math), class 252 (Array).
 static ActionVar builtin_broadcaster_broadcastMessage_as(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj);
 
+static int asnativeTableLookup(SWFAppContext* app_context, u32 major, u32 minor, ActionVar* out);
+static ActionVar asnative_103_date(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj);
+
 // A fresh native broadcastMessage function object: ASnative(101, 12). Flash
 // hands out a new function object on every ASnative call, and
 // AsBroadcaster.initialize installs a new one on each broadcaster, so
@@ -8713,6 +8733,9 @@ static ActionVar builtin_asnative(SWFAppContext* app_context, ActionVar* args, u
 	u32 method_u32 = ecmaToUint32(method_d);
 	// Saturate method index to u16 (values >= 65536 → 65535, which maps to nothing)
 	u16 method_index = (method_u32 <= 0xFFFF) ? (u16)method_u32 : 0xFFFF;
+
+	ActionVar table_fn = {0};
+	if (asnativeTableLookup(app_context, class_id, method_index, &table_fn)) return table_fn;
 
 	if (class_id == 2) {
 		init_asnative_2();
@@ -8823,6 +8846,7 @@ static ActionVar builtin_asnative(SWFAppContext* app_context, ActionVar* args, u
 		// date table (which supports indices up to 257).
 		u16 idx = (method_u32 <= 0xFFFF) ? (u16)method_u32 : 0xFFFF;
 		ASFunction* fn = actionDateGetASnativeMethod(app_context, idx);
+		if (fn != NULL && idx == 256) fn->advanced_func = (Function2Ptr) asnative_103_date;
 		if (fn != NULL) {
 			ActionVar result = {0};
 			result.type = ACTION_STACK_VALUE_FUNCTION;
@@ -8864,7 +8888,9 @@ static ActionVar builtin_asnative(SWFAppContext* app_context, ActionVar* args, u
 		if (method_index < (sizeof(asnative_200_to_math) / sizeof(asnative_200_to_math[0]))) {
 			internal_idx = asnative_200_to_math[method_index];
 		}
-		ASFunction* fn = (internal_idx >= 0) ? actionMathGetFunc(internal_idx) : NULL;
+		ASFunction* fn = (internal_idx >= 0) ? actionMathGetFunc(internal_idx)
+		               : (method_index == 18) ? actionMathGetIsNaN()
+		               : (method_index == 19) ? actionMathGetIsFinite() : NULL;
 		if (fn == NULL) {
 			// Out-of-range index → NaN stub (still coerces its args via valueOf)
 			fn = actionMathGetNaNStub();
@@ -9595,6 +9621,272 @@ static ActionVar builtin_prim_wrapper_toString(SWFAppContext* app_context, Actio
 	ret.data.numeric_value = (u64) u16_object_Object;
 	ret.str_size = 15;
 	return ret;
+}
+
+
+// ---- ASnative natives of gnash ASnative.as (FP32, both hosts) --------------
+// Flash hands out a new function object on every ASnative call (ASnative.as:284).
+static ActionVar asnativeNewFunc(SWFAppContext* app_context, const char* name, Function2Ptr impl)
+{
+	(void)app_context;
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_UNDEFINED;
+	ASFunction* fn = (ASFunction*) calloc(1, sizeof(ASFunction));
+	if (fn == NULL) return v;
+	actionGcLinkFunction(fn);
+	strncpy(fn->name, name, 255);
+	fn->function_type = 2;
+	fn->advanced_func = impl;
+	fn->no_lazy_prototype = 1;
+	v.type = ACTION_STACK_VALUE_FUNCTION;
+	v.data.numeric_value = (u64)(uintptr_t) fn;
+	return v;
+}
+
+// The receiver of a native: the object it was called on, or the current clip
+// for a plain call (`a("x")` upper-cases "_level0").
+static ActionVar asnativeReceiver(void* this_obj)
+{
+	ActionVar v = {0};
+	if (this_obj == NULL && g_mc_native_recv != NULL) {
+		v.type = ACTION_STACK_VALUE_MOVIECLIP;
+		v.data.numeric_value = (u64)(uintptr_t) g_mc_native_recv;
+		return v;
+	}
+	if (this_obj != NULL) {
+		v.type = ACTION_STACK_VALUE_OBJECT;
+		v.data.numeric_value = (u64)(uintptr_t) this_obj;
+		if (g_this_depth > 0 && g_this_stack[g_this_depth - 1].data.numeric_value == v.data.numeric_value)
+			v = g_this_stack[g_this_depth - 1];
+		return v;
+	}
+	v.type = ACTION_STACK_VALUE_MOVIECLIP;
+	v.data.numeric_value = (u64)(uintptr_t)(g_current_context ? g_current_context : &root_movieclip);
+	return v;
+}
+
+static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffer,
+                                      const uint16_t* str_value, u32 str_len,
+                                      const char* method_name, u32 method_name_len,
+                                      ActionVar* args, u32 num_args);
+
+// ASnative(251, 3/4): String.prototype.toUpperCase / toLowerCase on ToString(this).
+static ActionVar asnativeStringCase(SWFAppContext* app_context, void* this_obj, const char* method)
+{
+	ActionVar v = asnativeReceiver(this_obj);
+	pushVar(app_context, &v);
+	convertString(app_context, NULL);
+	ActionVar sv = {0};
+	popVar(app_context, &sv);
+	char buf[17];
+	if (callStringPrimitiveMethod(app_context, buf, varGetU16Ptr(&sv), sv.str_size, method, 11, NULL, 0))
+		popVar(app_context, &sv);
+	return sv;
+}
+static ActionVar asnative_251_toUpperCase(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)args; (void)arg_count; (void)registers; return asnativeStringCase(app_context, this_obj, "toUpperCase"); }
+static ActionVar asnative_251_toLowerCase(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)args; (void)arg_count; (void)registers; return asnativeStringCase(app_context, this_obj, "toLowerCase"); }
+
+// ASnative(102, 0/1): the SWF5 pair, which changes ASCII letters only
+// (ASnative.as:217 and :220).
+static ActionVar asnativeAsciiCase(SWFAppContext* app_context, void* this_obj, uint16_t first, int delta)
+{
+	ActionVar v = asnativeReceiver(this_obj);
+	pushVar(app_context, &v);
+	convertString(app_context, NULL);
+	ActionVar sv = {0};
+	popVar(app_context, &sv);
+	const uint16_t* src = varGetU16Ptr(&sv);
+	uint16_t* out = (uint16_t*) HALLOC((sv.str_size + 1) * sizeof(uint16_t));
+	for (u32 i = 0; i < sv.str_size; i++)
+		out[i] = (src[i] >= first && src[i] < first + 26) ? (uint16_t)(src[i] + delta) : src[i];
+	out[sv.str_size] = 0;
+	PUSH_U16(out, sv.str_size);
+	popVar(app_context, &sv);
+	return sv;
+}
+static ActionVar asnative_102_toUpper(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)args; (void)arg_count; (void)registers; return asnativeAsciiCase(app_context, this_obj, 'a', -32); }
+static ActionVar asnative_102_toLower(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)args; (void)arg_count; (void)registers; return asnativeAsciiCase(app_context, this_obj, 'A', 32); }
+
+// ASnative(103, 256) called without `new` answers the current time as a string,
+// whatever its arguments, as Date() does (ASnative.as:57-:64).
+static ActionVar asnative_103_date(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	if (this_obj != NULL)
+		return actionDateGetConstructor(app_context)->advanced_func(app_context, args, arg_count, registers, this_obj);
+	return actionDateToString(app_context, actionDateConstruct(app_context, NULL, 0));
+}
+
+// ASnative(106, n) Number and (107, n) Boolean: 0 valueOf, 1 toString,
+// 2 constructor. valueOf/toString answer undefined on any other receiver.
+static ActionVar asnativePrimMethod(SWFAppContext* app_context, ActionVar* args, u32 arg_count, void* this_obj, int is_bool, int to_string)
+{
+	ActionVar undef = {0};
+	undef.type = ACTION_STACK_VALUE_UNDEFINED;
+	ASObject* obj = (ASObject*) this_obj;
+	if (obj == NULL || obj->native_type != (is_bool ? NATIVE_BOOLEAN : NATIVE_NUMBER)) return undef;
+	ActionVar* prim = getProperty(obj, "valueOf_value", 13);
+	if (prim == NULL) return undef;
+	if (!to_string) return *prim;
+	return builtin_prim_wrapper_toString(app_context, args, arg_count, NULL, this_obj);
+}
+static ActionVar asnative_106_valueOf(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)registers; return asnativePrimMethod(app_context, args, arg_count, this_obj, 0, 0); }
+static ActionVar asnative_106_toString(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)registers; return asnativePrimMethod(app_context, args, arg_count, this_obj, 0, 1); }
+static ActionVar asnative_107_valueOf(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)registers; return asnativePrimMethod(app_context, args, arg_count, this_obj, 1, 0); }
+static ActionVar asnative_107_toString(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)registers; return asnativePrimMethod(app_context, args, arg_count, this_obj, 1, 1); }
+static ActionVar asnativePrimCtor(SWFAppContext* app_context, ActionVar* args, u32 arg_count, void* this_obj, int is_bool)
+{
+	ActionVar v = {0};
+	if (is_bool) {
+		v.type = ACTION_STACK_VALUE_BOOLEAN;
+		if (arg_count == 0) { v.type = ACTION_STACK_VALUE_UNDEFINED; }
+		else {
+			pushVar(app_context, &args[0]);
+			v.data.numeric_value = evaluateCondition(app_context) ? 1 : 0;
+		}
+	} else {
+		v = mathReturnDouble(0.0);
+		if (arg_count > 0) {
+			coerceMathArgs(app_context, args, arg_count, 1);
+			v = mathReturnDouble(mathArgToDouble(&args[0]));
+		}
+	}
+	ASObject* obj = (ASObject*) this_obj;
+	if (obj != NULL && isInCtorContext() && obj->native_type == NATIVE_NONE) {
+		obj->native_type = is_bool ? NATIVE_BOOLEAN : NATIVE_NUMBER;
+		setPropertyWithFlags(app_context, obj, "valueOf_value", 13, &v, PROPERTY_FLAGS_DONTENUM);
+		v.type = ACTION_STACK_VALUE_UNDEFINED;
+		v.data.numeric_value = 0;
+	}
+	return v;
+}
+static ActionVar asnative_106_ctor(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)registers; return asnativePrimCtor(app_context, args, arg_count, this_obj, 0); }
+static ActionVar asnative_107_ctor(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{ (void)registers; return asnativePrimCtor(app_context, args, arg_count, this_obj, 1); }
+
+// ASnative(666, 1..8): getter/setter pairs of Stage.scaleMode, align, width and
+// height. The width/height setters do nothing (ASnative.as:245, :251).
+static ActionVar asnativeStageGet(SWFAppContext* app_context, const char* name, u32 len)
+{
+	ActionVar undef = {0};
+	undef.type = ACTION_STACK_VALUE_UNDEFINED;
+	extern ASObject* global_object;
+	ActionVar* st = global_object != NULL ? getProperty(global_object, "Stage", 5) : NULL;
+	if (st == NULL || st->type != ACTION_STACK_VALUE_OBJECT) return undef;
+	(void)app_context;
+	ActionVar* v = getProperty((ASObject*)(uintptr_t) st->data.numeric_value, name, len);
+	return v != NULL ? *v : undef;
+}
+static ActionVar asnativeStageSet(SWFAppContext* app_context, const char* name, u32 len, ActionVar* args, u32 arg_count)
+{
+	ActionVar undef = {0};
+	undef.type = ACTION_STACK_VALUE_UNDEFINED;
+	extern ASObject* global_object;
+	ActionVar* st = global_object != NULL ? getProperty(global_object, "Stage", 5) : NULL;
+	if (st == NULL || arg_count == 0) return undef;
+	ActionVar stage = *st;
+	pushVar(app_context, &stage);
+	PUSH_STR(name, len);
+	pushVar(app_context, &args[0]);
+	actionSetMember(app_context);
+	return undef;
+}
+#define ASN_STAGE(prop, len) \
+static ActionVar asnative_666_get_##prop(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj) \
+{ (void)args; (void)arg_count; (void)registers; (void)this_obj; return asnativeStageGet(app_context, #prop, len); } \
+static ActionVar asnative_666_set_##prop(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj) \
+{ (void)registers; (void)this_obj; return asnativeStageSet(app_context, #prop, len, args, arg_count); }
+ASN_STAGE(scaleMode, 9)
+ASN_STAGE(align, 5)
+ASN_STAGE(width, 5)
+ASN_STAGE(height, 6)
+#undef ASN_STAGE
+
+// ASnative(2106, 202)(name, path, secure): an already open SharedObject of that
+// name, else null (ASnative.as:269; SharedObject.getLocal then builds one).
+static ActionVar asnative_2106_getLocal(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)app_context; (void)args; (void)arg_count; (void)registers; (void)this_obj;
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_NULL;
+	return v;
+}
+// ASnative(2106, 204)(so, name, path, secure): opens local storage on `so`, which
+// gains a `data` object; true on success (ASnative.as:273-:276).
+static ActionVar asnative_2106_initLocal(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)registers; (void)this_obj;
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_BOOLEAN;
+	if (arg_count < 2 || args[0].type != ACTION_STACK_VALUE_OBJECT || args[0].data.numeric_value == 0) return v;
+	ASObject* data = allocObject(app_context, 4);
+	setObjectProto(app_context, data);
+	ActionVar dv = {0};
+	dv.type = ACTION_STACK_VALUE_OBJECT;
+	dv.data.numeric_value = (u64)(uintptr_t) data;
+	setProperty(app_context, (ASObject*)(uintptr_t) args[0].data.numeric_value, "data", 4, &dv);
+	v.data.numeric_value = 1;
+	return v;
+}
+
+static int asnativeTableLookup(SWFAppContext* app_context, u32 major, u32 minor, ActionVar* out)
+{
+	static const struct { u16 major, minor; const char* name; Function2Ptr impl; } table[] = {
+		{102, 0, "toUpperCase", (Function2Ptr) asnative_102_toUpper},
+		{102, 1, "toLowerCase", (Function2Ptr) asnative_102_toLower},
+		{106, 0, "valueOf", (Function2Ptr) asnative_106_valueOf},
+		{106, 1, "toString", (Function2Ptr) asnative_106_toString},
+		{106, 2, "Number", (Function2Ptr) asnative_106_ctor},
+		{107, 0, "valueOf", (Function2Ptr) asnative_107_valueOf},
+		{107, 1, "toString", (Function2Ptr) asnative_107_toString},
+		{107, 2, "Boolean", (Function2Ptr) asnative_107_ctor},
+		{251, 3, "toUpperCase", (Function2Ptr) asnative_251_toUpperCase},
+		{251, 4, "toLowerCase", (Function2Ptr) asnative_251_toLowerCase},
+		{666, 1, "scaleMode", (Function2Ptr) asnative_666_get_scaleMode},
+		{666, 2, "scaleMode", (Function2Ptr) asnative_666_set_scaleMode},
+		{666, 3, "align", (Function2Ptr) asnative_666_get_align},
+		{666, 4, "align", (Function2Ptr) asnative_666_set_align},
+		{666, 5, "width", (Function2Ptr) asnative_666_get_width},
+		{666, 6, "width", (Function2Ptr) asnative_666_set_width},
+		{666, 7, "height", (Function2Ptr) asnative_666_get_height},
+		{666, 8, "height", (Function2Ptr) asnative_666_set_height},
+		{2106, 202, "getLocal", (Function2Ptr) asnative_2106_getLocal},
+		{2106, 204, "initLocal", (Function2Ptr) asnative_2106_initLocal},
+	};
+	for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
+		if (table[i].major != major || table[i].minor != minor) continue;
+		*out = asnativeNewFunc(app_context, table[i].name, table[i].impl);
+		return 1;
+	}
+	return 0;
+}
+
+static ActionVar builtin_asnative(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj);
+
+// ASconstructor(major, minor): the same native, with a fresh `prototype`
+// (ASnative.as:295-:344). It does not look `ASnative` up by name (:343).
+static ActionVar builtin_asconstructor(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	ActionVar v = builtin_asnative(app_context, args, arg_count, registers, this_obj);
+	if (v.type != ACTION_STACK_VALUE_FUNCTION) return v;
+	ASFunction* src = (ASFunction*)(uintptr_t) v.data.numeric_value;
+	ActionVar out = asnativeNewFunc(app_context, src->name, src->advanced_func);
+	if (out.type != ACTION_STACK_VALUE_FUNCTION) return v;
+	ASFunction* fn = (ASFunction*)(uintptr_t) out.data.numeric_value;
+	fn->no_lazy_prototype = 0;
+	fn->prototype_obj = allocObject(app_context, 4);
+	retainObject(fn->prototype_obj);
+	setPropertyWithFlags(app_context, fn->prototype_obj, "constructor", 11, &out, PROPERTY_FLAGS_DONTENUM);
+	setObjectProto(app_context, fn->prototype_obj);
+	return out;
 }
 
 static ASFunction g_wrapper_valueOf_func;
@@ -44468,6 +44760,18 @@ static void fireMCLEvent(SWFAppContext* app_context, ASObject* mcl,
             this_var.type = ACTION_STACK_VALUE_OBJECT;
             this_var.data.numeric_value = (u64)(uintptr_t)mcl;
             InvokeOpts opts = { .flags = 0 };
+            // A scripted override (`MovieClipLoader.prototype.broadcastMessage =
+            // function() { this.bm.apply(this, arguments); }`, gnash
+            // MovieClipLoader.as) is an ordinary method call: it needs `this`,
+            // `arguments` and its own scope. Same flags as broadcastMessageCore.
+            // The native keeps flags = 0.
+            if (bm_func->advanced_func != (Function2Ptr) builtin_broadcaster_broadcastMessage_as) {
+                opts.flags = (g_swf_version >= 6 ? INV_CAPTURED_SCOPE : 0)
+                           | INV_LOCAL_SCOPE | INV_EXEC_FUNC | INV_VERSION_SWITCH;
+                opts.act_flags = INV_ACT_ARGUMENTS;
+                if (bm_func->function_type == 2) opts.act_flags |= INV_ACT_THIS;
+                else opts.flags |= INV_THIS_STACK;
+            }
             (void) invokeFunctionValue(app_context, bm_func, &this_var,
                                        args, (u32)(1 + extra_count), &opts);
             return;
@@ -44544,6 +44848,22 @@ static MovieClip* resolveMCLTarget(SWFAppContext* app_context, ActionVar* target
 
     // OBJECT, NULL, UNDEFINED, BOOLEAN, ARRAY, FUNCTION — not valid targets
     return NULL;
+}
+
+// Does a URL that names no bundled movie fail to load (onLoadError)? A .swf
+// always does. Any other local file does when the build knows its data files and
+// this is not one of them: FP32 gives onLoadError("URLNotFound", 0) for a missing
+// file whatever its extension (gnash MovieClipLoader-v7/v8, `unexistent`).
+// Without a data registry we cannot tell, so the file is presumed to exist.
+static int mcl_missing_is_error(const char* url)
+{
+    size_t n = strlen(url);
+    if (n >= 4 && strcasecmp(url + n - 4, ".swf") == 0) return 1;
+#ifdef HAS_DATA_FILES
+    extern DataFileEntry* findDataFile(const char* name);
+    if (strstr(url, "://") == NULL && findDataFile(url) == NULL) return 1;
+#endif
+    return 0;
 }
 
 static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
@@ -44648,9 +44968,7 @@ static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* arg
         g_pending_mcl_loads_next_tick[slot].entry = entry;
         g_pending_mcl_loads_next_tick[slot].file_size = file_size;
         {
-            int url_len = (int)strlen(url_utf8);
-            g_pending_mcl_loads_next_tick[slot].is_swf_url =
-                (url_len >= 4 && strcasecmp(url_utf8 + url_len - 4, ".swf") == 0) ? 1 : 0;
+            g_pending_mcl_loads_next_tick[slot].is_swf_url = mcl_missing_is_error(url_utf8);
         }
         snprintf(g_pending_mcl_loads_next_tick[slot].url,
                  sizeof(g_pending_mcl_loads_next_tick[slot].url),
@@ -44667,9 +44985,7 @@ static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* arg
         g_pending_mcl_loads_this_tick[slot].entry = entry;
         g_pending_mcl_loads_this_tick[slot].file_size = file_size;
         {
-            int url_len = (int)strlen(url_utf8);
-            g_pending_mcl_loads_this_tick[slot].is_swf_url =
-                (url_len >= 4 && strcasecmp(url_utf8 + url_len - 4, ".swf") == 0) ? 1 : 0;
+            g_pending_mcl_loads_this_tick[slot].is_swf_url = mcl_missing_is_error(url_utf8);
         }
         snprintf(g_pending_mcl_loads_this_tick[slot].url,
                  sizeof(g_pending_mcl_loads_this_tick[slot].url),
@@ -44783,16 +45099,19 @@ static ActionVar builtin_mcl_getProgress(SWFAppContext* app_context, ActionVar* 
             }
         }
 
-        // If no stored bytes but MC is _level0 (root), use the root SWF size
-        if (loaded.type == ACTION_STACK_VALUE_UNDEFINED && is_level) {
-            extern MovieClip root_movieclip;
-            if (target_mc == &root_movieclip) {
-                int root_size = 502; // Default root SWF size from test expectations
-                loaded.type = ACTION_STACK_VALUE_F64;
-                VAL(double, &loaded.data.numeric_value) = (double)root_size;
-                total.type = ACTION_STACK_VALUE_F64;
-                VAL(double, &total.data.numeric_value) = (double)root_size;
-            }
+        // _level0 / _root before any load into it: the main movie's own size,
+        // the same number _level0.getBytesTotal() gives (gnash
+        // MovieClipLoader.as:362, FP32).
+        extern MovieClip root_movieclip;
+        if (loaded.type == ACTION_STACK_VALUE_UNDEFINED && target_mc == &root_movieclip) {
+            loaded.type = ACTION_STACK_VALUE_F64;
+#ifdef SWF_ONDISK_SIZE
+            // The bytes that came over the wire (avm1/mcl_getprogress).
+            VAL(double, &loaded.data.numeric_value) = (double)SWF_ONDISK_SIZE;
+#else
+            VAL(double, &loaded.data.numeric_value) = (double)root_movieclip.byte_size;
+#endif
+            total = loaded;
         }
 
         setProperty(app_context, progress_obj, "bytesLoaded", 11, &loaded);
@@ -47610,6 +47929,16 @@ static void initTextSnapshotPrototype(SWFAppContext* app_context, ASFunction* ct
 	#undef TS_STUB_METHOD
 }
 
+// Camera.get() / Microphone.get(): null when the host has no device, which is
+// what we emulate (FP32 on Linux, gnash Camera and Microphone, v6-v8).
+static ActionVar builtin_no_capture_device(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)app_context; (void)args; (void)arg_count; (void)registers; (void)this_obj;
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_NULL;
+	return v;
+}
+
 // Camera: static methods (get, names) + 6 prototype methods
 static void initCameraPrototype(SWFAppContext* app_context, ASFunction* ctor)
 {
@@ -47641,7 +47970,7 @@ static void initCameraPrototype(SWFAppContext* app_context, ASFunction* ctor)
 	memset(get_fn, 0, sizeof(ASFunction));
 	strncpy(get_fn->name, "get", 255);
 	get_fn->function_type = 2;
-	get_fn->advanced_func = (Function2Ptr) builtin_stub_method;
+	get_fn->advanced_func = (Function2Ptr) builtin_no_capture_device;
 	if (function_count < MAX_FUNCTIONS) function_registry[function_count++] = get_fn;
 	fv.data.numeric_value = (u64) get_fn;
 	setProperty(app_context, ctor->own_props, "get", 3, &fv);
@@ -47686,7 +48015,7 @@ static void initMicrophonePrototype(SWFAppContext* app_context, ASFunction* ctor
 	memset(get_fn, 0, sizeof(ASFunction));
 	strncpy(get_fn->name, "get", 255);
 	get_fn->function_type = 2;
-	get_fn->advanced_func = (Function2Ptr) builtin_stub_method;
+	get_fn->advanced_func = (Function2Ptr) builtin_no_capture_device;
 	if (function_count < MAX_FUNCTIONS) function_registry[function_count++] = get_fn;
 	fv.data.numeric_value = (u64) get_fn;
 	setProperty(app_context, ctor->own_props, "get", 3, &fv);
@@ -55532,6 +55861,16 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 		// If this scope entry is a MovieClip, also check built-in MC properties
 		if (scope_mc[i] != NULL)
 		{
+			// `with (clip) { _root }` is the CLIP's root: its nearest _lockroot
+			// ancestor (gnash MovieClipLoader.as:314-319, FP32).
+			if (scope_is_with[i] && var_name_len == 5
+			    && (g_swf_version <= 6 ? strncasecmp(var_name, "_root", 5) : strncmp(var_name, "_root", 5)) == 0)
+			{
+				MovieClip* wroot = scope_mc[i];
+				while (wroot->parent != NULL && !wroot->lockroot) wroot = wroot->parent;
+				PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)wroot);
+				return;
+			}
 			ActionVar mc_result = {0};
 			int mc_found = getMCBuiltinProperty(scope_mc[i], var_name, var_name_len, &mc_result);
 			if (mc_found == 1)
@@ -63730,21 +64069,7 @@ void actionSetMember(SWFAppContext* app_context)
 					return;
 				}
 				if (strcasecmp(prop_name, "_lockroot") == 0) {
-					// Coerce to boolean: non-zero numbers, non-empty strings, objects → true
-					if (value_var.type == ACTION_STACK_VALUE_BOOLEAN) {
-						mc->lockroot = value_var.data.numeric_value ? 1 : 0;
-					} else if (value_var.type == ACTION_STACK_VALUE_NULL || value_var.type == ACTION_STACK_VALUE_UNDEFINED) {
-						mc->lockroot = 0;
-					} else if (value_var.type == ACTION_STACK_VALUE_STRING) {
-						mc->lockroot = (value_var.str_size > 0) ? 1 : 0;
-					} else if (value_var.type == ACTION_STACK_VALUE_OBJECT ||
-					           value_var.type == ACTION_STACK_VALUE_FUNCTION ||
-					           value_var.type == ACTION_STACK_VALUE_ARRAY) {
-						// Objects are always truthy
-						mc->lockroot = 1;
-					} else {
-						mc->lockroot = (!isnan(fval) && fval != 0.0f) ? 1 : 0;
-					}
+					mc->lockroot = mcLockrootTruth(&value_var, fval);
 					return;
 				}
 				if (strcasecmp(prop_name, "_name") == 0)
@@ -72248,6 +72573,7 @@ static int getMCBuiltinProperty(MovieClip* mc, const char* name, u32 name_len, A
 	if (strcasecmp(name, "_framesloaded") == 0 && MC_HAS_FRAMES(mc)) { float v = mc->load_failed ? -1.0f : (float)mc->framesloaded; result->type = ACTION_STACK_VALUE_F32; memcpy(&result->data.numeric_value, &v, 4); return 1; }
 	if (strcasecmp(name, "_name") == 0) { result->type = ACTION_STACK_VALUE_STRING; /* caller must handle string push */ return 2; }
 	if (strcasecmp(name, "_target") == 0) { result->type = ACTION_STACK_VALUE_STRING; return 3; }
+	if (strcasecmp(name, "_lockroot") == 0 && !MC_IS_TEXTFIELD(mc) && !mc->is_button_mc) { result->type = ACTION_STACK_VALUE_BOOLEAN; result->data.numeric_value = mc->lockroot ? 1 : 0; return 1; }
 	return 0;
 }
 
@@ -72268,6 +72594,10 @@ static int setMCBuiltinProperty(SWFAppContext* app_context, MovieClip* mc, const
 	// `valueOf` script (`varToDoubleSimple` had no side effects; this does).
 	double dval = NAN;
 	int num_resolved = 0, num_ok = 0;
+	if (strcasecmp(name, "_lockroot") == 0 && !MC_IS_TEXTFIELD(mc) && !mc->is_button_mc) {
+		mc->lockroot = mcLockrootTruth(value, varToDoubleSimple(value));
+		return 1;
+	}
 	#define MCB_RESOLVE_NUM_PROP() do { \
 		if (!num_resolved) { \
 			num_resolved = 1; \

@@ -1124,46 +1124,6 @@ static Avm2Value sort_apply(Avm2Activation* act, SortCtx* sc)
 // with Vector.sort (whose AS3 wrapper is `_sort(this, [comparefn])`).
 // ---------------------------------------------------------------------------
 
-// avmplus AvmCore::atomToErrorString, the cases a sort argument can hit:
-// strings quoted, a class object "Name$", a function "Function", an Array
-// (any subclass) "[]@addr", any other object "ns::Name@addr", primitives as
-// ToString (error_1034_debug_string pins the spellings).
-void avm2_sort_arg_error_str(Avm2Context* ctx, Avm2Value v, char* buf, int size)
-{
-	if (v.kind == AVM2_VALUE_STRING)
-	{
-		snprintf(buf, size, "\"%.*s\"",
-		         v.u.str->len > 100 ? 100 : (int) v.u.str->len, v.u.str->utf8);
-		return;
-	}
-	if (v.kind == AVM2_VALUE_OBJECT && v.u.obj != NULL)
-	{
-		Avm2Object* o = v.u.obj;
-		char cq[160];
-		if (o->kind == AVM2_OBJ_CLASS && o->class_ref != NULL)
-		{
-			avm2_class_qname_colons_buf(o->class_ref, cq, sizeof(cq));
-			snprintf(buf, size, "%s$", cq);
-			return;
-		}
-		if (o->kind == AVM2_OBJ_FUNCTION)
-		{
-			snprintf(buf, size, "Function");
-			return;
-		}
-		if (o->kind == AVM2_OBJ_ARRAY)
-		{
-			snprintf(buf, size, "[]@00000000000");
-			return;
-		}
-		avm2_class_qname_colons_buf(avm2_value_class(ctx, v), cq, sizeof(cq));
-		snprintf(buf, size, "%s@00000000000", cq);
-		return;
-	}
-	const Avm2String* str = avm2_coerce_to_string(ctx, v);
-	snprintf(buf, size, "%.*s", str->len > 100 ? 100 : (int) str->len, str->utf8);
-}
-
 _Noreturn static void sort_throw_1034(Avm2Context* ctx, Avm2Value v, const char* to)
 {
 	char dbg[200];

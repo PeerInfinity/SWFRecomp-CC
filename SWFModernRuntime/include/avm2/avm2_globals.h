@@ -388,6 +388,8 @@ void avm2_sort_decode_args(Avm2Context* ctx, const Avm2Value* args, uint32_t arg
                            Avm2Value* compare_fn, uint32_t* options);
 void avm2_sort_numeric_check(Avm2Context* ctx, Avm2Value v);
 void avm2_sort_arg_error_str(Avm2Context* ctx, Avm2Value v, char* buf, int size);
+// Date.prototype.toString's text for a Date instance (avm2_date.c).
+const Avm2String* avm2_date_full_string(Avm2Context* ctx, Avm2Value v);
 
 // EventDispatcher instance state (Avm2Object.native_ext). ed_target is the
 // EventDispatcher(target) constructor arg (the IEventDispatcher aggregation

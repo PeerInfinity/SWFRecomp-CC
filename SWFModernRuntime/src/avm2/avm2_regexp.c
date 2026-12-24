@@ -984,19 +984,8 @@ static Avm2Value regexp_to_string(Avm2Activation* act)
 	Avm2RegExpExt* ext = this_regexp(act);
 	if (ext == NULL)
 	{
-		char dbg[128];
-		if (act->this_val.kind == AVM2_VALUE_OBJECT)
-		{
-			char vq[96];
-			avm2_class_qname_buf(avm2_value_class(ctx, act->this_val), vq, sizeof(vq));
-			snprintf(dbg, sizeof(dbg), "%s@00000000000", vq);
-		}
-		else
-		{
-			const Avm2String* s = avm2_coerce_to_string(ctx, act->this_val);
-			snprintf(dbg, sizeof(dbg), "%.*s", s->len > 100 ? 100 : (int) s->len,
-			         s->utf8);
-		}
+		char dbg[256];
+		avm2_sort_arg_error_str(ctx, act->this_val, dbg, sizeof(dbg));
 		avm2_throw_error(ctx, ctx->builtins.type_error_class,
 		                 "Error #1034: Type Coercion failed: cannot convert %s "
 		                 "to RegExp.", dbg);

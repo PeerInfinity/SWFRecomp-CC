@@ -983,9 +983,11 @@ static Avm2Value ba_write_bytes_native(Avm2Activation* act)
 	Avm2ByteArrayExt* src = avm2_bytearray_ext_of(arg0);
 	if (src == NULL)
 	{
+		char dbg[256];
+		avm2_sort_arg_error_str(ctx, arg0, dbg, sizeof(dbg));
 		avm2_throw_error(ctx, ctx->builtins.type_error_class,
 		                 "Error #1034: Type Coercion failed: cannot convert "
-		                 "value to flash.utils.ByteArray.");
+		                 "%s to flash.utils.ByteArray.", dbg);
 	}
 	uint32_t offset = avm2_coerce_to_u32(ctx, arg_or_undef(act, 1));
 	uint32_t length = avm2_coerce_to_u32(ctx, arg_or_undef(act, 2));
@@ -1017,9 +1019,11 @@ static Avm2Value ba_read_bytes_native(Avm2Activation* act)
 	Avm2ByteArrayExt* dst = avm2_bytearray_ext_of(arg0);
 	if (dst == NULL)
 	{
+		char dbg[256];
+		avm2_sort_arg_error_str(ctx, arg0, dbg, sizeof(dbg));
 		avm2_throw_error(ctx, ctx->builtins.type_error_class,
 		                 "Error #1034: Type Coercion failed: cannot convert "
-		                 "value to flash.utils.ByteArray.");
+		                 "%s to flash.utils.ByteArray.", dbg);
 	}
 	uint32_t offset = avm2_coerce_to_u32(ctx, arg_or_undef(act, 1));
 	uint32_t length = avm2_coerce_to_u32(ctx, arg_or_undef(act, 2));

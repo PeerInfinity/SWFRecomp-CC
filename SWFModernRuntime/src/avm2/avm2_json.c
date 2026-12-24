@@ -564,9 +564,11 @@ static Avm2Value json_parse(Avm2Activation* act)
 		if (act->args[1].kind != AVM2_VALUE_OBJECT
 		    || act->args[1].u.obj->kind != AVM2_OBJ_FUNCTION)
 		{
+			char dbg[256];
+			avm2_sort_arg_error_str(ctx, act->args[1], dbg, sizeof(dbg));
 			avm2_throw_error(ctx, ctx->builtins.type_error_class,
 			                 "Error #1034: Type Coercion failed: cannot convert "
-			                 "value to Function.");
+			                 "%s to Function.", dbg);
 		}
 		reviver = act->args[1];
 	}

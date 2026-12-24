@@ -432,27 +432,6 @@ static Avm2Value vector_construct(Avm2Context* ctx, Avm2Class* cls,
 	return avm2_object_value(avm2_vector_new(ctx, cls, length, fixed));
 }
 
-// Debug string for 1034 messages (mirrors avm2_coerce_to_class's format).
-static void value_debug_str(Avm2Context* ctx, Avm2Value v, char* buf, int size)
-{
-	if (v.kind == AVM2_VALUE_STRING)
-	{
-		snprintf(buf, size, "\"%.*s\"",
-		         v.u.str->len > 100 ? 100 : (int) v.u.str->len, v.u.str->utf8);
-	}
-	else if (v.kind == AVM2_VALUE_OBJECT)
-	{
-		char vq[128];
-		avm2_class_qname_buf(avm2_value_class(ctx, v), vq, sizeof(vq));
-		snprintf(buf, size, "%s@00000000000", vq);
-	}
-	else
-	{
-		const Avm2String* s = avm2_coerce_to_string(ctx, v);
-		snprintf(buf, size, "%.*s", s->len > 100 ? 100 : (int) s->len, s->utf8);
-	}
-}
-
 // Vector.<T>(other): conversion call (Ruffle globals/vector.rs call_handler).
 static Avm2Value vector_call(Avm2Context* ctx, Avm2Class* cls,
                              const Avm2Value* args, uint32_t argc)
@@ -468,7 +447,7 @@ static Avm2Value vector_call(Avm2Context* ctx, Avm2Class* cls,
 	{
 		char dbg[128];
 		char cq[192];
-		value_debug_str(ctx, arg, dbg, sizeof(dbg));
+		avm2_sort_arg_error_str(ctx, arg, dbg, sizeof(dbg));
 		avm2_class_qname_buf(cls, cq, sizeof(cq));
 		avm2_throw_error(ctx, ctx->builtins.type_error_class,
 		                 "Error #1034: Type Coercion failed: cannot convert %s to %s.",
@@ -1074,7 +1053,7 @@ static int vec_callback_arg(Avm2Context* ctx, Avm2Value v, Avm2Value* out)
 		return 1;
 	}
 	char dbg[128];
-	value_debug_str(ctx, v, dbg, sizeof(dbg));
+	avm2_sort_arg_error_str(ctx, v, dbg, sizeof(dbg));
 	avm2_throw_error(ctx, ctx->builtins.type_error_class,
 	                 "Error #1034: Type Coercion failed: cannot convert %s to "
 	                 "Function.", dbg);

@@ -4099,7 +4099,20 @@ static int timer_fire_entry(Avm2Context* ctx, Avm2TimerEntry* t)
 	avm2_try_push_catch_all(ctx, &top);
 	if (setjmp(top.jb) == 0)
 	{
+		// setTimeout/setInterval are AS3 code in Flash: a private Timer subclass
+		// applies the callback, and its frames show in a stack trace
+		// (avm2/uncaught_errors_stringified).
+		static const Avm2MethodRef frames[] = {
+			{ NULL, NULL, "flash.utils::Timer/tick", 0 },
+			{ NULL, NULL, "flash.utils::Timer/_timerDispatch", 0 },
+			{ NULL, NULL, "SetIntervalTimer/onTimer", 0 },
+			{ NULL, NULL, "Function/http://adobe.com/AS3/2006/builtin::apply", 0 },
+		};
+		for (size_t i = 0; i < sizeof(frames) / sizeof(frames[0]); i++)
+			avm2_callstack_push(ctx, &frames[i], NULL);
 		ret = avm2_call_value(ctx, t->fn, avm2_null(), t->args, t->argc);
+		for (size_t i = 0; i < sizeof(frames) / sizeof(frames[0]); i++)
+			avm2_callstack_pop(ctx);
 	}
 	avm2_try_pop_frame(&top);
 	return avm2_coerce_to_boolean(ret) ? 1 : 0;
@@ -19188,13 +19201,11 @@ static Avm2Object* nmitem_coerce(Avm2Activation* act, Avm2Value v)
 {
 	if (v.kind == AVM2_VALUE_NULL || v.kind == AVM2_VALUE_UNDEFINED) return NULL;
 	if (nmitem_is(v)) return v.u.obj;
-	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
-	char buf[192];
-	snprintf(buf, sizeof(buf),
-	         "Error #1034: Type Coercion failed: cannot convert %.*s to "
-	         "flash.display.NativeMenuItem.",
-	         s != NULL ? (int) s->len : 4, s != NULL ? s->utf8 : "null");
-	avm2_throw_error(act->ctx, act->ctx->builtins.type_error_class, buf);
+	char dbg[256];
+	avm2_sort_arg_error_str(act->ctx, v, dbg, sizeof(dbg));
+	avm2_throw_error(act->ctx, act->ctx->builtins.type_error_class,
+	                 "Error #1034: Type Coercion failed: cannot convert %s to "
+	                 "flash.display.NativeMenuItem.", dbg);
 	return NULL;
 }
 

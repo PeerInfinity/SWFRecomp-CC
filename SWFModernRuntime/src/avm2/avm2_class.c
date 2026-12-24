@@ -1941,36 +1941,9 @@ Avm2Value avm2_coerce_to_class(Avm2Context* ctx, Avm2Class* cls, Avm2Value v)
 	{
 		return v;
 	}
-	// Error #1034 with a debug string for the value.
-	char dbg[128];
-	if (v.kind == AVM2_VALUE_STRING)
-	{
-		snprintf(dbg, sizeof(dbg), "\"%.*s\"",
-		         v.u.str->len > 100 ? 100 : (int) v.u.str->len, v.u.str->utf8);
-	}
-	else if (v.kind == AVM2_VALUE_OBJECT)
-	{
-		// FP prints the VALUE's type ns::name (colons) but the TARGET
-		// class dotted (vector_coercion).
-		Avm2Class* vc = avm2_value_class(ctx, v);
-		if (vc->name.ns_len > 0)
-		{
-			snprintf(dbg, sizeof(dbg), "%.*s::%.*s@00000000000",
-			         (int) vc->name.ns_len, vc->name.ns_uri,
-			         (int) vc->name.name_len, vc->name.name);
-		}
-		else
-		{
-			snprintf(dbg, sizeof(dbg), "%.*s@00000000000",
-			         (int) vc->name.name_len, vc->name.name);
-		}
-	}
-	else
-	{
-		const Avm2String* s = avm2_coerce_to_string(ctx, v);
-		snprintf(dbg, sizeof(dbg), "%.*s",
-		         s->len > 100 ? 100 : (int) s->len, s->utf8);
-	}
+	// Error #1034: the value in avmplus's debug spelling, the target dotted.
+	char dbg[256];
+	avm2_sort_arg_error_str(ctx, v, dbg, sizeof(dbg));
 	char cq[160];
 	avm2_class_qname_buf(cls, cq, sizeof(cq));
 	avm2_throw_error(ctx, ctx->builtins.type_error_class,

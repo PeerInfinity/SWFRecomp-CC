@@ -2000,7 +2000,11 @@ typedef struct Avm2SharedObjectExt
 {
 	Avm2EventDispatcherExt dispatcher;  // extends EventDispatcher (MUST be first)
 	Avm2Object* data;                   // dynamic Object
+	uint8_t amf0;                       // objectEncoding == AMF0
 } Avm2SharedObjectExt;
+
+// SharedObject.defaultObjectEncoding == AMF0; a new object copies it.
+static uint8_t g_so_default_amf0;
 
 static Avm2Class* g_shared_object_class;
 
@@ -2251,10 +2255,10 @@ static const char* so_key_of(Avm2Object* obj)
 	return "";
 }
 
-// The AMF3 body of a .sol file: { name, value, 00 } per enumerable property,
+// The body of a .sol file, in AMF0 or AMF3: { name, value, 00 } per enumerable property,
 // functions skipped, one reference-table set for the whole body (Ruffle
 // shared_object.rs new_lso + flash-lso amf3 write_body). malloc'd.
-static unsigned char* so_write_lso_body(Avm2Context* ctx, Avm2Object* data, size_t* out_len)
+static unsigned char* so_write_lso_body(Avm2Context* ctx, Avm2Object* data, int amf0, size_t* out_len)
 {
 	Amf3Wr w;
 	memset(&w, 0, sizeof(w));
@@ -2266,8 +2270,16 @@ static unsigned char* so_write_lso_body(Avm2Context* ctx, Avm2Object* data, size
 		Avm2Value val = avm2_object_enumerant_value(ctx, data, i);
 		if (value_is_function(val)) continue;
 		const Avm2String* k = avm2_coerce_to_string(ctx, avm2_object_enumerant_name(ctx, data, i));
-		w3_str(&w, k->utf8, k->len);
-		w3_value(&w, val);
+		if (amf0)
+		{
+			w0_short_str(&w, k->utf8, k->len);
+			w0_value(&w, val);
+		}
+		else
+		{
+			w3_str(&w, k->utf8, k->len);
+			w3_value(&w, val);
+		}
 		buf_u8(&w.out, 0);
 	}
 	return amf_copy_out(&w, out_len);
@@ -2372,6 +2384,7 @@ static Avm2Value so_get_or_create_hooked(Avm2Context* ctx, const Avm2String* nam
 	Avm2Value v = avm2_class_construct(ctx, g_shared_object_class, NULL, 0);
 	Avm2SharedObjectExt* ext = so_ext_of(ctx, v.u.obj);
 	if (ext != NULL && ext->data == NULL) ext->data = so_new_data(ctx);
+	if (ext != NULL) ext->amf0 = g_so_default_amf0;
 	if (g_so_cache_count < 64)
 	{
 		char* copy = avm2_alloc(ctx, name->len + 1);
@@ -2424,7 +2437,7 @@ static Avm2Value so_get_size(Avm2Activation* act)
 	Avm2SharedObjectExt* ext = so_ext_of(act->ctx, self);
 	if (ext == NULL || ext->data == NULL) return avm2_uint_value(0);
 	size_t body_len = 0;
-	free(so_write_lso_body(act->ctx, ext->data, &body_len));
+	free(so_write_lso_body(act->ctx, ext->data, ext->amf0, &body_len));
 	if (body_len == 0) return avm2_uint_value(0);
 	return avm2_uint_value((uint32_t) amf_lso_file_size(so_key_of(self), body_len));
 }
@@ -2436,14 +2449,42 @@ static void so_store_flush(Avm2Context* ctx, Avm2Object* self)
 	const char* key = so_key_of(self);
 	if (ext == NULL || ext->data == NULL || key[0] == '\0') return;
 	size_t body_len = 0, n = 0;
-	unsigned char* body = so_write_lso_body(ctx, ext->data, &body_len);
+	unsigned char* body = so_write_lso_body(ctx, ext->data, ext->amf0, &body_len);
 	if (body_len > 0)
 	{
-		unsigned char* file = amf_lso_build(key, AMF_LSO_FORMAT_AMF3, body, body_len, &n);
+		unsigned char* file = amf_lso_build(key, ext->amf0 ? AMF_LSO_FORMAT_AMF0 : AMF_LSO_FORMAT_AMF3,
+		                                    body, body_len, &n);
 		amf_so_store_put(key, file, n);
 		free(file);
 	}
 	free(body);
+}
+
+static Avm2Value so_get_object_encoding(Avm2Activation* act)
+{
+	Avm2SharedObjectExt* ext = so_ext_of(act->ctx, this_obj_amf(act));
+	return avm2_uint_value(ext != NULL && ext->amf0 ? 0 : 3);
+}
+
+static Avm2Value so_set_object_encoding(Avm2Activation* act)
+{
+	Avm2SharedObjectExt* ext = so_ext_of(act->ctx, this_obj_amf(act));
+	uint32_t enc = act->argc > 0 ? avm2_coerce_to_u32(act->ctx, act->args[0]) : 0;
+	if (ext != NULL && (enc == 0 || enc == 3)) ext->amf0 = enc == 0;
+	return avm2_undefined();
+}
+
+static Avm2Value so_static_get_default_encoding(Avm2Activation* act)
+{
+	(void) act;
+	return avm2_uint_value(g_so_default_amf0 ? 0 : 3);
+}
+
+static Avm2Value so_static_set_default_encoding(Avm2Activation* act)
+{
+	uint32_t enc = act->argc > 0 ? avm2_coerce_to_u32(act->ctx, act->args[0]) : 0;
+	if (enc == 0 || enc == 3) g_so_default_amf0 = enc == 0;
+	return avm2_undefined();
 }
 
 static Avm2Value so_flush(Avm2Activation* act)
@@ -2634,6 +2675,12 @@ void avm2_register_amf(Avm2Context* ctx)
 		avm2_builtin_add_static_method(ctx, so, "getRemote", so_get_remote);
 		avm2_builtin_add_getset(ctx, so, "data", so_get_data, NULL);
 		avm2_builtin_add_getset(ctx, so, "size", so_get_size, NULL);
+		g_so_default_amf0 = 0;
+		avm2_builtin_add_getset(ctx, so, "objectEncoding",
+		                        so_get_object_encoding, so_set_object_encoding);
+		avm2_builtin_add_static_getset(ctx, so, "defaultObjectEncoding",
+		                               so_static_get_default_encoding,
+		                               so_static_set_default_encoding);
 		avm2_builtin_add_method(ctx, so, "flush", so_flush);
 		avm2_builtin_add_method(ctx, so, "clear", so_clear);
 		avm2_builtin_add_method(ctx, so, "close", so_noop);

@@ -638,6 +638,15 @@ static Avm2Value format_date(Avm2Activation* act, DateFormat fmt)
 	return avm2_string(avm2_string_from_literal(ctx, buf));
 }
 
+const Avm2String* avm2_date_full_string(Avm2Context* ctx, Avm2Value v)
+{
+	Avm2Activation act;
+	memset(&act, 0, sizeof(act));
+	act.ctx = ctx;
+	act.this_val = v;
+	return format_date(&act, FMT_FULL).u.str;
+}
+
 #define DATE_FORMATTER(fn_name, fmt)                                           \
 	static Avm2Value fn_name(Avm2Activation* act)                              \
 	{                                                                          \
