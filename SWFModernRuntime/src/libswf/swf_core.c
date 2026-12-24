@@ -1399,6 +1399,8 @@ void swfStart(SWFAppContext* app_context)
 			{
 				extern void set_enterframe_eligible_recursive(DisplayObject*, size_t);
 				set_enterframe_eligible_recursive(display_list, max_depth);
+				extern void ng_set_attached_enterframe_eligible(void);
+				ng_set_attached_enterframe_eligible();
 			}
 			// Dispatch clip event ENTER_FRAME (recursive, children before parents)
 			{

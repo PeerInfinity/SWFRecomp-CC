@@ -2303,14 +2303,37 @@ void ng_record_attached_playable(MovieClip* mc)
 	ng_stamp_attach_seq(obj);
 }
 
+// The nearest attachMovie'd clip above a timeline-placed clip, or NULL.
+static MovieClip* ng_attached_ancestor(MovieClip* mc)
+{
+	extern MovieClip root_movieclip;
+	for (MovieClip* p = mc->parent; p != NULL && p != &root_movieclip; p = p->parent) {
+		DisplayObject* pd = (DisplayObject*)p->display_obj;
+		if (pd == NULL || p->avm1_removed) return NULL;
+		if (pd->attach_standalone) return p;
+	}
+	return NULL;
+}
+
 void ng_promote_attached_playheads(void)
 {
 	extern MovieClip* child_mc_cache[];
 	extern int child_mc_count;
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
-		if (mc != NULL && mc->attached_playable == 1)
+		if (mc == NULL) continue;
+		if (mc->attached_playable == 1)
 			mc->attached_playable = 2;
+		// A scripted timeline child of an attached clip: its init tick is over,
+		// so its onEnterFrame may run from the next tick (tagShowFrame's upgrade
+		// walks the root list only; see ng_set_attached_enterframe_eligible).
+		if (mc->dynamic_props == NULL || mc->display_obj == NULL || mc->depth == INT_MIN) continue;
+		DisplayObject* d = (DisplayObject*)mc->display_obj;
+		if (d->char_id == 0 || dictionary[d->char_id].type != CHAR_TYPE_SPRITE) continue;
+		// < 2, not == 1: the browser runs the attach's frame 1 live and has no
+		// init pass over the clip's children, so they are still 0 here.
+		if (d->sprite_initialized < 2 && !d->attach_standalone && ng_attached_ancestor(mc) != NULL)
+			d->sprite_initialized = 2;
 	}
 }
 
@@ -8085,6 +8108,35 @@ void set_enterframe_eligible_recursive(DisplayObject* dl, size_t dl_max)
 	}
 }
 
+// The walk above starts at the root display list, and an attachMovie'd clip's
+// display_obj is in no display list, so nothing re-armed such a clip after its
+// attach-init: its onEnterFrame, and that of its timeline children, fired on
+// one tick only (in the browser, which has no attach-init drain, on none)
+// unless its playhead moved. Flash fires it on every tick after the attach
+// (FP32 regression/avm1_attached_one_frame_enterframe). Same exclusions as the
+// attached playhead pump: a clip attached this tick waits for its promotion.
+void ng_set_attached_enterframe_eligible(void)
+{
+	extern MovieClip* child_mc_cache[];
+	extern int child_mc_count;
+	for (int i = 0; i < child_mc_count; i++)
+	{
+		MovieClip* mc = child_mc_cache[i];
+		if (mc == NULL || mc->dynamic_props == NULL || mc->display_obj == NULL) continue;
+		if (mc->depth == INT_MIN || mc->avm1_removed || mc->is_button_mc) continue;
+		DisplayObject* d = (DisplayObject*)mc->display_obj;
+		if (d->char_id == 0 || d->enterframe_eligible) continue;
+		if (d->attach_standalone) {
+			if (mc->attached_playable == 2) d->enterframe_eligible = 1;
+			continue;
+		}
+		if (d->sprite_initialized < 2) continue;
+		// A timeline child counts when its nearest attached ancestor does.
+		MovieClip* p = ng_attached_ancestor(mc);
+		if (p != NULL && p->attached_playable == 2) d->enterframe_eligible = 1;
+	}
+}
+
 // --- Deferred ENTER_FRAME flush ---
 // Set by swf_core.c before the root frame function. Cleared by tagFlushPendingEnterFrame.
 // Ensures ENTER_FRAME fires between RemoveObject and DoAction (matching Flash ordering).
@@ -8125,6 +8177,7 @@ void tagFlushPendingEnterFrame(SWFAppContext* app_context)
 
 	// Set enterframe_eligible for all initialized sprites (recursive into buttons)
 	set_enterframe_eligible_recursive(display_list, max_depth);
+	ng_set_attached_enterframe_eligible();
 	// Dispatch clip event ENTER_FRAME (recursive, children before parents).
 	// Only fires for sprites with sprite_initialized >= 2 (init'd on a previous tick).
 	// s28 w2-test12-land: CI modes gather here and fire interleaved with the

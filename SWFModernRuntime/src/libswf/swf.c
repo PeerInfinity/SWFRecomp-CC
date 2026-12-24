@@ -1796,6 +1796,8 @@ frame_loop_exit:
 		{
 			extern void set_enterframe_eligible_recursive(DisplayObject*, size_t);
 			set_enterframe_eligible_recursive(display_list, max_depth);
+			extern void ng_set_attached_enterframe_eligible(void);
+			ng_set_attached_enterframe_eligible();
 		}
 
 		// Dispatch AS2 onEnterFrame handlers (child MCs + root dynamic_props)
