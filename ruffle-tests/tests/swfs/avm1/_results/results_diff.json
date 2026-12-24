@@ -1,225 +1,81 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T00:35:24.571600+00:00",
-    "old_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
-    "new_timestamp": "2026-12-24T01:57:13.621959+00:00",
-    "new_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
+    "old_timestamp": "2026-12-24T01:57:13.621959+00:00",
+    "old_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
+    "new_timestamp": "2026-12-24T03:37:00.663549+00:00",
+    "new_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 855,
-    "old_ruffle_matched": 8,
-    "old_effective_pass": 863,
+    "old_pass": 865,
+    "old_ruffle_matched": 7,
+    "old_effective_pass": 872,
     "old_total": 882,
-    "old_pass_rate": 96.9,
-    "new_pass": 865,
-    "new_ruffle_matched": 7,
-    "new_effective_pass": 872,
+    "old_pass_rate": 98.1,
+    "new_pass": 868,
+    "new_ruffle_matched": 6,
+    "new_effective_pass": 874,
     "new_total": 882,
-    "new_pass_rate": 98.1,
-    "old_mismatched_lines": 10310,
-    "new_mismatched_lines": 10580,
-    "increased_mismatches": 388,
-    "decreased_mismatches": 118,
-    "newly_passing": 9,
+    "new_pass_rate": 98.4,
+    "old_mismatched_lines": 10580,
+    "new_mismatched_lines": 10576,
+    "increased_mismatches": 0,
+    "decreased_mismatches": 4,
+    "newly_passing": 2,
     "newly_failing": 0,
-    "status_changed": 10,
-    "unchanged": 870,
+    "status_changed": 3,
+    "unchanged": 879,
     "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "button_nested",
+      "test": "jump_to_header",
       "change_type": "changed",
-      "old_status": "output_mismatch",
+      "old_status": "ruffle_matched",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 19,
-        "expected_lines": 19,
-        "matching_lines": 16
+        "actual_lines": 1,
+        "expected_lines": 2,
+        "matching_lines": 1
       },
       "new_lines": {
-        "actual_lines": 19,
-        "expected_lines": 19,
-        "matching_lines": 19
-      }
-    },
-    {
-      "test": "button_prototype_lazy",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 7,
-        "expected_lines": 7,
+        "actual_lines": 2,
+        "expected_lines": 2,
         "matching_lines": 2
-      },
-      "new_lines": {
-        "actual_lines": 7,
-        "expected_lines": 7,
-        "matching_lines": 7
       }
     },
     {
-      "test": "global_instance_decls",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 721,
-        "expected_lines": 758,
-        "matching_lines": 427
-      },
-      "new_lines": {
-        "actual_lines": 778,
-        "expected_lines": 758,
-        "matching_lines": 39
-      }
-    },
-    {
-      "test": "global_proto_decls",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 4512,
-        "expected_lines": 4562,
-        "matching_lines": 1543
-      },
-      "new_lines": {
-        "actual_lines": 4516,
-        "expected_lines": 4562,
-        "matching_lines": 1559
-      }
-    },
-    {
-      "test": "lazy_prototype_primitive",
+      "test": "jump_to_unknown_tag",
       "change_type": "changed",
       "old_status": "output_mismatch",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 43,
-        "expected_lines": 43,
-        "matching_lines": 6
+        "actual_lines": 1,
+        "expected_lines": 2,
+        "matching_lines": 1
       },
       "new_lines": {
-        "actual_lines": 43,
-        "expected_lines": 43,
-        "matching_lines": 43
+        "actual_lines": 2,
+        "expected_lines": 2,
+        "matching_lines": 2
       }
     },
     {
-      "test": "netstream_prototype_lazy",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 6
-      },
-      "new_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 9
-      }
-    },
-    {
-      "test": "print_job_prototype_lazy",
+      "test": "sandbox_type_remote",
       "change_type": "changed",
       "old_status": "output_mismatch",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 6,
-        "expected_lines": 6,
+        "actual_lines": 2,
+        "expected_lines": 3,
+        "matching_lines": 1
+      },
+      "new_lines": {
+        "actual_lines": 3,
+        "expected_lines": 3,
         "matching_lines": 3
-      },
-      "new_lines": {
-        "actual_lines": 6,
-        "expected_lines": 6,
-        "matching_lines": 6
-      }
-    },
-    {
-      "test": "text_field_movie_clip_loader_own_listeners",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 28,
-        "expected_lines": 28,
-        "matching_lines": 15
-      },
-      "new_lines": {
-        "actual_lines": 28,
-        "expected_lines": 28,
-        "matching_lines": 28
-      }
-    },
-    {
-      "test": "text_field_prototype_lazy",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 4
-      },
-      "new_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 9
-      }
-    },
-    {
-      "test": "unload_movie_removed_clip_targets",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 14,
-        "expected_lines": 14,
-        "matching_lines": 12
-      },
-      "new_lines": {
-        "actual_lines": 14,
-        "expected_lines": 14,
-        "matching_lines": 14
-      }
-    },
-    {
-      "test": "xml_loaded",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 78,
-        "expected_lines": 78,
-        "matching_lines": 50
-      },
-      "new_lines": {
-        "actual_lines": 78,
-        "expected_lines": 78,
-        "matching_lines": 78
-      }
-    },
-    {
-      "test": "xml_prototype_lazy",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 8,
-        "expected_lines": 8,
-        "matching_lines": 5
-      },
-      "new_lines": {
-        "actual_lines": 8,
-        "expected_lines": 8,
-        "matching_lines": 8
       }
     }
   ]

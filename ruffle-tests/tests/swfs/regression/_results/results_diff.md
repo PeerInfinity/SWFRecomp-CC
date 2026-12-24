@@ -1,21 +1,32 @@
 # Ruffle Test Results Diff
 
-**Previous:** `0d4c9e000d0e` (2026-12-24T00:35:24.707886+00:00)
-**Current:** `a6c2271e396e` (2026-12-24T01:57:13.705286+00:00)
+**Previous:** `a6c2271e396e` (2026-12-24T01:57:13.705286+00:00)
+**Current:** `662097b285bd` (2026-12-24T03:37:00.740303+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 349 | 352 | +3 |
-| Total | 350 | 353 | +3 |
-| Pass rate | 99.7% | 99.7% | 0% |
-| Mismatched lines | 1 | 1 | 0 |
+| Passing | 352 | 360 | +8 |
+| Total | 353 | 360 | +7 |
+| Pass rate | 99.7% | 100.0% | +0.3% |
+| Mismatched lines | 1 | 0 | -1 |
+|   Decreased | | | -1 |
 
-## Added Tests (3)
+## Newly Passing (1)
+
+| Test | Previous Status | Lines (prev) | Lines (now) |
+|------|----------------|--------------|-------------|
+| `avm1_hittest_hairline` | output_mismatch | 27/28 | 28/28 |
+
+## Added Tests (7)
 
 | Test | Status | Lines |
 |------|--------|-------|
-| `avm1_native_residue_probe_swf5` | pass | 24/24 |
-| `avm1_native_residue_probe_swf6` | pass | 24/24 |
-| `avm1_native_residue_probe_swf8` | pass | 24/24 |
+| `avm1_embed_mixed_style_v15` | pass | 17/17 |
+| `avm1_embed_mixed_style_v8` | pass | 17/17 |
+| `avm1_embed_smalltext_textwidth_v6` | pass | 87/87 |
+| `avm1_flash_misc_capture` | pass | 19/19 |
+| `avm1_lines_in_open_fill` | pass | 1/1 |
+| `avm2_misc_rules` | pass | 46/46 |
+| `avm2_textfield_script_edits` | pass | 21/21 |
