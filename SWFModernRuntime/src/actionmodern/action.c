@@ -8436,6 +8436,29 @@ static void init_asnative_2(void)
 	g_asnative_2_init = 1;
 }
 
+// s31 w2-init-action-order: Flash Player 32 quirk, SWF 7 only. Inside an init
+// action, the FIRST read of `__proto__` of a clip the same frame placed gives
+// Object.prototype, every later read MovieClip.prototype (gnash
+// action_execution_order_test10 lines 194/195, movieclip_destruction_test1
+// lines 241/242 then 244/245). A Flash Player 32 probe at SWF 6, 7 and 8
+// (Linux pinned and unpinned, Windows) shows it at 7 alone, whether or not the
+// script has named `MovieClip`. SWF_INIT_PROTO_FIRST_READ=0 (browser
+// -DSWF_INIT_PROTO_FIRST_READ_OFF).
+static int initFirstProtoRead(MovieClip* mc)
+{
+	extern int g_in_do_init_action;
+	static int s = -1;
+#ifdef SWF_INIT_PROTO_FIRST_READ_OFF
+	s = 0;
+#endif
+	if (g_in_do_init_action == 0 || mc == NULL || mc->parent == NULL
+	    || mc->proto_read || mc->mc_enterframe_eligible || g_swf_version != 7) return 0;
+	if (s < 0) { const char* e = getenv("SWF_INIT_PROTO_FIRST_READ"); s = !(e && e[0] == '0'); }
+	if (!s) return 0;
+	mc->proto_read = 1;
+	return 1;
+}
+
 static ASObject* getObjectPrototype(SWFAppContext* app_context); // forward decl for ASnative class 101
 
 // --- ASnative class 252: Array constructor + prototype methods ---
@@ -46426,6 +46449,41 @@ static void actionInvokeMCOnLoadFunc(SWFAppContext* app_context, MovieClip* mc, 
 //
 // Called from `createEmptyMovieClip` immediately after the new clip is
 // registered. Powers gnash `case-v6/-v7/-v8` and avm1 `movieclip_onconstruct`.
+static void actionDispatchMCOnConstruct(SWFAppContext* app_context, MovieClip* mc);
+
+// s31 w2-init-action-order: the construct step of a clip the timeline placed.
+// A method an init action assigned to the clip itself runs here (FP32: gnash
+// action_execution_order_test10, mc4 then mc5, before the frame's scripts).
+// Only an own property counts: no recording covers an inherited one.
+void actionDispatchPlacedOnConstruct(SWFAppContext* app_context, MovieClip* mc)
+{
+	if (mc == NULL || mc->depth == INT_MIN || mc->dynamic_props == NULL) return;
+	ActionVar* oc = getProperty((ASObject*) mc->dynamic_props, "onConstruct", 11);
+	if (oc != NULL && oc->type == ACTION_STACK_VALUE_FUNCTION)
+		actionDispatchMCOnConstruct(app_context, mc);
+}
+
+// s31 w2-init-action-order: duplicateMovieClip / ActionCloneSprite of a clip
+// whose symbol has a registered class: the clone gets the class prototype and
+// its constructor runs before the call returns, after the init object (FP32:
+// gnash registerclass_test3 `dup1.testvar == 60`; Ruffle
+// construct_as_avm1_object with an AVM instantiator).
+// SWF_DUP_REGISTERED_CLASS=0 (browser -DSWF_DUP_REGISTERED_CLASS_OFF).
+static const char* cloneRegisteredClassName(MovieClip* clone)
+{
+	static int s = -1;
+#ifdef SWF_DUP_REGISTERED_CLASS_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_DUP_REGISTERED_CLASS"); s = !(e && e[0] == '0'); }
+	if (!s || clone == NULL || clone->is_button_mc || clone->display_obj == NULL) return NULL;
+	size_t cid = ((DisplayObject*) clone->display_obj)->char_id;
+	const char* name = NULL;
+	if (cid == 0) return NULL;
+	int ver = clone->swf_version ? clone->swf_version : g_swf_version;
+	return lookupRegisteredClassByCharId(cid, ver, &name) != NULL ? name : NULL;
+}
+
 static void actionDispatchMCOnConstruct(SWFAppContext* app_context, MovieClip* mc)
 {
 	if (mc == NULL || mc->depth == INT_MIN) return;
@@ -68618,6 +68676,13 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 					return;
 				}
 			}
+			if (initFirstProtoRead(mc)) {
+				ASFunction* obj_ctor = ensureObjectConstructor(app_context);
+				if (obj_ctor->prototype_obj != NULL) {
+					PUSH(ACTION_STACK_VALUE_OBJECT, (u64)obj_ctor->prototype_obj);
+					return;
+				}
+			}
 			// No explicit __proto__: return version-appropriate MovieClip.prototype
 			int mc_ver = (mc != NULL && mc->swf_version) ? mc->swf_version : g_swf_version;
 			ASObject* mc_proto = getMovieClipPrototype(mc_ver);
@@ -71529,6 +71594,9 @@ void actionCloneSprite(SWFAppContext* app_context)
 			setProperty(app_context, dp, new_name,
 			            (u32)strlen(new_name), &mc_var);
 		}
+		const char* clone_class = cloneRegisteredClassName(clone_mc);
+		if (clone_class != NULL)
+			actionInvokeRegisteredClassConstructor(app_context, clone_class, clone_mc);
 	}
 }
 
@@ -84119,6 +84187,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				}
 				int _dmc_button = mc->is_button_mc && clone_mc != NULL;
 				if (_dmc_button) buttonCloneFinish(app_context, clone_mc);
+				const char* _dmc_class = cloneRegisteredClassName(clone_mc);
+				if (_dmc_class != NULL)
+					actionSetupRegisteredClassPrototype(app_context, _dmc_class, clone_mc);
 
 				// Apply initObject properties (args[2]) to the clone — via
 				// applyInitObjectPropToMC so MC builtins (_x/_y/_width/_height…)
@@ -84134,6 +84205,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						}
 					}
 				}
+				if (_dmc_class != NULL)
+					actionInvokeRegisteredClassConstructor(app_context, _dmc_class, clone_mc);
 
 				if (args != NULL) FREE(args);
 				if (clone_mc != NULL) {

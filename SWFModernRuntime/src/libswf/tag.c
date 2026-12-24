@@ -11454,8 +11454,10 @@ static void ng_update_button_states_attached(SWFAppContext* app_context, int* fo
 }
 
 size_t g_s27_root_frames_shown = 0; // s27 w1-timers-robustness prototype (tagDoInitActionFrameLate)
+static int g_init_tag_frame;  // queue_placed_onconstruct
 void tagShowFrame(SWFAppContext* app_context)
 {
+	if (g_current_sprite_obj == NULL) g_init_tag_frame = 0;
 	{
 		extern size_t current_frame;
 		if (g_current_movie_id == 0 && current_frame + 1 > g_s27_root_frames_shown)
@@ -13323,6 +13325,156 @@ static void queue_clip_construct_events(SWFAppContext* app_context, size_t depth
 	                      AQ_KIND_CLIP_CONSTRUCT);
 }
 
+// ---- s31 w2-init-action-order: the shadow slot of a backward root goto -----
+// Flash replays every Place / Remove tag of a rewind on a list of its own and
+// only then matches the result against the clips on the stage: a clip the
+// replay places and removes again before the target frame is a real, short-lived
+// clip (it initializes, then unloads), and the clip that was on the stage at the
+// same depth is not touched (FP32 golden, gnash loop_test10: `mc1` and `mc2` are
+// replayed, `mc3` stays). When a replayed Place names another sprite (and another
+// ratio) than the one on the stage, whose own Place tag comes later in the replay,
+// the stage entry steps aside here and returns to its slot at its own Place tag, or
+// at the end of the replay. SWF_REWIND_SHADOW=0 (browser -DSWF_REWIND_SHADOW_OFF).
+typedef struct { size_t depth; void* dl_array; MovieClip* mc; u8 displaced; DisplayObject obj; } RewindShadow;
+static RewindShadow* g_rewind_shadow = NULL;
+static size_t g_rewind_shadow_n = 0, g_rewind_shadow_cap = 0;
+
+static int ng_rewind_shadow_enabled(void)
+{
+	static int s = -1;
+#ifdef SWF_REWIND_SHADOW_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_REWIND_SHADOW"); s = !(e && e[0] == '0'); }
+	return s;
+}
+
+// Moves the stage clip at `depth` aside. Returns 1 when the slot is now free.
+static int ng_rewind_shadow_park(size_t depth, size_t char_id)
+{
+	extern int catch_up_backward;
+	extern int actionGotoCatchupActive(void);
+	DisplayObject* o = &display_list[depth];
+	if (!catch_up_backward || !actionGotoCatchupActive() || !ng_rewind_shadow_enabled()
+	    || !ng_replay_remove_enabled()  // its Remove half ends the short-lived clip
+	    || o->char_id == char_id || o->clone_replaced || o->depth_swapped
+	    || dictionary[o->char_id].type != CHAR_TYPE_SPRITE
+	    || dictionary[char_id].type != CHAR_TYPE_SPRITE) return 0;
+	if (g_rewind_shadow_n >= g_rewind_shadow_cap
+	    && !ng_table_grow((void**)&g_rewind_shadow, &g_rewind_shadow_cap,
+	                      sizeof(*g_rewind_shadow), 8)) return 0;
+	RewindShadow* e = &g_rewind_shadow[g_rewind_shadow_n++];
+	e->depth = depth;
+	e->dl_array = (void*) display_list;
+	e->obj = *o;
+	// A replayed clip of the same name is another clip.
+	e->mc = ng_mc_for_sprite_obj(o);
+	e->displaced = e->mc != NULL ? e->mc->name_displaced : 0;
+	if (e->mc != NULL) e->mc->name_displaced = 1;
+	memset(o, 0, sizeof(*o));
+	return 1;
+}
+
+// The display list moved (growth).
+void ng_rewind_shadow_rebase(void* old_base, void* new_base)
+{
+	for (size_t i = 0; i < g_rewind_shadow_n; i++)
+		if (g_rewind_shadow[i].dl_array == old_base) g_rewind_shadow[i].dl_array = new_base;
+}
+
+static void ng_rewind_shadow_restore(size_t i)
+{
+	RewindShadow e = g_rewind_shadow[i];
+	g_rewind_shadow[i] = g_rewind_shadow[--g_rewind_shadow_n];
+	display_list[e.depth] = e.obj;
+	if (e.mc != NULL) e.mc->name_displaced = e.displaced;
+}
+
+// Before a replayed Place at `depth`: the stage clip's own tag (same ratio, or
+// the frame it was placed on) brings it back.
+static void ng_rewind_shadow_match(size_t depth, u16 ratio)
+{
+	extern size_t current_frame;
+	for (size_t i = 0; i < g_rewind_shadow_n; i++) {
+		RewindShadow* e = &g_rewind_shadow[i];
+		if (e->depth != depth || e->dl_array != (void*) display_list
+		    || display_list[depth].char_id != 0) continue;
+		if (e->obj.ratio == ratio || e->obj.placed_at_frame <= current_frame)
+			ng_rewind_shadow_restore(i);
+		return;
+	}
+}
+
+// End of the replay: a stage clip whose tag did not come back takes its slot
+// again; a replayed clip still there never existed.
+static void ng_rewind_shadow_finish(SWFAppContext* app_context)
+{
+	for (size_t i = g_rewind_shadow_n; i-- > 0; ) {
+		size_t depth = g_rewind_shadow[i].depth;
+		if (g_rewind_shadow[i].dl_array != (void*) display_list) continue;
+		if (display_list[depth].char_id != 0) {
+			if (display_list[depth].instance_name != NULL)
+				actionInvalidateCachedMovieClip(app_context, display_list[depth].instance_name, (int) depth);
+			clear_display_entry(app_context, depth);
+		}
+		ng_rewind_shadow_restore(i);
+	}
+}
+
+// A replayed Place of an unnamed sprite takes the next instance number even
+// when the clip on the stage survives and keeps its own name (FP32, gnash
+// loop_test10: `/instance3` after a rewind over the `instance1` tag, and
+// `/instance9` after one loop of a two-frame clip that holds `instance7`).
+// SWF_REWIND_INSTANCE_NUMBER=0 (browser -DSWF_REWIND_INSTANCE_NUMBER_OFF).
+static void ng_rewind_take_instance_number(size_t depth, size_t char_id)
+{
+	static int s = -1;
+#ifdef SWF_REWIND_INSTANCE_NUMBER_OFF
+	s = 0;
+#endif
+	if (g_pending_instance_name != NULL || !display_list[depth].instance_name_owned
+	    || dictionary[char_id].type != CHAR_TYPE_SPRITE) return;
+	if (s < 0) { const char* e = getenv("SWF_REWIND_INSTANCE_NUMBER"); s = !(e && e[0] == '0'); }
+	if (s) ng_increment_auto_instance_counter();
+}
+
+// s31 w2-init-action-order: `onConstruct` an init action assigned to a placed
+// clip. Queued only in a frame that holds a not-yet-run top-level DoInitAction
+// (g_init_tag_frame), the only code that can assign it before the clip's
+// construct step. SWF_PLACED_ONCONSTRUCT=0 (browser -DSWF_PLACED_ONCONSTRUCT_OFF).
+static int g_init_tag_frame = 0;
+typedef struct { MovieClip* parent; char* name; int depth; } PendingOnConstruct;
+static void aq_dispatch_onconstruct(SWFAppContext* app_context, void* user)
+{
+	extern MovieClip* findCachedMovieClipByDepth(const char*, MovieClip*, int);
+	extern void actionDispatchPlacedOnConstruct(SWFAppContext*, MovieClip*);
+	PendingOnConstruct* p = (PendingOnConstruct*) user;
+	actionDispatchPlacedOnConstruct(app_context,
+		findCachedMovieClipByDepth(p->name, p->parent, p->depth));
+	free(p->name);
+	free(p);
+}
+
+static void queue_placed_onconstruct(SWFAppContext* app_context, size_t depth, size_t char_id)
+{
+	static int s = -1;
+#ifdef SWF_PLACED_ONCONSTRUCT_OFF
+	s = 0;
+#endif
+	if (!g_init_tag_frame || catch_up_mode || display_list[depth].instance_name == NULL
+	    || dictionary[char_id].type != CHAR_TYPE_SPRITE) return;
+	if (s < 0) { const char* e = getenv("SWF_PLACED_ONCONSTRUCT"); s = !(e && e[0] == '0'); }
+	if (!s) return;
+	PendingOnConstruct* p = (PendingOnConstruct*) malloc(sizeof(*p));
+	if (p == NULL) return;
+	p->parent = g_current_context ? g_current_context : &root_movieclip;
+	p->name = strdup(display_list[depth].instance_name);
+	p->depth = (int) depth - 16384;
+	if (p->name == NULL) { free(p); return; }
+	actionQueueCallbackEx(app_context, aq_dispatch_onconstruct, p,
+	                      AQ_PRIORITY_CONSTRUCT, NULL, 0, AQ_KIND_CLIP_CONSTRUCT);
+}
+
 // Phase 5: registerClass constructor. Queued at placement time; dispatched
 // at the outermost !catch_up_mode drain. The dispatcher mirrors the
 // pre-Phase-5 sync block at tag.c:3524–3555: assigns mc->display_obj, sets
@@ -14076,6 +14228,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 		// the natural timeline loop wrap (last frame -> frame 0). Both are
 		// rewinds in Ruffle's run_goto sense, so a Place at an occupied depth
 		// is a modify of the surviving child, not an instantiate.
+		if (catch_up_backward && g_rewind_shadow_n > 0) ng_rewind_shadow_match(depth, 0);
 		if ((catch_up_backward || g_loopback_replay) && display_list[depth].char_id != 0)
 		{
 			// Ruffle survives_rewind: for MovieClip, only ratio_equals is
@@ -14106,6 +14259,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 				// instance name (set by a preceding tagSetInstanceName) BEFORE
 				// ng_on_place_object2 — otherwise it would consume the pending
 				// name and overwrite the preserved instance_name.
+				ng_rewind_take_instance_number(depth, char_id);
 				g_pending_instance_name = NULL;
 				// Mirror Ruffle apply_place_object's `if !self.transformed_by_script()`
 				// gate: when an AS setter has written a transform attribute (matrix),
@@ -14248,7 +14402,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 					display_list[depth].char_id = 0;
 					// Fall through to full placement
 				}
-				else
+				else if (!ng_rewind_shadow_park(depth, char_id))
 				{
 					return;
 				}
@@ -14594,6 +14748,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	// clip event, then every register-class constructor.
 	queue_clip_init_events(app_context, depth);
 	queue_clip_construct_events(app_context, depth);
+	queue_placed_onconstruct(app_context, depth, char_id);
 	queue_register_ctor(app_context, depth, char_id);
 	// Phase 7a: queue CLIP_EVENT_LOAD clip-actions at NORMAL priority BEFORE
 	// eager init. Drained per-sprite inside process_sprite_init_at_depth
@@ -14896,6 +15051,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 		// regression/avm1_attached_clip_tagorder_ratio). Same rule as
 		// tagPlaceObject2's survives_rewind block.
 		extern int g_loopback_replay;
+		if (catch_up_backward && g_rewind_shadow_n > 0) ng_rewind_shadow_match(depth, ratio);
 		if ((catch_up_backward || g_loopback_replay) && display_list[depth].char_id != 0)
 		{
 			// Ruffle survives_rewind: for MovieClip, only ratio_equals is
@@ -14915,6 +15071,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 			{
 				// Preserve instance_name — clear pending before ng_on_place_object2
 				// (which consumes g_pending_instance_name).
+				ng_rewind_take_instance_number(depth, char_id);
 				g_pending_instance_name = NULL;
 				display_list[depth].transform_id = transform_id;
 				ng_cache_transform(&display_list[depth], transform_id);
@@ -15016,7 +15173,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 					display_list[depth].char_id = 0;
 					// Fall through to full placement
 				}
-				else
+				else if (!ng_rewind_shadow_park(depth, char_id))
 				{
 					return;
 				}
@@ -15168,6 +15325,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	// don't drain; the outermost placement drains.
 	queue_clip_init_events(app_context, depth);
 	queue_clip_construct_events(app_context, depth);
+	queue_placed_onconstruct(app_context, depth, char_id);
 	queue_register_ctor(app_context, depth, char_id);
 	// Phase 7a: queue CLIP_EVENT_LOAD clip-actions at NORMAL priority BEFORE
 	// eager init. Drained per-sprite inside process_sprite_init_at_depth
@@ -15642,6 +15800,7 @@ void ng_spriteDLRealloc(SWFAppContext* app_context, DisplayObject** base_io,
 		if (ng_pending_finalize_entries[i].queued_dl_array == (void*)old_base)
 			ng_pending_finalize_entries[i].queued_dl_array = (void*)new_base;
 	}
+	ng_rewind_shadow_rebase((void*)old_base, (void*)new_base);
 	dlr_rebase_copies_recurse((DisplayObject*)ng_get_root_display_obj(), 0);
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* m = child_mc_cache[i];
@@ -16678,7 +16837,31 @@ static int g_goto_init_timer_pass = 0;
 void tagGotoInitCapture(int enter) { g_goto_init_capture += enter ? 1 : -1; }
 void tagGotoInitTimerPass(int enter) { g_goto_init_timer_pass += enter ? 1 : -1; }
 
+// s31 w2-init-action-order: SWF_INIT_AT_TAG=0 (browser -DSWF_INIT_AT_TAG_OFF)
+// runs a frame's init actions before its tags again.
+int ng_init_at_tag_enabled(void)
+{
+	static int s = -1;
+#ifdef SWF_INIT_AT_TAG_OFF
+	s = 0;
+#endif
+	if (s < 0) { const char* e = getenv("SWF_INIT_AT_TAG"); s = !(e && e[0] == '0'); }
+	return s;
+}
+
+static void tagDoInitActionFrameNow(SWFAppContext* app_context, size_t char_id, frame_func action);
 void tagDoInitActionFrame(SWFAppContext* app_context, size_t char_id, frame_func action)
+{
+	if (ng_init_at_tag_enabled()) {  // tagDoInitActionAtTag
+		u8* row = g_init_action_done[g_current_movie_id];
+		size_t id = char_id & 0xFFFF;
+		if (row == NULL || !(row[id >> 3] & (1u << (id & 7)))) g_init_tag_frame = 1;
+		return;
+	}
+	tagDoInitActionFrameNow(app_context, char_id, action);
+}
+
+static void tagDoInitActionFrameNow(SWFAppContext* app_context, size_t char_id, frame_func action)
 {
 	if (!catch_up_mode || g_tag_skip_mode) {
 		tagDoInitActionGuarded(app_context, char_id, action);
@@ -16708,6 +16891,69 @@ void tagDoInitActionFrameLate(SWFAppContext* app_context, size_t char_id, frame_
 	extern size_t g_s27_root_frames_shown;
 	if (def_frame == (size_t) -1 || g_s27_root_frames_shown <= def_frame) return;
 	tagDoInitActionFrame(app_context, char_id, action);
+}
+
+typedef struct {
+	u8 movie;
+	size_t id;
+	frame_func fn;
+	MovieClip* ctx;
+	MovieClip* base;
+	DisplayObject* obj;
+} QueuedInitAction;
+
+static void tagRunInitActionIn(SWFAppContext* app_context, const QueuedInitAction* q);
+static int g_init_actions_queued = 0;
+int tagInitActionsQueued(void) { return g_init_actions_queued > 0; }
+static void aq_dispatch_init_action(SWFAppContext* app_context, void* user)
+{
+	g_init_actions_queued--;
+	tagRunInitActionIn(app_context, (const QueuedInitAction*) user);
+	free(user);
+}
+
+// s31 w2-init-action-order: Flash queues an init action at the tag's position,
+// at the initialize priority: it runs after every tag of its frame, in tag order
+// with the initialize events of the clips the frame places, and before any
+// construct event, class constructor or frame script (FP32 goldens: gnash
+// InitActionTest `mc1.init_actions, mc1.onClipInitialize, mc2.init_actions`;
+// registerclass_test3, an init action sees a clip that a LATER tag places;
+// movieclip_destruction_test1, `mc1` is gone although its Remove tag comes
+// later; action_execution_order_test10).
+void tagDoInitActionAtTag(SWFAppContext* app_context, size_t char_id, frame_func action)
+{
+	if (!ng_init_at_tag_enabled()) return;
+	// An imported movie's inits queue at the importer's ImportAssets tag
+	// (avm1/do_init_action_child: the importer's earlier init runs first).
+	if (catch_up_mode && !g_tag_skip_mode) {  // a goto's are captured
+		tagDoInitActionFrameNow(app_context, char_id, action);
+		return;
+	}
+	u8 movie = g_current_movie_id;
+	size_t id = char_id & 0xFFFF;
+	u8* row = g_init_action_done[movie];
+	if (row != NULL && (row[id >> 3] & (1u << (id & 7)))) return;
+	// The scripts-only replay of a goto's target frame: already captured.
+	for (size_t i = 0; i < g_pending_goto_inits_n; i++)
+		if (g_pending_goto_inits[i].movie == movie && g_pending_goto_inits[i].id == id) return;
+	QueuedInitAction* q = (QueuedInitAction*) malloc(sizeof(*q));
+	if (q == NULL) return;
+	extern MovieClip* actionGetBaseClip(void);
+	q->movie = movie;
+	q->id = char_id;
+	q->fn = action;
+	q->ctx = g_current_context;
+	q->base = actionGetBaseClip();
+	q->obj = g_current_sprite_obj;
+	g_init_actions_queued++;
+	actionQueueCallbackEx(app_context, aq_dispatch_init_action, q,
+	                      AQ_PRIORITY_INITIALIZE, NULL, 0, AQ_KIND_CLIP_INIT);
+}
+
+void tagDoInitActionAtTagLate(SWFAppContext* app_context, size_t char_id, frame_func action, size_t def_frame)
+{
+	if (def_frame == (size_t) -1 || g_s27_root_frames_shown <= def_frame) return;
+	tagDoInitActionAtTag(app_context, char_id, action);
 }
 
 // force=0: the end of a goto (deferred while a timer pass is running);
@@ -16767,46 +17013,52 @@ void tagFlushGotoInitsAtCallReturn(SWFAppContext* app_context)
 	tagDrainGotoInitActions(app_context, 1);
 }
 
+// Init actions of the main movie run in the root timeline's context, never in
+// the (possibly just-removed) clip whose script issued the goto; those of a
+// loaded movie run in the captured one. Same context save/clear/restore as
+// action_queue.c's sprite-script dispatch (SetTarget state must not leak in).
+static void tagRunInitActionIn(SWFAppContext* app_context, const QueuedInitAction* q)
+{
+	extern MovieClip root_movieclip;
+	extern void actionSetCurrentContext(MovieClip* mc);
+	extern void actionSetBaseClip(MovieClip* mc);
+	extern MovieClip* actionGetBaseClip(void);
+	extern int g_settarget_explicit_root, g_settarget_invalid, g_settarget_none,
+	           g_settarget_context_changed;
+	extern MovieClip* g_settarget_saved_context;
+	u8 saved_movie = g_current_movie_id;
+	MovieClip* saved_ctx = g_current_context;
+	MovieClip* saved_base = actionGetBaseClip();
+	DisplayObject* saved_obj = g_current_sprite_obj;
+	int s_er = g_settarget_explicit_root, s_inv = g_settarget_invalid,
+	    s_none = g_settarget_none, s_cc = g_settarget_context_changed;
+	MovieClip* s_sc = g_settarget_saved_context;
+	g_settarget_explicit_root = g_settarget_invalid = g_settarget_none =
+		g_settarget_context_changed = 0;
+	g_settarget_saved_context = NULL;
+	g_current_movie_id = q->movie;
+	actionSetCurrentContext(q->movie == 0 ? &root_movieclip : q->ctx);
+	actionSetBaseClip(q->movie == 0 ? &root_movieclip : q->base);
+	g_current_sprite_obj = q->movie == 0 ? NULL : q->obj;
+	tagDoInitActionGuarded(app_context, q->id, q->fn);
+	actionSetCurrentContext(saved_ctx);
+	actionSetBaseClip(saved_base);
+	g_current_sprite_obj = saved_obj;
+	g_settarget_explicit_root = s_er; g_settarget_invalid = s_inv;
+	g_settarget_none = s_none; g_settarget_context_changed = s_cc;
+	g_settarget_saved_context = s_sc;
+	g_current_movie_id = saved_movie;
+}
+
 static void tagDrainGotoInitActionsNow(SWFAppContext* app_context)
 {
+	extern MovieClip* actionGetBaseClip(void);
 	size_t i = 0;
 	while (i < g_pending_goto_inits_n) {
 		PendingGotoInit p = g_pending_goto_inits[i++];
-		// Init actions run in the root timeline's context, never in the
-		// (possibly just-removed) clip whose script issued the goto.
-		// Same context save/clear/restore as action_queue.c's sprite-script
-		// dispatch (SetTarget state must not leak in from the caller).
-		extern MovieClip root_movieclip;
-		extern void actionSetCurrentContext(MovieClip* mc);
-		extern void actionSetBaseClip(MovieClip* mc);
-		extern MovieClip* actionGetBaseClip(void);
-		extern int g_settarget_explicit_root, g_settarget_invalid, g_settarget_none,
-		           g_settarget_context_changed;
-		extern MovieClip* g_settarget_saved_context;
-		u8 saved_movie = g_current_movie_id;
-		MovieClip* saved_ctx = g_current_context;
-		MovieClip* saved_base = actionGetBaseClip();
-		DisplayObject* saved_obj = g_current_sprite_obj;
-		int s_er = g_settarget_explicit_root, s_inv = g_settarget_invalid,
-		    s_none = g_settarget_none, s_cc = g_settarget_context_changed;
-		MovieClip* s_sc = g_settarget_saved_context;
-		g_settarget_explicit_root = g_settarget_invalid = g_settarget_none =
-			g_settarget_context_changed = 0;
-		g_settarget_saved_context = NULL;
-		g_current_movie_id = p.movie;
-		if (p.movie == 0) {
-			actionSetCurrentContext(&root_movieclip);
-			actionSetBaseClip(&root_movieclip);
-			g_current_sprite_obj = NULL;
-		}
-		tagDoInitActionGuarded(app_context, p.id, p.fn);
-		actionSetCurrentContext(saved_ctx);
-		actionSetBaseClip(saved_base);
-		g_current_sprite_obj = saved_obj;
-		g_settarget_explicit_root = s_er; g_settarget_invalid = s_inv;
-		g_settarget_none = s_none; g_settarget_context_changed = s_cc;
-		g_settarget_saved_context = s_sc;
-		g_current_movie_id = saved_movie;
+		QueuedInitAction q = { p.movie, p.id, p.fn, g_current_context,
+		                       actionGetBaseClip(), g_current_sprite_obj };
+		tagRunInitActionIn(app_context, &q);
 	}
 	g_pending_goto_inits_n = 0;
 }
@@ -17985,6 +18237,7 @@ void ng_display_clear_after(SWFAppContext* app_context, size_t target_frame)
 // test effectively failed.
 void ng_display_cleanup_unplaced_after(SWFAppContext* app_context, size_t target_frame)
 {
+	if (g_rewind_shadow_n > 0) ng_rewind_shadow_finish(app_context);
 	for (size_t i = 1; i <= max_depth; i++)
 	{
 		if (i >= 16384) break;

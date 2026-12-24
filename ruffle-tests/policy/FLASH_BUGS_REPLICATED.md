@@ -219,3 +219,26 @@ regresses silently on the line that expects `child: undefined`.
 
 **File**: `SWFModernRuntime/src/actionmodern/action.c` —
 `builtin_ts_getText`, TextSnapshot constructor at ~line 41862.
+
+## Init action: the first `__proto__` read of a clip placed in the same frame gives `Object.prototype`
+
+**Tests**: `from_gnash/misc-swfc.all/action_execution_order_test10` (lines 194 and 195 of its source) and
+`from_gnash/misc-swfc.all/movieclip_destruction_test1` (lines 241, 242, 244, 245), both SWF 7. Their goldens are Flash
+Player output; Ruffle fails these lines (`output.ruffle.txt`).
+
+**The quirk**: inside a DoInitAction script, the first read of `__proto__` on a clip that the same frame placed returns
+`Object.prototype`. Every later read returns `MovieClip.prototype`. It is counted per clip: in
+`movieclip_destruction_test1` both `mc6` and `mc7` show it.
+
+```
+check(mc4.__proto__ == Object.prototype)       # passes
+check(!(mc4.__proto__ == Object.prototype))    # passes too: the second read differs
+```
+
+**SWF 7 only**: a Flash Player 32 probe built at SWF 6, 7 and 8 shows the quirk at 7 alone, whether or not the script
+has already named the global `MovieClip` (captures: the history repo's
+`SWFRecompDocs/plans/session31-fanout-reports/w2-local-oracles/w2-init-action-order/`). That is why
+`from_gnash/misc-swfc.all/registerclass_test3`, a SWF 6 test, does not show it.
+
+**What we did**: `initFirstProtoRead` in `SWFModernRuntime/src/actionmodern/action.c`, used only by the clip `__proto__`
+read. Kill switch: `SWF_INIT_PROTO_FIRST_READ=0`.

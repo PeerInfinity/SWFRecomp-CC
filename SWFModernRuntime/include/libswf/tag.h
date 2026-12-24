@@ -242,6 +242,10 @@ void tagImportCharacter(SWFAppContext* app_context, size_t local_char_id, const 
 void tagDoInitActionGuarded(SWFAppContext* app_context, size_t char_id, frame_func action);
 void tagDoInitActionFrame(SWFAppContext* app_context, size_t char_id, frame_func action);
 void tagDoInitActionFrameLate(SWFAppContext* app_context, size_t char_id, frame_func action, size_t def_frame);
+// The same two at the DoInitAction's own tag position (s31 w2-init-action-order).
+int ng_init_at_tag_enabled(void);
+void tagDoInitActionAtTag(SWFAppContext* app_context, size_t char_id, frame_func action);
+void tagDoInitActionAtTagLate(SWFAppContext* app_context, size_t char_id, frame_func action, size_t def_frame);
 void tagDrainGotoInitActions(SWFAppContext* app_context, int force);
 void tagGotoInitCapture(int enter);
 void tagGotoInitTimerPass(int enter);

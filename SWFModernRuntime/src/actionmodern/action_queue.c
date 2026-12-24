@@ -334,6 +334,13 @@ void actionDrainAllInPriorityOrder(SWFAppContext* app_context)
 	// component group. NO_GRAPHICS/OFFSCREEN build these at placement time
 	// (process_sprite_needs_init); browser-WASM otherwise builds them later in
 	// tagShowFrame's advance, after this drain. Idempotent + re-entrancy-guarded.
+	// s31 w2-init-action-order: this frame's init actions register the classes
+	// this pass looks up, so they run first.
+	{
+		extern int tagInitActionsQueued(void);
+		if (tagInitActionsQueued())
+			actionDrainActionQueueByKind(app_context, AQ_KIND_CLIP_INIT);
+	}
 	{
 		extern void ng_construct_pending_registerclass_sprites(SWFAppContext*);
 		ng_construct_pending_registerclass_sprites(app_context);

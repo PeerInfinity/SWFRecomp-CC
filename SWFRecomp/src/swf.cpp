@@ -4361,8 +4361,16 @@ namespace SWFRecomp
 						<< ", SWFRECOMP_INITDEF_" << init_sprite_id << ");"
 						<< endl;
 				}
-
-
+				// s31 w2-init-action-order: the same init at the tag's own
+				// position. The runtime queues it there and ignores the
+				// prologue call (SWF_INIT_AT_TAG=0: the other way round).
+				if (defined_chars.count(init_sprite_id))
+					context.tag_main << "\ttagDoInitActionAtTag(app_context, "
+									 << charId(init_sprite_id) << ", " << func_name << ");" << endl;
+				else
+					context.tag_main << "\ttagDoInitActionAtTagLate(app_context, "
+									 << charId(init_sprite_id) << ", " << func_name
+									 << ", SWFRECOMP_INITDEF_" << init_sprite_id << ");" << endl;
 
 				break;
 			}
@@ -5984,17 +5992,19 @@ namespace SWFRecomp
 				// Gated on (!catch_up_mode || g_tag_skip_mode); the
 				// runtime side is responsible for idempotency under
 				// script-only replay.
-				current_frame_init_actions
-					<< "\tif (!catch_up_mode || g_tag_skip_mode) "
-					<< "actionImportAssets(app_context, \"" << import_url << "\");"
-					<< endl;
-				for (auto& imp : imports) {
-					current_frame_init_actions
-						<< "\tif (!catch_up_mode || g_tag_skip_mode) "
-						<< "tagImportCharacter(app_context, "
-						<< charId(imp.char_id) << ", \"" << imp.name << "\");"
-						<< endl;
-				}
+				// s31 w2-init-action-order: at the tag's own position, so that the
+				// imported init actions queue in stream order with DoInitAction
+				// (tagDoInitActionAtTag); in the prologue when that rule is off.
+				auto emit_import = [&](std::ostream& out, const char* cond) {
+					out << "\tif (" << cond << "ng_init_at_tag_enabled() && (!catch_up_mode || g_tag_skip_mode)) {" << endl
+					    << "\t\tactionImportAssets(app_context, \"" << import_url << "\");" << endl;
+					for (auto& imp : imports)
+						out << "\t\ttagImportCharacter(app_context, "
+						    << charId(imp.char_id) << ", \"" << imp.name << "\");" << endl;
+					out << "\t}" << endl;
+				};
+				emit_import(current_frame_init_actions, "!");
+				emit_import(context.tag_main, "");
 				break;
 			}
 

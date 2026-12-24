@@ -203,7 +203,7 @@ def main():
                                      quality=run_image.toml_quality(toml),
                                      fonts=flashenv.toml_fonts(d, toml), overrun=a.overrun)
     if a.output:
-        with open(a.output, "w", newline="\n") as f:
+        with open(a.output, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
             f.write(log)
     print(f"# flash trace: mode={'wrapped' if a.wrapped else 'direct'}"
           f"{' windows' if a.windows else ''}{' unpinned' if a.no_pin and not a.wrapped else ''} frames={frames} rate={info['rate']} stop={reason}",
