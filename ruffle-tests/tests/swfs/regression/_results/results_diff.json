@@ -1,69 +1,133 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T00:35:24.707886+00:00",
-    "old_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
-    "new_timestamp": "2026-12-24T01:57:13.705286+00:00",
-    "new_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
+    "old_timestamp": "2026-12-24T01:57:13.705286+00:00",
+    "old_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
+    "new_timestamp": "2026-12-24T03:37:00.740303+00:00",
+    "new_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 349,
+    "old_pass": 352,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 349,
-    "old_total": 350,
+    "old_effective_pass": 352,
+    "old_total": 353,
     "old_pass_rate": 99.7,
-    "new_pass": 352,
+    "new_pass": 360,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 352,
-    "new_total": 353,
-    "new_pass_rate": 99.7,
+    "new_effective_pass": 360,
+    "new_total": 360,
+    "new_pass_rate": 100.0,
     "old_mismatched_lines": 1,
-    "new_mismatched_lines": 1,
+    "new_mismatched_lines": 0,
     "increased_mismatches": 0,
-    "decreased_mismatches": 0,
-    "newly_passing": 0,
+    "decreased_mismatches": 1,
+    "newly_passing": 1,
     "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 350,
-    "added": 3,
+    "status_changed": 1,
+    "unchanged": 352,
+    "added": 7,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm1_native_residue_probe_swf5",
+      "test": "avm1_embed_mixed_style_v15",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 24,
-        "expected_lines": 24,
-        "matching_lines": 24
+        "actual_lines": 17,
+        "expected_lines": 17,
+        "matching_lines": 17
       }
     },
     {
-      "test": "avm1_native_residue_probe_swf6",
+      "test": "avm1_embed_mixed_style_v8",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 24,
-        "expected_lines": 24,
-        "matching_lines": 24
+        "actual_lines": 17,
+        "expected_lines": 17,
+        "matching_lines": 17
       }
     },
     {
-      "test": "avm1_native_residue_probe_swf8",
+      "test": "avm1_embed_smalltext_textwidth_v6",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 24,
-        "expected_lines": 24,
-        "matching_lines": 24
+        "actual_lines": 87,
+        "expected_lines": 87,
+        "matching_lines": 87
+      }
+    },
+    {
+      "test": "avm1_flash_misc_capture",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 19,
+        "expected_lines": 19,
+        "matching_lines": 19
+      }
+    },
+    {
+      "test": "avm1_hittest_hairline",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 28,
+        "expected_lines": 28,
+        "matching_lines": 27
+      },
+      "new_lines": {
+        "actual_lines": 28,
+        "expected_lines": 28,
+        "matching_lines": 28
+      }
+    },
+    {
+      "test": "avm1_lines_in_open_fill",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_misc_rules",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 46,
+        "expected_lines": 46,
+        "matching_lines": 46
+      }
+    },
+    {
+      "test": "avm2_textfield_script_edits",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 21,
+        "expected_lines": 21,
+        "matching_lines": 21
       }
     }
   ]

@@ -1,27 +1,27 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T00:35:24.631507+00:00",
-    "old_git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
-    "new_timestamp": "2026-12-24T01:57:13.655720+00:00",
-    "new_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
+    "old_timestamp": "2026-12-24T01:57:13.655720+00:00",
+    "old_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
+    "new_timestamp": "2026-12-24T03:37:00.698742+00:00",
+    "new_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 1567,
-    "old_ruffle_matched": 5,
+    "old_pass": 1569,
+    "old_ruffle_matched": 3,
     "old_effective_pass": 1572,
     "old_total": 1574,
-    "old_pass_rate": 99.6,
-    "new_pass": 1569,
-    "new_ruffle_matched": 3,
+    "old_pass_rate": 99.7,
+    "new_pass": 1571,
+    "new_ruffle_matched": 1,
     "new_effective_pass": 1572,
     "new_total": 1574,
-    "new_pass_rate": 99.7,
-    "old_mismatched_lines": 40,
-    "new_mismatched_lines": 23,
+    "new_pass_rate": 99.8,
+    "old_mismatched_lines": 23,
+    "new_mismatched_lines": 15,
     "increased_mismatches": 0,
-    "decreased_mismatches": 17,
+    "decreased_mismatches": 8,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 2,
@@ -31,35 +31,35 @@
   },
   "changes": [
     {
-      "test": "as3/Array/bug_535446",
+      "test": "as3/Array/length_mods",
       "change_type": "changed",
       "old_status": "ruffle_matched",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 10,
-        "expected_lines": 10,
-        "matching_lines": 6
+        "actual_lines": 20,
+        "expected_lines": 20,
+        "matching_lines": 15
       },
       "new_lines": {
-        "actual_lines": 10,
-        "expected_lines": 10,
-        "matching_lines": 10
+        "actual_lines": 20,
+        "expected_lines": 20,
+        "matching_lines": 20
       }
     },
     {
-      "test": "e4x/XML/setNotification",
+      "test": "regress/bug_539328",
       "change_type": "changed",
       "old_status": "ruffle_matched",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 9,
-        "expected_lines": 19,
-        "matching_lines": 6
+        "actual_lines": 15,
+        "expected_lines": 15,
+        "matching_lines": 12
       },
       "new_lines": {
-        "actual_lines": 19,
-        "expected_lines": 19,
-        "matching_lines": 19
+        "actual_lines": 15,
+        "expected_lines": 15,
+        "matching_lines": 15
       }
     }
   ]
