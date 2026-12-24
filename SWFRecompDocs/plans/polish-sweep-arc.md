@@ -4119,3 +4119,112 @@ citations read `SWFRecomp-CC-history:<path>`. The main repo keeps this arc, the 
 coordinator brief from `tools/coord/COORDINATOR_BRIEF_TEMPLATE.md` and the worker headers from `tools/coord/templates/`.
 Workers still deliver on `fanout/<slug>` in the main repo (the only repo a cloud session pushes); the coordinator lands
 code with `land_branch.sh` and archives the report with `archive_branch.sh` (playbook §5a).
+
+## 32. Session 31 (2026-12-23 → 24) — dual-axis fan-out #23, CLOUD-FIRST, FLASH OVER RUFFLE: trace passes 4,802 → 5,064 (rows 5,200 → 5,294; not passing 398 → 230), pixels 578 → 621 pass (150 → 129 failing), flash_fixes 98 → 104, one priced trace loss (a Flash Player 9 row)
+
+Commits `48f6ca597..4ac92a155` on master. 13 wave-1 slots (4 of them diagnosis), 8 wave-2, and 10 wave-3 tasks run in 4 cloud sessions (a finished session got its next
+slice by message). All cloud, Opus. Five local one-task sessions on the browser ladder. The N ladder stayed PARKED and the N procgen arc CANCELLED.
+Every report, patch, ledger and Flash capture is under `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/`; the slot table and the grading runs are in its
+`AGENT_LAUNCH_ORDER.md`, the per-run ledgers in `interim{1..9}-expected-ledger.md`. Four coordinators ran it in turn (handoff after 2 compactions).
+
+**Baseline read fresh:** graphics `51429328803` at `48f6ca597` (results `3bd8d56c4`), after moving `~/CC/ruffle` by 446 commits (155 new test directories, 35 changed). That drift
+is why the session started from 188 failing rows and not from the 30 of s30: 117 rows were new to master, 74 of them failing.
+
+**Grading runs:** every run matched its ledger by name (interim 3 after a correction written before the run finished).
+
+| run | code | trace pass / rm / failing | pixels pass / fail |
+|---|---|---|---|
+| `51429328803` baseline | `48f6ca597` | 4,802 / 210 / 188 | 578 / 150 |
+| `51449751016` interim 1 | `12953aa24` | 4,846 / 195 / 169 | 578 / 150 |
+| `51462133614`, NG `51462153452` interim 2 | `0d4c9e000` | 4,908 / 188 / 115 | 583 / 145 |
+| `51467922548`, NG `51467926570` interim 3 | `a6c2271e3` | 4,946 / 175 / 93 | not run |
+| `51485879085`, NG `51485882638` interim 4 | `662097b28` | 4,985 / 152 / 84 | 583 / 145 |
+| `51508563979` interim 5 | `28748fbfa` | 5,004 / 147 / 84 | 585 / 144 |
+| `51522882586` interim 6 | `4335a51eb` | 5,031 / 147 / 84 | 587 / 144 |
+| `51544458697` interim 7 | `da3470847` | 5,057 / 147 / 83 | 601 / 143 |
+| `51555239207`, NG `51555266484` interim 8 | `d1d5ee7ae` | 5,059 / 147 / 83 | 616 / 130 |
+| `51580925053`, NG `51580929727` **interim 9 = FINAL** | `4ac92a155` | **5,064 / 147 / 83** | **621 / 129** |
+
+Of the 230 rows that do not pass, 136 are `__fpN` and similar variant rows (they record older players; the runtime has no player-version knob, `variant-grading.md`). Among
+the bare rows 18 fail and 76 are `ruffle_matched`.
+
+### 32.0 Closeout facts
+
+- **FINAL = interim 9**, code `4ac92a155`: graphics `51580925053` (results `a8e8fc22b`), no-graphics `51580929727` (results `5dbd369de`: 5,062 pass / 147 rm / 85 failing). Both match the
+  ledger by name: 5 new fixtures pass, no existing row moves. The two modes differ only in `audio/aac` and `avm2/audio_computespectrum`. Images: `avm2/displayobject_mask` to pass, 4 new images
+  pass, 0 lost; 29 failing images closer, 3 farther by 3 to 8 colour channels (as priced).
+- **Pages:** the real deploy `51580933666` from `4ac92a155`; its Deploy step ran.
+- **Browser smokes** on `363f5cc96` (the later LOW curve change is compiled out of browser builds): N prints its 984 lines unchanged; Doodle Jump and Snake play and restart; the rewind,
+  stroke, bitmap and MovieClipLoader fixtures match their goldens. The pause after PLAY in Doodle Jump is an effect of software rendering: on a real GPU the longest gap is about 70 ms, as in the November build.
+- **flash_fixes:** 104 entries, all applied. **Branches:** the 25 `fanout/*` branches were archived in the history repo before they were pruned.
+
+### 32.1 Ledger
+
+| commit (slot) | what moved |
+|---|---|
+| `f5e4b8a4d` | three flash_fixes retired: Ruffle now ships FP32 HIGH goldens for those rows |
+| `605273830` w1-shared-objects, `7c112fedd` w1-net-fileref | `[shared_objects]` in `test.toml` (23 tests), named subtests, `allow_networking` for AVM1, FileReference downloads: 19 rows |
+| `12953aa24` w1-rm-avm1-gnash | 12 rm rows: SWF 5 visibility, array rules, super depth, buttons, frame paths |
+| `fe43a6f76` w1-avm2-transform | 16.16 display transforms: 6 rows, `matrix_accuracy_test1` among them |
+| `11a722ade` w1-fonts-embed | embedded fonts matched by FontInfo style: 2 rows |
+| `99162544a` w1-exec-order | removed clips free their depth at once; onLoad, onUnload and goto replays in Flash's order: 13 rows. Priced loss: `action_execution_order_test__fp9` |
+| `da30de592` w1-bitmap-filters | filter rects, merge, compare, paletteMap, solid fill: 13 rows, 2 images |
+| `3c688e8a5` w1-lowq-pixels | transparent colour matrices, far translations, stroke corners, LOW text: 3 images |
+| `0d4c9e000` w1-avm1-amf0 | one AMF0 codec for LocalConnection, NetConnection and SharedObject: 28 rows |
+| `da5017eeb` w1-avm2-lifecycle | SWF 9 gotos, loaded images, signed `.swz`: 16 rows |
+| `dcdf7534c` w1-avm2-classes | enum strings, Date parsing, RegExp anchors, XMLList put: 13 rows (and 5 lost for one interim, repaired by `716d0d201`) |
+| `a6c2271e3` w1-avm1-lazy-proto | native members join a prototype when its class is first used: 10 rows |
+| `c912f2536` w2-avm1-rows | jumps out of a DoAction body, levels, masks, transforms, stroke hits: 11 rows |
+| `716d0d201` w2-avm2-core, `37c72eed3` w2-avm1-text, `98b040a6f` w2-avm2-text | 9, 3 and 4 rows |
+| `d9e2d5856` w2-init-action-order | init actions at their tag's place in the queue: 5 rows |
+| `662097b28` w2-high-sample-bias | HIGH vertices on Flash's quarter-pixel grid: 108 comparisons move, 87 closer; an open fill keeps its line styles |
+| `095d1db62` w2-avm2-display | perlin noise, triangle bounds, thick-stroke hits, rotationZ: 5 rows |
+| `28748fbfa` w2-version-gating-land, `301c80c61` | AVM1 native members hidden below their SWF version: 12 fixtures |
+| `6c04945a8`, `06a6f0c45`, `da3470847` (3 display slices) | pen rounding, holes in thick outlines, `pixelDissolve` order, 3D perspective, and queries on turned objects |
+| `014ae219a` w3-oracle-followups | SWF 5 strings as bytes, AVM2 text edits, inherited onConstruct, rewinds: 21 fixtures |
+| `250ef9a68` w3-minified-bitmaps, `19bf231ed` w3-bitmap-objects | one Flash bitmap sampler for fills and AVM2 Bitmap objects: `acid-large`, `BeginBitmapFill` |
+| `132f9da2a` coordinator | empty `restrict`, `delete` on a text field's built-in members |
+| `25c40b654` w3-low-residues | LOW shapes rasterised from their paths, row by row: 12 images |
+| browser ladder: `9c67478dc`, `a9b5c1748`, `f4720425d`, `95b8dc072`, `c837f7c86`; native halves `878a06fc1`, `c98bbca66`, `6f5746cb6` | REPLACE keeps the clip, renames, onLoad and nested onUnload, root loop wrap, text-field methods, event callbacks. The gate inventory was triaged (`c91f7a433`) |
+| `95cf7c04b` w3-attach-bitmap | AVM1 `attachBitmap` uses the same sampler and snaps to Flash's pixel grid (whole px at LOW, 1/4 px at HIGH); its edges are not antialiased at HIGH: 2 fixtures |
+| `963ffaea2` browser-loaded-movies | loaded movies, MovieClipLoader events and `call()` in the browser (browser only) |
+| `363f5cc96` browser-loaded-movies | `onEnterFrame` on every tick for attached clips whose playhead does not move, all builds: 1 fixture |
+| `4ac92a155` w3-low-curves | LOW curves walked row by row, round joins as curves: `displayobject_mask`, 2 fixtures |
+
+### 32.2 Standing verdicts that fell
+
+The list is in `NO_GO_REGISTER.md` §2 "Overturned in s31". The ones worth remembering as a pattern:
+
+- **A golden can be Flash and still be the wrong reference.** `acid-bitmap-fill` is a LOW recording graded at HIGH, so a sampler fitted to it was wrong at HIGH; the patch was held and
+  redone. Four gnash goldens are recordings cut at a fixed time: the movie was right and the tick count was not.
+- **Two slot claims fitted to one capture were refuted by the next capture** ("pen coordinates do not round", "HIGH has a 1/16 px bias").
+
+### 32.3 Method notes (deltas vs s30)
+
+- **Following up in the same cloud session** worked: ten wave-3 tasks went to four sessions by message. The later slices started with the build, the corpus and the model already in place.
+  A follow-up has no delivery receipt: watch the branch for the second report (`watch_second.sh` in the session directory).
+- **Capture before fitting.** The oracle requests of waves 1 and 2 were answered between waves and written down as question / Flash / ours / action (`w2-local-oracles/VERDICTS.md`).
+  Wave 3 was then mostly briefed from that table.
+- **Price a loss against a Flash capture, not against the golden.** For the LOW rasteriser, 30 failing rows moved away from their expected image. The eight without a Flash picture were
+  captured, and only two rows really move away from Flash (`acid-filter`, `filters/color_matrix`); the next slice won `color_matrix` back (27 px to 1).
+- **The render canary list has blind spots:** `describeType` output (5 rows lost for one interim) was in neither the slot's gate nor the coordinator's headline rows.
+- `gcc -E` with a missing include path hashes an almost empty file: read its stderr before you trust a "preprocessed output is identical" proof.
+- `land_branch.sh` now lands every file a branch changed (`2ee94059c`); it used to know three directories.
+
+### 32.4 Left on the board (session 32)
+
+**Trace**
+- The 15 gnash `TextField-v6..v8` rows (all `ruffle_matched`, 9 to 13 lines each, about 6 causes; table in `w3-local-oracles/textfield-delete/README.md`). Best value on the axis.
+- Six of 17 `turned_container` lines (3D containers); text on turned fields; `cubic_split` and `curve_split` pictures are captured but not analysed.
+- AVM1 pen rounding and whole-pixel rounding in `hitTest`; buttons in a rewind. FP32 has to be asked first.
+- Not funded: the secondary `_global` stubs, functions as `__proto__`, `simplebutton_childevents_script_order` (register §1a).
+**Pixels**
+- LOW: round caps on legs that are not at a multiple of 45 degrees (needs one capture: a cap every 7.5 degrees); flat curve starts 3 to 8 px high (the rule for rows 1 to 3 is fitted); curves that turn back in y
+  (rounding chosen on one held-out row); thin strokes still use the old chord counts. Three oracle requests in `w3-low-curves-report.md`.
+- Bitmaps: the outline of turned `attachBitmap` clips at HIGH, the first column and row of shrunk smoothed bitmaps, and the black edge pixels Flash paints when an unsmoothed edge falls on a pixel centre.
+  Not captured yet: a `loadMovie` image at 40 % and 150 %, a 1:1 `attachBitmap` at x.4, a turned AVM2 `Bitmap`. A bitmap shrunk 2x or more rebuilds its mips on every draw (about 0.5 ms per 512 x 512 draw on a real GPU, playbook §30): cache them until the `BitmapData` changes.
+- flash_fixes candidates: `acid-blend` and `acid-color-0` (their goldens are not Flash at LOW). FP32 LOW captures of eight such rows are in `w3-local-oracles/low-residues/`.
+**Fixtures:** about 45 `regression/` SWFs have a wrong stage RECT (their generators pack it wrongly, the width is off by 38 px). They draw nothing in the browser.
+**Browser ladder:** `string_paths_other` (resolver gates in `resolveSlashPathToMCImpl`, `actionGetVariableImpl`, `actionSetVariable`); children dropped by a looping sprite get no unload
+  (`action_execution_order_test12`); `unload_movie_removed_clip_targets` (cause unknown). Inventory: 371 sites, 20 `OPEN`, 18 unprobed.
+**Open oracle requests:** listed in `w2-local-oracles/VERDICTS.md`, and per report. Mouse-driven ones cannot run here.

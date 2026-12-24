@@ -1807,3 +1807,45 @@ Kept as Ruffle goldens (FP32 WIN ≠ LNX, host-dependent): `visual/filters/bevel
   filters LOW (host-dependent goldens: grade vs LNX FP32 only).
 - HIGH: convex stroke excess (NO-GO, measured); Flash-exact HIGH AA (NO-GO s29, register §1b; acid-shapes now
   passes, so the criterion's example row is gone).
+
+## 30. Session-31 state of the board (2026-12-24)
+
+**Baseline:** `51429328803` at `48f6ca597` (results `3bd8d56c4`): 578 pass / 150 fail. **Final:** `51580925053` at `4ac92a155` (results `a8e8fc22b`): **621 pass / 129 fail**. No image that passed at the baseline is lost.
+Trace side and run table: arc §32.
+
+**Models landed** (rules proved by FP32 captures unless marked):
+
+| model (commit) | rule | status moves |
+|---|---|---|
+| LOW path rasteriser (`25c40b654`; needs a rebuilt recompiler) | Every path point rounds to a whole device px, ties to even. Row r is sampled at y = r; a span covers round(x_left) to round(x_right) - 1. A curve is one line when abs(floor(Ax/2)) + abs(floor(Ay/2)) <= 1, A = p0 - 2c + p1 in px; otherwise it is stepped down the rows by its slope (`lqs_bent`, `4ac92a155`: x and t accumulate and are never put back on the curve; look-ahead of a whole chord on the first row, half a chord after; 52 wrong rows of 3,300; kill switch `SWF_LOWQ_SCAN_WALK=0`). Strokes: W <= 3 is a pen on the minor axis, W >= 4 an outline with whole-px offsets (round joins and caps approximate). A cached entry is rasterised before its blit snap; `opaqueBackground` fills the unsnapped bounds | 13 fail to pass |
+| One bitmap sampler for fills and AVM2 `Bitmap` objects (`250ef9a68`, `19bf231ed`) | Mip level = floor(log2(texels per device px)), capped by how often BOTH sizes halve evenly; mip texel = floor(sum of 2 x 2 / 4). LOW: nearest texel, whole-px origin, smoothing ignored. HIGH: 1/4-px origin, bilinear inside the level when smoothed, nearest when not. The full-size step is rounded to 16.16, then divided by 2^level and truncated | `acid-large`, `BeginBitmapFill` fail to pass |
+| AVM1 `attachBitmap` (`95cf7c04b`) | The same sampler. The clip origin snaps to whole px (LOW) or 1/4 px (HIGH). At HIGH its edges are not antialiased, unlike an AVM2 `Bitmap`: a pixel is painted whole when its centre is inside | 2 fixtures |
+| HIGH vertices on the quarter-pixel grid (`662097b28`) | x coverage is 4 columns at the MSAA column centres; y is 4 sub-scanlines | none; 87 of 108 moved comparisons closer |
+| Thick closed outlines have a hole (`6c04945a8`, `06a6f0c45`) | painted and hit; whole-pixel hit test for such outlines (`da3470847`) | fixtures |
+| Turned (3D) objects (`06a6f0c45`, `da3470847`) | painted flat into a bitmap with a 2-px margin, then stretched over the quad with a bilinear filter. We draw the geometry directly by the same mapping, so edges inside a shape stay sharper than Flash's | `displayobject_z`, `geom_transform` closer |
+| LOW text pen y (`3c688e8a5`) | a DefineFont3 baseline rounds in local y through SWF 9, in world y from SWF 10 | none |
+| Transparent colour matrices, far translations, scrollRect crop floored (`3c688e8a5`) | | 3 fail to pass |
+
+**Kill switches:** `SWF_BITMAP_MIP=0` (sampler). **Cost to know about:** a `Bitmap` shrunk 2x or more gets its mip levels built on every draw. Measured on a real GPU: about 0.5 ms per draw of a 512 x 512 bitmap (`mip-cost-probe/README.md`, history repo). No game was timed. Caching the levels until the `BitmapData` changes would remove most of it.
+
+**Measured NO-GO** (register §1b): LOW curves at 10 twips; `avm1_color` (needs a surface per cached clip); `bitmapbuttons`; everything that needs 16-sample coverage
+(`graphics_draw_triangles`, `avm2_button`, `acid-mask`, `acid-image`, `acid-scale`).
+
+### Flash fixes at closeout (`ruffle-tests/flash_fixes/fixes.json`, 104 entries)
+
+`python3 ruffle-tests/apply_flash_fixes.py --check`: ALREADY 104. Three retired (`visual/cache_as_bitmap/drawing_api`, `acid-gc`, `acid-scale`: Ruffle ships FP32 HIGH goldens now), nine added:
+
+| kind | n | rows |
+|---|---:|---|
+| `test.toml` | 5 | `num_ticks` for gnash `ActionOrderTest3`, `ActionOrderTest4`, `RegisterClassTest4`, `PlaceAndRemove`; budgets of `acid-bitmap-fill` |
+| image | 3 | `visual/filters/blur_quality` and `avm2/symbol_class_conflict` (FP32 LOW), `acid-bitmap-fill` (FP32 HIGH) |
+| trace | 1 | `avm1/form_loader_encoding_2` |
+
+### Left on the board (pixels)
+
+See arc §32.4. A failing row's golden is not always Flash: `w3-local-oracles/pixel-provenance/` (history repo) compares every image that failed at interim 4 with FP32. Read it before you fund a row.
+
+### Process notes added in session 31
+
+- LOW and HIGH goldens get mixed up upstream. Capture both qualities before fitting a rule to a golden.
+- `ruffle-tests/render_canary.py capture --out DIR --label L --tests LIST --jobs 4 [--recompile]` renders a list for a pixel A/B; use `--recompile` whenever the recompiler changed.

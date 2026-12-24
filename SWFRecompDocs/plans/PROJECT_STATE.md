@@ -8,7 +8,7 @@ of Flash Player 32. Ruffle's test corpus is the measuring instrument, and a real
 where Ruffle's expected output is wrong. See the [README](../../README.md) and
 [`ARCHITECTURE.md`](../ARCHITECTURE.md) for the full picture.
 
-**Where it stands.** On the graphics run of 2026-12-02, about 93% of the upstream corpus rows pass, about 4% fail only
+**Where it stands.** On the graphics run of 2026-12-24, about 95% of the upstream corpus rows pass, about 3% fail only
 where Ruffle fails too (`ruffle_matched`, not a Flash pass) and about 2% fail; nearly all of this project's own
 `regression` rows pass. The exact counts, and what a row is (a test, or one per-version variant of a test), are in the
 README's [Headline results](../../README.md#headline-results); the live per-suite tables, which CI regenerates on every
@@ -23,7 +23,7 @@ of session numbers and internal terms ([`GLOSSARY.md`](../GLOSSARY.md) decodes t
 
 ---
 
-**As of:** 2026-11-27, after fan-out session 30 (code `6441e7d5d`). **Maintained by:** each fan-out coordinator at
+**As of:** 2026-12-24, after fan-out session 31 (code `4ac92a155`). **Maintained by:** each fan-out coordinator at
 closeout (update §1–§3), plus any one-task session that changes a track's status (update §4).
 **Companion:** [`NO_GO_REGISTER.md`](NO_GO_REGISTER.md) lists everything ruled not worth doing, each entry with a
 reopen criterion.
@@ -38,60 +38,51 @@ oracle is a real FP32 projector, scripted locally (`tools/flash-oracle/`).
 
 ## 1. Corpus state (Ruffle test suites)
 
-Source: the s30 FINAL runs. Graphics `46090531443` (results `8abd7880f`); no-graphics `46095073993`
-(results `4fb87dedb`, **4890 eff**: identical to graphics except the two audio rows below and the `bug1157243/empty` intermittent, which passed in NG). Mode differences are only `audio/aac` and `avm2/audio_computespectrum`. Never quote these
+Source: the s31 FINAL runs. Graphics `51580925053` (results `a8e8fc22b`); no-graphics `51580929727`. The no-graphics run (results `5dbd369de`) has the same rows except `audio/aac` and `avm2/audio_computespectrum`, which fail there. Never quote these
 forward: re-read the newest results (memory `ci-baseline-must-be-read-fresh`).
 
 ### Trace (graphics mode)
 
 | suite | rows | pass | ruffle_matched | failing | effective |
 |---|---:|---:|---:|---:|---:|
-| from_avmplus | 1574 | 1567 | 5 | 2 | 99.9% |
-| avm2 | 1353 | 1322 | 26 | 5 | 99.6% |
-| avm1 | 791 | 776 | 6 | 9 | 98.9% |
-| regression | 346 | 346 | 0 | 0 | 100.0% |
-| from_gnash/actionscript.all | 243 | 193 | 47 | 3 | 98.8% |
-| from_shumway | 229 | 217 | 10 | 2 | 99.1% |
-| visual | 151 | 149 | 2 | 0 | 100.0% |
-| from_gnash/misc-ming.all | 111 | 77 | 27 | 7 | 93.7% |
-| from_gnash/misc-swfc.all | 21 | 17 | 3 | 1 | 95.2% |
-| from_gnash/misc-swfmill.all | 20 | 20 | 0 | 0 | 100.0% |
-| timeline | 17 | 16 | 1 | 0 | 100.0% |
+| from_avmplus | 1574 | 1571 | 1 | 2 | 99.9% |
+| avm2 | 1391 | 1373 | 15 | 3 | 99.8% |
+| avm1 | 882 | 869 | 6 | 7 | 99.2% |
+| regression | 433 | 433 | 0 | 0 | 100.0% |
+| from_gnash/actionscript.all | 371 | 212 | 97 | 62 | 83.3% |
+| from_shumway | 229 | 221 | 7 | 1 | 99.6% |
+| visual | 157 | 155 | 2 | 0 | 100.0% |
+| from_gnash/misc-ming.all | 120 | 102 | 13 | 5 | 95.8% |
+| from_gnash/misc-swfc.all | 24 | 21 | 2 | 1 | 95.8% |
+| from_gnash/misc-swfmill.all | 22 | 20 | 1 | 1 | 95.5% |
+| timeline | 21 | 21 | 0 | 0 | 100.0% |
 | mixed_avm | 12 | 10 | 1 | 1 | 91.7% |
 | text | 12 | 12 | 0 | 0 | 100.0% |
-| fonts | 9 | 8 | 1 | 0 | 100.0% |
-| from_gnash/misc-mtasc.all | 9 | 7 | 2 | 0 | 100.0% |
-| stage3d | 8 | 8 | 0 | 0 | 100.0% |
-| swf | 7 | 7 | 0 | 0 | 100.0% |
+| fonts | 11 | 10 | 1 | 0 | 100.0% |
+| from_gnash/misc-mtasc.all | 9 | 8 | 1 | 0 | 100.0% |
+| stage3d | 9 | 9 | 0 | 0 | 100.0% |
+| swf | 9 | 9 | 0 | 0 | 100.0% |
 | audio | 5 | 5 | 0 | 0 | 100.0% |
 | import_assets | 3 | 3 | 0 | 0 | 100.0% |
-| **total** | **4921** | **4760** | **131** | **30** | **99.4%** |
+| **total** | **5294** | **5064** | **147** | **83** | **98.4%** |
 
 **Read "effective" with care.** `ruffle_matched` (rm) means "our diffs are a subset of Ruffle's diffs". It is not a
-Flash pass. s28's `trace-provenance` found 139 of the then-185 rm rows have FLASH goldens; s29 closed 29 and s30 26
-more, so **about 85 of the 131 rm rows are real Flash gaps** (re-derive per row from TP before citing).
-- Honest Flash-correct count: 4760 pass, plus at most ~46 rm rows.
-- Hidden work: about **115 rows** (~85 rm + 30 failing).
-- `regression/` (346 rows, all pass) is our own fixture suite, goldens mostly FP32 captures.
+Flash pass: most of these rows have Flash goldens and are real gaps (re-derive per row before citing).
+- 136 of the 230 rows that do not pass are per-version variants (`__fpN`): they record an older player, and the runtime
+  has no player-version setting ([`variant-grading.md`](variant-grading.md)).
+- Hidden work on bare rows: 76 rm + 18 failing.
+- `regression/` is our own fixture suite, goldens mostly FP32 captures.
 
-**The 30 failing rows**, all dispositioned in `NO_GO_REGISTER.md` §1a: the gnash action_order family ×5
-(`ActionOrderTest3/4/5`, `PlaceAndRemove`, `extend_test`; s30 moved `test11` and `_test4` to pass), the AVM1
-native-object enumeration rows (`global_instance_decls`, `global_proto_decls_delete`, `argstest-v6/7/8`; s30 moved
-`global_proto_decls` to rm), `globals_monkeypatch`, `external_interface_monkeypatch`, `set_property_values/swf4`,
-`date`, `movieclip_hittest_shapeflag` (4 device-font lines, ACCEPTED), `sandbox_type_remote` ×2,
-`avm2/avm1_root`, `bom`, `loader_load`, `verify_method_info_duplicate`, `eforin_001/002`, `GradientFillTest`,
-`RegisterClassTest4`, `matrix_accuracy_test1`, shumway `esc`, `mixed_avm/avm1_loads_avm2`, and shumway
-`as3-loader/bug1157243/empty` (the known ±1 load intermittent: it passes locally and in most CI runs).
+**The 18 failing bare rows**, all dispositioned in `NO_GO_REGISTER.md` §1a: `actionscript.all/argstest-v6`, `actionscript.all/argstest-v7`, `actionscript.all/argstest-v8`, `avm1_loads_avm2`, `avm1_root`, `bom`, `date`, `ecma3/Statements/eforin_001`, `ecma3/Statements/eforin_002`, `esc`, `external_interface_monkeypatch`, `global_proto_decls`, `global_proto_decls_delete`, `globals_monkeypatch`, `loader_load`, `misc-ming.all/GradientFillTest`, `movieclip_hittest_shapeflag`, `set_property_values/swf4`.
 
 ### Pixels (graphics `images=true`)
 
-- **564 pass / 137 fail** (+6 ignored, 3 skip; 710 comparisons). s30 on the s29 intersection: **+3 / 0**
-  (`acid-shapes`, `gradients`, `morph_test1` frame1); 8 new comparisons pass.
-- s30 Flash models: drawing-API and timeline HIGH curve flatten 0.01 px; LOW symmetric vertex tie; LOW field-local
-  pen; LOW DefineFont2 whole-px advance at SWF ≥ 7. Earlier: HIGH text coverage, TSNAP, the LOW stroke raster, seams.
-- 100 goldens are FP32-corrected through `ruffle-tests/flash_fixes/fixes.json` (+7 in s30).
-- Flash-exact HIGH AA stays MEASURED NO-GO (s29). The residual convex stroke excess is NO-GO (s30: Flash is wider
-  than the exact offset).
+- **621 pass / 129 fail** (interim runs and every named move: arc §32).
+- s31 Flash models: HIGH vertices on the quarter-pixel grid; LOW shapes rasterised from their paths row by row; one
+  bitmap sampler (with CPU-built mips) for fills, AVM2 `Bitmap` objects and AVM1 `attachBitmap`. Earlier: drawing-API and
+  timeline HIGH curve flatten 0.01 px, LOW field-local pen, HIGH text coverage, the LOW stroke raster, seams.
+- 104 goldens are FP32-corrected through `ruffle-tests/flash_fixes/fixes.json`.
+- Flash-exact HIGH AA stays MEASURED NO-GO (s29). The residual convex stroke excess is NO-GO (s30).
 
 ### Trajectory
 
@@ -103,29 +94,26 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 | s27 (2026-11-24) | 4781 / 4819 | 626 / 665 | real Flash oracle arrives |
 | s28 (2026-11-26) | 4827 / 4864 | 545 / 685 | Flash over Ruffle: +75 trace by name, −101 priced pixels |
 | s29 (2026-11-27) | 4860 / 4893 | 552 / 692 | +34 trace by name, 0 regressions; flash_fixes 62 → 93 |
-| **s30 (2026-11-27)** | **4891 / 4921** | **564 / 701** | +30 trace by name (26 rm→pass), 0 real regressions; pixels +3 / 0; flash_fixes 93 → 100 |
+| s30 (2026-11-27) | 4891 / 4921 | 564 / 701 | +30 trace by name (26 rm→pass), 0 real regressions; pixels +3 / 0; flash_fixes 93 → 100 |
+| **s31 (2026-12-24)** | **5211 / 5294** | **621 / 750** | variant rows and 446 new Ruffle commits in the denominator; trace passes 4802 → 5064, rm 210 → 147; flash_fixes 98 → 104 |
 
-## 2. Worth doing: corpus (ranked; detail in arc §31.4 and playbook §29)
+## 2. Worth doing: corpus (ranked; detail in arc §32.4 and playbook §30)
 
-1. **The ~85 Flash-golden rm rows.** The w1b "priced, not worked" buckets (register §1a). Cheapest named (s30
-   w1-rm-avm1-gnash table): `Function-v5` (SWF5 `new` sets no `__constructor__`, S, + B6 visibility, M), array-v5..v8
-   B20a (M), displaylist_depths ranges (M), button duplication (M), Inheritance B17 (M–L), the ASnative id table beyond
-   900/901 (L, generator from gnash `getNative`). AVM2: L1′ loader timing (HELD: needs a gradeable FP32 capture).
-2. **The native-object table residue.** Generated table landed (s30). Left: FP32 version value-gating (members present
-   but `undefined` below their SWF version, M–L), `for (k in Object)` (S), Error.prototype own slots (S).
-3. **Exec order.** Script half (s29) + enterFrame-before-own-script (s30) landed; `ActionOrderTest3/4/5`,
-   `PlaceAndRemove` and `extend_test` remain (re-measure each against its FP32 golden first).
-4. **Pixels: LOW text and geometry.** `style_changes_in_html` field-5 world-y (+904 vs FP32; the switch is not font
-   kind, HTML or zones), the LOW glyph chord rule (recompiler, M), `acid-scale` tie cost (+160), filters LOW (goldens
-   host-dependent: grade vs LNX FP32).
-5. **Small leads:** `movieclip_hittest_shapeflag` (4 ACCEPTED device-font lines only now), the morph_test1 xtrace
-   glyph residue after glyph 3 (FP32 v5–v8 probe), the AVM2 twin of the timeline flatten for fonts (measured: 2 tiny
-   moves, not landed).
+1. **The 15 gnash `TextField-v6..v8` rows** (all rm, 9 to 13 lines each, about 6 causes). Best value on the trace axis.
+2. **The other bare rm rows with Flash goldens** (register §1a, "priced, not worked").
+3. **3D containers:** 6 of 17 `turned_container` lines; text on turned fields; `cubic_split` / `curve_split` pictures are
+   captured, not analysed.
+4. **Pixels, LOW:** round caps on slanted legs, flat curve starts, curves that turn back in y, thin-stroke chord counts. Three FP32
+   captures are requested in `w3-low-curves-report.md` (history repo).
+5. **Pixels, bitmaps:** turned `attachBitmap` outlines and the first column and row of shrunk smoothed bitmaps at HIGH; cache the mip
+   levels of a bitmap shrunk 2x or more (now rebuilt on every draw).
+6. **`flash_fixes` candidates:** `acid-blend` and `acid-color-0` (their goldens are not Flash at LOW).
+7. **Fixtures:** about 45 `regression/` SWFs pack their stage RECT wrongly and draw nothing in the browser.
+8. **Ask FP32 first:** AVM1 pen rounding and whole-pixel rounding in `hitTest`; buttons in a rewind.
 
 ## 3. Not worth doing (summary; full register in `NO_GO_REGISTER.md`)
 
 - **Trace:**
-  - the gnash action_order family (struck s17: it needs a flat instantiation-ordered exec list);
   - shumway `esc` and other runtime-compiled ABC (AOT ceiling);
   - the `avm2/avm1_root` temporal rule (two gates refuted);
   - `GradientFillTest` (needs a Flash-exact gradient sampler first);
@@ -193,11 +181,15 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
   - s28 sent root gotos and attached-clip gotos through the CI arms and deleted `advance_attached_clip_frames` (`dc6c75a64`, `a9fb68b42`, 2026-11-26). Browser audio is now an AudioWorklet (`0cb5464e5`, 2026-10-19).
 - **s29 (local ladder, 3 slices):** goto(current frame) = stop/play only in EVERY build, CI was the wrong side (`c91637b7a`); the DJ freeze (`3fd694def`); natural-advance frame scripts as ONE exec list by place_seq across nested/timeline/attached clips, all builds (`078350610`, kill switch `SWF_EXEC_ORDER_MERGED=0`).
 - **s30 (local ladder, 5 slices):** attach-child early advance gated + loopback place warning gone (`3944257a4`, browser-only); nested swapDepths/removeMovieClip act on the parent sprite's list, ALL builds (`92f7d5e8a`); timeline-sprite self-goto ported + a sprite's own GotoFrame opcode applies inline in ALL builds (`171b302e4`, `dd2f979a5`, corpus-neutral on CI); clip-event enterFrame order = CI + later-frame child init ungated (`cd519d658`, browser-only); the pending-finalize queue + slot unload events ported (`b8671fd2f`, browser-only). The browser = FP32 on the 3 exec-order fixtures.
+- **s31 (local ladder, 5 slices):** REPLACE keeps the clip and `tagSetInstanceName` renames it; onLoad and nested onUnload; the root
+  loop wrap; text-field methods and event callbacks; loaded movies, MovieClipLoader events and `call()` (`963ffaea2`). An attached
+  clip whose playhead does not move now gets `onEnterFrame` on every tick, in all builds (`363f5cc96`; the native build called it once).
+- **Gate inventory:** triaged. 371 sites, 109 flagged: 20 `OPEN`, 71 closed, 18 unprobed. A gate can hide in a macro that the
+  browser defines as `0`; the scan does not see those.
 - **Status:** ACTIVE. It is a local ladder between sessions.
-- **Next steps (worth doing), in order:**
-  1. DONE (2026-11-28, `3dfab1277`): the held removeMovieClip + slot `onClipEvent(unload)` defer fix landed; graded = ledger both modes (G `46111106971`, NG `46119474607`: `avm1_swapdepths_remove_clipevent_unload` new pass, 0 other moves; G 4762 + 131 rm / 4922, NG 4760 + 131).
-  2. Next (fixture first): port the browser `tagPlaceObject2`/Ratio REPLACE-preservation and `tagSetInstanceName` name-change blocks (last CI-only consumers of `ng_depth_has_pending_finalize`).
-  - The gate inventory's triage column is still empty; regenerate it with `tools/gate_inventory.py` (count UNCONFIRMED).
+- **Next steps, in order:** (1) `string_paths_other`: the resolver gates in `resolveSlashPathToMCImpl`, `actionGetVariableImpl` and
+  `actionSetVariable`; (2) children dropped by a looping sprite get no unload (`action_execution_order_test12`);
+  (3) `unload_movie_removed_clip_targets` (most lines missing, cause unknown).
 - **Ruled out:**
   - "Browser gaps are action.c arms." The eager-init, advance-order and parked-frame gaps were in `tag.c`/`swf.c` (arc §28 standing verdicts).
   - The action.c-only `SWF_BROWSER_ARMS_TU` harness as a verdict. Confirm in the real browser via child_probe (memory `browser-wasm-gate-inventory`, s27).
@@ -310,7 +302,7 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 
 ### 13. Docs site / GitHub Pages (`docs/` public, `docs2/` local)
 
-- **State:** Pages carries the demo gallery and the in-browser recompiler, and is deployed each session. The newest is the REAL deploy `45898148485` (2026-11-26). It took a third try, because `deploy-pages@v4` twice failed to list its own artifact. Pages builds link with `-Wl,--fatal-warnings`, and the runtime snapshot gained `avm1_filter_kernels.c` (`1994a761f`, 2026-11-24). `docs2/` is intentionally local-only, because it holds non-OSS games; since 2026-11-28 it is wholly gitignored, and its old tracked shell is in `SWFRecomp-CC-history:docs2/` (cleanup D1).
+- **State:** Pages carries the demo gallery and the in-browser recompiler, and is deployed each session. The newest is the REAL deploy `51580933666` (2026-12-24). Pages builds link with `-Wl,--fatal-warnings`, and the runtime snapshot gained `avm1_filter_kernels.c` (`1994a761f`, 2026-11-24). `docs2/` is intentionally local-only, because it holds non-OSS games; since 2026-11-28 it is wholly gitignored, and its old tracked shell is in `SWFRecomp-CC-history:docs2/` (cleanup D1).
 - **Status:** ACTIVE (routine maintenance).
 - **Next step:** None beyond deploying after `docs/` or recompiler changes. Check that the Deploy step actually ran, because a green `dry_run` deploys nothing (memory `pages-dry-run-is-not-a-deploy`).
 - **Ruled out:**
@@ -333,7 +325,7 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 | N: play + Flash pixel parity | PARKED (stroke floor) | 2026-11-26 (`faeaaba4b`) | none funded; reopens on the AA criterion (register §1b) |
 | N procgen substrate / portals / physics-js | **CANCELLED** (the maintainer, 2026-11-26) | 2026-06-30 | none |
 | Other AVM1 games (DJ, Pacman, Tetris, Minesweeper) | PARKED | 2026-11-26 (`3fd694def` DJ freeze fixed) | DJ brown-platform break anim UNCONFIRMED |
-| Browser/WASM parity ladder | ACTIVE (ladder, between sessions) | 2026-11-27 (`078350610`) | `browser-attach-child-early` (S), then nested swapDepths+remove (M), then self-goto port §5a (M) |
+| Browser/WASM parity ladder | ACTIVE (ladder, between sessions) | 2026-12-24 (`963ffaea2`) | `string_paths_other` resolver gates, then looping-sprite child unloads |
 | AVM1 perf | PARKED | 2026-11-21 (`10b5dff69`) | string-ID interning (planned, not started) |
 | AVM2 perf | DONE (30 fps met); levers PARKED | 2026-10-16 (`5367e2b33`) | optional: `add` Number+int, `coerce Entity` |
 | AVM2 browser memory | DONE | 2026-10-19 (`c1fa89bc2`) | none (Snailiad 603 MB flag) |
@@ -343,5 +335,5 @@ native-object enumeration rows (`global_instance_decls`, `global_proto_decls_del
 | Snailiad | PARKED | 2026-09-02 | regression gate; browser demo needs arena fix |
 | In-browser recompiler | DONE (maintained) | 2026-11-22 (live verify); code 2026-10-14 | none (payload blob weak); DYNAMIC_HOST repeat-trace lead UNCONFIRMED |
 | Archipelago integration | ACTIVE in Archipelago-CC; this repo DONE / on demand | 2026-11-22 here; 2026-11-15 in Archipelago-CC | Slice 3 status UNCONFIRMED (Archipelago-CC) |
-| Docs site / Pages | ACTIVE (maintenance) | 2026-11-27 (`46033409898`) | deploy after `docs/` changes |
+| Docs site / Pages | ACTIVE (maintenance) | 2026-12-24 (`51580933666`) | deploy after `docs/` changes |
 | Upstream relationship | PARKED | 2026-09 | 2 unfiled issue candidates |
