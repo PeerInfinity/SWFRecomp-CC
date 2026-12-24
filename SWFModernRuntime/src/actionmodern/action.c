@@ -84413,7 +84413,6 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 		{
 			// setTextFormat(fmt) / setTextFormat(begin, fmt) / setTextFormat(begin, end, fmt)
 			// In Flash, setTextFormat does NOT change the textColor property
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			// Ruffle avm1 set_text_format: coerce the index args FIRST
 			// (coerce_to_i32, valueOf runs begin-then-end). [b, e, fmt]: a throw
 			// propagates. [b, fmt]: formats [b, b+1); if coercing b THROWS,
@@ -84742,7 +84741,6 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				actionThrow(app_context);
 				return; // not reached — actionThrow longjmps / aborts
 			}
-#endif
 			if (args != NULL) FREE(args);
 			pushUndefined(app_context);
 			return;
@@ -85096,7 +85094,6 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			// "undefined"; both indices clamp to the length. (Ruffle avm1
 			// text_field.rs replace_text instead coerces missing args and maps
 			// negatives to 0.) Formats: tf_ps_on_replace.
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			if (g_swf_version >= 7 && num_args >= 3) {
 				double _rt_fd = num_args >= 1 ? coerceVarToNumber(app_context, &args[0]) : NAN;
 				double _rt_td = num_args >= 2 ? coerceVarToNumber(app_context, &args[1]) : NAN;
@@ -85138,14 +85135,12 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					applyAutoSize(app_context, mc, 0);
 				}
 			}
-#endif
 			if (args != NULL) FREE(args);
 			pushUndefined(app_context);
 			return;
 		}
 		else if (method_name_len == 10 && strncasecmp(method_name, "replaceSel", 10) == 0)
 		{
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			// replaceSel(newText): replace selected text range [begin, end) with newText.
 			// Uses global selection indices (g_selection_begin, g_selection_end).
 			// If this MC is not the focused textfield or selection is unset, defaults to position 0.
@@ -85259,7 +85254,6 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			// Only fire if this MC is the focused text field
 			if (mc == g_focused_mc)
 				g_pending_onchanged_mc = mc;
-#endif
 			if (args != NULL) FREE(args);
 			pushUndefined(app_context);
 			return;

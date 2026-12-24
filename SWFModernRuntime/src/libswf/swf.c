@@ -275,9 +275,7 @@ static void ng_runPendingRootGoto(SWFAppContext* app_context)
 			tagGotoInitCapture(1);
 			if (target <= original_frame)
 			{
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
-				actionRewindCleanup(app_context);  // defined only in the CI arms (browser twin: see the main-loop goto)
-#endif
+				actionRewindCleanup(app_context);
 				catch_up_backward = 1;
 				catch_up_target = target;
 				for (size_t f = 0; f < target && f < g_frame_count; f++)
@@ -621,13 +619,16 @@ void tagMain(SWFAppContext* app_context)
 			// The preloaded-event queue (g_event_count/g_event_pos) only exists
 			// in the headless graphics-native build; browser-WASM delivers mouse/
 			// key events live via the render_webgpu.c emscripten callbacks, so
-			// there is no queue to drain (treat as already drained).
+			// there is no input queue to drain.
 #ifdef OFFSCREEN_RENDER
 			extern size_t g_event_count;
 			extern size_t g_event_pos;
 			int events_drained = (g_event_pos >= g_event_count);
 #else
-			int events_drained = 1;
+			// A LoadVars load started after this tick's pumps ran (a root goto
+			// from onData runs its frame then) is delivered by the next tick's.
+			extern int actionHasPendingLoadVarsLoads(void);
+			int events_drained = !actionHasPendingLoadVarsLoads();
 #endif
 			// An open socket (or an undelivered socket action) keeps the loop
 			// alive the same way an active NetStream does — the socket tick
@@ -1502,7 +1503,16 @@ void tagMain(SWFAppContext* app_context)
 		}
 #ifdef OFFSCREEN_RENDER  // resumes the block closed above the promotion
 		ng_runPendingRootGoto(app_context);
+#endif  // OFFSCREEN_RENDER -- the load drains and event pumps below run in every swf.c build
 
+		// Every swf.c build (s31 browser-text-and-pumps). The browser used to
+		// keep its own copy of these drains, with processTimers as the only
+		// pump: LoadVars onData, LocalConnection onStatus and delivery, Sound
+		// onSoundComplete, NetStream status / metadata and NetConnection
+		// replies never fired there. All of them are no-ops with nothing
+		// queued. Fixtures: regression/lv_ondata_type1_args,
+		// regression/lc_onstatus_type1_args.
+		//
 		// Process deferred failed-load state and direct loadMovie inits
 		// queued by this tick's frame/sprite scripts. Mirrors swf_core.c
 		// (lines ~1282-1300). Without actionFirePendingDirectLoads, a
@@ -1576,6 +1586,7 @@ void tagMain(SWFAppContext* app_context)
 				actionFirePendingLoadInits(app_context);
 		}
 
+#ifdef OFFSCREEN_RENDER  // capture scheduling and the MAX_FRAMES tail are test-build only
 		// Last-tick MCL drain: when this is the final tick (tick_count
 		// reaches max_ticks), promote any _next_tick loads and drain so
 		// listeners get to run. Mirrors swf_core.c lines ~1353-1358.
@@ -1608,68 +1619,6 @@ void tagMain(SWFAppContext* app_context)
 		capture_tick_post_frame();
 #endif
 
-#if !defined(OFFSCREEN_RENDER) && defined(__EMSCRIPTEN__)
-		// Browser-WASM per-tick timer pump. The OFFSCREEN_RENDER block above
-		// runs processTimers inside its #ifdef; browser-WASM never did, so
-		// AS2 setInterval / setTimeout callbacks never fired here — e.g.
-		// Tetris's `timeout = setInterval(down, speed)` falling-piece driver,
-		// which is the game's entire fall mechanic (without it the board never
-		// animates and the game is unplayable). Sprite advance, enterFrame
-		// dispatch (tagFlushPendingEnterFrame), and LOAD drains already run per
-		// tick inside tagShowFrame (called from each frame_func), so we add ONLY
-		// the timer-side pumps that have no browser-WASM equivalent. Bracketed
-		// by actionFlushPendingOnLoads like the OFFSCREEN cluster so onLoad
-		// chains queued by a timer callback drain the same tick.
-		//
-		// The LOAD drains referred to above are tagShowFrame's AQ_KIND_LOAD
-		// queue (clip-event onLoad) — NOT the loaded-MOVIE drains. Those live
-		// in the OFFSCREEN_RENDER block above and in tagShowFrame arms gated
-		// `NO_GRAPHICS || OFFSCREEN_RENDER`, so browser-WASM had none of them:
-		// a `holder.loadMovie("child.swf")` queued a pending direct load that
-		// nothing ever fired, and a loaded movie's playhead was never advanced.
-		// Measured 2026-09-04 on a browser build of
-		// regression/avm1_child_timeline_advance: no child frame ever ran
-		// (`_currentframe` 0, `_totalframes` 1) where native traces frames
-		// 1..5 and a wrap. The three drains below mirror the OFFSCREEN cluster
-		// (and swf_core.c ~1455/1463/1517) in the same order and with the same
-		// guards; they are strict no-ops when no load is pending.
-		{
-			extern void actionProcessDeferredFailedLoads(void);
-			extern void actionFirePendingDirectLoads(SWFAppContext*);
-			extern int g_pending_direct_load_count;
-			actionProcessDeferredFailedLoads();
-			int dl_guard = 0;
-			while (g_pending_direct_load_count > 0 && dl_guard++ < 32)
-				actionFirePendingDirectLoads(app_context);
-		}
-		{
-			// The MCL Phase-3 slot, mirroring swf_core.c: after this tick's
-			// enterFrame broadcast, before the loaded movie's own advance.
-			// See actionDrainPendingLoadInits / regression/avm1_mcl_load_tick.
-			actionDrainPendingLoadInits(app_context);
-			extern void actionAdvancePlayingLevels(SWFAppContext*);
-			actionAdvancePlayingLevels(app_context);
-		}
-		{
-			extern void processTimers(SWFAppContext*, double);
-			extern void actionFlushPendingOnLoads(SWFAppContext*);
-			double timer_dur_ms = (app_context->fps > 0) ? (1000.0 / app_context->fps) : 83.33;
-			actionFlushPendingOnLoads(app_context);
-			processTimers(app_context, timer_dur_ms);
-			actionFlushPendingOnLoads(app_context);
-		}
-		// MovieClipLoader.loadClip: loadClip() only queues;
-		// actionFirePendingLoadInits is what fires onLoadStart/Progress/
-		// Complete/Init and links the movie in. Bounded like the OFFSCREEN and
-		// swf_core.c drains — a chain of loadClips can re-queue.
-		{
-			extern void actionFirePendingLoadInits(SWFAppContext*);
-			extern int g_pending_mcl_load_count_this_tick;
-			int mcl_guard = 0;
-			while (g_pending_mcl_load_count_this_tick > 0 && mcl_guard++ < 32)
-				actionFirePendingLoadInits(app_context);
-		}
-#endif
 		// A goto issued from a timer/event callback (setInterval, etc.) queues the
 		// target frame's DoAction via ng_executeGotoCatchUp's drain-suppressed
 		// funcs[target] call. Unlike a goto from a frame script — where the

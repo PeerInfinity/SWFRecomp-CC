@@ -8,7 +8,7 @@ python3 tools/gate_inventory.py --markdown \
     SWFRecompDocs/reference/browser-wasm-gate-inventory.md
 ```
 
-Source commit: `61a842cc6` (2026-12-23). Sites are ordered by path then line, so
+Source commit: `06a6f0c45` (2026-12-23). Sites are ordered by path then line, so
 regenerated inventories diff cleanly.
 
 ## Config model
@@ -42,15 +42,15 @@ counted recursively through nested gates.
 
 ## Summary
 
-Total gate sites: **387** across 32 files.
+Total gate sites: **383** across 32 files.
 
 | Category | Sites | Meaning |
 |---|---:|---|
-| `browser-none` | 76 | browser-WASM gets **zero** code; both native configs get code |
+| `browser-none` | 73 | browser-WASM gets **zero** code; both native configs get code |
 | `browser-none-partial` | 41 | browser-WASM gets zero code; exactly one native config gets code (the other gets none, or cannot reach the site) |
 | `browser-stub` | 2 | browser-WASM takes an arm with only placeholder code (free args / push undefined / return) while a native arm does real work |
 | `browser-thin` | 2 | browser-WASM's arm does at most 3 lines of real work where a native arm does 8+ (a constant return, one call); triage candidates |
-| `browser-only` | 101 | only browser-WASM gets code (reachable native configs get none) |
+| `browser-only` | 100 | only browser-WASM gets code (reachable native configs get none) |
 | `native-asym` | 48 | no-graphics vs graphics-native disagree; browser-WASM gets code |
 | `depends` | 28 | result hinges on a macro outside the three config sets |
 | `browser-unreachable` | 10 | the enclosing gate stack excludes browser-WASM entirely |
@@ -66,7 +66,7 @@ Total gate sites: **387** across 32 files.
 | `SWFModernRuntime/include/libswf/tag.h` | 2 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
 | `SWFModernRuntime/include/rendering/render_webgpu.h` | 5 | 0 | 0 | 3 | 0 | 0 | 1 | 0 | 1 | 0 | 0 |
 | `SWFModernRuntime/include/rendering/renderer.h` | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `SWFModernRuntime/src/actionmodern/action.c` | 97 | 0 | 38 | 2 | 0 | 1 | 20 | 11 | 5 | 0 | 20 |
+| `SWFModernRuntime/src/actionmodern/action.c` | 94 | 0 | 35 | 2 | 0 | 1 | 20 | 11 | 5 | 0 | 20 |
 | `SWFModernRuntime/src/actionmodern/action_queue.c` | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
 | `SWFModernRuntime/src/actionmodern/object.c` | 3 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SWFModernRuntime/src/actionmodern/rando_ap_wasm.c` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
@@ -84,7 +84,7 @@ Total gate sites: **387** across 32 files.
 | `SWFModernRuntime/src/avm2/avm2_net.c` | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 |
 | `SWFModernRuntime/src/libswf/graphics_stubs.c` | 6 | 0 | 0 | 1 | 0 | 0 | 4 | 1 | 0 | 0 | 0 |
 | `SWFModernRuntime/src/libswf/ng_shared.c` | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 1 |
-| `SWFModernRuntime/src/libswf/swf.c` | 39 | 0 | 0 | 12 | 0 | 0 | 18 | 1 | 1 | 3 | 4 |
+| `SWFModernRuntime/src/libswf/swf.c` | 38 | 0 | 0 | 12 | 0 | 0 | 17 | 1 | 1 | 3 | 4 |
 | `SWFModernRuntime/src/libswf/swf_core.c` | 5 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 4 | 0 |
 | `SWFModernRuntime/src/libswf/tag.c` | 92 | 0 | 25 | 4 | 1 | 0 | 19 | 11 | 0 | 2 | 30 |
 | `SWFModernRuntime/src/libswf/tag_stubs.c` | 18 | 0 | 5 | 4 | 0 | 0 | 7 | 0 | 0 | 0 | 2 |
@@ -113,50 +113,47 @@ browser-WASM gets zero code at a definition-time table feed (`tagDefine*` body o
 
 _None._
 
-### `browser-none` — 76 sites
+### `browser-none` — 73 sites
 
 browser-WASM gets zero code; both native configs get code.
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
-| `SWFModernRuntime/src/actionmodern/action.c`:24026-24035 | `resolveSlashPathToMC` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 8/8/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 8L → ng,gn | OPEN: `avm1_loaded_shell_root_lookup` differs (`r:undefined`, golden `r:movieclip`) |
-| `SWFModernRuntime/src/actionmodern/action.c`:24044-24086 | `resolveSlashPathToMCImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 36/36/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 36L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
-| `SWFModernRuntime/src/actionmodern/action.c`:24092-24095 | `resolveSlashPathToMCImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 2/2/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 2L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
-| `SWFModernRuntime/src/actionmodern/action.c`:24132-24135 | `resolveSlashPathToMCImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 2/2/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 2L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
-| `SWFModernRuntime/src/actionmodern/action.c`:24149-24159 | `resolveSlashPathToMCImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 9/9/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 9L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
-| `SWFModernRuntime/src/actionmodern/action.c`:28642-28644 | `actionChildMovieBareGoto` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: a declaration for the call below |
-| `SWFModernRuntime/src/actionmodern/action.c`:28649-28651 | `actionAdvancePlayingLevels` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | OPEN: `avm1_loaded_shell_consumers_seq` differs (`d:0`, golden `d:1`) |
-| `SWFModernRuntime/src/actionmodern/action.c`:38812-38833 | `scriptClipRemoved` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | closed: storage; the browser definitions are in `graphics_stubs.c` |
-| `SWFModernRuntime/src/actionmodern/action.c`:42869-42892 | `actionEndDrag` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 17/17/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 17L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
-| `SWFModernRuntime/src/actionmodern/action.c`:42943-42986 | `actionStopSounds` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 27/27/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 27L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
-| `SWFModernRuntime/src/actionmodern/action.c`:43093-43103 | `ng_update_drag_droptarget` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 9/9/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 9L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
-| `SWFModernRuntime/src/actionmodern/action.c`:46569-46575 | `actionQueueMCOnLoad` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 3/3/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 3L → ng,gn | closed: `registerClassTest2` = golden in the browser |
-| `SWFModernRuntime/src/actionmodern/action.c`:55167-55277 | `actionGetVariableImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 79/79/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 79L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
-| `SWFModernRuntime/src/actionmodern/action.c`:55798-55805 | `actionGetVariableImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 6/6/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 6L → ng,gn | unprobed: `this` read by name after `tellTarget` |
-| `SWFModernRuntime/src/actionmodern/action.c`:56477-56490 | `actionGetVariableImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | closed: `tell_target_invalid`, `target_clip_removed`, `opcode_guard_test` = golden in the browser |
-| `SWFModernRuntime/src/actionmodern/action.c`:56769-56781 | `actionSetVariable` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 9/9/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 9L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
-| `SWFModernRuntime/src/actionmodern/action.c`:57006-57008 | `actionSetVariable` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `var_textfield_sync` green (the textfield binding registry does it) |
-| `SWFModernRuntime/src/actionmodern/action.c`:57166-57174 | `actionSetVariable` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 6/6/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 6L → ng,gn | unprobed: display-entry copy of a bare `_alpha =` write |
-| `SWFModernRuntime/src/actionmodern/action.c`:57489-57496 | `actionSetVariable` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | closed: `var_textfield_sync` green (the textfield binding registry does it) |
-| `SWFModernRuntime/src/actionmodern/action.c`:57859-57866 | `actionDefineLocal` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | closed: `var_textfield_sync` green (the textfield binding registry does it) |
-| `SWFModernRuntime/src/actionmodern/action.c`:58236-58245 | `actionGetProperty` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn | closed: `tell_target_invalid`, `target_clip_removed`, `opcode_guard_test` = golden in the browser |
-| `SWFModernRuntime/src/actionmodern/action.c`:58897-58909 | `actionDelete2` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 11/11/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 11L → ng,gn | closed: `delete_child_mc` green (the gate repeats the line above it) |
-| `SWFModernRuntime/src/actionmodern/action.c`:61095-61112 | `actionCall` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 13/13/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 13L → ng,gn | OPEN: `avm1/call` differs: `call("/mc:5")` runs the ROOT frame |
-| `SWFModernRuntime/src/actionmodern/action.c`:61237-61270 | `actionCall` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 29/29/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 29L → ng,gn | OPEN: `avm1/call` differs: `call("/mc:5")` runs the ROOT frame |
-| `SWFModernRuntime/src/actionmodern/action.c`:66567-66579 | `actionGetMember` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 10/10/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 10L → ng,gn | OPEN: `avm1_loaded_shell_root_lookup` differs (`r:undefined`, golden `r:movieclip`) |
-| `SWFModernRuntime/src/actionmodern/action.c`:67678-67680 | `actionGetMemberImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed for a clip a timeline tag scaled; `stage_object_properties` reads these three as golden |
-| `SWFModernRuntime/src/actionmodern/action.c`:67683-67685 | `actionGetMemberImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed for a clip a timeline tag scaled; `stage_object_properties` reads these three as golden |
-| `SWFModernRuntime/src/actionmodern/action.c`:67688-67690 | `actionGetMemberImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed for a clip a timeline tag scaled; `stage_object_properties` reads these three as golden |
-| `SWFModernRuntime/src/actionmodern/action.c`:72076-72103 | `actionSetTarget` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 18/18/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 18L → ng,gn | unprobed: `tellTarget` of a clip found only through a variable |
-| `SWFModernRuntime/src/actionmodern/action.c`:76066-76071 | `actionCallFunctionImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | unprobed: `getDepth` of a shape or static text (`movieclip_depth_methods` = golden, clips only) |
-| `SWFModernRuntime/src/actionmodern/action.c`:84350-84679 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 289/289/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 289L → ng,gn | OPEN: `setTextFormat` does nothing (`textfield_set_text_format_args`, `edittext_set_text_same` differ) |
-| `SWFModernRuntime/src/actionmodern/action.c`:85033-85075 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 41/41/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 41L → ng,gn | OPEN: `replaceText` does nothing (read from the code, not probed) |
-| `SWFModernRuntime/src/actionmodern/action.c`:85082-85196 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 83/83/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 83L → ng,gn | OPEN: `replaceSel` does nothing (`avm1/selection` differs) |
-| `SWFModernRuntime/src/actionmodern/action.c`:85251-85262 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | unprobed: `getDepth` of a shape or static text (`movieclip_depth_methods` = golden, clips only) |
-| `SWFModernRuntime/src/actionmodern/action.c`:85619-85622 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 2/2/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 2L → ng,gn | unprobed: `swapDepths("name")` of two root clips does not swap the display list |
-| `SWFModernRuntime/src/actionmodern/action.c`:86986-86990 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 3/3/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 3L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
-| `SWFModernRuntime/src/actionmodern/action.c`:88179-88188 | `actionStartDrag` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
-| `SWFModernRuntime/src/actionmodern/action.c`:90436-90509 | `actionUpdateHighlightState` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 48/48/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 48L → ng,gn | OPEN: no focus rectangle is drawn (the browser stub in `swf.c` returns 0; read from the code) |
+| `SWFModernRuntime/src/actionmodern/action.c`:24009-24018 | `resolveSlashPathToMC` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 8/8/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 8L → ng,gn | OPEN: `avm1_loaded_shell_root_lookup` differs (`r:undefined`, golden `r:movieclip`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:24027-24069 | `resolveSlashPathToMCImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 36/36/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 36L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
+| `SWFModernRuntime/src/actionmodern/action.c`:24075-24078 | `resolveSlashPathToMCImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 2/2/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 2L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
+| `SWFModernRuntime/src/actionmodern/action.c`:24115-24118 | `resolveSlashPathToMCImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 2/2/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 2L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
+| `SWFModernRuntime/src/actionmodern/action.c`:24132-24142 | `resolveSlashPathToMCImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 9/9/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 9L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
+| `SWFModernRuntime/src/actionmodern/action.c`:28625-28627 | `actionChildMovieBareGoto` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: a declaration for the call below |
+| `SWFModernRuntime/src/actionmodern/action.c`:28632-28634 | `actionAdvancePlayingLevels` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | OPEN: `avm1_loaded_shell_consumers_seq` differs (`d:0`, golden `d:1`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:38860-38881 | `scriptClipRemoved` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | closed: storage; the browser definitions are in `graphics_stubs.c` |
+| `SWFModernRuntime/src/actionmodern/action.c`:42919-42942 | `actionEndDrag` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 17/17/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 17L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:42993-43036 | `actionStopSounds` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 27/27/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 27L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:43143-43153 | `ng_update_drag_droptarget` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 9/9/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 9L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:46615-46621 | `actionQueueMCOnLoad` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 3/3/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 3L → ng,gn | closed: `registerClassTest2` = golden in the browser |
+| `SWFModernRuntime/src/actionmodern/action.c`:55213-55323 | `actionGetVariableImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 79/79/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 79L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
+| `SWFModernRuntime/src/actionmodern/action.c`:55844-55851 | `actionGetVariableImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 6/6/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 6L → ng,gn | unprobed: `this` read by name after `tellTarget` |
+| `SWFModernRuntime/src/actionmodern/action.c`:56523-56536 | `actionGetVariableImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | closed: `tell_target_invalid`, `target_clip_removed`, `opcode_guard_test` = golden in the browser |
+| `SWFModernRuntime/src/actionmodern/action.c`:56815-56827 | `actionSetVariable` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 9/9/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 9L → ng,gn | OPEN: `string_paths_other` differs at line 18 (a removed clip still resolves by path); this gate is a candidate, not bisected |
+| `SWFModernRuntime/src/actionmodern/action.c`:57052-57054 | `actionSetVariable` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `var_textfield_sync` green (the textfield binding registry does it) |
+| `SWFModernRuntime/src/actionmodern/action.c`:57212-57220 | `actionSetVariable` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 6/6/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 6L → ng,gn | unprobed: display-entry copy of a bare `_alpha =` write |
+| `SWFModernRuntime/src/actionmodern/action.c`:57535-57542 | `actionSetVariable` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | closed: `var_textfield_sync` green (the textfield binding registry does it) |
+| `SWFModernRuntime/src/actionmodern/action.c`:57905-57912 | `actionDefineLocal` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | closed: `var_textfield_sync` green (the textfield binding registry does it) |
+| `SWFModernRuntime/src/actionmodern/action.c`:58282-58291 | `actionGetProperty` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn | closed: `tell_target_invalid`, `target_clip_removed`, `opcode_guard_test` = golden in the browser |
+| `SWFModernRuntime/src/actionmodern/action.c`:58943-58955 | `actionDelete2` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 11/11/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 11L → ng,gn | closed: `delete_child_mc` green (the gate repeats the line above it) |
+| `SWFModernRuntime/src/actionmodern/action.c`:61141-61158 | `actionCall` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 13/13/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 13L → ng,gn | OPEN: `avm1/call` differs: `call("/mc:5")` runs the ROOT frame |
+| `SWFModernRuntime/src/actionmodern/action.c`:61283-61316 | `actionCall` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 29/29/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 29L → ng,gn | OPEN: `avm1/call` differs: `call("/mc:5")` runs the ROOT frame |
+| `SWFModernRuntime/src/actionmodern/action.c`:66613-66625 | `actionGetMember` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 10/10/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 10L → ng,gn | OPEN: `avm1_loaded_shell_root_lookup` differs (`r:undefined`, golden `r:movieclip`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:67724-67726 | `actionGetMemberImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed for a clip a timeline tag scaled; `stage_object_properties` reads these three as golden |
+| `SWFModernRuntime/src/actionmodern/action.c`:67729-67731 | `actionGetMemberImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed for a clip a timeline tag scaled; `stage_object_properties` reads these three as golden |
+| `SWFModernRuntime/src/actionmodern/action.c`:67734-67736 | `actionGetMemberImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed for a clip a timeline tag scaled; `stage_object_properties` reads these three as golden |
+| `SWFModernRuntime/src/actionmodern/action.c`:72122-72149 | `actionSetTarget` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 18/18/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 18L → ng,gn | unprobed: `tellTarget` of a clip found only through a variable |
+| `SWFModernRuntime/src/actionmodern/action.c`:76112-76117 | `actionCallFunctionImpl` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | unprobed: `getDepth` of a shape or static text (`movieclip_depth_methods` = golden, clips only) |
+| `SWFModernRuntime/src/actionmodern/action.c`:85311-85322 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | unprobed: `getDepth` of a shape or static text (`movieclip_depth_methods` = golden, clips only) |
+| `SWFModernRuntime/src/actionmodern/action.c`:85679-85682 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 2/2/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 2L → ng,gn | unprobed: `swapDepths("name")` of two root clips does not swap the display list |
+| `SWFModernRuntime/src/actionmodern/action.c`:87055-87059 | `actionCallMethod` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 3/3/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 3L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:88248-88257 | `actionStartDrag` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:90505-90578 | `actionUpdateHighlightState` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 48/48/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 48L → ng,gn | OPEN: no focus rectangle is drawn (the browser stub in `swf.c` returns 0; read from the code) |
 | `SWFModernRuntime/src/actionmodern/object.c`:464-470 | `swfMemMarkUnsafeToWalk` | `!defined(__EMSCRIPTEN__)` | — | 5/5/0 | `!defined(__EMSCRIPTEN__)` 5L → ng,gn | closed: native-only memory diagnostics |
 | `SWFModernRuntime/src/actionmodern/object.c`:474-478 | `swfMemReportAtExitIfEnabled` | `!defined(__EMSCRIPTEN__)` | — | 3/3/0 | `!defined(__EMSCRIPTEN__)` 3L → ng,gn | closed: native-only memory diagnostics |
 | `SWFModernRuntime/src/actionmodern/object.c`:535-545 | `allocObject` | `!defined(__EMSCRIPTEN__)` | — | 8/8/0 | `!defined(__EMSCRIPTEN__)` 8L → ng,gn | closed: native-only memory diagnostics |
@@ -172,23 +169,23 @@ browser-WASM gets zero code; both native configs get code.
 | `SWFModernRuntime/src/libswf/tag.c`:2891-2893 | `presync_nested_sprite_currentframe` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed: no sprite advance during a goto catch-up |
 | `SWFModernRuntime/src/libswf/tag.c`:7511-7516 | `ng_upgrade_attached_standalone_initialized` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | unprobed: first `enterFrame` of the children of an attached clip |
 | `SWFModernRuntime/src/libswf/tag.c`:7892-7920 | `tagClipEFFireRemaining` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 22/22/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 22L → ng,gn | OPEN: same gate as `actionAdvancePlayingLevels` (`avm1_loaded_shell_consumers_seq`) |
-| `SWFModernRuntime/src/libswf/tag.c`:12310-12623 | `tagShowFrame` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 235/236/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 235/236/236L → ng,gn | OPEN: `_droptarget` computation, see `actionEndDrag` |
-| `SWFModernRuntime/src/libswf/tag.c`:13711-13729 | `queue_placed_mc_onload` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn | closed: only the clone slots of `tag_stubs.c` call it, which the browser does not use |
-| `SWFModernRuntime/src/libswf/tag.c`:13757-13788 | `ng_queue_slot_unload_events` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 17/17/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 17L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
-| `SWFModernRuntime/src/libswf/tag.c`:13936-13942 | `tagPlaceObject2` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
-| `SWFModernRuntime/src/libswf/tag.c`:13952-13999 | `tagPlaceObject2` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 24/24/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 24L → ng,gn | unprobed: button children kept across a state change (needs a pointer) |
-| `SWFModernRuntime/src/libswf/tag.c`:14888-14897 | `tagSetClipActions` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
-| `SWFModernRuntime/src/libswf/tag.c`:15148-15150 | `tagSetClipActions` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed: cached matrix after a MOVE tag with a ratio |
-| `SWFModernRuntime/src/libswf/tag.c`:15523-15537 | `tagSetClipActions` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 6/6/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 6L → ng,gn | closed: nothing emits this tag any more (`1efd6158a`) |
-| `SWFModernRuntime/src/libswf/tag.c`:15652-15658 | `dlr_rebase_queue_cb` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | unprobed, memory safety: the browser queues these constructors too, so a display-list growth can leave their pointer stale |
-| `SWFModernRuntime/src/libswf/tag.c`:15860-15868 | `dlr_scrub_queue_cb` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn | unprobed, memory safety: the browser queues these constructors too, so a display-list growth can leave their pointer stale |
-| `SWFModernRuntime/src/libswf/tag.c`:17590-17592 | `tagSetColorMatrixLive` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
-| `SWFModernRuntime/src/libswf/tag.c`:17607-17609 | `tagSetColorMatrixFolded` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
-| `SWFModernRuntime/src/libswf/tag.c`:17631-17634 | `tagSetInstanceName` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
-| `SWFModernRuntime/src/libswf/tag.c`:17729-17732 | `tagSetInstanceName` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 2/2/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 2L → ng,gn | closed: `conflicting_instance_names` and `default_names` = golden in the browser |
-| `SWFModernRuntime/src/libswf/tag.c`:17736-17738 | `tagSetInstanceName` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `conflicting_instance_names` and `default_names` = golden in the browser |
-| `SWFModernRuntime/src/libswf/tag.c`:17752-17826 | `tagSetInstanceName` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 59/59/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 59L → ng,gn | closed: `registerClassTest2`, `RegisterClassTest4` = golden in the browser |
-| `SWFModernRuntime/src/libswf/tag.c`:18011-18022 | `hasClipEnterFrameHandlers` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn | closed: keeps a finished test movie alive; the browser never exits |
+| `SWFModernRuntime/src/libswf/tag.c`:12311-12624 | `tagShowFrame` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 235/236/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 235/236/236L → ng,gn | OPEN: `_droptarget` computation, see `actionEndDrag` |
+| `SWFModernRuntime/src/libswf/tag.c`:13775-13793 | `queue_placed_mc_onload` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn | closed: only the clone slots of `tag_stubs.c` call it, which the browser does not use |
+| `SWFModernRuntime/src/libswf/tag.c`:13821-13852 | `ng_queue_slot_unload_events` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 17/17/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 17L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
+| `SWFModernRuntime/src/libswf/tag.c`:14000-14006 | `tagPlaceObject2` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
+| `SWFModernRuntime/src/libswf/tag.c`:14016-14063 | `tagPlaceObject2` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 24/24/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 24L → ng,gn | unprobed: button children kept across a state change (needs a pointer) |
+| `SWFModernRuntime/src/libswf/tag.c`:14952-14961 | `tagSetClipActions` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 4/4/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 4L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
+| `SWFModernRuntime/src/libswf/tag.c`:15212-15214 | `tagSetClipActions` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | unprobed: cached matrix after a MOVE tag with a ratio |
+| `SWFModernRuntime/src/libswf/tag.c`:15587-15601 | `tagSetClipActions` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 6/6/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 6L → ng,gn | closed: nothing emits this tag any more (`1efd6158a`) |
+| `SWFModernRuntime/src/libswf/tag.c`:15716-15722 | `dlr_rebase_queue_cb` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 5/5/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 5L → ng,gn | unprobed, memory safety: the browser queues these constructors too, so a display-list growth can leave their pointer stale |
+| `SWFModernRuntime/src/libswf/tag.c`:15924-15932 | `dlr_scrub_queue_cb` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn | unprobed, memory safety: the browser queues these constructors too, so a display-list growth can leave their pointer stale |
+| `SWFModernRuntime/src/libswf/tag.c`:17654-17656 | `tagSetColorMatrixLive` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
+| `SWFModernRuntime/src/libswf/tag.c`:17671-17673 | `tagSetColorMatrixFolded` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
+| `SWFModernRuntime/src/libswf/tag.c`:17695-17698 | `tagSetInstanceName` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `avm1_attached_clip_tagorder` = golden in the browser (attached scripts run live there) |
+| `SWFModernRuntime/src/libswf/tag.c`:17793-17796 | `tagSetInstanceName` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 2/2/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 2L → ng,gn | closed: `conflicting_instance_names` and `default_names` = golden in the browser |
+| `SWFModernRuntime/src/libswf/tag.c`:17800-17802 | `tagSetInstanceName` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 1/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → ng,gn | closed: `conflicting_instance_names` and `default_names` = golden in the browser |
+| `SWFModernRuntime/src/libswf/tag.c`:17816-17890 | `tagSetInstanceName` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 59/59/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 59L → ng,gn | closed: `registerClassTest2`, `RegisterClassTest4` = golden in the browser |
+| `SWFModernRuntime/src/libswf/tag.c`:18075-18086 | `hasClipEnterFrameHandlers` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn | closed: keeps a finished test movie alive; the browser never exits |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:774-808 | `ng_attachMovie` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 29/29/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 29L → ng,gn | closed: the browser queues the script live just above; `avm1_attached_clip_tagorder` = golden |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:841-878 | `ng_attachMovie` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 25/25/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 25L → ng,gn | closed: the browser draws these clips from the clip cache |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:2754-2803 | `ng_getTextFieldIdx` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 24/24/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 24L → ng,gn | closed: the browser draws clones from the clip cache; `clone_sprite_types` differs only in its video clip lines |
@@ -203,46 +200,46 @@ browser-WASM gets zero code; exactly one native config gets code (the other gets
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
 | `SWFModernRuntime/include/libswf/tag.h`:44-49 | — | `defined(NO_GRAPHICS)` | — | 2/0/0 | `defined(NO_GRAPHICS)` 2L → ng | closed: no-graphics only |
-| `SWFModernRuntime/include/rendering/render_webgpu.h`:242-244 | — | `!defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 1/0/0 | `!defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 1L → ng | closed: test capture or native window |
-| `SWFModernRuntime/include/rendering/render_webgpu.h`:246-253 | — | `defined(OFFSCREEN_RENDER)` | — | 0/5/0 | `defined(OFFSCREEN_RENDER)` 5L → gn | closed: test capture or native window |
-| `SWFModernRuntime/include/rendering/render_webgpu.h`:591-595 | `render_webgpu_bitmap_fill_style_word` | `defined(OFFSCREEN_RENDER)` | — | 0/2/0 | `defined(OFFSCREEN_RENDER)` 2L → gn | closed: test capture or native window |
+| `SWFModernRuntime/include/rendering/render_webgpu.h`:243-245 | — | `!defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 1/0/0 | `!defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 1L → ng | closed: test capture or native window |
+| `SWFModernRuntime/include/rendering/render_webgpu.h`:247-254 | — | `defined(OFFSCREEN_RENDER)` | — | 0/5/0 | `defined(OFFSCREEN_RENDER)` 5L → gn | closed: test capture or native window |
+| `SWFModernRuntime/include/rendering/render_webgpu.h`:592-596 | `render_webgpu_bitmap_fill_style_word` | `defined(OFFSCREEN_RENDER)` | — | 0/2/0 | `defined(OFFSCREEN_RENDER)` 2L → gn | closed: test capture or native window |
 | `SWFModernRuntime/include/rendering/renderer.h`:97-100 | — | `defined(OFFSCREEN_RENDER)` | `defined(USE_WEBGPU)` | –/2/0 | `defined(OFFSCREEN_RENDER)` 2L → gn | closed: test capture |
-| `SWFModernRuntime/src/actionmodern/action.c`:43664-43669 | `actionGetURL` | `defined(OFFSCREEN_RENDER)` | — | 0/4/0 | `defined(OFFSCREEN_RENDER)` 4L → gn | closed: test-harness hook |
-| `SWFModernRuntime/src/actionmodern/action.c`:61394-61399 | `actionGetURL2` | `defined(OFFSCREEN_RENDER)` | — | 0/4/0 | `defined(OFFSCREEN_RENDER)` 4L → gn | closed: test-harness hook |
-| `SWFModernRuntime/src/avm2/avm2_display.c`:20345-20347 | `avm2_cpu_dump_frame` | `defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
-| `SWFModernRuntime/src/avm2/avm2_display.c`:23483-23487 | `avm2_render_init` | `defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
-| `SWFModernRuntime/src/avm2/avm2_display.c`:23490-23536 | `avm2_render_init` | `defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/20/0 | `defined(OFFSCREEN_RENDER)` 20L → gn | closed: test capture |
+| `SWFModernRuntime/src/actionmodern/action.c`:43712-43717 | `actionGetURL` | `defined(OFFSCREEN_RENDER)` | — | 0/4/0 | `defined(OFFSCREEN_RENDER)` 4L → gn | closed: test-harness hook |
+| `SWFModernRuntime/src/actionmodern/action.c`:61440-61445 | `actionGetURL2` | `defined(OFFSCREEN_RENDER)` | — | 0/4/0 | `defined(OFFSCREEN_RENDER)` 4L → gn | closed: test-harness hook |
+| `SWFModernRuntime/src/avm2/avm2_display.c`:20274-20276 | `avm2_cpu_dump_frame` | `defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
+| `SWFModernRuntime/src/avm2/avm2_display.c`:23537-23541 | `avm2_render_init` | `defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
+| `SWFModernRuntime/src/avm2/avm2_display.c`:23544-23590 | `avm2_render_init` | `defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/20/0 | `defined(OFFSCREEN_RENDER)` 20L → gn | closed: test capture |
 | `SWFModernRuntime/src/avm2/avm2_globals.c`:8805-8811 | `global_fscommand` | `defined(OFFSCREEN_RENDER)` | — | 0/5/0 | `defined(OFFSCREEN_RENDER)` 5L → gn | closed: test capture |
 | `SWFModernRuntime/src/avm2/avm2_main.c`:748-752 | `runSWF_avm2` | `defined(OFFSCREEN_RENDER)` | — | 0/3/0 | `defined(OFFSCREEN_RENDER)` 3L → gn | closed: test capture and native teardown |
 | `SWFModernRuntime/src/avm2/avm2_main.c`:890-893 | `runSWF_avm2` | `defined(OFFSCREEN_RENDER)` | — | 0/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture and native teardown |
 | `SWFModernRuntime/src/avm2/avm2_main.c`:942-957 | `runSWF_avm2` | `defined(OFFSCREEN_RENDER)` | — | 0/10/0 | `defined(OFFSCREEN_RENDER)` 10L → gn | closed: test capture and native teardown |
 | `SWFModernRuntime/src/libswf/graphics_stubs.c`:74-85 | — | `defined(OFFSCREEN_RENDER)` | `defined(USE_WEBGPU) && !defined(NO_GRAPHICS)` | –/10/0 | `defined(OFFSCREEN_RENDER)` 10L → gn | closed: definitions the browser gets elsewhere |
 | `SWFModernRuntime/src/libswf/swf.c`:17-19 | — | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
-| `SWFModernRuntime/src/libswf/swf.c`:278-280 | `ng_runPendingRootGoto` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/1/0 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 1L → gn | closed: rewind cleanup already ran in `ng_executeGotoTagsOnly` for method gotos; not probed for other callers |
-| `SWFModernRuntime/src/libswf/swf.c`:540-558 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/7/0 | `defined(OFFSCREEN_RENDER)` 7L → gn | closed: script timeout of the test runner |
-| `SWFModernRuntime/src/libswf/swf.c`:710-716 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
-| `SWFModernRuntime/src/libswf/swf.c`:758-812 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/17/0 | `defined(OFFSCREEN_RENDER)` 17L → gn | OPEN: `avm1_mcl_load_tick` gets no MovieClipLoader event and the loaded clip stays on frame 0 (cause not bisected) |
-| `SWFModernRuntime/src/libswf/swf.c`:1271-1281 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/6/0 | `defined(OFFSCREEN_RENDER)` 6L → gn | closed: the browser arm above flushes on a parked root |
-| `SWFModernRuntime/src/libswf/swf.c`:1343-1459 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/32/0 | `defined(OFFSCREEN_RENDER)` 15/32/15L → gn | closed: its browser twin runs earlier in the tick; the socket and file-dialog pumps are test drivers |
-| `SWFModernRuntime/src/libswf/swf.c`:1503-1609 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/43/0 | `defined(OFFSCREEN_RENDER)` 43L → gn | OPEN: the LoadVars, LocalConnection, sound-complete and NetStream pumps never run (`lv_ondata_type1_args`, `lc_onstatus_type1_args` print nothing after line 1) |
-| `SWFModernRuntime/src/libswf/swf.c`:1840-1844 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/2/0 | `defined(OFFSCREEN_RENDER)` 2L → gn | closed: script timeout of the test runner |
-| `SWFModernRuntime/src/libswf/swf.c`:2078-2082 | `swfStart` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
-| `SWFModernRuntime/src/libswf/swf.c`:2084-2117 | `swfStart` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/7/0 | `defined(OFFSCREEN_RENDER)` 7L → gn | OPEN: the root clip has no `url` or `byte_size` in the browser (read from the code) |
-| `SWFModernRuntime/src/libswf/swf.c`:2140-2157 | `swfStart` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/8/0 | `defined(OFFSCREEN_RENDER)` 8L → gn | closed: test capture |
+| `SWFModernRuntime/src/libswf/swf.c`:538-556 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/7/0 | `defined(OFFSCREEN_RENDER)` 7L → gn | closed: script timeout of the test runner |
+| `SWFModernRuntime/src/libswf/swf.c`:711-717 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
+| `SWFModernRuntime/src/libswf/swf.c`:759-813 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/17/0 | `defined(OFFSCREEN_RENDER)` 17L → gn | OPEN: `avm1_mcl_load_tick` gets no MovieClipLoader event and the loaded clip stays on frame 0 (cause not bisected) |
+| `SWFModernRuntime/src/libswf/swf.c`:1272-1282 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/6/0 | `defined(OFFSCREEN_RENDER)` 6L → gn | closed: the browser arm above flushes on a parked root |
+| `SWFModernRuntime/src/libswf/swf.c`:1344-1460 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/32/0 | `defined(OFFSCREEN_RENDER)` 15/32/15L → gn | closed: its browser twin runs earlier in the tick; the socket and file-dialog pumps are test drivers |
+| `SWFModernRuntime/src/libswf/swf.c`:1504-1506 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: the browser runs its pending root goto earlier in the tick |
+| `SWFModernRuntime/src/libswf/swf.c`:1589-1620 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/2/0 | `defined(OFFSCREEN_RENDER)` 2L → gn | closed: test capture and the `MAX_FRAMES` tail |
+| `SWFModernRuntime/src/libswf/swf.c`:1789-1793 | `tagMain` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/2/0 | `defined(OFFSCREEN_RENDER)` 2L → gn | closed: script timeout of the test runner |
+| `SWFModernRuntime/src/libswf/swf.c`:2027-2031 | `swfStart` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/1/0 | `defined(OFFSCREEN_RENDER)` 1L → gn | closed: test capture |
+| `SWFModernRuntime/src/libswf/swf.c`:2033-2066 | `swfStart` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/7/0 | `defined(OFFSCREEN_RENDER)` 7L → gn | OPEN: the root clip has no `url` or `byte_size` in the browser (read from the code) |
+| `SWFModernRuntime/src/libswf/swf.c`:2089-2106 | `swfStart` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/8/0 | `defined(OFFSCREEN_RENDER)` 8L → gn | closed: test capture |
 | `SWFModernRuntime/src/libswf/swf_core.c`:1-1863 | — | `defined(NO_GRAPHICS)` | — | 1031/0/0 | `defined(NO_GRAPHICS)` 1031/1001/1001L → ng | closed: the no-graphics frame loop |
 | `SWFModernRuntime/src/libswf/tag.c`:5238-5267 | `render_single_object` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/19/0 | `defined(OFFSCREEN_RENDER)` 19L → gn | closed: other rendering arm for the browser in the same function |
 | `SWFModernRuntime/src/libswf/tag.c`:6347-6369 | `render_display_list` | `defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/19/0 | `defined(OFFSCREEN_RENDER)` 19L → gn | closed: other rendering arm for the browser in the same function |
-| `SWFModernRuntime/src/libswf/tag.c`:10668-10698 | `attached_pass_list` | `defined(OFFSCREEN_RENDER)` | — | 0/17/0 | `defined(OFFSCREEN_RENDER)` 17L → gn | closed: test-capture re-render |
-| `SWFModernRuntime/src/libswf/tag.c`:10702-11181 | `offscreen_attached_pass_member` | `defined(OFFSCREEN_RENDER)` | — | 0/342/0 | `defined(OFFSCREEN_RENDER)` 342L → gn | closed: test-capture re-render |
+| `SWFModernRuntime/src/libswf/tag.c`:10669-10699 | `attached_pass_list` | `defined(OFFSCREEN_RENDER)` | — | 0/17/0 | `defined(OFFSCREEN_RENDER)` 17L → gn | closed: test-capture re-render |
+| `SWFModernRuntime/src/libswf/tag.c`:10703-11182 | `offscreen_attached_pass_member` | `defined(OFFSCREEN_RENDER)` | — | 0/342/0 | `defined(OFFSCREEN_RENDER)` 342L → gn | closed: test-capture re-render |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:29-33 | — | `defined(NO_GRAPHICS)` | — | 3/0/0 | `defined(NO_GRAPHICS)` 3L → ng | closed: no-graphics only |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:512-514 | `ng_attachMovie` | `defined(NO_GRAPHICS)` | — | 1/0/0 | `defined(NO_GRAPHICS)` 1L → ng | closed: no-graphics only |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:3398-3413 | `ng_getTextFieldIdx` | `defined(NO_GRAPHICS)` | — | 8/0/0 | `defined(NO_GRAPHICS)` 8L → ng | closed: no-graphics only |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:3418-3454 | `finalizeBitmaps` | `defined(NO_GRAPHICS)` | — | 30/0/0 | `defined(NO_GRAPHICS)` 30L → ng | closed: no-graphics only |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5622-5641 | `render_webgpu_close_pass` | `defined(OFFSCREEN_RENDER)` | — | 0/15/0 | `defined(OFFSCREEN_RENDER)` 15L → gn | closed: capture, native window or native teardown |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5699-5703 | `render_webgpu_close_pass` | `defined(OFFSCREEN_RENDER)` | — | 1/0/0 | `defined(OFFSCREEN_RENDER)` 0L → gn; `!defined(__EMSCRIPTEN__)` 1L → ng | closed: capture, native window or native teardown |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:9071-9074 | `render_webgpu_free` | `!defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 2/0/0 | `!defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 2L → ng | closed: capture, native window or native teardown |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:9076-9081 | `render_webgpu_free` | `defined(OFFSCREEN_RENDER)` | — | 0/3/0 | `defined(OFFSCREEN_RENDER)` 3L → gn | closed: capture, native window or native teardown |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:9096-9178 | `render_webgpu_free` | `defined(OFFSCREEN_RENDER)` | — | 0/62/0 | `defined(OFFSCREEN_RENDER)` 62L → gn | closed: capture, native window or native teardown |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5857-5876 | `render_webgpu_close_pass` | `defined(OFFSCREEN_RENDER)` | — | 0/15/0 | `defined(OFFSCREEN_RENDER)` 15L → gn | closed: capture, native window or native teardown |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5934-5938 | `render_webgpu_close_pass` | `defined(OFFSCREEN_RENDER)` | — | 1/0/0 | `defined(OFFSCREEN_RENDER)` 0L → gn; `!defined(__EMSCRIPTEN__)` 1L → ng | closed: capture, native window or native teardown |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:9306-9309 | `render_webgpu_free` | `!defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 2/0/0 | `!defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 2L → ng | closed: capture, native window or native teardown |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:9311-9316 | `render_webgpu_free` | `defined(OFFSCREEN_RENDER)` | — | 0/3/0 | `defined(OFFSCREEN_RENDER)` 3L → gn | closed: capture, native window or native teardown |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:9331-9413 | `render_webgpu_free` | `defined(OFFSCREEN_RENDER)` | — | 0/62/0 | `defined(OFFSCREEN_RENDER)` 62L → gn | closed: capture, native window or native teardown |
 
 ### `browser-stub` — 2 sites
 
@@ -250,8 +247,8 @@ browser-WASM takes an arm with only placeholder code (free args / push undefined
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
-| `SWFModernRuntime/src/libswf/tag.c`:14175-14189 | `tagPlaceObject2` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/1 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn; `(else)` 1L → bw | unprobed: colour fields after a nested MOVE tag |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:3436-3472 | `render_webgpu_poll` | `defined(OFFSCREEN_RENDER)` | — | 28/2/1 | `defined(OFFSCREEN_RENDER)` 2L → gn; `defined(__EMSCRIPTEN__)` 1L → bw; `(else)` 28L → ng | closed: capture, native window or native teardown |
+| `SWFModernRuntime/src/libswf/tag.c`:14239-14253 | `tagPlaceObject2` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 7/7/1 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 7L → ng,gn; `(else)` 1L → bw | unprobed: colour fields after a nested MOVE tag |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:3641-3677 | `render_webgpu_poll` | `defined(OFFSCREEN_RENDER)` | — | 28/2/1 | `defined(OFFSCREEN_RENDER)` 2L → gn; `defined(__EMSCRIPTEN__)` 1L → bw; `(else)` 28L → ng | closed: capture, native window or native teardown |
 
 ### `browser-thin` — 2 sites
 
@@ -259,7 +256,7 @@ browser-WASM's arm does at most 3 lines of real work where a native arm does 8+ 
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
-| `SWFModernRuntime/src/actionmodern/action.c`:42991-43080 | `ng_drawing_art_contains_local` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 66/66/3 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 66L → ng,gn; `(else)` 3L → bw | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
+| `SWFModernRuntime/src/actionmodern/action.c`:43041-43130 | `ng_drawing_art_contains_local` | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` | — | 66/66/3 | `defined(NO_GRAPHICS) \|\| defined(OFFSCREEN_RENDER)` 66L → ng,gn; `(else)` 3L → bw | OPEN: `_droptarget` is never written in the browser (`droptarget_scripted`: browser empty, native `/b`) |
 | `SWFModernRuntime/src/avm2/avm2_error.c`:48-64 | `avm2_stack_guard_init` | `defined(__EMSCRIPTEN__)` | — | 10/10/2 | `defined(__EMSCRIPTEN__)` 2L → bw; `(else)` 10L → ng,gn | closed: the browser reads its stack limits from emscripten |
 
 ## Secondary: browser-WASM-only arms
@@ -268,35 +265,35 @@ Sites where only browser-WASM compiles code — the mirror image; useful for
 spotting web paths with no native equivalent (and therefore no test coverage
 in either native mode).
 
-### `browser-only` — 101 sites
+### `browser-only` — 100 sites
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
-| `SWFModernRuntime/include/rendering/render_webgpu.h`:597-640 | `render_webgpu_bitmap_fill_style_word` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/3 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 7/7/3L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:18-20 | — | `defined(__EMSCRIPTEN__)` | — | 0/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:7519-7579 | `actionEI_call` | `defined(__EMSCRIPTEN__)` | — | 0/0/42 | `defined(__EMSCRIPTEN__)` 42L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:33513-33522 | `mcReadAlpha` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/4 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 4L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:41726-41732 | `actionPlay` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:41757-41763 | `actionStop` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:42259-42267 | `actionGotoFrame` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/7 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 7L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:42457-42470 | `actionGoToLabel` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/12 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 12L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:43831-43840 | `actionGetURL` | `defined(__EMSCRIPTEN__)` | — | 0/0/8 | `defined(__EMSCRIPTEN__)` 8L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:56910-56925 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:57042-57049 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/6 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 6L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:57121-57123 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:57126-57128 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:57131-57133 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:57136-57138 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:57141-57143 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:72045-72064 | `actionSetTarget` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/8 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 8L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:87371-87377 | `actionCallMethod` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:87387-87418 | `actionCallMethod` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:88367-88374 | `mc_get_pixel_aabb_ng` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:88517-88564 | `mc_get_pixel_aabb_ng` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/27 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 27L → bw |  |
+| `SWFModernRuntime/include/rendering/render_webgpu.h`:598-641 | `render_webgpu_bitmap_fill_style_word` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/3 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 7/7/3L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:19-21 | — | `defined(__EMSCRIPTEN__)` | — | 0/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:7534-7594 | `actionEI_call` | `defined(__EMSCRIPTEN__)` | — | 0/0/42 | `defined(__EMSCRIPTEN__)` 42L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:33496-33505 | `mcReadAlpha` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/4 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 4L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:41774-41780 | `actionPlay` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:41805-41811 | `actionStop` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:42309-42317 | `actionGotoFrame` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/7 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 7L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:42507-42520 | `actionGoToLabel` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/12 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 12L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:43879-43888 | `actionGetURL` | `defined(__EMSCRIPTEN__)` | — | 0/0/8 | `defined(__EMSCRIPTEN__)` 8L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:56956-56971 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:57088-57095 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/6 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 6L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:57167-57169 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:57172-57174 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:57177-57179 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:57182-57184 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:57187-57189 | `actionSetVariable` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:72091-72110 | `actionSetTarget` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/8 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 8L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:87440-87446 | `actionCallMethod` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:87456-87487 | `actionCallMethod` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:88436-88443 | `mc_get_pixel_aabb_ng` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:88586-88633 | `mc_get_pixel_aabb_ng` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/27 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 27L → bw |  |
 | `SWFModernRuntime/src/actionmodern/action_queue.c`:330-348 | `actionDrainAllInPriorityOrder` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/9 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 9L → bw |  |
 | `SWFModernRuntime/src/avm2/avm2_amf.c`:2057-2124 | `so_new_data` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/56 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 56L → bw |  |
-| `SWFModernRuntime/src/avm2/avm2_display.c`:20348-20350 | `avm2_cpu_dump_frame` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/0/1 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/avm2/avm2_display.c`:23538-23552 | `avm2_render_shutdown` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/0/6 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 6L → bw |  |
+| `SWFModernRuntime/src/avm2/avm2_display.c`:20277-20279 | `avm2_cpu_dump_frame` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/0/1 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/avm2/avm2_display.c`:23592-23606 | `avm2_render_shutdown` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | –/0/6 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 6L → bw |  |
 | `SWFModernRuntime/src/avm2/avm2_external.c`:46-48 | — | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
 | `SWFModernRuntime/src/avm2/avm2_external.c`:98-244 | `ei_throw_2067` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/126 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 126L → bw |  |
 | `SWFModernRuntime/src/avm2/avm2_external.c`:522-524 | `ei_add_callback` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
@@ -311,22 +308,21 @@ in either native mode).
 | `SWFModernRuntime/src/libswf/graphics_stubs.c`:89-124 | — | `!defined(OFFSCREEN_RENDER)` | `defined(USE_WEBGPU) && !defined(NO_GRAPHICS)` | –/0/20 | `!defined(OFFSCREEN_RENDER)` 20L → bw |  |
 | `SWFModernRuntime/src/libswf/swf.c`:30-152 | — | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/79 | `defined(__EMSCRIPTEN__)` 79L → bw |  |
 | `SWFModernRuntime/src/libswf/swf.c`:156-161 | — | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/2 | `!defined(OFFSCREEN_RENDER)` 2L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:522-532 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/2 | `defined(__EMSCRIPTEN__)` 2L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:676-678 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:814-843 | `tagMain` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/9 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 9L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:845-1076 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/139 | `!defined(OFFSCREEN_RENDER)` 139L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1175-1197 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/6 | `!defined(OFFSCREEN_RENDER)` 6L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1199-1201 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/1 | `!defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1244-1260 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/8 | `!defined(OFFSCREEN_RENDER)` 8L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1311-1342 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/15 | `!defined(OFFSCREEN_RENDER)` 15L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1611-1672 | `tagMain` | `!defined(OFFSCREEN_RENDER) && defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/29 | `!defined(OFFSCREEN_RENDER) && defined(__EMSCRIPTEN__)` 29L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1699-1708 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/4 | `!defined(OFFSCREEN_RENDER)` 4L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1789-1792 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/2 | `!defined(OFFSCREEN_RENDER)` 2L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1795-1797 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1799-1801 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1813-1836 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/20 | `defined(__EMSCRIPTEN__)` 20L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1851-1913 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/33 | `!defined(OFFSCREEN_RENDER)` 12/12/33L → bw |  |
-| `SWFModernRuntime/src/libswf/swf.c`:2181-2186 | `swfStart` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/4 | `!defined(OFFSCREEN_RENDER)` 4L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:520-530 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/2 | `defined(__EMSCRIPTEN__)` 2L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:677-679 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:815-844 | `tagMain` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/9 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 9L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:846-1077 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/139 | `!defined(OFFSCREEN_RENDER)` 139L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1176-1198 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/6 | `!defined(OFFSCREEN_RENDER)` 6L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1200-1202 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/1 | `!defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1245-1261 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/8 | `!defined(OFFSCREEN_RENDER)` 8L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1312-1343 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/15 | `!defined(OFFSCREEN_RENDER)` 15L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1648-1657 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/4 | `!defined(OFFSCREEN_RENDER)` 4L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1738-1741 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/2 | `!defined(OFFSCREEN_RENDER)` 2L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1744-1746 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1748-1750 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1762-1785 | `tagMain` | `defined(__EMSCRIPTEN__)` | `!defined(NO_GRAPHICS)` | –/0/20 | `defined(__EMSCRIPTEN__)` 20L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1800-1862 | `tagMain` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/33 | `!defined(OFFSCREEN_RENDER)` 12/12/33L → bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:2130-2135 | `swfStart` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/4 | `!defined(OFFSCREEN_RENDER)` 4L → bw |  |
 | `SWFModernRuntime/src/libswf/tag.c`:16-18 | — | `defined(__EMSCRIPTEN__)` | — | 0/0/1 | `defined(__EMSCRIPTEN__)` 1L → bw |  |
 | `SWFModernRuntime/src/libswf/tag.c`:1250-1252 | `ng_set_script_only_mode` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
 | `SWFModernRuntime/src/libswf/tag.c`:1815-1838 | `advance_sprite_frames_impl` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/10 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 10L → bw |  |
@@ -338,14 +334,14 @@ in either native mode).
 | `SWFModernRuntime/src/libswf/tag.c`:7218-7264 | `btn_pick_offer` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/41 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 41L → bw |  |
 | `SWFModernRuntime/src/libswf/tag.c`:7931-7967 | `dispatch_root_enterframe_clip_actions` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/23 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 23L → bw |  |
 | `SWFModernRuntime/src/libswf/tag.c`:7975-7977 | `tagClipEFCollectRootPass` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:11231-11250 | `compute_mc_world_xform` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/13 | `!defined(OFFSCREEN_RENDER)` 13L → bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:11434-11436 | `ng_update_button_states_attached` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:11693-11711 | `tagShowFrame` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/11 | `!defined(OFFSCREEN_RENDER)` 11L → bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:12179-12200 | `tagShowFrame` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/10 | `!defined(OFFSCREEN_RENDER)` 10L → bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:13119-13128 | `init_cx_fields` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:14576-14589 | `tagPlaceObject2` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/4 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 4L → bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:14955-14997 | `tagSetClipActions` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/26 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 26L → bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:16282-16331 | `invalidate_descendants_of_mc` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/35 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 35L → bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:11232-11251 | `compute_mc_world_xform` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/13 | `!defined(OFFSCREEN_RENDER)` 13L → bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:11435-11437 | `ng_update_button_states_attached` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:11694-11712 | `tagShowFrame` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/11 | `!defined(OFFSCREEN_RENDER)` 11L → bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:12180-12201 | `tagShowFrame` | `!defined(OFFSCREEN_RENDER)` | `!defined(NO_GRAPHICS)` | –/0/10 | `!defined(OFFSCREEN_RENDER)` 10L → bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:13120-13129 | `init_cx_fields` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:14640-14653 | `tagPlaceObject2` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/4 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 4L → bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:15019-15061 | `tagSetClipActions` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/26 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 26L → bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:16346-16395 | `invalidate_descendants_of_mc` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/35 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 35L → bw |  |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:443-466 | `ng_fire_pending_attach_inits` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/19 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 19L → bw |  |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:557-576 | `ng_attachMovie` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/8 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 8L → bw |  |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:681-730 | `ng_attachMovie` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/12 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 12L → bw |  |
@@ -354,24 +350,24 @@ in either native mode).
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:1582-1608 | `ng_gotoFrameByMC` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/12 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 12L → bw |  |
 | `SWFModernRuntime/src/libswf/tag_stubs.c`:3183-3244 | `ng_getTextFieldIdx` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | — | 0/0/44 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 44L → bw |  |
 | `SWFModernRuntime/src/rendering/render_webgpu.c`:75-100 | — | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/16 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 16L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:872-890 | — | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/13 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 13L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:914-951 | — | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/15 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 15L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:1036-1039 | `create_dummy_texture` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:1044-1297 | `create_dummy_texture` | `defined(__EMSCRIPTEN__)` | — | 0/0/144 | `defined(__EMSCRIPTEN__)` 144L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:1399-1402 | `render_webgpu_init` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:1523-1543 | `render_webgpu_init` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/18 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 18L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:2096-2101 | `build_static_bitmap_pools` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/4 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 4L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:2571-2578 | `create_buffers_and_upload` | `defined(__EMSCRIPTEN__)` | — | 0/0/4 | `defined(__EMSCRIPTEN__)` 4L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:3551-3610 | `render_webgpu_upload_stage_transform` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/14 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 14L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:3618-3644 | `render_webgpu_open_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/22 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 22L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:3668-3680 | `render_webgpu_open_pass` | `defined(__EMSCRIPTEN__)` | `else of render_webgpu.c:3662` | 0/–/7 | `defined(__EMSCRIPTEN__)` 7L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5643-5664 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/15 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 15L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5668-5670 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5672-5680 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5682-5697 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/8 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 8L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5705-5720 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:9083-9088 | `render_webgpu_free` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/4 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 4L → bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:9192-9315 | `render_webgpu_save_png` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/97 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 97L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:985-1003 | — | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/13 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 13L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:1027-1064 | — | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/15 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 15L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:1149-1152 | `create_dummy_texture` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:1157-1410 | `create_dummy_texture` | `defined(__EMSCRIPTEN__)` | — | 0/0/144 | `defined(__EMSCRIPTEN__)` 144L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:1512-1515 | `render_webgpu_init` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/2 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 2L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:1636-1656 | `render_webgpu_init` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/18 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 18L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:2301-2306 | `build_static_bitmap_pools` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/4 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 4L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:2776-2783 | `create_buffers_and_upload` | `defined(__EMSCRIPTEN__)` | — | 0/0/4 | `defined(__EMSCRIPTEN__)` 4L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:3756-3815 | `render_webgpu_upload_stage_transform` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/14 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 14L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:3823-3849 | `render_webgpu_open_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/22 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 22L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:3873-3885 | `render_webgpu_open_pass` | `defined(__EMSCRIPTEN__)` | `else of render_webgpu.c:3867` | 0/–/7 | `defined(__EMSCRIPTEN__)` 7L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5878-5899 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/15 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 15L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5903-5905 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/1 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 1L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5907-5915 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5917-5932 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/8 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 8L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5940-5955 | `render_webgpu_close_pass` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/5 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 5L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:9318-9323 | `render_webgpu_free` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/4 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 4L → bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:9427-9550 | `render_webgpu_save_png` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | — | 0/0/97 | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` 97L → bw |  |
 | `SWFRecomp/wasm_wrappers/main.c`:26-87 | — | `defined(__EMSCRIPTEN__)` | — | 0/0/31 | `defined(__EMSCRIPTEN__)` 31L → bw |  |
 
 ## Secondary: graphics-native vs no-graphics asymmetry
@@ -404,17 +400,17 @@ population the graphics-per-change CI policy already covers.
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
-| `SWFModernRuntime/src/actionmodern/action.c`:15633-15636 | `bd1_timeline_list` | `!defined(NO_GRAPHICS)` | — | 0/2/2 | `!defined(NO_GRAPHICS)` 2L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:15641-15643 | `bd1_timeline_list` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:15657-15661 | `bd1_timeline_list` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:34787-34795 | `actionIterateTextFieldGlyphs` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:34935-35391 | `actionIterateTextFieldGlyphs` | `!defined(NO_GRAPHICS)` | — | 0/341/341 | `!defined(NO_GRAPHICS)` 341L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:71954-71956 | `actionSetTarget` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:71974-71976 | `actionSetTarget` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:71987-71989 | `actionSetTarget` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:72116-72118 | `actionSetTarget` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:88215-88222 | `actionWaitForFrame` | `!defined(NO_GRAPHICS)` | — | 0/4/4 | `!defined(NO_GRAPHICS)` 4L → gn,bw |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:88329-88338 | `actionWaitForFrame2` | `!defined(NO_GRAPHICS)` | — | 0/4/4 | `!defined(NO_GRAPHICS)` 4L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:15613-15616 | `bd1_timeline_list` | `!defined(NO_GRAPHICS)` | — | 0/2/2 | `!defined(NO_GRAPHICS)` 2L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:15621-15623 | `bd1_timeline_list` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:15637-15641 | `bd1_timeline_list` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:34770-34778 | `actionIterateTextFieldGlyphs` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:34918-35374 | `actionIterateTextFieldGlyphs` | `!defined(NO_GRAPHICS)` | — | 0/341/341 | `!defined(NO_GRAPHICS)` 341L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:72000-72002 | `actionSetTarget` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:72020-72022 | `actionSetTarget` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:72033-72035 | `actionSetTarget` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:72162-72164 | `actionSetTarget` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:88284-88291 | `actionWaitForFrame` | `!defined(NO_GRAPHICS)` | — | 0/4/4 | `!defined(NO_GRAPHICS)` 4L → gn,bw |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:88398-88407 | `actionWaitForFrame2` | `!defined(NO_GRAPHICS)` | — | 0/4/4 | `!defined(NO_GRAPHICS)` 4L → gn,bw |  |
 
 #### `SWFModernRuntime/src/audio/audio.c` — 1
 
@@ -432,7 +428,7 @@ population the graphics-per-change CI policy already covers.
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
-| `SWFModernRuntime/src/avm2/avm2_display.c`:20341-23554 | `avm2_cpu_dump_frame` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | — | 0/1970/1955 | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` 1947/1970/1955L → gn,bw |  |
+| `SWFModernRuntime/src/avm2/avm2_display.c`:20270-23608 | `avm2_cpu_dump_frame` | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` | — | 0/2076/2061 | `defined(OFFSCREEN_RENDER) \|\| (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))` 2053/2076/2061L → gn,bw |  |
 
 #### `SWFModernRuntime/src/avm2/avm2_main.c` — 2
 
@@ -473,7 +469,7 @@ population the graphics-per-change CI policy already covers.
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
-| `SWFModernRuntime/src/libswf/swf.c`:1-2212 | — | `!defined(NO_GRAPHICS)` | — | 0/675/905 | `!defined(NO_GRAPHICS)` 743/675/905L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1-2161 | — | `!defined(NO_GRAPHICS)` | — | 0/675/918 | `!defined(NO_GRAPHICS)` 784/675/918L → gn,bw |  |
 
 #### `SWFModernRuntime/src/libswf/tag.c` — 11
 
@@ -481,23 +477,23 @@ population the graphics-per-change CI policy already covers.
 |---|---|---|---|---|---|---|
 | `SWFModernRuntime/src/libswf/tag.c`:20-23 | — | `!defined(NO_GRAPHICS)` | — | 0/2/2 | `!defined(NO_GRAPHICS)` 2L → gn,bw |  |
 | `SWFModernRuntime/src/libswf/tag.c`:2968-6524 | `upgrade_attached_clip_initialized` | `!defined(NO_GRAPHICS)` | — | 0/2160/2122 | `!defined(NO_GRAPHICS)` 1880/2160/2122L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:8079-10524 | `tagFlushPendingEnterFrame` | `!defined(NO_GRAPHICS)` | — | 0/1446/1446 | `!defined(NO_GRAPHICS)` 1412/1446/1446L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:10526-10592 | `tf_draw_filtered_root_entry` | `!defined(NO_GRAPHICS)` | — | 0/49/49 | `!defined(NO_GRAPHICS)` 49L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:10594-10666 | `attached_mc_world_cxform` | `!defined(NO_GRAPHICS)` | — | 0/59/59 | `!defined(NO_GRAPHICS)` 59L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:11184-11347 | `tagRerenderFrame` | `!defined(NO_GRAPHICS)` | — | 0/93/106 | `!defined(NO_GRAPHICS)` 106/93/106L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:11691-11754 | `tagShowFrame` | `!defined(NO_GRAPHICS)` | — | 0/3/33 | `!defined(NO_GRAPHICS)` 14/3/33L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:11756-12295 | `tagShowFrame` | `!defined(NO_GRAPHICS)` | — | 0/335/345 | `!defined(NO_GRAPHICS)` 345/335/345L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:16469-16471 | `tagRemoveObject` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:16677-16679 | `tagRemoveObject2` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
-| `SWFModernRuntime/src/libswf/tag.c`:18287-18299 | `ng_registerBitmapMetadata` | `!defined(NO_GRAPHICS)` | — | 0/10/10 | `!defined(NO_GRAPHICS)` 10L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:8079-10525 | `tagFlushPendingEnterFrame` | `!defined(NO_GRAPHICS)` | — | 0/1447/1447 | `!defined(NO_GRAPHICS)` 1413/1447/1447L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:10527-10593 | `tf_draw_filtered_root_entry` | `!defined(NO_GRAPHICS)` | — | 0/49/49 | `!defined(NO_GRAPHICS)` 49L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:10595-10667 | `attached_mc_world_cxform` | `!defined(NO_GRAPHICS)` | — | 0/59/59 | `!defined(NO_GRAPHICS)` 59L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:11185-11348 | `tagRerenderFrame` | `!defined(NO_GRAPHICS)` | — | 0/93/106 | `!defined(NO_GRAPHICS)` 106/93/106L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:11692-11755 | `tagShowFrame` | `!defined(NO_GRAPHICS)` | — | 0/3/33 | `!defined(NO_GRAPHICS)` 14/3/33L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:11757-12296 | `tagShowFrame` | `!defined(NO_GRAPHICS)` | — | 0/335/345 | `!defined(NO_GRAPHICS)` 345/335/345L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:16533-16535 | `tagRemoveObject` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:16741-16743 | `tagRemoveObject2` | `!defined(NO_GRAPHICS)` | — | 0/1/1 | `!defined(NO_GRAPHICS)` 1L → gn,bw |  |
+| `SWFModernRuntime/src/libswf/tag.c`:18351-18363 | `ng_registerBitmapMetadata` | `!defined(NO_GRAPHICS)` | — | 0/10/10 | `!defined(NO_GRAPHICS)` 10L → gn,bw |  |
 
 #### `SWFModernRuntime/src/rendering/render_webgpu.c` — 3
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | triage |
 |---|---|---|---|---|---|---|
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:1374-1376 | `render_webgpu_init` | `!defined(OFFSCREEN_RENDER)` | — | 1/0/1 | `!defined(OFFSCREEN_RENDER)` 1L → ng,bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5726-5731 | `render_webgpu_close_pass` | `!defined(OFFSCREEN_RENDER)` | — | 2/0/2 | `!defined(OFFSCREEN_RENDER)` 2L → ng,bw |  |
-| `SWFModernRuntime/src/rendering/render_webgpu.c`:5735-5737 | `render_webgpu_close_pass` | `!defined(OFFSCREEN_RENDER)` | — | 1/0/1 | `!defined(OFFSCREEN_RENDER)` 1L → ng,bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:1487-1489 | `render_webgpu_init` | `!defined(OFFSCREEN_RENDER)` | — | 1/0/1 | `!defined(OFFSCREEN_RENDER)` 1L → ng,bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5961-5966 | `render_webgpu_close_pass` | `!defined(OFFSCREEN_RENDER)` | — | 2/0/2 | `!defined(OFFSCREEN_RENDER)` 2L → ng,bw |  |
+| `SWFModernRuntime/src/rendering/render_webgpu.c`:5970-5972 | `render_webgpu_close_pass` | `!defined(OFFSCREEN_RENDER)` | — | 1/0/1 | `!defined(OFFSCREEN_RENDER)` 1L → ng,bw |  |
 
 #### `SWFRecomp/wasm_wrappers/main.c` — 1
 
@@ -514,19 +510,19 @@ that decide the site.
 
 | site | function | condition | enclosing | lines ng/gn/bw | arms (size → configs) | depends | triage |
 |---|---|---|---|---|---|---|---|
-| `SWFModernRuntime/include/avm2/avm2_globals.h`:900-903 | `avm2_button_state_child` | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` | `!defined(AVM2_GLOBALS_H)` | 0/0/0 | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` 2L → gn?,bw? | `AVM2_GLOBALS_H`, `SWF_HARNESS_WITH_AUDIO` |  |
-| `SWFModernRuntime/include/rendering/render_webgpu.h`:613-638 | `render_webgpu_bitmap_fill_style_word` | `defined(SWF_FRAME_DIGEST) && defined(__EMSCRIPTEN__)` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | –/–/0 | `defined(SWF_FRAME_DIGEST) && defined(__EMSCRIPTEN__)` 14L → bw?; `(else)` 4L → bw? | `SWF_FRAME_DIGEST` |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:172-183 | `ecmaToUint32` | `defined(_WIN32)` | `!defined(MOCK_PLATFORM)` | 0/0/0 | `defined(_WIN32)` 1L → ng?,gn?,bw?; `defined(__APPLE__)` 1L → ng?,gn?,bw?; `defined(__EMSCRIPTEN__)` 1L → bw?; `(else)` 1L → ng?,gn? | `MOCK_PLATFORM`, `_WIN32`, `__APPLE__` |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:903-919 | `actionSetTimeoutJmp` | `!defined(__EMSCRIPTEN__) && (defined(__linux__) \|\| defined(__APPLE__))` | — | 0/0/0 | `!defined(__EMSCRIPTEN__) && (defined(__linux__) \|\| defined(__APPLE__))` 15L → ng?,gn? | `__APPLE__`, `__linux__` |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:7581-7919 | `actionEI_call` | `defined(WITH_AP) && !defined(__EMSCRIPTEN__)` | — | 0/0/0 | `defined(WITH_AP) && !defined(__EMSCRIPTEN__)` 256L → ng?,gn? | `WITH_AP` |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:29556-29561 | `actionAvm1ChildSetRootPosition` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | `defined(SWF_AVM2)` | 0/0/2 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 2L → bw? | `SWF_AVM2` |  |
-| `SWFModernRuntime/src/actionmodern/action.c`:52701-52734 | `ensureGlobalInit` | `defined(__EMSCRIPTEN__)` | — | 0/0/10 | `defined(__EMSCRIPTEN__)` 10L → bw; `defined(WITH_AP)` 8L → ng?,gn? | `WITH_AP` |  |
+| `SWFModernRuntime/include/avm2/avm2_globals.h`:907-910 | `avm2_button_state_child` | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` | `!defined(AVM2_GLOBALS_H)` | 0/0/0 | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` 2L → gn?,bw? | `AVM2_GLOBALS_H`, `SWF_HARNESS_WITH_AUDIO` |  |
+| `SWFModernRuntime/include/rendering/render_webgpu.h`:614-639 | `render_webgpu_bitmap_fill_style_word` | `defined(SWF_FRAME_DIGEST) && defined(__EMSCRIPTEN__)` | `defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)` | –/–/0 | `defined(SWF_FRAME_DIGEST) && defined(__EMSCRIPTEN__)` 14L → bw?; `(else)` 4L → bw? | `SWF_FRAME_DIGEST` |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:173-184 | `ecmaToUint32` | `defined(_WIN32)` | `!defined(MOCK_PLATFORM)` | 0/0/0 | `defined(_WIN32)` 1L → ng?,gn?,bw?; `defined(__APPLE__)` 1L → ng?,gn?,bw?; `defined(__EMSCRIPTEN__)` 1L → bw?; `(else)` 1L → ng?,gn? | `MOCK_PLATFORM`, `_WIN32`, `__APPLE__` |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:904-920 | `actionSetTimeoutJmp` | `!defined(__EMSCRIPTEN__) && (defined(__linux__) \|\| defined(__APPLE__))` | — | 0/0/0 | `!defined(__EMSCRIPTEN__) && (defined(__linux__) \|\| defined(__APPLE__))` 15L → ng?,gn? | `__APPLE__`, `__linux__` |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:7596-7934 | `actionEI_call` | `defined(WITH_AP) && !defined(__EMSCRIPTEN__)` | — | 0/0/0 | `defined(WITH_AP) && !defined(__EMSCRIPTEN__)` 256L → ng?,gn? | `WITH_AP` |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:29539-29544 | `actionAvm1ChildSetRootPosition` | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` | `defined(SWF_AVM2)` | 0/0/2 | `!defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)` 2L → bw? | `SWF_AVM2` |  |
+| `SWFModernRuntime/src/actionmodern/action.c`:52747-52780 | `ensureGlobalInit` | `defined(__EMSCRIPTEN__)` | — | 0/0/10 | `defined(__EMSCRIPTEN__)` 10L → bw; `defined(WITH_AP)` 8L → ng?,gn? | `WITH_AP` |  |
 | `SWFModernRuntime/src/actionmodern/rando_ap_wasm.c`:17-133 | — | `defined(WITH_AP) && defined(__EMSCRIPTEN__)` | — | 0/0/0 | `defined(WITH_AP) && defined(__EMSCRIPTEN__)` 84L → bw? | `WITH_AP` |  |
 | `SWFModernRuntime/src/avm2/avm2_media.c`:426-466 | `avm2_media_register_mixer_transform` | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` | — | 0/0/0 | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` 33L → gn?,bw? | `SWF_HARNESS_WITH_AUDIO` |  |
 | `SWFModernRuntime/src/avm2/avm2_media.c`:876-878 | `sound_play` | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` | — | 0/0/0 | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` 1L → gn?,bw? | `SWF_HARNESS_WITH_AUDIO` |  |
 | `SWFModernRuntime/src/avm2/avm2_net.c`:2569-2571 | `ns_video_tick` | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` | — | 0/0/0 | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` 1L → gn?,bw? | `SWF_HARNESS_WITH_AUDIO` |  |
 | `SWFModernRuntime/src/avm2/avm2_net.c`:2597-2600 | `avm2_net_netstream_audio_window` | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` | — | 0/0/0 | `defined(SWF_HARNESS_WITH_AUDIO) && !defined(NO_GRAPHICS)` 2L → gn?,bw? | `SWF_HARNESS_WITH_AUDIO` |  |
-| `SWFModernRuntime/src/libswf/swf.c`:1743-1747 | `tagMain` | `defined(OFFSCREEN_RENDER) && defined(MAX_FRAMES)` | `!defined(NO_GRAPHICS)` | –/0/1 | `defined(OFFSCREEN_RENDER) && defined(MAX_FRAMES)` 1L → gn?; `(else)` 1L → bw,gn? | `MAX_FRAMES` |  |
+| `SWFModernRuntime/src/libswf/swf.c`:1692-1696 | `tagMain` | `defined(OFFSCREEN_RENDER) && defined(MAX_FRAMES)` | `!defined(NO_GRAPHICS)` | –/0/1 | `defined(OFFSCREEN_RENDER) && defined(MAX_FRAMES)` 1L → gn?; `(else)` 1L → bw,gn? | `MAX_FRAMES` |  |
 | `SWFModernRuntime/src/memory/heap.c`:52-89 | — | `defined(__wasi__)` | — | 0/0/0 | `defined(__wasi__)` 1L → ng?,gn?,bw?; `defined(__EMSCRIPTEN__) && defined(SWF_AVM2)` 1L → bw?; `defined(__EMSCRIPTEN__)` 1L → bw?; `!defined(__LP64__)` 1L → ng?,gn?; `(else)` 1L → ng?,gn? | `SWF_AVM2`, `__LP64__`, `__wasi__` |  |
 | `SWFModernRuntime/src/memory/heap.c`:189-280 | `heap_shutdown` | `defined(__EMSCRIPTEN__) && defined(HEAP_TRACK_SITES)` | `else of heap.c:91` | 0/0/0 | `defined(__EMSCRIPTEN__) && defined(HEAP_TRACK_SITES)` 88L → bw? | `HEAP_PASSTHROUGH`, `HEAP_TRACK_SITES` |  |
 | `SWFModernRuntime/src/memory/heap.c`:366-368 | `heap_alloc` | `defined(__EMSCRIPTEN__) && defined(HEAP_TRACK_SITES)` | `else of heap.c:91` | 0/0/0 | `defined(__EMSCRIPTEN__) && defined(HEAP_TRACK_SITES)` 1L → bw? | `HEAP_PASSTHROUGH`, `HEAP_TRACK_SITES` |  |
@@ -722,9 +718,12 @@ from this section.
 
 ## State after the December 2026 ladder (2026-12-23)
 
-The `triage` column above is current for all 121 flagged sites: 32 `OPEN`, 71
-`closed`, 18 `unprobed`. The root timeline's end-of-movie wrap promotion is now
-in every `swf.c` build and no longer appears.
+The `triage` column above is current for all 118 flagged sites: 28 `OPEN`, 72
+`closed`, 18 `unprobed`. Now in every `swf.c` build, so no longer listed: the
+root timeline's end-of-movie wrap promotion, the text-field methods
+`setTextFormat`, `replaceText` and `replaceSel`, the event pumps (LoadVars,
+LocalConnection, sound-complete, NetStream, NetConnection), and the rewind
+cleanup in `ng_runPendingRootGoto`.
 
 Behaviour that is still CI-only and that a browser run shows (each row was run
 with `tools/browser-test/child_probe`, on the build that has the wrap promotion;
@@ -732,9 +731,7 @@ only `string_paths_variable_scopes` was also run on the build before it):
 
 | Gap | Row that differs in the browser |
 |---|---|
-| Text-field methods `setTextFormat`, `replaceSel` (and `replaceText`, by reading) do nothing | `textfield_set_text_format_args`, `edittext_set_text_same`, `selection` |
 | `call("/mc:frame")` runs in the root, not the clip | `call` |
-| `LoadVars.onData` and `LocalConnection.onStatus` never fire (sound-complete and NetStream pumps sit in the same block) | `lv_ondata_type1_args`, `lc_onstatus_type1_args` |
 | Children a looping sprite drops get no unload | `action_execution_order_test12` |
 | Loaded movies: `enterFrame` of a loaded shell, `_root` lookup from one, MovieClipLoader events | `avm1_loaded_shell_consumers_seq`, `avm1_loaded_shell_root_lookup`, `avm1_mcl_load_tick` |
 | `_droptarget` is never written | `droptarget_scripted` (earlier session) |
