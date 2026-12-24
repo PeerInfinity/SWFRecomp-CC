@@ -436,6 +436,9 @@ fully-unparseable case. Prefix-parsing may still be right for SWF4 arithmetic, b
 pass → `ruffle_matched`; that trade is declined. `set_property_values/swf4` stays failing until
 a Flash-exact SWF4 `setProperty` arc lands.
 
+**Landed (s32, w1-avm1-target-paths).** SWF4 `setProperty` now matches Flash and both rows pass; see the s32 entry on
+target paths and SWF 4 `setProperty` at the end of this file.
+
 **Decision**: keep Flash's behaviour. The version gate is the mechanism; a sweep
 for a change to a version-gated coercion helper must be selected by SWF VERSION,
 not by feature name (the original sweep covered `actionscript.all` and
@@ -2077,3 +2080,20 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre
 - **Turned bitmaps at HIGH** are antialiased with 16 points per pixel (`regression/avm2_turned_bitmap_high`, `from_shumway/acid/acid-image`).
 - **A shrunk smoothed bitmap** does not blend its first and last texels: `attachBitmap` takes one texel, an AVM2 `Bitmap` the mean over the pixel's
   area (`regression/avm1_attach_bitmap_high`, `avm2_bitmap_objects_high`). UNVERIFIED: a turned AVM2 `Bitmap`.
+
+## s32 AVM1 target paths (SWF 5+) and SWF 4 `setProperty` (s32 w1-avm1-target-paths, 2026-12-24)
+
+Captures: the goldens `avm1/target_paths/swf5`, `swf6` and `avm1/set_property_values/swf4`, all byte-identical to FP32
+(`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance.md`; `set_property_values/swf4` with `--log-warnings`). Ruffle's own
+output is each test's `output.ruffle.txt`. **Decision for all:** match Flash. Prune criterion: upstream drops `known_failure` from the three tests.
+
+- **Dots after a level name** belong to the name: `_level0..`, `_flash0...:` and `_level0..:_flash0` are level 0, because the number is read leniently.
+  Ruffle ends the name at the first dot and fails.
+- **A `/` that ends the path after a `:`** is ignored: `_level0:_level0:/`, `a/_flash0:/`. Ruffle fails.
+- **A primitive on the path** makes the debug player print `Parameters of primitive types are no longer coerced into the required type - Object.` for
+  `getProperty` and `SetTarget`. Ruffle prints nothing. FP32 prints it for `eval` paths too (gnash `getvariable-v6..8`, `path_format_test`), but
+  those goldens were taken without the line, so we do not print it there.
+- **SWF 4 `setProperty`** keeps the property for a string that is not a whole number (`"10x"`, `""`) and for an object, which also prints
+  `Warning: Object is not a function` (100 times, then `Warning: Reached warning limit of 100`). `_name` of an object is `""`. Ruffle stores 0 for the strings.
+- **SWF 4 scales** are read from the 16.16 matrix: `_xscale = 2` reads 1.9989013671875, `-5` reads 4.998779296875. `_rotation` reads 90 while `_xscale` is 0.
+- UNVERIFIED: SWF 4 `_rotation` of a clip with a non-zero scale (ours: the value set), and which SWF 4 strings with spaces, signs or exponents are numbers.
