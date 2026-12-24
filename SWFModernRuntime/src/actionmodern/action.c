@@ -64982,13 +64982,10 @@ void actionSetMember(SWFAppContext* app_context)
 				value_var.type = ACTION_STACK_VALUE_F64;
 				VAL(double, &value_var.data.numeric_value) = (double)ival;
 			}
-			// TextField restrict setter: coerce to string or null.
-			// Flash/Ruffle: null/undefined/empty-string → null (no restriction);
-			// any non-string is ToString-coerced. The AVM1 edittext_restrict
-			// test verifies `text.restrict = ""` produces a null getter — that
-			// expectation is authoritative; the gnash actionscript.all
-			// TextField-vN expectation that "" round-trips as a string is
-			// internally inconsistent with this corpus.
+			// TextField restrict setter: null and undefined give null, anything else
+			// its string. An empty string is kept, except through SWF 8 on a field
+			// that has no restriction, where it stays null (FP32,
+			// regression/avm1_textfield_restrict_empty_v6 to _v10).
 			if (prop_name_len == 8 && strncmp(prop_name, "restrict", 8) == 0
 				&& MC_IS_TEXTFIELD(mc))
 			{
@@ -64997,14 +64994,21 @@ void actionSetMember(SWFAppContext* app_context)
 					value_var.type = ACTION_STACK_VALUE_NULL;
 					value_var.str_size = 0;
 					value_var.data.numeric_value = 0;
-				} else if (value_var.type == ACTION_STACK_VALUE_STRING && value_var.str_size == 0) {
-					value_var.type = ACTION_STACK_VALUE_NULL;
-					value_var.data.numeric_value = 0;
 				} else if (value_var.type != ACTION_STACK_VALUE_STRING) {
 					char _rc_buf[17];
 					pushVar(app_context, &value_var);
 					convertString(app_context, _rc_buf);
 					popVar(app_context, &value_var);
+				}
+				if (value_var.type == ACTION_STACK_VALUE_STRING && value_var.str_size == 0
+				    && EFFECTIVE_SWF_VERSION() <= 8)
+				{
+					ASObject* _rs_props = (ASObject*) mc->dynamic_props;
+					ActionVar* _rs_cur = _rs_props != NULL ? getProperty(_rs_props, "restrict", 8) : NULL;
+					if (_rs_cur == NULL || _rs_cur->type != ACTION_STACK_VALUE_STRING) {
+						value_var.type = ACTION_STACK_VALUE_NULL;
+						value_var.data.numeric_value = 0;
+					}
 				}
 			}
 			// cacheAsBitmap is a boolean accessor (FP32 observers.v8/v9/v10: "W" reads back true).
@@ -65647,6 +65651,13 @@ void actionDelete(SWFAppContext* app_context)
 			if (mc != NULL && prop_name != NULL &&
 			    prop_name_len == 8 && memcmp(prop_name, "tabIndex", 8) == 0 &&
 			    !(mc == &root_movieclip && g_tab_root_raw)) {
+				PUSH(ACTION_STACK_VALUE_BOOLEAN, 0ULL);
+				return;
+			}
+			// The same holds for every native member of a text field (FP32,
+			// regression/avm1_textfield_delete_native_v6, _v8).
+			if (mc != NULL && prop_name != NULL && MC_IS_TEXTFIELD(mc) &&
+			    isNativeTextFieldProperty(prop_name, prop_name_len)) {
 				PUSH(ACTION_STACK_VALUE_BOOLEAN, 0ULL);
 				return;
 			}
@@ -87522,7 +87533,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					// live on TextField.prototype as placeholders — we mirror them on the
 					// instance's dynamic_props for read/write but hasOwnProperty must return
 					// false for them to match Flash.
-					if (_hop_props->native_type == NATIVE_TEXTFIELD &&
+					if ((MC_IS_TEXTFIELD(mc) || _hop_props->native_type == NATIVE_TEXTFIELD) &&
 					    isNativeTextFieldProperty(_hop_name, _hop_len)) {
 						_hop_result = 0;
 					} else {

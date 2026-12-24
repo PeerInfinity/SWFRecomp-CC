@@ -465,32 +465,12 @@ auto-promoted (not in ignored).
 
 ---
 
-### TextField-v6 / TextField-v7 / TextField-v8 (actionscript.all) — `tf.restrict = ""` (2 diff lines each)
+### TextField-v6 / TextField-v7 / TextField-v8 (actionscript.all) — `tf.restrict = ""` — RESOLVED s31
 
-**Example diff:**
-```
-- 264  PASSED: tf.restrict == "" [./TextField.as:550]
-+ 264  FAILED: expected: "" obtained: null [./TextField.as:550]
-- 265  PASSED: typeof(tf.restrict) == 'string' [./TextField.as:551]
-+ 265  FAILED: expected: 'string' obtained: null [./TextField.as:551]
-```
-
-**Root cause.** Gnash's `TextField.as` asserts (`check_equals`, not
-`xcheck`) that `tf.restrict = ""` round-trips as `""` of typeof
-`'string'`. The AVM1 corpus's `edittext_restrict` test (with its own
-verified-against-Flash `output.txt`) asserts the opposite — after
-`text.restrict = ''` the getter returns `null` (line: `Restrict get:
-'null'`). Ruffle's source (`core/src/avm1/globals/text_field.rs`)
-collapses empty STRING to `None`, matching the AVM1 expected output.
-Implementing the Gnash behaviour ("" → string "") regresses
-`edittext_restrict` from PASS to output_mismatch, costing 1 line on
-that test against gaining 2 lines per TextField-vN version. Net AVM1
-loss outweighs net Gnash gain even ignoring the authoritative-test
-question.
-
-**Decision.** Accept. We follow Flash/Ruffle: `""` → NULL. The 2 lines
-per version are part of TextField-vN's permanent diff set and won't
-get closed unless the Gnash test is itself updated upstream.
+**RESOLVED (s31):** the two goldens never disagreed. Through SWF 8 an empty string leaves `null` on a field without a restriction
+(`avm1/edittext_restrict` sets it after `null`) and reads back as `""` on a field that has one (`TextField.as:550`); from SWF 9 it is always `""`.
+FP32 captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/restrict-empty/`; fixtures `regression/avm1_textfield_restrict_empty_v*`.
+The rows are still `ruffle_matched`, on other lines.
 
 ### sound (misc-swfc.all) — RESOLVED s26 (was: interactive Flash session trace, no sound-position simulation)
 
