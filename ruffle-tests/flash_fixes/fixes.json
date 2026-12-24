@@ -1406,5 +1406,16 @@
     "reason": "with_audio on and num_ticks 25 to 27, as the recording ran (maintainer, 2026-12-24).",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 tests recorded on Windows or with a device, graded against Linux Flash",
     "added": "2026-12-24"
+  },
+  {
+    "test": "from_shumway/flash_net_SharedObject",
+    "file": "output.txt",
+    "upstream_sha256": "03c342ba4928d3eafb7014ebffbc693f2fa4e2db07cbf45aca48605b35347537",
+    "fix": "from_shumway/flash_net_SharedObject/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_shumway__flash_net_SharedObject.r1.txt; on Windows: SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/SharedObject.win.txt (identical)",
+    "reason": "Flash Player 32 prints 50 for the size of the stored data on Linux and on Windows; the golden says 24.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 the size of an AMF0 SharedObject",
+    "added": "2026-12-24"
   }
 ]

@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 128,
+ "fixes_entries": 129,
  "reports": [
   {
    "test": "avm1/form_loader_encoding_2",
@@ -632,6 +632,14 @@
    "kind": "image",
    "strength": "image",
    "report": "from_shumway/doubleAndRegister.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/flash_net_SharedObject",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "strong",
+   "report": "from_shumway/flash_net_SharedObject.md",
    "fixes_entries": 1
   },
   {

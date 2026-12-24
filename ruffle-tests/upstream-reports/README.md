@@ -2,13 +2,14 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 2 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 127 are not worth filing one by one: 58 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 69 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 127 are not worth filing one by one: 58 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 69 are pixel goldens, judged separately.
 
 ## The findings
 
 **Worth filing** (trace, strong: a clear FP32 disproof of a deterministic golden, nothing found upstream):
 - [`avm1/movieclip_hittest_shapeflag`](avm1/movieclip_hittest_shapeflag.md): three `hitTest(x, y, true)` calls are false in FP32 and true in the golden; Linux (pinned twice, unpinned) and Windows agree. Upstream: none found; possibly related ([#3244](https://github.com/ruffle-rs/ruffle/issues/3244)): nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the current and the previous frame, which could explain the three false results; unverified.
 - [`from_shumway/acid/acid-bitmap-fill`](from_shumway/acid/acid-bitmap-fill.md): the golden is a quality=low recording but the test runs at high: FP32 LOW is 3 channels from it, FP32 HIGH 298,085; Windows HIGH is within 4 channels of Linux.
+- [`from_shumway/flash_net_SharedObject`](from_shumway/flash_net_SharedObject.md): FP32 prints 50 for the size of the stored AMF0 data on Linux and on Windows; the golden says 24 and Ruffle prints 42. Upstream: none found; possibly related ([PR #12081](https://github.com/ruffle-rs/ruffle/pull/12081)): searched 2026-12-24. PR #12081 (merged) added `SharedObject.size`; the test is marked `known_failure`.
 
 **Known upstream** (the same finding is in an open Ruffle issue or PR; don't file):
 - [`avm1/goto_rewind_movieclip_replace`](avm1/goto_rewind_movieclip_replace.md): FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` rewind; Linux and Windows agree, and FP32 equals Ruffle's own output. Upstream: known upstream ([PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344)): PR #25344 (open) swaps in a Flash-recorded golden with the same finding, tried in 12 Flash versions. Don't file; our `flash_fixes` entry becomes redundant when it merges.
@@ -25,12 +26,12 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## What is counted
 
-**130 reports:**
-- 116 tests with a `flash_fixes` correction (128 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**131 reports:**
+- 117 tests with a `flash_fixes` correction (129 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 12 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 26, image 69, image/toml 1, nondeterministic 2, trace 32. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 26, image 69, image/toml 1, nondeterministic 2, trace 33. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -119,6 +120,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_shumway/acid/acid-gradient-2` | image | image | flash_fixes ×1 | 3,002 ch over tol 1 (max Δ 255) |  | [report](from_shumway/acid/acid-gradient-2.md) |
 | `from_shumway/acid/acid-large` | image | image | flash_fixes ×1 | 178,720 ch over tol 11 (max Δ 115) |  | [report](from_shumway/acid/acid-large.md) |
 | `from_shumway/doubleAndRegister` | image | image | flash_fixes ×1 | 772 ch over tol 0 (max Δ 255) |  | [report](from_shumway/doubleAndRegister.md) |
+| `from_shumway/flash_net_SharedObject` | trace | strong | flash_fixes ×1 | +1 / −1 lines | none found; possibly related: [PR #12081](https://github.com/ruffle-rs/ruffle/pull/12081) | [report](from_shumway/flash_net_SharedObject.md) |
 | `from_shumway/gradientTransform` | image | image | flash_fixes ×1 | 9 ch over tol 3 (max Δ 15) |  | [report](from_shumway/gradientTransform.md) |
 | `from_shumway/invalidClipDepth` | image | image | flash_fixes ×1 | 1,800 ch over tol 0 (max Δ 1) |  | [report](from_shumway/invalidClipDepth.md) |
 | `from_shumway/timeline/nav/clipDepth` | config | host-dependent or trivial (harness config: `num_ticks` 3 cuts a 4-tick golden) | flash_fixes ×1 | test.toml +1 / −1 lines | already tracked: [#12142](https://github.com/ruffle-rs/ruffle/issues/12142) | [report](from_shumway/timeline/nav/clipDepth.md) |
@@ -173,7 +175,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 128 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 129 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -305,3 +307,4 @@ All 128 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 126 | `from_avmplus/as3/Types/Number/cos` | `output.txt` | trace | 2026-12-24 | [report](from_avmplus/as3/Types/Number/cos.md) |
 | 127 | `avm2/error_1034_debug_string` | `test.toml` | toml | 2026-12-24 | [report](avm2/error_1034_debug_string.md) |
 | 128 | `avm2/soundchannel_soundcomplete` | `test.toml` | toml | 2026-12-24 | [report](avm2/soundchannel_soundcomplete.md) |
+| 129 | `from_shumway/flash_net_SharedObject` | `output.txt` | trace | 2026-12-24 | [report](from_shumway/flash_net_SharedObject.md) |

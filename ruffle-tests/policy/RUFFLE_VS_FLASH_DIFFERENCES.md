@@ -2065,6 +2065,14 @@ kept beside them as `output.recorded-on-another-host.txt`. A future camera or mi
 Settings only (same ruling): `avm2/error_1034_debug_string` gets the time zone of its recording, `avm2/soundchannel_soundcomplete` a sound device and two more ticks.
 **Prune criterion:** upstream records these tests on Linux, or we start to imitate a Windows machine.
 
+## s32 the size of an AMF0 SharedObject (2026-12-24)
+
+`from_shumway/flash_net_SharedObject` stores one number with `defaultObjectEncoding = AMF0` and prints `SharedObject.size`. Flash Player 32 prints 50
+on Linux and on Windows; the golden says 24 and Ruffle prints 42 (`output.ruffle.txt`).
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_shumway__flash_net_SharedObject.r1.txt` (Linux),
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/SharedObject.win.txt` (Windows).
+**Decision:** match Flash; `flash_fixes` replaces the golden. **Prune criterion:** upstream ships the 50.
+
 ## s32 Edges of `attachBitmap`, loaded images and turned bitmaps (s32 w1-bitmap-edges, 2026-12-24)
 
 Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/avm1_loaded_image.{high,low}.lnx.png`,

@@ -68,9 +68,6 @@
 #   avm1movie               `ruffle_matched` 1/13 — an AVM1Movie loaded into an
 #                           AVM2 stage; 12 of 13 lines diverge, i.e. the whole
 #                           body of the test. The largest of the five.
-#   flash_net_SharedObject  `ruffle_matched` 3/4 — one line. SharedObject
-#                           persistence has no backing store in this runner
-#                           (cf. `shared_object` in the global list).
 #   flash_text_TextField2   `ruffle_matched` 9/18, and we emit 14 lines to
 #                           Flash's 18 — a TextField metrics/line-count
 #                           divergence, not a crash.
@@ -87,6 +84,5 @@
 MaskTest-3
 avm1movie
 esc
-flash_net_SharedObject
 flash_text_TextField2
 getobjectsunderpoint

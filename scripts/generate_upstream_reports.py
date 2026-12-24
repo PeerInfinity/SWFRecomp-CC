@@ -106,6 +106,8 @@ STRONG = {
                                         "Linux (pinned twice, unpinned) and Windows agree",
     "from_shumway/acid/acid-bitmap-fill": "the golden is a quality=low recording but the test runs at high: FP32 LOW is 3 "
                                           "channels from it, FP32 HIGH 298,085; Windows HIGH is within 4 channels of Linux",
+    "from_shumway/flash_net_SharedObject": "FP32 prints 50 for the size of the stored AMF0 data on Linux and on Windows; "
+                                           "the golden says 24 and Ruffle prints 42",
 }
 KNOWN = {
     "avm1/goto_rewind_movieclip_replace": "FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` "
@@ -128,6 +130,9 @@ UPSTREAM = {
         "none found; possibly related", [("#3244", _RI + "3244")],
         "nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the "
         "current and the previous frame, which could explain the three false results; unverified"),
+    "from_shumway/flash_net_SharedObject": (
+        "none found; possibly related", [("PR #12081", _RP + "12081")],
+        "searched 2026-12-24. PR #12081 (merged) added `SharedObject.size`; the test is marked `known_failure`"),
     "from_shumway/timeline/nav/clipDepth": (
         "already tracked", [("#12142", _RI + "12142")],
         "its upstream `test.toml` cites #12142 (open, \"Test failure: shumway's timeline/nav/clip_depth\"); nothing "
