@@ -1571,5 +1571,60 @@
     "reason": "Names the screen of the recording host (mock_screen_size), which Stage reports in full screen with noScale. Nothing else in the file changes.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 NetStream seeking and closing, and Stage in full screen",
     "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/getvariable-v6",
+    "file": "output.fp10.txt",
+    "upstream_sha256": "e7e47add6f7124935b5ebcd3118c9800deb7c1771b0c3a511571bbabdeed97b3",
+    "fix": "from_gnash/actionscript.all/getvariable-v6/output.fp10.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32: Linux SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__getvariable-v6.r1.txt; Windows SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w2-avm1-paths/getvariable-v6.win.txt (identical)",
+    "reason": "The upstream golden was recorded on Flash Player 10. Flash Player 32 prints the debug line 'Parameters of primitive types are no longer coerced...' for a primitive on an eval path. The upstream recording is kept as output.recorded-on-flash-10.txt beside the fix (ruling of the maintainer, 2026-12-24, for exactly getvariable-v6, -v7 and -v8).",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 AVM1: the rest of the target path rules, SWF 4 scales, and wrappers that call by name",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/getvariable-v7",
+    "file": "output.fp10.txt",
+    "upstream_sha256": "e26d52b8574e489f94dca63e5037e1ca2836ca8fe42046d6483dbfc4d3eb4bc5",
+    "fix": "from_gnash/actionscript.all/getvariable-v7/output.fp10.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32: Linux SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__getvariable-v7.r1.txt; Windows SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w2-avm1-paths/getvariable-v7.win.txt (identical)",
+    "reason": "The upstream golden was recorded on Flash Player 10. Flash Player 32 prints the debug line 'Parameters of primitive types are no longer coerced...' for a primitive on an eval path. The upstream recording is kept as output.recorded-on-flash-10.txt beside the fix (ruling of the maintainer, 2026-12-24, for exactly getvariable-v6, -v7 and -v8).",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 AVM1: the rest of the target path rules, SWF 4 scales, and wrappers that call by name",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/actionscript.all/getvariable-v8",
+    "file": "output.fp10.txt",
+    "upstream_sha256": "768d9967073ac4ed494a373b3e84d2c76a021b4b82324bb8378f035bd7dd9a01",
+    "fix": "from_gnash/actionscript.all/getvariable-v8/output.fp10.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32: Linux SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__getvariable-v8.r1.txt; Windows SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w2-avm1-paths/getvariable-v8.win.txt (identical)",
+    "reason": "The upstream golden was recorded on Flash Player 10. Flash Player 32 prints the debug line 'Parameters of primitive types are no longer coerced...' for a primitive on an eval path. The upstream recording is kept as output.recorded-on-flash-10.txt beside the fix (ruling of the maintainer, 2026-12-24, for exactly getvariable-v6, -v7 and -v8).",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 AVM1: the rest of the target path rules, SWF 4 scales, and wrappers that call by name",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_gnash/misc-ming.all/path_format_test",
+    "file": "output.txt",
+    "upstream_sha256": "2993e68e01304fa440fa0a325ffa0312b270fe2d23457f6fcabe6f919bf20c91",
+    "fix": "from_gnash/misc-ming.all/path_format_test/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32: Linux SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__misc-ming.all__path_format_test.r1.txt; Windows SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w2-avm1-paths/path_format_test.win.txt (identical)",
+    "reason": "Flash Player 32 prints the debug line 'Parameters of primitive types are no longer coerced...' before the check at line 296 on both platforms; the golden lacks it.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 AVM1: the rest of the target path rules, SWF 4 scales, and wrappers that call by name",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "avm1/asnative_instrument",
+    "file": "output.txt",
+    "upstream_sha256": "0d1879a3f1f0f46b316f92dfb3340a71ae631486023db4e958cedbba0d9beb8d",
+    "fix": "avm1/asnative_instrument/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 on Linux: SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/avm1__asnative_instrument.r1.txt",
+    "reason": "Both files are real Flash output. The upstream one comes from a Windows machine with a camera and a microphone, where Camera.get() and Microphone.get() return an object; without the devices they return null (2 lines). Ruling of the maintainer, 2026-12-24, for exactly this row. The upstream recording is kept as output.recorded-on-another-host.txt.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 AVM1: the rest of the target path rules, SWF 4 scales, and wrappers that call by name",
+    "added": "2026-12-24"
   }
 ]

@@ -2209,10 +2209,11 @@ about it there is read from its source. **Decision for all:** match Flash. This 
 - **`eval` reads a level name after any `/`** (`a/_level0`). In Ruffle only the first name can be a level.
 - **`setProperty` finds the same clips as `getProperty`**, and prints the same debug line for a primitive on the path. Ruffle also shares one resolver, but prints nothing.
 - **When the debug line is printed**: always, by a debug player with default settings. It does not depend on `ErrorReportingEnable`: captures without any `Warning:` line have it.
-  We still leave it out for `eval`, because four goldens lack the line that their FP32 captures have (gnash `getvariable-v6..8`, `path_format_test`).
+  `eval` prints it too (`regression/avm1_eval_path_primitive`). The goldens of gnash `getvariable-v6..8` (Flash 10) and `path_format_test` lacked the line; FP32 has it on
+  Linux and Windows, so all four are `flash_fixes` entries.
 - **SWF 4 `_xscale`, `_yscale`, `_rotation`** (`regression/avm1_swf4_scale`) are all worked out from the 16.16 matrix on each read, and a write keeps the other axis as the matrix
   has it. Our `_rotation` can be up to 8/65536 degree off at angles that are not a multiple of 45: Flash's arctangent is not known.
 - **`ExternalInterface` is a script class in Flash** (`avm1/external_interface_monkeypatch`, passes): its functions call each other by name through `flash.external.ExternalInterface`, so a
   script that replaces one sees every step. Ruffle's class is native, and it fails the row.
 - **About 20 player functions call `ASnative` when they run** (`avm1/asnative_instrument`): `NetStream.play`, `Camera.get`, `SharedObject.getLocal`, `System.Product` and others. Ruffle binds
-  them once. Our output equals the FP32 LNX capture; the golden is from Windows, where `Camera.get()` and `Microphone.get()` give an object.
+  them once. The upstream golden is from Windows, where `Camera.get()` and `Microphone.get()` give an object; graded against the FP32 LNX capture (⚖ the maintainer 2026-12-24).

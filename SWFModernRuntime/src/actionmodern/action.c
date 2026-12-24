@@ -25751,15 +25751,25 @@ static int pathNameIsLevel(const char* p, u32 len)
 
 // The debug player prints this when a step of a target path yields a string,
 // number or boolean: the value cannot become the object the path needs. Same
-// text as the delete2 arm. Set by resolveObjectPathToMC, printed by GetProperty
-// and SetTarget only: FP32 prints it for GetVariable paths too, but the goldens
-// of gnash getvariable-v6..8 and path_format_test were taken without it.
+// text as the delete2 arm. Set by resolveObjectPathToMC, printed by GetProperty,
+// SetProperty, SetTarget and GetVariable.
 static int g_path_hit_primitive = 0;
 static void tracePathHitPrimitive(void)
 {
 	if (g_path_hit_primitive)
 		fputs("Parameters of primitive types are no longer coerced into the required type - Object.\n", stdout);
 	g_path_hit_primitive = 0;
+}
+
+// The same for GetVariable, whose target is on the stack ("a.s.t" with a string
+// a.s). Not while SetVariable or another path resolves a target through it.
+static void tracePathTopPrimitive(SWFAppContext* app_context)
+{
+	ActionStackValueType t = STACK_TOP_TYPE;
+	if (g_path_walk_no_resolve || g_swf_version < 6) return;
+	g_path_hit_primitive = (t == ACTION_STACK_VALUE_STRING || t == ACTION_STACK_VALUE_BOOLEAN ||
+	                        t == ACTION_STACK_VALUE_F32 || t == ACTION_STACK_VALUE_F64);
+	tracePathHitPrimitive();
 }
 
 // GetProperty, SetProperty and SetTarget only (SWF5+): paths that name no clip.
@@ -57429,6 +57439,7 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 						if (tp_remaining > 0) { tp++; tp_remaining--; }
 					}
 					g_path_walk_no_resolve = _pw_nr_saved;
+					tracePathTopPrimitive(app_context);
 					if (walk_ok && STACK_TOP_TYPE != ACTION_STACK_VALUE_UNDEFINED &&
 					    STACK_TOP_TYPE != ACTION_STACK_VALUE_NULL) {
 						PUSH_STR(prop_name, prop_len);
@@ -57488,6 +57499,16 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 				if (target_mc != NULL) {
 					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)target_mc);
 					return;
+				}
+				if (g_swf_version >= 6 && !g_path_walk_no_resolve) {
+					g_path_hit_primitive = 0;
+					resolveObjectPathToMC(app_context, var_name, var_name_len, ctx, 0);
+					// Once in SWF 6, twice from SWF 7 (FP32: gnash getvariable-v6..v8,
+					// "/mc/mc/mem"; the only such path captured above SWF 6).
+					int hit = g_path_hit_primitive;
+					tracePathHitPrimitive();
+					g_path_hit_primitive = hit && g_swf_version >= 7;
+					tracePathHitPrimitive();
 				}
 			}
 			// Fall through to plain variable lookup (scope chain / variable table)
@@ -57706,6 +57727,7 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 					g_path_walk_level0_undef = _saved_pw_lvl;
 					g_path_walk_no_resolve = _saved_pw_nr;
 				}
+				tracePathTopPrimitive(app_context);
 				if (prop_len > 0) {
 					PUSH_STR(prop_name, prop_len);
 					actionGetMember(app_context);

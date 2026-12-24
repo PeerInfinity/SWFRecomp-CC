@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 137 are not worth filing one by one: 67 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 141 are not worth filing one by one: 71 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -21,17 +21,17 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## The rest, by kind
 
-- **Host-dependent or trivial** (67): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
+- **Host-dependent or trivial** (71): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
 - **Image** (70): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**141 reports:**
-- 127 tests with a `flash_fixes` correction (143 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**145 reports:**
+- 131 tests with a `flash_fixes` correction (148 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 12 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 31, image 70, image/toml 1, nondeterministic 2, toml/trace 4, trace 33. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 30, image 70, image/toml 1, nondeterministic 2, toml/trace 5, trace 37. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -41,6 +41,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 | test | kind | strength | source | finding (golden vs FP32) | upstream | report |
 |---|---|---|---|---|---|---|
+| `avm1/asnative_instrument` | trace | host-dependent or trivial (both files are real Flash output; the upstream host had a camera and a microphone) | flash_fixes ×1 | +2 / −2 lines |  | [report](avm1/asnative_instrument.md) |
 | `avm1/form_loader_encoding_2` | trace | host-dependent or trivial (the log was converted from windows-1252 to UTF-8 as a whole after recording) | flash_fixes ×1 | +1 / −1 lines |  | [report](avm1/form_loader_encoding_2.md) |
 | `avm1/global_instance_decls` | config | host-dependent or trivial (capture-host time zone in one `Date` line) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](avm1/global_instance_decls.md) |
 | `avm1/goto_rewind_movieclip_replace` | trace | known upstream | flash_fixes ×1 | +0 / −1 lines | known upstream: [PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344) | [report](avm1/goto_rewind_movieclip_replace.md) |
@@ -111,13 +112,16 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_gnash/actionscript.all/Stage-v6` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v6.md) |
 | `from_gnash/actionscript.all/Stage-v7` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v7.md) |
 | `from_gnash/actionscript.all/Stage-v8` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v8.md) |
+| `from_gnash/actionscript.all/getvariable-v6` | trace | host-dependent or trivial (the golden is a Flash 10 recording; Flash 32 prints a debug line more) | flash_fixes ×1 | +1 / −0 lines |  | [report](from_gnash/actionscript.all/getvariable-v6.md) |
+| `from_gnash/actionscript.all/getvariable-v7` | trace | host-dependent or trivial (the golden is a Flash 10 recording; Flash 32 prints a debug line more) | flash_fixes ×1 | +2 / −0 lines |  | [report](from_gnash/actionscript.all/getvariable-v7.md) |
+| `from_gnash/actionscript.all/getvariable-v8` | trace | host-dependent or trivial (the golden is a Flash 10 recording; Flash 32 prints a debug line more) | flash_fixes ×1 | +2 / −0 lines |  | [report](from_gnash/actionscript.all/getvariable-v8.md) |
 | `from_gnash/misc-ming.all/NetStream-SquareTest` | toml/trace | host-dependent or trivial (one trailing space, and `num_ticks` 100 ends inside the second playback) | flash_fixes ×2 | test.toml +1 / −1 lines; +1 / −1 lines |  | [report](from_gnash/misc-ming.all/NetStream-SquareTest.md) |
 | `from_gnash/misc-ming.all/action_order/ActionOrderTest3` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest3.md) |
 | `from_gnash/misc-ming.all/action_order/ActionOrderTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest4.md) |
 | `from_gnash/misc-ming.all/action_order/PlaceAndRemove` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/PlaceAndRemove.md) |
 | `from_gnash/misc-ming.all/loop/simple_loop_test` | image | image | flash_fixes ×6 | 6 files: 242 ch over tol 1 (max Δ 255); 482 ch over tol 1 (max Δ 255); … |  | [report](from_gnash/misc-ming.all/loop/simple_loop_test.md) |
 | `from_gnash/misc-ming.all/morph_test1` | image | image | flash_fixes ×6 | 6 files: 393 ch over tol 5 (max Δ 255); 1,563 ch over tol 5 (max Δ 255); … |  | [report](from_gnash/misc-ming.all/morph_test1.md) |
-| `from_gnash/misc-ming.all/path_format_test` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/path_format_test.md) |
+| `from_gnash/misc-ming.all/path_format_test` | toml/trace | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×2 | test.toml +3 / −0 lines; +1 / −0 lines |  | [report](from_gnash/misc-ming.all/path_format_test.md) |
 | `from_gnash/misc-ming.all/place_object_test` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test.md) |
 | `from_gnash/misc-ming.all/place_object_test2` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test2.md) |
 | `from_gnash/misc-ming.all/register_class/RegisterClassTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/register_class/RegisterClassTest4.md) |
@@ -185,7 +189,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 143 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 148 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -332,3 +336,8 @@ All 143 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 141 | `from_gnash/actionscript.all/Stage-v7` | `test.toml` | toml | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v7.md) |
 | 142 | `from_gnash/actionscript.all/Stage-v8` | `output.fp32.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v8.md) |
 | 143 | `from_gnash/actionscript.all/Stage-v8` | `test.toml` | toml | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v8.md) |
+| 144 | `from_gnash/actionscript.all/getvariable-v6` | `output.fp10.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/getvariable-v6.md) |
+| 145 | `from_gnash/actionscript.all/getvariable-v7` | `output.fp10.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/getvariable-v7.md) |
+| 146 | `from_gnash/actionscript.all/getvariable-v8` | `output.fp10.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/getvariable-v8.md) |
+| 147 | `from_gnash/misc-ming.all/path_format_test` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/misc-ming.all/path_format_test.md) |
+| 148 | `avm1/asnative_instrument` | `output.txt` | trace | 2026-12-24 | [report](avm1/asnative_instrument.md) |
