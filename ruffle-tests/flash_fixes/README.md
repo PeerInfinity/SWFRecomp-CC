@@ -41,7 +41,7 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
 
 Every entry has an upstream report, a self-contained write-up for the Ruffle developers (test, Ruffle's golden, the
 FP32 capture, the diff, the capture method): see the **[upstream reports index](../upstream-reports/README.md)**, which
-also lists all 137 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
+also lists all 143 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
 `python3 ruffle-tests/apply_flash_fixes.py --check` enforces the coverage (it exits 1 while an entry's test has no
 report, a report outlives its entry, or the index counts disagree; no download needed), and the weekly full CI run
 reports any drift from a fresh generation in its job summary. The table below groups entries by batch and is not exhaustive;
@@ -84,6 +84,7 @@ reports any drift from a fresh generation in its job summary. The table below gr
 | gnash `NetStream-SquareTest` | `output.txt`, `test.toml` | 2026-12-24 | s28 trace-provenance `NetStream-SquareTest.r1.txt` line 141 (trailing space); `num_ticks` 160 | `ruffle_matched` → pass | [NetStream-SquareTest](../upstream-reports/from_gnash/misc-ming.all/NetStream-SquareTest.md) |
 | `avm2/array_sort_swf10_32bit` | `test.toml` | 2026-12-24 | s30 captures (Windows prints this golden, Linux the `_64bit` one) | `mock_avm2_atom_bits = 32`; stays pass now that 64-bit is the default (ruling of the maintainer, 2026-12-24) | [array_sort_swf10_32bit](../upstream-reports/avm2/array_sort_swf10_32bit.md) |
 | `avm2/blend_transform` | `output.expected.png` | 2026-12-24 | FP32 LOW, Linux (s27) == Windows (s32 `wave-1-captures/w1-avm2-small/`) | stays pass; the old golden was Ruffle's, one level off | [blend_transform](../upstream-reports/avm2/blend_transform.md) |
+| gnash `Stage-v6..8` | `output.fp32.txt`, `test.toml` | 2026-12-24 | s28 trace-provenance `Stage-v*.r1.txt` (Linux); rule confirmed by s32 `w2-avm1-media/oracle/stage_fullscreen` | `mock_screen_size`; 3 × `ruffle_matched` → pass (ruling of the maintainer, 2026-12-24). The upstream recording is kept beside the fix as `output.recorded-on-another-host.txt` | [index](../upstream-reports/README.md) |
 
 **Graded** in run `45547012629` at `7c3cfdcb7` (results `e1425f417`) vs `cb14cd063`: 0 status moves in either axis.
 Excess channels vs the new Flash goldens:

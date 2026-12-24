@@ -2161,7 +2161,7 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/tra
   capture has no key presses). Ruffle never sends `Seek.Complete` to AVM1 (read, not run).
 - **`Video.prototype.smoothing` and `deblocking`** are defined with `width` and `height` when a Video is placed (capture). Ruffle has neither.
 - **`Stage` resize events** (gnash `Stage-v6..8`): in `noScale`, Flash fires `onResize` for each change of `displayState`. The other resizes in the goldens come from the
-  recording's window manager and are not a rule. Not implemented here.
+  recording's window manager and are not a rule. Implemented since: see the last s32 entry, on `NetStream` and `Stage`.
 ## s32 Small AVM2 rules: blend alpha, weak keys, typed nulls, atom width, centred fields (s32 w1-avm2-small, 2026-12-24)
 
 Each rule is what the row's FP32 golden needs; Ruffle's own output (`output.ruffle.txt`, or its image) differs there.
@@ -2177,3 +2177,23 @@ Each rule is what the row's FP32 golden needs; Ruffle's own output (`output.ruff
 - **Numeric `Array.sort` below SWF 11** (`avm2/array_sort_swf10_32bit` / `_64bit`). This replaces the decision of the s30 entry on the two rows: the 64-bit
   player is now the default, and the `_32bit` row asks for the 32-bit one with the project-only toml key `mock_avm2_atom_bits = 32`.
 - **A centred `TextField` with `autoSize`** gives an odd leftover twip to its left side (`from_shumway/acid/acid-text-x`: 3319.5 becomes 3320). One sample.
+
+## s32 `NetStream` seeking and closing, and `Stage` in full screen (s32 w2-avm1-media, 2026-12-24)
+
+Captures (FP32 LNX): `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/ns_seek.lnx.txt` and
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Stage-v{6,7,8}.r1.txt`.
+Ruffle's side was read in `core/src/streams.rs`, not run. **Decision for all:** match Flash.
+
+- **AVM1 `NetStream.seek()`** (`regression/avm1_netstream_seek`) goes to the first keyframe at or after its target. Without one Flash sends `Seek.InvalidTime`, then for
+  a playing or paused stream `Buffer.Flush` and `Play.Stop`; `time` stays. Ruffle sends `Seek.Notify` for every target and never `Seek.InvalidTime`.
+- **A seek that revives such a stopped stream** sends `Seek.Notify`, `Seek.Complete`, a second `onMetaData` (seen for `seek(0)` only), `Buffer.Full` and `Buffer.Flush`.
+  Ruffle sends no `Seek.Complete` to AVM1.
+- **`onMetaData` comes before the first `Buffer.Full`** (lines 1 to 3 of the capture). `avm1/netstream_seek_flv` has them the other way round: upstream commit `81740d09f`
+  edited that golden to Ruffle's timing. We follow Flash for a file with sound and the golden for a file without; no FP32 capture of a silent file exists.
+- **`Stage.displayState`** (gnash `Stage-v6..8`): with `noScale`, each change sends `onFullScreen` and then `onResize`, with the screen's size and then the
+  stage's. The three bare rows are graded against our FP32 Linux recording with `mock_screen_size = "2048x2600"` (⚖ the maintainer 2026-12-24); the upstream
+  recordings are kept as `output.recorded-on-another-host.txt`. Without that key our build knows no screen and sends no `onResize`.
+- **Later captures (2026-12-24, `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w2-avm1-media/`)** confirm the keyframe rule on a file with several keyframes, the `Stage` rule
+  in all four scale modes (`onResize` in `noScale` only), that `close()` sends nothing and reads `time` 0, and `error` as the level of `Seek.InvalidTime`. They also show what we do not do yet: `Seek.Complete` one frame after
+  every valid `Seek.Notify`, `Buffer.Full` after it, `bufferLength` 0.133 for a silent file. `avm1/netstream_seek_flv` in FP32 prints `onMetaData` before `Buffer.Full`, so its golden's order is Ruffle's, not Flash's.
+- **The hour that clocks skip in spring** (`regression/avm1_date_clock_changes`, `avm2_date_clock_changes`): 2:30 on 9 March 2025 in US Pacific time is 1:30 in AVM1 and 3:30 in AVM2. Ruffle's side was not run.

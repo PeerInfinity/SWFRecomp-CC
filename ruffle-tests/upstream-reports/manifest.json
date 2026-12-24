@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 137,
+ "fixes_entries": 143,
  "reports": [
   {
    "test": "avm1/form_loader_encoding_2",
@@ -537,6 +537,30 @@
    "strength": "host-dependent or trivial",
    "report": "from_gnash/actionscript.all/Microphone-v8.md",
    "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Stage-v6",
+   "source": "flash_fixes",
+   "kind": "toml/trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Stage-v6.md",
+   "fixes_entries": 2
+  },
+  {
+   "test": "from_gnash/actionscript.all/Stage-v7",
+   "source": "flash_fixes",
+   "kind": "toml/trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Stage-v7.md",
+   "fixes_entries": 2
+  },
+  {
+   "test": "from_gnash/actionscript.all/Stage-v8",
+   "source": "flash_fixes",
+   "kind": "toml/trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Stage-v8.md",
+   "fixes_entries": 2
   },
   {
    "test": "from_gnash/misc-ming.all/NetStream-SquareTest",

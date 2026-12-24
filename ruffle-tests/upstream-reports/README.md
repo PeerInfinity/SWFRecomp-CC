@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 134 are not worth filing one by one: 64 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 137 are not worth filing one by one: 67 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -21,17 +21,17 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## The rest, by kind
 
-- **Host-dependent or trivial** (64): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
+- **Host-dependent or trivial** (67): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
 - **Image** (70): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**138 reports:**
-- 124 tests with a `flash_fixes` correction (137 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**141 reports:**
+- 127 tests with a `flash_fixes` correction (143 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 12 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 31, image 70, image/toml 1, nondeterministic 2, toml/trace 1, trace 33. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 31, image 70, image/toml 1, nondeterministic 2, toml/trace 4, trace 33. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -108,6 +108,9 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_gnash/actionscript.all/Microphone-v6` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +31 / −31 lines |  | [report](from_gnash/actionscript.all/Microphone-v6.md) |
 | `from_gnash/actionscript.all/Microphone-v7` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +31 / −31 lines |  | [report](from_gnash/actionscript.all/Microphone-v7.md) |
 | `from_gnash/actionscript.all/Microphone-v8` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +31 / −31 lines |  | [report](from_gnash/actionscript.all/Microphone-v8.md) |
+| `from_gnash/actionscript.all/Stage-v6` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v6.md) |
+| `from_gnash/actionscript.all/Stage-v7` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v7.md) |
+| `from_gnash/actionscript.all/Stage-v8` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v8.md) |
 | `from_gnash/misc-ming.all/NetStream-SquareTest` | toml/trace | host-dependent or trivial (one trailing space, and `num_ticks` 100 ends inside the second playback) | flash_fixes ×2 | test.toml +1 / −1 lines; +1 / −1 lines |  | [report](from_gnash/misc-ming.all/NetStream-SquareTest.md) |
 | `from_gnash/misc-ming.all/action_order/ActionOrderTest3` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest3.md) |
 | `from_gnash/misc-ming.all/action_order/ActionOrderTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest4.md) |
@@ -182,7 +185,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 137 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 143 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -323,3 +326,9 @@ All 137 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 135 | `from_gnash/misc-ming.all/NetStream-SquareTest` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/misc-ming.all/NetStream-SquareTest.md) |
 | 136 | `avm2/array_sort_swf10_32bit` | `test.toml` | toml | 2026-12-24 | [report](avm2/array_sort_swf10_32bit.md) |
 | 137 | `avm2/blend_transform` | `output.expected.png` | image | 2026-12-24 | [report](avm2/blend_transform.md) |
+| 138 | `from_gnash/actionscript.all/Stage-v6` | `output.fp32.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v6.md) |
+| 139 | `from_gnash/actionscript.all/Stage-v6` | `test.toml` | toml | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v6.md) |
+| 140 | `from_gnash/actionscript.all/Stage-v7` | `output.fp32.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v7.md) |
+| 141 | `from_gnash/actionscript.all/Stage-v7` | `test.toml` | toml | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v7.md) |
+| 142 | `from_gnash/actionscript.all/Stage-v8` | `output.fp32.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v8.md) |
+| 143 | `from_gnash/actionscript.all/Stage-v8` | `test.toml` | toml | 2026-12-24 | [report](from_gnash/actionscript.all/Stage-v8.md) |

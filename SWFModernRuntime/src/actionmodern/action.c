@@ -4090,21 +4090,40 @@ static NCState* nc_get_state(ASObject* nc)
 static ASFunction g_ns_play_func;
 static ASFunction g_ns_seek_func;
 static ASFunction g_ns_pause_func;
+static ASFunction g_ns_close_func;
 
 #define MAX_ACTIVE_NETSTREAMS 8
+
+// How far a stream's buffer reaches (see nsBufferedMs).
+enum { NS_FILL_OPENING, NS_FILL_AFTER_SEEK, NS_FILL_ALL };
+
 typedef struct {
 	int active;
 	ASObject* ns_obj;
 	int pending_start;   // play() called, fire Play.Start on next tick
 	int full_pending;    // Buffer.Full owed; waits while the stream is paused
-	int seek_pending;    // a seek restarted an ended stream: Seek.Complete owed
+	int full_delay;      // ... for this many ticks of playing (a file with sound)
+	int complete_pending; // a seek restarted an ended stream: Seek.Complete owed
 	int empty_pending;   // playback ended, Buffer.Empty owed on the next tick
+	int flush_pending;   // a drained stream was resumed: Buffer.Flush owed
+	int seek_pending;    // seek() called, carried out on the next tick
+	double seek_ms;      // its target; once carried out, the keyframe it found
 	int playing;
 	int paused;
 	int completed;       // playback reached end
+	int drained;         // stopped by a seek that found no keyframe
+	int flushed;         // Buffer.Flush already sent for this playback
+	int closed;          // close() called: silent, all numbers 0
+	int fill;            // NS_FILL_*
 	double duration_s;   // video duration from FLV metadata
 	double elapsed_ms;   // playback time elapsed
 	double last_ts_ms;   // timestamp of the FLV's last audio/video tag
+	double last_video_ms; // ... of its last video tag
+	int has_audio;
+	const unsigned char* data;  // the whole FLV
+	int data_len;
+	int next_offset;     // read position of ns_advance_clock (0: the start)
+	double next_ts_ms;   // timestamp of the tag before it
 	const unsigned char* meta;  // AMF0 argument of onMetaData (NULL: none)
 	size_t meta_len;
 	double bytes_total;  // loaded FLV byte length (bytesLoaded/bytesTotal getters)
@@ -4679,7 +4698,67 @@ typedef struct {
 	size_t meta_len;
 	double duration_s;          // its `duration` number, 0 when absent
 	double last_ts_ms;          // timestamp of the last audio or video tag
+	double last_video_ms;       // timestamp of the last video tag
+	int has_audio;
 } FlvInfo;
+
+typedef struct { int type; int size; double ts_ms; const unsigned char* body; } FlvTag;
+
+// Read the tag at *offset and step over it. Returns 0 at the end of the file.
+static int flv_next_tag(const unsigned char* data, int len, int* offset, FlvTag* out)
+{
+	if (len < 13 || data[0] != 'F' || data[1] != 'L' || data[2] != 'V') return 0;
+	if (*offset == 0) *offset = 9 + 4;  // FLV header, first PreviousTagSize
+	if (*offset + 11 >= len) return 0;
+	const unsigned char* tag = data + *offset;
+	out->type = tag[0];
+	out->size = (tag[1] << 16) | (tag[2] << 8) | tag[3];
+	if (out->size > len - *offset - 11) return 0;
+	out->ts_ms = (double) (((u32) tag[7] << 24) | ((u32) tag[4] << 16)
+	                       | ((u32) tag[5] << 8) | (u32) tag[6]);
+	out->body = tag + 11;
+	*offset += 11 + out->size + 4;
+	return 1;
+}
+
+#define FLV_AUDIO 8
+#define FLV_VIDEO 9
+#define FLV_SCRIPT 18
+
+// Where a seek to `target_ms` lands: the first keyframe at or after it, -1 when
+// there is none. A file without video lands on its first audio tag instead
+// (not measured in Flash).
+static double flv_seek_point(const unsigned char* data, int len, double target_ms)
+{
+	double audio_ms = -1.0;
+	int offset = 0, has_video = 0;
+	FlvTag tag;
+	while (flv_next_tag(data, len, &offset, &tag))
+	{
+		if (tag.type == FLV_VIDEO)
+		{
+			has_video = 1;
+			if (tag.ts_ms >= target_ms && tag.size > 0 && (tag.body[0] >> 4) == 1) return tag.ts_ms;
+		}
+		else if (tag.type == FLV_AUDIO && audio_ms < 0.0 && tag.ts_ms >= target_ms) audio_ms = tag.ts_ms;
+	}
+	return has_video ? -1.0 : audio_ms;
+}
+
+// Timestamp of the first tag at or after `from_ms`, or of the last one.
+static double flv_filled_to(const unsigned char* data, int len, double from_ms, int video_only)
+{
+	double last = 0.0;
+	int offset = 0;
+	FlvTag tag;
+	while (flv_next_tag(data, len, &offset, &tag))
+	{
+		if (tag.type != FLV_VIDEO && (video_only || tag.type != FLV_AUDIO)) continue;
+		last = tag.ts_ms;
+		if (last >= from_ms) break;
+	}
+	return last;
+}
 
 // The `duration` number of an onMetaData value: key length, key, number marker,
 // big-endian double.
@@ -4704,24 +4783,20 @@ static void flv_scan(const unsigned char* data, int len, FlvInfo* out)
 	static const unsigned char meta_name[] = "\x02\0\x0A" "onMetaData";
 	const int name_len = (int) sizeof(meta_name) - 1;
 	memset(out, 0, sizeof(*out));
-	if (len < 13 || data[0] != 'F' || data[1] != 'L' || data[2] != 'V') return;
-	int offset = 9 + 4;  // FLV header, first PreviousTagSize
-	while (offset + 11 < len)
+	int offset = 0;
+	FlvTag tag;
+	while (flv_next_tag(data, len, &offset, &tag))
 	{
-		const unsigned char* tag = data + offset;
-		int size = (tag[1] << 16) | (tag[2] << 8) | tag[3];
-		if (offset + 11 + size > len) break;
-		if (tag[0] == 8 || tag[0] == 9)
-			out->last_ts_ms = (double) (((u32) tag[7] << 24) | ((u32) tag[4] << 16)
-			                            | ((u32) tag[5] << 8) | (u32) tag[6]);
-		else if (tag[0] == 18 && out->meta == NULL && size > name_len
-		         && memcmp(tag + 11, meta_name, (size_t) name_len) == 0)
+		if (tag.type == FLV_AUDIO || tag.type == FLV_VIDEO) out->last_ts_ms = tag.ts_ms;
+		if (tag.type == FLV_AUDIO) out->has_audio = 1;
+		else if (tag.type == FLV_VIDEO) out->last_video_ms = tag.ts_ms;
+		else if (tag.type == FLV_SCRIPT && out->meta == NULL && tag.size > name_len
+		         && memcmp(tag.body, meta_name, (size_t) name_len) == 0)
 		{
-			out->meta = tag + 11 + name_len;
-			out->meta_len = (size_t) (size - name_len);
+			out->meta = tag.body + name_len;
+			out->meta_len = (size_t) (tag.size - name_len);
 			out->duration_s = flv_meta_duration(out->meta, out->meta_len);
 		}
-		offset += 11 + size + 4;
 	}
 }
 
@@ -5135,6 +5210,13 @@ static void ns_dispatch_onMetaData(SWFAppContext* app_context, ActiveNetStream* 
 extern DataFileEntry* findDataFile(const char* name);
 #endif
 
+// 1 while the stream still has an event to send or time to play.
+static int ns_is_busy(const ActiveNetStream* st)
+{
+	return st->active && (st->pending_start || st->seek_pending || st->empty_pending
+	                      || st->flush_pending || st->playing);
+}
+
 // The slot play() uses: the stream's own, else a free one, else one whose
 // stream has ended (an ended stream keeps its slot so `time`, `bytesTotal` and
 // a later seek() still work).
@@ -5147,7 +5229,7 @@ static ActiveNetStream* ns_claim_slot(ASObject* ns)
 		ActiveNetStream* st = &g_active_netstreams[i];
 		if (st->active && st->ns_obj == ns) return st;
 		if (!st->active) { if (free_slot == NULL) free_slot = st; }
-		else if (st->completed && !st->empty_pending && ended == NULL) ended = st;
+		else if (!ns_is_busy(st) && ended == NULL) ended = st;
 	}
 	return free_slot != NULL ? free_slot : ended;
 }
@@ -5196,7 +5278,8 @@ static ActionVar builtin_ns_play(SWFAppContext* app_context, ActionVar* args, u3
 
 	FlvInfo flv;
 	flv_scan((const unsigned char*)entry->content, entry->content_length, &flv);
-	if (flv.duration_s <= 0) flv.duration_s = 1.0; // fallback
+	// No duration in the file: it plays up to its last tag.
+	if (!(flv.duration_s > 0)) flv.duration_s = flv.last_ts_ms / 1000.0;
 
 	ActiveNetStream* st = ns_claim_slot(ns);
 	if (st == NULL) return ret;
@@ -5207,6 +5290,11 @@ static ActionVar builtin_ns_play(SWFAppContext* app_context, ActionVar* args, u3
 	st->full_pending = 1;
 	st->duration_s = flv.duration_s;
 	st->last_ts_ms = flv.last_ts_ms;
+	st->last_video_ms = flv.last_video_ms;
+	st->has_audio = flv.has_audio;
+	st->full_delay = flv.has_audio;
+	st->data = (const unsigned char*)entry->content;
+	st->data_len = entry->content_length;
 	st->meta = flv.meta;
 	st->meta_len = flv.meta_len;
 	st->bytes_total = (double)entry->content_length;
@@ -5234,26 +5322,30 @@ static ActionVar builtin_ns_seek(SWFAppContext* app_context, ActionVar* args, u3
 	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_UNDEFINED;
 	if (ns == NULL) return ret;
 
+	// Carried out by the stream's next tick (ns_tick_seek); until then `time`
+	// stays, and bufferLength is 0.
 	ActiveNetStream* st = nsFindActive(ns);
-	if (st == NULL) return ret;
-	if (!st->completed)
-	{
-		// Fire Seek.Notify synchronously
-		ns_dispatch_onStatus(app_context, ns, "NetStream.Seek.Notify", "status");
-		return ret;
-	}
-	// A seek on a stream that has ended plays it again: no Seek.Notify, no second
-	// Play.Start or onMetaData, but Buffer.Full and then Seek.Complete, and the
-	// Buffer.Empty of the first ending never comes (NetStream-SquareTest).
+	if (st == NULL || st->closed) return ret;
 	double to_ms = (arg_count > 0) ? coerceVarToNumber(app_context, &args[0]) * 1000.0 : 0.0;
-	if (!(to_ms > 0.0)) to_ms = 0.0;
-	st->elapsed_ms = to_ms;
-	st->completed = 0;
-	st->empty_pending = 0;
-	st->playing = 1;
-	st->full_pending = 1;
+	st->seek_ms = (to_ms > 0.0) ? to_ms : 0.0;
 	st->seek_pending = 1;
 	g_has_active_netstreams = 1;
+	return ret;
+}
+
+// NetStream.close(): the stream sends nothing more and its numbers read 0. The
+// slot stays the stream's own until play() or another stream takes it.
+static ActionVar builtin_ns_close(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)app_context; (void)args; (void)arg_count; (void)registers;
+	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_UNDEFINED;
+	ActiveNetStream* st = (this_obj != NULL) ? nsFindActive((ASObject*)this_obj) : NULL;
+	if (st == NULL) return ret;
+	ASObject* ns = st->ns_obj;
+	memset(st, 0, sizeof(*st));
+	st->active = 1;
+	st->ns_obj = ns;
+	st->closed = 1;
 	return ret;
 }
 
@@ -5282,71 +5374,189 @@ static ActionVar builtin_ns_pause(SWFAppContext* app_context, ActionVar* args, u
 				want_paused = (args[0].data.numeric_value != 0);
 			else
 				want_paused = 1;
-			g_active_netstreams[i].paused = want_paused ? 1 : 0;
+			ActiveNetStream* st = &g_active_netstreams[i];
+			if (st->drained && st->paused && !want_paused)
+			{
+				st->flush_pending = 1;
+				g_has_active_netstreams = 1;
+			}
+			st->paused = want_paused ? 1 : 0;
 			break;
 		}
 	}
 	return ret;
 }
 
-// Advance one stream by a tick. Returns 1 while it still has something to do.
-// A handler can restart the stream with play() or seek(), so the state is read
-// again after every event.
-static int ns_tick(SWFAppContext* app_context, ActiveNetStream* st, double frame_duration_ms)
+// A file up to this size is read whole at once, so Buffer.Flush ("no more data
+// will come") follows Buffer.Full directly; a longer one sends it at its end.
+// Measured: 21,482 bytes are read at once (FP32), 79,242 are not (the Flash
+// recording behind avm1/netstream_seek_flv). The limit between is a guess.
+#define NS_READ_AT_ONCE 65536
+
+static void ns_dispatch_flush(SWFAppContext* app_context, ActiveNetStream* st)
+{
+	st->flushed = 1;
+	ns_dispatch_onStatus(app_context, st->ns_obj, "NetStream.Buffer.Flush", "status");
+}
+
+// Buffer.Full and what comes with it. A handler may close or restart the stream,
+// which clears `complete_pending` and `playing`.
+static void ns_dispatch_full(SWFAppContext* app_context, ActiveNetStream* st)
+{
+	st->full_pending = 0;
+	ns_dispatch_onStatus(app_context, st->ns_obj, "NetStream.Buffer.Full", "status");
+	if (st->complete_pending)
+	{
+		st->complete_pending = 0;
+		ns_dispatch_onStatus(app_context, st->ns_obj, "NetStream.Seek.Complete", "status");
+	}
+	if (st->playing && !st->pending_start && !st->flushed && st->data_len <= NS_READ_AT_ONCE)
+		ns_dispatch_flush(app_context, st);
+}
+
+// Carry out seek(). Flash reads on to the first keyframe at or after the target.
+// If there is none, it has read the file to the end: Seek.InvalidTime, and a
+// stream that was playing or paused stops where it is. Returns 1 when the
+// tick is over. (FP32: regression/avm1_netstream_seek.)
+static int ns_tick_seek(SWFAppContext* app_context, ActiveNetStream* st)
 {
 	ASObject* ns = st->ns_obj;
-	int opening = st->pending_start;
-	if (opening)
+	double to_ms = flv_seek_point(st->data, st->data_len, st->seek_ms);
+	st->seek_pending = 0;
+	st->seek_ms = to_ms;
+	st->next_offset = 0;
+	st->next_ts_ms = 0.0;
+	if (to_ms < 0.0)
+	{
+		int was_live = st->playing;
+		if (was_live)
+		{
+			st->playing = 0;
+			st->full_pending = 0;
+			st->drained = 1;
+		}
+		ns_dispatch_onStatus(app_context, ns, "NetStream.Seek.InvalidTime", "error");
+		if (was_live && st->drained) ns_dispatch_flush(app_context, st);
+		if (was_live && st->drained) ns_dispatch_onStatus(app_context, ns, "NetStream.Play.Stop", "status");
+		return 1;
+	}
+	if (st->completed)
+	{
+		// A stream that reached its end plays again: no Seek.Notify, no second
+		// Play.Start or onMetaData, but Buffer.Full and then Seek.Complete, and
+		// the Buffer.Empty of the first ending never comes (NetStream-SquareTest).
+		st->completed = 0;
+		st->empty_pending = 0;
+		st->playing = 1;
+		st->elapsed_ms = to_ms;
+		st->fill = NS_FILL_AFTER_SEEK;
+		st->full_pending = 1;
+		st->complete_pending = 1;
+		st->flushed = 0;
+		return 0;
+	}
+	int was_drained = st->drained;
+	st->drained = 0;
+	st->flush_pending = 0;
+	st->playing = 1;
+	st->fill = NS_FILL_AFTER_SEEK;
+	ns_dispatch_onStatus(app_context, ns, "NetStream.Seek.Notify", "status");
+	if (!st->playing || st->pending_start) return 1;  // closed or restarted
+	st->elapsed_ms = to_ms;
+	if (!was_drained) return 1;  // a playing stream just goes on from there
+
+	// The seek that stopped it had read the file to the end, so it is read anew.
+	st->full_delay = st->has_audio;
+	st->full_pending = 1;
+	st->flushed = 0;
+	ns_dispatch_onStatus(app_context, ns, "NetStream.Seek.Complete", "status");
+	if (st->playing && !st->pending_start && to_ms == 0.0) ns_dispatch_onMetaData(app_context, st);
+	return 1;
+}
+
+// Move the clock on. Flash plays the sound tag after tag, so a hole in the time
+// stamps is not waited for (gnash's audio_timewarp.flv: 0, then 4150.9 s; its
+// test reads `time` > 4150 within seconds). One second as the limit is a guess;
+// a file without sound may hold a picture as long as it likes.
+static void ns_advance_clock(ActiveNetStream* st, double frame_duration_ms)
+{
+	FlvTag tag;
+	st->elapsed_ms += frame_duration_ms;
+	if (!st->has_audio) return;
+	while (st->next_ts_ms < st->elapsed_ms
+	       && flv_next_tag(st->data, st->data_len, &st->next_offset, &tag))
+		if (tag.type == FLV_AUDIO || tag.type == FLV_VIDEO) st->next_ts_ms = tag.ts_ms;
+	if (st->next_ts_ms > st->elapsed_ms + 1000.0) st->elapsed_ms = st->next_ts_ms;
+}
+
+// Advance one stream by a tick. A handler can close the stream or restart it with
+// play() or seek(), so the state is read again after every event.
+static void ns_tick(SWFAppContext* app_context, ActiveNetStream* st, double frame_duration_ms)
+{
+	ASObject* ns = st->ns_obj;
+	if (st->pending_start)
 	{
 		st->pending_start = 0;
 		st->playing = 1;
 		ns_dispatch_onStatus(app_context, ns, "NetStream.Play.Start", "status");
+		if (!st->playing || st->pending_start) return;
+		// Flash calls onMetaData first and fills the buffer later (measured with
+		// sound). Without sound we keep the order that avm1/netstream_seek_flv
+		// expects; that golden was edited to Ruffle's timing.
+		if (!st->has_audio && !st->paused) ns_dispatch_full(app_context, st);
+		if (st->playing && !st->pending_start) ns_dispatch_onMetaData(app_context, st);
+		return;
 	}
+	if (st->seek_pending && ns_tick_seek(app_context, st)) return;
 	if (st->empty_pending)
 	{
 		st->empty_pending = 0;
 		ns_dispatch_onStatus(app_context, ns, "NetStream.Buffer.Empty", "status");
+		return;
 	}
-	else if (st->full_pending && st->playing && !st->paused)
+	if (st->flush_pending)
+	{
+		st->flush_pending = 0;
+		ns_dispatch_flush(app_context, st);
+		return;
+	}
+	if (!st->playing || st->paused) return;
+	if (st->full_pending)
 	{
 		// A paused stream reports its full buffer only once it is resumed.
-		int sought = st->seek_pending;
-		st->full_pending = 0;
-		st->seek_pending = 0;
-		ns_dispatch_onStatus(app_context, ns, "NetStream.Buffer.Full", "status");
-		if (sought) ns_dispatch_onStatus(app_context, ns, "NetStream.Seek.Complete", "status");
+		if (st->has_audio && !st->complete_pending) ns_advance_clock(st, frame_duration_ms);
+		if (st->full_delay > 0) st->full_delay--;
+		else ns_dispatch_full(app_context, st);
+		return;
 	}
-	else if (!opening && st->playing && !st->paused)
+	ns_advance_clock(st, frame_duration_ms);
+	if (st->elapsed_ms >= st->duration_s * 1000.0)
 	{
-		st->elapsed_ms += frame_duration_ms;
-		if (st->elapsed_ms >= st->duration_s * 1000.0)
-		{
-			st->completed = 1;
-			st->playing = 0;
-			st->empty_pending = 1;
-			ns_dispatch_onStatus(app_context, ns, "NetStream.Buffer.Flush", "status");
-			if (st->completed) ns_dispatch_onStatus(app_context, ns, "NetStream.Play.Stop", "status");
-		}
+		st->completed = 1;
+		st->playing = 0;
+		st->empty_pending = 1;
+		if (!st->flushed) ns_dispatch_flush(app_context, st);
+		if (st->completed) ns_dispatch_onStatus(app_context, ns, "NetStream.Play.Stop", "status");
 	}
-	if (opening) ns_dispatch_onMetaData(app_context, st);
-	return !st->completed || st->empty_pending;
 }
 
 void processNetStreams(SWFAppContext* app_context, double frame_duration_ms)
 {
 	if (!g_has_active_netstreams) return;
 
-	int any_active = 0;
 	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
-		if (g_active_netstreams[i].active)
-			any_active |= ns_tick(app_context, &g_active_netstreams[i], frame_duration_ms);
-
-	// A handler may have started a stream in a slot the loop had already passed.
-	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS && !any_active; i++)
 	{
 		ActiveNetStream* st = &g_active_netstreams[i];
-		any_active = st->active && (!st->completed || st->empty_pending);
+		if (!st->active) continue;
+		ns_tick(app_context, st, frame_duration_ms);
+		// The rest of the file is read by the next frame.
+		if (!st->pending_start) st->fill = NS_FILL_ALL;
 	}
+
+	// Counted afterwards: a handler may have started a stream in an earlier slot.
+	int any_active = 0;
+	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
+		any_active |= ns_is_busy(&g_active_netstreams[i]);
 	g_has_active_netstreams = any_active;
 }
 
@@ -48547,6 +48757,24 @@ static double nsPositionMs(const ActiveNetStream* st)
 	return st->completed ? st->last_ts_ms : st->elapsed_ms;
 }
 
+// Milliseconds the stream has buffered; `buffer_time` in seconds. Fitted to
+// FP32's square.flv (sound every 26 ms to 2.273 s, video every 200 ms to 2 s):
+// 0.104 s when it opens, 0.2 s after a seek, 2 s less the position while it
+// plays, and 2.273 s while it is paused before the first frame.
+static double nsBufferedMs(const ActiveNetStream* st, double buffer_time)
+{
+	double want_ms = buffer_time * 1000.0;
+	if (st->seek_pending || st->drained || st->completed) return 0.0;
+	if (st->fill == NS_FILL_OPENING)
+		return flv_filled_to(st->data, st->data_len, want_ms, 0) - st->elapsed_ms;
+	if (st->fill == NS_FILL_AFTER_SEEK)
+		return flv_filled_to(st->data, st->data_len, st->seek_ms + want_ms, st->last_video_ms > 0.0)
+		       - st->seek_ms;
+	// Once it plays, the sound has left the buffer and the video is counted.
+	int started = st->elapsed_ms > 0.0 && st->last_video_ms > 0.0;
+	return (started ? st->last_video_ms : st->last_ts_ms) - st->elapsed_ms;
+}
+
 enum { NS_PROP_BUFFER_LENGTH, NS_PROP_BUFFER_TIME, NS_PROP_BYTES_LOADED,
        NS_PROP_BYTES_TOTAL, NS_PROP_TIME, NS_PROP_CURRENT_FPS, NS_PROP_LIVE_DELAY,
        NS_PROP_UNKNOWN };
@@ -48559,11 +48787,12 @@ static ActionVar nsNativeGet(void* this_obj, int which)
 	double v = 0.0;
 	switch (which) {
 	case NS_PROP_BUFFER_LENGTH: {
-		// A local file is buffered whole: what is left up to its last tag.
 		ActiveNetStream* a = nsFindActive(ns);
+		if (a != NULL && a->closed) break;
 		if (a != NULL && !a->pending_start)
 		{
-			v = (a->last_ts_ms - nsPositionMs(a)) / 1000.0;
+			NsNativeState* st = nsFindNativeState(ns);
+			v = nsBufferedMs(a, st ? st->buffer_time : NS_DEFAULT_BUFFER_TIME) / 1000.0;
 			if (v < 0.0) v = 0.0;
 			break;
 		}
@@ -48729,7 +48958,17 @@ static void initNetStreamPrototype(SWFAppContext* app_context, ASFunction* ctor)
 		setPropertyWithFlags(app_context, ctor->prototype_obj, "seek", 4, &fv, mflags);
 	}
 	addStubMethodToProto(app_context, ctor->prototype_obj, "onPeerConnect", 13, mflags);
-	addStubMethodToProto(app_context, ctor->prototype_obj, "close", 5, mflags);
+	// close — real implementation (ends the stream's events)
+	{
+		memset(&g_ns_close_func, 0, sizeof(ASFunction));
+		strncpy(g_ns_close_func.name, "close", 255);
+		g_ns_close_func.function_type = 2;
+		g_ns_close_func.advanced_func = (Function2Ptr) builtin_ns_close;
+		setupNativeFuncOwnProps(app_context, &g_ns_close_func);
+		ActionVar fv = {0}; fv.type = ACTION_STACK_VALUE_FUNCTION;
+		fv.data.numeric_value = (u64)&g_ns_close_func;
+		setPropertyWithFlags(app_context, ctor->prototype_obj, "close", 5, &fv, mflags);
+	}
 	addStubMethodToProto(app_context, ctor->prototype_obj, "attachAudio", 11, mflags);
 	addStubMethodToProto(app_context, ctor->prototype_obj, "attachVideo", 11, mflags);
 	addStubMethodToProto(app_context, ctor->prototype_obj, "send", 4, mflags);
@@ -63275,6 +63514,75 @@ static void arrayExtendLengthForIndexKey(ASArray* arr, const char* name, u32 len
 	arr->length = need;
 }
 
+// Stage.width / Stage.height: with scaleMode noScale the size of the window (of the
+// screen while displayState is fullScreen), else the movie's. Unknown sizes keep
+// what *w and *h hold.
+static void stageReportedSize(ASObject* stage, double* w, double* h)
+{
+	ActionVar* mode = getProperty(stage, "scaleMode", 9);
+	int no_scale = mode != NULL && mode->type == ACTION_STACK_VALUE_STRING && mode->str_size == 7
+	               && ((const uint16_t*)(uintptr_t) mode->data.numeric_value)[0] == 'n'
+	               && ((const uint16_t*)(uintptr_t) mode->data.numeric_value)[2] == 'S';  // "noScale"
+#ifdef FRAME_WIDTH
+	*w = (double) FRAME_WIDTH;
+#endif
+#ifdef FRAME_HEIGHT
+	*h = (double) FRAME_HEIGHT;
+#endif
+	if (!no_scale) return;
+#ifdef VIEWPORT_WIDTH
+	*w = (double) VIEWPORT_WIDTH;
+#endif
+#ifdef VIEWPORT_HEIGHT
+	*h = (double) VIEWPORT_HEIGHT;
+#endif
+#ifdef MOCK_SCREEN_WIDTH
+	ActionVar* state = getProperty(stage, "displayState", 12);
+	if (state != NULL && state->type == ACTION_STACK_VALUE_STRING && state->str_size == 10)  // "fullScreen"
+	{
+		*w = (double) MOCK_SCREEN_WIDTH;
+		*h = (double) MOCK_SCREEN_HEIGHT;
+	}
+#endif
+}
+
+// Bring Stage.width / Stage.height up to date and broadcast onResize if either
+// changed: Flash does not send it for a new scaleMode alone (gnash
+// actionscript.all/Stage.as).
+static void stageUpdateSize(SWFAppContext* app_context, ASObject* stage)
+{
+	ActionVar* cw = getProperty(stage, "width", 5);
+	ActionVar* ch = getProperty(stage, "height", 6);
+	double old_w = cw != NULL ? varToDoubleSimple(cw) : 0.0;
+	double old_h = ch != NULL ? varToDoubleSimple(ch) : 0.0;
+	double w = old_w, h = old_h;
+	stageReportedSize(stage, &w, &h);
+	if (w == old_w && h == old_h) return;
+	ActionVar v = makeF64(w);
+	setProperty(app_context, stage, "width", 5, &v);
+	v = makeF64(h);
+	setProperty(app_context, stage, "height", 6, &v);
+
+	static const uint16_t onResize_u16[] = { 'o','n','R','e','s','i','z','e' };
+	ActionVar name = {0};
+	name.type = ACTION_STACK_VALUE_STRING;
+	name.data.numeric_value = (u64)(uintptr_t) onResize_u16;
+	name.str_size = 8;
+	builtin_broadcaster_broadcastMessage(app_context, &name, 1, NULL, (void*) stage);
+}
+
+// Stage.displayState has changed and onFullScreen was sent: FP32 then sends onResize
+// with the new size (gnash Stage-v6 to -v8 on Linux). Only with a known screen
+// (`mock_screen_size` in test.toml); without one the size stays as it was.
+static void stageResizeForDisplayState(SWFAppContext* app_context, ASObject* stage)
+{
+#ifdef MOCK_SCREEN_WIDTH
+	stageUpdateSize(app_context, stage);
+#else
+	(void) app_context; (void) stage;
+#endif
+}
+
 void actionSetMember(SWFAppContext* app_context)
 {
 	// Stack layout (from top to bottom):
@@ -63974,62 +64282,10 @@ void actionSetMember(SWFAppContext* app_context)
 					} else {
 						canonical = "showAll";
 					}
-					// Snapshot old Stage.width / Stage.height — Flash fires onResize
-					// only when the actual reported dimensions change, not just when
-					// the scaleMode label changes (gnash actionscript.all/Stage.as).
-					double old_w = 0.0, old_h = 0.0;
-					{
-						ActionVar* ow = getProperty(obj, "width", 5);
-						ActionVar* oh = getProperty(obj, "height", 6);
-						if (ow) old_w = varToDoubleSimple(ow);
-						if (oh) old_h = varToDoubleSimple(oh);
-					}
 					ActionVar sv = makeStringActionVar(app_context, canonical, (u32)strlen(canonical));
 					setProperty(app_context, obj, "scaleMode", 9, &sv);
 					// Update Stage.width/height based on new scaleMode
-					if (strcmp(canonical, "noScale") == 0) {
-#ifdef VIEWPORT_WIDTH
-						sv = makeF64((double)VIEWPORT_WIDTH);
-						setProperty(app_context, obj, "width", 5, &sv);
-#elif defined(FRAME_WIDTH)
-						sv = makeF64((double)FRAME_WIDTH);
-						setProperty(app_context, obj, "width", 5, &sv);
-#endif
-#ifdef VIEWPORT_HEIGHT
-						sv = makeF64((double)VIEWPORT_HEIGHT);
-						setProperty(app_context, obj, "height", 6, &sv);
-#elif defined(FRAME_HEIGHT)
-						sv = makeF64((double)FRAME_HEIGHT);
-						setProperty(app_context, obj, "height", 6, &sv);
-#endif
-					} else {
-#ifdef FRAME_WIDTH
-						sv = makeF64((double)FRAME_WIDTH);
-						setProperty(app_context, obj, "width", 5, &sv);
-#endif
-#ifdef FRAME_HEIGHT
-						sv = makeF64((double)FRAME_HEIGHT);
-						setProperty(app_context, obj, "height", 6, &sv);
-#endif
-					}
-					// Fire onResize only if width or height actually changed.
-					double new_w = old_w, new_h = old_h;
-					{
-						ActionVar* nw = getProperty(obj, "width", 5);
-						ActionVar* nh = getProperty(obj, "height", 6);
-						if (nw) new_w = varToDoubleSimple(nw);
-						if (nh) new_h = varToDoubleSimple(nh);
-					}
-					if (new_w != old_w || new_h != old_h) {
-						static const uint16_t onResize_u16[] = {
-							'o','n','R','e','s','i','z','e'
-						};
-						ActionVar bm_args[1];
-						bm_args[0].type = ACTION_STACK_VALUE_STRING;
-						bm_args[0].data.numeric_value = (u64)(uintptr_t)onResize_u16;
-						bm_args[0].str_size = 8;
-						builtin_broadcaster_broadcastMessage(app_context, bm_args, 1, NULL, (void*)obj);
-					}
+					stageUpdateSize(app_context, obj);
 					return;
 				}
 				if (prop_name_len == 12 && memcmp(prop_name, "displayState", 12) == 0)
@@ -64072,6 +64328,7 @@ void actionSetMember(SWFAppContext* app_context)
 							bm_args[1].data.numeric_value = is_full ? 1 : 0;
 							bm_args[1].str_size = 0;
 							builtin_broadcaster_broadcastMessage(app_context, bm_args, 2, NULL, (void*)obj);
+							stageResizeForDisplayState(app_context, obj);
 						}
 					}
 					// Invalid value → no change
@@ -94093,8 +94350,7 @@ void actionGcMarkRoots(void)
 	// rooting keeps pointer-identity lookups valid; entries are never
 	// reclaimed today, so this preserves the existing lifetime).
 	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
-		if (g_active_netstreams[i].active
-		    && (!g_active_netstreams[i].completed || g_active_netstreams[i].empty_pending))
+		if (ns_is_busy(&g_active_netstreams[i]))
 			swfGcMarkObject(g_active_netstreams[i].ns_obj);
 	for (int i = 0; i < g_ns_native_state_count; i++)
 		swfGcMarkObject(g_ns_native_states[i].obj);

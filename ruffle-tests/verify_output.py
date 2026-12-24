@@ -2943,6 +2943,26 @@ def avm2_atom_bits_defines(test_dir):
     return ["-DAVM2_ATOM_BITS=32"]
 
 
+def screen_size_defines(test_dir):
+    """-DMOCK_SCREEN_WIDTH/_HEIGHT for a test whose toml has
+    mock_screen_size = "2048x2600".
+
+    A project-only key, like mock_timezone: the size of the recording host's
+    screen, which AVM1's Stage reports in full screen with scaleMode noScale
+    (gnash Stage-v6 to -v8, through flash_fixes entries). Without the key the
+    runtime knows no screen, and entering full screen resizes nothing.
+    """
+    toml_path = test_dir / "test.toml"
+    text = toml_path.read_text() if toml_path.exists() else ""
+    if not re.search(r'^\s*mock_screen_size\s*=', text, re.MULTILINE):
+        return []
+    m = re.search(r'^\s*mock_screen_size\s*=\s*"(\d+)x(\d+)"\s*(?:#.*)?$', text,
+                  re.MULTILINE)
+    if not m:
+        raise ValueError('mock_screen_size must be "<width>x<height>"')
+    return [f"-DMOCK_SCREEN_WIDTH={m.group(1)}", f"-DMOCK_SCREEN_HEIGHT={m.group(2)}"]
+
+
 # POSIX TZ (IEEE 1003.1 §8.3), the forms glibc parses without a zone file.
 _TZ_NAME = r'(?:[A-Za-z]{3,}|<[A-Za-z0-9+-]{3,}>)'
 _TZ_OFF = r'[+-]?\d{1,2}(?::\d{2}(?::\d{2})?)?'
@@ -3444,6 +3464,7 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
     extra_defines.append(f"-DMOCK_PLATFORM={mock_platform}")
     extra_defines.extend(variant_defines(test_dir))
     extra_defines.extend(avm2_atom_bits_defines(test_dir))
+    extra_defines.extend(screen_size_defines(test_dir))
     if get_log_fetch(test_dir):
         extra_defines.append("-DLOG_FETCH=1")
     if get_runtime_is_air(test_dir):
@@ -3983,6 +4004,7 @@ def compile_wasm(test_dir, num_frames, build_dir):
     # the wasm build never has, and V1 does not change that).
     extra_defines.extend(d for d in variant_defines(test_dir)
                          if d.startswith("-DPLAYER_VERSION="))
+    extra_defines.extend(screen_size_defines(test_dir))
     if get_log_fetch(test_dir):
         extra_defines.append("-DLOG_FETCH=1")
     if get_runtime_is_air(test_dir):

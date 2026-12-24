@@ -1,0 +1,6 @@
+# Local time to UTC around the US clock changes of 9 March and 2 November 2025. Golden: Flash Player 32, Linux, with
+# TZ=America/Los_Angeles (captured 2026-12-24). The clock is in October, in summer time, so a player that takes
+# today's offset for the standard one is an hour off.
+num_ticks = 1
+mock_date_time = 1760797473000
+mock_timezone = "PST8PDT,M3.2.0,M11.1.0"

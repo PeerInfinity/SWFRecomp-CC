@@ -244,10 +244,12 @@ static void ensure_tza(void)
 	if (g_tza_init) return;
 	g_tza_init = 1;
 	// LocalTZA (ECMA-262 §15.9.1.8) is the standard-time offset. Sample the
-	// mock year's January and July: the smaller offset is standard time in
-	// either hemisphere (equal in a zone without DST, e.g. the NPT pin).
-	double jan = c_offset_ms_at(MOCK_DATE_TIME - 33.0 * MS_PER_DAY);
-	double jul = c_offset_ms_at(MOCK_DATE_TIME + 148.0 * MS_PER_DAY);
+	// current year's January and July, whatever the date is now: the smaller
+	// offset is standard time in either hemisphere (equal in a zone without
+	// DST, e.g. the NPT pin). Same rule as AVM1's date_ensure_tza (date.c).
+	double year_start = day_from_year(year_from_time((double) (MOCK_DATE_TIME))) * MS_PER_DAY;
+	double jan = c_offset_ms_at(year_start + MS_PER_DAY);
+	double jul = c_offset_ms_at(year_start + 182.0 * MS_PER_DAY);
 	if (isnan(jan)) jan = 0.0;
 	if (isnan(jul)) jul = jan;
 	g_local_tza_ms = jan < jul ? jan : jul;
@@ -272,7 +274,13 @@ static double local_time(double t)
 static double utc_time(double t)
 {
 	ensure_tza();
-	return t - g_local_tza_ms - dst_ta(t - g_local_tza_ms);
+	double std = t - g_local_tza_ms;
+	double u = std - dst_ta(std);
+	// The hour that clocks skip in spring: AVM2 reads it with the standard
+	// offset (2:30 becomes 3:30). ECMA-262's formula, which AVM1 follows, gives
+	// 1:30. FP32: regression/avm2_date_clock_changes, avm1_date_clock_changes.
+	if (u != std && dst_ta(u) == 0.0) return std;
+	return u;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,27 @@
+# NetStream.seek() on a playing, a paused and an ended stream (SWF 8, 24 fps). square.flv is gnash's
+# (from_gnash/misc-ming.all/NetStream-SquareTest): 2.3 s, one keyframe, at 0, so only seek(0) is a valid time.
+# output.txt is Flash Player 32's own output (Linux debug projector, December 2026):
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/ns_seek.lnx.txt
+# Flash runs on the wall clock, so `time` and `buf` are compared to 0.03 s. Every pattern holds one line's
+# text, so the events, their order and their frames are compared exactly.
+num_ticks = 345
+
+[approximations]
+epsilon = 0.03
+number_patterns = [
+    '^f([0-9]+) NetStream\.Play\.Start time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) onMetaData time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) NetStream\.Buffer\.Full time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) NetStream\.Buffer\.Flush time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) seek\(1\) playing time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) after seek time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) NetStream\.Seek\.InvalidTime time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) NetStream\.Play\.Stop time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) seek\(0\) in Stop time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) NetStream\.Seek\.Notify time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) NetStream\.Seek\.Complete time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) pause time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) after paused seek time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) resume time=([0-9.]+) buf=([0-9.]+)$',
+    '^f([0-9]+) seek\(1\) after the end time=([0-9.]+) buf=([0-9.]+)$',
+]
