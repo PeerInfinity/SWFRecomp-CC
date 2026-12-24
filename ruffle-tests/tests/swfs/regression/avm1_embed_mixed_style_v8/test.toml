@@ -1,1 +1,10 @@
 num_ticks = 1
+
+# output.expected.png is Flash Player 32 on Linux. Our glyph edges differ from it by up to two steps of
+# antialiasing (32 of 255); a run drawn or missing by mistake differs by 255.
+[image_comparisons.output]
+tolerance = 32
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

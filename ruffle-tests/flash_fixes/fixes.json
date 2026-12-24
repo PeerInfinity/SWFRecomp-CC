@@ -1109,5 +1109,16 @@
     "reason": "Flash LOW, host-stable (WIN == LNX, 0 channels). The Ruffle-made golden is 5,293 channels from Flash at tolerance 0. Ours at 662097b28: 5,022 from the old golden, 449 from Flash. Stays fail.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s28 stroke snap at quality LOW",
     "added": "2026-12-23"
+  },
+  {
+    "test": "avm1/form_loader_encoding_2",
+    "file": "output.txt",
+    "upstream_sha256": "c29ba464a14be144bd5d81e9214c810779642d0cc4921ee526041c73607db30c",
+    "fix": "avm1/form_loader_encoding_2/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32 raw logs SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/oracle-followups/form_loader_encoding_2/raw.lnx.txt and raw.win.txt (s31 coordinator; Linux == Windows byte for byte)",
+    "reason": "The golden is the log converted from windows-1252 to UTF-8 as a whole after recording (its third line is not valid UTF-8). In the raw log the first line holds the UTF-8 file's own bytes. The fix restores that line; lines 2 and 3 keep the cp1252 spelling of their bytes, which a UTF-8 text file cannot hold as they are.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 w3-oracle-followups",
+    "added": "2026-12-23"
   }
 ]

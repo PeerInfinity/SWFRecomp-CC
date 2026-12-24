@@ -891,3 +891,5 @@ regression/avm1_lines_in_open_fill                  # AVM1 fill line runs       
 # s31 w3-avm2-display-followups: hole of a thick closed AVM2 stroke, nearest-twip pen coordinates (FP32)
 regression/avm2_thick_stroke_paint                  # gfx_paint_outline           1 cmp
 regression/avm2_display_followups                   # pixelBounds, rotationZ      0 cmp
+# s31 w3-oracle-followups: runs in a missing style draw nothing and later runs move left (Flash picture)
+regression/avm1_embed_mixed_style_v8

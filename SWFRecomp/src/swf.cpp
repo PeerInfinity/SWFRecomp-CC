@@ -3662,6 +3662,7 @@ namespace SWFRecomp
 				u8 r = 0;
 				u8 g = 0;
 				u8 b = 0;
+				u8 record_alpha = 0;  // no colour in any record so far: 0, not opaque black (FP32)
 
 				size_t text_record_count = 0;
 				while (true)
@@ -3763,6 +3764,7 @@ namespace SWFRecomp
 						{
 							a = (u8) tag.fields[current_field++].value;
 						}
+						record_alpha = a;
 
 						cxform_id = (u32) current_cxform;
 
@@ -3918,8 +3920,8 @@ namespace SWFRecomp
 					{
 						char record_info[256];
 						snprintf(record_info, sizeof(record_info),
-							"%u, 0x%02X%02X%02X, %.17g, %.17g, %.17g, %.17g",
-							(unsigned) text_height, r, g, b,
+							"%u, 0x%02X%02X%02X%02X, %.17g, %.17g, %.17g, %.17g",
+							(unsigned) text_height, record_alpha, r, g, b,
 							(double) matrix.scale_x, (double) matrix.rotateskew_0,
 							(double) matrix.rotateskew_1, (double) matrix.scale_y);
 						tag_init << endl

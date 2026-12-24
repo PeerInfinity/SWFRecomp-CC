@@ -977,6 +977,8 @@ ASProperty* findPropertyStructWithPrototype(ASObject* obj, const char* name, u32
  * Sets a property value by name. Creates property if it doesn't exist.
  * Handles reference counting if value is an object.
  */
+int g_onconstruct_defined = 0;  // some object got a property named onConstruct (tag.c)
+
 void setProperty(SWFAppContext* app_context, ASObject* obj, const char* name, u32 name_length, ActionVar* value)
 {
 	if (obj == NULL || name == NULL || value == NULL || name_length == 0)
@@ -1056,6 +1058,10 @@ void setProperty(SWFAppContext* app_context, ASObject* obj, const char* name, u3
 		memset(&obj->properties[obj->num_used], 0,
 		       sizeof(ASProperty) * (new_capacity - obj->num_used));
 	}
+
+	// Placed clips look for an inherited onConstruct only once one exists.
+	if (name_length == 11 && strncasecmp(name, "onConstruct", 11) == 0)
+		g_onconstruct_defined = 1;
 
 	// Add new property
 	u32 index = obj->num_used;

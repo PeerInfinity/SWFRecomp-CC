@@ -670,7 +670,7 @@ typedef struct {
 	u32 count;
 	u16 font_id;
 	u16 height;      // twips
-	u32 color;       // 0xRRGGBB
+	u32 color;       // 0xAARRGGBB
 	double m[4];     // TextMatrix a b c d
 } NgTextRecord;
 const NgTextRecord* ng_findTextRecord(u32 text_index);

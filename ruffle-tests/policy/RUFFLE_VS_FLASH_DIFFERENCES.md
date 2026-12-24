@@ -1902,8 +1902,8 @@ Prune criterion: Ruffle passes the named row.
   elements have no prototype. Unverified: `hitTestTextNearPos` hits, and the newlines of `getSelectedText(true)` for a selection with gaps.
 - **SWF 5 strings are byte strings** (`from_gnash/actionscript.all/String-v5`, `XML-v5`; the goldens are Flash recordings). `trace` prints bytes
   that form valid UTF-8 as they are, `ord` / `charCodeAt` read a byte, `chr(865)` is `"a"`, and `XML.load` keeps a UTF-8 BOM as text. Ruffle
-  decodes literals as windows-1252 and prints them re-encoded. Unverified: that `XML.load` converts from windows-1252 (only the BOM is
-  graded; we follow `avm1/form_loader_encoding_2`), and how a text field shows such a string.
+  decodes literals as windows-1252 and prints them re-encoded. `XML.load` and `loadVariables` keep a file's bytes (see the s31
+  w3-oracle-followups entry). Unverified: how a text field shows such a string.
 - **Function plus string in SWF 5** (`String-v5`, String.as:1095): `"" + fn` is `""`, because a function without its own `valueOf` or `toString`
   has no primitive value there. Ruffle gives `[type Function]`.
 - **embedFonts text that mixes styles, SWF 8 and below** (`regression/avm1_embed_mixed_style_v8`, FP32 capture
@@ -1931,3 +1931,28 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w2-
   Ruffle writes the first pixel. That one-pixel rule is also in the source of `avm2/bitmapdata_pixeldissolve`. Unverified: AVM1.
 
 **Decision for all:** match Flash. Prune criterion: Ruffle passes both fixtures.
+
+## s31 rules corrected by Flash Player 32 captures (s31 w3-oracle-followups, 2026-12-24)
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w2-local-oracles/`. Ruffle's own output was not run on these fixtures.
+
+- **TextSnapshot run info and hits** (`regression/avm1_textsnapshot_runs`, `w2-avm1-text/textsnapshot.lnx.txt`). `color` is 0xAARRGGBB; `indexInRun`
+  starts again at 0 in each static text; `hitTestTextNearPos` gives -1 for a point as far from the text as the distance. This settles the hits
+  the s31 w2-avm1-text entry above calls unverified.
+- **SWF 5 byte strings** (`regression/avm1_swf5_string_bytes`, `w2-avm1-text/swf5_bytes.lnx.raw.txt`). `XML.load` keeps the bytes of the file, a BOM
+  included; it converts nothing. `fromCharCode(256)` is the bytes 1 and 0, of which the 0 is dropped. `toUpperCase` / `toLowerCase` map single
+  Latin-1 bytes. `loadVariables` keeps the bytes as well. The golden of `avm1/form_loader_encoding_2` hid that: its log was converted from
+  windows-1252 as a whole after recording (raw FP32 logs in `w3-local-oracles/oracle-followups/form_loader_encoding_2/`; flash_fixes entry).
+- **`onConstruct` on clips the timeline places** (`regression/avm1_placed_onconstruct_inherited`, `w2-init-action-order/`). An inherited handler runs for
+  each of them, in any frame, before the frame's script.
+- **Instance numbers after a rewind** (`regression/avm1_rewind_instance_numbers_*`, same directory). An unnamed clip, text field or button that survives
+  the rewind still uses up a number, and a button one more for its unnamed child.
+- **`replaceSelectedText` without the focus** (`regression/avm2_textfield_replace_caret_v10`, `w2-avm2-text/sel_caret/`). Below SWF 11 the text is inserted
+  at the field's old caret and nothing is removed.
+- **`defaultTextFormat` after `appendText`, `replaceText` or `replaceSelectedText`** (`regression/avm2_textfield_replace_selection_v10`, `_v38`). It takes the paragraph
+  properties of the text too, at every version. The next `htmlText` assignment goes back to the default that script last set; below SWF 11 the letter
+  spacing stays (`regression/avm2_textfield_default_after_edit_v9`, `_v11`). Unverified: `textColor` set between the two.
+- **Selection after `replaceSelectedText`** (`regression/avm2_textfield_edit_selection_v14`, `_v15`). Through SWF 14 a caret behind the new text; from
+  SWF 15 the selection stays, cut to the text. The field type makes no difference.
+
+**Decision for all:** match Flash, except where stated. Prune criterion: Ruffle passes the named rows.

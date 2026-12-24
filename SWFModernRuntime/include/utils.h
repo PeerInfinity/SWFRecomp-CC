@@ -126,12 +126,3 @@ char* legacy_charset_to_utf8(const unsigned char* body, int len,
 uint16_t cp1252_to_unit(unsigned char b);
 int cp1252_from_unit(uint16_t u);   // the byte, or -1 when there is none
 int utf8_is_valid(const unsigned char* p, int n);
-
-// Text a SWF 5 movie loads (loadVariables, XML.load) as UTF-8 of the byte
-// string it becomes. Flash converts the file from cp1252 to UTF-8 and those
-// bytes are the string: a file holding C3 84 traces as two characters
-// (avm1/form_loader_encoding_2), where the literal C3 84 traces as one. Only a
-// file that is itself UTF-8 can be mistaken for the literal, so only that one
-// takes the second step; a Latin-1 file keeps one unit per character, which is
-// what text fields need. malloc'd, NUL-terminated.
-char* swf5_loaded_text_to_utf8(const unsigned char* body, int len, int* out_len);

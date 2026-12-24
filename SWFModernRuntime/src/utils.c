@@ -1873,20 +1873,6 @@ int cp1252_from_unit(uint16_t u)
 	return -1;
 }
 
-char* swf5_loaded_text_to_utf8(const unsigned char* body, int len, int* out_len)
-{
-	int n = 0;
-	char* once = legacy_charset_to_utf8(body, len, LEGACY_CS_WINDOWS_1252, &n);
-	if (once == NULL || n == len || !is_strict_utf8(body, len))
-	{
-		if (out_len != NULL) *out_len = n;
-		return once;
-	}
-	char* twice = legacy_charset_to_utf8((const unsigned char*) once, n, LEGACY_CS_WINDOWS_1252, out_len);
-	free(once);
-	return twice;
-}
-
 // A stream counts as Shift-JIS only if the WHOLE of it decodes and it holds at
 // least one real double-byte sequence. Without that second condition plain
 // Latin-1 text would qualify (0xA1..0xDF are single halfwidth-katakana bytes in

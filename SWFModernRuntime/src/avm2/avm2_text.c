@@ -769,6 +769,8 @@ struct Avm2EditTextExt
 {
 	const Avm2String* text;
 	Avm2TextFormatFields default_format;  // fully present
+	Avm2TextFormatFields base_default;    // the default before an edit changed it (default_lent)
+	uint8_t default_lent;
 	Avm2TextSpan* spans;
 	uint32_t span_count, span_cap;
 	const Avm2String* original_html;  // cache for html_text getter
@@ -826,6 +828,11 @@ struct Avm2EditTextExt
 	// replaceSelectedText changed the text: from then on assigning the same
 	// text re-applies the default format every time.
 	uint8_t selection_replaced;
+	// Below SWF 11 setSelection on an unfocused field changes what the selection
+	// properties read, not where replaceSelectedText edits: that stays edit_caret,
+	// the caret from before the call. Set only while edit_caret_held.
+	uint8_t edit_caret_held;
+	int32_t edit_caret;
 };
 typedef struct Avm2EditTextExt Avm2EditTextExt;
 
@@ -850,6 +857,7 @@ void avm2_text_gc_mark_edittext(struct Avm2EditTextExt* et)
 	avm2_gc_mark_string(et->restrict_str);
 	avm2_gc_mark_string(et->ime_text);
 	mark_format_fields_strings(&et->default_format);
+	if (et->default_lent) mark_format_fields_strings(&et->base_default);
 	for (uint32_t i = 0; i < et->span_count; i++)
 	{
 		mark_format_fields_strings(&et->spans[i].fmt);
@@ -1121,14 +1129,26 @@ static void spans_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
 	spans_normalize(ctx, et);
 }
 
-// The character half of `fmt` becomes part of the field's default format.
+// `fmt`, paragraph properties included, becomes the field's default format (FP32,
+// regression/avm2_textfield_default_after_edit_v9, _v11). The script's own default is
+// kept: the next htmlText assignment goes back to it (spans_drop_lent_default).
 static void spans_default_from_text(Avm2Context* ctx, Avm2EditTextExt* et,
                                     Avm2TextFormatFields fmt)
 {
-	fmt.present &= ~(uint32_t) (TFP_ALIGN | TFP_LEFT_MARGIN | TFP_RIGHT_MARGIN
-	                            | TFP_INDENT | TFP_BLOCK_INDENT | TFP_LEADING
-	                            | TFP_BULLET | TFP_TAB_STOPS);
+	if (!et->default_lent) et->base_default = et->default_format;
+	et->default_lent = 1;
 	spans_set_default_format(ctx, et, &fmt);
+}
+
+// htmlText was assigned: the default format an edit left behind is dropped. Below
+// SWF 11 its letter spacing stays (same captures).
+static void spans_drop_lent_default(Avm2Context* ctx, Avm2EditTextExt* et)
+{
+	if (!et->default_lent) return;
+	et->default_lent = 0;
+	double spacing = et->default_format.letter_spacing;
+	et->default_format = et->base_default;
+	if (ctx->swf_version < 11) et->default_format.letter_spacing = spacing;
 }
 
 // appendText / replaceText / replaceSelectedText. One rule, fitted on FP32:
@@ -1137,25 +1157,24 @@ static void spans_default_from_text(Avm2Context* ctx, Avm2EditTextExt* et,
 // of from_shumway/acid/acid-textfield.
 //  * Text that replaces something takes the format of the character after the
 //    replaced range: in acid-textfield replaceText(5, 7, "ef") over two grey
-//    letters comes out in the blue of the letter behind them. (At the end of
-//    the text there is none; the last replaced character's is a guess.)
+//    letters comes out in the blue of the letter behind them. At the end of the
+//    text there is none, and it takes the field's default format
+//    (regression/avm2_textfield_replace_selection_v38).
 //  * Text that is only inserted takes the format of the character before it. At
 //    the start of the text, or right after a line break, it takes the field's
 //    default format instead.
 //  * Then the default format changes, even when nothing was inserted: to the
 //    first character's format, or, for replaceSelectedText, to the format the
-//    new text took. Only the character half of a format goes over: the default
-//    keeps its alignment (avm2/edittext_set_html_same); that margins, indents,
-//    leading, bullets and tab stops stay as well is taken from that, not seen.
-//  * The selection becomes a caret after the new text; replaceSelectedText
-//    leaves it alone.
-//  * keep_replaced: `from`..`to` only gives the format, nothing is removed.
-// A field with a style sheet keeps the plain rules. Keyboard and IME input do
-// not come here.
+//    new text took.
+//  * Below SWF 11 replaceSelectedText on an unfocused field edits at a caret of
+//    its own and removes nothing (txt_replace_selected_text). at_caret: at the
+//    start of the text it takes the first character's format, not the default.
+// The callers place the selection. A field with a style sheet keeps the plain
+// rules. Keyboard and IME input do not come here.
 static void spans_script_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
                                       uint32_t from, uint32_t to,
                                       const Avm2String* with, int selected,
-                                      int keep_replaced)
+                                      int at_caret)
 {
 	uint32_t len = u16_length(et->text);
 	uint32_t with_len = u16_length(with);
@@ -1171,8 +1190,11 @@ static void spans_script_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
 	fmt.display = DISPLAY_BLOCK;
 	if (from < to)
 	{
-		uint32_t at = to < len ? to : to - 1;
-		fmt = spans_get_format(et, at, at + 1);
+		if (to < len) fmt = spans_get_format(et, to, to + 1);
+	}
+	else if (to == 0 && at_caret && len > 0)
+	{
+		fmt = spans_get_format(et, 0, 1);
 	}
 	else if (to > 0)
 	{
@@ -1180,7 +1202,7 @@ static void spans_script_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
 		if (before != '\n' && before != '\r')
 			fmt = spans_get_format(et, to - 1, to);
 	}
-	spans_replace_text(ctx, et, from, keep_replaced ? from : to, with);
+	spans_replace_text(ctx, et, from, to, with);
 	if (with_len > 0)
 	{
 		uint32_t sp, ep;
@@ -1199,8 +1221,35 @@ static void spans_script_replace_text(Avm2Context* ctx, Avm2EditTextExt* et,
 	{
 		spans_default_from_text(ctx, et, spans_get_format(et, 0, 1));
 	}
-	et->sel_begin = et->sel_end = et->sel_from = et->sel_to =
-		(int32_t) (from + with_len);
+}
+
+static void et_set_caret(Avm2EditTextExt* et, uint32_t pos)
+{
+	et->sel_begin = et->sel_end = et->sel_from = et->sel_to = (int32_t) pos;
+	et->edit_caret_held = 0;
+}
+
+static void et_clamp_selection(Avm2EditTextExt* et)
+{
+	int32_t len = (int32_t) u16_length(et->text);
+	if (et->sel_begin > len) et->sel_begin = len;
+	if (et->sel_end > len) et->sel_end = len;
+	if (et->sel_from > len) et->sel_from = len;
+	if (et->sel_to > len) et->sel_to = len;
+}
+
+// The selection after appendText / replaceText: a caret behind the new text in a
+// field whose selection was never set (regression/avm2_textfield_script_edits),
+// else the old one, cut to the text (regression/avm2_textfield_replace_caret_v10,
+// _v11: a caret at 3 stays at 3 over replaceText(1, 3, "Z")).
+static void et_selection_after_edit(Avm2EditTextExt* et, uint32_t from,
+                                    const Avm2String* with)
+{
+	uint32_t len = u16_length(et->text);
+	uint32_t pos = from + u16_length(with);
+	if (et->style_sheet != NULL) return;
+	if (!et->sel_active) et_set_caret(et, pos < len ? pos : len);
+	else et_clamp_selection(et);
 }
 
 // ===========================================================================
@@ -4703,6 +4752,7 @@ static Avm2Value txt_set_html_text(Avm2Activation* act)
 			? et->original_html : spans_to_html(act->ctx, et);
 		if (str_eq(cur, s)) return avm2_undefined();
 	}
+	spans_drop_lent_default(act->ctx, et);
 	spans_from_html(act->ctx, et, s, et->multiline, et->condense_white);
 	// original_html caches only while a stylesheet is set (Ruffle
 	// parse_html).
@@ -4887,6 +4937,7 @@ static Avm2Value txt_set_text_color(Avm2Activation* act)
 	desired.present |= TFP_COLOR;
 	spans_set_format(act->ctx, et, 0, u16_length(et->text), &desired);
 	spans_set_default_format(act->ctx, et, &desired);
+	if (et->default_lent) fields_apply(&et->base_default, &desired);   // UNVERIFIED
 	et_relayout(act->ctx, et);
 	return avm2_undefined();
 }
@@ -5111,6 +5162,14 @@ static Avm2Value txt_get_caret_index(Avm2Activation* act)
 	return et != NULL ? avm2_integer(et->sel_to) : avm2_undefined();
 }
 
+// Below SWF 11 a field without the focus is edited at a caret that setSelection
+// does not move (see edit_caret). On or off the stage makes no difference.
+static int et_edits_at_caret(Avm2Context* ctx, const Avm2EditTextExt* et)
+{
+	return ctx->swf_version < 11
+	       && (et->owner == NULL || !avm2_display_object_has_focus(et->owner));
+}
+
 static Avm2Value txt_set_selection(Avm2Activation* act)
 {
 	Avm2EditTextExt* et = this_et(act);
@@ -5118,6 +5177,15 @@ static Avm2Value txt_set_selection(Avm2Activation* act)
 	int32_t b = avm2_coerce_to_i32(act->ctx, arg_or_undef(act, 0));
 	int32_t e = avm2_coerce_to_i32(act->ctx, arg_or_undef(act, 1));
 	int32_t len = (int32_t) u16_length(et->text);
+	if (!et_edits_at_caret(act->ctx, et))
+	{
+		et->edit_caret_held = 0;
+	}
+	else if (!et->edit_caret_held)
+	{
+		et->edit_caret_held = 1;
+		et->edit_caret = et->sel_to;
+	}
 	if (b < 0) b = 0;
 	if (b > len) b = len;
 	if (e < 0) e = 0;
@@ -5141,16 +5209,6 @@ static Avm2Value txt_get_selected_text(Avm2Activation* act)
 	return avm2_string(avm2_string_new(act->ctx, et->text->utf8 + bb, eb - bb));
 }
 
-static int et_on_stage(Avm2Context* ctx, Avm2Object* obj)
-{
-	while (obj != NULL && obj != ctx->stage)
-	{
-		Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, obj);
-		obj = e != NULL ? e->parent : NULL;
-	}
-	return obj != NULL;
-}
-
 static Avm2Value txt_replace_selected_text(Avm2Activation* act)
 {
 	Avm2EditTextExt* et = this_et(act);
@@ -5161,17 +5219,25 @@ static Avm2Value txt_replace_selected_text(Avm2Activation* act)
 		throw_2007(act->ctx, "value");
 	}
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
+	const uint8_t version = act->ctx->swf_version;
+	uint32_t len = u16_length(et->text);
 	uint32_t begin = (uint32_t) et->sel_begin;
 	uint32_t end = (uint32_t) et->sel_end;
-	// avm2/edittext_set_text_same_after_edits (SWF 10, off the stage, selection
-	// 0..1) inserts and removes nothing; FP32 replaces the selection in
-	// regression/avm2_textfield_script_edits (SWF 38, off the stage, 1..3).
-	// Which of the version and the start decides is not known, so the exception
-	// covers only the case seen.
-	int keep = begin == 0 && act->ctx->swf_version <= 10
-	           && (et->owner == NULL || !et_on_stage(act->ctx, et->owner));
+	// FP32, regression/avm2_textfield_replace_caret_v10 and _v11 and
+	// _replace_selection_v10 and _v38: SWF 11 and up replaces the selection. Below
+	// that an unfocused field inserts at its caret, wherever setSelection points
+	// (also avm2/edittext_set_text_same_after_edits), and the caret moves on.
+	const int at_caret = et_edits_at_caret(act->ctx, et);
+	if (at_caret) begin = end = (uint32_t) (et->edit_caret_held ? et->edit_caret : et->sel_to);
+	if (begin > len) begin = len;
+	if (end > len) end = len;
 	if (begin == end && s->len == 0) return avm2_undefined();
-	spans_script_replace_text(act->ctx, et, begin, end, s, 1, keep);
+	spans_script_replace_text(act->ctx, et, begin, end, s, 1, at_caret);
+	// Through SWF 14 a caret behind the new text; from SWF 15 the selection stays, cut
+	// to the text, for input and dynamic fields alike (FP32 at SWF 9, 10, 11, 14, 15 and
+	// 38, regression/avm2_textfield_edit_selection_v14, _v15).
+	if (version <= 14) et_set_caret(et, begin + u16_length(s));
+	else et_clamp_selection(et);
 	et->selection_replaced = 1;
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
@@ -5213,6 +5279,7 @@ static Avm2Value txt_set_default_text_format(Avm2Activation* act)
 		if (f != NULL)
 		{
 			spans_set_default_format(act->ctx, et, f);
+			et->default_lent = 0;
 			// Ruffle set_default_text_format: the next text or HTML text
 			// assignment applies even when the text doesn't change.
 			et->force_next_text_update = 1;
@@ -5303,6 +5370,7 @@ static Avm2Value txt_append_text(Avm2Activation* act)
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
 	uint32_t len = u16_length(et->text);
 	spans_script_replace_text(act->ctx, et, len, len, s, 0, 0);
+	et_selection_after_edit(et, len, s);
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
 	return avm2_undefined();
@@ -5320,7 +5388,10 @@ static Avm2Value txt_replace_text(Avm2Activation* act)
 		throw_2007(act->ctx, "text");
 	}
 	const Avm2String* s = avm2_coerce_to_string(act->ctx, v);
+	uint32_t old_len = u16_length(et->text);
 	spans_script_replace_text(act->ctx, et, (uint32_t) begin, (uint32_t) end, s, 0, 0);
+	if ((uint32_t) end >= (uint32_t) begin)
+		et_selection_after_edit(et, (uint32_t) begin < old_len ? (uint32_t) begin : old_len, s);
 	et_relayout(act->ctx, et);
 	et_sync_mirror(act, et);
 	return avm2_undefined();
@@ -8442,7 +8513,8 @@ static Avm2Value tb_create_text_line(Avm2Activation* act)
 // recreateTextLine gives the line back as if it were new, apart from its place
 // on the display list and its name (FP32 golden avm2/textblock_recreateline:
 // parent, stage and name survive; the listener, the child and every property
-// below read their defaults).
+// below read their defaults; the three mouse flags are from the capture in
+// regression/avm2_textline_recreate_reset).
 static void tl_reset_display_state(Avm2Context* ctx, Avm2Object* line)
 {
 	Avm2DisplayObjectExt* d = &textline_ext_of(line)->display;
@@ -8473,6 +8545,8 @@ static void tl_reset_display_state(Avm2Context* ctx, Avm2Object* line)
 	if (is_3d != NULL) *is_3d = avm2_bool(false);
 	d->render_tz = 0;
 	d->visible = 1;
+	d->mouse_enabled = d->mouse_children = 1;
+	d->double_click_enabled = 0;
 	d->alpha_fixed8 = d->cx_rm = d->cx_gm = d->cx_bm = 256;
 	d->cx_ra = d->cx_ga = d->cx_ba = d->cx_aa = 0;
 	d->mtx_a = d->mtx_d = 1;

@@ -13414,56 +13414,119 @@ static void ng_rewind_shadow_finish(SWFAppContext* app_context)
 	}
 }
 
-// A replayed Place of an unnamed sprite takes the next instance number even
-// when the clip on the stage survives and keeps its own name (FP32, gnash
-// loop_test10: `/instance3` after a rewind over the `instance1` tag, and
-// `/instance9` after one loop of a two-frame clip that holds `instance7`).
+// A replayed Place of an unnamed clip, button or text field takes the next instance
+// number even when the object on the stage survives and keeps its own name (FP32:
+// gnash loop_test10, `/instance3` after a rewind over the `instance1` tag, and
+// `/instance9` after one loop of a two-frame clip that holds `instance7`;
+// regression/avm1_rewind_instance_numbers_{sprite,button,text}). A button takes one
+// more for its unnamed child, a clip in every state. Assumed from that one shape:
+// each unnamed clip, button or text field among the children of the state it shows
+// counts, nested buttons with theirs, a child clip without its own children; and a
+// NAMED button takes none. Shapes never have a number.
 // SWF_REWIND_INSTANCE_NUMBER=0 (browser -DSWF_REWIND_INSTANCE_NUMBER_OFF).
+static void ng_take_button_child_numbers(const DisplayObject* btn)
+{
+	if (btn->sprite_display_list == NULL) return;
+	for (size_t d = 0; d <= btn->sprite_max_depth && d < btn->sprite_dl_capacity; d++) {
+		const DisplayObject* o = &btn->sprite_display_list[d];
+		// instance_name_owned: ng_on_place_object2 generated the name.
+		if (o->char_id == 0 || !o->instance_name_owned) continue;
+		ng_increment_auto_instance_counter();
+		if (dictionary[o->char_id].type == CHAR_TYPE_BUTTON) ng_take_button_child_numbers(o);
+	}
+}
+
 static void ng_rewind_take_instance_number(size_t depth, size_t char_id)
 {
 	static int s = -1;
 #ifdef SWF_REWIND_INSTANCE_NUMBER_OFF
 	s = 0;
 #endif
-	if (g_pending_instance_name != NULL || !display_list[depth].instance_name_owned
-	    || dictionary[char_id].type != CHAR_TYPE_SPRITE) return;
+	if (g_pending_instance_name != NULL || !display_list[depth].instance_name_owned) return;
 	if (s < 0) { const char* e = getenv("SWF_REWIND_INSTANCE_NUMBER"); s = !(e && e[0] == '0'); }
-	if (s) ng_increment_auto_instance_counter();
+	if (!s) return;
+	ng_increment_auto_instance_counter();
+	if (dictionary[char_id].type == CHAR_TYPE_BUTTON)
+		ng_take_button_child_numbers(&display_list[depth]);
 }
 
-// s31 w2-init-action-order: `onConstruct` an init action assigned to a placed
-// clip. Queued only in a frame that holds a not-yet-run top-level DoInitAction
-// (g_init_tag_frame), the only code that can assign it before the clip's
-// construct step. SWF_PLACED_ONCONSTRUCT=0 (browser -DSWF_PLACED_ONCONSTRUCT_OFF).
+// The construct step of a placed clip: `onConstruct`, its own or inherited (FP32,
+// regression/avm1_placed_onconstruct_inherited; Ruffle runs none for these clips).
+// Queued only when some object already has a property of that name
+// (g_onconstruct_defined), or in a frame that holds a not-yet-run top-level
+// DoInitAction (g_init_tag_frame), which can still assign it. The payloads are
+// recycled and hold no copy of the name's storage, so a movie without the handler
+// allocates nothing per placement. SWF_PLACED_ONCONSTRUCT=0 (browser
+// -DSWF_PLACED_ONCONSTRUCT_OFF).
 static int g_init_tag_frame = 0;
-typedef struct { MovieClip* parent; char* name; int depth; } PendingOnConstruct;
+typedef struct PendingOnConstruct {
+	struct PendingOnConstruct* next;  // free list
+	MovieClip* parent;
+	const char* name;                 // recompiler literal, or auto_name
+	char auto_name[24];               // "instanceN"
+	int depth;
+	size_t char_id;
+} PendingOnConstruct;
+static PendingOnConstruct* g_onconstruct_free = NULL;
+
 static void aq_dispatch_onconstruct(SWFAppContext* app_context, void* user)
 {
+	extern int g_onconstruct_defined;
 	extern MovieClip* findCachedMovieClipByDepth(const char*, MovieClip*, int);
 	extern void actionDispatchPlacedOnConstruct(SWFAppContext*, MovieClip*);
+	extern const char* ng_lookupExportName(size_t char_id);
+	extern void actionSetupRegisteredClassPrototype(SWFAppContext*, const char*, MovieClip*);
 	PendingOnConstruct* p = (PendingOnConstruct*) user;
-	actionDispatchPlacedOnConstruct(app_context,
-		findCachedMovieClipByDepth(p->name, p->parent, p->depth));
-	free(p->name);
-	free(p);
+	PendingOnConstruct e = *p;
+	if (p->name == p->auto_name) e.name = e.auto_name;
+	p->next = g_onconstruct_free;
+	g_onconstruct_free = p;
+	if (!g_onconstruct_defined) return;
+	MovieClip* mc = findCachedMovieClipByDepth(e.name, e.parent, e.depth);
+	if (mc == NULL) {
+		// Queued before the handler existed, and nothing named the clip since.
+		const DisplayObject* o = e.parent == &root_movieclip
+			? &display_list[e.depth + 16384] : NULL;
+		if (o == NULL || o->char_id != e.char_id || o->instance_name == NULL
+		    || strcmp(o->instance_name, e.name) != 0) return;
+		mc = actionFindOrCreateMovieClip(app_context, e.name, e.parent);
+		if (mc == NULL) return;
+	}
+	// A handler in a registered class's prototype is inherited too.
+	const char* export_name = ng_lookupExportName(e.char_id);
+	if (export_name != NULL) actionSetupRegisteredClassPrototype(app_context, export_name, mc);
+	actionDispatchPlacedOnConstruct(app_context, mc);
 }
 
 static void queue_placed_onconstruct(SWFAppContext* app_context, size_t depth, size_t char_id)
 {
+	extern int g_onconstruct_defined;
 	static int s = -1;
 #ifdef SWF_PLACED_ONCONSTRUCT_OFF
 	s = 0;
 #endif
-	if (!g_init_tag_frame || catch_up_mode || display_list[depth].instance_name == NULL
+	if ((!g_onconstruct_defined && (!g_init_tag_frame || catch_up_mode))
+	    || display_list[depth].instance_name == NULL
 	    || dictionary[char_id].type != CHAR_TYPE_SPRITE) return;
 	if (s < 0) { const char* e = getenv("SWF_PLACED_ONCONSTRUCT"); s = !(e && e[0] == '0'); }
 	if (!s) return;
-	PendingOnConstruct* p = (PendingOnConstruct*) malloc(sizeof(*p));
-	if (p == NULL) return;
+	PendingOnConstruct* p = g_onconstruct_free;
+	if (p != NULL) g_onconstruct_free = p->next;
+	else if ((p = (PendingOnConstruct*) malloc(sizeof(*p))) == NULL) return;
 	p->parent = g_current_context ? g_current_context : &root_movieclip;
-	p->name = strdup(display_list[depth].instance_name);
+	if (display_list[depth].instance_name_owned) {
+		// A fresh placement owns only the generated "instanceN".
+		snprintf(p->auto_name, sizeof(p->auto_name), "%s", display_list[depth].instance_name);
+		p->name = p->auto_name;
+	} else {
+		p->name = display_list[depth].instance_name;
+	}
 	p->depth = (int) depth - 16384;
-	if (p->name == NULL) { free(p); return; }
+	p->char_id = char_id;
+	// The clip object is needed at the dispatch. Without a handler it is not made
+	// here, but there, and only if an init action has assigned one by then.
+	if (g_onconstruct_defined)
+		(void) actionFindOrCreateMovieClip(app_context, display_list[depth].instance_name, p->parent);
 	actionQueueCallbackEx(app_context, aq_dispatch_onconstruct, p,
 	                      AQ_PRIORITY_CONSTRUCT, NULL, 0, AQ_KIND_CLIP_CONSTRUCT);
 }

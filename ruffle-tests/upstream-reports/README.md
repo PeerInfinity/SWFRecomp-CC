@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 1 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 106 are not worth filing one by one: 40 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 66 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 1 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 107 are not worth filing one by one: 41 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 66 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -19,17 +19,17 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## The rest, by kind
 
-- **Host-dependent or trivial** (40): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
+- **Host-dependent or trivial** (41): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
 - **Image** (66): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**108 reports:**
-- 90 tests with a `flash_fixes` correction (101 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**109 reports:**
+- 91 tests with a `flash_fixes` correction (102 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 16 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 24, image 66, nondeterministic 2, trace 16. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 24, image 66, nondeterministic 2, trace 17. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -39,6 +39,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 | test | kind | strength | source | finding (golden vs FP32) | upstream | report |
 |---|---|---|---|---|---|---|
+| `avm1/form_loader_encoding_2` | trace | host-dependent or trivial (the log was converted from windows-1252 to UTF-8 as a whole after recording) | flash_fixes ×1 | +1 / −1 lines |  | [report](avm1/form_loader_encoding_2.md) |
 | `avm1/global_instance_decls` | config | host-dependent or trivial (capture-host time zone in one `Date` line) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](avm1/global_instance_decls.md) |
 | `avm1/goto_rewind_movieclip_replace` | trace | known upstream | flash_fixes ×1 | +0 / −1 lines | known upstream: [PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344) | [report](avm1/goto_rewind_movieclip_replace.md) |
 | `avm1/mcl_loadclip` | trace | host-dependent or trivial (host I/O: Windows fires `onLoadProgress` twice, Linux once more per 4096-byte read) | flash_fixes ×1 | +40 / −1 lines |  | [report](avm1/mcl_loadclip.md) |
@@ -150,7 +151,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 101 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 102 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -255,3 +256,4 @@ All 101 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 99 | `from_gnash/misc-ming.all/action_order/PlaceAndRemove` | `test.toml` | toml | 2026-12-23 | [report](from_gnash/misc-ming.all/action_order/PlaceAndRemove.md) |
 | 100 | `visual/filters/blur_quality` | `output.expected.png` | image | 2026-12-23 | [report](visual/filters/blur_quality.md) |
 | 101 | `avm2/symbol_class_conflict` | `output.expected.png` | image | 2026-12-23 | [report](avm2/symbol_class_conflict.md) |
+| 102 | `avm1/form_loader_encoding_2` | `output.txt` | trace | 2026-12-23 | [report](avm1/form_loader_encoding_2.md) |

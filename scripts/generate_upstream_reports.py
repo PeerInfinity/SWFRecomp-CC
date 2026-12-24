@@ -147,6 +147,7 @@ WEAK = {
                                    "mcl_target_jpg", "mcl_target_png", "mcl_unloadclip")},
     "avm1/watch_recursion_swf6": "one trailing space",
     "avm1/watch_recursion_double_swf6": "trailing spaces on four lines",
+    "avm1/form_loader_encoding_2": "the log was converted from windows-1252 to UTF-8 as a whole after recording",
     "avm2/dependent_strings": "the golden prints a Ruffle-only debug hook (`isDependent`), not a Flash API",
     "avm2/slot_holes_fail": "Ruffle's convention leaves the golden empty for uncaught errors",
     "avm2/slot_id_exceeds_trait_count": "Ruffle's convention leaves the golden empty for uncaught errors",

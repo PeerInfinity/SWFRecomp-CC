@@ -1638,7 +1638,7 @@ static u32 tsIndexArg(SWFAppContext* app_context, ActionVar* arg)
 typedef struct
 {
 	const char* font;
-	u32 color;             // 0xRRGGBB
+	u32 color;             // 0xAARRGGBB
 	int height;            // twips
 	double m[6];           // a b c d tx ty
 	double corner[4][2];   // twips; bottom left, bottom right, top right, top left
@@ -1669,8 +1669,11 @@ static int tsGlyphInfo(SWFAppContext* app_context, const TsField* f, u32 i, u16 
 	g->m[4] = rint(p[0] * row[12] + p[2] * row[13] + p[4]);
 	g->m[5] = rint(p[1] * row[12] + p[3] * row[13] + p[5]);
 
-	// The box spans the font's own advance and ascent/descent, each rounded to
-	// a twip (TextSnapshotTest.c:220-281), not the record's advance.
+	// The box spans the font's own advance and ascent/descent, not the record's
+	// advance (TextSnapshotTest.c:220-281). Only the placed corner is rounded to
+	// a twip, half up: an advance of 312.5 twips ends at 513 from x = 200, and at
+	// 825, not 826, when the text is scaled by 2 (FP32,
+	// regression/avm1_textsnapshot_runs).
 	double x1 = 0, top = 0, bottom = 0;
 	s16 ascent, descent;
 	int em;
@@ -1680,16 +1683,16 @@ static int tsGlyphInfo(SWFAppContext* app_context, const TsField* f, u32 i, u16 
 		double k = (double) rec->height / em;
 		s32 adv = ng_font_glyph_advance_by_idx(fi, ng_font_find_glyph(fi, code));
 		if (adv < 0) adv = 0;
-		x1 = rint(adv * k);
-		top = -rint(ascent * k);
-		bottom = rint(descent * k);
+		x1 = adv * k;
+		top = -(ascent * k);
+		bottom = descent * k;
 		g->has_metrics = adv > 0 && bottom > top;
 	}
 	const double cx[4] = { 0, x1, x1, 0 }, cy[4] = { bottom, bottom, top, top };
 	for (int c = 0; c < 4; c++)
 	{
-		g->corner[c][0] = rint(g->m[0] * cx[c] + g->m[2] * cy[c] + g->m[4]);
-		g->corner[c][1] = rint(g->m[1] * cx[c] + g->m[3] * cy[c] + g->m[5]);
+		g->corner[c][0] = floor(g->m[0] * cx[c] + g->m[2] * cy[c] + g->m[4] + 0.5);
+		g->corner[c][1] = floor(g->m[1] * cx[c] + g->m[3] * cy[c] + g->m[5] + 0.5);
 	}
 	return 1;
 }
@@ -1937,7 +1940,7 @@ static ActionVar builtin_ts_getTextRunInfo(SWFAppContext* app_context, ActionVar
 			TsGlyph g;
 			if (!tsGlyphInfo(app_context, &fields[k], i, text[i], &g)) continue;
 			ASObject* el = allocObject(app_context, 20);
-			tsSetNumber(app_context, el, "indexInRun", i);
+			tsSetNumber(app_context, el, "indexInRun", i - fields[k].first);
 			ActionVar v = {0};
 			v.type = ACTION_STACK_VALUE_BOOLEAN;
 			v.data.numeric_value = (u64) tsIsSelected(&fields[k], i);
@@ -1995,9 +1998,11 @@ static double tsBoxDistance2(const TsGlyph* g, double x, double y)
 }
 
 // TextSnapshot.hitTestTextNearPos(x, y[, closeDist = 0]): index of the
-// character whose box holds (x, y), else of the nearest one within closeDist
-// pixels, else -1. A font without a layout table is never hit (Flash docs).
-// No Flash capture covers a hit yet.
+// character whose box holds (x, y), else of the nearest one less than closeDist
+// pixels away, else -1. A font without a layout table is never hit (Flash docs).
+// FP32 (regression/avm1_textsnapshot_runs): a point exactly 5 px left of the
+// first box is -1 with closeDist 5 and a hit with 50. That the limit is
+// exclusive is the simplest reading; no capture has a distance between the two.
 static ActionVar builtin_ts_hitTestTextNearPos(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
 	(void)registers;
@@ -2021,7 +2026,7 @@ static ActionVar builtin_ts_hitTestTextNearPos(SWFAppContext* app_context, Actio
 			TsGlyph g;
 			if (!tsGlyphInfo(app_context, &fields[k], i, text[i], &g) || !g.has_metrics) continue;
 			double d2 = tsBoxDistance2(&g, x, y);
-			if (d2 <= dist * dist && d2 < best) { best = d2; hit = i; }
+			if ((d2 == 0 || d2 < dist * dist) && d2 < best) { best = d2; hit = i; }
 		}
 	}
 	free(fields);
@@ -6146,8 +6151,11 @@ static ActionVar builtin_string_fromCharCode(SWFAppContext* app_context, ActionV
 	if (arg_count == 0)
 		return ret;
 
-	// Each arg produces one UTF-16 code unit
-	uint16_t* buf = (uint16_t*) malloc( (arg_count + 1) * sizeof(uint16_t));
+	// Each arg produces one UTF-16 code unit; at SWF 5 and below one byte, or two
+	// for a code above 255, the high byte first (FP32: 865 gives 03 61, 256 gives
+	// 01; regression/avm1_swf5_string_bytes).
+	const int byte_strings = EFFECTIVE_SWF_VERSION() <= 5;
+	uint16_t* buf = (uint16_t*) malloc( (2 * (size_t) arg_count + 1) * sizeof(uint16_t));
 	u32 pos = 0;
 
 	for (u32 i = 0; i < arg_count; i++)
@@ -6174,6 +6182,12 @@ static ActionVar builtin_string_fromCharCode(SWFAppContext* app_context, ActionV
 		// NUL code unit terminates C-string semantics, stop here
 		if (code == 0) break;
 
+		if (byte_strings)
+		{
+			if (code > 0xFF) buf[pos++] = cp1252_to_unit((unsigned char) (code >> 8));
+			if ((code & 0xFF) == 0) break;
+			code = cp1252_to_unit((unsigned char) (code & 0xFF));
+		}
 		buf[pos++] = (uint16_t)code;
 	}
 	buf[pos] = 0;
@@ -23143,11 +23157,14 @@ static void aq_dispatch_xml_load(SWFAppContext* app_context, void* user) {
 			// Build raw src string and call this.onData(src). Default onData
 			// parses and fires onLoad(true); overrides may intercept.
 			u32 src_u16_len;
-			// SWF 5 reads the file as cp1252, so a UTF-8 BOM becomes three
-			// characters of text before the root element (gnash XML.as:881-898, FP32).
+			// SWF 5 keeps the file's bytes, one character each: a UTF-8 BOM becomes
+			// three characters of text before the root element (gnash XML.as:881-898),
+			// and a UTF-8 "ö€" has length 5 (both FP32; the second is
+			// regression/avm1_swf5_string_bytes).
 			int dec_len = 0;
 			char* dec = d->byte_strings
-				? swf5_loaded_text_to_utf8((const unsigned char*) d->content, (int) d->content_length, &dec_len)
+				? legacy_charset_to_utf8((const unsigned char*) d->content, (int) d->content_length,
+				                         LEGACY_CS_WINDOWS_1252, &dec_len)
 				: NULL;
 			uint16_t* src_u16 = dec != NULL
 				? utf8_to_u16(app_context, dec, (u32) dec_len, &src_u16_len)
@@ -41789,7 +41806,9 @@ void actionStop(SWFAppContext* app_context)
 // trace() output of a string. SWF 5 and below hold byte strings (here: the
 // cp1252 decoding of each byte), and Flash prints bytes that form valid UTF-8
 // as they are: the literal C3 B6 prints "ö" (gnash String.as:758, FP32).
-// Bytes that are not UTF-8 print as cp1252 (avm1/swf5_encoding).
+// Flash writes the raw bytes to its log in every case, so a log with a lone high
+// byte is not a UTF-8 file. The expected files are, so a string that is not valid
+// UTF-8 is spelled as cp1252 here (avm1/swf5_encoding). That spelling is ours.
 static int traceTextToUtf8(const uint16_t* u16, u32 len, char* out, size_t out_size)
 {
 	if (EFFECTIVE_SWF_VERSION() <= 5) {
@@ -43276,8 +43295,6 @@ static int avm1LoadFormIntoMC(SWFAppContext* app_context, MovieClip* mc, const c
 	}
 	char* buf = (cs == LEGACY_CS_UTF8)
 		? formFlashLenientUtf8(fbytes, len)
-		: (cs == LEGACY_CS_WINDOWS_1252 && !avm1_system_use_codepage())
-		? swf5_loaded_text_to_utf8((const unsigned char*) data->content, len, NULL)
 		: legacy_charset_to_utf8((const unsigned char*) data->content, len, cs, NULL);
 	if (buf != NULL) {
 		parseURLEncodedVars(app_context, buf, mc);
@@ -46374,15 +46391,13 @@ static void actionInvokeMCOnLoadFunc(SWFAppContext* app_context, MovieClip* mc, 
 static void actionDispatchMCOnConstruct(SWFAppContext* app_context, MovieClip* mc);
 
 // s31 w2-init-action-order: the construct step of a clip the timeline placed.
-// A method an init action assigned to the clip itself runs here (FP32: gnash
-// action_execution_order_test10, mc4 then mc5, before the frame's scripts).
-// Only an own property counts: no recording covers an inherited one.
+// A handler of the clip itself (FP32: gnash action_execution_order_test10, mc4 then
+// mc5) or an inherited one (FP32: regression/avm1_placed_onconstruct_inherited) runs
+// here, before the frame's scripts, in any frame.
 void actionDispatchPlacedOnConstruct(SWFAppContext* app_context, MovieClip* mc)
 {
-	if (mc == NULL || mc->depth == INT_MIN || mc->dynamic_props == NULL) return;
-	ActionVar* oc = getProperty((ASObject*) mc->dynamic_props, "onConstruct", 11);
-	if (oc != NULL && oc->type == ACTION_STACK_VALUE_FUNCTION)
-		actionDispatchMCOnConstruct(app_context, mc);
+	if (mc == NULL || mc->depth == INT_MIN) return;
+	actionDispatchMCOnConstruct(app_context, mc);
 }
 
 // s31 w2-init-action-order: duplicateMovieClip / ActionCloneSprite of a clip
@@ -79210,6 +79225,21 @@ static const uint16_t* stringArgToU16(SWFAppContext* app_context, ActionVar* v, 
 // Helper function to call built-in string methods (UTF-16 native)
 // str_value is a uint16_t* array, str_len is the number of UTF-16 code units.
 // Returns 1 if method was handled, 0 if not found
+// Case change of one unit of a SWF 5 byte string: byte by byte over Latin-1, so
+// the UTF-8 pair C3 A9 lowers to E3 A9 (FP32, regression/avm1_swf5_string_bytes).
+// The letters cp1252 adds at 80..9F, and FF, are not captured and stay as they are.
+// A String native called on an object that is not a String keeps every byte above
+// 7F: FP32 (Linux and Windows) leaves the C3 and E2 bytes of gnash ASnative.as:217
+// and :220 alone, where `func.a = ASnative(251, n)` runs on a plain object.
+static int g_string_case_ascii_only = 0;
+static uint16_t swf5CaseUnit(uint16_t c, int upper)
+{
+	if (g_string_case_ascii_only) return c;
+	uint16_t first = upper ? 0xE0 : 0xC0;
+	if (c < first || c > first + 0x1E || c == first + 0x17) return c;  // D7, F7: signs
+	return upper ? c - 0x20 : c + 0x20;
+}
+
 static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffer,
                                       const uint16_t* str_value, u32 str_len,
                                       const char* method_name, u32 method_name_len,
@@ -79217,7 +79247,6 @@ static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffe
 {
 	(void)str_buffer;
 	int slen = (int)str_len; // UTF-16 code unit count
-	// SWF 5 and below map the case of ASCII letters only (gnash ASnative.as:217, FP32).
 	const int byte_strings = EFFECTIVE_SWF_VERSION() <= 5;
 	method_name = swf6CanonBuiltinName(method_name, method_name_len, k_swf6_string_methods); // s27 item 6
 
@@ -79230,7 +79259,9 @@ static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffe
 			uint16_t c = str_value[i];
 			if (c >= 'a' && c <= 'z') {
 				result[i] = c - ('a' - 'A');
-			} else if (c > 0x7F && !byte_strings) {
+			} else if (c > 0x7F && byte_strings) {
+				result[i] = swf5CaseUnit(c, 1);
+			} else if (c > 0x7F) {
 				// Binary search in lower-to-upper table
 				int lo = 0, hi = CASE_MAP_LOWER_TO_UPPER_COUNT - 1;
 				uint16_t mapped = c;
@@ -79258,7 +79289,9 @@ static int callStringPrimitiveMethod(SWFAppContext* app_context, char* str_buffe
 			uint16_t c = str_value[i];
 			if (c >= 'A' && c <= 'Z') {
 				result[i] = c + ('a' - 'A');
-			} else if (c > 0x7F && !byte_strings) {
+			} else if (c > 0x7F && byte_strings) {
+				result[i] = swf5CaseUnit(c, 0);
+			} else if (c > 0x7F) {
 				// Binary search in upper-to-lower table
 				int lo = 0, hi = CASE_MAP_UPPER_TO_LOWER_COUNT - 1;
 				uint16_t mapped = c;
@@ -81399,9 +81432,11 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					}
 				}
 				if (_ws_str != NULL) {
+					g_string_case_ascii_only = obj->native_type != NATIVE_STRING;
 					int _ws_handled = callStringPrimitiveMethod(
 						app_context, str_buffer, _ws_str, _ws_len,
 						method_name, method_name_len, args, num_args);
+					g_string_case_ascii_only = 0;
 					if (_ws_handled) {
 						if (args != NULL) FREE(args);
 						return;
