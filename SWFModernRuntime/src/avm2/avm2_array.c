@@ -848,7 +848,9 @@ static int cmp_string_values(Avm2Context* ctx, Avm2Value a, Avm2Value b, int cas
 }
 
 // Width of the emulated player's atoms. A 32-bit player keeps integers in the
-// atom up to 29 bits, a 64-bit one up to 53. The Linux FP32 is a 64-bit binary
+// atom up to 29 bits, a 64-bit one keeps the whole int range (FP32 on both
+// platforms, regression/avm2_sort_int_atoms: 2^31 - 1 still compares as an
+// integer, 2^31 and everything above as a double). The Linux FP32 is a 64-bit binary
 // and the Windows one a 32-bit binary, and they sort differently below SWF 11
 // (avm2/array_sort_swf10_{32,64}bit are one SWF with the two outputs).
 // verify_output.py sets 32 for a test whose toml has mock_avm2_atom_bits = 32.
@@ -859,7 +861,7 @@ static int cmp_string_values(Avm2Context* ctx, Avm2Value a, Avm2Value b, int cas
 // The value as an integer atom's payload; 0 when avmplus boxes a double.
 static int normalize_to_int_atom(Avm2Value v, int64_t* out)
 {
-	const double limit = AVM2_ATOM_BITS == 32 ? 268435456.0 : 9007199254740992.0;
+	const double limit = AVM2_ATOM_BITS == 32 ? 268435456.0 : 2147483648.0;
 	double d;
 	if (v.kind == AVM2_VALUE_INTEGER) d = v.u.i;
 	else if (v.kind == AVM2_VALUE_NUMBER) d = v.u.d;
@@ -1104,7 +1106,7 @@ static Avm2Value sort_apply(Avm2Activation* act, SortCtx* sc)
 		else
 		{
 			new_elems[i].kind = AVM2_VALUE_HOLE;
-			new_elems[i].null_is_object = 0;
+			new_elems[i].null_is_string = 0;
 			new_elems[i].u.obj = NULL;
 		}
 	}

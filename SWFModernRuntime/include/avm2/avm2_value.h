@@ -86,7 +86,7 @@ typedef enum Avm2ValueKind
 typedef struct Avm2Value
 {
 	uint32_t kind;   // Avm2ValueKind
-	uint32_t null_is_object;  // NULL only: 1 = known to be an object-typed null
+	uint32_t null_is_string;  // NULL only: 1 = a null typed String
 	union
 	{
 		bool b;
@@ -100,11 +100,13 @@ typedef struct Avm2Value
 // Constructors
 Avm2Value avm2_undefined(void);
 Avm2Value avm2_null(void);
-// The `null` literal. Flash types nulls: an object null is not a primitive (a
-// toString/valueOf that returns one goes on to the next method, then #1050),
-// a String null is. Only the literal carries the mark; a String coercion and
-// every native null produce the plain one, which counts as a primitive.
-Avm2Value avm2_null_object(void);
+// Flash types nulls. avm2_null() is an object null: not a primitive, so a
+// toString/valueOf that returns one goes on to the next method, then #1050. The
+// `null` literal, unset variables and native object results are of this kind.
+// A coercion to String makes a String null, which is a primitive ("null", 0) and
+// stays one when it is assigned to an Object or untyped variable (FP32,
+// regression/avm2_typed_nulls).
+Avm2Value avm2_null_string(void);
 Avm2Value avm2_bool(bool b);
 Avm2Value avm2_integer(int32_t i);
 Avm2Value avm2_number(double d);

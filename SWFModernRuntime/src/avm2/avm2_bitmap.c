@@ -175,23 +175,23 @@ static uint32_t blend_add(uint32_t dst, uint32_t src)
 	return CMK(r, g, b, a);
 }
 
-// SUBTRACT / SCREEN are the other two trivial hardware blends (blend.rs:76-105).
-// Colour is a plain factor combination on PREMULTIPLIED values; alpha is
-// BlendComponent::OVER (all three trivial modes use it), so an opaque
-// destination stays opaque.
+// Alpha of every mode except NORMAL, ADD and SUBTRACT: source over destination,
+// truncated.
 static uint32_t blend_over_alpha(uint32_t dst, uint32_t src)
 {
 	uint32_t sa = CA(src);
-	uint32_t a = sa + (CA(dst) * (255 - sa)) / 255;
-	return a > 255 ? 255 : a;
+	return sa + (CA(dst) * (255 - sa)) / 255;
 }
 
+// SUBTRACT: dst - src on premultiplied values, floored at 0. The alphas ADD, as
+// in blend_add.
 static uint32_t blend_subtract(uint32_t dst, uint32_t src)
 {
 	int r = (int) CR(dst) - (int) CR(src); if (r < 0) r = 0;
 	int g = (int) CG(dst) - (int) CG(src); if (g < 0) g = 0;
 	int b = (int) CB(dst) - (int) CB(src); if (b < 0) b = 0;
-	return CMK((uint32_t) r, (uint32_t) g, (uint32_t) b, blend_over_alpha(dst, src));
+	uint32_t a = CA(src) + CA(dst); if (a > 255) a = 255;
+	return CMK((uint32_t) r, (uint32_t) g, (uint32_t) b, a);
 }
 
 static uint32_t blend_screen(uint32_t dst, uint32_t src)
@@ -203,72 +203,55 @@ static uint32_t blend_screen(uint32_t dst, uint32_t src)
 	return CMK(r, g, b, blend_over_alpha(dst, src));
 }
 
-// The "complex" blends the wgpu shaders run
-// (render/wgpu/shaders/blend/*.wgsl). src/dst are
-// premultiplied; blend_func operates on UN-premultiplied channels; the result
-// is premultiplied:
-//   out.rgb = src*(1-da) + dst*(1-sa) + sa*da*B(src/sa, dst/da)
-//   out.a   = sa + da*(1-sa), truncated (blend_over_alpha)
-// src.a==0 -> discard (leave dst). dst.a==0 -> src (EVERY mode reduces to it —
-// the formula's limit at da=0 is exactly src — and it avoids the shader's 0/0
-// in dst/da).
-static uint32_t blend_complex(int mode, uint32_t dst, uint32_t src)
+// One channel of the other modes. s, d: premultiplied source and destination;
+// sa, da: their alphas. Everything stays an integer, over one common divisor:
+//   (s * (255 - da) + d * (255 - sa) + T) / 255, truncated
+// with T = sa * da * B(s / sa, d / da). Measured, not derived: FP32 trace of 11
+// modes over 10 x 10 alphas (regression/avm2_blend_alpha), exact in all 1,100
+// pixels. Rounding, or truncating each product alone, misses about a quarter.
+static uint32_t blend_complex_channel(int mode, int s, int d, int sa, int da)
 {
-	double sa = CA(src) / 255.0, da = CA(dst) / 255.0;
-	if (sa <= 0.0) return dst;
-	if (da <= 0.0) return src;
-	double sr = CR(src) / 255.0, sg = CG(src) / 255.0, sb = CB(src) / 255.0;
-	double dr = CR(dst) / 255.0, dg = CG(dst) / 255.0, db = CB(dst) / 255.0;
-	double usr = sr / sa, usg = sg / sa, usb = sb / sa;   // un-premultiplied src
-	double udr = dr / da, udg = dg / da, udb = db / da;   // un-premultiplied dst
-	double br, bg, bb;
+	int t;
 	switch (mode)
 	{
 	case BM_MULTIPLY:
-		br = usr * udr; bg = usg * udg; bb = usb * udb;
+		t = s * d;
 		break;
 	case BM_LIGHTEN:
-		br = usr > udr ? usr : udr;
-		bg = usg > udg ? usg : udg;
-		bb = usb > udb ? usb : udb;
+		t = s * da > d * sa ? s * da : d * sa;
 		break;
 	case BM_DARKEN:
-		br = usr < udr ? usr : udr;
-		bg = usg < udg ? usg : udg;
-		bb = usb < udb ? usb : udb;
+		t = s * da < d * sa ? s * da : d * sa;
 		break;
 	case BM_DIFFERENCE:
-		br = udr > usr ? udr - usr : usr - udr;
-		bg = udg > usg ? udg - usg : usg - udg;
-		bb = udb > usb ? udb - usb : usb - udb;
+		t = abs(s * da - d * sa);
 		break;
-	case BM_INVERT:
-		br = 1.0 - udr; bg = 1.0 - udg; bb = 1.0 - udb;
+	case BM_INVERT:  // the source counts as white: only its alpha is used
+		t = (da - d) * sa;
+		s = sa;
 		break;
-	case BM_OVERLAY:  // branches on DST
-		br = udr <= 0.5 ? 2.0 * usr * udr : 1.0 - 2.0 * (1.0 - udr) * (1.0 - usr);
-		bg = udg <= 0.5 ? 2.0 * usg * udg : 1.0 - 2.0 * (1.0 - udg) * (1.0 - usg);
-		bb = udb <= 0.5 ? 2.0 * usb * udb : 1.0 - 2.0 * (1.0 - udb) * (1.0 - usb);
-		break;
-	default:  // BM_HARDLIGHT — same as overlay but branches on SRC
-		br = usr <= 0.5 ? 2.0 * usr * udr : 1.0 - 2.0 * (1.0 - udr) * (1.0 - usr);
-		bg = usg <= 0.5 ? 2.0 * usg * udg : 1.0 - 2.0 * (1.0 - udg) * (1.0 - usg);
-		bb = usb <= 0.5 ? 2.0 * usb * udb : 1.0 - 2.0 * (1.0 - udb) * (1.0 - usb);
+	default:  // OVERLAY branches on the destination, HARDLIGHT on the source
+		if (mode == BM_OVERLAY ? 2 * d <= da : 2 * s <= sa)
+			t = 2 * s * d;
+		else  // the - 1: an exact multiple of 255 comes out one lower in Flash
+			t = sa * da - 2 * (da - d) * (sa - s) - 1;
 		break;
 	}
-	double outr = sr * (1.0 - da) + dr * (1.0 - sa) + sa * da * br;
-	double outg = sg * (1.0 - da) + dg * (1.0 - sa) + sa * da * bg;
-	double outb = sb * (1.0 - da) + db * (1.0 - sa) + sa * da * bb;
-	int ri = (int) (outr * 255.0 + 0.5), gi = (int) (outg * 255.0 + 0.5);
-	int bi = (int) (outb * 255.0 + 0.5);
-	// The alpha truncates like SUBTRACT's and SCREEN's; it does not round. FP32,
-	// avm2/blend_transform (0xaa over 0xdd): getPixel 0x6da6a6 and the stage pixel
-	// (116, 171, 171) both need alpha 243; the exact value is 243.67.
-	int ai = (int) blend_over_alpha(dst, src);
-	if (ri < 0) ri = 0; if (ri > 255) ri = 255;
-	if (gi < 0) gi = 0; if (gi > 255) gi = 255;
-	if (bi < 0) bi = 0; if (bi > 255) bi = 255;
-	return CMK(ri, gi, bi, ai);
+	int v = s * (255 - da) + d * (255 - sa) + t;
+	if (v < 0) v = 0;
+	v /= 255;
+	return (uint32_t) (v > 255 ? 255 : v);
+}
+
+// src.a == 0 leaves the destination alone.
+static uint32_t blend_complex(int mode, uint32_t dst, uint32_t src)
+{
+	int sa = (int) CA(src), da = (int) CA(dst);
+	if (sa == 0) return dst;
+	return CMK(blend_complex_channel(mode, (int) CR(src), (int) CR(dst), sa, da),
+	           blend_complex_channel(mode, (int) CG(src), (int) CG(dst), sa, da),
+	           blend_complex_channel(mode, (int) CB(src), (int) CB(dst), sa, da),
+	           blend_over_alpha(dst, src));
 }
 
 // BlendMode.ALPHA / BlendMode.ERASE, exactly as the wgpu complex-blend shaders

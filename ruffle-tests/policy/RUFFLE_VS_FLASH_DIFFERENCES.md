@@ -2240,3 +2240,24 @@ and `.../pre-launch-oracles/win-vs-lnx/`, `SWFRecomp-CC-history:SWFRecompDocs/pl
 - **Exact ties of a linear ramp** depend on Flash's fixed-point step along the scanline (step rounded down, start rounded up, 18 bits below one entry).
   Readback has the whole rule; the renderer has its effect after the first few pixels of a span.
 - **UNVERIFIED:** a focal value above 250/256 stored in the SWF; `undefined` passed as the focal ratio; a focal ratio on an AVM2 linear gradient (ignored here).
+
+## s32 Small AVM2 rules measured: string sums, typed nulls, blend rounding, atom width, weak keys (s32 w2-avm2-rules, 2026-12-24)
+
+Captures (FP32 LNX unless named): `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w1-avm2-small/`
+(`ConcatIdentity`, `TypedNulls`, `BlendAlpha`, `AtomSort` LNX and WIN, `WeakKeys` x3, `text_l*_r*`). This replaces what the w1-avm2-small entry above
+calls unverified. Ruffle was not run on them. **Decision for all:** match Flash. Prune criterion: Ruffle passes the named fixtures.
+
+- **Two equal sums of string literals are one string object** within a method until the next branch target, nested sums and `try` blocks included
+  (`regression/avm2_concat_identity`; it shows because a method read from a string, `s.AS3::toString`, is cached per string object). A label, another method, or a sum with a local ends it.
+- **A null has a kind** (`regression/avm2_typed_nulls`): coercing null or undefined to String gives a String null, a primitive for `toString` / `valueOf`; every
+  other null (the literal, `Object`, a class) is an object null, not a primitive.
+- **`BitmapData.draw` with a blend mode** (`regression/avm2_blend_alpha`, 1,100 pixels, all equal): on premultiplied bytes each channel is
+  `(s (255 - da) + d (255 - sa) + T) / 255`, truncated once; T is `s d` for multiply, max / min of `s da` and `d sa` for lighten / darken, their distance for
+  difference, `(da - d) sa` with s = sa for invert, and for overlay / hardlight `2 s d` or `sa da - 2 (da - d)(sa - s) - 1`. Subtract adds the alphas.
+  UNVERIFIED: a destination of alpha 0 (the formula is extrapolated from alpha 1).
+- **Integer atoms in the 64-bit player are the int range**, not 53 bits: 2^31 - 1 is one and 2^31 is a double. The 32-bit player's limit is 2^28
+  (`regression/avm2_sort_int_atoms`, `_32bit`, the latter against the Windows capture). UNVERIFIED: -2^31 itself.
+- **Weak `Dictionary` keys** (`regression/avm2_weak_dictionary_keys`): an unreachable `new Object()` is gone by the first `enterFrame` with nothing allocated; an
+  unreachable `Sprite` stays for all 120 frames and 192,000 allocations. That fits reference counting plus a rare full collection, which is our reading and
+  not a measurement. Ours drops plain keys at its next collection (every 512 KB), so later than Flash, and keeps display objects while the heap is below 8 MB.
+- **A centred `TextField` with `autoSize`** rounds its left edge half up to the twip: seven widths, both parities (`regression/avm2_autosize_center_tie` is one).

@@ -33,7 +33,7 @@ Avm2Value avm2_null(void)
 	return v;
 }
 
-Avm2Value avm2_null_object(void)
+Avm2Value avm2_null_string(void)
 {
 	Avm2Value v = { AVM2_VALUE_NULL, 1, { 0 } };
 	return v;
@@ -762,7 +762,7 @@ bool avm2_coerce_to_boolean(Avm2Value v)
 static bool is_primitive_result(Avm2Value v)
 {
 	return v.kind != AVM2_VALUE_OBJECT
-	    && !(v.kind == AVM2_VALUE_NULL && v.null_is_object);
+	    && !(v.kind == AVM2_VALUE_NULL && !v.null_is_string);
 }
 
 Avm2Value avm2_coerce_to_primitive(Avm2Context* ctx, Avm2Value v, int hint)

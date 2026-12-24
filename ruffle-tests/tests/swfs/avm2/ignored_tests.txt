@@ -244,3 +244,7 @@ loader_load
 bom
 
 # (sandbox_type_remote removed 2026-12-23: passes, sandboxType is per calling movie.)
+
+# Flash Player crashes on this SWF; the golden is its output up to the crash.
+# ACCEPTED_DIFFS.md Category 4. Upstream known_failure.
+displayobjectcontainer_stopallmovieclips_nonconstructed

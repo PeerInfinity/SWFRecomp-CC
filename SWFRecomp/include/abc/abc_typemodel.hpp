@@ -37,7 +37,7 @@ namespace abc
 	// UNKNOWN (any / Object / a native class with no ABC layout we model).
 	// TK_NULL = a null LITERAL (PushNull provenance): coercing null to any
 	// class/interface target yields null unchanged (a value no-op), null →
-	// String drops the object-null mark, and null → Number/int/uint/Boolean
+	// String makes a String null, and null → Number/int/uint/Boolean
 	// changes representation (0/false).
 	enum TK { TK_UNK = 0, TK_INT, TK_UINT, TK_NUM, TK_BOOL, TK_STR, TK_INST,
 	          TK_NULL };
@@ -513,7 +513,7 @@ namespace abc
 				    || (S.k == TK_INST && isSubtypeOrEqual(S.inst, T.inst));
 			if (T.k == TK_UNK) return false;
 			// A null literal is an object null; as a String it is another
-			// value (avm2_null_object), so that coercion must run.
+			// value (avm2_null_string), so that coercion must run.
 			if (T.k == TK_STR) return S.k == TK_STR;
 			return S.k == T.k;
 		}

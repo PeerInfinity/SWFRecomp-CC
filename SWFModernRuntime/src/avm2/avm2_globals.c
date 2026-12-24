@@ -6314,7 +6314,7 @@ static void dt_json_set(Avm2Context* ctx, Avm2Object* o, const char* key,
 
 static Avm2Value dt_json_str(Avm2Context* ctx, const char* s)
 {
-	if (s == NULL) return avm2_null();
+	if (s == NULL) return avm2_null_string();
 	return avm2_string(avm2_string_from_literal(ctx, s));
 }
 
@@ -7987,7 +7987,7 @@ static Avm2Value urlreq_ctor(Avm2Activation* act)
 	if (e == NULL) return avm2_undefined();
 	e->method = avm2_string_from_literal(ctx, "GET");
 	e->url = (act->argc > 0 && !val_is_nullish(act->args[0]))
-		? avm2_string(avm2_coerce_to_string(ctx, act->args[0])) : avm2_null();
+		? avm2_string(avm2_coerce_to_string(ctx, act->args[0])) : avm2_null_string();
 	e->data = avm2_null();
 	e->content_type = avm2_string(avm2_string_from_literal(ctx,
 		"application/x-www-form-urlencoded"));
@@ -8668,7 +8668,7 @@ static Avm2Value lctx_image_policy_get(Avm2Activation* act)
 {
 	Avm2LoaderContextExt* e = this_loader_context(act);
 	return (e != NULL && e->image_decoding_policy != NULL)
-		? avm2_string(e->image_decoding_policy) : avm2_null();
+		? avm2_string(e->image_decoding_policy) : avm2_null_string();
 }
 static Avm2Value lctx_image_policy_set(Avm2Activation* act)
 {

@@ -294,6 +294,12 @@ our error is 0.0001 pixels beyond the test's epsilon tolerance.
 
 ---
 
+### `avm2/displayobjectcontainer_stopallmovieclips_nonconstructed`: Flash Player crashes (15 extra lines)
+
+The golden is Flash's output up to the point where the SWF crashes the player (upstream says so in `test.toml`, and marks the test
+`known_failure`). Ours does not crash and prints 15 more lines, the same ones as Ruffle, so the row is `ruffle_matched`. We do not replicate a crash.
+**Decision:** accept (s28 `w1b-rm-avm2` bucket S, re-read in s32 `w2-avm2-rules`).
+
 ## Category 5: Test Harness Limitations
 
 Expected output depends on Ruffle's test runner infrastructure (viewport geometry,
@@ -1209,3 +1215,4 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | `avm2/swz`, `avm2/loader_applicationDomain` | Signed `.swz` loadBytes (Category 13) | all lines match | **RESOLVED s31**: CMS unwrap plus the inner SWF as a recompiled child movie |
 | `avm2/number_tostring` | Corrupt upstream oracle: 31 impossible base-N digits in the Flash capture; upstream `ignore = true` (Category 14) | 168 of 1050 | **RESOLVED s28** (w2b-avm2-d2a): the "impossible digits" ARE Flash's base-N printer, and the exact avmplus D2A port reproduces them: passes (168 → 0). Ignore entry pruned |
 | `global_proto_decls_delete`, gnash `argstest-v6/v7` | Host-dependent FP32 member order: `System.capabilities.manufacturer` (Category 15) | 2 each | Accept; WIN golden ≠ LNX (3/3 fresh LNX captures agree with ours); no swap |
+| `avm2/displayobjectcontainer_stopallmovieclips_nonconstructed` | Flash Player crashes on the SWF; the golden stops there (Category 4) | 15 extra | Accept; ours equals Ruffle; never replicate a crash |

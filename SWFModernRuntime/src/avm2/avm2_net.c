@@ -872,7 +872,7 @@ static Avm2Value nc_get_unconnected_peer_streams(Avm2Activation* act)
 static Avm2Value nc_get_uri(Avm2Activation* act)
 {
 	Avm2NetConnectionExt* e = nc_ext(act);
-	return (e != NULL && e->uri != NULL) ? avm2_string(e->uri) : avm2_null();
+	return (e != NULL && e->uri != NULL) ? avm2_string(e->uri) : avm2_null_string();
 }
 
 static Avm2Value nc_get_client(Avm2Activation* act)
@@ -2976,7 +2976,7 @@ static Avm2Value ff_arg_str(Avm2Activation* act, uint32_t i)
 {
 	if (act->argc <= i || act->args[i].kind == AVM2_VALUE_NULL
 	    || act->args[i].kind == AVM2_VALUE_UNDEFINED)
-		return avm2_null();
+		return avm2_null_string();
 	return avm2_string(avm2_coerce_to_string(act->ctx, act->args[i]));
 }
 

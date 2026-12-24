@@ -4369,11 +4369,19 @@ Avm2Value avm2_op_istype(Avm2Activation* act, Avm2Value value, uint32_t mn_idx)
 	return avm2_bool(avm2_value_is_of_type(act->ctx, value, cls));
 }
 
+// `null as String` is a String null, like a coercion; `as` any other class gives
+// an object null (FP32, regression/avm2_typed_nulls).
+static Avm2Value as_class(Avm2Context* ctx, Avm2Value value, Avm2Class* cls)
+{
+	if (avm2_value_is_of_type(ctx, value, cls)) return value;
+	return cls == ctx->builtins.string_class ? avm2_null_string() : avm2_null();
+}
+
 Avm2Value avm2_op_astype(Avm2Activation* act, Avm2Value value, uint32_t mn_idx)
 {
 	Avm2Class* cls = avm2_class_for_mn(act->ctx, act->file, mn_idx);
 	if (cls == NULL) return avm2_null();
-	return avm2_value_is_of_type(act->ctx, value, cls) ? value : avm2_null();
+	return as_class(act->ctx, value, cls);
 }
 
 static Avm2Class* require_class_value(Avm2Context* ctx, Avm2Value type)
@@ -4403,7 +4411,7 @@ Avm2Value avm2_op_istypelate(Avm2Activation* act, Avm2Value value, Avm2Value typ
 Avm2Value avm2_op_astypelate(Avm2Activation* act, Avm2Value value, Avm2Value type)
 {
 	Avm2Class* cls = require_class_value(act->ctx, type);
-	return avm2_value_is_of_type(act->ctx, value, cls) ? value : avm2_null();
+	return as_class(act->ctx, value, cls);
 }
 
 // ---------------------------------------------------------------------------
@@ -4420,7 +4428,7 @@ Avm2Value avm2_op_coerce(Avm2Activation* act, Avm2Value v, uint32_t mn_idx)
 
 Avm2Value avm2_op_coerce_s(Avm2Activation* act, Avm2Value v)
 {
-	if (value_is_null_like(v)) return avm2_null();
+	if (value_is_null_like(v)) return avm2_null_string();
 	return avm2_string(avm2_coerce_to_string(act->ctx, v));
 }
 

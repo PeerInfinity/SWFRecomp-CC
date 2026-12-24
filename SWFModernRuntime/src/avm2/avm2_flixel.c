@@ -1004,7 +1004,7 @@ static Avm2Value tilemap_native_arraytocsv(Avm2Activation* act)
 	}
 
 	g_stat_arraytocsv++;
-	return (out != NULL) ? avm2_string(out) : avm2_null();
+	return (out != NULL) ? avm2_string(out) : avm2_null_string();
 }
 
 // ============================================================================

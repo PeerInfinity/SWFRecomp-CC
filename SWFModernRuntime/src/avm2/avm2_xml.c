@@ -1616,7 +1616,7 @@ static Avm2Value n_xml_to_xml_string(Avm2Activation* act)
 static Avm2Value n_xml_local_name(Avm2Activation* act)
 {
 	E4XNode* node = this_xml_node(act);
-	if (node->local == NULL) return avm2_null();
+	if (node->local == NULL) return avm2_null_string();
 	return avm2_string(node->local);
 }
 
@@ -1709,7 +1709,7 @@ static Avm2Value n_xml_set_name(Avm2Activation* act)
 	// (avm2/xml_notification_bubbling).
 	const Avm2String* detail = q != NULL ? local : previous;
 	avm2_xml_notify(ctx, node, "nameSet", name,
-	                detail != NULL ? avm2_string(detail) : avm2_null());
+	                detail != NULL ? avm2_string(detail) : avm2_null_string());
 	return avm2_undefined();
 }
 

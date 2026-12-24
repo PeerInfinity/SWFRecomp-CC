@@ -410,7 +410,7 @@ static Avm2Value tfmt_get_string(Avm2Activation* act, uint32_t bit,
 {
 	Avm2TextFormatFields* f = this_tf(act);
 	if (f == NULL) return avm2_undefined();
-	if ((f->present & bit) == 0) return avm2_null();
+	if ((f->present & bit) == 0) return avm2_null_string();
 	return avm2_string(val);
 }
 
@@ -436,7 +436,7 @@ static Avm2Value tfmt_get_display(Avm2Activation* act)
 {
 	Avm2TextFormatFields* f = this_tf(act);
 	if (f == NULL) return avm2_undefined();
-	if ((f->present & TFP_DISPLAY) == 0) return avm2_null();
+	if ((f->present & TFP_DISPLAY) == 0) return avm2_null_string();
 	const char* s = f->display == DISPLAY_BLOCK ? "block"
 	              : f->display == DISPLAY_INLINE ? "inline" : "none";
 	return avm2_string(avm2_string_from_literal(act->ctx, s));
@@ -4277,9 +4277,10 @@ static void et_relayout(Avm2Context* ctx, Avm2EditTextExt* et)
 			{
 				case 1: break;  // left: x unchanged
 				case 2:         // center
-					// An odd leftover twip goes to the left side: FP32 puts
-					// the 4281-twip field of from_shumway/acid/acid-text-x,
-					// centred on 5460, at 3320 (3319.5).
+					// An odd leftover twip goes to the left side (half up, not
+					// half to even): FP32, seven widths of the field of
+					// from_shumway/acid/acid-text-x
+					// (regression/avm2_autosize_center_tie is one).
 					new_x = (et->bounds_x + (et->bounds_x + et->bounds_w)
 					         - width + 1) >> 1;
 					break;
@@ -5082,7 +5083,7 @@ static Avm2Value txt_get_restrict(Avm2Activation* act)
 {
 	Avm2EditTextExt* et = this_et(act);
 	if (et == NULL) return avm2_undefined();
-	if (!et->has_restrict) return avm2_null();
+	if (!et->has_restrict) return avm2_null_string();
 	return avm2_string(et->restrict_str);
 }
 static Avm2Value txt_set_restrict(Avm2Activation* act)
@@ -6414,7 +6415,7 @@ static const Avm2String* fte_lit(Avm2Context* ctx, const char* s)
 
 static Avm2Value fte_str_or_null(const Avm2String* s)
 {
-	return s != NULL ? avm2_string(s) : avm2_null();
+	return s != NULL ? avm2_string(s) : avm2_null_string();
 }
 
 static Avm2Value fte_obj_or_null(Avm2Object* o)
@@ -9893,7 +9894,7 @@ static Avm2FontExt* this_font(Avm2Activation* act)
 static Avm2Value font_get_name(Avm2Activation* act)
 {
 	Avm2FontExt* fe = this_font(act);
-	if (fe == NULL || fe->font == NULL) return avm2_null();
+	if (fe == NULL || fe->font == NULL) return avm2_null_string();
 	return avm2_string(avm2_string_from_literal(act->ctx, fe->font->name));
 }
 
@@ -9910,7 +9911,7 @@ static Avm2Value font_get_style(Avm2Activation* act)
 static Avm2Value font_get_type(Avm2Activation* act)
 {
 	Avm2FontExt* fe = this_font(act);
-	if (fe == NULL || fe->font == NULL) return avm2_null();
+	if (fe == NULL || fe->font == NULL) return avm2_null_string();
 	return avm2_string(avm2_string_from_literal(act->ctx, "embedded"));
 }
 

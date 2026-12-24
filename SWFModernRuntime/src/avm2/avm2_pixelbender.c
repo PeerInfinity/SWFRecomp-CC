@@ -799,7 +799,7 @@ static Avm2Value sp_get_index(Avm2Activation* act)
 static Avm2Value sp_get_type(Avm2Activation* act)
 {
 	Avm2ShaderParamExt* ext = sp_ext(act);
-	if (ext->type_str == NULL) return avm2_null();
+	if (ext->type_str == NULL) return avm2_null_string();
 	return avm2_string(avm2_string_from_literal(act->ctx, ext->type_str));
 }
 

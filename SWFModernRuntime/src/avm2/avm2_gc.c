@@ -536,16 +536,22 @@ static void trace_vector(Avm2Object* o)
 // deleted, before the sweep frees the key. Collections run between ticks, so an
 // entry never disappears inside a method.
 //
-// When: FP32 loses the entries of avm2/dictionary_weak_keys after 6,020 small
-// objects (about 1 MB here). Our 4 MB floor would not collect at all in a
-// short movie, so while a weak dictionary is alive a small heap (below 8 MB,
-// where a mark is cheap) collects every 512 KB. Larger heaps keep their
-// live-size watermark, i.e. their cadence.
+// When: Flash counts references. FP32 has dropped an unreachable `new Object()`
+// key by the first enterFrame after it was stored, with nothing allocated, but
+// keeps an unreachable Sprite for 120 frames and 192,000 allocations
+// (regression/avm2_weak_dictionary_keys): that one needs a full collection. We
+// only have full collections, so
+// - while a weak dictionary is alive a small heap (below 8 MB, where a mark is
+//   cheap) collects every 512 KB, later than Flash but in time for the capture
+//   and for avm2/dictionary_weak_keys; larger heaps keep their live-size
+//   watermark, i.e. their cadence;
+// - a display object key is held strongly while the heap is that small.
 #define WEAK_DICT_WATERMARK (512u * 1024)
 #define WEAK_DICT_SMALL_HEAP (8u * 1024 * 1024)
 static Avm2Object** g_weak_dicts = NULL;  // reached by this cycle's mark
 static uint32_t g_weak_dict_count = 0, g_weak_dict_cap = 0;
 static int g_weak_dict_live = 0;          // the last completed mark reached one
+static Avm2Context* g_weak_keep_display = NULL;  // set: this cycle keeps display object keys
 
 void avm2_gc_set_weak_keys(Avm2Object* dict)
 {
@@ -594,7 +600,9 @@ static void trace_object(Avm2Object* o)
 	{
 		WHY_SET("dyn", why_dyn++);
 		avm2_gc_mark_value(p->value);
-		if (!weak) avm2_gc_mark_object(p->key_obj);
+		if (!weak || (g_weak_keep_display != NULL && p->key_obj != NULL
+		              && avm2_display_ext_of(g_weak_keep_display, p->key_obj) != NULL))
+			avm2_gc_mark_object(p->key_obj);
 		// The prop name is a by-value COPY of a heap string (set_dynamic:
 		// p->name = *avm2_string_new(...)); its utf8 points into that census
 		// string's inline bytes, which must survive as long as the prop does.
@@ -985,6 +993,7 @@ static void gc_collect(Avm2Context* ctx)
 	g_census_sorted_count = 0;
 	g_wl_count = 0;
 	g_weak_dict_count = 0;
+	g_weak_keep_display = heap_allocated_bytes(ctx->app) < WEAK_DICT_SMALL_HEAP ? ctx : NULL;
 	g_gc_mark_failed = 0;
 	if (g_bm == NULL)
 	{

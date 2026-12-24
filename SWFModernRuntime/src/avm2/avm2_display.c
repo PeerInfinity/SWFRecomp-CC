@@ -5599,7 +5599,7 @@ static Avm2Value do_set_visible(Avm2Activation* act)
 static Avm2Value do_get_name(Avm2Activation* act)
 {
 	Avm2DisplayObjectExt* ext = this_display(act);
-	if (ext == NULL || ext->name == NULL) return avm2_null();
+	if (ext == NULL || ext->name == NULL) return avm2_null_string();
 	return avm2_string(ext->name);
 }
 
@@ -6164,7 +6164,7 @@ static Avm2Value li_get_content_type(Avm2Activation* act)
 		case LI_CT_JPEGXR: s = "image/jpegxr"; break;
 		case LI_CT_PNG:    s = "image/png"; break;
 		case LI_CT_GIF:    s = "image/gif"; break;
-		default: return avm2_null();
+		default: return avm2_null_string();
 	}
 	return avm2_string(avm2_string_from_literal(act->ctx, s));
 }
@@ -6250,7 +6250,7 @@ static Avm2Value li_get_url(Avm2Activation* act)
 	// Ruffle returns null for a LoaderInfo that is not exposing content — a
 	// fresh Loader's url is null before, during and after a load
 	// (loaderinfo_loadurl).
-	if (ext == NULL || !ext->expose_content) return avm2_null();
+	if (ext == NULL || !ext->expose_content) return avm2_null_string();
 	if (ext->kind == LI_KIND_LOADER && ext->url != NULL)
 		return avm2_string(ext->url);
 	return avm2_string(root_swf_url(act->ctx));
@@ -16532,7 +16532,7 @@ static Avm2Value statictext_get_text(Avm2Activation* act)
 			buf[n++] = (char) (0x80 | (cp & 0x3F));
 		}
 	}
-	if (n == 0) { heap_free(ctx->app, buf); return avm2_null(); }
+	if (n == 0) { heap_free(ctx->app, buf); return avm2_null_string(); }
 	{ const Avm2String* r_ = avm2_string_new(ctx, buf, n); heap_free(ctx->app, buf); return avm2_string(r_); }  // copied: the buffer is scratch
 }
 
@@ -19606,7 +19606,7 @@ static Avm2Value nmitem_ctor(Avm2Activation* act)
 	static Avm2Value fn##_get(Avm2Activation* act)                            \
 	{                                                                         \
 		Avm2NativeMenuItemExt* e = nmitem_ext(act->this_val.u.obj);            \
-		if (e == NULL || e->field == NULL) return avm2_null();                \
+		if (e == NULL || e->field == NULL) return avm2_null_string();                \
 		return avm2_string(e->field);                                         \
 	}                                                                         \
 	static Avm2Value fn##_set(Avm2Activation* act)                            \

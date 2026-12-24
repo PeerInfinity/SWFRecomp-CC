@@ -138,7 +138,7 @@ static uint8_t arg_bool(Avm2Activation* act, uint32_t i, uint8_t dflt)
 static Avm2Value coerce_string_slot(Avm2Context* ctx, Avm2Value v)
 {
 	if (v.kind == AVM2_VALUE_NULL || v.kind == AVM2_VALUE_UNDEFINED)
-		return avm2_null();
+		return avm2_null_string();
 	return avm2_string(avm2_coerce_to_string(ctx, v));
 }
 
@@ -147,7 +147,7 @@ static Avm2Value arg_string(Avm2Activation* act, uint32_t i, const char* dflt)
 	if (act->argc <= i)
 	{
 		return dflt != NULL
-			? avm2_string(avm2_string_from_literal(act->ctx, dflt)) : avm2_null();
+			? avm2_string(avm2_string_from_literal(act->ctx, dflt)) : avm2_null_string();
 	}
 	return coerce_string_slot(act->ctx, act->args[i]);
 }

@@ -121,7 +121,7 @@ static Avm2Value event_init(Avm2Activation* act)
 static Avm2Value event_get_type(Avm2Activation* act)
 {
 	Avm2EventExt* ext = this_event(act);
-	return ext->type != NULL ? avm2_string(ext->type) : avm2_null();
+	return ext->type != NULL ? avm2_string(ext->type) : avm2_null_string();
 }
 
 static Avm2Value event_get_bubbles(Avm2Activation* act)
@@ -1443,7 +1443,7 @@ static Avm2Value hse_get_redirected(Avm2Activation* act)
 static Avm2Value hse_set_redirected(Avm2Activation* act)
 { Avm2EventExt* e = this_event(act); if (e && act->argc > 0) e->redirected = avm2_coerce_to_boolean(act->args[0]) ? 1 : 0; return avm2_undefined(); }
 static Avm2Value hse_get_response_url(Avm2Activation* act)
-{ Avm2EventExt* e = this_event(act); return (e && e->response_url) ? avm2_string(e->response_url) : avm2_null(); }
+{ Avm2EventExt* e = this_event(act); return (e && e->response_url) ? avm2_string(e->response_url) : avm2_null_string(); }
 
 // HTTPStatusEvent.as toString() — url_loader traces the whole event, so the
 // three extra fields must be there or it prints Event's four alone.
@@ -1494,11 +1494,11 @@ static Avm2Value ste_to_string(Avm2Activation* act)
 	                                 args, 7);
 }
 static Avm2Value se_get_code(Avm2Activation* act)
-{ Avm2EventExt* e = this_event(act); return (e && e->status_code) ? avm2_string(e->status_code) : avm2_null(); }
+{ Avm2EventExt* e = this_event(act); return (e && e->status_code) ? avm2_string(e->status_code) : avm2_null_string(); }
 static Avm2Value se_set_code(Avm2Activation* act)
 { Avm2EventExt* e = this_event(act); if (e && act->argc > 0) e->status_code = avm2_coerce_to_string(act->ctx, act->args[0]); return avm2_undefined(); }
 static Avm2Value se_get_level(Avm2Activation* act)
-{ Avm2EventExt* e = this_event(act); return (e && e->status_level) ? avm2_string(e->status_level) : avm2_null(); }
+{ Avm2EventExt* e = this_event(act); return (e && e->status_level) ? avm2_string(e->status_level) : avm2_null_string(); }
 static Avm2Value se_set_level(Avm2Activation* act)
 { Avm2EventExt* e = this_event(act); if (e && act->argc > 0) e->status_level = avm2_coerce_to_string(act->ctx, act->args[0]); return avm2_undefined(); }
 
@@ -1778,7 +1778,7 @@ Avm2Object* avm2_status_event_new(Avm2Context* ctx, const Avm2String* code,
 	args[0] = avm2_string(avm2_string_from_literal(ctx, "status"));
 	args[1] = avm2_bool(0);
 	args[2] = avm2_bool(0);
-	args[3] = (code != NULL) ? avm2_string(code) : avm2_null();
+	args[3] = (code != NULL) ? avm2_string(code) : avm2_null_string();
 	args[4] = avm2_string(avm2_string_from_literal(ctx, level));
 	Avm2Value v = avm2_class_construct(ctx, g_status_event_class, args, 5);
 	return v.kind == AVM2_VALUE_OBJECT ? v.u.obj : NULL;
@@ -2105,7 +2105,7 @@ static Avm2Value auto_action_init(Avm2Activation* act)
 static Avm2Value auto_get_type(Avm2Activation* act)
 {
 	Avm2AutomationActionExt* e = auto_ext(act);
-	if (e == NULL || e->type == NULL) return avm2_null();
+	if (e == NULL || e->type == NULL) return avm2_null_string();
 	return avm2_string(e->type);
 }
 
@@ -2214,7 +2214,7 @@ static Avm2Value sce_init(Avm2Activation* act)
 static Avm2Value sce_get_url(Avm2Activation* act)
 {
 	Avm2EventExt* e = this_event(act);
-	if (e == NULL || e->response_url == NULL) return avm2_null();
+	if (e == NULL || e->response_url == NULL) return avm2_null_string();
 	return avm2_string(e->response_url);
 }
 static Avm2Value sce_get_checksum(Avm2Activation* act)

@@ -897,6 +897,7 @@ static Avm2Value slot_type_default(Avm2Context* ctx, const Avm2PropEntry* e)
 	if (tn_len == 6 && memcmp(tn, "Number", 6) == 0) return avm2_number(__builtin_nan(""));
 	if (tn_len == 7 && memcmp(tn, "Boolean", 7) == 0) return avm2_bool(false);
 	if (tn_len == 1 && tn[0] == '*') return avm2_undefined();
+	if (tn_len == 6 && memcmp(tn, "String", 6) == 0) return avm2_null_string();
 	return avm2_null();
 }
 
@@ -1933,8 +1934,9 @@ Avm2Value avm2_coerce_to_class(Avm2Context* ctx, Avm2Class* cls, Avm2Value v)
 	if (cls == b->boolean_class) return avm2_bool(avm2_coerce_to_boolean(v));
 	if (v.kind == AVM2_VALUE_UNDEFINED || v.kind == AVM2_VALUE_NULL)
 	{
-		// A null literal stays an object null, except as a String.
-		return (v.kind == AVM2_VALUE_NULL && cls != b->string_class) ? v : avm2_null();
+		if (cls == b->string_class) return avm2_null_string();
+		// An Object variable keeps a String null; any other class drops the kind.
+		return (v.kind == AVM2_VALUE_NULL && cls == b->object_class) ? v : avm2_null();
 	}
 	if (cls == b->string_class) return avm2_string(avm2_coerce_to_string(ctx, v));
 	if (cls == b->object_class) return v;

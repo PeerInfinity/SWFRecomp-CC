@@ -1228,7 +1228,7 @@ namespace abc
 				out << "\tstk[sp++] = avm2_bool(false);" << endl;
 				return true;
 			case IrOpcode::PushNull:
-				out << "\tstk[sp++] = avm2_null_object();" << endl;
+				out << "\tstk[sp++] = avm2_null();" << endl;
 				return true;
 			case IrOpcode::PushUndefined:
 				out << "\tstk[sp++] = avm2_undefined();" << endl;
@@ -3056,53 +3056,64 @@ namespace abc
 
 		// `"ab" + "c"` written twice in straight-line code is ONE string object in
 		// Flash. Only a method bound to the string shows it: FP32 prints true for
-		// ("ab" + "c").AS3::toString === ("ab" + "c").AS3::toString, and false
-		// against the literal "abc" (avm2/primitive_bound_methods). The likely
-		// cause is the JIT's common-subexpression pass, so interpreted bodies are
-		// left out and every label starts over. concat_slot: op index of an Add ->
-		// slot; concat_first: the Add that fills the slot.
+		// ("ab" + "c").AS3::toString === ("ab" + "c").AS3::toString, also for
+		// ("ab" + "c" + "d"), inside a try and across a call; false in a static
+		// initializer, for two String variables, across a label and from another
+		// method (regression/avm2_concat_identity). So: equal trees of `+` over
+		// string literals share their value until the next label; class and script
+		// initializers, which Flash interprets, are left out. An exception handler
+		// starts with a label, so no slot is read after a longjmp.
+		// concat_slot: op index of an Add -> slot; concat_first: the Add that
+		// fills the slot.
 		std::map<size_t, size_t> concat_slot;
 		std::set<size_t> concat_first;
-		if (!bc.has_exc && !bc.interp_mode)
+		if (!bc.interp_mode)
 		{
 			struct Seen { size_t op; size_t slot; bool used; };
-			std::map<std::pair<u32, u32>, Seen> seen;
+			// A value is named by the pool index of its literal, or by the op
+			// index of the Add that first made it, offset past the pool.
+			std::map<std::pair<u64, u64>, Seen> seen;
+			std::vector<u64> pure;   // names of the literal strings on top of the stack
+			const u64 kAdd = (u64) 1 << 32;
 			size_t slots = 0;
-			size_t p1 = SIZE_MAX, p2 = SIZE_MAX;  // the last two real ops
 			for (size_t i = 0; i < body.ir.ops.size(); i++)
 			{
 				const IrOp& o = body.ir.ops[i];
 				if (targets.count((u32) i))
 				{
 					seen.clear();
-					p1 = p2 = SIZE_MAX;
+					pure.clear();
 				}
 				if (o.op == IrOpcode::DebugLine || o.op == IrOpcode::Nop) continue;
-				if (o.op == IrOpcode::Add && p2 != SIZE_MAX
-				    && body.ir.ops[p1].op == IrOpcode::PushString
-				    && body.ir.ops[p2].op == IrOpcode::PushString)
+				if (o.op == IrOpcode::PushString)
 				{
-					std::pair<u32, u32> key(body.ir.ops[p2].arg1, body.ir.ops[p1].arg1);
-					std::map<std::pair<u32, u32>, Seen>::iterator f = seen.find(key);
-					if (f == seen.end())
-					{
-						Seen s = { i, 0, false };
-						seen[key] = s;
-					}
-					else
-					{
-						if (!f->second.used)
-						{
-							f->second.used = true;
-							f->second.slot = slots++;
-							concat_slot[f->second.op] = f->second.slot;
-							concat_first.insert(f->second.op);
-						}
-						concat_slot[i] = f->second.slot;
-					}
+					pure.push_back(o.arg1);
+					continue;
 				}
-				p2 = p1;
-				p1 = i;
+				if (o.op != IrOpcode::Add || pure.size() < 2)
+				{
+					pure.clear();
+					continue;
+				}
+				std::pair<u64, u64> key(pure[pure.size() - 2], pure.back());
+				pure.pop_back();
+				std::map<std::pair<u64, u64>, Seen>::iterator f = seen.find(key);
+				if (f == seen.end())
+				{
+					Seen s = { i, 0, false };
+					seen[key] = s;
+					pure.back() = kAdd + i;
+					continue;
+				}
+				if (!f->second.used)
+				{
+					f->second.used = true;
+					f->second.slot = slots++;
+					concat_slot[f->second.op] = f->second.slot;
+					concat_first.insert(f->second.op);
+				}
+				concat_slot[i] = f->second.slot;
+				pure.back() = kAdd + f->second.op;
 			}
 			if (slots > 0)
 			{
