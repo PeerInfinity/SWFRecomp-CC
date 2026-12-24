@@ -1,0 +1,8 @@
+frame 1
+frame 1 end
+onData: x=1
+after goto, _currentframe 3
+frame 3, _currentframe 3
+onData: x=1
+after goto, _currentframe 2
+frame 2

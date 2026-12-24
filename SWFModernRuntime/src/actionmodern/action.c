@@ -45319,10 +45319,14 @@ void actionFirePendingLoadInits(SWFAppContext* app_context)
 // later tick, so an undelivered LocalConnection message counts: one a receiver
 // sends from its own callback is delivered on the next tick
 // (avm1/localconnection_deserialize_date_invalid_binding).
+// So does a LoadVars load started after the tick's LoadVars drain: a root goto
+// from onData runs its frame then (regression/avm1_loadvars_root_goto_last_frame).
 int hasActiveLocalConnections(void);
+int actionHasPendingLoadVarsLoads(void);
 int actionHasPendingLoadInits(void)
 {
-    return g_pending_load_init_count > 0 || hasActiveLocalConnections();
+    return g_pending_load_init_count > 0 || hasActiveLocalConnections()
+        || actionHasPendingLoadVarsLoads();
 }
 
 static void drain_pending_load_inits(SWFAppContext* app_context, int force)

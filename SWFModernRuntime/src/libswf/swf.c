@@ -625,10 +625,7 @@ void tagMain(SWFAppContext* app_context)
 			extern size_t g_event_pos;
 			int events_drained = (g_event_pos >= g_event_count);
 #else
-			// A LoadVars load started after this tick's pumps ran (a root goto
-			// from onData runs its frame then) is delivered by the next tick's.
-			extern int actionHasPendingLoadVarsLoads(void);
-			int events_drained = !actionHasPendingLoadVarsLoads();
+			int events_drained = 1;
 #endif
 			// An open socket (or an undelivered socket action) keeps the loop
 			// alive the same way an active NetStream does — the socket tick
