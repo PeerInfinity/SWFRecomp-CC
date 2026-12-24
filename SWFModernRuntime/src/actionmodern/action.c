@@ -60789,8 +60789,10 @@ static int instanceOfCoercing(SWFAppContext* app_context, ActionVar* obj_var, Ac
 		ASArray* arr = (ASArray*) obj_var->data.numeric_value;
 		obj = arr ? arr->props : NULL;
 		// Arrays with no props have a virtual Array.prototype chain
-		// (nor does a property bag without an own __proto__ cut it)
-		if ((obj == NULL || findPropertyRaw(obj, "__proto__", 9) == NULL) && g_array_prototype != NULL)
+		// (nor does a property bag without an own __proto__ cut it), unless
+		// the array was made while `_global.Array` was replaced
+		if ((obj == NULL || findPropertyRaw(obj, "__proto__", 9) == NULL) && g_array_prototype != NULL &&
+		    !(arr != NULL && arr->no_proto_fallback))
 			virtual_proto = g_array_prototype;
 	}
 	if (obj == NULL && virtual_proto == NULL) return 0;
