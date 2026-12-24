@@ -1,65 +1,65 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T01:57:13.714805+00:00",
-    "old_git_sha": "a6c2271e396e1d91e3c60a0b2a84a140b59c4a99",
-    "new_timestamp": "2026-12-24T03:37:00.749177+00:00",
-    "new_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
+    "old_timestamp": "2026-12-24T03:37:00.749177+00:00",
+    "old_git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
+    "new_timestamp": "2026-12-24T11:04:38.555320+00:00",
+    "new_git_sha": "d1d5ee7ae27b7ee1e5079944282c846e504d59c7",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 218,
-    "old_ruffle_matched": 10,
+    "old_pass": 219,
+    "old_ruffle_matched": 9,
     "old_effective_pass": 228,
     "old_total": 229,
-    "old_pass_rate": 95.2,
-    "new_pass": 219,
-    "new_ruffle_matched": 9,
+    "old_pass_rate": 95.6,
+    "new_pass": 221,
+    "new_ruffle_matched": 7,
     "new_effective_pass": 228,
     "new_total": 229,
-    "new_pass_rate": 95.6,
-    "old_mismatched_lines": 70,
-    "new_mismatched_lines": 64,
+    "new_pass_rate": 96.5,
+    "old_mismatched_lines": 64,
+    "new_mismatched_lines": 47,
     "increased_mismatches": 0,
-    "decreased_mismatches": 6,
+    "decreased_mismatches": 17,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 1,
+    "status_changed": 2,
     "unchanged": 227,
     "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "acid/acid-textfield",
+      "test": "acid/acid-shapes-testing",
       "change_type": "changed",
       "old_status": "ruffle_matched",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 15,
-        "expected_lines": 15,
-        "matching_lines": 9
+        "actual_lines": 120,
+        "expected_lines": 120,
+        "matching_lines": 108
       },
       "new_lines": {
-        "actual_lines": 15,
-        "expected_lines": 15,
-        "matching_lines": 15
+        "actual_lines": 120,
+        "expected_lines": 120,
+        "matching_lines": 120
       }
     },
     {
-      "test": "flash_text_TextField",
+      "test": "getobjectsunderpoint",
       "change_type": "changed",
       "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
+      "new_status": "pass",
       "old_lines": {
-        "actual_lines": 5,
-        "expected_lines": 0,
-        "matching_lines": 0
+        "actual_lines": 38,
+        "expected_lines": 34,
+        "matching_lines": 29
       },
       "new_lines": {
-        "actual_lines": 4,
-        "expected_lines": 0,
-        "matching_lines": 0
+        "actual_lines": 34,
+        "expected_lines": 34,
+        "matching_lines": 34
       }
     }
   ]
