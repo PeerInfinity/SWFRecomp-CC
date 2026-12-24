@@ -201,6 +201,12 @@ def main():
             'typedef struct { const char* path; unsigned short first; unsigned short count; } Avm1NtObject;', '',
             'static const Avm1NtMember g_avm1nt_members[] = {']
     objs, n = [], 0
+    # The test deletes enableDebugConsole first, so the dump has no row for it. gnash argstest places it
+    # between NaN and Function (FP32 v6 and v7).
+    glob = secs.get('_global')
+    if glob and not any(k == 'enableDebugConsole' for k, _, _, _ in glob):
+        i = [k for k, _, _, _ in glob].index('Function')
+        glob.insert(i, ('enableDebugConsole', True, False, 'function'))
     for p in order:
         mem = secs[p]
         objs.append((p, n, len(mem)))

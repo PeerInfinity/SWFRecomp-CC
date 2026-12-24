@@ -871,8 +871,11 @@ static ActionVar builtin_setInterval_impl(SWFAppContext* app_context, ActionVar*
 static ActionVar builtin_clearInterval_impl(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
 	(void)registers; (void)this_obj;
+	// Take back the undefined it pushed: left there, each call through a
+	// variable (`var f = clearInterval; f(1)`) grew the caller's stack by one
+	// and ended an enclosing for..in (gnash argstest-v6/v7/v8).
 	actionTimerClearInterval(app_context, args, arg_count);
-	ActionVar r = {0}; r.type = ACTION_STACK_VALUE_UNDEFINED; return r;
+	ActionVar r; popVar(app_context, &r); return r;
 }
 
 void initTimerFunctions(void)

@@ -5581,6 +5581,8 @@ static int avm1MinSwfMcMethodHidden(SWFAppContext* app_context, MovieClip* mc, c
 static int avm1MinSwfMcAccessorHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len);
 static int buttonMemberIsAccessor(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len);
 static void avm1MinSwfDropFieldDefaults(SWFAppContext* app_context, ASObject* props);
+static int avm1NativeSlotWrite(SWFAppContext* app_context, ASObject* obj, const char* name, u32 len, ActionVar* value);
+static ASObject* avm1XmlProtoNode(SWFAppContext* app_context, ASObject* obj, const char* name, u32 len);
 
 // Add a stub function property to a prototype object.
 // flags controls ENUMERABLE/WRITABLE/CONFIGURABLE behavior.
@@ -6417,18 +6419,12 @@ static ActionVar builtin_readonly_proto_ctor(SWFAppContext* app_context, ActionV
 }
 
 
-// Wrapper for trace — prints first arg
+// `trace` as a function value
 static ActionVar builtin_trace_func2(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
-	(void)registers; (void)this_obj;
-	if (arg_count > 0) {
-		char buf[4096];
-		int len = varToStringBuf(app_context, &args[0], buf, sizeof(buf));
-		if (len > 0) printf("%.*s\n", len, buf);
-		else printf("undefined\n");
-	} else {
-		printf("undefined\n");
-	}
+	// Called as a function value, FP32's `_global.trace` writes nothing: only
+	// the trace opcode logs (gnash argstest-v6 calls it 28 times, -v7/v8 17).
+	(void)app_context; (void)args; (void)arg_count; (void)registers; (void)this_obj;
 	ActionVar r = {0}; r.type = ACTION_STACK_VALUE_UNDEFINED; return r;
 }
 
@@ -13605,6 +13601,7 @@ static ActionVar colorSetRGB(SWFAppContext* app_context, ActionVar* args, u32 ar
 	return undef;
 }
 
+static ASFunction* secClassOf(const ASFunction* pri);
 static void initColorPrototype(SWFAppContext* app_context)
 {
 	if (g_color_init_done) return;
@@ -13625,6 +13622,14 @@ static void initColorPrototype(SWFAppContext* app_context)
 	registerGeomMethod(&g_color_methods[1], "setTransform", (Function2Ptr)colorSetTransform, app_context, g_color_prototype);
 	registerGeomMethod(&g_color_methods[2], "getRGB",       (Function2Ptr)colorGetRGB,       app_context, g_color_prototype);
 	registerGeomMethod(&g_color_methods[3], "setRGB",       (Function2Ptr)colorSetRGB,       app_context, g_color_prototype);
+	// The second _global's Color.prototype was filled with the stubs.
+	ASFunction* sec = secClassOf(&g_stub_ctors[3]);
+	for (int i = 0; sec != NULL && sec->prototype_obj != NULL && i < 4; i++) {
+		ASProperty* sp = findPropertyRaw(sec->prototype_obj, g_color_methods[i].name, (u32) strlen(g_color_methods[i].name));
+		if (sp != NULL && sp->value.type == ACTION_STACK_VALUE_FUNCTION &&
+		    ((ASFunction*)(uintptr_t) sp->value.data.numeric_value)->swf_version == 0)
+			sp->value.data.numeric_value = (u64)(uintptr_t) &g_color_methods[i];
+	}
 }
 
 // Color constructor: new Color(target) where target is typically a MovieClip reference.
@@ -17822,6 +17827,31 @@ static void avm1StampInstanceCtor(SWFAppContext* app_context, ASObject* obj, Act
 	if (p != NULL) p->flash_flags |= 0x80;
 }
 
+// The class whose wrapper a primitive of this type gets; NULL for other types.
+static ASFunction* avm1PrimitiveClass(int type)
+{
+	switch (type) {
+	case ACTION_STACK_VALUE_STRING:  return g_string_ctor_ref;
+	case ACTION_STACK_VALUE_F32:
+	case ACTION_STACK_VALUE_F64:     return g_number_ctor_ref;
+	case ACTION_STACK_VALUE_BOOLEAN: return g_boolean_ctor_ref;
+	default:                         return NULL;
+	}
+}
+
+// `new String/Number/Boolean`: the instance owns `__constructor__` too (gnash
+// Function.as:616); FP32's prototypes of these classes have none.
+static void avm1StampWrapperCtor(SWFAppContext* app_context, ASObject* obj, ASFunction* ctor)
+{
+	if (ctor == NULL) return;
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_FUNCTION;
+	v.data.numeric_value = (u64)(uintptr_t) ctor;
+	setPropertyWithFlags(app_context, obj, "__constructor__", 15, &v, PROPERTY_FLAGS_DONTENUM);
+	ASProperty* p = findPropertyRaw(obj, "__constructor__", 15);
+	if (p != NULL) p->flash_flags |= 0x80;
+}
+
 // s31 w1-rm-avm1-gnash (B6 rest): in SWF5 a function's creation-time __proto__ (-> Function.prototype)
 // is hidden, so CallMethod cannot reach the methods it would inherit: `f.toString()` is a call of
 // undefined (FP32: gnash Function.as:689). An own method or an un-hidden own __proto__ still resolves.
@@ -17975,6 +18005,16 @@ static inline ASObject* getActiveGlobal(void) {
 
 // Forward declaration
 static void ensureSecondaryGlobalInit(SWFAppContext* app_context, int target_version);
+// The second _global's class for one of the first's (NULL when there is none);
+// `proto` is the prototype of a built-in class in either _global.
+static ASFunction* secClassOf(const ASFunction* pri);
+static int isBuiltinProto(const ASObject* proto, const ASFunction* pri)
+{
+	if (proto == NULL) return 0;
+	if (proto == pri->prototype_obj) return 1;
+	ASFunction* sec = secClassOf(pri);
+	return sec != NULL && proto == sec->prototype_obj;
+}
 
 // Phase 3: Per-function version context switching helpers.
 // Built-in functions have swf_version=0 (zero-initialized statics) → no switch.
@@ -18925,7 +18965,7 @@ static int isTextFieldInstance(ASObject* obj) {
 	if (obj->properties == NULL || obj->num_used > 4096) return 0;
 	ActionVar* proto_var = getProperty(obj, "__proto__", 9);
 	if (proto_var == NULL || proto_var->type != ACTION_STACK_VALUE_OBJECT) return 0;
-	return (ASObject*)proto_var->data.numeric_value == g_textfield_constructor.prototype_obj;
+	return isBuiltinProto((ASObject*)proto_var->data.numeric_value, &g_textfield_constructor);
 }
 
 // Helper: check if a property name is a native TextField property
@@ -18998,13 +19038,14 @@ static void lazyProtoDefine(SWFAppContext* app_context, const ActionVar* pv, Laz
 // other SWF-version group's copy of it (createConstructorCopy) shares the
 // built-in prototype until a script gives the copy one of its own. NULL when
 // `ctor` is already the constructor to use.
+static int secClassFilled(const ASFunction* ctor);
 static ActionVar nativeCtorPrototypeValue(SWFAppContext* app_context, ASFunction* ctor, ASFunction* builtin)
 {
 	ActionVar v = {0};
 	ActionVar* stored = NULL;
 	if (ctor->prototype_obj == NULL && ctor->own_props != NULL)
 		stored = getProperty(ctor->own_props, "prototype", 9);
-	if (builtin != NULL && ctor != builtin && stored == NULL) {
+	if (builtin != NULL && ctor != builtin && stored == NULL && !secClassFilled(ctor)) {
 		// GetMember materializes a copy's `prototype` as an empty object whose
 		// `constructor` is the copy; that is not a script's prototype either.
 		ActionVar* back = (ctor->prototype_obj != NULL)
@@ -20405,7 +20446,7 @@ static int isTextFormatInstance(ASObject* obj) {
 	if (!g_textformat_constructor_init || g_textformat_constructor.prototype_obj == NULL) return 0;
 	ActionVar* proto_var = getProperty(obj, "__proto__", 9);
 	if (proto_var == NULL || proto_var->type != ACTION_STACK_VALUE_OBJECT) return 0;
-	return (ASObject*)proto_var->data.numeric_value == g_textformat_constructor.prototype_obj;
+	return isBuiltinProto((ASObject*)proto_var->data.numeric_value, &g_textformat_constructor);
 }
 
 // Banker's rounding (round half to even)
@@ -21448,7 +21489,7 @@ static int isXMLNodeInstance(ASObject* obj) {
 	while (pv != NULL && pv->type == ACTION_STACK_VALUE_OBJECT && depth < 10) {
 		ASObject* proto = (ASObject*) pv->data.numeric_value;
 		if (proto == NULL) break;
-		if (proto == g_xmlnode_constructor.prototype_obj) return 1;
+		if (isBuiltinProto(proto, &g_xmlnode_constructor)) return 1;
 		pv = getProperty(proto, "__proto__", 9);
 		depth++;
 	}
@@ -21484,7 +21525,7 @@ static int xml_is_native_slot_name(const char* n, u32 len) {
 // 1 when obj is an XML/XMLNode node object (not one of the two prototypes).
 static int xml_obj_has_native_slots(ASObject* obj) {
 	if (obj == NULL || !g_xml_constructor_init) return 0;
-	if (obj == g_xml_constructor.prototype_obj || obj == g_xmlnode_constructor.prototype_obj)
+	if (isBuiltinProto(obj, &g_xml_constructor) || isBuiltinProto(obj, &g_xmlnode_constructor))
 		return 0;
 	if (obj->native_type == NATIVE_XML || obj->native_type == NATIVE_XMLNODE) return 1;
 	return isXMLNodeInstance(obj);
@@ -21515,12 +21556,17 @@ static int avm1_native_type_hides_proto_slots(u8 nt) {
 #define AVM1_HIDE_XML_SLOTS   1
 #define AVM1_HIDE_PROTO_SLOTS 2
 #define AVM1_HIDE_SOUND_SLOTS 4
+#define AVM1_HIDE_WRAP_SLOTS  8
 static int avm1EnumHideMask(ASObject* obj) {
 	if (obj == NULL) return 0;
 	int m = 0;
 	if (xml_obj_has_native_slots(obj)) m |= AVM1_HIDE_XML_SLOTS;
 	if (avm1_native_type_hides_proto_slots(obj->native_type)) m |= AVM1_HIDE_PROTO_SLOTS;
 	if (obj->native_type == NATIVE_SOUND) m |= AVM1_HIDE_SOUND_SLOTS;
+	if (obj->native_type == NATIVE_STRING || obj->native_type == NATIVE_NUMBER ||
+	    obj->native_type == NATIVE_BOOLEAN) m |= AVM1_HIDE_WRAP_SLOTS;
+	// XML.prototype is an XMLNode instance: its __proto__ never lists.
+	if (g_xml_constructor_init && isBuiltinProto(obj, &g_xml_constructor)) m |= AVM1_HIDE_PROTO_SLOTS;
 	return m;
 }
 static int avm1EnumHidesOwnSlot(int mask, const char* n, u32 len) {
@@ -21530,6 +21576,12 @@ static int avm1EnumHidesOwnSlot(int mask, const char* n, u32 len) {
 	// is native storage in FP32: for..in never lists it, even after an ASSetPropFlags unhide
 	// (w1-local-oracles/w2-native-instance fp32.lnx.txt line 12).
 	if ((mask & AVM1_HIDE_SOUND_SLOTS) && len == 15 && memcmp(n, "checkPolicyFile", 15) == 0) return 1;
+	// A String/Number/Boolean object's primitive, and a String's length: native
+	// storage too (avm1/global_instance_decls, gnash argstest).
+	if ((mask & AVM1_HIDE_WRAP_SLOTS) &&
+	    ((len == 13 && memcmp(n, "valueOf_value", 13) == 0) ||
+	     (len == 5 && memcmp(n, "value", 5) == 0) ||
+	     (len == 6 && memcmp(n, "length", 6) == 0))) return 1;
 	// Native-backed instances: __proto__, __constructor__ and our own
 	// `__name__` bookkeeping slots (Sound __sound_use_global__, LoadVars
 	// __loaded__, ...) have no FP32 counterpart in for..in.
@@ -21593,7 +21645,7 @@ static void xml_name_value_exclusive_after_set(SWFAppContext* ctx, ASObject* obj
 	if (nlen == 9 && memcmp(name, "nodeValue", 9) == 0) { other = "nodeName"; olen = 8; }
 	else if (nlen == 8 && memcmp(name, "nodeName", 8) == 0) { other = "nodeValue"; olen = 9; }
 	if (other == NULL) return;
-	if (getProperty(obj, "nodeType", 8) == NULL) return;
+	if (getProperty(obj, "nodeType", 8) == NULL || !xml_obj_has_native_slots(obj)) return;
 	ActionVar* o = getProperty(obj, other, olen);
 	if (o == NULL || o->type == ACTION_STACK_VALUE_NULL) return;
 	xml_set_null(ctx, obj, other, olen);
@@ -47550,6 +47602,18 @@ static void installAsBroadcaster(SWFAppContext* app_context, ASObject* obj)
     lv.type = ACTION_STACK_VALUE_ARRAY;
     lv.data.numeric_value = (u64)listeners;
     setPropertyWithFlags(app_context, obj, "_listeners", 10, &lv, listeners_flags);
+    // The player's own init script makes this array, and it is SWF6 code: `constructor` is an
+    // own slot (FP32 avm1/global_proto_decls, `X._listeners`).
+    if (listeners->props == NULL) {
+        listeners->props = allocObject(app_context, 2);
+        if (listeners->props != NULL) retainObject(listeners->props);
+    }
+    if (listeners->props != NULL) {
+        ActionVar cv = {0};
+        cv.type = ACTION_STACK_VALUE_FUNCTION;
+        cv.data.numeric_value = (u64) &g_array_constructor_static;
+        setPropertyWithFlags(app_context, listeners->props, "constructor", 11, &cv, PROPERTY_FLAGS_DONTENUM);
+    }
 
     ActionVar fv = {0};
     fv.type = ACTION_STACK_VALUE_FUNCTION;
@@ -47560,7 +47624,8 @@ static void installAsBroadcaster(SWFAppContext* app_context, ASObject* obj)
     fv.data.numeric_value = (u64)&g_ab_removeListener_func;
     setPropertyWithFlags(app_context, obj, "removeListener", 14, &fv, method_flags);
 
-    fv.data.numeric_value = (u64)&g_ab_broadcastMessage_func;
+    // AsBroadcaster.initialize calls ASnative(101, 12) each time: every broadcaster has its own.
+    fv = newBroadcastMessageFunc(app_context);
     setPropertyWithFlags(app_context, obj, "broadcastMessage", 16, &fv, method_flags);
 }
 
@@ -48688,7 +48753,7 @@ static int nsArgIsConnected(const ActionVar* args, u32 num_args)
 	ASObject* nc = (ASObject*)(uintptr_t) args[0].data.numeric_value;
 	ActionVar* pv = getProperty(nc, "__proto__", 9);
 	if (pv == NULL || pv->type != ACTION_STACK_VALUE_OBJECT ||
-	    (ASObject*)(uintptr_t) pv->data.numeric_value != g_stub_ctors[10].prototype_obj)
+	    !isBuiltinProto((ASObject*)(uintptr_t) pv->data.numeric_value, &g_stub_ctors[10]))
 		return 0;
 	ActionVar* conn = getProperty(nc, "isConnected", 11);
 	return conn != NULL && conn->type == ACTION_STACK_VALUE_BOOLEAN && conn->data.numeric_value != 0;
@@ -54175,7 +54240,8 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 	REG_FUNC("isNaN", 5, actionMathGetIsNaN());
 	REG_FUNC("isFinite", 8, actionMathGetIsFinite());
 	REG_FUNC("setInterval", 11, actionTimerGetSetInterval());
-	REG_FUNC("clearTimeout", 12, actionTimerGetClearTimeout());
+	// FP32: `clearTimeout === clearInterval` (avm1/global_proto_decls visits one object twice).
+	REG_FUNC("clearTimeout", 12, actionTimerGetClearInterval());
 	REG_FUNC("clearInterval", 13, actionTimerGetClearInterval());
 	REG_FUNC("setTimeout", 10, actionTimerGetSetTimeout());
 	REG_FUNC("showRedrawRegions", 17, &g_showRedrawRegions_func);
@@ -54617,19 +54683,17 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 				cv = makeF64(1.7976931348623149e+308);
 				setProperty(app_context, g_ctors[3].own_props, "MAX_VALUE", 9, &cv);
 			}
-			// Number.prototype.constructor / __constructor__ = Number
+			// Number.prototype.constructor = Number
 			if (g_ctors[3].prototype_obj != NULL) {
 				ActionVar nc = {0}; nc.type = ACTION_STACK_VALUE_FUNCTION;
 				nc.data.numeric_value = (u64)&g_ctors[3];
 				setPropertyWithFlags(app_context, g_ctors[3].prototype_obj, "constructor", 11, &nc, PROPERTY_FLAG_WRITABLE);
-				setPropertyWithFlags(app_context, g_ctors[3].prototype_obj, "__constructor__", 15, &nc, PROPERTY_FLAG_WRITABLE);
 			}
-			// Boolean.prototype.constructor / __constructor__ = Boolean
+			// Boolean.prototype.constructor = Boolean
 			if (g_ctors[4].prototype_obj != NULL) {
 				ActionVar bc = {0}; bc.type = ACTION_STACK_VALUE_FUNCTION;
 				bc.data.numeric_value = (u64)&g_ctors[4];
 				setPropertyWithFlags(app_context, g_ctors[4].prototype_obj, "constructor", 11, &bc, PROPERTY_FLAG_WRITABLE);
-				setPropertyWithFlags(app_context, g_ctors[4].prototype_obj, "__constructor__", 15, &bc, PROPERTY_FLAG_WRITABLE);
 			}
 		}
 
@@ -54665,6 +54729,14 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 			ASFunction* ctor = all_ctors[ci];
 			if (ctor == NULL) continue;
 			if (ctor->prototype_obj == NULL) continue;
+			// FP32: every class prototype owns `constructor`, except XML.prototype, which is an
+			// XMLNode instance.
+			if (ctor != &g_xml_constructor && findPropertyRaw(ctor->prototype_obj, "constructor", 11) == NULL) {
+				ActionVar pc = {0};
+				pc.type = ACTION_STACK_VALUE_FUNCTION;
+				pc.data.numeric_value = (u64) ctor;
+				setPropertyWithFlags(app_context, ctor->prototype_obj, "constructor", 11, &pc, PROPERTY_FLAG_WRITABLE);
+			}
 			fixBuiltinPrototypeFlags(ctor->prototype_obj);
 		}
 
@@ -54913,6 +54985,7 @@ static ASObject* avm1ntResolve(const char* path)
 	if (strncmp(path, "_global", 7) != 0) return NULL;
 	ASObject* cur = global_object;
 	ASFunction* cur_fn = NULL;
+	int in_array = 0;
 	const char* p = path + 7;
 	while (*p == '.') {
 		p++;
@@ -54932,8 +55005,18 @@ static ASObject* avm1ntResolve(const char* path)
 			memcpy(seg, p, n); seg[n] = 0;
 			// inherited segments resolve through the __proto__ chain (X.watch IS Object.prototype.watch)
 			ASProperty* pr = findPropertyStructWithPrototype(cur, seg, n);
+			// an array's members come from Array.prototype
+			if (pr == NULL && in_array) pr = findPropertyStructWithPrototype(g_array_prototype, seg, n);
 			if (pr == NULL || pr->getter != NULL) return NULL;
 			v = &pr->value;
+		}
+		in_array = v->type == ACTION_STACK_VALUE_ARRAY && v->data.numeric_value != 0;
+		if (in_array) {
+			cur_fn = NULL;
+			cur = ((ASArray*)(uintptr_t) v->data.numeric_value)->props;
+			if (cur == NULL) return NULL;
+			p += n;
+			continue;
 		}
 		int is_fn = 0;
 		ASObject* t = avm1ntTargetOf(v, &is_fn);
@@ -55155,6 +55238,69 @@ static int avm1MinSwfInheritedWrite(SWFAppContext* app_context, ASObject* obj, c
 	return 0;
 }
 
+// XML.prototype is an XMLNode instance in FP32: read through it, the node fields have values
+// (avm1/global_proto_decls). Reads through an object that inherits from it do not (its own `this` is no
+// node), so the values live in a node beside it, not in slots of it.
+static ASObject* g_xml_proto_node = NULL;
+static ASObject* avm1XmlProtoNode(SWFAppContext* app_context, ASObject* obj, const char* name, u32 len)
+{
+	if (!g_xml_constructor_init || obj == NULL || obj != g_xml_constructor.prototype_obj ||
+	    !xml_is_native_slot_name(name, len) || name[0] == '_' || len == 5)
+		return NULL;
+	if (findPropertyRaw(obj, name, len) != NULL) return NULL;   // a script gave it an own one
+	if (g_xml_proto_node == NULL) {
+		g_xml_proto_node = xml_create_node(app_context, 1, NULL, 0, NULL, 0);
+		if (g_xml_proto_node == NULL) return NULL;
+		retainObject(g_xml_proto_node);
+		static const uint16_t empty[] = {0};
+		static const char* const strs[] = {"namespaceURI", "localName", "prefix"};
+		ActionVar ev = {0};
+		ev.type = ACTION_STACK_VALUE_STRING;
+		ev.data.numeric_value = (u64)(uintptr_t) empty;
+		for (int i = 0; i < 3; i++)
+			setProperty(app_context, g_xml_proto_node, strs[i], (u32) strlen(strs[i]), &ev);
+	}
+	return g_xml_proto_node;
+}
+
+// Writes to a native accessor slot that we hold as plain data. Returns 1 when the write is done.
+//  - the accessors of MovieClip.prototype and XMLNode.prototype ignore a write on the prototype
+//    itself (FP32: READ_ONLY, still undefined); one that a version-hidden write opened is plain data;
+//  - System.useCodepage and System.exactSettings convert to a boolean.
+static int avm1NativeSlotWrite(SWFAppContext* app_context, ASObject* obj, const char* name, u32 len, ActionVar* value)
+{
+	if (obj == NULL || name == NULL || g_swf_version < 6) return 0;
+	const int is_mc = obj == g_movieclip_constructor.prototype_obj;
+	const int is_node = g_xml_constructor_init && obj == g_xmlnode_constructor.prototype_obj;
+	if (is_mc || is_node) {
+		static const char* const mc[] = {"scale9Grid", "forceSmoothing", "blendMode", "filters", "scrollRect",
+			"opaqueBackground", "cacheAsBitmap", "_lockroot", "tabIndex", NULL};
+		static const char* const node[] = {"nodeName", "nodeValue", NULL};
+		for (const char* const* n = is_mc ? mc : node; *n != NULL; n++) {
+			if (strlen(*n) != len || memcmp(*n, name, len) != 0) continue;
+			ASProperty* pr = findPropertyRaw(obj, name, len);
+			return pr != NULL && pr->getter == NULL && pr->value.type == ACTION_STACK_VALUE_UNDEFINED &&
+			       !isPropertyHiddenAtVersion(pr->flash_flags);
+		}
+		return 0;
+	}
+	if (obj == g_system_object && ((len == 11 && memcmp(name, "useCodepage", 11) == 0) ||
+	                               (len == 13 && memcmp(name, "exactSettings", 13) == 0))) {
+		ASProperty* pr = findPropertyRaw(obj, name, len);
+		if (pr == NULL || pr->getter != NULL || pr->value.type != ACTION_STACK_VALUE_BOOLEAN ||
+		    isPropertyHiddenAtVersion(pr->flash_flags)) return 0;
+		pr->value.data.numeric_value = tfCoerceBoolean(app_context, value).data.numeric_value;
+		return 1;
+	}
+	ASObject* side = avm1XmlProtoNode(app_context, obj, name, len);
+	if (side != NULL) {
+		if (len == 8 && memcmp(name, "nodeName", 8) == 0) setProperty(app_context, side, name, len, value);
+		else if (len == 9 && memcmp(name, "nodeValue", 9) == 0) setProperty(app_context, side, name, len, value);
+		return 1;
+	}
+	return 0;
+}
+
 // Tag every listed member of `path` that `o` has. Members we lack are not created. Also the hook for a
 // native object filled in after global init (lazy prototypes): call it right after the members exist.
 static void avm1MinSwfTagObject(ASObject* o, const char* path)
@@ -55275,6 +55421,231 @@ static void setProtoTo(SWFAppContext* app_context, ASObject* obj, ASObject* prot
 	pv.type = ACTION_STACK_VALUE_OBJECT;
 	pv.data.numeric_value = (u64)proto;
 	setPropertyWithFlags(app_context, obj, "__proto__", 9, &pv, PROPERTY_FLAGS_DONTENUM);
+}
+
+// ---- the second _global: native members from the first ----
+// ensureGlobalInit has built every native object of this movie's _global; the
+// second one gets the same members from there, so there is one builder. Which
+// members: the FP32 table's (avm1_native_table.inc), so a member the root
+// movie's script added stays in its own _global. What is copied and what is
+// shared:
+//  - a class (a function with a prototype) is a new function with a new
+//    prototype object, one per class: g_sec_map remembers it;
+//  - a method, a constant and a singleton object (System, flash, Stage) is the
+//    same one in both, as Math and Key already were.
+// Runs once, when the first child of the other version group loads: a movie
+// that loads none does nothing here.
+#define SEC_MAP_CAP 512   // classes: ~100 in the table
+typedef struct { const void* pri; void* sec; } SecMapEntry;
+static SecMapEntry* g_sec_map = NULL;
+static int g_sec_map_n = 0;
+// The classes among them, kept: `new Date()` by name builds on the first
+// _global's prototype, and secRelinkInstance moves the instance over.
+typedef struct { ASFunction* pri; ASFunction* sec; ASObject* pri_proto; } SecClass;
+static SecClass g_sec_classes[SEC_MAP_CAP / 2];
+static int g_sec_classes_n = 0;
+
+static ASFunction* secClassOf(const ASFunction* pri)
+{
+	for (int i = 0; i < g_sec_classes_n; i++)
+		if (g_sec_classes[i].pri == pri) return g_sec_classes[i].sec;
+	return NULL;
+}
+
+// 1 when `ctor` is a second-_global class whose prototype has the members.
+static int secClassFilled(const ASFunction* ctor)
+{
+	for (int i = 0; i < g_sec_classes_n; i++)
+		if (g_sec_classes[i].sec == ctor) return ctor->prototype_obj != NULL;
+	return 0;
+}
+
+static void* secMapGet(const void* pri)
+{
+	for (int i = 0; i < g_sec_map_n; i++) if (g_sec_map[i].pri == pri) return g_sec_map[i].sec;
+	return NULL;
+}
+static void secMapPut(const void* pri, void* sec)
+{
+	if (pri == NULL || sec == NULL || g_sec_map_n >= SEC_MAP_CAP || secMapGet(pri) != NULL) return;
+	g_sec_map[g_sec_map_n].pri = pri;
+	g_sec_map[g_sec_map_n++].sec = sec;
+}
+
+// The second _global's version of a native class; NULL for a function that is
+// shared (a method) or that a script defined.
+static ASFunction* secClassFor(SWFAppContext* app_context, ASFunction* f, ASObject* sec_obj_proto)
+{
+	ASFunction* c = (ASFunction*) secMapGet(f);
+	if (c != NULL || f == NULL || f->prototype_obj == NULL) return c;
+	if (f->swf_version != 0 || g_sec_map_n + 2 > SEC_MAP_CAP) return NULL;
+	c = createConstructorCopy(app_context, f, sec_obj_proto);
+	secMapPut(f, c);
+	return c;
+}
+
+static void secCopyMember(SWFAppContext* app_context, ASObject* dst, const ASProperty* sp,
+                          ASObject* sec_obj_proto)
+{
+	ActionVar v = sp->value;
+	if (sp->getter == NULL && sp->setter == NULL) {
+		if (v.type == ACTION_STACK_VALUE_FUNCTION) {
+			ASFunction* f = (ASFunction*)(uintptr_t) v.data.numeric_value;
+			if (f != NULL && f->swf_version != 0) return;   // the root movie's script replaced it
+			ASFunction* c = secClassFor(app_context, f, sec_obj_proto);
+			if (c != NULL) v.data.numeric_value = (u64)(uintptr_t) c;
+		} else if (v.type == ACTION_STACK_VALUE_OBJECT) {
+			void* c = secMapGet((const void*)(uintptr_t) v.data.numeric_value);
+			if (c != NULL) v.data.numeric_value = (u64)(uintptr_t) c;
+		}
+	}
+	setPropertyWithFlags(app_context, dst, sp->name, sp->name_length, &v, sp->flags);
+	ASProperty* dp = findPropertyRaw(dst, sp->name, sp->name_length);
+	if (dp == NULL) return;
+	dp->flags = sp->flags;
+	dp->flash_flags = sp->flash_flags;
+	dp->getter = sp->getter;
+	dp->setter = sp->setter;
+}
+
+static void secondaryGlobalFill(SWFAppContext* app_context, ASObject* pri_global,
+                                ASObject* sec_global, ASObject* sec_obj_proto,
+                                ASObject* sec_fn_proto)
+{
+	extern ASObject* global_object;
+	ASObject* saved = global_object;
+	if (pri_global == NULL) return;
+	g_sec_map = (SecMapEntry*) malloc(sizeof(SecMapEntry) * SEC_MAP_CAP);
+	if (g_sec_map == NULL) return;
+	g_sec_map_n = 0;
+	// The pairs that exist already: the core prototypes and the classes made above.
+	secMapPut(pri_global, sec_global);
+	secMapPut(g_object_prototype, sec_obj_proto);
+	if (g_function_constructor != NULL) secMapPut(g_function_constructor->prototype_obj, sec_fn_proto);
+	for (u32 i = 0; i < sec_global->num_used; i++) {
+		ASProperty* sp = &sec_global->properties[i];
+		ASProperty* pp = findPropertyRaw(pri_global, sp->name, sp->name_length);
+		if (pp == NULL || sp->value.type != ACTION_STACK_VALUE_FUNCTION ||
+		    pp->value.type != ACTION_STACK_VALUE_FUNCTION) continue;
+		ASFunction* sf = (ASFunction*)(uintptr_t) sp->value.data.numeric_value;
+		ASFunction* pf = (ASFunction*)(uintptr_t) pp->value.data.numeric_value;
+		if (sf == pf) continue;
+		secMapPut(pf, sf);
+		if (sf->own_props == NULL) {   // Array: its constants need a place
+			sf->own_props = allocObject(app_context, 8);
+			retainObject(sf->own_props);
+			setProtoTo(app_context, sf->own_props, sec_fn_proto);
+			b6FlagFnProto(sf->own_props);
+		}
+		if (pf->prototype_obj != NULL && sf->prototype_obj != NULL)
+			secMapPut(pf->prototype_obj, sf->prototype_obj);
+	}
+	// Parents come before their members in the table. The first pass makes the
+	// classes and their prototypes, the second links the prototypes to each
+	// other (XML.prototype's __proto__ is XMLNode.prototype, later in the table).
+	for (int pass = 0; pass < 2; pass++)
+	for (int oi = 0; oi < AVM1NT_NUM_OBJECTS; oi++) {
+		const Avm1NtObject* ob = &g_avm1nt_objects[oi];
+		global_object = pri_global;
+		ASObject* po = avm1ntResolve(ob->path);
+		if (po == NULL) continue;
+		// "X.prototype" of a class whose second prototype is not made yet
+		size_t plen = strlen(ob->path);
+		const int is_proto = plen > 10 && strcmp(ob->path + plen - 10, ".prototype") == 0;
+		if (pass == 1 && !is_proto) continue;
+		if (pass == 0 && is_proto && plen < 256) {
+			char cls[256];
+			memcpy(cls, ob->path, plen - 10); cls[plen - 10] = 0;
+			char* dot = strrchr(cls, '.');
+			if (dot != NULL) {
+				*dot = 0;
+				ASObject* holder = avm1ntResolve(cls);
+				ASProperty* cp = holder ? findPropertyRaw(holder, dot + 1, (u32) strlen(dot + 1)) : NULL;
+				ASFunction* pf = (cp != NULL && cp->value.type == ACTION_STACK_VALUE_FUNCTION)
+				                 ? (ASFunction*)(uintptr_t) cp->value.data.numeric_value : NULL;
+				ASFunction* sf = pf ? (ASFunction*) secMapGet(pf) : NULL;
+				if (sf != NULL && sf != pf && sf->prototype_obj == NULL && pf->prototype_obj == po) {
+					sf->prototype_obj = (ASObject*) secMapGet(po);   // Function.prototype
+					if (sf->prototype_obj == NULL) {
+						sf->prototype_obj = allocObject(app_context, ob->count + 2);
+						setProtoTo(app_context, sf->prototype_obj, sec_obj_proto);
+						secMapPut(po, sf->prototype_obj);
+					}
+					retainObject(sf->prototype_obj);
+				}
+			}
+		}
+		global_object = sec_global;
+		ASObject* so = avm1ntResolve(ob->path);
+		if (so == NULL || so == po) continue;   // shared, or not reachable there
+		if (pass == 1) {
+			ASProperty* pl = findPropertyRaw(po, "__proto__", 9);
+			ASProperty* sl = findPropertyRaw(so, "__proto__", 9);
+			ASObject* to = (pl != NULL && pl->value.type == ACTION_STACK_VALUE_OBJECT)
+			               ? (ASObject*) secMapGet((const void*)(uintptr_t) pl->value.data.numeric_value) : NULL;
+			if (sl != NULL && to != NULL) setProtoTo(app_context, so, to);
+			continue;
+		}
+		const Avm1NtMember* m = &g_avm1nt_members[ob->first];
+		for (int mi = ob->count - 1; mi >= 0; mi--) {   // last listed first: for..in is newest first
+			u32 n = (u32) strlen(m[mi].name);
+			ASProperty* sp = findPropertyRaw(po, m[mi].name, n);
+			if (sp == NULL) continue;
+			ASProperty* have = findPropertyRaw(so, m[mi].name, n);
+			// A class's `prototype` is its prototype_obj, never the root movie's.
+			if (n == 9 && memcmp(m[mi].name, "prototype", 9) == 0) continue;
+			if (have != NULL && !(is_proto && n == 11 &&
+			                      memcmp(m[mi].name, "constructor", 11) == 0)) continue;
+			secCopyMember(app_context, so, sp, sec_obj_proto);
+		}
+	}
+	global_object = saved;
+	for (int i = 0; i < g_sec_map_n; i++) {
+		for (u32 k = 0; k < pri_global->num_used; k++) {
+			ASProperty* pp = &pri_global->properties[k];
+			if (pp->value.type != ACTION_STACK_VALUE_FUNCTION ||
+			    (const void*)(uintptr_t) pp->value.data.numeric_value != g_sec_map[i].pri) continue;
+			ASFunction* pf = (ASFunction*)(uintptr_t) pp->value.data.numeric_value;
+			if (g_sec_classes_n < SEC_MAP_CAP / 2 && pf->prototype_obj != NULL) {
+				SecClass* c = &g_sec_classes[g_sec_classes_n++];
+				c->pri = pf;
+				c->sec = (ASFunction*) g_sec_map[i].sec;
+				c->pri_proto = pf->prototype_obj;
+			}
+			break;
+		}
+	}
+	free(g_sec_map);
+	g_sec_map = NULL;
+}
+
+// The built-in arms of actionNewObject know one prototype per class, the first
+// _global's. An instance a movie of the other group made by the class's name
+// gets the prototype (and constructor) of that movie's own class.
+static void secRelinkInstance(SWFAppContext* app_context, const char* name)
+{
+	if (STACK_TOP_TYPE != ACTION_STACK_VALUE_OBJECT || STACK_TOP_VALUE == 0) return;
+	ASObject* obj = (ASObject*) STACK_TOP_VALUE;
+	ASProperty* pp = findPropertyRaw(obj, "__proto__", 9);
+	if (pp == NULL || pp->value.type != ACTION_STACK_VALUE_OBJECT) return;
+	for (int i = 0; i < g_sec_classes_n; i++) {
+		SecClass* c = &g_sec_classes[i];
+		if ((ASObject*)(uintptr_t) pp->value.data.numeric_value != c->pri_proto ||
+		    strcmp(c->pri->name, name) != 0 || c->sec->prototype_obj == NULL) continue;
+		ActionVar v = {0};
+		v.type = ACTION_STACK_VALUE_OBJECT;
+		v.data.numeric_value = (u64)(uintptr_t) c->sec->prototype_obj;
+		u8 fl = pp->flags;
+		setPropertyWithFlags(app_context, obj, "__proto__", 9, &v, fl);
+		static const char* const own[2] = {"constructor", "__constructor__"};
+		for (int k = 0; k < 2; k++) {
+			ASProperty* cp = findPropertyRaw(obj, own[k], (u32) strlen(own[k]));
+			if (cp != NULL && cp->value.type == ACTION_STACK_VALUE_FUNCTION &&
+			    (ASFunction*)(uintptr_t) cp->value.data.numeric_value == c->pri)
+				cp->value.data.numeric_value = (u64)(uintptr_t) c->sec;
+		}
+		return;
+	}
 }
 
 // Create the secondary version's _global object with all constructors
@@ -55612,6 +55983,8 @@ static void ensureSecondaryGlobalInit(SWFAppContext* app_context, int target_ver
 		setProperty(app_context, sec_global, "valueOf", 7, &uv);
 	}
 
+	secondaryGlobalFill(app_context, vg == 0 ? g_global_modern : g_global_legacy,
+	                    sec_global, sec_obj_proto, sec_fn_proto);
 	*target_global = sec_global;
 	avm1MinSwfApply(sec_global);
 	g_secondary_global_init = 1;
@@ -56956,8 +57329,7 @@ check_special_vars:
 					ActionVar _ctor = {0}; _ctor.type = ACTION_STACK_VALUE_FUNCTION;
 					_ctor.data.numeric_value = (u64)_sc;
 					setPropertyWithFlags(app_context, _sc->prototype_obj, "constructor", 11, &_ctor, PROPERTY_FLAG_WRITABLE);
-					setPropertyWithFlags(app_context, _sc->prototype_obj, "__constructor__", 15, &_ctor, PROPERTY_FLAG_WRITABLE);
-				}
+					}
 				// Core String methods on prototype (for typeof/hasOwnProperty checks)
 				{
 					const u8 sf = PROPERTY_FLAG_WRITABLE;
@@ -57064,13 +57436,12 @@ check_special_vars:
 					ActionVar _ts = {0}; _ts.type = ACTION_STACK_VALUE_FUNCTION;
 					_ts.data.numeric_value = (u64)&g_prim_wrapper_toString_func;
 					setPropertyWithFlags(app_context, g_number_constructor.prototype_obj, "toString", 8, &_ts, PROPERTY_FLAG_WRITABLE);
-					// Number.prototype.constructor / __constructor__ = Number
+					// Number.prototype.constructor = Number
 					// (identity match with GetVariable("Number") and the
 					// primitive __proto__ chain). Non-enumerable (WRITABLE only).
 					ActionVar _nctor = {0}; _nctor.type = ACTION_STACK_VALUE_FUNCTION;
 					_nctor.data.numeric_value = (u64)&g_number_constructor;
 					setPropertyWithFlags(app_context, g_number_constructor.prototype_obj, "constructor", 11, &_nctor, PROPERTY_FLAG_WRITABLE);
-					setPropertyWithFlags(app_context, g_number_constructor.prototype_obj, "__constructor__", 15, &_nctor, PROPERTY_FLAG_WRITABLE);
 				}
 
 				// Register constructor, __proto__, prototype as own properties
@@ -57159,11 +57530,10 @@ check_special_vars:
 					_ts.data.numeric_value = (u64)&g_prim_wrapper_toString_func;
 					setPropertyWithFlags(app_context, g_boolean_constructor.prototype_obj, "toString", 8, &_ts, PROPERTY_FLAG_WRITABLE);
 					installBoolProtoToString(app_context, g_boolean_constructor.prototype_obj);
-					// Boolean.prototype.constructor / __constructor__ = Boolean
+					// Boolean.prototype.constructor = Boolean
 					ActionVar _bctor = {0}; _bctor.type = ACTION_STACK_VALUE_FUNCTION;
 					_bctor.data.numeric_value = (u64)&g_boolean_constructor;
 					setPropertyWithFlags(app_context, g_boolean_constructor.prototype_obj, "constructor", 11, &_bctor, PROPERTY_FLAG_WRITABLE);
-					setPropertyWithFlags(app_context, g_boolean_constructor.prototype_obj, "__constructor__", 15, &_bctor, PROPERTY_FLAG_WRITABLE);
 				}
 
 				g_boolean_constructor_init = 1;
@@ -60266,7 +60636,8 @@ static int instanceOfCoercing(SWFAppContext* app_context, ActionVar* obj_var, Ac
 		ASArray* arr = (ASArray*) obj_var->data.numeric_value;
 		obj = arr ? arr->props : NULL;
 		// Arrays with no props have a virtual Array.prototype chain
-		if (obj == NULL && g_array_prototype != NULL)
+		// (nor does a property bag without an own __proto__ cut it)
+		if ((obj == NULL || findPropertyRaw(obj, "__proto__", 9) == NULL) && g_array_prototype != NULL)
 			virtual_proto = g_array_prototype;
 	}
 	if (obj == NULL && virtual_proto == NULL) return 0;
@@ -60612,8 +60983,10 @@ void actionEnumerate2(SWFAppContext* app_context, char* str_buffer)
 						continue;
 					// Skip "constructor" from inherited prototypes — Flash's for-in
 					// doesn't propagate constructor through the __proto__ chain
+				// (FP32 lists Object.prototype's once a script unhid it.)
 					if (is_inherited && prop_name_len == 11 &&
-					    memcmp(prop_name, "constructor", 11) == 0)
+					    memcmp(prop_name, "constructor", 11) == 0 &&
+					    current_obj != g_object_prototype)
 						continue;
 					if (isPropertyEnumerated(enumerated_head, prop_name, prop_name_len))
 						continue;
@@ -63087,6 +63460,7 @@ void actionSetMember(SWFAppContext* app_context)
 		ASObject* _ms_o = (ASObject*)(uintptr_t) obj_var.data.numeric_value;
 		avm1MinSwfOpenForWrite(_ms_o, prop_name, prop_name_len);
 		if (avm1MinSwfInheritedWrite(app_context, _ms_o, prop_name, prop_name_len, &value_var)) return;
+		if (avm1NativeSlotWrite(app_context, _ms_o, prop_name, prop_name_len, &value_var)) return;
 	}
 	else if (obj_var.type == ACTION_STACK_VALUE_FUNCTION && obj_var.data.numeric_value != 0)
 		avm1MinSwfOpenForWrite(((ASFunction*)(uintptr_t) obj_var.data.numeric_value)->own_props, prop_name, prop_name_len);
@@ -64024,8 +64398,9 @@ void actionSetMember(SWFAppContext* app_context)
 			if (prop_name_len == 8 && memcmp(prop_name, "nodeName", 8) == 0 &&
 			    value_var.type != ACTION_STACK_VALUE_STRING)
 			{
-				ActionVar* nt = getProperty(obj, "nodeType", 8);
-				if (nt != NULL)
+				// Only a real node: a plain object may own both names
+				// (avm1/global_proto_decls lists them on one).
+				if (xml_obj_has_native_slots(obj) && getProperty(obj, "nodeType", 8) != NULL)
 					return;
 			}
 			// Check if property is read-only (ASSetPropFlags bit 4 → WRITABLE cleared)
@@ -67626,6 +68001,18 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 	}
 
 
+	// A primitive reads as its wrapper object, which owns `__constructor__`
+	// (gnash Function.as:616 `a = 4; a.__constructor__ == Number`).
+	if (prop_name_len == 15 && g_swf_version >= 6 && memcmp(prop_name, "__constructor__", 15) == 0)
+	{
+		ASFunction* pc = avm1PrimitiveClass(obj_var.type);
+		if (pc != NULL)
+		{
+			PUSH(ACTION_STACK_VALUE_FUNCTION, (u64)(uintptr_t) pc);
+			return;
+		}
+	}
+
 	// 3. Handle SUPER type (virtual super proxy with this + depth)
 	if (obj_var.type == ACTION_STACK_VALUE_SUPER)
 	{
@@ -67689,6 +68076,10 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 		{
 			pushUndefined(app_context);
 			return;
+		}
+		{
+			ASObject* side = avm1XmlProtoNode(app_context, obj, prop_name, prop_name_len);
+			if (side != NULL) obj = side;
 		}
 
 		// Flash AVM1: case-insensitive variants of "__proto__" (e.g., "__PROTO__", "__Proto__")
@@ -69915,7 +70306,22 @@ static void pushNamedConstruct(SWFAppContext* app_context, const char* name,
 	actionNewObject(app_context);
 }
 
+static void actionNewObjectImpl(SWFAppContext* app_context);
 void actionNewObject(SWFAppContext* app_context)
+{
+	if (g_sec_classes_n == 0 || versionGroup(g_swf_version) == g_primary_version_group ||
+	    STACK_TOP_TYPE != ACTION_STACK_VALUE_STRING || STACK_TOP_VALUE == 0) {
+		actionNewObjectImpl(app_context);
+		return;
+	}
+	char name[64];
+	u32 n = (u32) STACK_TOP_N;
+	n = n < 20 ? (u32) u16_to_utf8((const uint16_t*) STACK_TOP_VALUE, n, name, sizeof(name) - 1) : 0;
+	name[n] = 0;
+	actionNewObjectImpl(app_context);
+	secRelinkInstance(app_context, name);
+}
+static void actionNewObjectImpl(SWFAppContext* app_context)
 {
 	// Mirror actionNewMethod/actionCallFunction/actionCallMethod: they latch
 	// g_scope_app_context, which setVariableOnLocalScope (via variables.c's
@@ -70328,6 +70734,7 @@ void actionNewObject(SWFAppContext* app_context)
 		// new String() or new String(value)
 		ASObject* str_obj = allocObject(app_context, 8);
 		str_obj->native_type = NATIVE_STRING;
+		avm1StampWrapperCtor(app_context, str_obj, g_string_ctor_ref);
 
 		// Set __proto__ to String.prototype for instanceof support
 		PUSH_STR("String", 6);
@@ -70415,6 +70822,7 @@ void actionNewObject(SWFAppContext* app_context)
 		// new Number() or new Number(value)
 		ASObject* num_obj = allocObject(app_context, 4);
 		num_obj->native_type = NATIVE_NUMBER;
+		avm1StampWrapperCtor(app_context, num_obj, g_number_ctor_ref);
 
 		// Set __proto__ to Number.prototype for instanceof support
 		PUSH_STR("Number", 6);
@@ -70472,6 +70880,7 @@ void actionNewObject(SWFAppContext* app_context)
 		// new Boolean() or new Boolean(value)
 		ASObject* bool_obj = allocObject(app_context, 4);
 		bool_obj->native_type = NATIVE_BOOLEAN;
+		avm1StampWrapperCtor(app_context, bool_obj, g_boolean_ctor_ref);
 
 		// Set __proto__ to Boolean.prototype for instanceof support
 		PUSH_STR("Boolean", 7);
@@ -70977,6 +71386,29 @@ void actionNewObject(SWFAppContext* app_context)
 			pushNamedConstruct(app_context, "Array", args, num_args);
 			return;
 		}
+		// The same for the three wrapper classes: under another name they made a
+		// plain object without a primitive value (avm1/global_instance_decls).
+		if (ctor_func != NULL && ctor_func->simple_func == NULL && ctor_func->advanced_func == NULL)
+		{
+			const char* _wrap = ctor_func == g_string_ctor_ref ? "String" :
+			                    ctor_func == g_number_ctor_ref ? "Number" :
+			                    ctor_func == g_boolean_ctor_ref ? "Boolean" : NULL;
+			// Not when the name itself brought us here (its built-in arm declined).
+			if (_wrap != NULL && strcmp(ctor_name, _wrap) != 0)
+			{
+				pushNamedConstruct(app_context, _wrap, args, num_args);
+				return;
+			}
+			// Classes FP32 does not let a script construct: `new` gives undefined.
+			// A Transform needs the clip it is for.
+			if (strcmp(ctor_func->name, "textRenderer") == 0 ||
+			    strcmp(ctor_func->name, "TextRenderer") == 0 ||
+			    (strcmp(ctor_func->name, "Transform") == 0 && num_args == 0))
+			{
+				pushUndefined(app_context);
+				return;
+			}
+		}
 
 		if (ctor_func != NULL)
 		{
@@ -71039,6 +71471,12 @@ void actionNewObject(SWFAppContext* app_context)
 			    _stored_proto->type != ACTION_STACK_VALUE_OBJECT)
 			{
 				setProperty(app_context, obj, "__proto__", 9, _stored_proto);
+			}
+			else if (ctor_func->no_lazy_prototype != 0 && ctor_func->prototype_obj == NULL)
+			{
+				// A native function without a `prototype` (`var i = isNaN;
+				// new i()`): the object has no __proto__, as in actionNewMethod
+				// (gnash argstest-v6/v7/v8).
 			}
 			else
 			{
@@ -80169,6 +80607,7 @@ static void initArrayPrototypeMethods(SWFAppContext* app_context)
 		g_array_proto_funcs[i].function_type = 2;
 		g_array_proto_funcs[i].param_count = 0;
 		g_array_proto_funcs[i].advanced_func = (Function2Ptr)builtin_array_method;
+		if (i == 6) setupNativeFuncOwnProps(app_context, &g_array_proto_funcs[i]);  // toString
 
 		ActionVar fv = {0};
 		fv.type = ACTION_STACK_VALUE_FUNCTION;
@@ -81031,6 +81470,7 @@ static int primNumBoolCallProtoMethod(SWFAppContext* app_context, ActionVar* obj
 	pv.data.numeric_value = (u64) proto;
 	setPropertyWithFlags(app_context, wrap, "__proto__", 9, &pv, PROPERTY_FLAGS_DONTENUM);
 	setPropertyWithFlags(app_context, wrap, "valueOf_value", 13, obj_var, PROPERTY_FLAGS_DONTENUM);
+	avm1StampWrapperCtor(app_context, wrap, avm1PrimitiveClass(obj_var->type));
 
 	int is_t2 = (fn->function_type == 2);
 	int caller_ver = g_swf_version;
@@ -82996,6 +83436,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						ASObject* _sp_wrap = allocObject(app_context, 4);
 						retainObject(_sp_wrap);
 						_sp_wrap->native_type = NATIVE_STRING;
+						avm1StampWrapperCtor(app_context, _sp_wrap, avm1PrimitiveClass(ACTION_STACK_VALUE_STRING));
 						ActionVar _sp_proto_val = {0};
 						_sp_proto_val.type = ACTION_STACK_VALUE_OBJECT;
 						_sp_proto_val.data.numeric_value = (u64) _sp_proto;
