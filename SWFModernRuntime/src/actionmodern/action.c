@@ -67,6 +67,7 @@ static ActionVar objectCallValueOf(SWFAppContext* app_context, ActionVar* obj_va
 // varToDoubleSWF / Function2Ptr / ASFunction / helpers are declared in action_internal.h
 static inline int32_t varToInt32(ActionVar* v);
 static inline double varToDouble(ActionVar* v);
+static double stringVarToDouble(ActionVar* v);
 static int callArrayMethod(SWFAppContext* app_context, ASArray* arr,
                            const char* method_name, u32 method_name_len,
                            ActionVar* args, u32 num_args);
@@ -1369,20 +1370,6 @@ static ActionVar builtin_object_toString(SWFAppContext* app_context)
 	}
 	return ret;
 }
-
-// --- Stub class toString (always "[type Object]" regardless of SWF version) ---
-// Used for stub class instances (PrintJob, etc.) which trace as "[type Object]" in SWF < 7,
-// overriding the Object.prototype.toString that would otherwise return "[object Object]".
-static ActionVar builtin_type_object_toString(SWFAppContext* app_context)
-{
-	ActionVar ret;
-	ret.type = ACTION_STACK_VALUE_STRING;
-	ret.str_size = 13;
-	ret.data.numeric_value = (u64) u16_type_Object;
-	return ret;
-}
-
-static ASFunction g_type_object_toString_func;
 
 // --- Native object toString (always "[object Object]" regardless of SWF version) ---
 // Used for static native objects (Math, Key, Mouse, Stage, etc.) which always trace
@@ -5604,6 +5591,15 @@ static int g_proto_stub_func_count = 0;
 
 // (setupNativeFuncOwnProps is declared in action_internal.h)
 
+// min_swf column (definitions near avm1MinSwfApply).
+static void avm1MinSwfPlaceholder(SWFAppContext* app_context, ASObject* o, const char* name);
+static void avm1MinSwfHiddenMethod(SWFAppContext* app_context, ASObject* o, const char* name);
+static void avm1MinSwfTagObject(ASObject* o, const char* path);
+static u16 avm1MinSwfWriteKeep(void);
+static int avm1MinSwfMcMethodHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len);
+static int avm1MinSwfMcAccessorHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len);
+static void avm1MinSwfDropFieldDefaults(SWFAppContext* app_context, ASObject* props);
+
 // Add a stub function property to a prototype object.
 // flags controls ENUMERABLE/WRITABLE/CONFIGURABLE behavior.
 static void addStubMethodToProto(SWFAppContext* app_context, ASObject* proto, const char* name, u32 name_len, u8 flags)
@@ -6132,6 +6128,10 @@ static ActionVar builtin_error_toString(SWFAppContext* app_context, ActionVar* a
 }
 
 static ASFunction g_error_toString_func;
+// The one Error constructor: GetVariable("Error"), `_global.Error` and `new Error` share it.
+static ASFunction g_error_ctor;
+static ASObject* makeErrorPrototype(SWFAppContext* app_context, ASFunction* ctor);
+static ASFunction* errorConstructor(SWFAppContext* app_context);
 
 // Built-in String.fromCharCode(code1, code2, ...) — static method on String constructor
 // Each argument is coerced to uint16, producing one UTF-16 code unit per argument.
@@ -18507,8 +18507,11 @@ static void initMovieClipPrototype(SWFAppContext* app_context)
 		};
 		for (int i = 0; i < 10; i++) {
 			if (!hasPropertyRaw(proto, extra_props[i], (u32)strlen(extra_props[i]))) {
+				// FP32: MovieClip.prototype.useHandCursor is a boolean at SWF5 to 10.
+				ActionVar extra_val = undef_val;
+				if (i == 7) { extra_val.type = ACTION_STACK_VALUE_BOOLEAN; extra_val.data.numeric_value = 1; }
 				setProperty(app_context, proto, extra_props[i],
-					(u32)strlen(extra_props[i]), &undef_val);
+					(u32)strlen(extra_props[i]), &extra_val);
 			}
 		}
 	}
@@ -18954,6 +18957,7 @@ static void initTextFieldPrototype(SWFAppContext* app_context)
 	}
 
 	// Register TextField.StyleSheet as a property on the constructor (SWF7+)
+	if (g_swf_version == 6) avm1MinSwfPlaceholder(app_context, g_textfield_constructor.own_props, "StyleSheet");
 	if (g_swf_version >= 7)
 	{
 		initStyleSheetPrototype(app_context);
@@ -18962,6 +18966,10 @@ static void initTextFieldPrototype(SWFAppContext* app_context)
 		VAL(u64, &ss_val.data.numeric_value) = (u64)&g_stylesheet_constructor_global;
 		setProperty(app_context, g_textfield_constructor.own_props, "StyleSheet", 10, &ss_val);
 	}
+
+	// s31 w1-version-gating: a timeline text field can run this after avm1MinSwfApply.
+	avm1MinSwfTagObject(g_textfield_constructor.own_props, "_global.TextField");
+	avm1MinSwfTagObject(proto, "_global.TextField.prototype");
 
 	g_textfield_constructor_init = 2; // full SWF6+ init complete
 }
@@ -21527,14 +21535,12 @@ static ASObject* xml_create_node(SWFAppContext* app_context, int nodeType,
 		xml_set_null(app_context, node, "nodeName", 8);
 	}
 
-	// nodeValue — Flash exposes nodeValue as an inherited (virtual) property,
-	// not an own property. Only text/CDATA nodes (which carry actual content)
-	// get an own nodeValue data prop; element and document nodes leave it
-	// absent and inherit the null placeholder from XMLNode.prototype, so
-	// `new XML().hasOwnProperty("nodeValue")` is false (XML.as:130) while
-	// `typeof(node.nodeValue)` still reads 'null' (XML.as:344, 364).
+	// nodeValue: null on element and document nodes (XML.as:344, 364). Like the other fields it is a
+	// native slot, so hasOwnProperty / for..in do not see it (XML.as:130, xml_is_native_slot_name).
 	if (nodeValue != NULL) {
 		xml_set_str(app_context, node, "nodeValue", 9, nodeValue, valueLen);
+	} else {
+		xml_set_null(app_context, node, "nodeValue", 9);
 	}
 
 	// Navigation — all null initially. All five are read-only against user
@@ -23499,14 +23505,8 @@ static void initXMLPrototype(SWFAppContext* app_context) {
 	INSTALL_VPROP("nextSibling", 11);
 	INSTALL_VPROP_RW("nodeName", 8);
 	INSTALL_VPROP("nodeType", 8);
-	// nodeValue placeholder is NULL-typed (not undefined): element and
-	// document nodes carry no own nodeValue and inherit this — Flash reports
-	// `typeof(elem.nodeValue) == 'null'` (XML.as:344, 364). Text nodes shadow
-	// it with an own string data prop.
-	{
-		ActionVar nullv = {0}; nullv.type = ACTION_STACK_VALUE_NULL;
-		setPropertyWithFlags(app_context, xmlnode_proto, "nodeValue", 9, &nullv, PROPERTY_FLAGS_DEFAULT);
-	}
+	// FP32: undefined on the prototype itself; element and document nodes hold their own null.
+	INSTALL_VPROP_RW("nodeValue", 9);
 	INSTALL_VPROP("parentNode", 10);
 	INSTALL_VPROP("previousSibling", 15);
 	INSTALL_VPROP("prefix", 6);
@@ -26700,6 +26700,7 @@ static MovieClip* findOrCreateMovieClip(SWFAppContext* app_context, const char* 
 				filters_val.type = ACTION_STACK_VALUE_ARRAY;
 				filters_val.data.numeric_value = (u64) filters_arr;
 				setProperty(app_context, props, "filters", 7, &filters_val);
+				avm1MinSwfDropFieldDefaults(app_context, props);
 				// Set _width/_height from bounds
 				s32 bxmin, bxmax, bymin, bymax;
 				ng_getTextFieldBounds(tf_idx, &bxmin, &bxmax, &bymin, &bymax);
@@ -26962,6 +26963,7 @@ void actionInitDynTextFieldClone(SWFAppContext* app_context, MovieClip* mc) {
 	filters_val.type = ACTION_STACK_VALUE_ARRAY;
 	filters_val.data.numeric_value = (u64) filters_arr;
 	setProperty(app_context, props, "filters", 7, &filters_val);
+	avm1MinSwfDropFieldDefaults(app_context, props);
 }
 
 // Find a cached MovieClip by name only (no parent constraint, no creation).
@@ -39179,12 +39181,21 @@ ActionStackValueType convertString(SWFAppContext* app_context, char* var_str)
 	return ACTION_STACK_VALUE_STRING;
 }
 
-// Helper: read numeric value from ActionVar as double, regardless of F32/F64 type
+// Helper: read a number from an ActionVar. A string is parsed; a value that has no number in it
+// (undefined, null, an object: callers that need ToNumber convert first) reads as 0. Reading the payload
+// of a string or object as a float gave a different result on every run.
+static double varNonF64ToDouble(ActionVar* v)
+{
+	if (v->type == ACTION_STACK_VALUE_F32) return (double)VAL(float, &v->data.numeric_value);
+	if (v->type == ACTION_STACK_VALUE_STRING) return stringVarToDouble(v);
+	if (v->type == ACTION_STACK_VALUE_BOOLEAN) return v->data.numeric_value != 0 ? 1.0 : 0.0;
+	return 0.0;
+}
 static inline double varToDouble(ActionVar* v)
 {
 	if (v->type == ACTION_STACK_VALUE_F64)
 		return VAL(double, &v->data.numeric_value);
-	return (double)VAL(float, &v->data.numeric_value);
+	return varNonF64ToDouble(v);
 }
 
 // Helper: convert ActionVar to int32 (ECMA-262 ToInt32)
@@ -39937,6 +39948,14 @@ static int isDateObjectSWF6(ActionVar* obj_var)
 	return (obj->native_type == NATIVE_DATE);
 }
 
+// `"" + obj` when neither valueOf nor toString is visible on obj: the undefined the call yields, which
+// is "" below SWF7 (FP32 observers.v5/v6: `"" + new MovieClipLoader()`). SWF7+ is not captured with a
+// native object, so it keeps convertString's answer.
+static int addNoToStringIsEmpty(const ActionVar* v)
+{
+	return v->type == ACTION_STACK_VALUE_OBJECT && (g_swf_version == 5 || g_swf_version == 6);
+}
+
 // 1 when a SWF 5 function has no primitive value: its Function.prototype is
 // hidden, so only an own valueOf / toString can give it one. It then converts
 // as undefined (gnash String.as:1095: "" + fn is "", FP32).
@@ -40080,6 +40099,8 @@ void actionAdd2(SWFAppContext* app_context, char* str_buffer)
 				GET_U16_FROM_VAR(ts, u16_b, len_b);
 			else if (ts_found)
 			{ u16_b = u16_type_Object; len_b = 13; }
+			else if (addNoToStringIsEmpty(&b_raw))
+			{ u16_b = u16_empty; len_b = 0; }
 			else
 			{
 				pushVar(app_context, &b_raw);
@@ -40136,6 +40157,8 @@ void actionAdd2(SWFAppContext* app_context, char* str_buffer)
 				GET_U16_FROM_VAR(ts, u16_a, len_a);
 			else if (ts_found)
 			{ u16_a = u16_type_Object; len_a = 13; }
+			else if (addNoToStringIsEmpty(&a_raw))
+			{ u16_a = u16_empty; len_a = 0; }
 			else
 			{
 				pushVar(app_context, &a_raw);
@@ -47144,22 +47167,14 @@ static void initPrintJobPrototype(SWFAppContext* app_context, ASFunction* ctor)
 	// __proto__ second (enumerated before constructor in LIFO)
 	setObjectProto(app_context, ctor->prototype_obj);
 
-	// In SWF < 7, PrintJob instances trace as "[type Object]" (not "[object Object]").
-	// Install a toString override on the prototype to produce this behavior.
+	// Below SWF7 `trace(new PrintJob())` prints "[type Object]" because the prototype's `__proto__` is
+	// version-hidden, not through a toString of its own (FP32 SWF5/6: toString reads undefined).
+	// Method stubs: SWF7+; hidden own slots below (DONT_ENUM + DONT_DELETE = WRITABLE only).
 	if (g_swf_version < 7) {
-		memset(&g_type_object_toString_func, 0, sizeof(ASFunction));
-		strncpy(g_type_object_toString_func.name, "toString", 255);
-		g_type_object_toString_func.function_type = 1;
-		g_type_object_toString_func.simple_func = (SimpleFunctionPtr) builtin_type_object_toString;
-		if (function_count < MAX_FUNCTIONS)
-			function_registry[function_count++] = &g_type_object_toString_func;
-		ActionVar ts_var = {0};
-		ts_var.type = ACTION_STACK_VALUE_FUNCTION;
-		ts_var.data.numeric_value = (u64) &g_type_object_toString_func;
-		setPropertyWithFlags(app_context, ctor->prototype_obj, "toString", 8, &ts_var, PROPERTY_FLAGS_DONTENUM);
+		static const char* const names[3] = { "start", "addPage", "send" };
+		for (int i = 0; i < 3; i++)
+			avm1MinSwfHiddenMethod(app_context, ctor->prototype_obj, names[i]);
 	}
-
-	// Method stubs: SWF7+ only (DONT_ENUM + DONT_DELETE = WRITABLE only)
 	if (g_swf_version >= 7) {
 		addStubMethodToProto(app_context, ctor->prototype_obj, "start", 5, PROPERTY_FLAG_WRITABLE);
 		addStubMethodToProto(app_context, ctor->prototype_obj, "addPage", 7, PROPERTY_FLAG_WRITABLE);
@@ -47397,16 +47412,11 @@ static void initSoundPrototype(SWFAppContext* app_context, ASFunction* ctor)
 	// s30 w2b-native-residues: FP32 Sound.prototype owns `areSoundsInaccessible` and
 	// `checkPolicyFile`, DONT_ENUM + DONT_DELETE + READ_ONLY (w1-native-table v6/v7/v8 dumps and
 	// the SWF15 golden). checkPolicyFile reads undefined at every version (gnash Sound.as:74);
-	// areSoundsInaccessible is undefined at SWF6-8 and a function in the SWF15 golden (SWF9-14
-	// unmeasured: the function from 9). avm1NativeTableApply sets the order and the other flags.
+	// areSoundsInaccessible is a function hidden below SWF9 (avm1_native_min_swf.inc).
+	// avm1NativeTableApply sets the order and the other flags.
 	{
 		const u8 ro_flags = PROPERTY_FLAG_CONFIGURABLE; // not WRITABLE, not ENUMERABLE
-		if (g_swf_version >= 9) {
-			addStubMethodToProto(app_context, ctor->prototype_obj, "areSoundsInaccessible", 21, ro_flags);
-		} else {
-			ActionVar uv = {0}; uv.type = ACTION_STACK_VALUE_UNDEFINED;
-			setPropertyWithFlags(app_context, ctor->prototype_obj, "areSoundsInaccessible", 21, &uv, ro_flags);
-		}
+		addStubMethodToProto(app_context, ctor->prototype_obj, "areSoundsInaccessible", 21, ro_flags);
 		ActionVar uv = {0}; uv.type = ACTION_STACK_VALUE_UNDEFINED;
 		setPropertyWithFlags(app_context, ctor->prototype_obj, "checkPolicyFile", 15, &uv, ro_flags);
 	}
@@ -50713,16 +50723,6 @@ static void initButtonPrototype(SWFAppContext* app_context, ASFunction* ctor)
 	setObjectProto(app_context, ctor->prototype_obj);
 	ActionVar undef_val = {0};
 	undef_val.type = ACTION_STACK_VALUE_UNDEFINED;
-	// on* event-handler placeholders (enumerable undefined). Insertion is reverse
-	// of enum order — onRollOver added first so it enumerates last.
-	setProperty(app_context, ctor->prototype_obj, "onRollOver", 10, &undef_val);
-	setProperty(app_context, ctor->prototype_obj, "onRollOut", 9, &undef_val);
-	setProperty(app_context, ctor->prototype_obj, "onPress", 7, &undef_val);
-	setProperty(app_context, ctor->prototype_obj, "onRelease", 9, &undef_val);
-	setProperty(app_context, ctor->prototype_obj, "onReleaseOutside", 16, &undef_val);
-	setProperty(app_context, ctor->prototype_obj, "onSetFocus", 10, &undef_val);
-	setProperty(app_context, ctor->prototype_obj, "onKeyDown", 9, &undef_val);
-	setProperty(app_context, ctor->prototype_obj, "onKeyUp", 7, &undef_val);
 	// Boolean properties (enumerable, writable)
 	ActionVar bv = {0};
 	bv.type = ACTION_STACK_VALUE_BOOLEAN;
@@ -50794,6 +50794,10 @@ void setupNativeFuncOwnProps(SWFAppContext* app_context, ASFunction* func)
 	ActionVar pv = {0}; pv.type = ACTION_STACK_VALUE_OBJECT;
 	pv.data.numeric_value = (u64)obj_proto;
 	setPropertyWithFlags(app_context, func->own_props, "__proto__", 9, &pv, PROPERTY_FLAGS_DEFAULT);
+	// SWF5 does not see it, so a native function inherits nothing there (FP32 presence.v5:
+	// Key.toString.valueOf reads undefined), as for the constructors (b6FlagFnProto).
+	ASProperty* pp = findPropertyRaw(func->own_props, "__proto__", 9);
+	if (pp != NULL) pp->flash_flags = 0x80;
 }
 
 /// Helper: add prototype (DONT_ENUM) to a native function's own_props.
@@ -52029,7 +52033,7 @@ static void initFlashPackage(SWFAppContext* app_context)
 		fv.data.numeric_value = (u64)&tr_setAATable;
 		setProperty(app_context, fc_TextRenderer.own_props, "setAdvancedAntialiasingTable", 28, &fv);
 		// maxLevel (READ_ONLY)
-		ActionVar sv = makeF64(0.0);
+		ActionVar sv = makeF64(4.0);  // FP32 observers.v8
 		setPropertyWithFlags(app_context, fc_TextRenderer.own_props, "maxLevel", 8, &sv,
 		                     PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE);
 		// displayMode (READ_ONLY)
@@ -52569,6 +52573,7 @@ static void initFlashPackage(SWFAppContext* app_context)
 }
 
 static void avm1NativeTableApply(SWFAppContext* app_context);
+static void avm1MinSwfApply(ASObject* global);
 static void ensureArrayConstructorStatic(SWFAppContext* app_context);
 
 // The one Array constructor object (s30 W2-d): GetVariable("Array"), `_global.Array`,
@@ -52794,15 +52799,7 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 #endif
 
 	// ---- Error constructor ----
-	static ASFunction g_error_ctor;
-	static int g_error_init = 0;
-	if (!g_error_init)
-	{
-		memset(&g_error_ctor, 0, sizeof(ASFunction));
-		strncpy(g_error_ctor.name, "Error", 255);
-		g_error_ctor.function_type = 1;
-		g_error_init = 1;
-	}
+	(void) errorConstructor(app_context);
 
 	// ---- ASSetPropFlags ----
 	static ASFunction g_aspf_func;
@@ -53641,7 +53638,7 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 			fv.data.numeric_value = (u64)&g_tr_setAATable_func;
 			setProperty(app_context, g_textrenderer_ctor.own_props, "setAdvancedAntialiasingTable", 28, &fv);
 			ActionVar sv;
-			sv = makeF64(0.0);
+			sv = makeF64(4.0);  // FP32 observers.v8
 			setPropertyWithFlags(app_context, g_textrenderer_ctor.own_props, "maxLevel", 8, &sv,
 			                     PROPERTY_FLAG_ENUMERABLE | PROPERTY_FLAG_CONFIGURABLE);
 			sv = makeStringActionVar(app_context, "normal", 6);
@@ -53930,8 +53927,52 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 	// `.prototype` presence of every native member. Must stay the last step
 	// that builds a class.
 	avm1NativeTableApply(app_context);
+	avm1MinSwfApply(global_object);
 	g_button_globals_ready = 1;
 	if (g_button_placed_before_init) actionOnButtonPlaced(app_context, NULL);
+}
+
+// Error.prototype: toString, name, message, `__proto__`, constructor, all own (FP32 avm1/global_proto_decls).
+static ASObject* makeErrorPrototype(SWFAppContext* app_context, ASFunction* ctor)
+{
+	ASObject* proto = allocObject(app_context, 12);
+	retainObject(proto);
+	ActionVar cv = {0};
+	cv.type = ACTION_STACK_VALUE_FUNCTION;
+	cv.data.numeric_value = (u64) ctor;
+	setProperty(app_context, proto, "constructor", 11, &cv);
+	setObjectProto(app_context, proto);
+	ActionVar error_str = {0};
+	error_str.type = ACTION_STACK_VALUE_STRING;
+	error_str.str_size = 5;
+	VAL(u64, &error_str.data.numeric_value) = (u64) u16_Error;
+	setProperty(app_context, proto, "message", 7, &error_str);
+	setProperty(app_context, proto, "name", 4, &error_str);
+	if (g_error_toString_func.advanced_func == NULL)
+	{
+		strncpy(g_error_toString_func.name, "toString", 255);
+		g_error_toString_func.function_type = 2;
+		g_error_toString_func.advanced_func = (Function2Ptr) builtin_error_toString;
+		setupNativeFuncOwnProps(app_context, &g_error_toString_func);
+		if (function_count < MAX_FUNCTIONS)
+			function_registry[function_count++] = &g_error_toString_func;
+	}
+	ActionVar ts_val = {0};
+	ts_val.type = ACTION_STACK_VALUE_FUNCTION;
+	VAL(u64, &ts_val.data.numeric_value) = (u64) &g_error_toString_func;
+	setProperty(app_context, proto, "toString", 8, &ts_val);
+	return proto;
+}
+
+static ASFunction* errorConstructor(SWFAppContext* app_context)
+{
+	if (g_error_ctor.name[0] == '\0')
+	{
+		strncpy(g_error_ctor.name, "Error", 255);
+		g_error_ctor.function_type = 1;
+		g_error_ctor.prototype_obj = makeErrorPrototype(app_context, &g_error_ctor);
+	}
+	return &g_error_ctor;
 }
 
 // ---- AVM1 native-object table (s30 w1-native-table / W2-a): FP32-golden-driven reconcile ----
@@ -54083,6 +54124,163 @@ static void avm1NativeTableApply(SWFAppContext* app_context)
 	}
 }
 
+// ---- min_swf column (s31 w1-version-gating) ----
+// FP32 keeps a native member present below the SWF version its native table tags it with: the slot
+// carries version-hide bits, so it is own (hasOwnProperty, for..in after an unhide) but reads
+// `undefined`, and a write replaces it. That is exactly what flash_flags + FLASH_HIDE_MASK model;
+// this only supplies the tag. Rows: avm1_native_min_swf.inc (generated from FP32 v6/v7/v8 dumps).
+// Kill switch: SWF_MIN_SWF=0.
+#include <actionmodern/avm1_native_min_swf.inc>
+
+static int avm1MinSwfOn(void)
+{
+	static int on = -1;
+	if (on < 0) {
+		const char* ks = getenv("SWF_MIN_SWF");
+		on = !(ks != NULL && ks[0] == '0');
+	}
+	return on;
+}
+
+// FP32 has the member at SWF6 too, version-hidden. Our installer skips it there; add the own slot with
+// an `undefined` value instead of the native, because building the native registers its name in
+// function_registry, where by-name lookups find it whatever the slot says (avm1/native_objects_swf6:
+// `new textField.StyleSheet()`). Cost: an ASSetPropFlags unhide at SWF6 shows `undefined`.
+static void avm1MinSwfPlaceholder(SWFAppContext* app_context, ASObject* o, const char* name)
+{
+	if (!avm1MinSwfOn() || o == NULL || hasPropertyRaw(o, name, (u32) strlen(name))) return;
+	ActionVar u = {0};
+	u.type = ACTION_STACK_VALUE_UNDEFINED;
+	setPropertyWithFlags(app_context, o, name, (u32) strlen(name), &u, PROPERTY_FLAG_WRITABLE);
+}
+
+// The same for a method: a stub that is not in function_registry, so an unhide shows a function
+// (FP32 observers.v5/v6: PrintJob.prototype.send after clearing 0x400).
+static void avm1MinSwfHiddenMethod(SWFAppContext* app_context, ASObject* o, const char* name)
+{
+	static ASFunction fns[2 * 3];   // PrintJob's three, primary + secondary _global
+	static int nfns = 0;
+	if (!avm1MinSwfOn() || nfns >= (int) (sizeof(fns) / sizeof(fns[0]))) return;
+	ASFunction* fn = &fns[nfns++];
+	strncpy(fn->name, name, 255);
+	fn->function_type = 2;
+	fn->advanced_func = (Function2Ptr) builtin_stub_method;
+	setupNativeFuncOwnProps(app_context, fn);
+	ActionVar fv = {0};
+	fv.type = ACTION_STACK_VALUE_FUNCTION;
+	fv.data.numeric_value = (u64) fn;
+	setPropertyWithFlags(app_context, o, name, (u32) strlen(name), &fv, PROPERTY_FLAG_WRITABLE);
+}
+
+// Native version tags (Ruffle property.rs VERSION_N). SWF7 is 256|1024: the SWF6 write rule (B19:
+// 256 and 4096 are cleared, 1024 is kept) is what makes SWF7 members read READ_ONLY in the FP32 SWF6
+// dump while the SWF8 ones are writable.
+static u16 avm1MinSwfBits(int min_swf)
+{
+	switch (min_swf) {
+		case 6: return 0x0080;
+		case 7: return 0x0500;
+		case 8: return 0x1000;
+		case 9: return 0x2000;
+		case 10: return 0x4000;
+		default: return 0;
+	}
+}
+
+// Tagged slots, by the object that holds them (primary + secondary _global).
+typedef struct { ASObject* obj; const Avm1NtMinSwf* row; } Avm1MinSwfTag;
+static Avm1MinSwfTag g_avm1_min_swf_tags[2 * sizeof(g_avm1nt_min_swf) / sizeof(g_avm1nt_min_swf[0])];
+static int g_avm1_min_swf_ntags = 0;
+// One bit per hashed address of an object with an `opens` row: every SetMember asks, almost none hit.
+static u64 g_avm1_min_swf_open_mask = 0;
+#define AVM1_MIN_SWF_OBJ_BIT(o) (1ULL << ((((uintptr_t) (o)) >> 5) * 0x9E3779B1u >> 7 & 63))
+
+// SetMember hook. FP32's version-hidden accessor (Stage.fullScreenWidth at SWF8) does not run: the
+// write replaces the slot with plain data. We hold those members as READ_ONLY data slots, so open the
+// slot before the read-only checks. No effect on a visible member or on any other object.
+// min_swf 11 rows carry no hide bit; their writes are taken below that version.
+// Returns 1 when the slot is one a write opens.
+static int avm1MinSwfOpenForWrite(ASObject* obj, const char* name, u32 len)
+{
+	if (obj == NULL || name == NULL || g_swf_version > 10) return 0;
+	if ((g_avm1_min_swf_open_mask & AVM1_MIN_SWF_OBJ_BIT(obj)) == 0) return 0;
+	for (int i = 0; i < g_avm1_min_swf_ntags; i++) {
+		const Avm1MinSwfTag* t = &g_avm1_min_swf_tags[i];
+		if (t->obj != obj || !t->row->opens) continue;
+		ASProperty* pr = findPropertyRaw(obj, name, len);
+		if (pr == NULL || !(isPropertyHiddenAtVersion(pr->flash_flags) || t->row->min_swf > 10)) return 0;
+		if (pr != findPropertyRaw(obj, t->row->name, (u32) strlen(t->row->name))) continue;
+		pr->flags |= PROPERTY_FLAG_WRITABLE;
+		pr->flags &= ~PROPERTY_FLAG_PERM_READONLY;
+		return 1;
+	}
+	return 0;
+}
+
+// A write through an object that inherits from Stage: FP32 stores the value in Stage's own hidden
+// slot (observers.v5..v8: `i.__proto__ = Stage; i.fullScreenWidth = "W"` makes Stage.fullScreenWidth a
+// string). The other hidden members the capture writes this way (TextField.prototype.sharpness,
+// textRenderer.maxLevel, the methods) stay undefined, so this is limited to Stage's three SWF9
+// members and wmodeGPU.
+static void avm1MinSwfInheritedWrite(SWFAppContext* app_context, ASObject* obj, const char* name, u32 len,
+                                     ActionVar* value)
+{
+	if (g_swf_version >= 10 || name == NULL || !((len >= 15 && (name[0] | 0x20) == 'f') || (len == 8 && (name[0] | 0x20) == 'w'))) return;
+	const Avm1MinSwfTag* t = NULL;
+	for (int i = 0; i < g_avm1_min_swf_ntags && t == NULL; i++)
+		if (strcmp(g_avm1_min_swf_tags[i].row->path, "_global.Stage") == 0 && g_avm1_min_swf_tags[i].row->opens &&
+		    strlen(g_avm1_min_swf_tags[i].row->name) == len && swf_name_match(g_avm1_min_swf_tags[i].row->name, name))
+			t = &g_avm1_min_swf_tags[i];
+	if (t == NULL || obj == NULL || findPropertyRaw(obj, name, len) != NULL) return;
+	ASObject* cur = obj;
+	for (int guard = 0; guard < 64; guard++) {
+		ActionVar* pv = getProperty(cur, "__proto__", 9);
+		if (pv == NULL || pv->type != ACTION_STACK_VALUE_OBJECT || pv->data.numeric_value == 0) return;
+		cur = (ASObject*)(uintptr_t) pv->data.numeric_value;
+		if (findPropertyRaw(cur, name, len) == NULL) continue;
+		if (avm1MinSwfOpenForWrite(cur, name, len)) setProperty(app_context, cur, t->row->name, len, value);
+		return;
+	}
+}
+
+// Tag every listed member of `path` that `o` has. Members we lack are not created. Also the hook for a
+// native object filled in after global init (lazy prototypes): call it right after the members exist.
+static void avm1MinSwfTagObject(ASObject* o, const char* path)
+{
+	if (!avm1MinSwfOn() || o == NULL) return;
+	for (const Avm1NtMinSwf* r = g_avm1nt_min_swf; r->path != NULL; r++) {
+		if (strcmp(r->path, path) != 0) continue;
+		ASProperty* pr = findPropertyRaw(o, r->name, (u32) strlen(r->name));
+		if (pr == NULL) continue;
+		// min_swf 11 rows have no bit: leave the slot visible.
+		if (avm1MinSwfBits(r->min_swf) != 0) pr->flash_flags = avm1MinSwfBits(r->min_swf);
+		int k = 0;
+		while (k < g_avm1_min_swf_ntags &&
+		       !(g_avm1_min_swf_tags[k].obj == o && g_avm1_min_swf_tags[k].row == r)) k++;
+		if (k < (int) (sizeof(g_avm1_min_swf_tags) / sizeof(g_avm1_min_swf_tags[0])) && k == g_avm1_min_swf_ntags) {
+			g_avm1_min_swf_tags[k].obj = o;
+			g_avm1_min_swf_tags[k].row = r;
+			g_avm1_min_swf_ntags++;
+			if (r->opens) g_avm1_min_swf_open_mask |= AVM1_MIN_SWF_OBJ_BIT(o);
+		}
+	}
+}
+
+// Tag every native object reachable from `global` (the primary or the secondary _global).
+static void avm1MinSwfApply(ASObject* global)
+{
+	extern ASObject* global_object;
+	if (!avm1MinSwfOn() || global == NULL) return;
+	ASObject* saved = global_object;
+	global_object = global;   // avm1ntResolve walks from global_object
+	const char* last = "";
+	for (const Avm1NtMinSwf* r = g_avm1nt_min_swf; r->path != NULL; r++) {
+		if (strcmp(last, r->path) == 0) continue;   // rows are grouped by path
+		last = r->path;
+		avm1MinSwfTagObject(avm1ntResolve(r->path), r->path);
+	}
+	global_object = saved;
+}
 
 // Copy all properties from src to dst, preserving flags
 static void copyObjectProperties(SWFAppContext* app_context, ASObject* dst, ASObject* src)
@@ -54503,6 +54701,7 @@ static void ensureSecondaryGlobalInit(SWFAppContext* app_context, int target_ver
 	}
 
 	*target_global = sec_global;
+	avm1MinSwfApply(sec_global);
 	g_secondary_global_init = 1;
 }
 
@@ -56042,46 +56241,7 @@ check_special_vars:
 		else if (var_name_len == 5 && _CMP_BUILTIN_NAME(var_name, "Error", 5))
 		{
 			// Return the built-in Error constructor as a function
-			static ASFunction g_error_constructor;
-			static int g_error_constructor_init = 0;
-			if (!g_error_constructor_init)
-			{
-				memset(&g_error_constructor, 0, sizeof(ASFunction));
-				strncpy(g_error_constructor.name, "Error", 255);
-				g_error_constructor.function_type = 1;
-				g_error_constructor.param_count = 0;
-				// Set up prototype with name and message properties
-				g_error_constructor.prototype_obj = allocObject(app_context, 12);
-				retainObject(g_error_constructor.prototype_obj);
-				setObjectProto(app_context, g_error_constructor.prototype_obj);
-				ActionVar name_val = {0};
-				name_val.type = ACTION_STACK_VALUE_STRING;
-				name_val.str_size = 5;
-				VAL(u64, &name_val.data.numeric_value) = (u64)u16_Error;
-				setProperty(app_context, g_error_constructor.prototype_obj, "name", 4, &name_val);
-				ActionVar msg_val = {0};
-				msg_val.type = ACTION_STACK_VALUE_STRING;
-				msg_val.str_size = 5;
-				VAL(u64, &msg_val.data.numeric_value) = (u64)u16_Error;
-				setProperty(app_context, g_error_constructor.prototype_obj, "message", 7, &msg_val);
-
-				// Set up toString method on Error.prototype
-				memset(&g_error_toString_func, 0, sizeof(ASFunction));
-				strncpy(g_error_toString_func.name, "toString", 255);
-				g_error_toString_func.function_type = 2;
-				g_error_toString_func.param_count = 0;
-				g_error_toString_func.advanced_func = (Function2Ptr) builtin_error_toString;
-				setupNativeFuncOwnProps(app_context, &g_error_toString_func);
-				if (function_count < MAX_FUNCTIONS)
-					function_registry[function_count++] = &g_error_toString_func;
-				ActionVar ts_val = {0};
-				ts_val.type = ACTION_STACK_VALUE_FUNCTION;
-				VAL(u64, &ts_val.data.numeric_value) = (u64) &g_error_toString_func;
-				setProperty(app_context, g_error_constructor.prototype_obj, "toString", 8, &ts_val);
-
-				g_error_constructor_init = 1;
-			}
-			PUSH(ACTION_STACK_VALUE_FUNCTION, (u64)&g_error_constructor);
+			PUSH(ACTION_STACK_VALUE_FUNCTION, (u64) errorConstructor(app_context));
 			return;
 		}
 		else if (var_name_len == 3 && _CMP_BUILTIN_NAME(var_name, "XML", 3))
@@ -61968,6 +62128,15 @@ void actionSetMember(SWFAppContext* app_context)
 	ActionVar obj_var;
 	popVar(app_context, &obj_var);
 
+	// s31 w1-version-gating: a write to a version-hidden native accessor replaces it.
+	if (obj_var.type == ACTION_STACK_VALUE_OBJECT) {
+		ASObject* _ms_o = (ASObject*)(uintptr_t) obj_var.data.numeric_value;
+		avm1MinSwfOpenForWrite(_ms_o, prop_name, prop_name_len);
+		avm1MinSwfInheritedWrite(app_context, _ms_o, prop_name, prop_name_len, &value_var);
+	}
+	else if (obj_var.type == ACTION_STACK_VALUE_FUNCTION && obj_var.data.numeric_value != 0)
+		avm1MinSwfOpenForWrite(((ASFunction*)(uintptr_t) obj_var.data.numeric_value)->own_props, prop_name, prop_name_len);
+
 	// MovieClip soft-reference rebinding on writes — mirrors the GetMember
 	// pre-block: a destroyed receiver re-resolves to the live clip at its
 	// creation-time path (gnash MovieClip.as:846-911). Dangling refs keep the
@@ -62010,7 +62179,7 @@ void actionSetMember(SWFAppContext* app_context)
 				if (_hp != NULL && _hp->value.type == ACTION_STACK_VALUE_FUNCTION &&
 				    isPropertyHiddenAtVersion(_hp->flash_flags) &&
 				    actionMCNativeStubOf((ASFunction*)(uintptr_t)_hp->value.data.numeric_value) != NULL)
-					_hp->flash_flags &= (u16)~0x7580;
+					_hp->flash_flags &= avm1MinSwfWriteKeep();
 			}
 			// MovieClip.prototype.transform is ReadOnly + DontDelete in SWF8+
 			// (gnash actionscript.all/flash.as:90-96): writes silently fail and
@@ -63619,8 +63788,10 @@ void actionSetMember(SWFAppContext* app_context)
 					return;
 				}
 			}
+			// SWF8 accessors below SWF8: the write makes a plain property of the clip.
+			const int _v8_hidden = avm1MinSwfMcAccessorHidden(app_context, mc, prop_name, prop_name_len);
 			// blendMode setter: accepts string name or numeric index
-			if (prop_name_len == 9 && strncmp(prop_name, "blendMode", 9) == 0)
+			if (!_v8_hidden && prop_name_len == 9 && strncmp(prop_name, "blendMode", 9) == 0)
 			{
 				static const char* blend_mode_names[] = {
 					"normal", "layer", "multiply", "screen", "lighten",
@@ -63679,10 +63850,15 @@ void actionSetMember(SWFAppContext* app_context)
 			// through to the dynamic-property store, so the prototype's
 			// undefined-valued stub stays the only own property the
 			// enumeration tests see (same discipline as scrollRect below).
-			if (prop_name_len == 16 && strncmp(prop_name, "opaqueBackground", 16) == 0)
+			if (!_v8_hidden && prop_name_len == 16 && strncmp(prop_name, "opaqueBackground", 16) == 0)
 			{
+				// FP32 (observers.v8/v9/v10): a string that is not a number clears it too.
+				const int _ob_was_string = (value_var.type == ACTION_STACK_VALUE_STRING);
+				if (_ob_was_string)
+					value_var = makeF64(varToDoubleSWF(app_context, &value_var, g_swf_version));
 				if (value_var.type == ACTION_STACK_VALUE_NULL
-				    || value_var.type == ACTION_STACK_VALUE_UNDEFINED)
+				    || value_var.type == ACTION_STACK_VALUE_UNDEFINED
+				    || (_ob_was_string && isnan(varToDouble(&value_var))))
 				{
 					mc->opaque_bg_set = 0;
 					mc->opaque_bg_rgb = 0;
@@ -63722,7 +63898,7 @@ void actionSetMember(SWFAppContext* app_context)
 			// through to the dynamic-property store, so the prototype's
 			// undefined-valued `scrollRect` stub stays the only own property
 			// the enumeration tests see.
-			if (prop_name_len == 10 && strncmp(prop_name, "scrollRect", 10) == 0)
+			if (!_v8_hidden && prop_name_len == 10 && strncmp(prop_name, "scrollRect", 10) == 0)
 			{
 				actionAvm1SetScrollRect(mc, &value_var);
 				return;
@@ -63736,7 +63912,7 @@ void actionSetMember(SWFAppContext* app_context)
 			// reassigned, and the getter (which clones again) hands out a fresh
 			// array per read. The same snapshot is lowered to the render chain
 			// (avm1SetRuntimeFilters).
-			if (prop_name_len == 7 && strncmp(prop_name, "filters", 7) == 0) {
+			if (!_v8_hidden && prop_name_len == 7 && strncmp(prop_name, "filters", 7) == 0) {
 				if (mc->dynamic_props == NULL) {
 					mc->dynamic_props = allocDynamicProps(app_context, 4);
 				}
@@ -63836,7 +64012,7 @@ void actionSetMember(SWFAppContext* app_context)
 				}
 			}
 			// TextField antiAliasType setter: validate
-			if (prop_name_len == 13 && strncmp(prop_name, "antiAliasType", 13) == 0
+			if (!_v8_hidden && prop_name_len == 13 && strncmp(prop_name, "antiAliasType", 13) == 0
 				&& mc->ng_textfield_idx >= 0)
 			{
 				if (value_var.type == ACTION_STACK_VALUE_STRING) {
@@ -63856,7 +64032,7 @@ void actionSetMember(SWFAppContext* app_context)
 				}
 			}
 			// TextField gridFitType setter: validate
-			if (prop_name_len == 11 && strncmp(prop_name, "gridFitType", 11) == 0
+			if (!_v8_hidden && prop_name_len == 11 && strncmp(prop_name, "gridFitType", 11) == 0
 				&& mc->ng_textfield_idx >= 0)
 			{
 				if (value_var.type == ACTION_STACK_VALUE_STRING) {
@@ -63877,8 +64053,8 @@ void actionSetMember(SWFAppContext* app_context)
 			}
 			// TextField sharpness/thickness setter: coerce to F64 with proper type conversion
 			// In Flash, setting these to undefined/null becomes NaN, strings get parsed, etc.
-			if ((prop_name_len == 9 && strncmp(prop_name, "sharpness", 9) == 0) ||
-				(prop_name_len == 9 && strncmp(prop_name, "thickness", 9) == 0))
+			if (!_v8_hidden && prop_name_len == 9 &&
+			    (strncmp(prop_name, "sharpness", 9) == 0 || strncmp(prop_name, "thickness", 9) == 0))
 			{
 				if (mc->ng_textfield_idx >= 0 || (mc->dynamic_props != NULL &&
 					getPropertyWithPrototype((ASObject*)mc->dynamic_props, prop_name, prop_name_len) != NULL))
@@ -64778,8 +64954,17 @@ void actionSetMember(SWFAppContext* app_context)
 					popVar(app_context, &value_var);
 				}
 			}
+			// cacheAsBitmap is a boolean accessor (FP32 observers.v8/v9/v10: "W" reads back true).
+			if (!_v8_hidden && !MC_IS_TEXTFIELD(mc) && prop_name_len == 13 &&
+			    strncmp(prop_name, "cacheAsBitmap", 13) == 0 && value_var.type != ACTION_STACK_VALUE_BOOLEAN)
+			{
+				const u64 _cab = isVarTruthy(&value_var) ? 1 : 0;
+				memset(&value_var, 0, sizeof(value_var));
+				value_var.type = ACTION_STACK_VALUE_BOOLEAN;
+				value_var.data.numeric_value = _cab;
+			}
 			// transform property: copy transform state from src MC to this MC
-			if (prop_name_len == 9 && strncmp(prop_name, "transform", 9) == 0)
+			if (!_v8_hidden && prop_name_len == 9 && strncmp(prop_name, "transform", 9) == 0)
 			{
 				if (value_var.type == ACTION_STACK_VALUE_OBJECT && value_var.data.numeric_value != 0)
 				{
@@ -68148,8 +68333,10 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			PUSH(ACTION_STACK_VALUE_BOOLEAN, 1ULL);
 			return;
 		}
+		// SWF8 accessors below SWF8 fall through to the version-hidden prototype slot.
+		const int _v8_hidden_get = avm1MinSwfMcAccessorHidden(app_context, mc, prop_name, prop_name_len);
 		// blendMode: return string representation
-		if (mc != NULL && prop_name_len == 9 && strncmp(prop_name, "blendMode", 9) == 0)
+		if (mc != NULL && !_v8_hidden_get && prop_name_len == 9 && strncmp(prop_name, "blendMode", 9) == 0)
 		{
 			static const char* blend_mode_names[] = {
 				"normal", "normal", "layer", "multiply", "screen", "lighten",
@@ -68161,7 +68348,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			PUSH_STR((char*)name, strlen(name));
 			return;
 		}
-		if (mc != NULL && prop_name_len == 13 && strncmp(prop_name, "cacheAsBitmap", 13) == 0)
+		if (mc != NULL && !_v8_hidden_get && prop_name_len == 13 && strncmp(prop_name, "cacheAsBitmap", 13) == 0)
 		{
 			PUSH(ACTION_STACK_VALUE_BOOLEAN, 0ULL);
 			return;
@@ -68169,7 +68356,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 		// opaqueBackground: 0xRRGGBB once set, otherwise fall through to the
 		// MovieClip.prototype stub, which answers `undefined` — which is what
 		// movieclip_default_state / movieclip_library_state_values assert.
-		if (mc != NULL && prop_name_len == 16
+		if (mc != NULL && !_v8_hidden_get && prop_name_len == 16
 		    && strncmp(prop_name, "opaqueBackground", 16) == 0
 		    && mc->opaque_bg_set)
 		{
@@ -68181,7 +68368,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 		// fall through when unset so the MovieClip.prototype stub answers
 		// `undefined` — which is what movieclip_default_state and the
 		// MovieClip-v5..v8 hasOwnProperty probes assert.
-		if (mc != NULL && prop_name_len == 10 && strncmp(prop_name, "scrollRect", 10) == 0
+		if (mc != NULL && !_v8_hidden_get && prop_name_len == 10 && strncmp(prop_name, "scrollRect", 10) == 0
 		    && mc->has_scroll_rect)
 		{
 			ActionVar rx = makeF64(mc->sr_xmin / 20.0);
@@ -68192,7 +68379,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			PUSH(ACTION_STACK_VALUE_OBJECT, (u64) rect);
 			return;
 		}
-		if (mc != NULL && prop_name_len == 7 && strncmp(prop_name, "filters", 7) == 0)
+		if (mc != NULL && !_v8_hidden_get && prop_name_len == 7 && strncmp(prop_name, "filters", 7) == 0)
 		{
 			// Return stored filters (cloned) or SWF-authored filters or empty array
 			if (mc->dynamic_props != NULL) {
@@ -69079,15 +69266,8 @@ void actionNewObject(SWFAppContext* app_context)
 				setProperty(app_context, err, "message", 7, &args[0]);
 			}
 		}
-		// Set __proto__ to Error.prototype. The Error constructor registered as
-		// the global "Error" (g_error_ctor, set up by actionInitGlobals) is a bare
-		// shell with no prototype_obj — but the builtin-name path in
-		// actionGetVariable returns a separately-initialised g_error_constructor
-		// whose prototype carries name/message/toString. If the global lookup
-		// resolves to a function with no prototype_obj, lazily attach one with the
-		// standard Error.prototype layout so `new Error(msg).toString()` works
-		// (also so uncaught-exception formatting can call toString on a thrown
-		// Error).
+		// Set __proto__ to Error.prototype. A child movie's secondary _global has a bare Error
+		// function: give it the standard prototype on first use.
 		PUSH_STR("Error", 5);
 		actionGetVariable(app_context);
 		if (STACK_TOP_TYPE == ACTION_STACK_VALUE_FUNCTION)
@@ -69095,35 +69275,7 @@ void actionNewObject(SWFAppContext* app_context)
 			ASFunction* ctor = (ASFunction*) STACK_TOP_VALUE;
 			if (ctor->prototype_obj == NULL)
 			{
-				ASObject* proto = allocObject(app_context, 4);
-				retainObject(proto);
-				setObjectProto(app_context, proto);
-				ActionVar name_val = {0};
-				name_val.type = ACTION_STACK_VALUE_STRING;
-				name_val.str_size = 5;
-				VAL(u64, &name_val.data.numeric_value) = (u64)u16_Error;
-				setProperty(app_context, proto, "name", 4, &name_val);
-				ActionVar msg_val = {0};
-				msg_val.type = ACTION_STACK_VALUE_STRING;
-				msg_val.str_size = 5;
-				VAL(u64, &msg_val.data.numeric_value) = (u64)u16_Error;
-				setProperty(app_context, proto, "message", 7, &msg_val);
-				if (g_error_toString_func.advanced_func == NULL)
-				{
-					memset(&g_error_toString_func, 0, sizeof(ASFunction));
-					strncpy(g_error_toString_func.name, "toString", 255);
-					g_error_toString_func.function_type = 2;
-					g_error_toString_func.param_count = 0;
-					g_error_toString_func.advanced_func = (Function2Ptr) builtin_error_toString;
-					setupNativeFuncOwnProps(app_context, &g_error_toString_func);
-					if (function_count < MAX_FUNCTIONS)
-						function_registry[function_count++] = &g_error_toString_func;
-				}
-				ActionVar ts_val = {0};
-				ts_val.type = ACTION_STACK_VALUE_FUNCTION;
-				VAL(u64, &ts_val.data.numeric_value) = (u64) &g_error_toString_func;
-				setProperty(app_context, proto, "toString", 8, &ts_val);
-				ctor->prototype_obj = proto;
+				ctor->prototype_obj = makeErrorPrototype(app_context, ctor);
 			}
 			if (ctor->prototype_obj != NULL)
 			{
@@ -73413,8 +73565,7 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 		ActionVar nt = makeF64(1.0);
 		setProperty(app_context, obj, "nodeType", 8, &nt);
 		xml_set_null(app_context, obj, "nodeName", 8);
-		// nodeValue is inherited (virtual) — no own data prop on the document
-		// node, so `new XML().hasOwnProperty("nodeValue")` is false (XML.as:130).
+		xml_set_null(app_context, obj, "nodeValue", 9);
 		xml_set_null(app_context, obj, "parentNode", 10);
 		xml_set_null(app_context, obj, "firstChild", 10);
 		xml_set_null(app_context, obj, "lastChild", 9);
@@ -73445,6 +73596,7 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 			if (nodeType == 1) {
 				// Element: second arg is nodeName
 				setProperty(app_context, obj, "nodeName", 8, &args[1]);
+				xml_set_null(app_context, obj, "nodeValue", 9);
 			} else {
 				setProperty(app_context, obj, "nodeValue", 9, &args[1]);
 			}
@@ -74202,6 +74354,8 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 			_with_mc = actionGetBaseClip();
 			if (_with_mc == NULL) _with_mc = &root_movieclip;
 		}
+		if (_with_mc != NULL && avm1MinSwfMcMethodHidden(app_context, _with_mc, func_name, func_name_len))
+			_with_mc = NULL;   // s31 w1-version-gating: a SWF8 native below SWF8
 		if (_with_mc != NULL) {
 			int _draw_handled = 1;
 			if (func_name_len == 9 && strncmp(func_name, "beginFill", 9) == 0) {
@@ -75288,6 +75442,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 			filters_val.type = ACTION_STACK_VALUE_ARRAY;
 			filters_val.data.numeric_value = (u64) filters_arr;
 			setProperty(app_context, props, "filters", 7, &filters_val);
+			avm1MinSwfDropFieldDefaults(app_context, props);
 
 			// Register child on parent MC's dynamic_props so mc.childName works via GetMember
 			{
@@ -79923,6 +80078,70 @@ static int avm1ObjProtoMethodHiddenV5(const char* name, u32 len)
 	return 0;
 }
 
+// s31 w1-version-gating: hide bits a script write leaves on a native slot. SWF6 keeps 1024 (B19).
+static u16 avm1MinSwfWriteKeep(void)
+{
+	return (avm1MinSwfOn() && g_swf_version == 6) ? (u16) (~0x7580 | 0x0400) : (u16) ~0x7580;
+}
+
+// s31 version gating: MovieClip.prototype natives with a min_swf, called on a clip below it. The MOVIECLIP
+// arm and the bare-name drawing arm dispatch them by name; FP32's slot is hidden, so the call is a call
+// of `undefined`. Reads the live slot: an ASSetPropFlags unhide re-exposes them, and a script override
+// (clip or prototype) is left to the normal path.
+static int avm1MinSwfMcMethodHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len)
+{
+	static const char* const k_gated[] = {
+		// SWF8
+		"beginBitmapFill", "lineGradientStyle", "getRect", "attachBitmap", "beginMeshFill",
+		// SWF6
+		"getTextSnapshot", "clear", "endFill", "lineStyle", "curveTo", "lineTo", "moveTo",
+		"beginGradientFill", "beginFill", "attachVideo", "attachAudio", NULL };
+	if (g_swf_version >= 8 || !avm1MinSwfOn()) return 0;
+	const char* canon = NULL;
+	for (int i = 0; k_gated[i] != NULL; i++)
+		if (strlen(k_gated[i]) == len && strncasecmp(k_gated[i], name, len) == 0) { canon = k_gated[i]; break; }
+	if (canon == NULL) return 0;
+	initMovieClipPrototype(app_context);
+	ASObject* proto = getMovieClipPrototype(g_swf_version);
+	ASProperty* p = proto ? findPropertyRaw(proto, canon, len) : NULL;
+	if (p == NULL || !isPropertyHiddenAtVersion(p->flash_flags)) return 0;
+	if (mc != NULL && mc->dynamic_props != NULL &&
+	    findPropertyRaw((ASObject*) mc->dynamic_props, canon, len) != NULL) return 0;
+	return 1;
+}
+
+// The SWF8 accessors that the clip / text field get and set arms answer by name. 1 when the member is
+// not live at the running version: its prototype slot is version-hidden, or a script replaced it with a
+// value (then it is an ordinary property). An ASSetPropFlags unhide makes the accessor live again.
+// FP32 observers.v5/v6/v7: `_root.blendMode` reads undefined and `_root.opaqueBackground = "W"` reads
+// back "W". Fields and buttons follow the same rule; only a clip was captured.
+static const char* const k_tf_v8_names[5] = { "filters", "sharpness", "thickness", "antiAliasType", "gridFitType" };
+static int avm1MinSwfMcAccessorHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len)
+{
+	static const char* const k_mc[] = { "blendMode", "cacheAsBitmap", "filters", "opaqueBackground",
+	                                    "scrollRect", "scale9Grid", "transform", NULL };
+	if (g_swf_version >= 8 || mc == NULL || len < 7 || name[0] == '_' || !avm1MinSwfOn()) return 0;
+	const int is_field = MC_IS_TEXTFIELD(mc);
+	const char* canon = NULL;
+	for (int i = 0; is_field ? i < 5 : k_mc[i] != NULL; i++) {
+		const char* n = is_field ? k_tf_v8_names[i] : k_mc[i];
+		if (strlen(n) == len && swf_name_match(n, name)) { canon = n; break; }
+	}
+	if (canon == NULL) return 0;
+	if (!is_field) initMovieClipPrototype(app_context);
+	ASObject* proto = is_field ? g_textfield_constructor.prototype_obj : getMovieClipPrototype(g_swf_version);
+	ASProperty* p = proto ? findPropertyRaw(proto, canon, len) : NULL;
+	return p == NULL || isPropertyHiddenAtVersion(p->flash_flags) || p->value.type != ACTION_STACK_VALUE_UNDEFINED;
+}
+
+// Our text fields carry their defaults as own slots. Below SWF8 the five SWF8 ones must not answer.
+static void avm1MinSwfDropFieldDefaults(SWFAppContext* app_context, ASObject* props)
+{
+	if (g_swf_version >= 8 || props == NULL || !avm1MinSwfOn()) return;
+	for (int i = 0; i < 5; i++)
+		deleteProperty(app_context, props, k_tf_v8_names[i], (u32) strlen(k_tf_v8_names[i]));
+}
+
 static int mcArmVersionHidden(SWFAppContext* app_context, MovieClip* mc, const char* name, u32 len)
 {
 	static const char* const k_gated[] = {
@@ -82966,7 +83185,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 		int _mcm_from_value = g_mc_delegate_from_value;
 		g_mc_delegate_from_value = 0;
 		if (mc != NULL && !MC_IS_TEXTFIELD(mc) && !mc->is_button_mc && !_mcm_from_value &&
-		    mcArmVersionHidden(app_context, mc, method_name, method_name_len)) {
+		    (mcArmVersionHidden(app_context, mc, method_name, method_name_len) ||
+		     avm1MinSwfMcMethodHidden(app_context, mc, method_name, method_name_len))) {
 			if (args != NULL) FREE(args);
 			pushUndefined(app_context);
 			return;
@@ -83609,6 +83829,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				filters_val.type = ACTION_STACK_VALUE_ARRAY;
 				filters_val.data.numeric_value = (u64) filters_arr;
 				setProperty(app_context, props, "filters", 7, &filters_val);
+				avm1MinSwfDropFieldDefaults(app_context, props);
 
 				// Register child on parent MC's dynamic_props so mc.childName works via GetMember
 				{
