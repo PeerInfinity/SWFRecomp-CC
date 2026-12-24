@@ -2008,3 +2008,19 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-
   filter, half a pixel right and down, and half a pixel larger on each side. We place geometry the same way but draw it directly, so edges inside a shape stay
   sharper; a `Bitmap` is filtered as Flash does. Ruffle does none of it.
 - UNVERIFIED: `mouseX` / `mouseY` in a turned object, filters, masks and `BitmapData.draw` of one (ours: flat), an object behind the eye.
+
+## s32 seven LOW goldens that are not Flash (s32 coordinator, 2026-12-24)
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/` (FP32 at quality LOW, Linux and Windows; `RESULTS.txt`).
+
+| row | golden against FP32 Linux, channels (over 0 / over 2 levels) | Windows against Linux |
+|---|---|---|
+| `from_shumway/doubleAndRegister` | 772 / 772 | 0 |
+| `from_shumway/MaskTest` | 187 / 187 | 2 |
+| `from_shumway/acid/acid-gradient-2` | 3,002 / 2,963 | 8 |
+| `from_shumway/acid/acid-blend` | 649,674 / 59,457 (against `draw()`; the stored image is the screen, 4 px different) | 25, one level |
+| `avm2/displayobject_opaque_background` | 484 / 484 | 8 |
+| `visual/simple_shapes/masks`, `masks_equal_clipdepth` | 4,119 / 4,119 | 21 |
+
+**Decision:** match Flash; `flash_fixes` replaces the seven images. Every row failed before and still fails. `from_shumway/acid/acid-color-0`, `acid-gradient-0` and `from_shumway/gradient` were captured too: Windows and Linux differ
+there, so their goldens stay. **Prune criterion:** upstream ships an FP32 image for the row.

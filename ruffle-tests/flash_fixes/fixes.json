@@ -1142,5 +1142,82 @@
     "reason": "Upstream's budgets (tolerance 12: 70000, 32: 20000, 64: 6000, 128: 300) allow for a golden of the wrong quality. With the HIGH golden they would let any sampler pass.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 acid-bitmap-fill FP32 HIGH swap",
     "added": "2026-12-24"
+  },
+  {
+    "test": "from_shumway/doubleAndRegister",
+    "file": "output.expected.png",
+    "upstream_sha256": "3e404c83197815b9026b597874f525acd5be81292a94cf945287d913fe25d30b",
+    "fix": "from_shumway/doubleAndRegister/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 LOW capture SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/from_shumway__doubleAndRegister.lnx.png (s32 coordinator, Linux, quality=low as test.toml asks; Windows == Linux, 0 channels: RESULTS.txt beside it)",
+    "reason": "The golden is not Flash output: 772 channels from Flash Player 32 at the test's own quality. The row fails either way; ours against Flash: 99 channels at s31.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 seven LOW goldens that are not Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_shumway/MaskTest",
+    "file": "output.expected.png",
+    "upstream_sha256": "e838992758aa36e08c67d4720d899734e0f150a81f9fc24a6d237d24596562d4",
+    "fix": "from_shumway/MaskTest/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 LOW capture SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/from_shumway__MaskTest.lnx.png (s32 coordinator, Linux, quality=low as test.toml asks; Windows differs from Linux in 2 channels: RESULTS.txt beside it)",
+    "reason": "The golden is not Flash output: 187 channels from Flash Player 32 at the test's own quality. The row fails either way; ours against Flash: 16 px at s31.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 seven LOW goldens that are not Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_shumway/acid/acid-gradient-2",
+    "file": "output.expected.png",
+    "upstream_sha256": "c21a862f622c4f5c0a8f36bf2c2059d859801bbe59a8403d339ca806113a4bae",
+    "fix": "from_shumway/acid/acid-gradient-2/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 LOW capture SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/from_shumway__acid__acid-gradient-2.lnx.png (s32 coordinator, Linux, quality=low as test.toml asks; Windows differs from Linux in 8 channels: RESULTS.txt beside it)",
+    "reason": "The golden is not Flash output: 2,963 channels over 2 levels from Flash Player 32 at the test's own quality. The row fails either way; ours against Flash: 473 px at s31.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 seven LOW goldens that are not Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "from_shumway/acid/acid-blend",
+    "file": "output.expected.png",
+    "upstream_sha256": "1d367a7623ab92b6c8b8c87d73d6df91eccf7e428ebe698199f65c5abffad409",
+    "fix": "from_shumway/acid/acid-blend/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 LOW capture SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/from_shumway__acid__acid-blend.screen.lnx.png (s32 coordinator, Linux, quality=low as test.toml asks; from --screen (4 px differ from draw()); Windows draw() == Linux draw() within one level on 25 channels: RESULTS.txt beside it)",
+    "reason": "The golden is not Flash output: 59,457 channels over 2 levels from Flash Player 32 at the test's own quality. The row fails either way; ours against Flash: not re-measured over the tolerance.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 seven LOW goldens that are not Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "avm2/displayobject_opaque_background",
+    "file": "output.expected.png",
+    "upstream_sha256": "a9dd3afbdbee5cf406d48c57c7b43d2dd6d56fd057b921acd0c1e4bb70f19c52",
+    "fix": "avm2/displayobject_opaque_background/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 LOW capture SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/avm2__displayobject_opaque_background.lnx.png (s32 coordinator, Linux, quality=low as test.toml asks; Windows differs from Linux in 8 channels: RESULTS.txt beside it)",
+    "reason": "The golden is not Flash output: 484 channels from Flash Player 32 at the test's own quality. The row fails either way; ours against Flash: 18 px at s31.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 seven LOW goldens that are not Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "visual/simple_shapes/masks",
+    "file": "output.expected.png",
+    "upstream_sha256": "89afc9656b23f4a2ea3a712090b959a32229d30d46eb2b7a0d4c14902d4e099e",
+    "fix": "visual/simple_shapes/masks/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 LOW capture SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/visual__simple_shapes__masks.lnx.png (s32 coordinator, Linux, quality=low as test.toml asks; Windows differs from Linux in 21 channels: RESULTS.txt beside it)",
+    "reason": "The golden is not Flash output: 4,119 channels from Flash Player 32 at the test's own quality. The row fails either way; ours against Flash: 111 px at s31.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 seven LOW goldens that are not Flash",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "visual/simple_shapes/masks_equal_clipdepth",
+    "file": "output.expected.png",
+    "upstream_sha256": "89afc9656b23f4a2ea3a712090b959a32229d30d46eb2b7a0d4c14902d4e099e",
+    "fix": "visual/simple_shapes/masks_equal_clipdepth/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 LOW capture SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/win-vs-lnx/visual__simple_shapes__masks_equal_clipdepth.lnx.png (s32 coordinator, Linux, quality=low as test.toml asks; Windows differs from Linux in 21 channels: RESULTS.txt beside it)",
+    "reason": "The golden is not Flash output: 4,119 channels from Flash Player 32 at the test's own quality. The row fails either way; ours against Flash: 111 px at s31.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 seven LOW goldens that are not Flash",
+    "added": "2026-12-24"
   }
 ]

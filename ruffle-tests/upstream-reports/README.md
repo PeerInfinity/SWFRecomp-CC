@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 2 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 107 are not worth filing one by one: 41 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 66 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 2 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 110 are not worth filing one by one: 41 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 69 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -21,16 +21,16 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 ## The rest, by kind
 
 - **Host-dependent or trivial** (41): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
-- **Image** (66): pixel goldens that FP32 renders differently. They are judged separately from trace output.
+- **Image** (69): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**110 reports:**
-- 92 tests with a `flash_fixes` correction (104 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
-- 16 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
+**113 reports:**
+- 99 tests with a `flash_fixes` correction (111 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+- 12 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 24, image 66, image/toml 1, nondeterministic 2, trace 17. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 24, image 69, image/toml 1, nondeterministic 2, trace 17. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -57,6 +57,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `avm2/blend_scroll` | image | image | flash_fixes ×1 | 174 ch over tol 0 (max Δ 255) |  | [report](avm2/blend_scroll.md) |
 | `avm2/dependent_strings` | trace | host-dependent or trivial (the golden prints a Ruffle-only debug hook (`isDependent`), not a Flash API) | flash_fixes ×1 | +38 / −38 lines |  | [report](avm2/dependent_strings.md) |
 | `avm2/displayobject_mask` | image | image | flash_fixes ×1 | 56 ch over tol 0 (max Δ 255) |  | [report](avm2/displayobject_mask.md) |
+| `avm2/displayobject_opaque_background` | image | image | flash_fixes ×1 | 484 ch over tol 1 (max Δ 255) |  | [report](avm2/displayobject_opaque_background.md) |
 | `avm2/displayobject_scrollrect` | image | image | flash_fixes ×1 | 428 ch over tol 0 (max Δ 255) |  | [report](avm2/displayobject_scrollrect.md) |
 | `avm2/graphics_bad_direct_commands` | image | image | flash_fixes ×1 | 588 ch over tol 1 (max Δ 255) |  | [report](avm2/graphics_bad_direct_commands.md) |
 | `avm2/graphics_draw_path` | image | image | flash_fixes ×1 | 56 ch over tol 0 (max Δ 255) |  | [report](avm2/graphics_draw_path.md) |
@@ -92,11 +93,15 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_gnash/misc-ming.all/place_object_test` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test.md) |
 | `from_gnash/misc-ming.all/place_object_test2` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test2.md) |
 | `from_gnash/misc-ming.all/register_class/RegisterClassTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/register_class/RegisterClassTest4.md) |
+| `from_shumway/MaskTest` | image | image | flash_fixes ×1 | 187 ch over tol 0 (max Δ 255) |  | [report](from_shumway/MaskTest.md) |
 | `from_shumway/acid/acid-bitmap-fill` | image/toml | strong | flash_fixes ×2 | 49,166 ch over tol 12 (max Δ 154); test.toml +6 / −14 lines |  | [report](from_shumway/acid/acid-bitmap-fill.md) |
+| `from_shumway/acid/acid-blend` | image | image | flash_fixes ×1 | 10,161 ch over tol 11 (max Δ 255) |  | [report](from_shumway/acid/acid-blend.md) |
 | `from_shumway/acid/acid-color` | image | image | flash_fixes ×2 | 675 ch over tol 3 (max Δ 6); 2 ch over tol 3 (max Δ 4) |  | [report](from_shumway/acid/acid-color.md) |
 | `from_shumway/acid/acid-filter` | image | image | flash_fixes ×1 | 536 ch over tol 4 (max Δ 255) |  | [report](from_shumway/acid/acid-filter.md) |
 | `from_shumway/acid/acid-gradient-1` | image | image | flash_fixes ×1 | 384 ch over tol 1 (max Δ 255) |  | [report](from_shumway/acid/acid-gradient-1.md) |
+| `from_shumway/acid/acid-gradient-2` | image | image | flash_fixes ×1 | 3,002 ch over tol 1 (max Δ 255) |  | [report](from_shumway/acid/acid-gradient-2.md) |
 | `from_shumway/acid/acid-large` | image | image | flash_fixes ×1 | 178,720 ch over tol 11 (max Δ 115) |  | [report](from_shumway/acid/acid-large.md) |
+| `from_shumway/doubleAndRegister` | image | image | flash_fixes ×1 | 772 ch over tol 0 (max Δ 255) |  | [report](from_shumway/doubleAndRegister.md) |
 | `from_shumway/gradientTransform` | image | image | flash_fixes ×1 | 9 ch over tol 3 (max Δ 15) |  | [report](from_shumway/gradientTransform.md) |
 | `from_shumway/invalidClipDepth` | image | image | flash_fixes ×1 | 1,800 ch over tol 0 (max Δ 1) |  | [report](from_shumway/invalidClipDepth.md) |
 | `from_shumway/timeline/nav/clipDepth` | config | host-dependent or trivial (harness config: `num_ticks` 3 cuts a 4-tick golden) | flash_fixes ×1 | test.toml +1 / −1 lines | already tracked: [#12142](https://github.com/ruffle-rs/ruffle/issues/12142) | [report](from_shumway/timeline/nav/clipDepth.md) |
@@ -129,6 +134,8 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `visual/simple_shapes/gradients/repeat` | image | image | flash_fixes ×1 | 649,083 ch over tol 1 (max Δ 255) |  | [report](visual/simple_shapes/gradients/repeat.md) |
 | `visual/simple_shapes/heavy_tesselation` | image | image | flash_fixes ×1 | 69,352 ch over tol 0 (max Δ 155) |  | [report](visual/simple_shapes/heavy_tesselation.md) |
 | `visual/simple_shapes/layers` | image | image | flash_fixes ×1 | 1,759 ch over tol 0 (max Δ 255) |  | [report](visual/simple_shapes/layers.md) |
+| `visual/simple_shapes/masks` | image | image | flash_fixes ×1 | 4,119 ch over tol 0 (max Δ 255) |  | [report](visual/simple_shapes/masks.md) |
+| `visual/simple_shapes/masks_equal_clipdepth` | image | image | flash_fixes ×1 | 4,119 ch over tol 0 (max Δ 255) |  | [report](visual/simple_shapes/masks_equal_clipdepth.md) |
 | `visual/simple_shapes/overlaps` | image | image | flash_fixes ×1 | 1,795 ch over tol 0 (max Δ 255) |  | [report](visual/simple_shapes/overlaps.md) |
 | `visual/simple_shapes/strokes/scale` | image | image | flash_fixes ×1 | 10,767 ch over tol 5 (max Δ 192) |  | [report](visual/simple_shapes/strokes/scale.md) |
 | `visual/simple_shapes/text_field_mask` | image | image | flash_fixes ×1 | 2,378 ch over tol 0 (max Δ 255) |  | [report](visual/simple_shapes/text_field_mask.md) |
@@ -137,23 +144,19 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_shumway/acid/acid-color-0` | image | image | no swap | 26,477 ch over tol 3 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-color-0.md) |
 | `from_shumway/acid/acid-gradient` | image | image | no swap | 75,465 ch over tol 1 (max Δ 172); no swap |  | [report](from_shumway/acid/acid-gradient.md) |
 | `from_shumway/acid/acid-gradient-0` | image | image | no swap | 69,205 ch over tol 1 (max Δ 11); no swap |  | [report](from_shumway/acid/acid-gradient-0.md) |
-| `from_shumway/acid/acid-gradient-2` | image | image | no swap | 3,002 ch over tol 1 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-gradient-2.md) |
 | `from_shumway/acid/acid-text` | image | image | no swap | 18,522 ch over tol 0 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-text.md) |
-| `from_shumway/doubleAndRegister` | image | image | no swap | 772 ch over tol 0 (max Δ 255); no swap |  | [report](from_shumway/doubleAndRegister.md) |
 | `from_shumway/gradient` | image | image | no swap | 15,897 ch over tol 3 (max Δ 9); no swap |  | [report](from_shumway/gradient.md) |
 | `visual/drawing_api/fills_and_lines` | image | image | no swap | 36,155 ch over tol 2 (max Δ 255); no swap |  | [report](visual/drawing_api/fills_and_lines.md) |
 | `visual/filters/blur_size_grows` | image | image | no swap | 99,011 ch over tol 3 (max Δ 230); no swap |  | [report](visual/filters/blur_size_grows.md) |
 | `visual/filters/displacement_map` | image | image | no swap | 38,375 ch over tol 20 (max Δ 254); no swap |  | [report](visual/filters/displacement_map.md) |
 | `visual/filters/drop_shadow_angles` | image | image | no swap | 68,725 ch over tol 2 (max Δ 255); no swap |  | [report](visual/filters/drop_shadow_angles.md) |
-| `visual/simple_shapes/masks` | image | image | no swap | 4,119 ch over tol 0 (max Δ 255); no swap |  | [report](visual/simple_shapes/masks.md) |
-| `visual/simple_shapes/masks_equal_clipdepth` | image | image | no swap | 4,119 ch over tol 0 (max Δ 255); no swap |  | [report](visual/simple_shapes/masks_equal_clipdepth.md) |
 | `visual/video/colorconversion/h263` | image | image | no swap | 563,018 ch over tol 0 (max Δ 8); no swap |  | [report](visual/video/colorconversion/h263.md) |
 | `avm2/bom` | nondeterministic | host-dependent or trivial (FP32 `for-in` order is nondeterministic) | not reproducible | FP32 for-in order is nondeterministic; golden = one order |  | [report](avm2/bom.md) |
 | `avm2/loader_load` | nondeterministic | host-dependent or trivial (FP32 `for-in` order is nondeterministic) | not reproducible | FP32 for-in order is nondeterministic; golden = one order |  | [report](avm2/loader_load.md) |
 
 ## Every `flash_fixes` entry
 
-All 104 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 111 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -261,3 +264,10 @@ All 104 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 102 | `avm1/form_loader_encoding_2` | `output.txt` | trace | 2026-12-23 | [report](avm1/form_loader_encoding_2.md) |
 | 103 | `from_shumway/acid/acid-bitmap-fill` | `output.expected.png` | image | 2026-12-24 | [report](from_shumway/acid/acid-bitmap-fill.md) |
 | 104 | `from_shumway/acid/acid-bitmap-fill` | `test.toml` | toml | 2026-12-24 | [report](from_shumway/acid/acid-bitmap-fill.md) |
+| 105 | `from_shumway/doubleAndRegister` | `output.expected.png` | image | 2026-12-24 | [report](from_shumway/doubleAndRegister.md) |
+| 106 | `from_shumway/MaskTest` | `output.expected.png` | image | 2026-12-24 | [report](from_shumway/MaskTest.md) |
+| 107 | `from_shumway/acid/acid-gradient-2` | `output.expected.png` | image | 2026-12-24 | [report](from_shumway/acid/acid-gradient-2.md) |
+| 108 | `from_shumway/acid/acid-blend` | `output.expected.png` | image | 2026-12-24 | [report](from_shumway/acid/acid-blend.md) |
+| 109 | `avm2/displayobject_opaque_background` | `output.expected.png` | image | 2026-12-24 | [report](avm2/displayobject_opaque_background.md) |
+| 110 | `visual/simple_shapes/masks` | `output.expected.png` | image | 2026-12-24 | [report](visual/simple_shapes/masks.md) |
+| 111 | `visual/simple_shapes/masks_equal_clipdepth` | `output.expected.png` | image | 2026-12-24 | [report](visual/simple_shapes/masks_equal_clipdepth.md) |

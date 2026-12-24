@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 104,
+ "fixes_entries": 111,
  "reports": [
   {
    "test": "avm1/form_loader_encoding_2",
@@ -136,6 +136,14 @@
    "kind": "image",
    "strength": "image",
    "report": "avm2/displayobject_mask.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/displayobject_opaque_background",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "avm2/displayobject_opaque_background.md",
    "fixes_entries": 1
   },
   {
@@ -419,12 +427,28 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_shumway/MaskTest",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/MaskTest.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_shumway/acid/acid-bitmap-fill",
    "source": "flash_fixes",
    "kind": "image/toml",
    "strength": "strong",
    "report": "from_shumway/acid/acid-bitmap-fill.md",
    "fixes_entries": 2
+  },
+  {
+   "test": "from_shumway/acid/acid-blend",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/acid/acid-blend.md",
+   "fixes_entries": 1
   },
   {
    "test": "from_shumway/acid/acid-color",
@@ -451,11 +475,27 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_shumway/acid/acid-gradient-2",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/acid/acid-gradient-2.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_shumway/acid/acid-large",
    "source": "flash_fixes",
    "kind": "image",
    "strength": "image",
    "report": "from_shumway/acid/acid-large.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/doubleAndRegister",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/doubleAndRegister.md",
    "fixes_entries": 1
   },
   {
@@ -715,6 +755,22 @@
    "fixes_entries": 1
   },
   {
+   "test": "visual/simple_shapes/masks",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/simple_shapes/masks.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/masks_equal_clipdepth",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/simple_shapes/masks_equal_clipdepth.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/simple_shapes/overlaps",
    "source": "flash_fixes",
    "kind": "image",
@@ -779,27 +835,11 @@
    "fixes_entries": 0
   },
   {
-   "test": "from_shumway/acid/acid-gradient-2",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/acid/acid-gradient-2.md",
-   "fixes_entries": 0
-  },
-  {
    "test": "from_shumway/acid/acid-text",
    "source": "no swap",
    "kind": "image",
    "strength": "image",
    "report": "from_shumway/acid/acid-text.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "from_shumway/doubleAndRegister",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/doubleAndRegister.md",
    "fixes_entries": 0
   },
   {
@@ -840,22 +880,6 @@
    "kind": "image",
    "strength": "image",
    "report": "visual/filters/drop_shadow_angles.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "visual/simple_shapes/masks",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "visual/simple_shapes/masks.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "visual/simple_shapes/masks_equal_clipdepth",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "visual/simple_shapes/masks_equal_clipdepth.md",
    "fixes_entries": 0
   },
   {
