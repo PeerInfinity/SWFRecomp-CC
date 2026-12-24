@@ -882,6 +882,9 @@ regression/lowq_glyph_probe_df3                     # LOW pen local / origin sna
 visual/avm2_fill_u32max
 visual/scale_rotation_cache
 from_shumway/acid/acid-image
+# s31 w2-avm2-display: AVM2 perlinNoise + invalid destPoint, and thick-stroke hit tests (FP32 traces, no image)
+regression/avm2_bitmap_points                    # perlinNoise, destPoint, strength     0 cmp
+regression/avm2_thick_stroke_hit                 # drawing-API stroke outline           0 cmp
 # s31 w2-high-sample-bias: HIGH 1/4-px vertex grid + translation snap, and lineStyle() inside an open AVM1 fill
 from_shumway/acid/acid-mask                         # HIGH grid, 4 nested robots 3 cmp
 regression/avm1_lines_in_open_fill                  # AVM1 fill line runs        1 cmp

@@ -1,0 +1,9 @@
+tri fill: w=40 h=40 b=(x=0, y=0, w=40, h=40) hit=true hitbox=true
+tri line4: w=44 h=44 b=(x=-2, y=-2, w=44, h=44) hit=false hitbox=true
+tri fill+line4: w=44 h=44 b=(x=-2, y=-2, w=44, h=44) hit=true hitbox=true
+tri none: w=40 h=40 b=(x=0, y=0, w=40, h=40) hit=false hitbox=true
+tri indexed, unused verts: w=90 h=90 b=(x=0, y=0, w=90, h=90) hit=true hitbox=true
+tri culled positive: w=40 h=40 b=(x=0, y=0, w=40, h=40) hit=false hitbox=true
+tri culled negative: w=40 h=40 b=(x=0, y=0, w=40, h=40) hit=true hitbox=true
+tri bitmap uv: w=40 h=40 b=(x=0, y=0, w=40, h=40) hit=true hitbox=true
+// Done

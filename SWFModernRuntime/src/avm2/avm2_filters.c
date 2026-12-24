@@ -212,7 +212,7 @@ static int16_t fixed8(double n)
 }
 
 static double un_fixed16(int32_t bits) { return (double) bits / 65536.0; }
-static double un_fixed8(int16_t bits) { return (double) bits / 256.0; }
+static double un_fixed8(int32_t bits) { return (double) bits / 256.0; }
 
 // (alpha * 255.0) as u8 — saturating: -1 -> 0, 2 -> 255, NaN -> 0.
 static uint8_t alpha_byte(double a)
@@ -230,6 +230,17 @@ static double clamp_d(double v, double lo, double hi)
 	if (isnan(v)) return lo;
 	return v < lo ? lo : (v > hi ? hi : v);
 }
+
+// A script-set strength in Fixed8: 0..255 in 1/256 steps, so up to 0xFF00.
+// Past int range the conversion yields INT_MIN, whose low half is 0. The object
+// already holds the converted value: 256 reads 255, 1.234 reads 1.23046875,
+// 1e10 and -1 read 0 (FP32 capture, regression/avm2_bitmap_points).
+static int32_t strength_fixed8(double v)
+{
+	if (v * 256.0 >= 2147483648.0) return 0;
+	return (int32_t) (clamp_d(v, 0.0, 255.0) * 256.0);
+}
+static double strength_value(double v) { return un_fixed8(strength_fixed8(v)); }
 
 static uint8_t passes_of(uint32_t quality)
 {
@@ -383,10 +394,7 @@ int avm2_filter_from_object(Avm2Context* ctx, Avm2Object* obj, Avm2FilterVal* ou
 	out->has_angle_deg = 1;
 	out->angle_deg = e->angle;
 	out->distance = fixed16(e->distance);
-	// Past int range the 8.8 conversion yields INT_MIN, whose low half is 0
-	// (avm2/gradient_values_readback "strength huge").
-	out->strength = e->strength * 256.0 >= 2147483648.0
-		? 0 : fixed8(clamp_d(e->strength, 0.0, 255.0));
+	out->strength = strength_fixed8(e->strength);
 	out->color = e->color & 0xFFFFFF;
 	out->alpha = alpha_byte(e->alpha);
 	out->color2 = e->color2 & 0xFFFFFF;
@@ -731,7 +739,7 @@ FSET(f_set_angle, e->angle = arg_num(act, 0, 0))
 FGET(f_get_distance, avm2_number(e->distance))
 FSET(f_set_distance, e->distance = arg_num(act, 0, 0))
 FGET(f_get_strength, avm2_number(e->strength))
-FSET(f_set_strength, e->strength = arg_num(act, 0, 0))
+FSET(f_set_strength, e->strength = strength_value(arg_num(act, 0, 0)))
 FGET(f_get_alpha, avm2_number(e->alpha))
 FSET(f_set_alpha, e->alpha = arg_num(act, 0, 0))
 FGET(f_get_color, avm2_number((double) e->color))
@@ -826,7 +834,7 @@ static Avm2Value drop_shadow_ctor(Avm2Activation* act)
 	e->alpha = arg_num(act, 3, 1.0);
 	e->blur_x = arg_num(act, 4, 4.0);
 	e->blur_y = arg_num(act, 5, 4.0);
-	e->strength = arg_num(act, 6, 1.0);
+	e->strength = strength_value(arg_num(act, 6, 1.0));
 	e->quality = arg_int(act, 7, 1);
 	e->inner = arg_bool(act, 8, 0);
 	e->knockout = arg_bool(act, 9, 0);
@@ -843,7 +851,7 @@ static Avm2Value glow_ctor(Avm2Activation* act)
 	e->alpha = arg_num(act, 1, 1.0);
 	e->blur_x = arg_num(act, 2, 6.0);
 	e->blur_y = arg_num(act, 3, 6.0);
-	e->strength = arg_num(act, 4, 2.0);
+	e->strength = strength_value(arg_num(act, 4, 2.0));
 	e->quality = arg_int(act, 5, 1);
 	e->inner = arg_bool(act, 6, 0);
 	e->knockout = arg_bool(act, 7, 0);
@@ -863,7 +871,7 @@ static Avm2Value bevel_ctor(Avm2Activation* act)
 	e->alpha = arg_num(act, 5, 1.0);
 	e->blur_x = arg_num(act, 6, 4.0);
 	e->blur_y = arg_num(act, 7, 4.0);
-	e->strength = arg_num(act, 8, 1.0);
+	e->strength = strength_value(arg_num(act, 8, 1.0));
 	e->quality = arg_int(act, 9, 1);
 	e->type = arg_string(act, 10, "inner");
 	e->knockout = arg_bool(act, 11, 0);
@@ -956,7 +964,7 @@ static Avm2Value gradient_ctor_common(Avm2Activation* act, uint8_t kind)
 	e->ratios = arg_obj(act, 4);
 	e->blur_x = arg_num(act, 5, 4.0);
 	e->blur_y = arg_num(act, 6, 4.0);
-	e->strength = arg_num(act, 7, 1.0);
+	e->strength = strength_value(arg_num(act, 7, 1.0));
 	e->quality = arg_int(act, 8, 1);
 	e->type = arg_string(act, 9, "inner");
 	if (e->type.kind == AVM2_VALUE_NULL)

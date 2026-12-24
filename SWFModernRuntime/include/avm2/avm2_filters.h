@@ -46,7 +46,7 @@ typedef struct Avm2FilterVal
 	uint8_t kind;                       // Avm2FilterKind
 	int32_t blur_x, blur_y;             // Fixed16
 	int32_t angle, distance;            // Fixed16 (radians / pixels)
-	int16_t strength;                   // Fixed8
+	int32_t strength;                   // Fixed8, up to 255 * 256
 	// A script-set filter reads back the angle it was given, in degrees; only
 	// a tag-authored one reads back its Fixed16 radians (Flash:
 	// avm2/gradient_values_readback "angle: 45" against

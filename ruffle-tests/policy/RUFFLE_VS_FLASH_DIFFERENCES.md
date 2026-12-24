@@ -1799,6 +1799,36 @@ re-captured on our FP32 projector in this session, so anything beyond the golden
 - **Slot ids past the trait count** (`avm2/slot_holes_fail`, `avm2/slot_id_exceeds_trait_count`; FP32 captures in the
   s29 slot-id entry above). Now implemented: the ABC is rejected at load with VerifyError #1107. Classes with an
   ancestor outside the ABC other than `Object` are not checked (`avm2/slots_force_autoassigned`).
+
+## s31 AVM2 BitmapData points, perlin noise, triangle bounds, thick strokes and 3D rotation (s31 w2-avm2-display, 2026-12-23)
+
+Captures are FP32 LNX, under `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/`:
+`w2-prep/avm2_misc/lnx.txt` ("misc") and `w1-avm2-transform/thick_stroke_hit_probe.lnx.txt` ("thick"). Rows that cite a
+test instead rest on Ruffle's Flash recording (`output.txt`) against its `output.ruffle.txt`; we did not re-capture
+those. Behaviour marked unverified goes beyond either. **Decision for all:** match Flash (landed).
+
+- **A `destPoint` that is no int** (misc; `regression/avm2_bitmap_points`). NaN, an infinity or a value outside int32
+  copies nothing in `copyPixels`, `copyChannel`, `paletteMap`, `threshold` and `merge`; a fractional one truncates.
+  Unverified: `applyFilter`, `pixelDissolve`, `hitTest` and the `alphaPoint` of `copyPixels`, which follow the same rule.
+- **Filter `strength`** (misc; same fixture). Capped at 255, reads 0 when negative or huge (1e10), and is kept in 1/256
+  steps (1.234 reads 1.23046875), on the filter object itself, before `filters` is ever set.
+- **`drawTriangles` bounds** (misc; `regression/avm2_draw_triangles_bounds`). Every vertex counts, including those no
+  index uses and those of culled triangles, with or without a fill.
+- **`hitTestPoint` on a thick closed outline** (thick; `regression/avm2_thick_stroke_hit`,
+  `avm2/graphics_draw_graphics_data`). A 255 px line round a 40 px square is not hit at the centre. Flash behaves as if
+  it filled the two offset curves nonzero, inner corners joined by a straight edge. Our sample point is moved by a
+  fitted (-5, 8) twips. Unverified: whether the hole also shows when painted, and AVM1's `hitTest`.
+- **`rotationZ`** (`avm2/displayobject_rotation_z`). Setting it makes `transform.matrix` null and `matrix3D` live, with
+  float32 sine and cosine; on a 2D object it reads 0 whatever `rotation` is. Ruffle treats the two as one property.
+- **`getObjectsUnderPoint`** (`from_shumway/getobjectsunderpoint`). The receiver is in the list when its own drawing is
+  hit; nothing inside an invisible object, or inside a masked one whose mask is not hit, is.
+  A SimpleButton is never reported: the shape of its up state is, with a null `parent`.
+- **`transform.pixelBounds` on the stage** (`avm2/bounds_mode`). Whole pixels: -0.75..64.25 reads x=0, w=65. A
+  timeline TextField reads an empty box at its origin. Unverified: negative edges below -1 (dropped fraction or a clip
+  to the stage), and a TextField that has been drawn.
+- **`curveTo` bounds** (`from_shumway/acid/acid-shapes-testing`). The curve's turning point goes to the nearest twip
+  (28/3 px reads 9.35); Ruffle truncates it (9.3).
+
 - **`TextField.appendText` / `replaceText` / `replaceSelectedText`, the full rule** (FP32 capture
   `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w2-prep/avm2_misc/lnx.txt`, `off` /
   `on` lines, now `regression/avm2_textfield_script_edits`; goldens `avm2/edittext_set_text_same_after_edits`,

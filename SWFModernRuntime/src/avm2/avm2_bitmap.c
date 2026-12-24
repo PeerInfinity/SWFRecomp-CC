@@ -49,6 +49,9 @@
 #include <avm2/avm2_jpegxr.h>
 #include <avm2/avm2_main.h>
 #include <memory/heap.h>
+#ifndef AVM2_BITMAP_KERNELS_ONLY
+#include <perlin_noise.h>
+#endif
 
 #include <avm2/avm2_gc.h>
 #include <avm2/avm2_object.h>
@@ -115,6 +118,11 @@ static uint32_t unmul(uint32_t c)
 	uint32_t r = (CR(c) * f + 0x8000) >> 16;
 	uint32_t g = (CG(c) * f + 0x8000) >> 16;
 	uint32_t b = (CB(c) * f + 0x8000) >> 16;
+	// perlinNoise stores channels above their alpha; those read 255, they do not
+	// wrap (FP32 capture, regression/avm2_bitmap_points).
+	if (r > 255) r = 255;
+	if (g > 255) g = 255;
+	if (b > 255) b = 255;
 	return CMK(r, g, b, CA(c));
 }
 
@@ -614,6 +622,14 @@ static void rect_to_xywh(Avm2Context* ctx, Avm2Value rect, int32_t* ox, int32_t*
 	*oh = y_max - y_int;
 }
 
+// Flash's double -> int for a Point: truncation, with NaN, an infinity or an
+// out-of-range value giving INT32_MIN (not ECMA ToInt32, which wraps).
+static int32_t trunc_or_int_min(double v)
+{
+	if (!(v > -2147483649.0 && v < 2147483648.0)) return INT32_MIN;
+	return (int32_t) v;
+}
+
 static void read_point_i32(Avm2Context* ctx, Avm2Value pt, int32_t* px, int32_t* py)
 {
 	if (pt.kind != AVM2_VALUE_OBJECT)
@@ -622,8 +638,18 @@ static void read_point_i32(Avm2Context* ctx, Avm2Value pt, int32_t* px, int32_t*
 		*py = 0;
 		return;
 	}
-	*px = avm2_coerce_to_i32(ctx, avm2_get_public_property(ctx, pt, "x", 1, NULL));
-	*py = avm2_coerce_to_i32(ctx, avm2_get_public_property(ctx, pt, "y", 1, NULL));
+	*px = trunc_or_int_min(read_prop_num(ctx, pt, "x"));
+	*py = trunc_or_int_min(read_prop_num(ctx, pt, "y"));
+}
+
+// A destPoint that is no int copies nothing, even when the source rect starts
+// as far out so that the two would line up. FP32 capture: copyPixels,
+// copyChannel, paletteMap, threshold, merge (regression/avm2_bitmap_points).
+// applyFilter and pixelDissolve follow the same rule UNVERIFIED.
+static int read_dest_point(Avm2Context* ctx, Avm2Value pt, int32_t* px, int32_t* py)
+{
+	read_point_i32(ctx, pt, px, py);
+	return *px != INT32_MIN && *py != INT32_MIN;
 }
 
 #endif // AVM2_BITMAP_KERNELS_ONLY
@@ -1191,6 +1217,55 @@ static Avm2Value bd_noise(Avm2Activation* act)
 	return avm2_undefined();
 }
 
+// perlinNoise(baseX, baseY, numOctaves, randomSeed, stitch, fractalNoise,
+// channelOptions = 7, grayScale = false, offsets = null). The generator is the
+// AVM1 one (include/perlin_noise.h). A transparent bitmap stores the values as
+// they are, so getPixel32 un-multiplies raw noise, as in Flash (FP32 capture,
+// regression/avm2_bitmap_points).
+static Avm2Value bd_perlin_noise(Avm2Activation* act)
+{
+	Avm2Context* ctx = act->ctx;
+	Avm2BitmapDataExt* bd = this_bd(act);
+	check_valid(ctx, bd);
+	PerlinParams p;
+	memset(&p, 0, sizeof(p));
+	p.base_x = avm2_coerce_to_number(ctx, arg(act, 0));
+	p.base_y = avm2_coerce_to_number(ctx, arg(act, 1));
+	uint32_t octaves = avm2_coerce_to_u32(ctx, arg(act, 2));
+	p.seed = avm2_coerce_to_i32(ctx, arg(act, 3));
+	p.stitch = avm2_coerce_to_boolean(arg(act, 4));
+	p.fractal = avm2_coerce_to_boolean(arg(act, 5));
+	p.channels = arg_present(act, 6) ? (int) (avm2_coerce_to_u32(ctx, act->args[6]) & 0xFF) : 7;
+	p.gray = arg_present(act, 7) ? avm2_coerce_to_boolean(act->args[7]) : 0;
+	p.width = bd->width;
+	p.height = bd->height;
+	// An octave adds at most 2^-n of the range: past PERLIN_MAX_OCTAVES none
+	// can reach an 8-bit channel, and a script may pass a huge count.
+	p.octaves = octaves > PERLIN_MAX_OCTAVES ? PERLIN_MAX_OCTAVES : (int) octaves;
+	Avm2Value offs = arg(act, 8);
+	Avm2Object* arr = offs.kind == AVM2_VALUE_OBJECT && offs.u.obj != NULL
+	                  && avm2_array_ext(offs.u.obj) != NULL ? offs.u.obj : NULL;
+	uint32_t n = arr != NULL ? avm2_array_ext(arr)->length : 0;
+	for (uint32_t i = 0; i < n && i < (uint32_t) p.octaves; i++)
+	{
+		Avm2Value pt = avm2_array_get(arr, i);
+		if (pt.kind != AVM2_VALUE_OBJECT || pt.u.obj == NULL) continue;
+		p.off_x[i] = read_prop_num(ctx, pt, "x");
+		p.off_y[i] = read_prop_num(ctx, pt, "y");
+	}
+	PerlinState* st = malloc(sizeof(*st));
+	if (st == NULL) return avm2_undefined();
+	perlin_init(st, p.seed);
+	for (uint32_t y = 0; y < bd->height; y++)
+		for (uint32_t x = 0; x < bd->width; x++)
+		{
+			uint32_t c = perlin_pixel(st, &p, (double) x, (double) y);
+			bd_set_raw(bd, x, y, bd->transparency ? c : with_alpha(c, 0xFF));
+		}
+	free(st);
+	return avm2_undefined();
+}
+
 // ---------------------------------------------------------------------------
 // getPixels / setPixels / copyPixelsToByteArray / get/setVector
 // ---------------------------------------------------------------------------
@@ -1343,7 +1418,7 @@ static Avm2Value bd_copy_pixels(Avm2Activation* act)
 	int32_t sx, sy, sw, sh;
 	rect_to_xywh(ctx, arg(act, 1), &sx, &sy, &sw, &sh);
 	int32_t dx, dy;
-	read_point_i32(ctx, arg(act, 2), &dx, &dy);
+	int dest_ok = read_dest_point(ctx, arg(act, 2), &dx, &dy);
 	Avm2BitmapDataExt* alpha = arg_present(act, 3)
 		? avm2_bitmapdata_ext_of(ctx, act->args[3]) : NULL;
 	int32_t ax = 0, ay = 0;
@@ -1361,6 +1436,7 @@ static Avm2Value bd_copy_pixels(Avm2Activation* act)
 	PixelRegion src_region = pr_whole(src->width, src->height);
 	PixelRegion dst_region = pr_whole(dst->width, dst->height);
 	pr_clamp_intersection(&dst_region, dx, dy, sx, sy, sw, sh, &src_region);
+	if (!dest_ok) return avm2_undefined();
 	if (pr_w(&dst_region) == 0 || pr_h(&dst_region) == 0) return avm2_undefined();
 
 	uint32_t rw = pr_w(&dst_region), rh = pr_h(&dst_region);
@@ -1568,7 +1644,7 @@ static Avm2Value bd_threshold(Avm2Activation* act)
 	int32_t sx, sy, sw, sh;
 	rect_to_xywh(ctx, arg(act, 1), &sx, &sy, &sw, &sh);
 	int32_t dx, dy;
-	read_point_i32(ctx, arg(act, 2), &dx, &dy);
+	int dest_ok = read_dest_point(ctx, arg(act, 2), &dx, &dy);
 	Avm2Value opv = arg(act, 3);
 	if (opv.kind == AVM2_VALUE_NULL || opv.kind == AVM2_VALUE_UNDEFINED)
 	{
@@ -1601,6 +1677,7 @@ static Avm2Value bd_threshold(Avm2Activation* act)
 	PixelRegion src_region = pr_whole(src->width, src->height);
 	PixelRegion dst_region = pr_whole(dst->width, dst->height);
 	pr_clamp_intersection(&dst_region, dx, dy, sx, sy, sw, sh, &src_region);
+	if (!dest_ok) return avm2_uint_value(0);
 	if (pr_w(&dst_region) == 0 || pr_h(&dst_region) == 0) return avm2_uint_value(0);
 
 	uint32_t rw = pr_w(&dst_region), rh = pr_h(&dst_region);
@@ -1827,7 +1904,7 @@ static Avm2Value bd_pixel_dissolve(Avm2Activation* act)
 	int32_t sx, sy, sw, sh;
 	rect_to_xywh(ctx, rectv, &sx, &sy, &sw, &sh);
 	int32_t dx, dy;
-	read_point_i32(ctx, arg(act, 2), &dx, &dy);
+	int dest_ok = read_dest_point(ctx, arg(act, 2), &dx, &dy);
 	int32_t random_seed = avm2_coerce_to_i32(ctx, arg(act, 3));
 	int32_t num_pixels = arg_present(act, 4) ? avm2_coerce_to_i32(ctx, act->args[4]) : 0;
 	uint32_t fill_color = avm2_coerce_to_u32(ctx, arg(act, 5));
@@ -1839,6 +1916,7 @@ static Avm2Value bd_pixel_dissolve(Avm2Activation* act)
 	}
 	if (sw < 0) sw = 0;
 	if (sh < 0) sh = 0;
+	if (!dest_ok) return avm2_integer(0);
 	if (sw == 0 || sh == 0) return avm2_integer(0);
 
 	PixelRegion src_region = pr_for_region_i32(sx, sy, sw, sh);
@@ -4687,7 +4765,11 @@ static Avm2Value bd_apply_filter(Avm2Activation* act)
 	int32_t sx, sy, sw, sh;
 	rect_to_xywh(ctx, arg(act, 1), &sx, &sy, &sw, &sh);
 	int32_t dx, dy;
-	read_point_i32(ctx, arg(act, 2), &dx, &dy);
+	if (!read_dest_point(ctx, arg(act, 2), &dx, &dy))
+	{
+		avm2_filter_release(ctx, &f);
+		return avm2_undefined();
+	}
 
 	// ShaderFilter (s24 w2-bitmap-encode-shader). Ruffle bitmap_data.rs
 	// applyFilter forces sourceRect to the WHOLE source for a ShaderFilter
@@ -4896,14 +4978,6 @@ static uint32_t merge_channel(uint32_t s, uint32_t d, uint32_t m)
 	return ((uint32_t) ((int32_t) (s * m + d * (256u - m)) >> 8)) & 0xFFu;
 }
 
-// Flash's double -> int for merge's destPoint: truncation, with NaN, an
-// infinity or an out-of-range value giving INT32_MIN (nothing is merged then).
-static int32_t trunc_or_int_min(double v)
-{
-	if (!(v > -2147483649.0 && v < 2147483648.0)) return INT32_MIN;
-	return (int32_t) v;
-}
-
 static Avm2Value bd_merge(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
@@ -4920,10 +4994,8 @@ static Avm2Value bd_merge(Avm2Activation* act)
 	rect_edges(ctx, rectv, e);
 	int64_t sx = e[0] < e[2] ? e[0] : e[2], sy = e[1] < e[3] ? e[1] : e[3];
 	int64_t sw = llabs((int64_t) e[2] - e[0]), sh = llabs((int64_t) e[3] - e[1]);
-	int32_t dx = trunc_or_int_min(read_prop_num(ctx, ptv, "x"));
-	int32_t dy = trunc_or_int_min(read_prop_num(ctx, ptv, "y"));
-	// Even when the source starts as far out, so that the two would line up.
-	if (dx == INT32_MIN || dy == INT32_MIN) return avm2_undefined();
+	int32_t dx, dy;
+	if (!read_dest_point(ctx, ptv, &dx, &dy)) return avm2_undefined();
 	uint32_t m[4];
 	for (uint32_t i = 0; i < 4; i++) m[i] = avm2_coerce_to_u32(ctx, arg(act, 3 + i));
 	for (int64_t y = 0; y < sh; y++)
@@ -5199,7 +5271,7 @@ static Avm2Value bd_copy_channel(Avm2Activation* act)
 	int32_t sx, sy, sw, sh;
 	rect_to_xywh(ctx, arg(act, 1), &sx, &sy, &sw, &sh);
 	int32_t dx, dy;
-	read_point_i32(ctx, arg(act, 2), &dx, &dy);
+	int dest_ok = read_dest_point(ctx, arg(act, 2), &dx, &dy);
 	int32_t src_ch = avm2_coerce_to_i32(ctx, arg(act, 3));
 	int32_t dst_ch = avm2_coerce_to_i32(ctx, arg(act, 4));
 	int shift = src_ch == 1 ? 16 : src_ch == 2 ? 8 : src_ch == 4 ? 0
@@ -5207,6 +5279,7 @@ static Avm2Value bd_copy_channel(Avm2Activation* act)
 	PixelRegion source_region = pr_whole(src->width, src->height);
 	PixelRegion dest_region = pr_whole(dst->width, dst->height);
 	pr_clamp_intersection(&dest_region, dx, dy, sx, sy, sw, sh, &source_region);
+	if (!dest_ok) return avm2_undefined();
 	if (pr_w(&dest_region) == 0 || pr_h(&dest_region) == 0) return avm2_undefined();
 	uint32_t rh = pr_h(&dest_region) < pr_h(&source_region)
 		? pr_h(&dest_region) : pr_h(&source_region);
@@ -5258,7 +5331,7 @@ static Avm2Value bd_palette_map(Avm2Activation* act)
 	int32_t sx, sy, sw, sh;
 	rect_to_xywh(ctx, arg(act, 1), &sx, &sy, &sw, &sh);
 	int32_t dx, dy;
-	read_point_i32(ctx, arg(act, 2), &dx, &dy);
+	int dest_ok = read_dest_point(ctx, arg(act, 2), &dx, &dy);
 	static const int shifts[4] = {16, 8, 0, 24};
 	uint32_t lut[4][256];
 	for (int ch = 0; ch < 4; ch++)
@@ -5290,6 +5363,7 @@ static Avm2Value bd_palette_map(Avm2Activation* act)
 	PixelRegion source_region = pr_whole(src->width, src->height);
 	PixelRegion dest_region = pr_whole(dst->width, dst->height);
 	pr_clamp_intersection(&dest_region, dx, dy, sx, sy, sw, sh, &source_region);
+	if (!dest_ok) return avm2_undefined();
 	if (pr_w(&dest_region) == 0 || pr_h(&dest_region) == 0) return avm2_undefined();
 	uint32_t rh = pr_h(&dest_region) < pr_h(&source_region)
 		? pr_h(&dest_region) : pr_h(&source_region);
@@ -5698,6 +5772,7 @@ BD_MUTATOR(bd_draw)
 BD_MUTATOR(bd_fill_rect)
 BD_MUTATOR(bd_flood_fill)
 BD_MUTATOR(bd_noise)
+BD_MUTATOR(bd_perlin_noise)
 BD_MUTATOR(bd_noop)
 BD_MUTATOR(bd_pixel_dissolve)
 BD_MUTATOR(bd_scroll)
@@ -5771,7 +5846,7 @@ void avm2_register_bitmap(Avm2Context* ctx)
 	avm2_builtin_add_method(ctx, bd, "generateFilterRect", bd_generate_filter_rect);
 	avm2_builtin_add_method(ctx, bd, "merge", bd_merge__mut);
 	avm2_builtin_add_method(ctx, bd, "paletteMap", bd_palette_map__mut);
-	avm2_builtin_add_method(ctx, bd, "perlinNoise", bd_noop__mut);
+	avm2_builtin_add_method(ctx, bd, "perlinNoise", bd_perlin_noise__mut);
 
 	// flash.display.BitmapDataChannel — the bit flags copyChannel /
 	// DisplacementMapFilter's componentX/Y are spelled with. copyChannel
