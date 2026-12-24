@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 105m 1s
+**Run Duration**: 103m 36s
 
 ## Summary
 
@@ -347,35 +347,35 @@
 | 314 | `global_array` | 3 | 2.1s |  |
 | 315 | `global_is_bare` | 7 | 2.1s |  |
 | 316 | `global_swf5_6_7_8_9` | 1145 | 3.0s | [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [58](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_PLAN.md) |
-| 317 | `global_swf6_7_8` | 15 | 31.4s | [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [58](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_PLAN.md) |
-| 318 | `globals_swf5` | 304 | 22.7s | [37](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md) [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [68](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md) |
-| 319 | `globals_swf6` | 304 | 1.2s | [37](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md) [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [68](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md) |
-| 320 | `globals_swf7` | 304 | 1.2s | [37](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md) [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [68](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md) |
-| 321 | `globals_swf8` | 304 | 2.0s | [37](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md) [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [68](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md) |
-| 322 | `goto_advance1` | 6 | 22.6s |  |
-| 323 | `goto_advance2` | 2 | 2.3s |  |
-| 324 | `goto_both_ways1` | 3 | 2.3s |  |
-| 325 | `goto_both_ways2` | 3 | 22.2s |  |
-| 326 | `goto_execution_order` | 2 | 22.1s |  |
-| 327 | `goto_execution_order2` | 2 | 2.2s |  |
-| 328 | `goto_frame` | 12 | 2.6s | [45](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md) |
-| 329 | `goto_frame2` | 44 | 23.2s | [45](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md) |
-| 330 | `goto_frame_number` | 3 | 21.4s |  |
-| 331 | `goto_label` | 17 | 22.6s | [45](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md) |
-| 332 | `goto_methods` | 40 | 2.5s | [45](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md) |
-| 333 | `goto_rewind1` | 1 | 2.1s |  |
-| 334 | `goto_rewind2` | 3 | 2.1s |  |
-| 335 | `goto_rewind3` | 2 | 2.3s |  |
-| 336 | `goto_rewind_movieclip_replace` | 7 | 22.4s |  |
-| 337 | `greater_swf6` | 1175 | 4.1s |  |
-| 338 | `greater_swf7` | 1175 | 1.2s |  |
-| 339 | `greaterthan_swf5` | 1 | 2.2s |  |
-| 340 | `greaterthan_swf8` | 1 | 2.0s |  |
-| 341 | `has_own_property` | 32 | 2.5s |  |
-| 342 | `hitarea_lazy_getter` | 6 | 2.2s |  |
-| 343 | `hitarea_remove_owner_drag` | 10 | 2.2s |  |
-| 344 | `hitarea_remove_sibling` | 4 | 2.3s |  |
-| 345 | `hitarea_sweep` | 33 | 23.5s |  |
+| 317 | `global_swf6_7_8` | 15 | 26.1s | [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [58](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/LOADMOVIE_PLAN.md) |
+| 318 | `globals_swf5` | 304 | 1.9s | [37](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md) [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [68](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md) |
+| 319 | `globals_swf6` | 304 | 1.0s | [37](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md) [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [68](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md) |
+| 320 | `globals_swf7` | 304 | 1.0s | [37](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md) [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [68](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md) |
+| 321 | `globals_swf8` | 304 | 1.5s | [37](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/ENUMERATION_PLAN.md) [49](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/GLOBALS_PLAN.md) [68](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/NATIVE_INTROSPECTION_PLAN.md) |
+| 322 | `goto_advance1` | 6 | 2.1s |  |
+| 323 | `goto_advance2` | 2 | 1.8s |  |
+| 324 | `goto_both_ways1` | 3 | 1.8s |  |
+| 325 | `goto_both_ways2` | 3 | 20.8s |  |
+| 326 | `goto_execution_order` | 2 | 1.7s |  |
+| 327 | `goto_execution_order2` | 2 | 1.8s |  |
+| 328 | `goto_frame` | 12 | 1.9s | [45](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md) |
+| 329 | `goto_frame2` | 44 | 21.6s | [45](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md) |
+| 330 | `goto_frame_number` | 3 | 21.0s |  |
+| 331 | `goto_label` | 17 | 21.1s | [45](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md) |
+| 332 | `goto_methods` | 40 | 1.8s | [45](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/FRAME_NAVIGATION_PLAN.md) |
+| 333 | `goto_rewind1` | 1 | 1.7s |  |
+| 334 | `goto_rewind2` | 3 | 1.7s |  |
+| 335 | `goto_rewind3` | 2 | 1.8s |  |
+| 336 | `goto_rewind_movieclip_replace` | 7 | 20.9s |  |
+| 337 | `greater_swf6` | 1175 | 3.4s |  |
+| 338 | `greater_swf7` | 1175 | 1.0s |  |
+| 339 | `greaterthan_swf5` | 1 | 1.6s |  |
+| 340 | `greaterthan_swf8` | 1 | 1.6s |  |
+| 341 | `has_own_property` | 32 | 1.7s |  |
+| 342 | `hitarea_lazy_getter` | 6 | 1.8s |  |
+| 343 | `hitarea_remove_owner_drag` | 10 | 1.8s |  |
+| 344 | `hitarea_remove_sibling` | 4 | 1.8s |  |
+| 345 | `hitarea_sweep` | 33 | 22.1s |  |
 | 346 | `hittest_lockroot` | 15 | 29.8s | [50](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/HIT_TESTING_PLAN.md) |
 | 347 | `hittest_morph` | 70 | 2.8s | [50](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/HIT_TESTING_PLAN.md) [64](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/complete/MORPH_INTERPOLATION_PLAN.md) |
 | 348 | `hittest_morph_input` | 1 | 1.9s | [50](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/avm1/_investigation/blocked/HIT_TESTING_PLAN.md) |

@@ -1,26 +1,24 @@
 {
   "metadata": {
-    "timestamp": "2026-12-23T23:04:30.065278+00:00",
+    "timestamp": "2026-12-24T00:32:33.374551+00:00",
     "git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
-    "duration_seconds": 2475.77,
+    "duration_seconds": 2510.76,
     "total_available": 371,
-    "shards": 29,
+    "shards": 30,
     "expected_shards": 30,
-    "missing_shards": 1,
-    "incomplete": true,
     "ignored_count": 19,
     "filtered": true
   },
-  "total": 340,
-  "pass": 201,
-  "ruffle_matched": 96,
+  "total": 352,
+  "pass": 208,
+  "ruffle_matched": 101,
   "fail": 43,
   "pass_rate": 59.1,
-  "effective_pass": 297,
-  "effective_pass_rate": 87.4,
+  "effective_pass": 309,
+  "effective_pass_rate": 87.8,
   "breakdown": {
     "output_mismatch": 43,
-    "ruffle_matched": 96
+    "ruffle_matched": 101
   },
   "tests": [
     {
@@ -2543,6 +2541,216 @@
         "matching_lines": 6
       },
       "duration": 1.46,
+      "status": "pass"
+    },
+    {
+      "test": "MovieClipLoader-v7",
+      "phases": {
+        "recomp": 0.009,
+        "compile": 3.659,
+        "run": 0.353
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 47,
+        "expected_lines": 165,
+        "matching_lines": 47
+      },
+      "duration": 4.03,
+      "ruffle_diff_count": 118,
+      "ours_diff_count": 118,
+      "status": "ruffle_matched",
+      "detail": "diffs 118 \u2286 ruffle 118"
+    },
+    {
+      "test": "MovieClipLoader-v8",
+      "phases": {
+        "recomp": 0.008,
+        "compile": 2.446,
+        "run": 0.359
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 47,
+        "expected_lines": 165,
+        "matching_lines": 47
+      },
+      "duration": 2.82,
+      "ruffle_diff_count": 118,
+      "ours_diff_count": 118,
+      "status": "ruffle_matched",
+      "detail": "diffs 118 \u2286 ruffle 118"
+    },
+    {
+      "test": "NetConnection-v5",
+      "phases": {
+        "recomp": 0.004,
+        "compile": 1.934,
+        "run": 0.362
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 7,
+        "expected_lines": 7,
+        "matching_lines": 7
+      },
+      "duration": 2.31,
+      "status": "pass"
+    },
+    {
+      "test": "NetConnection-v6",
+      "phases": {
+        "recomp": 0.018,
+        "compile": 4.28,
+        "run": 0.364
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 126
+      },
+      "duration": 4.67,
+      "status": "pass"
+    },
+    {
+      "test": "NetConnection-v6__fp9",
+      "subtest": "fp9",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 1.264,
+        "run": 0.359
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 121
+      },
+      "duration": 1.63,
+      "ruffle_diff_count": 50,
+      "ours_diff_count": 5,
+      "status": "ruffle_matched",
+      "detail": "diffs 5 \u2286 ruffle 50"
+    },
+    {
+      "test": "NetConnection-v7",
+      "phases": {
+        "recomp": 0.018,
+        "compile": 4.338,
+        "run": 0.365
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 126
+      },
+      "duration": 4.73,
+      "status": "pass"
+    },
+    {
+      "test": "NetConnection-v7__fp9",
+      "subtest": "fp9",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 1.292,
+        "run": 0.365
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 121
+      },
+      "duration": 1.66,
+      "ruffle_diff_count": 46,
+      "ours_diff_count": 5,
+      "status": "ruffle_matched",
+      "detail": "diffs 5 \u2286 ruffle 46"
+    },
+    {
+      "test": "NetConnection-v8",
+      "phases": {
+        "recomp": 0.018,
+        "compile": 1.658,
+        "run": 0.365
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 126
+      },
+      "duration": 2.05,
+      "status": "pass"
+    },
+    {
+      "test": "NetConnection-v8__fp9",
+      "subtest": "fp9",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 1.267,
+        "run": 0.366
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 126,
+        "expected_lines": 126,
+        "matching_lines": 121
+      },
+      "duration": 1.64,
+      "ruffle_diff_count": 46,
+      "ours_diff_count": 5,
+      "status": "ruffle_matched",
+      "detail": "diffs 5 \u2286 ruffle 46"
+    },
+    {
+      "test": "NetStream-v5",
+      "phases": {
+        "recomp": 0.004,
+        "compile": 1.904,
+        "run": 0.353
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 6,
+        "expected_lines": 6,
+        "matching_lines": 6
+      },
+      "duration": 2.27,
+      "status": "pass"
+    },
+    {
+      "test": "NetStream-v6",
+      "phases": {
+        "recomp": 0.01,
+        "compile": 3.165,
+        "run": 0.355
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 80,
+        "expected_lines": 80,
+        "matching_lines": 80
+      },
+      "duration": 3.53,
+      "status": "pass"
+    },
+    {
+      "test": "NetStream-v7",
+      "phases": {
+        "recomp": 0.01,
+        "compile": 2.909,
+        "run": 0.354
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 80,
+        "expected_lines": 80,
+        "matching_lines": 80
+      },
+      "duration": 3.28,
       "status": "pass"
     },
     {

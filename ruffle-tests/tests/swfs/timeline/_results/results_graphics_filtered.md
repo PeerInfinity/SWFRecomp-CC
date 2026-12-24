@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 7m 36s
+**Run Duration**: 7m 44s
 
 **Filtered**: 0 tests ignored out of 21 available
 
@@ -12,13 +12,13 @@
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 20 |
-| Passing | **18** (90.0%) |
+| Total tests | 21 |
+| Passing | **19** (90.5%) |
 | Ruffle-matched | 1 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **19** (95.0%) |
+| Effective pass | **20** (95.2%) |
 | Failing | 1 |
-| Total expected lines | 407 |
-| Matching lines | 400 (98.3%) |
+| Total expected lines | 432 |
+| Matching lines | 425 (98.4%) |
 | Mismatched lines | 7 |
 
 ### Failure Breakdown
@@ -29,7 +29,7 @@
 
 ## Passing Tests
 
-**18 tests passing**
+**19 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
@@ -42,15 +42,16 @@
 | 7 | `frame_script_cleanup_goto2` | 34 | 10.1s |  |
 | 8 | `frame_script_cleanup_register_before_super` | 19 | 8.7s |  |
 | 9 | `frame_script_cleanup_remove_readd` | 17 | 6.8s |  |
-| 10 | `missing_frame_scripts` | 22 | 8.4s |  |
-| 11 | `scene_count_oom` | 1 | 27.1s |  |
-| 12 | `swf_9_event_goto_frame_script` | 5 | 22.4s |  |
-| 13 | `swf_9_frame_script_button_order` | 15 | 31.0s |  |
-| 14 | `swf_9_frame_script_cleanup_goto` | 30 | 31.6s |  |
-| 15 | `swf_9_frame_script_cleanup_goto2` | 34 | 7.6s |  |
-| 16 | `swf_9_frame_script_dynamic_goto` | 34 | 9.9s |  |
-| 17 | `swf_9_frame_script_dynamic_goto_2` | 33 | 33.9s |  |
-| 18 | `swf_9_frame_script_goto_later_clip` | 10 | 25.9s |  |
+| 10 | `frame_script_construct` | 25 | 7.8s |  |
+| 11 | `missing_frame_scripts` | 22 | 8.4s |  |
+| 12 | `scene_count_oom` | 1 | 27.1s |  |
+| 13 | `swf_9_event_goto_frame_script` | 5 | 22.4s |  |
+| 14 | `swf_9_frame_script_button_order` | 15 | 31.0s |  |
+| 15 | `swf_9_frame_script_cleanup_goto` | 30 | 31.6s |  |
+| 16 | `swf_9_frame_script_cleanup_goto2` | 34 | 7.6s |  |
+| 17 | `swf_9_frame_script_dynamic_goto` | 34 | 9.9s |  |
+| 18 | `swf_9_frame_script_dynamic_goto_2` | 33 | 33.9s |  |
+| 19 | `swf_9_frame_script_goto_later_clip` | 10 | 25.9s |  |
 
 ## Ruffle-Matched Tests
 

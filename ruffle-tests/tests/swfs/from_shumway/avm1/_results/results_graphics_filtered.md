@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 3m 8s
+**Run Duration**: 3m 12s
 
 **Filtered**: 0 tests ignored out of 47 available
 
@@ -12,16 +12,16 @@
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 45 |
-| Passing | **45** (100.0%) |
+| Total tests | 47 |
+| Passing | **47** (100.0%) |
 | Failing | 0 |
-| Total expected lines | 483 |
-| Matching lines | 483 (100.0%) |
+| Total expected lines | 491 |
+| Matching lines | 491 (100.0%) |
 | Mismatched lines | 0 |
 
 ## Passing Tests
 
-**45 tests passing**
+**47 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
@@ -47,29 +47,31 @@
 | 20 | `loadvariables/loadvariables` | 7 | 1.8s |  |
 | 21 | `loadvariables/loadvars` | 2 | 2.2s |  |
 | 22 | `lookup` | 3 | 2.3s |  |
-| 23 | `nativeinheritance` | 6 | 1.9s |  |
-| 24 | `nested-button` | 1 | 1.9s |  |
-| 25 | `operations` | 13 | 2.6s |  |
-| 26 | `property-paths/property-paths-6` | 6 | 2.5s |  |
-| 27 | `property-paths/property-paths-7` | 7 | 1.7s |  |
-| 28 | `propertycase/propertycase` | 7 | 1.7s |  |
-| 29 | `propertycase/propertycase-preserving-6` | 2 | 2.0s |  |
-| 30 | `propertycase/propertycase-preserving-7` | 5 | 1.8s |  |
-| 31 | `rollover` | 4 | 24.5s |  |
-| 32 | `scope` | 14 | 2.1s |  |
-| 33 | `setinterval` | 20 | 1.9s |  |
-| 34 | `settimeout` | 17 | 2.1s |  |
-| 35 | `super` | 11 | 2.3s |  |
-| 36 | `target` | 18 | 1.6s |  |
-| 37 | `text-bind` | 0 | 26.8s |  |
-| 38 | `textfield/textfield-html` | 4 | 1.6s |  |
-| 39 | `textfield/textfield-text-setters` | 8 | 2.8s |  |
-| 40 | `undefined/undefined-swf6` | 39 | 1.7s |  |
-| 41 | `undefined/undefined-swf7` | 39 | 1.8s |  |
-| 42 | `watch` | 2 | 1.6s |  |
-| 43 | `xml/xmlbuild` | 1 | 1.6s |  |
-| 44 | `xml/xmlload` | 4 | 2.7s |  |
-| 45 | `xml/xmlstring` | 9 | 2.8s |  |
+| 23 | `mouse-transparency` | 1 | 1.9s |  |
+| 24 | `moviecliploader` | 7 | 1.8s |  |
+| 25 | `nativeinheritance` | 6 | 1.9s |  |
+| 26 | `nested-button` | 1 | 1.9s |  |
+| 27 | `operations` | 13 | 2.6s |  |
+| 28 | `property-paths/property-paths-6` | 6 | 2.5s |  |
+| 29 | `property-paths/property-paths-7` | 7 | 1.7s |  |
+| 30 | `propertycase/propertycase` | 7 | 1.7s |  |
+| 31 | `propertycase/propertycase-preserving-6` | 2 | 2.0s |  |
+| 32 | `propertycase/propertycase-preserving-7` | 5 | 1.8s |  |
+| 33 | `rollover` | 4 | 24.5s |  |
+| 34 | `scope` | 14 | 2.1s |  |
+| 35 | `setinterval` | 20 | 1.9s |  |
+| 36 | `settimeout` | 17 | 2.1s |  |
+| 37 | `super` | 11 | 2.3s |  |
+| 38 | `target` | 18 | 1.6s |  |
+| 39 | `text-bind` | 0 | 26.8s |  |
+| 40 | `textfield/textfield-html` | 4 | 1.6s |  |
+| 41 | `textfield/textfield-text-setters` | 8 | 2.8s |  |
+| 42 | `undefined/undefined-swf6` | 39 | 1.7s |  |
+| 43 | `undefined/undefined-swf7` | 39 | 1.8s |  |
+| 44 | `watch` | 2 | 1.6s |  |
+| 45 | `xml/xmlbuild` | 1 | 1.6s |  |
+| 46 | `xml/xmlload` | 4 | 2.7s |  |
+| 47 | `xml/xmlstring` | 9 | 2.8s |  |
 
 ## Near-Passing Tests
 

@@ -1,22 +1,22 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 1m 29s
+**Run Duration**: 1m 37s
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 11 |
-| Passing | **9** (81.8%) |
+| Total tests | 12 |
+| Passing | **10** (83.3%) |
 | Ruffle-matched | 1 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **10** (90.9%) |
+| Effective pass | **11** (91.7%) |
 | Failing | 1 |
-| Total expected lines | 71 |
-| Matching lines | 49 (69.0%) |
+| Total expected lines | 79 |
+| Matching lines | 57 (72.2%) |
 | Mismatched lines | 22 |
 
 ### Failure Breakdown
@@ -27,7 +27,7 @@
 
 ## Passing Tests
 
-**9 tests passing**
+**10 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
@@ -40,6 +40,7 @@
 | 7 | `avm2_loads_avm1_loads_avm2_doabc` | 3 | 3.7s |  |
 | 8 | `avm2_loads_avm1_loads_into_root` | 2 | 2.9s |  |
 | 9 | `avm2_loads_avm1_v10` | 8 | 9.6s |  |
+| 10 | `avm2_loads_avm1_v9` | 8 | 7.5s |  |
 
 ## Ruffle-Matched Tests
 

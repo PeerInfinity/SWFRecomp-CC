@@ -1,22 +1,20 @@
 {
   "metadata": {
-    "timestamp": "2026-12-23T23:04:30.012189+00:00",
+    "timestamp": "2026-12-24T00:32:33.318893+00:00",
     "git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
-    "duration_seconds": 235.5,
+    "duration_seconds": 256.39,
     "total_available": 12,
-    "shards": 29,
+    "shards": 30,
     "expected_shards": 30,
-    "missing_shards": 1,
-    "incomplete": true,
     "ignored_count": 0,
     "filtered": true
   },
-  "total": 11,
-  "pass": 11,
+  "total": 12,
+  "pass": 12,
   "ruffle_matched": 0,
   "fail": 0,
   "pass_rate": 100.0,
-  "effective_pass": 11,
+  "effective_pass": 12,
   "effective_pass_rate": 100.0,
   "breakdown": {},
   "tests": [
@@ -368,6 +366,22 @@
         "matching_lines": 108
       },
       "duration": 34.83,
+      "status": "pass"
+    },
+    {
+      "test": "text_caret_placement_translated_bounds",
+      "phases": {
+        "recomp": 0.03,
+        "compile": 20.468,
+        "run": 0.352
+      },
+      "num_frames": 2,
+      "lines": {
+        "actual_lines": 140,
+        "expected_lines": 140,
+        "matching_lines": 140
+      },
+      "duration": 20.86,
       "status": "pass"
     }
   ]

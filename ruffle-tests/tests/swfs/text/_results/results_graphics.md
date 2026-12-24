@@ -1,25 +1,25 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 3m 56s
+**Run Duration**: 4m 16s
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 11 |
-| Passing | **11** (100.0%) |
+| Total tests | 12 |
+| Passing | **12** (100.0%) |
 | Failing | 0 |
-| Total expected lines | 839 |
-| Matching lines | 839 (100.0%) |
+| Total expected lines | 979 |
+| Matching lines | 979 (100.0%) |
 | Mismatched lines | 0 |
 
 ## Passing Tests
 
-**11 tests passing**
+**12 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
@@ -34,6 +34,7 @@
 | 9 | `text_caret_placement_align` | 248 | 28.6s |  |
 | 10 | `text_caret_placement_leading` | 244 | 22.3s |  |
 | 11 | `text_caret_placement_scroll` | 108 | 34.8s |  |
+| 12 | `text_caret_placement_translated_bounds` | 140 | 20.9s |  |
 
 ## Near-Passing Tests
 

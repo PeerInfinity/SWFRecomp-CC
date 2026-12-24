@@ -1,8 +1,8 @@
 # Ruffle Test Results Diff
 
-**Previous:** `48f6ca5978c0` (2026-12-23T21:13:53.503621+00:00)
-**Current:** `12953aa24a8f` (2026-12-23T23:04:30.014527+00:00)
-**⚠️ Incomplete run: 29/30 shards produced results (1 missing).** Tests absent from results are likely from failed shards, not intentional removals.
+**Previous:** `12953aa24a8f` (2026-12-23T23:04:30.014527+00:00)
+**Current:** `12953aa24a8f` (2026-12-24T00:32:33.321904+00:00)
+*Re-run on same commit — no comparison available.*
 
 ## Summary
 
@@ -12,5 +12,3 @@
 | Total | 9 | 9 | 0 |
 | Pass rate | 100.0% | 100.0% | 0% |
 | Mismatched lines | 0 | 0 | 0 |
-
-No changes detected.

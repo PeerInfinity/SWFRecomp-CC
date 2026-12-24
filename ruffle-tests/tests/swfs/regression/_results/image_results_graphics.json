@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "timestamp": "2026-12-23T23:04:33.377159+00:00",
+    "timestamp": "2026-12-24T00:32:35.593981+00:00",
     "suite": "regression",
     "stem": "results_graphics",
     "git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
@@ -8,7 +8,7 @@
     "incomplete": false,
     "run_id": "51449751016",
     "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51449751016",
-    "run_attempt": "1"
+    "run_attempt": "2"
   },
   "tests_with_comparisons": 105,
   "comparisons": 105,

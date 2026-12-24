@@ -1,26 +1,23 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-23T21:13:53.519371+00:00",
-    "old_git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
-    "new_timestamp": "2026-12-23T23:04:30.024401+00:00",
+    "old_timestamp": "2026-12-23T23:04:30.024401+00:00",
+    "old_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
+    "new_timestamp": "2026-12-24T00:32:33.334269+00:00",
     "new_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
     "partial": false,
-    "same_commit": false,
-    "incomplete": true,
-    "missing_shards": 1,
-    "expected_shards": 30
+    "same_commit": true
   },
   "summary": {
-    "old_pass": 153,
+    "old_pass": 148,
     "old_ruffle_matched": 2,
-    "old_effective_pass": 155,
-    "old_total": 157,
-    "old_pass_rate": 97.5,
-    "new_pass": 148,
+    "old_effective_pass": 150,
+    "old_total": 152,
+    "old_pass_rate": 97.4,
+    "new_pass": 153,
     "new_ruffle_matched": 2,
-    "new_effective_pass": 150,
-    "new_total": 152,
-    "new_pass_rate": 97.4,
+    "new_effective_pass": 155,
+    "new_total": 157,
+    "new_pass_rate": 97.5,
     "old_mismatched_lines": 79,
     "new_mismatched_lines": 79,
     "increased_mismatches": 0,
@@ -29,70 +26,69 @@
     "newly_failing": 0,
     "status_changed": 0,
     "unchanged": 152,
-    "added": 0,
-    "removed": 0,
-    "missing_from_incomplete_run": 5
+    "added": 5,
+    "removed": 0
   },
   "changes": [
     {
       "test": "edittext/edittext_background_basic",
-      "change_type": "missing_from_incomplete_run",
-      "old_status": "pass",
-      "new_status": null,
-      "old_lines": {
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
         "actual_lines": 0,
         "expected_lines": 0,
         "matching_lines": 0
-      },
-      "new_lines": null
+      }
     },
     {
       "test": "edittext/edittext_background_basic_scale2",
-      "change_type": "missing_from_incomplete_run",
-      "old_status": "pass",
-      "new_status": null,
-      "old_lines": {
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
         "actual_lines": 0,
         "expected_lines": 0,
         "matching_lines": 0
-      },
-      "new_lines": null
+      }
     },
     {
       "test": "edittext/edittext_border_basic",
-      "change_type": "missing_from_incomplete_run",
-      "old_status": "pass",
-      "new_status": null,
-      "old_lines": {
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
         "actual_lines": 0,
         "expected_lines": 0,
         "matching_lines": 0
-      },
-      "new_lines": null
+      }
     },
     {
       "test": "edittext/edittext_border_basic_scale2",
-      "change_type": "missing_from_incomplete_run",
-      "old_status": "pass",
-      "new_status": null,
-      "old_lines": {
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
         "actual_lines": 0,
         "expected_lines": 0,
         "matching_lines": 0
-      },
-      "new_lines": null
+      }
     },
     {
       "test": "edittext/edittext_border_filters",
-      "change_type": "missing_from_incomplete_run",
-      "old_status": "pass",
-      "new_status": null,
-      "old_lines": {
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
         "actual_lines": 0,
         "expected_lines": 0,
         "matching_lines": 0
-      },
-      "new_lines": null
+      }
     }
   ]
 }

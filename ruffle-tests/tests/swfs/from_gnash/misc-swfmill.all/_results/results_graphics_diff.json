@@ -1,26 +1,23 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-23T21:13:53.568283+00:00",
-    "old_git_sha": "48f6ca5978c0244086869709c20540d4f610f2d1",
-    "new_timestamp": "2026-12-23T23:04:30.061685+00:00",
+    "old_timestamp": "2026-12-23T23:04:30.061685+00:00",
+    "old_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
+    "new_timestamp": "2026-12-24T00:32:33.370571+00:00",
     "new_git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
     "partial": false,
-    "same_commit": false,
-    "incomplete": true,
-    "missing_shards": 1,
-    "expected_shards": 30
+    "same_commit": true
   },
   "summary": {
-    "old_pass": 20,
+    "old_pass": 19,
     "old_ruffle_matched": 1,
-    "old_effective_pass": 21,
-    "old_total": 22,
-    "old_pass_rate": 90.9,
-    "new_pass": 19,
+    "old_effective_pass": 20,
+    "old_total": 21,
+    "old_pass_rate": 90.5,
+    "new_pass": 20,
     "new_ruffle_matched": 1,
-    "new_effective_pass": 20,
-    "new_total": 21,
-    "new_pass_rate": 90.5,
+    "new_effective_pass": 21,
+    "new_total": 22,
+    "new_pass_rate": 90.9,
     "old_mismatched_lines": 10,
     "new_mismatched_lines": 10,
     "increased_mismatches": 0,
@@ -29,22 +26,21 @@
     "newly_failing": 0,
     "status_changed": 0,
     "unchanged": 21,
-    "added": 0,
-    "removed": 0,
-    "missing_from_incomplete_run": 1
+    "added": 1,
+    "removed": 0
   },
   "changes": [
     {
       "test": "mixed-bytecode-as2",
-      "change_type": "missing_from_incomplete_run",
-      "old_status": "pass",
-      "new_status": null,
-      "old_lines": {
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
         "actual_lines": 1,
         "expected_lines": 1,
         "matching_lines": 1
-      },
-      "new_lines": null
+      }
     }
   ]
 }

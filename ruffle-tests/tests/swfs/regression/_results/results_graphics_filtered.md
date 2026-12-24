@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 83m 30s
+**Run Duration**: 82m 35s
 
 **Filtered**: 0 tests ignored out of 349 available
 
@@ -162,18 +162,18 @@
 | 129 | `avm1_mc_resolve` | 5 | 2.1s |  |
 | 130 | `avm1_mc_super_native_probe` | 18 | 2.5s |  |
 | 131 | `avm1_mcl_holder_totalframes` | 5 | 2.4s |  |
-| 132 | `avm1_mcl_load_tick` | 15 | 2.4s |  |
-| 133 | `avm1_morph_instances_ratio` | 2 | 26.0s |  |
-| 134 | `avm1_native_identity_probe_swf5` | 43 | 23.1s |  |
-| 135 | `avm1_native_identity_probe_swf6` | 43 | 1.2s |  |
-| 136 | `avm1_native_identity_probe_swf7` | 43 | 1.2s |  |
-| 137 | `avm1_native_identity_probe_swf8` | 43 | 1.4s |  |
-| 138 | `avm1_native_instance_layout` | 12 | 2.2s |  |
-| 139 | `avm1_nested_child_swapdepths_remove` | 8 | 23.4s |  |
-| 140 | `avm1_nested_po3_filters` | 12 | 3.3s |  |
-| 141 | `avm1_onunload_setvar_scope` | 5 | 23.3s |  |
-| 142 | `avm1_parent_as3_child_payload` | 2 | 2.7s |  |
-| 143 | `avm1_parent_child_bitmap` | 5 | 2.5s |  |
+| 132 | `avm1_mcl_load_tick` | 15 | 1.9s |  |
+| 133 | `avm1_morph_instances_ratio` | 2 | 21.0s |  |
+| 134 | `avm1_native_identity_probe_swf5` | 43 | 1.8s |  |
+| 135 | `avm1_native_identity_probe_swf6` | 43 | 1.0s |  |
+| 136 | `avm1_native_identity_probe_swf7` | 43 | 1.0s |  |
+| 137 | `avm1_native_identity_probe_swf8` | 43 | 1.0s |  |
+| 138 | `avm1_native_instance_layout` | 12 | 1.7s |  |
+| 139 | `avm1_nested_child_swapdepths_remove` | 8 | 20.9s |  |
+| 140 | `avm1_nested_po3_filters` | 12 | 2.4s |  |
+| 141 | `avm1_onunload_setvar_scope` | 5 | 1.8s |  |
+| 142 | `avm1_parent_as3_child_payload` | 2 | 1.9s |  |
+| 143 | `avm1_parent_child_bitmap` | 5 | 1.9s |  |
 | 144 | `avm1_parent_child_bitmap_fill` | 3 | 25.4s |  |
 | 145 | `avm1_parent_child_modify_place` | 5 | 2.0s |  |
 | 146 | `avm1_parent_child_morph` | 8 | 2.1s |  |

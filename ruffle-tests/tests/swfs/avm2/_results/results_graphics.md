@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 291m 40s
+**Run Duration**: 289m 33s
 
 ## Summary
 
@@ -518,52 +518,52 @@
 | 485 | `event_type` | 1 | 9.3s |  |
 | 486 | `event_valueof_tostring` | 18 | 9.5s |  |
 | 487 | `eventdispatcher_dispatchevent` | 12 | 9.4s |  |
-| 488 | `eventdispatcher_dispatchevent_cancel` | 20 | 32.8s |  |
-| 489 | `eventdispatcher_dispatchevent_handlerorder` | 22 | 29.9s |  |
-| 490 | `eventdispatcher_dispatchevent_indirect` | 9 | 8.9s |  |
-| 491 | `eventdispatcher_dispatchevent_this` | 5 | 8.7s |  |
-| 492 | `eventdispatcher_haseventlistener` | 25 | 8.9s |  |
-| 493 | `eventdispatcher_interface_invoke` | 1 | 8.7s |  |
-| 494 | `eventdispatcher_tostring` | 10 | 8.6s |  |
-| 495 | `eventdispatcher_willtrigger` | 25 | 8.5s |  |
-| 496 | `external_interface` | 105 | 8.8s |  |
-| 497 | `falsiness` | 30 | 8.7s |  |
-| 498 | `fast_index_access` | 12 | 8.8s |  |
-| 499 | `filefilter_properties` | 4 | 8.7s |  |
-| 500 | `filereference_browse_cancel` | 3 | 8.6s |  |
-| 501 | `filereference_browse_select` | 9 | 8.8s |  |
-| 502 | `filereference_load` | 31 | 3.8s |  |
-| 503 | `filereference_save` | 16 | 8.7s |  |
-| 504 | `filereference_save_and_browse` | 42 | 8.7s |  |
-| 505 | `filereference_save_and_load` | 22 | 8.7s |  |
-| 506 | `filereference_uninitialized` | 8 | 8.8s |  |
-| 507 | `filereferencelist_browse_cancel` | 6 | 3.3s |  |
-| 508 | `filereferencelist_browse_select` | 7 | 8.7s |  |
-| 509 | `filter_rewind` | 8 | 30.8s |  |
-| 510 | `filters_array_holes` | 25 | 33.2s |  |
-| 511 | `finddef` | 3 | 8.8s |  |
-| 512 | `findprop_global_prototype` | 6 | 9.0s |  |
-| 513 | `flash_media_video_constructor` | 156 | 9.6s |  |
-| 514 | `flash_media_video_rotation_probe` | 27 | 8.9s |  |
-| 515 | `flash_media_video_setter` | 40 | 9.0s |  |
-| 516 | `flash_trace` | 17 | 8.8s |  |
-| 517 | `flash_ui_mouse_cursor` | 35 | 9.2s |  |
-| 518 | `flash_xml` | 29 | 8.9s |  |
-| 519 | `flash_xml_cloneNode` | 22 | 8.6s |  |
-| 520 | `flash_xml_namespace` | 109 | 8.6s |  |
-| 521 | `flash_xml_removeNode` | 60 | 8.8s |  |
-| 522 | `focus_events_code` | 161 | 29.8s |  |
-| 523 | `focus_events_key_basic` | 132 | 29.2s |  |
-| 524 | `focus_events_key_navigation` | 53 | 29.2s |  |
-| 525 | `focus_events_key_same_object` | 26 | 9.1s |  |
-| 526 | `focus_events_mixed_avm_edittext` | 49 | 9.5s |  |
-| 527 | `focus_events_mixed_key_mouse` | 100 | 29.8s |  |
-| 528 | `focus_events_mouse_basic` | 260 | 29.3s |  |
-| 529 | `focus_events_mouse_focusable` | 112 | 29.0s |  |
-| 530 | `focus_events_mouse_same_object` | 40 | 8.4s |  |
-| 531 | `focus_remove` | 20 | 28.5s |  |
-| 532 | `focus_root_movie` | 4 | 33.4s |  |
-| 533 | `focus_stage` | 1 | 28.7s |  |
+| 488 | `eventdispatcher_dispatchevent_cancel` | 20 | 7.5s |  |
+| 489 | `eventdispatcher_dispatchevent_handlerorder` | 22 | 7.5s |  |
+| 490 | `eventdispatcher_dispatchevent_indirect` | 9 | 7.5s |  |
+| 491 | `eventdispatcher_dispatchevent_this` | 5 | 7.4s |  |
+| 492 | `eventdispatcher_haseventlistener` | 25 | 7.4s |  |
+| 493 | `eventdispatcher_interface_invoke` | 1 | 7.4s |  |
+| 494 | `eventdispatcher_tostring` | 10 | 7.5s |  |
+| 495 | `eventdispatcher_willtrigger` | 25 | 7.4s |  |
+| 496 | `external_interface` | 105 | 7.7s |  |
+| 497 | `falsiness` | 30 | 7.5s |  |
+| 498 | `fast_index_access` | 12 | 7.5s |  |
+| 499 | `filefilter_properties` | 4 | 7.4s |  |
+| 500 | `filereference_browse_cancel` | 3 | 7.4s |  |
+| 501 | `filereference_browse_select` | 9 | 7.4s |  |
+| 502 | `filereference_load` | 31 | 2.6s |  |
+| 503 | `filereference_save` | 16 | 7.4s |  |
+| 504 | `filereference_save_and_browse` | 42 | 7.5s |  |
+| 505 | `filereference_save_and_load` | 22 | 7.5s |  |
+| 506 | `filereference_uninitialized` | 8 | 7.4s |  |
+| 507 | `filereferencelist_browse_cancel` | 6 | 2.5s |  |
+| 508 | `filereferencelist_browse_select` | 7 | 7.4s |  |
+| 509 | `filter_rewind` | 8 | 26.9s |  |
+| 510 | `filters_array_holes` | 25 | 27.0s |  |
+| 511 | `finddef` | 3 | 7.5s |  |
+| 512 | `findprop_global_prototype` | 6 | 7.5s |  |
+| 513 | `flash_media_video_constructor` | 156 | 8.2s |  |
+| 514 | `flash_media_video_rotation_probe` | 27 | 7.6s |  |
+| 515 | `flash_media_video_setter` | 40 | 7.9s |  |
+| 516 | `flash_trace` | 17 | 7.6s |  |
+| 517 | `flash_ui_mouse_cursor` | 35 | 7.9s |  |
+| 518 | `flash_xml` | 29 | 7.6s |  |
+| 519 | `flash_xml_cloneNode` | 22 | 7.5s |  |
+| 520 | `flash_xml_namespace` | 109 | 7.5s |  |
+| 521 | `flash_xml_removeNode` | 60 | 7.5s |  |
+| 522 | `focus_events_code` | 161 | 27.3s |  |
+| 523 | `focus_events_key_basic` | 132 | 27.0s |  |
+| 524 | `focus_events_key_navigation` | 53 | 26.7s |  |
+| 525 | `focus_events_key_same_object` | 26 | 7.6s |  |
+| 526 | `focus_events_mixed_avm_edittext` | 49 | 7.9s |  |
+| 527 | `focus_events_mixed_key_mouse` | 100 | 26.5s |  |
+| 528 | `focus_events_mouse_basic` | 260 | 26.5s |  |
+| 529 | `focus_events_mouse_focusable` | 112 | 26.6s |  |
+| 530 | `focus_events_mouse_same_object` | 40 | 7.4s |  |
+| 531 | `focus_remove` | 20 | 26.1s |  |
+| 532 | `focus_root_movie` | 4 | 26.7s |  |
+| 533 | `focus_stage` | 1 | 26.3s |  |
 | 534 | `focusrect` | 18 | 34.0s |  |
 | 535 | `focusrect_focuslost` | 9 | 8.2s |  |
 | 536 | `focusrect_property` | 110 | 28.7s |  |

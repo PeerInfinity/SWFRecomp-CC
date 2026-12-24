@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 41m 16s
+**Run Duration**: 41m 51s
 
 **Filtered**: 19 tests ignored out of 371 available
 
@@ -12,14 +12,14 @@
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 340 |
-| Passing | **201** (59.1%) |
-| Ruffle-matched | 96 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **297** (87.4%) |
+| Total tests | 352 |
+| Passing | **208** (59.1%) |
+| Ruffle-matched | 101 (diffs ⊆ Ruffle's against Flash) |
+| Effective pass | **309** (87.8%) |
 | Failing | 43 |
-| Total expected lines | 80762 |
-| Matching lines | 77263 (95.7%) |
-| Mismatched lines | 3499 |
+| Total expected lines | 82021 |
+| Matching lines | 78271 (95.4%) |
+| Mismatched lines | 3750 |
 
 ### Failure Breakdown
 
@@ -29,7 +29,7 @@
 
 ## Passing Tests
 
-**201 tests passing**
+**208 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
@@ -112,132 +112,139 @@
 | 77 | `MovieClip-v8` | 1087 | 60.0s |  |
 | 78 | `MovieClipLoader-v5` | 6 | 3.1s |  |
 | 79 | `MovieClipLoader-v6` | 6 | 1.5s |  |
-| 80 | `NetStream-v8` | 80 | 24.0s |  |
-| 81 | `Number-v5` | 244 | 8.2s |  |
-| 82 | `Number-v6` | 239 | 8.1s |  |
-| 83 | `Number-v7` | 237 | 8.2s |  |
-| 84 | `Number-v8` | 237 | 2.3s |  |
-| 85 | `Object-v5` | 145 | 5.3s |  |
-| 86 | `Object-v5__fp18` | 145 | 1.9s |  |
-| 87 | `Object-v6` | 333 | 11.6s |  |
-| 88 | `Object-v6__fp18` | 333 | 1.9s |  |
-| 89 | `Object-v7` | 333 | 15.2s |  |
-| 90 | `Object-v7__fp18` | 333 | 2.6s |  |
-| 91 | `Object-v8` | 333 | 3.7s |  |
-| 92 | `Object-v8__fp18` | 333 | 2.6s |  |
-| 93 | `Point-v5` | 7 | 3.4s |  |
-| 94 | `Point-v6` | 7 | 1.6s |  |
-| 95 | `Point-v7` | 7 | 3.0s |  |
-| 96 | `Point-v8` | 193 | 23.4s |  |
-| 97 | `Random-v5` | 30 | 2.7s |  |
-| 98 | `Random-v6` | 30 | 1.2s |  |
-| 99 | `Random-v7` | 30 | 2.5s |  |
-| 100 | `Random-v8` | 30 | 2.0s |  |
-| 101 | `Rectangle-v5` | 7 | 2.4s |  |
-| 102 | `Rectangle-v6` | 7 | 1.2s |  |
-| 103 | `Rectangle-v7` | 7 | 2.1s |  |
-| 104 | `Rectangle-v8` | 166 | 6.6s |  |
-| 105 | `Selection-v5` | 21 | 2.4s |  |
-| 106 | `Selection-v6` | 125 | 4.9s |  |
-| 107 | `Selection-v7` | 125 | 4.6s |  |
-| 108 | `Selection-v8` | 125 | 27.1s |  |
-| 109 | `Sound-v5` | 100 | 5.6s |  |
-| 110 | `Sound-v6` | 121 | 6.5s |  |
-| 111 | `Sound-v7` | 121 | 5.4s |  |
-| 112 | `Sound-v8` | 121 | 2.7s |  |
-| 113 | `Stage-v5` | 38 | 3.4s |  |
-| 114 | `String-v6` | 377 | 17.8s |  |
-| 115 | `String-v7` | 377 | 17.2s |  |
-| 116 | `String-v8` | 377 | 2.7s |  |
-| 117 | `System-v5` | 67 | 4.0s |  |
-| 118 | `System-v6` | 100 | 4.7s |  |
-| 119 | `System-v7` | 101 | 4.7s |  |
-| 120 | `System-v8` | 101 | 2.4s |  |
-| 121 | `TextField-v5` | 12 | 2.9s |  |
-| 122 | `TextFieldHTML-v5` | 6 | 2.9s |  |
-| 123 | `TextFieldHTML-v6` | 37 | 3.6s |  |
-| 124 | `TextFieldHTML-v7` | 37 | 3.2s |  |
-| 125 | `TextFieldHTML-v8` | 37 | 2.4s |  |
-| 126 | `TextFormat-v5` | 128 | 6.0s |  |
-| 127 | `TextFormat-v6` | 128 | 1.5s |  |
-| 128 | `TextSnapshot-v5` | 7 | 26.5s |  |
-| 129 | `TextSnapshot-v6` | 173 | 9.2s |  |
-| 130 | `TextSnapshot-v7` | 173 | 8.9s |  |
-| 131 | `TextSnapshot-v8` | 173 | 2.9s |  |
-| 132 | `Transform-v5` | 7 | 3.3s |  |
-| 133 | `Transform-v6` | 7 | 2.8s |  |
-| 134 | `Transform-v7` | 7 | 2.9s |  |
-| 135 | `Try-v5` | 20 | 4.3s |  |
-| 136 | `Try-v6` | 20 | 1.6s |  |
-| 137 | `Try-v7` | 20 | 4.0s |  |
-| 138 | `Try-v8` | 20 | 21.2s |  |
-| 139 | `Video-v5` | 7 | 2.2s |  |
-| 140 | `Video-v6` | 85 | 3.4s |  |
-| 141 | `Video-v7` | 85 | 3.1s |  |
-| 142 | `Video-v8` | 85 | 1.9s |  |
-| 143 | `XML-v6` | 486 | 13.1s |  |
-| 144 | `XML-v7` | 486 | 12.4s |  |
-| 145 | `XMLNode-v5` | 207 | 10.2s |  |
-| 146 | `XMLNode-v6` | 207 | 10.2s |  |
-| 147 | `XMLNode-v7` | 207 | 8.9s |  |
-| 148 | `XMLNode-v8` | 207 | 3.1s |  |
-| 149 | `XMLSocket-v5` | 35 | 16.7s |  |
-| 150 | `XMLSocket-v6` | 35 | 2.9s |  |
-| 151 | `XMLSocket-v7` | 35 | 2.3s |  |
-| 152 | `XMLSocket-v8` | 35 | 1.9s |  |
-| 153 | `argstest-v5` | 4 | 2.2s |  |
-| 154 | `array-v5` | 560 | 43.0s |  |
-| 155 | `array-v6` | 644 | 28.7s |  |
-| 156 | `array-v7` | 654 | 30.1s |  |
-| 157 | `array-v8` | 654 | 3.3s |  |
-| 158 | `case-v5` | 39 | 2.8s |  |
-| 159 | `case-v6` | 73 | 3.4s |  |
-| 160 | `case-v7` | 67 | 3.2s |  |
-| 161 | `case-v8` | 67 | 2.0s |  |
-| 162 | `delete-v5` | 61 | 2.9s |  |
-| 163 | `delete-v6` | 61 | 2.5s |  |
-| 164 | `delete-v7` | 61 | 2.7s |  |
-| 165 | `delete-v8` | 61 | 2.0s |  |
-| 166 | `enumerate-v5` | 6 | 21.6s |  |
-| 167 | `enumerate-v6` | 49 | 3.2s |  |
-| 168 | `enumerate-v7` | 49 | 2.9s |  |
-| 169 | `enumerate-v8` | 49 | 1.9s |  |
-| 170 | `flash-v5` | 10 | 2.4s |  |
-| 171 | `flash-v6` | 10 | 2.3s |  |
-| 172 | `flash-v7` | 10 | 2.0s |  |
-| 173 | `flash-v8` | 41 | 2.9s |  |
-| 174 | `getvariable-v5` | 58 | 3.2s |  |
-| 175 | `getvariable-v6` | 64 | 3.2s |  |
-| 176 | `getvariable-v7` | 64 | 4.1s |  |
-| 177 | `getvariable-v8` | 64 | 2.5s |  |
-| 178 | `ops-v5` | 260 | 10.2s |  |
-| 179 | `ops-v6` | 260 | 9.8s |  |
-| 180 | `ops-v7` | 262 | 10.2s |  |
-| 181 | `ops-v8` | 262 | 2.5s |  |
-| 182 | `setProperty-v5` | 52 | 28.1s |  |
-| 183 | `setProperty-v6` | 52 | 4.5s |  |
-| 184 | `setProperty-v7` | 52 | 4.1s |  |
-| 185 | `setProperty-v8` | 52 | 3.1s |  |
-| 186 | `swap-v5` | 7 | 3.3s |  |
-| 187 | `swap-v6` | 7 | 1.6s |  |
-| 188 | `swap-v7` | 7 | 3.0s |  |
-| 189 | `swap-v8` | 7 | 2.8s |  |
-| 190 | `targetPath-v5` | 12 | 30.9s |  |
-| 191 | `targetPath-v6` | 23 | 3.9s |  |
-| 192 | `targetPath-v7` | 23 | 3.6s |  |
-| 193 | `targetPath-v8` | 23 | 3.1s |  |
-| 194 | `toString_valueOf-v5` | 137 | 7.6s |  |
-| 195 | `toString_valueOf-v6` | 155 | 8.0s |  |
-| 196 | `toString_valueOf-v7` | 155 | 7.6s |  |
-| 197 | `toString_valueOf-v8` | 155 | 3.2s |  |
-| 198 | `with-v5` | 49 | 5.7s |  |
-| 199 | `with-v6` | 107 | 7.1s |  |
-| 200 | `with-v7` | 107 | 6.7s |  |
-| 201 | `with-v8` | 107 | 3.5s |  |
+| 80 | `NetConnection-v5` | 7 | 2.3s |  |
+| 81 | `NetConnection-v6` | 126 | 4.7s |  |
+| 82 | `NetConnection-v7` | 126 | 4.7s |  |
+| 83 | `NetConnection-v8` | 126 | 2.0s |  |
+| 84 | `NetStream-v5` | 6 | 2.3s |  |
+| 85 | `NetStream-v6` | 80 | 3.5s |  |
+| 86 | `NetStream-v7` | 80 | 3.3s |  |
+| 87 | `NetStream-v8` | 80 | 24.0s |  |
+| 88 | `Number-v5` | 244 | 8.2s |  |
+| 89 | `Number-v6` | 239 | 8.1s |  |
+| 90 | `Number-v7` | 237 | 8.2s |  |
+| 91 | `Number-v8` | 237 | 2.3s |  |
+| 92 | `Object-v5` | 145 | 5.3s |  |
+| 93 | `Object-v5__fp18` | 145 | 1.9s |  |
+| 94 | `Object-v6` | 333 | 11.6s |  |
+| 95 | `Object-v6__fp18` | 333 | 1.9s |  |
+| 96 | `Object-v7` | 333 | 15.2s |  |
+| 97 | `Object-v7__fp18` | 333 | 2.6s |  |
+| 98 | `Object-v8` | 333 | 3.7s |  |
+| 99 | `Object-v8__fp18` | 333 | 2.6s |  |
+| 100 | `Point-v5` | 7 | 3.4s |  |
+| 101 | `Point-v6` | 7 | 1.6s |  |
+| 102 | `Point-v7` | 7 | 3.0s |  |
+| 103 | `Point-v8` | 193 | 23.4s |  |
+| 104 | `Random-v5` | 30 | 2.7s |  |
+| 105 | `Random-v6` | 30 | 1.2s |  |
+| 106 | `Random-v7` | 30 | 2.5s |  |
+| 107 | `Random-v8` | 30 | 2.0s |  |
+| 108 | `Rectangle-v5` | 7 | 2.4s |  |
+| 109 | `Rectangle-v6` | 7 | 1.2s |  |
+| 110 | `Rectangle-v7` | 7 | 2.1s |  |
+| 111 | `Rectangle-v8` | 166 | 6.6s |  |
+| 112 | `Selection-v5` | 21 | 2.4s |  |
+| 113 | `Selection-v6` | 125 | 4.9s |  |
+| 114 | `Selection-v7` | 125 | 4.6s |  |
+| 115 | `Selection-v8` | 125 | 27.1s |  |
+| 116 | `Sound-v5` | 100 | 5.6s |  |
+| 117 | `Sound-v6` | 121 | 6.5s |  |
+| 118 | `Sound-v7` | 121 | 5.4s |  |
+| 119 | `Sound-v8` | 121 | 2.7s |  |
+| 120 | `Stage-v5` | 38 | 3.4s |  |
+| 121 | `String-v6` | 377 | 17.8s |  |
+| 122 | `String-v7` | 377 | 17.2s |  |
+| 123 | `String-v8` | 377 | 2.7s |  |
+| 124 | `System-v5` | 67 | 4.0s |  |
+| 125 | `System-v6` | 100 | 4.7s |  |
+| 126 | `System-v7` | 101 | 4.7s |  |
+| 127 | `System-v8` | 101 | 2.4s |  |
+| 128 | `TextField-v5` | 12 | 2.9s |  |
+| 129 | `TextFieldHTML-v5` | 6 | 2.9s |  |
+| 130 | `TextFieldHTML-v6` | 37 | 3.6s |  |
+| 131 | `TextFieldHTML-v7` | 37 | 3.2s |  |
+| 132 | `TextFieldHTML-v8` | 37 | 2.4s |  |
+| 133 | `TextFormat-v5` | 128 | 6.0s |  |
+| 134 | `TextFormat-v6` | 128 | 1.5s |  |
+| 135 | `TextSnapshot-v5` | 7 | 26.5s |  |
+| 136 | `TextSnapshot-v6` | 173 | 9.2s |  |
+| 137 | `TextSnapshot-v7` | 173 | 8.9s |  |
+| 138 | `TextSnapshot-v8` | 173 | 2.9s |  |
+| 139 | `Transform-v5` | 7 | 3.3s |  |
+| 140 | `Transform-v6` | 7 | 2.8s |  |
+| 141 | `Transform-v7` | 7 | 2.9s |  |
+| 142 | `Try-v5` | 20 | 4.3s |  |
+| 143 | `Try-v6` | 20 | 1.6s |  |
+| 144 | `Try-v7` | 20 | 4.0s |  |
+| 145 | `Try-v8` | 20 | 21.2s |  |
+| 146 | `Video-v5` | 7 | 2.2s |  |
+| 147 | `Video-v6` | 85 | 3.4s |  |
+| 148 | `Video-v7` | 85 | 3.1s |  |
+| 149 | `Video-v8` | 85 | 1.9s |  |
+| 150 | `XML-v6` | 486 | 13.1s |  |
+| 151 | `XML-v7` | 486 | 12.4s |  |
+| 152 | `XMLNode-v5` | 207 | 10.2s |  |
+| 153 | `XMLNode-v6` | 207 | 10.2s |  |
+| 154 | `XMLNode-v7` | 207 | 8.9s |  |
+| 155 | `XMLNode-v8` | 207 | 3.1s |  |
+| 156 | `XMLSocket-v5` | 35 | 16.7s |  |
+| 157 | `XMLSocket-v6` | 35 | 2.9s |  |
+| 158 | `XMLSocket-v7` | 35 | 2.3s |  |
+| 159 | `XMLSocket-v8` | 35 | 1.9s |  |
+| 160 | `argstest-v5` | 4 | 2.2s |  |
+| 161 | `array-v5` | 560 | 43.0s |  |
+| 162 | `array-v6` | 644 | 28.7s |  |
+| 163 | `array-v7` | 654 | 30.1s |  |
+| 164 | `array-v8` | 654 | 3.3s |  |
+| 165 | `case-v5` | 39 | 2.8s |  |
+| 166 | `case-v6` | 73 | 3.4s |  |
+| 167 | `case-v7` | 67 | 3.2s |  |
+| 168 | `case-v8` | 67 | 2.0s |  |
+| 169 | `delete-v5` | 61 | 2.9s |  |
+| 170 | `delete-v6` | 61 | 2.5s |  |
+| 171 | `delete-v7` | 61 | 2.7s |  |
+| 172 | `delete-v8` | 61 | 2.0s |  |
+| 173 | `enumerate-v5` | 6 | 21.6s |  |
+| 174 | `enumerate-v6` | 49 | 3.2s |  |
+| 175 | `enumerate-v7` | 49 | 2.9s |  |
+| 176 | `enumerate-v8` | 49 | 1.9s |  |
+| 177 | `flash-v5` | 10 | 2.4s |  |
+| 178 | `flash-v6` | 10 | 2.3s |  |
+| 179 | `flash-v7` | 10 | 2.0s |  |
+| 180 | `flash-v8` | 41 | 2.9s |  |
+| 181 | `getvariable-v5` | 58 | 3.2s |  |
+| 182 | `getvariable-v6` | 64 | 3.2s |  |
+| 183 | `getvariable-v7` | 64 | 4.1s |  |
+| 184 | `getvariable-v8` | 64 | 2.5s |  |
+| 185 | `ops-v5` | 260 | 10.2s |  |
+| 186 | `ops-v6` | 260 | 9.8s |  |
+| 187 | `ops-v7` | 262 | 10.2s |  |
+| 188 | `ops-v8` | 262 | 2.5s |  |
+| 189 | `setProperty-v5` | 52 | 28.1s |  |
+| 190 | `setProperty-v6` | 52 | 4.5s |  |
+| 191 | `setProperty-v7` | 52 | 4.1s |  |
+| 192 | `setProperty-v8` | 52 | 3.1s |  |
+| 193 | `swap-v5` | 7 | 3.3s |  |
+| 194 | `swap-v6` | 7 | 1.6s |  |
+| 195 | `swap-v7` | 7 | 3.0s |  |
+| 196 | `swap-v8` | 7 | 2.8s |  |
+| 197 | `targetPath-v5` | 12 | 30.9s |  |
+| 198 | `targetPath-v6` | 23 | 3.9s |  |
+| 199 | `targetPath-v7` | 23 | 3.6s |  |
+| 200 | `targetPath-v8` | 23 | 3.1s |  |
+| 201 | `toString_valueOf-v5` | 137 | 7.6s |  |
+| 202 | `toString_valueOf-v6` | 155 | 8.0s |  |
+| 203 | `toString_valueOf-v7` | 155 | 7.6s |  |
+| 204 | `toString_valueOf-v8` | 155 | 3.2s |  |
+| 205 | `with-v5` | 49 | 5.7s |  |
+| 206 | `with-v6` | 107 | 7.1s |  |
+| 207 | `with-v7` | 107 | 6.7s |  |
+| 208 | `with-v8` | 107 | 3.5s |  |
 
 ## Ruffle-Matched Tests
 
-**96 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
+**101 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
@@ -282,61 +289,66 @@
 | 39 | `MovieClip-v8__fp14` | 3 | 66 | 2.8s |  |
 | 40 | `MovieClip-v8__fp19` | 781 | 786 | 2.8s |  |
 | 41 | `MovieClip-v8__fp9` | 10 | 69 | 2.8s |  |
-| 42 | `Object-v5__fp19` | 5 | 7 | 1.8s |  |
-| 43 | `Object-v5__fp9` | 5 | 7 | 1.8s |  |
-| 44 | `Object-v6__fp19` | 5 | 24 | 2.0s |  |
-| 45 | `Object-v6__fp9` | 5 | 24 | 38.8s |  |
-| 46 | `Object-v7__fp19` | 5 | 15 | 2.6s |  |
-| 47 | `Object-v7__fp9` | 5 | 15 | 2.6s |  |
-| 48 | `Object-v8__fp19` | 5 | 15 | 2.6s |  |
-| 49 | `Object-v8__fp9` | 5 | 15 | 2.6s |  |
-| 50 | `Stage-v6` | 14 | 14 | 3.7s |  |
-| 51 | `Stage-v6__fp10` | 13 | 13 | 1.9s |  |
-| 52 | `Stage-v6__fp9` | 12 | 12 | 1.9s |  |
-| 53 | `Stage-v7` | 14 | 14 | 3.5s |  |
-| 54 | `Stage-v7__fp10` | 13 | 13 | 2.0s |  |
-| 55 | `Stage-v7__fp9` | 12 | 12 | 2.0s |  |
-| 56 | `Stage-v8` | 14 | 14 | 26.1s |  |
-| 57 | `Stage-v8__fp10` | 13 | 13 | 2.0s |  |
-| 58 | `Stage-v8__fp9` | 12 | 12 | 2.0s |  |
-| 59 | `String-v5` | 8 | 21 | 16.7s |  |
-| 60 | `TextField-v6` | 15 | 55 | 36.3s |  |
-| 61 | `TextField-v6__fp13` | 15 | 55 | 2.0s |  |
-| 62 | `TextField-v6__fp14` | 17 | 57 | 2.1s |  |
-| 63 | `TextField-v6__fp16` | 17 | 57 | 2.1s |  |
-| 64 | `TextField-v6__fp9` | 17 | 57 | 2.0s |  |
-| 65 | `TextField-v7` | 15 | 45 | 21.1s |  |
-| 66 | `TextField-v7__fp13` | 15 | 45 | 2.1s |  |
-| 67 | `TextField-v7__fp14` | 17 | 47 | 2.1s |  |
-| 68 | `TextField-v7__fp16` | 17 | 47 | 2.1s |  |
-| 69 | `TextField-v7__fp9` | 17 | 47 | 2.1s |  |
-| 70 | `TextField-v8` | 14 | 44 | 19.9s |  |
-| 71 | `TextField-v8__fp13` | 14 | 44 | 2.0s |  |
-| 72 | `TextField-v8__fp14` | 16 | 46 | 46.7s |  |
-| 73 | `TextField-v8__fp16` | 16 | 46 | 2.4s |  |
-| 74 | `TextField-v8__fp9` | 16 | 46 | 2.4s |  |
-| 75 | `TextFormat-v7` | 38 | 38 | 7.6s |  |
-| 76 | `TextFormat-v8` | 36 | 36 | 7.5s |  |
-| 77 | `TextFormat-v8__fp9` | 36 | 36 | 2.1s |  |
-| 78 | `Transform-v8` | 7 | 7 | 6.4s |  |
-| 79 | `Transform-v8__fp9` | 7 | 7 | 2.5s |  |
-| 80 | `XML-v5` | 9 | 66 | 11.6s |  |
-| 81 | `XML-v8` | 21 | 103 | 4.1s |  |
-| 82 | `XMLNode-v5__fp10` | 21 | 41 | 2.5s |  |
-| 83 | `XMLNode-v5__fp9` | 22 | 41 | 2.5s |  |
-| 84 | `XMLNode-v6__fp10` | 21 | 41 | 2.5s |  |
-| 85 | `XMLNode-v6__fp9` | 22 | 41 | 2.5s |  |
-| 86 | `XMLNode-v7__fp10` | 21 | 41 | 1.7s |  |
-| 87 | `XMLNode-v7__fp9` | 22 | 41 | 1.7s |  |
-| 88 | `XMLNode-v8__fp9` | 3 | 22 | 2.5s |  |
-| 89 | `flash-v8__fp9` | 4 | 5 | 1.6s |  |
-| 90 | `ops-v5__fp9` | 12 | 19 | 2.1s |  |
-| 91 | `ops-v6__fp9` | 12 | 21 | 2.1s |  |
-| 92 | `ops-v7__fp9` | 12 | 21 | 2.0s |  |
-| 93 | `setProperty-v5__fp9` | 6 | 49 | 2.4s |  |
-| 94 | `setProperty-v6__fp9` | 6 | 49 | 2.4s |  |
-| 95 | `setProperty-v7__fp9` | 6 | 49 | 2.4s |  |
-| 96 | `setProperty-v8__fp9` | 6 | 49 | 2.4s |  |
+| 42 | `MovieClipLoader-v7` | 118 | 118 | 4.0s |  |
+| 43 | `MovieClipLoader-v8` | 118 | 118 | 2.8s |  |
+| 44 | `NetConnection-v6__fp9` | 5 | 50 | 1.6s |  |
+| 45 | `NetConnection-v7__fp9` | 5 | 46 | 1.7s |  |
+| 46 | `NetConnection-v8__fp9` | 5 | 46 | 1.6s |  |
+| 47 | `Object-v5__fp19` | 5 | 7 | 1.8s |  |
+| 48 | `Object-v5__fp9` | 5 | 7 | 1.8s |  |
+| 49 | `Object-v6__fp19` | 5 | 24 | 2.0s |  |
+| 50 | `Object-v6__fp9` | 5 | 24 | 38.8s |  |
+| 51 | `Object-v7__fp19` | 5 | 15 | 2.6s |  |
+| 52 | `Object-v7__fp9` | 5 | 15 | 2.6s |  |
+| 53 | `Object-v8__fp19` | 5 | 15 | 2.6s |  |
+| 54 | `Object-v8__fp9` | 5 | 15 | 2.6s |  |
+| 55 | `Stage-v6` | 14 | 14 | 3.7s |  |
+| 56 | `Stage-v6__fp10` | 13 | 13 | 1.9s |  |
+| 57 | `Stage-v6__fp9` | 12 | 12 | 1.9s |  |
+| 58 | `Stage-v7` | 14 | 14 | 3.5s |  |
+| 59 | `Stage-v7__fp10` | 13 | 13 | 2.0s |  |
+| 60 | `Stage-v7__fp9` | 12 | 12 | 2.0s |  |
+| 61 | `Stage-v8` | 14 | 14 | 26.1s |  |
+| 62 | `Stage-v8__fp10` | 13 | 13 | 2.0s |  |
+| 63 | `Stage-v8__fp9` | 12 | 12 | 2.0s |  |
+| 64 | `String-v5` | 8 | 21 | 16.7s |  |
+| 65 | `TextField-v6` | 15 | 55 | 36.3s |  |
+| 66 | `TextField-v6__fp13` | 15 | 55 | 2.0s |  |
+| 67 | `TextField-v6__fp14` | 17 | 57 | 2.1s |  |
+| 68 | `TextField-v6__fp16` | 17 | 57 | 2.1s |  |
+| 69 | `TextField-v6__fp9` | 17 | 57 | 2.0s |  |
+| 70 | `TextField-v7` | 15 | 45 | 21.1s |  |
+| 71 | `TextField-v7__fp13` | 15 | 45 | 2.1s |  |
+| 72 | `TextField-v7__fp14` | 17 | 47 | 2.1s |  |
+| 73 | `TextField-v7__fp16` | 17 | 47 | 2.1s |  |
+| 74 | `TextField-v7__fp9` | 17 | 47 | 2.1s |  |
+| 75 | `TextField-v8` | 14 | 44 | 19.9s |  |
+| 76 | `TextField-v8__fp13` | 14 | 44 | 2.0s |  |
+| 77 | `TextField-v8__fp14` | 16 | 46 | 46.7s |  |
+| 78 | `TextField-v8__fp16` | 16 | 46 | 2.4s |  |
+| 79 | `TextField-v8__fp9` | 16 | 46 | 2.4s |  |
+| 80 | `TextFormat-v7` | 38 | 38 | 7.6s |  |
+| 81 | `TextFormat-v8` | 36 | 36 | 7.5s |  |
+| 82 | `TextFormat-v8__fp9` | 36 | 36 | 2.1s |  |
+| 83 | `Transform-v8` | 7 | 7 | 6.4s |  |
+| 84 | `Transform-v8__fp9` | 7 | 7 | 2.5s |  |
+| 85 | `XML-v5` | 9 | 66 | 11.6s |  |
+| 86 | `XML-v8` | 21 | 103 | 4.1s |  |
+| 87 | `XMLNode-v5__fp10` | 21 | 41 | 2.5s |  |
+| 88 | `XMLNode-v5__fp9` | 22 | 41 | 2.5s |  |
+| 89 | `XMLNode-v6__fp10` | 21 | 41 | 2.5s |  |
+| 90 | `XMLNode-v6__fp9` | 22 | 41 | 2.5s |  |
+| 91 | `XMLNode-v7__fp10` | 21 | 41 | 1.7s |  |
+| 92 | `XMLNode-v7__fp9` | 22 | 41 | 1.7s |  |
+| 93 | `XMLNode-v8__fp9` | 3 | 22 | 2.5s |  |
+| 94 | `flash-v8__fp9` | 4 | 5 | 1.6s |  |
+| 95 | `ops-v5__fp9` | 12 | 19 | 2.1s |  |
+| 96 | `ops-v6__fp9` | 12 | 21 | 2.1s |  |
+| 97 | `ops-v7__fp9` | 12 | 21 | 2.0s |  |
+| 98 | `setProperty-v5__fp9` | 6 | 49 | 2.4s |  |
+| 99 | `setProperty-v6__fp9` | 6 | 49 | 2.4s |  |
+| 100 | `setProperty-v7__fp9` | 6 | 49 | 2.4s |  |
+| 101 | `setProperty-v8__fp9` | 6 | 49 | 2.4s |  |
 
 ## Near-Passing Tests
 

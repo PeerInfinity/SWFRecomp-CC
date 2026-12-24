@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 8m 18s
+**Run Duration**: 8m 39s
 
 **Filtered**: 0 tests ignored out of 22 available
 
@@ -12,13 +12,13 @@
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 21 |
-| Passing | **19** (90.5%) |
+| Total tests | 22 |
+| Passing | **20** (90.9%) |
 | Ruffle-matched | 1 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **20** (95.2%) |
+| Effective pass | **21** (95.5%) |
 | Failing | 1 |
-| Total expected lines | 138 |
-| Matching lines | 128 (92.8%) |
+| Total expected lines | 139 |
+| Matching lines | 129 (92.8%) |
 | Mismatched lines | 10 |
 
 ### Failure Breakdown
@@ -29,7 +29,7 @@
 
 ## Passing Tests
 
-**19 tests passing**
+**20 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
@@ -44,14 +44,15 @@
 | 9 | `jump_after_end` | 3 | 20.8s |  |
 | 10 | `jump_to_prev_block` | 1 | 16.6s |  |
 | 11 | `missing_bitmap` | 0 | 26.2s |  |
-| 12 | `registers` | 36 | 22.3s |  |
-| 13 | `tags_after_last_showframe` | 1 | 18.4s |  |
-| 14 | `trace-as2/arguments` | 8 | 23.9s |  |
-| 15 | `trace-as2/root_onload` | 4 | 19.4s |  |
-| 16 | `trace-as2/shortstack` | 2 | 25.1s |  |
-| 17 | `trace-as2/super` | 8 | 25.6s |  |
-| 18 | `trace-as2/this` | 8 | 19.8s |  |
-| 19 | `zeroframe_definesprite` | 3 | 26.4s |  |
+| 12 | `mixed-bytecode-as2` | 1 | 20.6s |  |
+| 13 | `registers` | 36 | 22.3s |  |
+| 14 | `tags_after_last_showframe` | 1 | 18.4s |  |
+| 15 | `trace-as2/arguments` | 8 | 23.9s |  |
+| 16 | `trace-as2/root_onload` | 4 | 19.4s |  |
+| 17 | `trace-as2/shortstack` | 2 | 25.1s |  |
+| 18 | `trace-as2/super` | 8 | 25.6s |  |
+| 19 | `trace-as2/this` | 8 | 19.8s |  |
+| 20 | `zeroframe_definesprite` | 3 | 26.4s |  |
 
 ## Ruffle-Matched Tests
 

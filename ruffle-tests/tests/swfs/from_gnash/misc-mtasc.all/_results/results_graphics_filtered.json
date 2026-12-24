@@ -1,13 +1,11 @@
 {
   "metadata": {
-    "timestamp": "2026-12-23T23:04:30.072067+00:00",
+    "timestamp": "2026-12-24T00:32:33.381463+00:00",
     "git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
     "duration_seconds": 229.72,
     "total_available": 9,
-    "shards": 29,
+    "shards": 30,
     "expected_shards": 30,
-    "missing_shards": 1,
-    "incomplete": true,
     "ignored_count": 0,
     "filtered": true
   },

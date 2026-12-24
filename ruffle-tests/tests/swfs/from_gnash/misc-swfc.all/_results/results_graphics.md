@@ -1,22 +1,22 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-23 23:04 UTC
+**Date**: 2026-12-24 00:32 UTC
 
 **Git SHA**: `12953aa24a`
 
-**Run Duration**: 8m 42s
+**Run Duration**: 8m 44s
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 23 |
-| Passing | **16** (69.6%) |
+| Total tests | 24 |
+| Passing | **17** (70.8%) |
 | Ruffle-matched | 5 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **21** (91.3%) |
+| Effective pass | **22** (91.7%) |
 | Failing | 2 |
-| Total expected lines | 648 |
-| Matching lines | 589 (90.9%) |
+| Total expected lines | 660 |
+| Matching lines | 601 (91.1%) |
 | Mismatched lines | 59 |
 
 ### Failure Breakdown
@@ -27,7 +27,7 @@
 
 ## Passing Tests
 
-**16 tests passing**
+**17 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
@@ -38,15 +38,16 @@
 | 5 | `gotoFrameFromInterval2` | 23 | 20.1s |  |
 | 6 | `gotoFrameLabelAsFunction` | 6 | 25.7s |  |
 | 7 | `hello` | 4 | 21.7s |  |
-| 8 | `movieclip_destruction_test2` | 56 | 28.3s |  |
-| 9 | `movieclip_destruction_test3` | 18 | 17.2s |  |
-| 10 | `movieclip_destruction_test4` | 40 | 25.4s |  |
-| 11 | `opcode_guard_test2` | 24 | 18.3s |  |
-| 12 | `soft_reference_test1` | 45 | 26.6s |  |
-| 13 | `sound` | 7 | 20.0s |  |
-| 14 | `stackscope` | 11 | 26.6s |  |
-| 15 | `submoviegetvar` | 4 | 16.3s |  |
-| 16 | `swf4opcode` | 117 | 30.4s |  |
+| 8 | `mouse_drag_test` | 12 | 2.1s |  |
+| 9 | `movieclip_destruction_test2` | 56 | 28.3s |  |
+| 10 | `movieclip_destruction_test3` | 18 | 17.2s |  |
+| 11 | `movieclip_destruction_test4` | 40 | 25.4s |  |
+| 12 | `opcode_guard_test2` | 24 | 18.3s |  |
+| 13 | `soft_reference_test1` | 45 | 26.6s |  |
+| 14 | `sound` | 7 | 20.0s |  |
+| 15 | `stackscope` | 11 | 26.6s |  |
+| 16 | `submoviegetvar` | 4 | 16.3s |  |
+| 17 | `swf4opcode` | 117 | 30.4s |  |
 
 ## Ruffle-Matched Tests
 

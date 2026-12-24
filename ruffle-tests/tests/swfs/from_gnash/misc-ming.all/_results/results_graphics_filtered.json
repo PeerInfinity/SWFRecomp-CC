@@ -1,23 +1,21 @@
 {
   "metadata": {
-    "timestamp": "2026-12-23T23:04:30.074720+00:00",
+    "timestamp": "2026-12-24T00:32:33.384729+00:00",
     "git_sha": "12953aa24a8f1f534de9eb7121a318501e8a237b",
-    "duration_seconds": 2408.41,
+    "duration_seconds": 2435.82,
     "total_available": 120,
-    "shards": 29,
+    "shards": 30,
     "expected_shards": 30,
-    "missing_shards": 1,
-    "incomplete": true,
     "ignored_count": 1,
     "filtered": true
   },
-  "total": 115,
-  "pass": 80,
+  "total": 119,
+  "pass": 84,
   "ruffle_matched": 25,
   "fail": 10,
-  "pass_rate": 69.6,
-  "effective_pass": 105,
-  "effective_pass_rate": 91.3,
+  "pass_rate": 70.6,
+  "effective_pass": 109,
+  "effective_pass_rate": 91.6,
   "breakdown": {
     "output_mismatch": 10,
     "ruffle_matched": 25
@@ -1020,6 +1018,71 @@
         "matching_lines": 7
       },
       "duration": 2.97,
+      "status": "pass"
+    },
+    {
+      "test": "action_order/action_execution_order_test8-v5",
+      "phases": {
+        "recomp": 0.013,
+        "compile": 20.91,
+        "run": 0.39
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 11,
+        "expected_lines": 11,
+        "matching_lines": 11
+      },
+      "duration": 21.32,
+      "status": "pass"
+    },
+    {
+      "test": "action_order/action_execution_order_test8-v6",
+      "phases": {
+        "recomp": 0.012,
+        "compile": 0.634,
+        "run": 0.392
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 11,
+        "expected_lines": 11,
+        "matching_lines": 11
+      },
+      "duration": 1.04,
+      "status": "pass"
+    },
+    {
+      "test": "action_order/action_execution_order_test9",
+      "phases": {
+        "recomp": 0.012,
+        "compile": 1.802,
+        "run": 0.373
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 4,
+        "expected_lines": 4,
+        "matching_lines": 4
+      },
+      "duration": 2.19,
+      "status": "pass"
+    },
+    {
+      "test": "action_order/action_execution_order_test__fp9",
+      "subtest": "fp9",
+      "phases": {
+        "recomp": 0.013,
+        "compile": 2.346,
+        "run": 0.37
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 18,
+        "expected_lines": 18,
+        "matching_lines": 18
+      },
+      "duration": 2.73,
       "status": "pass"
     },
     {
