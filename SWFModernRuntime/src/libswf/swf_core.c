@@ -556,9 +556,19 @@ typedef struct {
     InputEventType type;
     float x, y;    // for mouse events (stage pixels)
     int code;      // for key events, text codepoint
+    int ascii;     // for key events: the character typed, 0 for none
     char ctrl[32]; // for TEXT_CONTROL
     char text[1024]; // for SET_CLIPBOARD_TEXT
 } InputEvent;
+
+// "<keyCode> <charCode> <location>". Key.getAscii() is the character, so "p"
+// gives 112 where the key code is 80. A line with the key code alone (older
+// scripts) falls back to the code when it is printable.
+static void parse_key_line(const char* args, InputEvent* ev)
+{
+    if (sscanf(args, "%d %d", &ev->code, &ev->ascii) < 2)
+        ev->ascii = (ev->code >= 32 && ev->code <= 126) ? ev->code : 0;
+}
 
 static InputEvent* g_events = NULL;
 static size_t g_event_count = 0;
@@ -597,9 +607,9 @@ void input_events_load(const char* path)
         else if (strncmp(line, "MOUSE_WHEEL ", 12) == 0)
             { sscanf(line + 12, "%d", &ev.code); ev.type = EV_MOUSE_WHEEL; }
         else if (strncmp(line, "KEY_DOWN ", 9) == 0)
-            { sscanf(line + 9, "%d", &ev.code); ev.type = EV_KEY_DOWN; }
+            { parse_key_line(line + 9, &ev); ev.type = EV_KEY_DOWN; }
         else if (strncmp(line, "KEY_UP ", 7) == 0)
-            { sscanf(line + 7, "%d", &ev.code); ev.type = EV_KEY_UP; }
+            { parse_key_line(line + 7, &ev); ev.type = EV_KEY_UP; }
         else if (strncmp(line, "TEXT_INPUT ", 11) == 0)
             { sscanf(line + 11, "%d", &ev.code); ev.type = EV_TEXT_INPUT; }
         else if (strncmp(line, "TEXT_CONTROL ", 13) == 0)
@@ -802,8 +812,7 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
             app_context->keys.toggled[ev->code] ^= 1;
         }
         app_context->keys.last_key_down = ev->code;
-        // ASCII value: printable ASCII range (32-126)
-        app_context->keys.last_key_ascii = (ev->code >= 32 && ev->code <= 126) ? ev->code : 0;
+        app_context->keys.last_key_ascii = ev->ascii;
         // Dispatch onClipEvent(keyDown) to all clips
         dispatch_clip_event_flag(app_context, CLIP_EVENT_KEY_DOWN);
         // Dispatch onKeyDown to focused MC (fires before Key broadcast)
@@ -887,7 +896,7 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
             app_context->keys.down[ev->code] = 0;
         // Update Key.getCode()/getAscii() for the keyUp event
         app_context->keys.last_key_down = ev->code;
-        app_context->keys.last_key_ascii = (ev->code >= 32 && ev->code <= 126) ? ev->code : 0;
+        app_context->keys.last_key_ascii = ev->ascii;
         // Dispatch onClipEvent(keyUp) to all clips
         dispatch_clip_event_flag(app_context, CLIP_EVENT_KEY_UP);
         // Dispatch onKeyUp to focused MC

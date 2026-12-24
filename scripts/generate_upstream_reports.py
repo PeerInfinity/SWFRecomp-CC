@@ -156,6 +156,9 @@ WEAK = {
         "Math-v7", "Math-v8", "ASnative-v5", "ASnative-v6", "ASnative-v7", "ASnative-v8")},
     "from_avmplus/as3/Types/Number/cos": _HOST,
     "avm2/error_1034_debug_string": "capture-host time zone in one `Date` line",
+    **{f"from_gnash/actionscript.all/Date-v{v}": "host settings: the golden was recorded in Central European Time, after April 2007"
+       for v in (5, 6, 7, 8)},
+    "from_gnash/misc-ming.all/NetStream-SquareTest": "one trailing space, and `num_ticks` 100 ends inside the second playback",
     "avm2/soundchannel_soundcomplete": "the golden was recorded with a sound device and ran two ticks longer",
     "avm1/global_instance_decls": "capture-host time zone in one `Date` line",
     **{f"avm1/{t}": _MCL for t in ("mcl_loadclip", "mcl_mislabeled_target", "mcl_target_gif87a", "mcl_target_gif89a",

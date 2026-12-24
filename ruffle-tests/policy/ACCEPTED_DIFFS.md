@@ -22,7 +22,7 @@ cannot portably replicate the specific UB values without introducing our own UB.
 
 ### `date` — NaN/Infinity year in multi-arg constructor (~9 diff pairs)
 
-> **B1 follow-up, 2026-11-28: REFUTED: these lines are deterministic Flash output, not UB.** Run with the test's timezone (`TZ=NPT-5:45`), FP32 reproduces the golden on every line except the 5 that print the current time (the oracle has no mocked clock). All 46 of our differing lines, this entry's included, are lines FP32 prints exactly as the golden does (e.g. `FullYear = -2147481678` where we print `NaN`). This is a real gap, so `date` is removed from `ignored_tests.txt`. Capture: `ruffle-tests/policy/captures/b1/``avm1_date.tz.txt`.
+> **B1 follow-up, 2026-11-28: REFUTED: these lines are deterministic Flash output, not UB.** Run with the test's timezone (`TZ=NPT-5:45`), FP32 reproduces the golden on every line except the 5 that print the current time (the oracle has no mocked clock). All 46 of our differing lines, this entry's included, are lines FP32 prints exactly as the golden does (e.g. `FullYear = -2147481678` where we print `NaN`). This is a real gap, so `date` is removed from `ignored_tests.txt`. Capture: `ruffle-tests/policy/captures/b1/``avm1_date.tz.txt`. **FIXED (s32 w1-gnash-core): `date.c` does the same int32 casts; `avm1/date` passes.**
 
 **Example diff:**
 ```
@@ -39,7 +39,7 @@ is possible without hardcoding UB-specific magic values.
 
 ### `date` — TimezoneOffset precision for extreme dates (~1 diff pair)
 
-> **B1 follow-up, 2026-11-28: REFUTED.** See the first `date` entry: FP32 reproduces this line exactly. A real gap.
+> **B1 follow-up, 2026-11-28: REFUTED.** See the first `date` entry: FP32 reproduces this line exactly. A real gap. **FIXED (s32 w1-gnash-core): `date.c` does the same int32 casts; `avm1/date` passes.**
 
 **Example diff:**
 ```
@@ -76,7 +76,7 @@ test expected output was generated.
 
 ### `date` — UTCHours at boundary −8.64e15 (~18 diff pairs)
 
-> **B1 follow-up, 2026-11-28: REFUTED: the golden is not internally inconsistent.** FP32 reproduces these lines exactly (see the first `date` entry). A real gap.
+> **B1 follow-up, 2026-11-28: REFUTED: the golden is not internally inconsistent.** FP32 reproduces these lines exactly (see the first `date` entry). A real gap. **FIXED (s32 w1-gnash-core): `date.c` does the same int32 casts; `avm1/date` passes.**
 
 **Example diff:**
 ```
@@ -253,7 +253,7 @@ the diff and prefer the spec-correct behavior.
 
 ### `date` — Infinity getter values (~14 diff pairs)
 
-> **B1 follow-up, 2026-11-28: REFUTED: Flash's output here is deterministic.** FP32 reproduces these lines exactly (see the first `date` entry). A real gap.
+> **B1 follow-up, 2026-11-28: REFUTED: Flash's output here is deterministic.** FP32 reproduces these lines exactly (see the first `date` entry). A real gap. **FIXED (s32 w1-gnash-core): `date.c` does the same int32 casts; `avm1/date` passes.**
 
 **Example diff:**
 ```
@@ -1175,10 +1175,10 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | Test | Category | Diff pairs | Decision |
 |------|----------|-----------|----------|
 | ~~`display_object_properties`~~ | ~~Graphics: MSAA edge AA vs Flash analytic/hairline~~ | ~~192 img px~~ | **STALE — image comparison now PASSES** (re-confirmed at baseline `1f8396f57`, run `31090651530`); kept for the mechanism only |
-| ~~`date`~~ | ~~Platform UB (NaN/Infinity year cast)~~ | ~9 | **REFUTED (B1 follow-up): FP32 reproduces it; real gap, un-ignored** |
-| ~~`date`~~ | ~~Float precision (TimezoneOffset extreme dates)~~ | ~1 | **REFUTED (B1 follow-up)** |
-| ~~`date`~~ | ~~Inconsistent expected output (UTCHours at −8.64e15)~~ | ~18 | **REFUTED (B1 follow-up): FP32 prints these lines** |
-| ~~`date`~~ | ~~Flash UB (Infinity getter values)~~ | ~14 | **REFUTED (B1 follow-up): Flash is deterministic here** |
+| ~~`date`~~ | ~~Platform UB (NaN/Infinity year cast)~~ | ~9 | **REFUTED (B1 follow-up): FP32 reproduces it; un-ignored; fixed in s32** |
+| ~~`date`~~ | ~~Float precision (TimezoneOffset extreme dates)~~ | ~1 | **REFUTED (B1 follow-up); fixed in s32** |
+| ~~`date`~~ | ~~Inconsistent expected output (UTCHours at −8.64e15)~~ | ~18 | **REFUTED (B1 follow-up): FP32 prints these lines; fixed in s32** |
+| ~~`date`~~ | ~~Flash UB (Infinity getter values)~~ | ~14 | **REFUTED (B1 follow-up): Flash is deterministic here; fixed in s32** |
 | ~~`array_sort`~~ | ~~Flash quirk (non-ASCII CASEINSENSITIVE ordering)~~ | 0 | **OBSOLETE: passes; FP32 == golden** |
 | ~~`array_sort`~~ | ~~Flash quirk (sortOn multi-key DESCENDING flag)~~ | 0 | **OBSOLETE: passes; FP32 == golden** |
 | ~~`movieclip_getbounds`~~ | ~~Float precision (morph getBounds matrix)~~ | 0 | **OBSOLETE: passes; FP32 == golden** |

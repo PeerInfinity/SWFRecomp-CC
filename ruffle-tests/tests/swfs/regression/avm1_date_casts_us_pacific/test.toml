@@ -1,0 +1,8 @@
+# gnash's Date.as (SWF 8 build, copied from from_gnash/actionscript.all/Date-v8), run in US Pacific time.
+# output.txt is Flash Player 32's own output on a US Pacific host (Linux debug projector, November 2026):
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/from_gnash__actionscript.all__Date-v8.r1.txt
+# Pins the int32 casts of the Date arithmetic (lines 345 to 349 of Date.as) and the zone's standard/summer
+# offsets when "now" is not in February.
+num_ticks = 30
+mock_date_time = 1795593600000
+mock_timezone = "PST8PDT,M3.2.0,M11.1.0"

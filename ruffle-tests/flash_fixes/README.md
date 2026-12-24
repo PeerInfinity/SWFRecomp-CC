@@ -41,7 +41,7 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
 
 Every entry has an upstream report, a self-contained write-up for the Ruffle developers (test, Ruffle's golden, the
 FP32 capture, the diff, the capture method): see the **[upstream reports index](../upstream-reports/README.md)**, which
-also lists all 129 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
+also lists all 135 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
 `python3 ruffle-tests/apply_flash_fixes.py --check` enforces the coverage (it exits 1 while an entry's test has no
 report, a report outlives its entry, or the index counts disagree; no download needed), and the weekly full CI run
 reports any drift from a fresh generation in its job summary. The table below groups entries by batch and is not exhaustive;
@@ -80,6 +80,8 @@ reports any drift from a fresh generation in its job summary. The table below gr
 | host batch: gnash `Camera-v6..8`, `Microphone-v6..8`, `Math-v5..8`, `ASnative-v5..8`; `from_avmplus/as3/Types/Number/cos` | `output.txt` | 2026-12-24 | s28 trace-provenance `*.r1.txt` (FP32 Linux). The upstream files are real Flash too, from Windows or a machine with a device; they are kept as `output.recorded-on-another-host.txt` | 15 × `ruffle_matched` → pass | [index](../upstream-reports/README.md) |
 | `avm2/error_1034_debug_string`, `avm2/soundchannel_soundcomplete` | `test.toml` | 2026-12-24 | s32 w1-platform-rows report | time zone of the recording; sound on and 27 ticks. 2 × `ruffle_matched` → pass (sound: graphics mode only) | [index](../upstream-reports/README.md) |
 | `from_shumway/flash_net_SharedObject` | `output.txt` | 2026-12-24 | s28 trace-provenance (Linux) == s32 `wave-1-captures/SharedObject.win.txt` (Windows): size 50, the golden says 24 | `ruffle_matched` → pass | [flash_net_SharedObject](../upstream-reports/from_shumway/flash_net_SharedObject.md) |
+| gnash `Date-v5..8` | `test.toml` | 2026-12-24 | s32 w1-gnash-core report; s28 trace-provenance `Date-v*.r1.txt` | time zone and clock of the recording. 4 × `ruffle_matched` → pass | [index](../upstream-reports/README.md) |
+| gnash `NetStream-SquareTest` | `output.txt`, `test.toml` | 2026-12-24 | s28 trace-provenance `NetStream-SquareTest.r1.txt` line 141 (trailing space); `num_ticks` 160 | `ruffle_matched` → pass | [NetStream-SquareTest](../upstream-reports/from_gnash/misc-ming.all/NetStream-SquareTest.md) |
 
 **Graded** in run `45547012629` at `7c3cfdcb7` (results `e1425f417`) vs `cb14cd063`: 0 status moves in either axis.
 Excess channels vs the new Flash goldens:

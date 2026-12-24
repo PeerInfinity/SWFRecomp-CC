@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 129,
+ "fixes_entries": 135,
  "reports": [
   {
    "test": "avm1/form_loader_encoding_2",
@@ -435,6 +435,38 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_gnash/actionscript.all/Date-v5",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Date-v5.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Date-v6",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Date-v6.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Date-v7",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Date-v7.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/Date-v8",
+   "source": "flash_fixes",
+   "kind": "config",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/Date-v8.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_gnash/actionscript.all/Math-v5",
    "source": "flash_fixes",
    "kind": "trace",
@@ -489,6 +521,14 @@
    "strength": "host-dependent or trivial",
    "report": "from_gnash/actionscript.all/Microphone-v8.md",
    "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/NetStream-SquareTest",
+   "source": "flash_fixes",
+   "kind": "toml/trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/NetStream-SquareTest.md",
+   "fixes_entries": 2
   },
   {
    "test": "from_gnash/misc-ming.all/action_order/ActionOrderTest3",

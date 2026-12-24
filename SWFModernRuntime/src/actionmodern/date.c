@@ -51,6 +51,23 @@ static int g_date_tza_init = 0;
 
 static double date_day(double t) { return floor(t / DATE_MS_PER_DAY); }
 
+// The player's double -> int32 cast: truncates, and gives INT32_MIN for NaN, the infinities and
+// every value outside the int32 range (x86 cvttsd2si). Written out so that it is not C UB.
+static int32_t date_cast_i32(double x) {
+	if (!(x > -2147483649.0 && x < 2147483648.0)) return INT32_MIN;
+	return (int32_t)x;
+}
+
+// Wrapping int32 addition (the cast result above can sit at the edge of the range).
+static int32_t date_add_i32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a + (uint32_t)b); }
+
+// Remainder as the getters compute it: cast first, then add `m` once if it is negative. A
+// non-finite `x` therefore gives INT32_MIN + m, which is what Flash prints for `new Date(Infinity)`.
+static int32_t date_rem_i32(double x, int32_t m) {
+	int32_t r = date_cast_i32(fmod(x, (double)m));
+	return r < 0 ? date_add_i32(r, m) : r;
+}
+
 static double date_time_within_day(double t) {
 	double r = fmod(t, DATE_MS_PER_DAY);
 	if (r < 0) r += DATE_MS_PER_DAY;
@@ -72,15 +89,23 @@ static double date_time_from_year(double y) {
 	return DATE_MS_PER_DAY * date_day_from_year(y);
 }
 
+// The search runs on int32 years, starting from two estimates that go through the cast above.
+// Below the int32 range both estimates collapse to INT32_MIN + 1970: that is the year Flash
+// reports (-2147481678) for a non-finite time and for a year that overflowed.
 static double date_year_from_time(double t) {
-	// Binary search for the year
 	double day = date_day(t);
-	// Approximate year
-	double y = floor(day / 365.2425) + 1970.0;
-	// Adjust: find the year such that day_from_year(y) <= day < day_from_year(y+1)
-	while (date_day_from_year(y + 1) <= day) y++;
-	while (date_day_from_year(y) > day) y--;
-	return y;
+	int32_t low = date_add_i32(date_cast_i32(floor(day / (t < 0.0 ? 365.0 : 366.0))), 1970);
+	int32_t high = date_add_i32(date_cast_i32(ceil(day / (t < 0.0 ? 366.0 : 365.0))), 1970);
+	while (low < high) {
+		int32_t pivot = date_cast_i32(((double)low + (double)high) / 2.0);
+		if (date_time_from_year((double)pivot) <= t) {
+			if (date_time_from_year((double)pivot + 1.0) > t) return (double)pivot;
+			low = pivot + 1;
+		} else {
+			high = pivot - 1;
+		}
+	}
+	return (double)low;
 }
 
 static int date_in_leap_year(double t) {
@@ -89,7 +114,7 @@ static int date_in_leap_year(double t) {
 }
 
 static int date_day_within_year(double t) {
-	return (int)(date_day(t) - date_day_from_year(date_year_from_time(t)));
+	return date_cast_i32(date_day(t) - date_day_from_year(date_year_from_time(t)));
 }
 
 static const int date_month_start[2][13] = {
@@ -110,41 +135,17 @@ static int date_date_from_time(double t) {
 	int dwy = date_day_within_year(t);
 	int leap = date_in_leap_year(t);
 	int m = date_month_from_time(t);
-	return dwy - date_month_start[leap][m] + 1;
+	return date_add_i32(dwy, 1 - date_month_start[leap][m]);
 }
 
-static int date_week_day(double t) {
-	double d = fmod(date_day(t) + 4.0, 7.0); // Jan 1 1970 = Thursday (4)
-	if (d < 0) d += 7.0;
-	return (int)d;
-}
+static int date_week_day(double t) { return date_rem_i32(date_day(t) + 4.0, 7); } // 1 Jan 1970 = Thursday (4)
 
-static double date_hour_from_time(double t) { return fmod(floor(t / DATE_MS_PER_HOUR), 24.0); }
-static double date_min_from_time(double t) { return fmod(floor(t / DATE_MS_PER_MINUTE), 60.0); }
-static double date_sec_from_time(double t) { return fmod(floor(t / DATE_MS_PER_SECOND), 60.0); }
-static double date_ms_from_time(double t) { return floor(fmod(t, DATE_MS_PER_SECOND)); }
-
-// Fix negative modular results and -0 for time components
-static double date_hour_from_time_safe(double t) {
-	double r = date_hour_from_time(t);
-	if (r < 0) r += 24.0;
-	return r + 0.0;
-}
-static double date_min_from_time_safe(double t) {
-	double r = date_min_from_time(t);
-	if (r < 0) r += 60.0;
-	return r + 0.0;
-}
-static double date_sec_from_time_safe(double t) {
-	double r = date_sec_from_time(t);
-	if (r < 0) r += 60.0;
-	return r + 0.0;
-}
-static double date_ms_from_time_safe(double t) {
-	double r = date_ms_from_time(t);
-	if (r < 0) r += 1000.0;
-	return r + 0.0;
-}
+// The hour is taken half a millisecond late: Flash prints UTC hour 0, minute 59, second 59.999
+// for a time that ends 1 ms before the hour and is too large for the double to hold the half.
+static double date_hour_from_time_safe(double t) { return date_rem_i32(floor((t + 0.5) / DATE_MS_PER_HOUR), 24); }
+static double date_min_from_time_safe(double t) { return date_rem_i32(floor(t / DATE_MS_PER_MINUTE), 60); }
+static double date_sec_from_time_safe(double t) { return date_rem_i32(floor(t / DATE_MS_PER_SECOND), 60); }
+static double date_ms_from_time_safe(double t) { return date_rem_i32(t, 1000); }
 
 static double date_make_time(double hour, double min, double sec, double ms) {
 	if (!isfinite(hour) || !isfinite(min) || !isfinite(sec) || !isfinite(ms)) {
@@ -155,11 +156,12 @@ static double date_make_time(double hour, double min, double sec, double ms) {
 }
 
 static double date_make_day(double year, double month, double date_d) {
-	if (!isfinite(year) || !isfinite(month)) return NAN;
-	year = trunc(year);
+	// Only the year goes through the int32 cast: a NaN or infinite year is a (very early) year,
+	// a NaN or infinite month makes the day NaN.
+	if (!isfinite(month)) return NAN;
 	month = trunc(month);
 	if (isfinite(date_d)) date_d = trunc(date_d);
-	double y = year + floor(month / 12.0);
+	double y = (double)date_cast_i32(trunc(year) + floor(month / 12.0));
 	double m = fmod(month, 12.0);
 	if (m < 0) m += 12.0;
 	int mi = (int)m;
@@ -198,8 +200,9 @@ static void date_ensure_tza(void) {
 #else
 	double base = (double) time(NULL) * 1000.0;
 #endif
-	double jan = date_c_offset_ms_at(base - 33.0 * DATE_MS_PER_DAY);
-	double jul = date_c_offset_ms_at(base + 148.0 * DATE_MS_PER_DAY);
+	double year_start = date_time_from_year(date_year_from_time(base));
+	double jan = date_c_offset_ms_at(year_start + DATE_MS_PER_DAY);
+	double jul = date_c_offset_ms_at(year_start + 182.0 * DATE_MS_PER_DAY);
 	if (isnan(jan)) jan = 0.0;
 	if (isnan(jul)) jul = jan;
 	g_date_local_tza_ms = jan < jul ? jan : jul;
@@ -214,15 +217,15 @@ static double date_dst_ta(double t) {
 	return off - g_date_local_tza_ms;
 }
 
-// Full offset (standard + DST) at UTC instant t, in ms.
-static double date_offset_ms_at_utc(double t) {
-	date_ensure_tza();
-	return g_date_local_tza_ms + date_dst_ta(t);
-}
-
 static double date_utc_to_local(double t) {
 	date_ensure_tza();
 	return t + g_date_local_tza_ms + date_dst_ta(t);
+}
+
+// Offset from UTC in minutes, as the player computes it: from the difference of the two times. For
+// a time too large to hold single milliseconds the result has a fraction (345.0027 for 345).
+static double date_offset_minutes(double t) {
+	return (date_utc_to_local(t) - t) / DATE_MS_PER_MINUTE;
 }
 
 static double date_local_to_utc(double t) {
@@ -294,22 +297,13 @@ static ActionVar builtin_date_toString(SWFAppContext* app_context, ActionVar* ar
 	int min = (int)date_min_from_time_safe(lt);
 	int sec = (int)date_sec_from_time_safe(lt);
 
-	int offset_min = (int)(date_offset_ms_at_utc(t) / DATE_MS_PER_MINUTE);
-	int offset_h = offset_min / 60;
-	int offset_m = offset_min % 60;
-	if (offset_m < 0) offset_m = -offset_m;
+	int offset_min = date_cast_i32(date_offset_minutes(t));
+	int offset_abs = offset_min < 0 ? -offset_min : offset_min;
 
 	char buf[80];
-	int year_i = (int)y;
-	if (year_i < 0) {
-		snprintf(buf, sizeof(buf), "%s %s %d %02d:%02d:%02d GMT%+03d%02d %d",
-			date_day_names[wday], date_month_names[month], day,
-			hour, min, sec, offset_h, offset_m, year_i);
-	} else {
-		snprintf(buf, sizeof(buf), "%s %s %d %02d:%02d:%02d GMT%+03d%02d %d",
-			date_day_names[wday], date_month_names[month], day,
-			hour, min, sec, offset_h, offset_m, year_i);
-	}
+	snprintf(buf, sizeof(buf), "%s %s %d %02d:%02d:%02d GMT%c%02d%02d %d",
+		date_day_names[wday], date_month_names[month], day,
+		hour, min, sec, offset_min < 0 ? '-' : '+', offset_abs / 60, offset_abs % 60, (int)y);
 
 	return date_return_string(app_context, buf, (u32)strlen(buf));
 }
@@ -372,7 +366,7 @@ static ActionVar builtin_date_##name(SWFAppContext* app_context, ActionVar* args
 	(void)app_context; (void)args; (void)arg_count; (void)registers; \
 	if (!date_has_backing(this_obj)) { ActionVar _u = {0}; _u.type = ACTION_STACK_VALUE_UNDEFINED; return _u; } \
 	double t = date_get_time((ASObject*)this_obj); \
-	if (isnan(t) || !isfinite(t)) return mathReturnDouble(NAN); \
+	if (isnan(t)) return mathReturnDouble(NAN); /* an infinite time has fields (date_rem_i32) */ \
 	if (is_utc) { return mathReturnDouble(expr_utc); } \
 	else { double lt = date_utc_to_local(t); (void)lt; return mathReturnDouble(expr_local); } \
 }
@@ -409,7 +403,7 @@ static ActionVar builtin_date_getTimezoneOffset(SWFAppContext* app_context, Acti
 	if (!date_has_backing(this_obj)) { ActionVar _u = {0}; _u.type = ACTION_STACK_VALUE_UNDEFINED; return _u; }
 	double t = date_get_time((ASObject*)this_obj);
 	if (isnan(t) || !isfinite(t)) return mathReturnDouble(NAN);
-	return mathReturnDouble(-(date_offset_ms_at_utc(t) / DATE_MS_PER_MINUTE));
+	return mathReturnDouble(-date_offset_minutes(t));
 }
 
 // --- 17 setter methods ---
@@ -680,10 +674,8 @@ static ActionVar builtin_date_UTC(SWFAppContext* app_context, ActionVar* args, u
 	}
 
 	double year_d = date_arg_to_double(app_context, &args[0]);
-	// Year: C-style int32 cast for NaN/Infinity handling (matches Flash)
-	int32_t yi = (int32_t)year_d;
-	double year = (double)yi;
-	if (yi < 100) year = 1900.0 + year;
+	// Year below 100 (negative included) counts from 1900; NaN / Infinity: see date_make_day
+	double year = year_d < 100.0 ? year_d + 1900.0 : year_d;
 
 	double month = date_arg_to_double(app_context, &args[1]);
 	double day   = (arg_count >= 3) ? date_arg_to_double(app_context, &args[2]) : 1.0;
@@ -739,10 +731,8 @@ ASObject* actionDateConstruct(SWFAppContext* app_context, ActionVar* args, u32 a
 	} else {
 		// 2-7 args: year, month [, day [, hour [, min [, sec [, ms]]]]]
 		double year_d = date_arg_to_double(app_context, &args[0]);
-		// Year: C-style int32 cast for NaN/Infinity handling (matches Flash)
-		int32_t yi = (int32_t)year_d;
-		double year = (double)yi;
-		if (yi < 100) year = 1900.0 + year;
+		// Year below 100 (negative included) counts from 1900; NaN / Infinity: see date_make_day
+		double year = year_d < 100.0 ? year_d + 1900.0 : year_d;
 
 		double month = date_arg_to_double(app_context, &args[1]);
 		double day   = (arg_count >= 3) ? date_arg_to_double(app_context, &args[2]) : 1.0;
@@ -811,9 +801,7 @@ static ActionVar builtin_date_constructor(SWFAppContext* app_context, ActionVar*
 		t = date_arg_to_double(app_context, &args[0]);
 	} else {
 		double year_d = date_arg_to_double(app_context, &args[0]);
-		int32_t yi = (int32_t)year_d;
-		double year = (double)yi;
-		if (yi < 100) year = 1900.0 + year;
+		double year = year_d < 100.0 ? year_d + 1900.0 : year_d;
 		double month = date_arg_to_double(app_context, &args[1]);
 		double day   = (arg_count >= 3) ? date_arg_to_double(app_context, &args[2]) : 1.0;
 		double hour  = (arg_count >= 4) ? date_arg_to_double(app_context, &args[3]) : 0.0;

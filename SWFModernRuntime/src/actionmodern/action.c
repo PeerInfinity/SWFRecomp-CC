@@ -4095,16 +4095,18 @@ static ASFunction g_ns_pause_func;
 typedef struct {
 	int active;
 	ASObject* ns_obj;
-	int pending_start;   // play() called, fire Play.Start/Buffer.Full on next tick
+	int pending_start;   // play() called, fire Play.Start on next tick
+	int full_pending;    // Buffer.Full owed; waits while the stream is paused
+	int seek_pending;    // a seek restarted an ended stream: Seek.Complete owed
+	int empty_pending;   // playback ended, Buffer.Empty owed on the next tick
 	int playing;
 	int paused;
+	int completed;       // playback reached end
 	double duration_s;   // video duration from FLV metadata
 	double elapsed_ms;   // playback time elapsed
-	int completed;       // playback reached end
-	int has_metadata;    // onMetaData should be dispatched
-	double meta_width;
-	double meta_height;
-	double meta_framerate;
+	double last_ts_ms;   // timestamp of the FLV's last audio/video tag
+	const unsigned char* meta;  // AMF0 argument of onMetaData (NULL: none)
+	size_t meta_len;
 	double bytes_total;  // loaded FLV byte length (bytesLoaded/bytesTotal getters)
 } ActiveNetStream;
 
@@ -4672,93 +4674,55 @@ int hasActiveLocalConnections(void)
 	return g_lc_message_count > 0;
 }
 
-// Parse FLV header and extract duration from onMetaData script tag.
-// Returns duration in seconds, or 0 if parsing fails.
-static double flv_parse_duration(const unsigned char* data, int len,
-                                 double* out_width, double* out_height, double* out_framerate)
+typedef struct {
+	const unsigned char* meta;  // the AMF0 value that follows "onMetaData"
+	size_t meta_len;
+	double duration_s;          // its `duration` number, 0 when absent
+	double last_ts_ms;          // timestamp of the last audio or video tag
+} FlvInfo;
+
+// The `duration` number of an onMetaData value: key length, key, number marker,
+// big-endian double.
+static double flv_meta_duration(const unsigned char* meta, size_t len)
 {
-	*out_width = 0; *out_height = 0; *out_framerate = 0;
-	if (len < 13 || data[0] != 'F' || data[1] != 'L' || data[2] != 'V') return 0;
-	int offset = 9; // skip FLV header
-	offset += 4;    // skip first PreviousTagSize
-
-	while (offset + 11 < len)
+	static const unsigned char key[] = "\0\x08" "duration";  // NUL ends it: the number marker
+	for (size_t p = 0; p + sizeof(key) + 8 <= len; p++)
 	{
-		int tag_type = data[offset];
-		int tag_size = (data[offset+1] << 16) | (data[offset+2] << 8) | data[offset+3];
-		int tag_data_start = offset + 11;
-		if (tag_data_start + tag_size > len) break;
-
-		if (tag_type == 18) // Script data tag
-		{
-			// Parse AMF: expect string "onMetaData" then ECMA array
-			int p = tag_data_start;
-			int tag_end = tag_data_start + tag_size;
-			if (p >= tag_end || data[p] != 0x02) goto next_tag; // AMF string type
-			p++;
-			if (p + 2 > tag_end) goto next_tag;
-			int slen = (data[p] << 8) | data[p+1]; p += 2;
-			if (p + slen > tag_end) goto next_tag;
-			if (slen != 10 || memcmp(data + p, "onMetaData", 10) != 0) goto next_tag;
-			p += slen;
-
-			// Expect ECMA array (type 0x08)
-			if (p >= tag_end || data[p] != 0x08) goto next_tag;
-			p++;
-			if (p + 4 > tag_end) goto next_tag;
-			// int count = (data[p]<<24)|(data[p+1]<<16)|(data[p+2]<<8)|data[p+3];
-			p += 4;
-
-			double duration = 0;
-			// Parse key-value pairs until end marker
-			while (p + 3 < tag_end)
-			{
-				if (data[p] == 0x00 && data[p+1] == 0x00 && data[p+2] == 0x09) break; // end marker
-				int klen = (data[p] << 8) | data[p+1]; p += 2;
-				if (p + klen > tag_end) break;
-				const char* key = (const char*)(data + p); p += klen;
-
-				if (p >= tag_end) break;
-				int vtype = data[p]; p++;
-
-				if (vtype == 0x00) // Number (8 bytes, big-endian double)
-				{
-					if (p + 8 > tag_end) break;
-					// big-endian to host double
-					unsigned char dbuf[8];
-					for (int i = 0; i < 8; i++) dbuf[i] = data[p + 7 - i];
-					double val;
-					memcpy(&val, dbuf, 8);
-					p += 8;
-
-					if (klen == 8 && memcmp(key, "duration", 8) == 0) duration = val;
-					else if (klen == 5 && memcmp(key, "width", 5) == 0) *out_width = val;
-					else if (klen == 6 && memcmp(key, "height", 6) == 0) *out_height = val;
-					else if (klen == 9 && memcmp(key, "framerate", 9) == 0) *out_framerate = val;
-				}
-				else if (vtype == 0x01) // Boolean (1 byte)
-				{
-					if (p + 1 > tag_end) break;
-					p += 1;
-				}
-				else if (vtype == 0x02) // String
-				{
-					if (p + 2 > tag_end) break;
-					int vslen = (data[p] << 8) | data[p+1]; p += 2;
-					if (p + vslen > tag_end) break;
-					p += vslen;
-				}
-				else
-				{
-					break; // Unknown type, stop parsing
-				}
-			}
-			return duration;
-		}
-next_tag:
-		offset = tag_data_start + tag_size + 4; // +4 for PreviousTagSize
+		if (memcmp(meta + p, key, sizeof(key)) != 0) continue;
+		u64 bits = 0;
+		for (int i = 0; i < 8; i++) bits = (bits << 8) | meta[p + sizeof(key) + i];
+		double v;
+		memcpy(&v, &bits, 8);
+		return v;
 	}
 	return 0;
+}
+
+// Walk an FLV's tags for the numbers NetStream reports.
+static void flv_scan(const unsigned char* data, int len, FlvInfo* out)
+{
+	static const unsigned char meta_name[] = "\x02\0\x0A" "onMetaData";
+	const int name_len = (int) sizeof(meta_name) - 1;
+	memset(out, 0, sizeof(*out));
+	if (len < 13 || data[0] != 'F' || data[1] != 'L' || data[2] != 'V') return;
+	int offset = 9 + 4;  // FLV header, first PreviousTagSize
+	while (offset + 11 < len)
+	{
+		const unsigned char* tag = data + offset;
+		int size = (tag[1] << 16) | (tag[2] << 8) | tag[3];
+		if (offset + 11 + size > len) break;
+		if (tag[0] == 8 || tag[0] == 9)
+			out->last_ts_ms = (double) (((u32) tag[7] << 24) | ((u32) tag[4] << 16)
+			                            | ((u32) tag[5] << 8) | (u32) tag[6]);
+		else if (tag[0] == 18 && out->meta == NULL && size > name_len
+		         && memcmp(tag + 11, meta_name, (size_t) name_len) == 0)
+		{
+			out->meta = tag + 11 + name_len;
+			out->meta_len = (size_t) (size - name_len);
+			out->duration_s = flv_meta_duration(out->meta, out->meta_len);
+		}
+		offset += 11 + size + 4;
+	}
 }
 
 // Decode a ScreenVideo (codec 3) keyframe to RGBA pixel buffer.
@@ -5104,12 +5068,37 @@ int actionGetEmbeddedVideoFramePixels(size_t char_id, u16 frame_num,
 	return 0;
 }
 
+// The function a NetStream carries (own or inherited) under a handler name.
+static ASFunction* ns_handler(ASObject* ns, const char* name)
+{
+	ActionVar* handler = getPropertyWithPrototype(ns, name, (u32) strlen(name));
+	if (handler == NULL || handler->type != ACTION_STACK_VALUE_FUNCTION) return NULL;
+	return (ASFunction*)(uintptr_t)handler->data.numeric_value;
+}
+
+// Call a NetStream handler with one argument; `this` is the stream.
+static void ns_call_handler(SWFAppContext* app_context, ASObject* ns, ASFunction* func,
+                            ActionVar* arg)
+{
+	ActionVar this_var = {0};
+	this_var.type = ACTION_STACK_VALUE_OBJECT;
+	this_var.data.numeric_value = (u64)(uintptr_t)ns;
+
+	InvokeOpts opts = { .flags = INV_CAPTURED_SCOPE | INV_LOCAL_SCOPE | INV_BIND_THIS };
+	if (func->function_type == 2) opts.flags |= INV_BASE_CLIP;
+
+	g_special_depth++;
+	if (g_special_depth >= MAX_SPECIAL_DEPTH) { g_special_depth--; return; }
+	g_call_depth++;
+	(void) invokeFunctionValue(app_context, func, &this_var, arg, 1, &opts);
+	g_call_depth--;
+	g_special_depth--;
+}
+
 static void ns_dispatch_onStatus(SWFAppContext* app_context, ASObject* ns,
                                   const char* code, const char* level)
 {
-	ActionVar* handler = getPropertyWithPrototype(ns, "onStatus", 8);
-	if (handler == NULL || handler->type != ACTION_STACK_VALUE_FUNCTION) return;
-	ASFunction* func = (ASFunction*)(uintptr_t)handler->data.numeric_value;
+	ASFunction* func = ns_handler(ns, "onStatus");
 	if (func == NULL) return;
 
 	// Create event object: { code: "...", level: "..." }
@@ -5124,79 +5113,47 @@ static void ns_dispatch_onStatus(SWFAppContext* app_context, ASObject* ns,
 	ActionVar event_arg = {0};
 	event_arg.type = ACTION_STACK_VALUE_OBJECT;
 	event_arg.data.numeric_value = (u64)event_obj;
-
-	g_special_depth++;
-	if (g_special_depth >= MAX_SPECIAL_DEPTH) { g_special_depth--; return; }
-
-	// Migrated to the unified invokeFunctionValue core (Function-Dispatch
-	// Consolidation, Stage 4) — identical ritual to lc_dispatch_onStatus.
-	// The old type-1 arm's missing clamp/pad and unchecked simple_func call
-	// are fixed by the core (the arm is only reachable with an active stream,
-	// i.e. under HAS_DATA_FILES).
-	ActionVar this_var = {0};
-	this_var.type = ACTION_STACK_VALUE_OBJECT;
-	this_var.data.numeric_value = (u64)(uintptr_t)ns;
-
-	InvokeOpts opts = { .flags = INV_CAPTURED_SCOPE | INV_LOCAL_SCOPE };
-	if (func->function_type == 2) opts.flags |= INV_BASE_CLIP;
-
-	g_call_depth++;
-	(void) invokeFunctionValue(app_context, func, &this_var, &event_arg, 1, &opts);
-	g_call_depth--;
-
-	g_special_depth--;
+	ns_call_handler(app_context, ns, func, &event_arg);
 }
 
-static void ns_dispatch_onMetaData(SWFAppContext* app_context, ASObject* ns,
-                                    double duration, double width, double height, double framerate)
+// onMetaData(info): `info` is the script tag's own AMF0 value, so an ECMA array
+// arrives as an Array holding every key of the file, in file order.
+static void ns_dispatch_onMetaData(SWFAppContext* app_context, ActiveNetStream* st)
 {
-	ActionVar* handler = getPropertyWithPrototype(ns, "onMetaData", 10);
-	if (handler == NULL || handler->type != ACTION_STACK_VALUE_FUNCTION) return;
-	ASFunction* func = (ASFunction*)(uintptr_t)handler->data.numeric_value;
-	if (func == NULL) return;
+	ASFunction* func = ns_handler(st->ns_obj, "onMetaData");
+	if (func == NULL || st->meta == NULL) return;
 
-	// Create metadata object
-	ASObject* meta = allocObject(app_context, 8);
-	ActionVar dv = {0}; dv.type = ACTION_STACK_VALUE_F64;
-	VAL(double, &dv.data.numeric_value) = duration;
-	setProperty(app_context, meta, "duration", 8, &dv);
-	VAL(double, &dv.data.numeric_value) = width;
-	setProperty(app_context, meta, "width", 5, &dv);
-	VAL(double, &dv.data.numeric_value) = height;
-	setProperty(app_context, meta, "height", 6, &dv);
-	VAL(double, &dv.data.numeric_value) = framerate;
-	setProperty(app_context, meta, "framerate", 9, &dv);
-
-	ActionVar meta_arg = {0};
-	meta_arg.type = ACTION_STACK_VALUE_OBJECT;
-	meta_arg.data.numeric_value = (u64)meta;
-
-	g_special_depth++;
-	if (g_special_depth >= MAX_SPECIAL_DEPTH) { g_special_depth--; return; }
-
-	// Migrated to the unified invokeFunctionValue core (Function-Dispatch
-	// Consolidation, Stage 4) — identical ritual to lc_dispatch_onStatus.
-	// (Note the meta object deliberately has no Object.prototype — pre-existing
-	// divergence from the onStatus event objects, preserved.)
-	ActionVar this_var = {0};
-	this_var.type = ACTION_STACK_VALUE_OBJECT;
-	this_var.data.numeric_value = (u64)(uintptr_t)ns;
-
-	InvokeOpts opts = { .flags = INV_CAPTURED_SCOPE | INV_LOCAL_SCOPE };
-	if (func->function_type == 2) opts.flags |= INV_BASE_CLIP;
-
-	g_call_depth++;
-	(void) invokeFunctionValue(app_context, func, &this_var, &meta_arg, 1, &opts);
-	g_call_depth--;
-
-	g_special_depth--;
+	ActionVar info;
+	Avm1AmfDates dates = {0};
+	unsigned char* const body = (unsigned char*) st->meta;
+	avm1AmfDeserializeArgs(app_context, &body, &st->meta_len, 1, 0, &info, &dates);
+	avm1AmfFinishDates(app_context, &dates, 1);
+	ns_call_handler(app_context, st->ns_obj, func, &info);
 }
 
 #ifdef HAS_DATA_FILES
 extern DataFileEntry* findDataFile(const char* name);
 #endif
 
+// The slot play() uses: the stream's own, else a free one, else one whose
+// stream has ended (an ended stream keeps its slot so `time`, `bytesTotal` and
+// a later seek() still work).
+static ActiveNetStream* ns_claim_slot(ASObject* ns)
+{
+	ActiveNetStream* free_slot = NULL;
+	ActiveNetStream* ended = NULL;
+	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
+	{
+		ActiveNetStream* st = &g_active_netstreams[i];
+		if (st->active && st->ns_obj == ns) return st;
+		if (!st->active) { if (free_slot == NULL) free_slot = st; }
+		else if (st->completed && !st->empty_pending && ended == NULL) ended = st;
+	}
+	return free_slot != NULL ? free_slot : ended;
+}
+
 static void videoProbeStreamSize(ASObject* ns, const unsigned char* data, int len);
+static ActiveNetStream* nsFindActive(ASObject* obj);
 char* actionVarToUtf8Alloc(SWFAppContext* app_context, ActionVar* v, u32* out_len);
 static ActionVar builtin_ns_play(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
@@ -5237,35 +5194,22 @@ static ActionVar builtin_ns_play(SWFAppContext* app_context, ActionVar* args, u3
 	DataFileEntry* entry = findDataFile(basename);
 	if (entry == NULL) return ret;
 
-	// Parse FLV to get duration
-	double width = 0, height = 0, framerate = 0;
-	double duration = flv_parse_duration((const unsigned char*)entry->content, entry->content_length,
-	                                      &width, &height, &framerate);
-	if (duration <= 0) duration = 1.0; // fallback
+	FlvInfo flv;
+	flv_scan((const unsigned char*)entry->content, entry->content_length, &flv);
+	if (flv.duration_s <= 0) flv.duration_s = 1.0; // fallback
 
-	// Register as active NetStream
-	int slot = -1;
-	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
-	{
-		if (!g_active_netstreams[i].active) { slot = i; break; }
-		// Reuse slot if same ns_obj (re-play)
-		if (g_active_netstreams[i].ns_obj == ns) { slot = i; break; }
-	}
-	if (slot < 0) return ret;
-
-	g_active_netstreams[slot].active = 1;
-	g_active_netstreams[slot].ns_obj = ns;
-	g_active_netstreams[slot].pending_start = 1;
-	g_active_netstreams[slot].playing = 0;
-	g_active_netstreams[slot].paused = 0;
-	g_active_netstreams[slot].duration_s = duration;
-	g_active_netstreams[slot].elapsed_ms = 0;
-	g_active_netstreams[slot].completed = 0;
-	g_active_netstreams[slot].has_metadata = 1;
-	g_active_netstreams[slot].meta_width = width;
-	g_active_netstreams[slot].meta_height = height;
-	g_active_netstreams[slot].meta_framerate = framerate;
-	g_active_netstreams[slot].bytes_total = (double)entry->content_length;
+	ActiveNetStream* st = ns_claim_slot(ns);
+	if (st == NULL) return ret;
+	memset(st, 0, sizeof(*st));
+	st->active = 1;
+	st->ns_obj = ns;
+	st->pending_start = 1;
+	st->full_pending = 1;
+	st->duration_s = flv.duration_s;
+	st->last_ts_ms = flv.last_ts_ms;
+	st->meta = flv.meta;
+	st->meta_len = flv.meta_len;
+	st->bytes_total = (double)entry->content_length;
 	g_has_active_netstreams = 1;
 
 	// Decode first video frame (ScreenVideo only)
@@ -5282,6 +5226,7 @@ static ActionVar builtin_ns_play(SWFAppContext* app_context, ActionVar* args, u3
 	return ret;
 }
 
+static double coerceVarToNumber(SWFAppContext* app_context, ActionVar* v);
 static ActionVar builtin_ns_seek(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
 	(void)registers;
@@ -5289,17 +5234,26 @@ static ActionVar builtin_ns_seek(SWFAppContext* app_context, ActionVar* args, u3
 	ActionVar ret = {0}; ret.type = ACTION_STACK_VALUE_UNDEFINED;
 	if (ns == NULL) return ret;
 
-	// Find the active stream for this ns
-	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
+	ActiveNetStream* st = nsFindActive(ns);
+	if (st == NULL) return ret;
+	if (!st->completed)
 	{
-		if (g_active_netstreams[i].active && g_active_netstreams[i].ns_obj == ns)
-		{
-			// Fire Seek.Notify synchronously
-			ns_dispatch_onStatus(app_context, ns, "NetStream.Seek.Notify", "status");
-			break;
-		}
+		// Fire Seek.Notify synchronously
+		ns_dispatch_onStatus(app_context, ns, "NetStream.Seek.Notify", "status");
+		return ret;
 	}
-
+	// A seek on a stream that has ended plays it again: no Seek.Notify, no second
+	// Play.Start or onMetaData, but Buffer.Full and then Seek.Complete, and the
+	// Buffer.Empty of the first ending never comes (NetStream-SquareTest).
+	double to_ms = (arg_count > 0) ? coerceVarToNumber(app_context, &args[0]) * 1000.0 : 0.0;
+	if (!(to_ms > 0.0)) to_ms = 0.0;
+	st->elapsed_ms = to_ms;
+	st->completed = 0;
+	st->empty_pending = 0;
+	st->playing = 1;
+	st->full_pending = 1;
+	st->seek_pending = 1;
+	g_has_active_netstreams = 1;
 	return ret;
 }
 
@@ -5335,66 +5289,65 @@ static ActionVar builtin_ns_pause(SWFAppContext* app_context, ActionVar* args, u
 	return ret;
 }
 
+// Advance one stream by a tick. Returns 1 while it still has something to do.
+// A handler can restart the stream with play() or seek(), so the state is read
+// again after every event.
+static int ns_tick(SWFAppContext* app_context, ActiveNetStream* st, double frame_duration_ms)
+{
+	ASObject* ns = st->ns_obj;
+	int opening = st->pending_start;
+	if (opening)
+	{
+		st->pending_start = 0;
+		st->playing = 1;
+		ns_dispatch_onStatus(app_context, ns, "NetStream.Play.Start", "status");
+	}
+	if (st->empty_pending)
+	{
+		st->empty_pending = 0;
+		ns_dispatch_onStatus(app_context, ns, "NetStream.Buffer.Empty", "status");
+	}
+	else if (st->full_pending && st->playing && !st->paused)
+	{
+		// A paused stream reports its full buffer only once it is resumed.
+		int sought = st->seek_pending;
+		st->full_pending = 0;
+		st->seek_pending = 0;
+		ns_dispatch_onStatus(app_context, ns, "NetStream.Buffer.Full", "status");
+		if (sought) ns_dispatch_onStatus(app_context, ns, "NetStream.Seek.Complete", "status");
+	}
+	else if (!opening && st->playing && !st->paused)
+	{
+		st->elapsed_ms += frame_duration_ms;
+		if (st->elapsed_ms >= st->duration_s * 1000.0)
+		{
+			st->completed = 1;
+			st->playing = 0;
+			st->empty_pending = 1;
+			ns_dispatch_onStatus(app_context, ns, "NetStream.Buffer.Flush", "status");
+			if (st->completed) ns_dispatch_onStatus(app_context, ns, "NetStream.Play.Stop", "status");
+		}
+	}
+	if (opening) ns_dispatch_onMetaData(app_context, st);
+	return !st->completed || st->empty_pending;
+}
+
 void processNetStreams(SWFAppContext* app_context, double frame_duration_ms)
 {
 	if (!g_has_active_netstreams) return;
 
 	int any_active = 0;
 	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
+		if (g_active_netstreams[i].active)
+			any_active |= ns_tick(app_context, &g_active_netstreams[i], frame_duration_ms);
+
+	// A handler may have started a stream in a slot the loop had already passed.
+	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS && !any_active; i++)
 	{
-		if (!g_active_netstreams[i].active) continue;
-
-		ActiveNetStream* ns = &g_active_netstreams[i];
-
-		if (ns->pending_start)
-		{
-			ns->pending_start = 0;
-			ns->playing = 1;
-			// Fire Play.Start and Buffer.Full
-			ns_dispatch_onStatus(app_context, ns->ns_obj, "NetStream.Play.Start", "status");
-			ns_dispatch_onStatus(app_context, ns->ns_obj, "NetStream.Buffer.Full", "status");
-			// Dispatch onMetaData if we parsed metadata
-			if (ns->has_metadata)
-			{
-				ns_dispatch_onMetaData(app_context, ns->ns_obj,
-				                        ns->duration_s, ns->meta_width,
-				                        ns->meta_height, ns->meta_framerate);
-				ns->has_metadata = 0;
-			}
-			any_active = 1;
-			continue;
-		}
-
-		if (ns->playing && !ns->paused && !ns->completed)
-		{
-			ns->elapsed_ms += frame_duration_ms;
-			if (ns->elapsed_ms >= ns->duration_s * 1000.0)
-			{
-				// Playback complete
-				ns->completed = 1;
-				ns->playing = 0;
-				ns_dispatch_onStatus(app_context, ns->ns_obj, "NetStream.Buffer.Flush", "status");
-				ns_dispatch_onStatus(app_context, ns->ns_obj, "NetStream.Play.Stop", "status");
-				ns_dispatch_onStatus(app_context, ns->ns_obj, "NetStream.Buffer.Empty", "status");
-				ns->active = 0;
-			}
-			else
-			{
-				any_active = 1;
-			}
-		}
-		else
-		{
-			any_active = 1; // paused or waiting — still active
-		}
+		ActiveNetStream* st = &g_active_netstreams[i];
+		any_active = st->active && (!st->completed || st->empty_pending);
 	}
-
-	if (!any_active)
-	{
-		g_has_active_netstreams = 0;
-		for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
-			if (g_active_netstreams[i].active) { g_has_active_netstreams = 1; break; }
-	}
+	g_has_active_netstreams = any_active;
 }
 
 int hasActiveNetStreams(void)
@@ -23393,18 +23346,45 @@ static ActionVar builtin_xml_onData(SWFAppContext* app_context, ActionVar* args,
 // post-load synchronous checks). `content` points at the static
 // DataFileEntry buffer, so no copy is needed; NULL content means the load
 // failed and onData(undefined) → onLoad(false) should fire.
-typedef struct {
+typedef struct XmlLoadDeferred {
 	ASObject* doc;
 	const char* content;
 	u32 content_length;
 	u8 byte_strings;   // loaded by SWF 5 or below code: the file is cp1252
+	u8 superseded;     // a later load() on the same document replaced this one
+	struct XmlLoadDeferred* next;
 } XmlLoadDeferred;
+
+// Loads that were requested and have not been delivered yet.
+static XmlLoadDeferred* g_xml_loads_pending = NULL;
+
+// From SWF 8 a document has one load at a time: load() while another one is pending gives one
+// onData / onLoad, not two. gnash XML.as loads gnash.xml twice in a frame and FP32 runs onLoad
+// twice at SWF 5 to 7 and once at SWF 8 (XML-v8). That the later request is the one that
+// survives is not pinned: both ask for the same file there.
+static void xml_supersede_pending_loads(ASObject* doc) {
+	if (EFFECTIVE_SWF_VERSION() < 8 || doc->native_type != NATIVE_XML) return;
+	for (XmlLoadDeferred* p = g_xml_loads_pending; p != NULL; p = p->next)
+		if (p->doc == doc) p->superseded = 1;
+}
+
+static void xml_unlink_pending_load(XmlLoadDeferred* d) {
+	XmlLoadDeferred** link = &g_xml_loads_pending;
+	while (*link != NULL && *link != d) link = &(*link)->next;
+	if (*link == d) *link = d->next;
+}
 
 static void aq_dispatch_xml_load(SWFAppContext* app_context, void* user) {
 	XmlLoadDeferred* d = (XmlLoadDeferred*) user;
 	if (d == NULL) return;
 	swf_log_fetch_flush();
+	xml_unlink_pending_load(d);
 	ASObject* doc = d->doc;
+	if (d->superseded) {
+		releaseObject(app_context, doc);
+		free(d);
+		return;
+	}
 	if (doc != NULL) {
 		if (d->content != NULL && d->content_length > 0) {
 			// Orphan existing children (the real DOM list) before re-parsing
@@ -23551,6 +23531,10 @@ static ActionVar builtin_xml_load(SWFAppContext* app_context, ActionVar* args, u
 	// Defer the parse + onData + onLoad to after the current script completes.
 	XmlLoadDeferred* d = (XmlLoadDeferred*) malloc(sizeof(XmlLoadDeferred));
 	if (d != NULL) {
+		xml_supersede_pending_loads(doc);
+		d->superseded = 0;
+		d->next = g_xml_loads_pending;
+		g_xml_loads_pending = d;
 		d->doc = doc;
 		d->content = success ? data->content : NULL;
 		d->content_length = success ? (u32)data->content_length : 0;
@@ -48577,6 +48561,12 @@ static ActiveNetStream* nsFindActive(ASObject* obj)
 	return NULL;
 }
 
+// Playback position; a stream that has ended stays at its last tag.
+static double nsPositionMs(const ActiveNetStream* st)
+{
+	return st->completed ? st->last_ts_ms : st->elapsed_ms;
+}
+
 enum { NS_PROP_BUFFER_LENGTH, NS_PROP_BUFFER_TIME, NS_PROP_BYTES_LOADED,
        NS_PROP_BYTES_TOTAL, NS_PROP_TIME, NS_PROP_CURRENT_FPS, NS_PROP_LIVE_DELAY,
        NS_PROP_UNKNOWN };
@@ -48588,7 +48578,17 @@ static ActionVar nsNativeGet(void* this_obj, int which)
 	if (!nsIsNetStreamInstance(ns)) return r;
 	double v = 0.0;
 	switch (which) {
-	case NS_PROP_BUFFER_LENGTH:  // Ruffle stub: reports buffer_time
+	case NS_PROP_BUFFER_LENGTH: {
+		// A local file is buffered whole: what is left up to its last tag.
+		ActiveNetStream* a = nsFindActive(ns);
+		if (a != NULL && !a->pending_start)
+		{
+			v = (a->last_ts_ms - nsPositionMs(a)) / 1000.0;
+			if (v < 0.0) v = 0.0;
+			break;
+		}
+	}
+	/* fallthrough */  // no stream yet: buffer_time, as Ruffle's stub reports
 	case NS_PROP_BUFFER_TIME: {
 		NsNativeState* st = nsFindNativeState(ns);
 		v = st ? st->buffer_time : NS_DEFAULT_BUFFER_TIME;
@@ -48602,7 +48602,7 @@ static ActionVar nsNativeGet(void* this_obj, int which)
 	}
 	case NS_PROP_TIME: {
 		ActiveNetStream* a = nsFindActive(ns);
-		v = (a && a->playing) ? a->elapsed_ms / 1000.0 : 0.0;
+		v = a ? nsPositionMs(a) / 1000.0 : 0.0;
 		break;
 	}
 	// decodedFrames / videocodec / audiocodec: FP32 defines them, their values
@@ -48956,10 +48956,14 @@ typedef struct {
 	MovieClip* mc;
 	ASObject* ns;      // attached NetStream (attachVideo), NULL if none
 	int w, h;          // last decoded size (kept after close / detach)
+	int smoothing;     // script-set values; the renderer does not read them yet
+	double deblocking;
 } VideoInstState;
 static VideoInstState g_video_inst_states[MAX_VIDEO_INST_STATES];
 
 static ASFunction g_video_width_getter, g_video_height_getter, g_video_size_setter;
+static ASFunction g_video_smoothing_getter, g_video_smoothing_setter;
+static ASFunction g_video_deblocking_getter, g_video_deblocking_setter;
 
 static VideoInstState* videoInstState(MovieClip* mc, int create)
 {
@@ -49151,6 +49155,45 @@ static ActionVar videoAttachVideo(SWFAppContext* app_context, ActionVar* args, u
 	return as_undef();
 }
 
+// `smoothing` (Boolean) and `deblocking` (Number): Flash defines them on the
+// prototype with width and height (gnash NetStream-SquareTest). Only their
+// presence has been measured; the values here are the documented defaults.
+static ActionVar videoSmoothingGetter(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)app_context; (void)args; (void)arg_count; (void)registers;
+	MovieClip* mc = videoReceiverMc(this_obj);
+	if (mc == NULL) return as_undef();
+	VideoInstState* st = videoInstState(mc, 0);
+	return as_bool(st != NULL && st->smoothing);
+}
+
+static ActionVar videoSmoothingSetter(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)app_context; (void)registers;
+	MovieClip* mc = videoReceiverMc(this_obj);
+	if (mc != NULL && arg_count > 0)
+		videoInstState(mc, 1)->smoothing = as_truthy(app_context, &args[0]);
+	return as_undef();
+}
+
+static ActionVar videoDeblockingGetter(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)app_context; (void)args; (void)arg_count; (void)registers;
+	MovieClip* mc = videoReceiverMc(this_obj);
+	if (mc == NULL) return as_undef();
+	VideoInstState* st = videoInstState(mc, 0);
+	return as_num(st != NULL ? st->deblocking : 0.0);
+}
+
+static ActionVar videoDeblockingSetter(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	(void)registers;
+	MovieClip* mc = videoReceiverMc(this_obj);
+	if (mc != NULL && arg_count > 0)
+		videoInstState(mc, 1)->deblocking = coerceVarToNumber(app_context, &args[0]);
+	return as_undef();
+}
+
 static void videoDefineLazyProps(SWFAppContext* app_context, ASObject* proto)
 {
 	if (g_video_width_getter.advanced_func == NULL)
@@ -49161,15 +49204,27 @@ static void videoDefineLazyProps(SWFAppContext* app_context, ASObject* proto)
 		g_video_height_getter.advanced_func = (Function2Ptr) videoHeightGetter;
 		g_video_size_setter.function_type = 2;
 		g_video_size_setter.advanced_func = (Function2Ptr) geomNoopSetter;
+		g_video_smoothing_getter.function_type = 2;
+		g_video_smoothing_getter.advanced_func = (Function2Ptr) videoSmoothingGetter;
+		g_video_smoothing_setter.function_type = 2;
+		g_video_smoothing_setter.advanced_func = (Function2Ptr) videoSmoothingSetter;
+		g_video_deblocking_getter.function_type = 2;
+		g_video_deblocking_getter.advanced_func = (Function2Ptr) videoDeblockingGetter;
+		g_video_deblocking_setter.function_type = 2;
+		g_video_deblocking_setter.advanced_func = (Function2Ptr) videoDeblockingSetter;
 	}
 	setAddPropertyWithFlags(app_context, proto, "width", 5, &g_video_width_getter,
 	                        &g_video_size_setter, PROPERTY_FLAGS_DEFAULT);
 	setAddPropertyWithFlags(app_context, proto, "height", 6, &g_video_height_getter,
 	                        &g_video_size_setter, PROPERTY_FLAGS_DEFAULT);
-	// Ruffle declares both VERSION_6: hidden from SWF5 code (hasOwnProperty
+	setAddPropertyWithFlags(app_context, proto, "smoothing", 9, &g_video_smoothing_getter,
+	                        &g_video_smoothing_setter, PROPERTY_FLAGS_DEFAULT);
+	setAddPropertyWithFlags(app_context, proto, "deblocking", 10, &g_video_deblocking_getter,
+	                        &g_video_deblocking_setter, PROPERTY_FLAGS_DEFAULT);
+	// Ruffle declares width and height VERSION_6: hidden from SWF5 code (hasOwnProperty
 	// still sees them), the same flash_flags mask AsBroadcaster.initialize uses.
-	static const char* const names[2] = { "width", "height" };
-	for (int i = 0; i < 2; i++)
+	static const char* const names[4] = { "width", "height", "smoothing", "deblocking" };
+	for (int i = 0; i < 4; i++)
 	{
 		ASProperty* p = findPropertyRaw(proto, names[i], (u32) strlen(names[i]));
 		if (p != NULL) p->flash_flags = 0x0080;
@@ -51450,6 +51505,20 @@ static void lvSpawnFetch(SWFAppContext* app_context, ASObject* lv, const char* u
 	}
 }
 
+// SWF 8+: a second load() on the same LoadVars replaces the one still pending, as
+// for XML (xml_supersede_pending_loads). SWF 6 and 7 deliver both. FP32 capture:
+// regression/avm1_two_loads_swf{6,7,8}.
+static void lvSupersedePendingLoads(SWFAppContext* app_context, ASObject* lv)
+{
+	if (EFFECTIVE_SWF_VERSION() < 8) return;
+	for (int i = 0; i < g_pending_lv_load_count; i++) {
+		PendingLoadVarsLoad* p = &g_pending_lv_loads[i];
+		if (p->lv != lv || p->is_stylesheet) continue;
+		p->lv = NULL;  // processLoadVarsLoads skips it
+		releaseObject(app_context, lv);
+	}
+}
+
 // LoadVars.load(url): reset the load state (loaded=false, _bytesLoaded=0,
 // _bytesTotal=undefined), request the URL and return true. Returns false only
 // when no URL was given.
@@ -51467,6 +51536,7 @@ static ActionVar builtin_loadvars_load(SWFAppContext* app_context, ActionVar* ar
 	if (url == NULL) return ret;
 
 	avm1QueueGetFetch(url);
+	if (!g_lv_enqueue_ss) lvSupersedePendingLoads(app_context, lv);
 	// A StyleSheet carries no load-state properties.
 	if (!g_lv_enqueue_ss) lvResetLoadState(app_context, lv);
 	lvSpawnFetch(app_context, lv, url);
@@ -93675,7 +93745,8 @@ void actionGcMarkRoots(void)
 	// rooting keeps pointer-identity lookups valid; entries are never
 	// reclaimed today, so this preserves the existing lifetime).
 	for (int i = 0; i < MAX_ACTIVE_NETSTREAMS; i++)
-		if (g_active_netstreams[i].active)
+		if (g_active_netstreams[i].active
+		    && (!g_active_netstreams[i].completed || g_active_netstreams[i].empty_pending))
 			swfGcMarkObject(g_active_netstreams[i].ns_obj);
 	for (int i = 0; i < g_ns_native_state_count; i++)
 		swfGcMarkObject(g_ns_native_states[i].obj);

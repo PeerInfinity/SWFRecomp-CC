@@ -749,8 +749,9 @@ decision for the coordinator:
 - Not platform splits after all (s32 w1-platform-rows): gnash `MovieClipLoader-v7/8` and `uncaught_errors_stringified`. Both
   were gaps in our runtime.
 
-**Version variant:** gnash `Date-v5..8` grade `output.fp10.txt`. FP32 (Linux == Windows) prints
-`-6.77681005679424e+19` where FP10 printed `…748e+19`, on 3 lines.
+**Recording host:** gnash `Date-v5..8` grade `output.fp10.txt`. FP32 (Linux == Windows) printed
+`-6.77681005679424e+19` where the golden has `…748e+19`, on 3 lines. This is the host's time zone (US Pacific against
+Central European), not a player version: see the s32 entry at the end of this file.
 
 **Harness artifacts, not Flash differences.** Recorded so they are not booked as RvF:
 - The pinned stub leaks `_global._quality` / `_global.PinStub` into `_global`-enumerating tests.
@@ -2141,3 +2142,23 @@ Captures (FP32 LNX, HIGH): `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-f
   edges are sharper holds only for an object with a turned, filtered or blended object in it, or a mask from outside it.
 - UNVERIFIED: a turned object under a filter, a mask, `cacheAsBitmap`, a blend mode or in `BitmapData.draw`, a `perspectiveProjection` set by the script,
   the bitmap's texel size on a scaled stage, and its filter at LOW.
+
+## s32 Recording hosts, stripped spaces, and NetStream events (s32 w1-gnash-core, 2026-12-24)
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/trace-provenance/` (FP32 LNX),
+`from_gnash__actionscript.all__Date-v{5,6,7,8}.r1.txt` and `from_gnash__misc-ming.all__NetStream-SquareTest.r1.txt`.
+**Decision for all:** match Flash.
+
+- **`new Date(NaN, 0)` and the infinities** (gnash `Date-v5..8`, `avm1/date`, `regression/avm1_date_casts_us_pacific`): the year goes through an
+  int32 cast and the result is a local time, so the printed value moves with the host's zone. One build prints the golden with
+  `mock_timezone = "CET-1CEST,M3.5.0,M10.5.0/3"` and the FP32 capture with `"PST8PDT,M3.2.0,M11.1.0"`, both exactly. Ruffle has the same casts.
+- **Trailing spaces** were lost from two gnash goldens when they were edited: `loading/loadMovieTest` (9 lines) and `NetStream-SquareTest` (line 141; the
+  capture has the space). Ruffle prints the spaces.
+- **`XML.load` twice on one object** (gnash `XML-v5..8`): SWF 7 and below get an `onLoad` for each, SWF 8 one, the later. `LoadVars.load` is
+  the same (`regression/avm1_two_loads_swf{6,7,8}`; `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/two_loads_swf{6,7,8}.lnx.txt`). Ruffle fires both.
+- **`NetStream`** (gnash `NetStream-SquareTest`): `onMetaData` gets an Array with every key of the FLV's script tag; a paused stream sends no `Buffer.Full` until it is
+  resumed (both in the capture). After a `seek()` on a stream that has ended, Flash sends `Buffer.Full` then `Seek.Complete` and no `Seek.Notify` (golden only: the
+  capture has no key presses). Ruffle never sends `Seek.Complete` to AVM1 (read, not run).
+- **`Video.prototype.smoothing` and `deblocking`** are defined with `width` and `height` when a Video is placed (capture). Ruffle has neither.
+- **`Stage` resize events** (gnash `Stage-v6..8`): in `noScale`, Flash fires `onResize` for each change of `displayState`. The other resizes in the goldens come from the
+  recording's window manager and are not a rule. Not implemented here.

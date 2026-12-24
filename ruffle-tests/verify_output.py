@@ -162,7 +162,7 @@ KEY_LOCATION = {
 # handful of control keys produce a character; the rest are 0.
 NAMED_KEY_CHARCODE = {
     "Backspace": 8, "Tab": 9, "Enter": 13, "Return": 13,
-    "Escape": 27, "Delete": 127, "NumpadDelete": 127,
+    "Escape": 27, "Space": 32, "Delete": 127, "NumpadDelete": 127,
 }
 
 
@@ -1137,7 +1137,7 @@ def preprocess_input_json(src, dst, scale_factor=1.0):
             lines.append(f"MOUSE_WHEEL {delta}")
         elif t == "KeyDown":
             code, char, loc = ruffle_key_full(evt.get("key", 0))
-            # AVM1 (swf_core.c) reads only the first int; AVM2 reads all three.
+            # AVM1 reads the first two (getCode, getAscii); AVM2 reads all three.
             lines.append(f"KEY_DOWN {code} {char} {loc}")
         elif t == "KeyUp":
             code, char, loc = ruffle_key_full(evt.get("key", 0))
