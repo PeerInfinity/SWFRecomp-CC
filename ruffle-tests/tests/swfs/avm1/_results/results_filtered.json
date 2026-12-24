@@ -6,18 +6,18 @@
     "total_available": 882,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 11,
+    "ignored_count": 10,
     "filtered": true
   },
-  "total": 871,
+  "total": 872,
   "pass": 861,
   "ruffle_matched": 5,
-  "fail": 5,
-  "pass_rate": 98.9,
+  "fail": 6,
+  "pass_rate": 98.7,
   "effective_pass": 866,
-  "effective_pass_rate": 99.4,
+  "effective_pass_rate": 99.3,
   "breakdown": {
-    "output_mismatch": 5,
+    "output_mismatch": 6,
     "ruffle_matched": 5
   },
   "tests": [
@@ -9845,6 +9845,25 @@
       },
       "duration": 0.68,
       "status": "pass"
+    },
+    {
+      "test": "sandbox_type_remote",
+      "phases": {
+        "recomp": 0.003,
+        "compile": 1.049,
+        "run": 0.002
+      },
+      "num_frames": 3,
+      "lines": {
+        "actual_lines": 2,
+        "expected_lines": 3,
+        "matching_lines": 1
+      },
+      "duration": 1.06,
+      "status": "output_mismatch",
+      "detail": "2 line(s) differ (actual=2, expected=3)",
+      "actual_output": "Current sandbox type: localWithNetwork\n[network] Current sandbox type: localWithNetwork",
+      "expected_output": "Current sandbox type: localWithNetwork\n[network] Current sandbox type: remote\n[no network] Current sandbox type: remote"
     },
     {
       "test": "selection",

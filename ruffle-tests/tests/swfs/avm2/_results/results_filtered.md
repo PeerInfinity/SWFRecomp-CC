@@ -6,26 +6,26 @@
 
 **Run Duration**: 246m 10s
 
-**Filtered**: 23 tests ignored out of 1391 available
+**Filtered**: 21 tests ignored out of 1391 available
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 1368 |
-| Passing | **1350** (98.7%) |
-| Ruffle-matched | 12 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **1362** (99.6%) |
-| Failing | 6 |
-| Total expected lines | 173211 |
-| Matching lines | 163062 (94.1%) |
-| Mismatched lines | 10149 |
+| Total tests | 1370 |
+| Passing | **1350** (98.5%) |
+| Ruffle-matched | 13 (diffs ⊆ Ruffle's against Flash) |
+| Effective pass | **1363** (99.5%) |
+| Failing | 7 |
+| Total expected lines | 173274 |
+| Matching lines | 163117 (94.1%) |
+| Mismatched lines | 10157 |
 
 ### Failure Breakdown
 
 | Category | Count | % of Failures |
 |----------|-------|---------------|
-| Output Mismatch | 6 | 100.0% |
+| Output Mismatch | 7 | 100.0% |
 
 ## Passing Tests
 
@@ -1386,7 +1386,7 @@
 
 ## Ruffle-Matched Tests
 
-**12 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
+**13 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
@@ -1394,14 +1394,15 @@
 | 2 | `coerce_property` | 1 | 3 | 6.2s |  |
 | 3 | `displayobject_rotation_z` | 6 | 6 | 7.1s |  |
 | 4 | `displayobjectcontainer_stopallmovieclips_nonconstructed` | 15 | 15 | 22.1s |  |
-| 5 | `error_1034_debug_string` | 19 | 19 | 6.1s |  |
-| 6 | `graphics_draw_graphics_data` | 6 | 294 | 6.5s |  |
-| 7 | `loader_events_2` | 30 | 30 | 6.7s |  |
-| 8 | `number_convert_errors` | 706 | 706 | 5.8s |  |
-| 9 | `primitive_bound_methods` | 1 | 1 | 8.7s |  |
-| 10 | `textblock_line_changes` | 42 | 44 | 7.4s |  |
-| 11 | `textblock_recreateline` | 137 | 138 | 7.4s |  |
-| 12 | `uncaught_errors_stringified` | 15 | 15 | 7.3s |  |
+| 5 | `edittext_tab_stops` | 6 | 6 | 7.3s |  |
+| 6 | `error_1034_debug_string` | 19 | 19 | 6.1s |  |
+| 7 | `graphics_draw_graphics_data` | 6 | 294 | 6.5s |  |
+| 8 | `loader_events_2` | 30 | 30 | 6.7s |  |
+| 9 | `number_convert_errors` | 706 | 706 | 5.8s |  |
+| 10 | `primitive_bound_methods` | 1 | 1 | 8.7s |  |
+| 11 | `textblock_line_changes` | 42 | 44 | 7.4s |  |
+| 12 | `textblock_recreateline` | 137 | 138 | 7.4s |  |
+| 13 | `uncaught_errors_stringified` | 15 | 15 | 7.3s |  |
 
 ## Near-Passing Tests
 
@@ -1425,7 +1426,7 @@ No timeouts.
 
 ## All Output Mismatches
 
-**6 tests** with output mismatch, sorted by match rate (best first)
+**7 tests** with output mismatch, sorted by match rate (best first)
 
 | # | Test | Match Rate | Matching/Total | Actual | Expected | Notes |
 |---|------|------------|----------------|--------|----------|-------|
@@ -1434,4 +1435,5 @@ No timeouts.
 | 3 | `all_classes/display/swf11` | 36.1% | 936/2595 | 2595 | 2593 |  |
 | 4 | `all_classes/display/swf12` | 36.1% | 936/2595 | 2595 | 2593 |  |
 | 5 | `all_classes/display/swf13` | 35.5% | 948/2673 | 2673 | 2671 |  |
-| 6 | `audio_computespectrum` | 0.0% | 0/118 | 0 | 118 |  |
+| 6 | `sandbox_type_remote` | 33.3% | 1/3 | 1 | 3 |  |
+| 7 | `audio_computespectrum` | 0.0% | 0/118 | 0 | 118 |  |

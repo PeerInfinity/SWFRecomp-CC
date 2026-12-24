@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T01:56:53.033883+00:00",
+    "timestamp": "2026-12-24T03:16:48.180249+00:00",
     "suite": "import_assets",
     "stem": "results_graphics",
-    "git_sha": "0d4c9e000d0e9b54161a079509409dc1ef0039fc",
+    "git_sha": "662097b285bdb7bdfba2dc5097b105a146926213",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51462133614",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51462133614",
+    "run_id": "51485879085",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51485879085",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 1,
@@ -28,25 +28,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 27 outliers (limit 500), max difference 128",
-      "max_diff": 128,
+      "message": "Image check passed: 6 outliers (limit 500), max difference 111",
+      "max_diff": 111,
       "expected_source": "repo",
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 1687,
-      "mean_diff": 0.0693,
+      "diff_channels": 1609,
+      "mean_diff": 0.063,
       "checks": [
         {
           "tolerance": 100,
           "max_outliers": 500,
-          "outliers": 27,
+          "outliers": 6,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 27,
+      "outliers": 6,
       "max_outliers": 500,
       "tolerance": 100,
       "excess_outliers": 0
