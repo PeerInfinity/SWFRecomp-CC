@@ -622,8 +622,9 @@ filter quality" (2023-07-24) and has no Flash-reference commit. Evidence:
 `SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance.md` (table row plus the re-priced board), Flash PNG
 `golden-provenance/visual__filters__blur_quality__output.png`.
 
-**Decision:** match Flash (user ruling: Flash over Ruffle). The image row stays failing against the Ruffle golden,
-and the failure is dispositioned here. The trace row passes and is NOT ignored.
+**Decision:** match Flash (Flash over Ruffle). Since 2026-12-23 the row is graded against Flash (`flash_fixes`): the
+Windows and Linux FP32 captures are identical and ours equals both, so the image passes. Captures:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/pixel-provenance/`.
 
 **Scope of this image-axis disposition:** `visual/filters/blur_quality output` at up to ~205 k outliers / max diff 9
 against the golden. Any ours-vs-Flash-PNG difference over tolerance 6 is NOT covered: re-triage the blur path.
@@ -957,7 +958,7 @@ axis-aligned snap of 1/2/3-px strokes). Interim #2 (`947443a23`, built at `10a5b
 comparisons and 0 gains. Graded locally with `SWF_STROKE_SNAP=0` on and off: the stroke snap owns all 51 (off gives 0
 vs the golden on every row except `drop_shadow`, whose default-font text differs by host).
 
-**Goldens:** none of these rows has a Flash-made golden. They are all "not Flash" in the s27 golden-provenance sweep, or
+**Goldens:** when this was written, none of these rows had a Flash-made golden. They are all "not Flash" in the s27 golden-provenance sweep, or
 (for the two `regression/` twins) upstream Ruffle's `layer_alpha` / `layer_erase` goldens.
 
 **Flash:** re-captured with Flash Player 32 at each test's quality (draw() wrapper; `--screen` for the 14 blend_modes and

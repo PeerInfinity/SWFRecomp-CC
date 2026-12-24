@@ -25,8 +25,8 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 ## What is counted
 
 **108 reports:**
-- 88 tests with a `flash_fixes` correction (99 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
-- 18 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
+- 90 tests with a `flash_fixes` correction (101 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+- 16 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
 By kind: config 24, image 66, nondeterministic 2, trace 16. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
@@ -64,6 +64,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `avm2/slot_holes_fail` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +2 / −0 lines |  | [report](avm2/slot_holes_fail.md) |
 | `avm2/slot_id_exceeds_trait_count` | trace | host-dependent or trivial (Ruffle's convention leaves the golden empty for uncaught errors) | flash_fixes ×1 | +3 / −0 lines |  | [report](avm2/slot_id_exceeds_trait_count.md) |
 | `avm2/swf_9_goto_in_construct_frame` | trace | host-dependent or trivial (the golden stops one line into a tick; the fix cuts at the tick boundary) | flash_fixes ×1 | +0 / −1 lines |  | [report](avm2/swf_9_goto_in_construct_frame.md) |
+| `avm2/symbol_class_conflict` | image | image | flash_fixes ×1 | 5,293 ch over tol 0 (max Δ 255) |  | [report](avm2/symbol_class_conflict.md) |
 | `avm2/try_catch_typed` | trace | host-dependent or trivial (debug-player-only `[file:line]` suffixes in stack traces) | flash_fixes ×1 | +2 / −2 lines |  | [report](avm2/try_catch_typed.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_10` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_10.md) |
 | `from_avmplus/ecma3/Date/e15_9_5_10_1` | config | host-dependent or trivial (capture-host time zone (US Pacific); the fix is a `test.toml` `mock_timezone`, not a Flash difference) | flash_fixes ×1 | test.toml +5 / −0 lines |  | [report](from_avmplus/ecma3/Date/e15_9_5_10_1.md) |
@@ -115,6 +116,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `visual/drawing_api/cursor` | image | image | flash_fixes ×1 | 798 ch over tol 0 (max Δ 255) |  | [report](visual/drawing_api/cursor.md) |
 | `visual/drawing_api/drawing_order` | image | image | flash_fixes ×1 | 11,831 ch over tol 0 (max Δ 255) |  | [report](visual/drawing_api/drawing_order.md) |
 | `visual/drawing_api/gradient_focal_point` | image | image | flash_fixes ×1 | 28,805 ch over tol 13 (max Δ 232) |  | [report](visual/drawing_api/gradient_focal_point.md) |
+| `visual/filters/blur_quality` | image | image | flash_fixes ×1 | 205,332 ch over tol 6 (max Δ 9) |  | [report](visual/filters/blur_quality.md) |
 | `visual/filters/color_matrix` | image | image | flash_fixes ×1 | 16,717 ch over tol 0 (max Δ 255) |  | [report](visual/filters/color_matrix.md) |
 | `visual/fonts/glyph` | image | image | flash_fixes ×1 | 1,656 ch over tol 0 (max Δ 255) |  | [report](visual/fonts/glyph.md) |
 | `visual/opaque_background` | image | image | flash_fixes ×1 | 6,248 ch over tol 1 (max Δ 255) |  | [report](visual/opaque_background.md) |
@@ -128,7 +130,6 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `visual/simple_shapes/strokes/scale` | image | image | flash_fixes ×1 | 10,767 ch over tol 5 (max Δ 192) |  | [report](visual/simple_shapes/strokes/scale.md) |
 | `visual/simple_shapes/text_field_mask` | image | image | flash_fixes ×1 | 2,378 ch over tol 0 (max Δ 255) |  | [report](visual/simple_shapes/text_field_mask.md) |
 | `avm2/bitmapdata_applyfilter_blur` | image | image | no swap | 73,140 ch over tol 12 (max Δ 246); no swap |  | [report](avm2/bitmapdata_applyfilter_blur.md) |
-| `avm2/symbol_class_conflict` | image | image | no swap | 5,293 ch over tol 0 (max Δ 255); no swap |  | [report](avm2/symbol_class_conflict.md) |
 | `from_shumway/acid/acid-chars` | image | image | no swap | 3,024 ch over tol 0 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-chars.md) |
 | `from_shumway/acid/acid-color-0` | image | image | no swap | 26,477 ch over tol 3 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-color-0.md) |
 | `from_shumway/acid/acid-gradient` | image | image | no swap | 75,465 ch over tol 1 (max Δ 172); no swap |  | [report](from_shumway/acid/acid-gradient.md) |
@@ -138,7 +139,6 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_shumway/doubleAndRegister` | image | image | no swap | 772 ch over tol 0 (max Δ 255); no swap |  | [report](from_shumway/doubleAndRegister.md) |
 | `from_shumway/gradient` | image | image | no swap | 15,897 ch over tol 3 (max Δ 9); no swap |  | [report](from_shumway/gradient.md) |
 | `visual/drawing_api/fills_and_lines` | image | image | no swap | 36,155 ch over tol 2 (max Δ 255); no swap |  | [report](visual/drawing_api/fills_and_lines.md) |
-| `visual/filters/blur_quality` | image | image | no swap | 205,332 ch over tol 6 (max Δ 9); no swap |  | [report](visual/filters/blur_quality.md) |
 | `visual/filters/blur_size_grows` | image | image | no swap | 99,011 ch over tol 3 (max Δ 230); no swap |  | [report](visual/filters/blur_size_grows.md) |
 | `visual/filters/displacement_map` | image | image | no swap | 38,375 ch over tol 20 (max Δ 254); no swap |  | [report](visual/filters/displacement_map.md) |
 | `visual/filters/drop_shadow_angles` | image | image | no swap | 68,725 ch over tol 2 (max Δ 255); no swap |  | [report](visual/filters/drop_shadow_angles.md) |
@@ -150,7 +150,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 99 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 101 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -253,3 +253,5 @@ All 99 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wit
 | 97 | `from_gnash/misc-ming.all/action_order/ActionOrderTest4` | `test.toml` | toml | 2026-12-23 | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest4.md) |
 | 98 | `from_gnash/misc-ming.all/register_class/RegisterClassTest4` | `test.toml` | toml | 2026-12-23 | [report](from_gnash/misc-ming.all/register_class/RegisterClassTest4.md) |
 | 99 | `from_gnash/misc-ming.all/action_order/PlaceAndRemove` | `test.toml` | toml | 2026-12-23 | [report](from_gnash/misc-ming.all/action_order/PlaceAndRemove.md) |
+| 100 | `visual/filters/blur_quality` | `output.expected.png` | image | 2026-12-23 | [report](visual/filters/blur_quality.md) |
+| 101 | `avm2/symbol_class_conflict` | `output.expected.png` | image | 2026-12-23 | [report](avm2/symbol_class_conflict.md) |

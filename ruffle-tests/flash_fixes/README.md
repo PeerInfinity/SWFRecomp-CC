@@ -40,7 +40,7 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
 
 Every entry has an upstream report, a self-contained write-up for the Ruffle developers (test, Ruffle's golden, the
 FP32 capture, the diff, the capture method): see the **[upstream reports index](../upstream-reports/README.md)**, which
-also lists all 95 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
+also lists all 101 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
 `python3 ruffle-tests/apply_flash_fixes.py --check` enforces the coverage (it exits 1 while an entry's test has no
 report, a report outlives its entry, or the index counts disagree; no download needed), and the weekly full CI run
 reports any drift from a fresh generation in its job summary. The table below groups entries by batch and is not exhaustive;
@@ -72,6 +72,8 @@ reports any drift from a fresh generation in its job summary. The table below gr
 | `from_shumway/timeline/nav/clipDepth` | `test.toml` (`kind: "toml"`) | 2026-11-27 | s30 coordinator FP32 LNX direct 6 frames (`SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/from_shumway_timeline_nav_clipDepth.f6.lnx.txt`) == the 8-line golden | `num_ticks` 3 → 4 (the golden covers frame 4's goto). **Land with s30 w2-rm-avm2-land** (getObjectsUnderPoint skips clip layers + their maskees): `ruffle_matched` → pass; without it the row stays rm/mismatch | [clipDepth](../upstream-reports/from_shumway/timeline/nav/clipDepth.md) |
 | `avm2/swf_9_goto_in_construct_frame` | `output.txt` | 2026-11-27 | s30 coordinator FP32 LNX direct 6 frames ×2 (`…/w1-rm-avm2/avm2_swf_9_goto_in_construct_frame.f6{,r2}.lnx.txt`) | golden ended mid-tick (line 20 opens tick 3); fix = FP32 cut at the tick boundary after line 19. **Land with s30 w2-rm-avm2-land** (R2): `ruffle_matched` → pass | [swf_9_goto_in_construct_frame](../upstream-reports/avm2/swf_9_goto_in_construct_frame.md) |
 | gnash `misc-ming.all`: `action_order/ActionOrderTest3`, `action_order/ActionOrderTest4`, `action_order/PlaceAndRemove`, `register_class/RegisterClassTest4` | `test.toml` (`kind: "toml"`) | 2026-12-23 | s31 coordinator FP32 LNX + WIN direct (`SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w1-local-oracles/w1-exec-order/`): each golden is an exact prefix of a longer run | `num_ticks` 30 → 10, 10, 192, 8. Rows pass with the s31 exec-order patch (`PlaceAndRemove` with any code; its `__fp9` variant stays failing) | [index](../upstream-reports/README.md) |
+| `visual/filters/blur_quality` | `output.expected.png` | 2026-12-23 | s31 coordinator FP32 LOW (LNX == WIN 0 ch) | fail → pass; ours equals Flash exactly | [blur_quality](../upstream-reports/visual/filters/blur_quality.md) |
+| `avm2/symbol_class_conflict` | `output.expected.png` | 2026-12-23 | same | stays fail; golden (Ruffle) 5 293 ch from Flash, ours 449 | [symbol_class_conflict](../upstream-reports/avm2/symbol_class_conflict.md) |
 
 **Graded** in run `45547012629` at `7c3cfdcb7` (results `e1425f417`) vs `cb14cd063`: 0 status moves in either axis.
 Excess channels vs the new Flash goldens:

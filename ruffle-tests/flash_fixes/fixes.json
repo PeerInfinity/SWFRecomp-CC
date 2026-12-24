@@ -1087,5 +1087,27 @@
     "reason": "The movie loops forever and the golden is a recording that was cut after a fixed time. Ruffle's num_ticks = 30 does not match that length; num_ticks = 192 prints exactly the golden. Both player-version variants share this num_ticks; 192 fits the fp10 golden.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s31 gnash recordings cut at another tick",
     "added": "2026-12-23"
+  },
+  {
+    "test": "visual/filters/blur_quality",
+    "file": "output.expected.png",
+    "upstream_sha256": "9b9938e82b6d94848a19b7207cf6d10396e4a8541935d2873bd80db98be0412d",
+    "fix": "visual/filters/blur_quality/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/pixel-provenance/png/visual__filters__blur_quality.lnx.low.png and .win.low.png (s31 coordinator, quality=low, wrapper draw(); identical)",
+    "reason": "Flash LOW, host-stable (WIN == LNX, 0 channels). The Ruffle-made golden is 342,229 px from Flash (max 9; 205,332 channels over the test tolerance of 6), all in the quality 7 and up, even-size cells. Ours equals Flash exactly. fail to pass.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: visual/filters/blur_quality (image)",
+    "added": "2026-12-23"
+  },
+  {
+    "test": "avm2/symbol_class_conflict",
+    "file": "output.expected.png",
+    "upstream_sha256": "b10213223702ffac15fa2f852b56d3cb7712002afb00e5a96e485f20e21e776d",
+    "fix": "avm2/symbol_class_conflict/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/pixel-provenance/png/avm2__symbol_class_conflict.lnx.low.png and .win.low.png (s31 coordinator, quality=low, wrapper draw(); identical)",
+    "reason": "Flash LOW, host-stable (WIN == LNX, 0 channels). The Ruffle-made golden is 5,293 channels from Flash at tolerance 0. Ours at 662097b28: 5,022 from the old golden, 449 from Flash. Stays fail.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s28 stroke snap at quality LOW",
+    "added": "2026-12-23"
   }
 ]

@@ -491,7 +491,7 @@ def main():
     with open(os.path.join(CAPS, "u1-images", "metrics.json")) as f:
         metrics = json.load(f)
     noswap = {t: (m, os.path.join(CAPS, "u1-images", m["file"])) for t, m in metrics.items()
-              if t not in UPSTREAM_CORRECTED}
+              if t not in UPSTREAM_CORRECTED and t not in by_test}  # a later flash_fixes swap supersedes the no-swap row
     noswap["visual/video/colorconversion/h263"] = (None, os.path.join(CAPS, "visual_video_colorconversion_h263.fp32.png"))
     for test in sorted(noswap):
         if test in by_test:

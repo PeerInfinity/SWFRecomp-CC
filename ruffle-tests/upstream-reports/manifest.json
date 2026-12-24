@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 99,
+ "fixes_entries": 101,
  "reports": [
   {
    "test": "avm1/global_instance_decls",
@@ -200,6 +200,14 @@
    "kind": "trace",
    "strength": "host-dependent or trivial",
    "report": "avm2/swf_9_goto_in_construct_frame.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/symbol_class_conflict",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "avm2/symbol_class_conflict.md",
    "fixes_entries": 1
   },
   {
@@ -611,6 +619,14 @@
    "fixes_entries": 1
   },
   {
+   "test": "visual/filters/blur_quality",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/blur_quality.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/filters/color_matrix",
    "source": "flash_fixes",
    "kind": "image",
@@ -715,14 +731,6 @@
    "fixes_entries": 0
   },
   {
-   "test": "avm2/symbol_class_conflict",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "avm2/symbol_class_conflict.md",
-   "fixes_entries": 0
-  },
-  {
    "test": "from_shumway/acid/acid-chars",
    "source": "no swap",
    "kind": "image",
@@ -792,14 +800,6 @@
    "kind": "image",
    "strength": "image",
    "report": "visual/drawing_api/fills_and_lines.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "visual/filters/blur_quality",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "visual/filters/blur_quality.md",
    "fixes_entries": 0
   },
   {
