@@ -865,7 +865,10 @@ void runSWF_avm2(SWFAppContext* app_context)
 	size_t worst_boot_gross = 0;      // tick 0 (PlayState/boot construction)
 	size_t worst_play_gross = 0;      // any later tick
 	size_t worst_play_tick  = 0;
-	for (size_t tick = 0; tick < max_ticks; tick++)
+	// num_ticks counts Ruffle's ticks, which never wait for a load; ours do
+	// (g_loader_late_ticks, avm2_display.c).
+	extern uint32_t avm2_loader_late_ticks(Avm2Context* ctx);
+	for (size_t tick = 0; tick < max_ticks + avm2_loader_late_ticks(ctx); tick++)
 	{
 		// Collect between ticks (VM quiescent — no method body on the C
 		// stack, so the live set is exactly the persistent root graph).
