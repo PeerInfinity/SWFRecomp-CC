@@ -961,3 +961,12 @@ avm2/blend_transform                                # DIFFERENCE, SUBTRACT      
 visual/gradient_same_ratios                         # duplicate ratios, linearRGB      1 cmp
 visual/gradient_nonsequential_ratios                # decreasing ratios                1 cmp
 visual/drawing_api/gradient_focal_point             # script focal ratios, LOW         1 cmp
+# s32 w2-lowq-strokes: LOW thick curves, joins, square caps, mitres and cubic fills
+#   (render_webgpu.c lqs_seg_thick, lqs_join, lqs_cap; avm2_display.c
+#   gfx_add_cubic_part). FP32 LOW captures.
+# tier=1
+regression/lowq_thick_curves_probe                  # curves 4 to 12 px wide, LOW      1 cmp
+regression/lowq_cubics_probe                        # filled cubics, LOW               1 cmp
+regression/lowq_thin_bends_probe                    # slightly bent thin strokes, LOW  1 cmp
+regression/lowq_joins2_probe                        # round joins up to 24 px, LOW     1 cmp
+regression/lowq_square_miter_probe                  # square caps and mitres, LOW      1 cmp

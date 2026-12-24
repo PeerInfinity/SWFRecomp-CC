@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# s32 w2-lowq-strokes. Golden = Flash Player 32 quality LOW (Linux capture,
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/
+# wave-1-captures/wave-2-prep/square_miter).
+# Square caps every 7.5 degrees, and mitre joins of 60 degrees on slanted legs,
+# widths 6, 8 and 12 (render_webgpu.c lqs_cap, lqs_join). Every pixel matches;
+# 1,998 px were wrong before.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

@@ -1,0 +1,13 @@
+num_ticks = 1
+
+# s32 w2-lowq-strokes. Golden = Flash Player 32 quality LOW (Linux capture,
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/
+# wave-1-captures/wave-2-prep/thin_bends).
+# 720 curved strokes 1 to 3 px wide with bends of 1 to 6 px (render_webgpu.c
+# lqs_seg_thin). Every pixel matches; 16 px were wrong before.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

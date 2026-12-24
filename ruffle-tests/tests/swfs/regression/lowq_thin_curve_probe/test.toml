@@ -3,11 +3,11 @@ num_ticks = 1
 # s32 w1-lowq-curves. Golden = Flash Player 32 quality LOW (Linux capture,
 # SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/pre-launch-oracles/
 # low_thin_curves). 288 curved strokes, 1 to 3 px wide (render_webgpu.c
-# lqs_seg_thin). Budget = the measured residual, 5 px (15 channels);
-# 5,242 px were wrong with fixed chord counts.
+# lqs_seg_thin). Every pixel matches since s32 w2-lowq-strokes (the
+# sides of a stroke are one outline); 5 px were wrong before it.
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 15
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

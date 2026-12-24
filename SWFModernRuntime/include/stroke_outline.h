@@ -334,6 +334,65 @@ static double stroke_tris_area(const float* v, uint32_t n)
 	return a;
 }
 
+// Do the triangles v[0 .. n) cover a hole of the outline that is over a square pixel?
+// Comparing areas alone misses one where the triangles fall short elsewhere (the
+// loop of regression/avm2_cubic_split).
+static int stroke_hole_covered(const StrokeOutline* ol, const float* v, uint32_t n)
+{
+	TESStesselator* tess = tessNewTess(NULL);
+	if (tess == NULL) return 0;
+	int found = 0;
+	for (uint32_t c = 0, s = 0; c < ol->count; s = ol->ends[c++])
+		if (ol->ends[c] >= s + 3)
+			tessAddContour(tess, 2, ol->pts + (size_t) s * 2, (int) (2 * sizeof(float)),
+			               (int) (ol->ends[c] - s));
+	if (tessTesselate(tess, TESS_WINDING_NONZERO, TESS_BOUNDARY_CONTOURS, 0, 2, NULL))
+	{
+		const TESSreal* p = tessGetVertices(tess);
+		const TESSindex* el = tessGetElements(tess);
+		const int count = tessGetElementCount(tess);
+		// A hole runs the other way round than the largest contour.
+		double big = 0.0;
+		for (int pass = 0; pass < 2 && !found; pass++)
+			for (int i = 0; i < count && !found; i++)
+			{
+				const TESSreal* q = p + (size_t) el[i * 2] * 2;
+				const uint32_t m = (uint32_t) el[i * 2 + 1];
+				double a = 0.0;
+				for (uint32_t j = 0, k = m - 1; j < m; k = j++)
+					a += 0.5 * ((double) (q[k * 2] - q[0]) * (q[j * 2 + 1] - q[1])
+					            - (double) (q[j * 2] - q[0]) * (q[k * 2 + 1] - q[1]));
+				if (pass == 0) { if (fabs(a) > fabs(big)) big = a; continue; }
+				if (a * big >= 0.0 || fabs(a) <= 400.0) continue;
+				// The middle of the hole's largest triangle.
+				uint32_t hn = 0;
+				float* h = stroke_fill_contours((const float*) q, 2, &m, 1, &hn);
+				double best = 0.0, x = 0.0, y = 0.0;
+				for (uint32_t j = 0; h != NULL && j + 3 <= hn; j += 3)
+				{
+					const float* t = h + (size_t) j * 2;
+					const double b = stroke_tris_area(t, 3);
+					if (b > best) { best = b; x = (t[0] + t[2] + t[4]) / 3.0; y = (t[1] + t[3] + t[5]) / 3.0; }
+				}
+				free(h);
+				for (uint32_t j = 0; best > 0.0 && j + 3 <= n && !found; j += 3)
+				{
+					const float* t = v + (size_t) j * 2;
+					int neg = 0, pos = 0;
+					for (int e = 0; e < 3; e++)
+					{
+						const float *u = t + e * 2, *w = t + (e + 1) % 3 * 2;
+						const double z = (w[0] - u[0]) * (y - u[1]) - (w[1] - u[1]) * (x - u[0]);
+						if (z < 0.0) neg = 1; else if (z > 0.0) pos = 1;
+					}
+					found = neg != pos;
+				}
+			}
+	}
+	tessDeleteTess(tess);
+	return found;
+}
+
 // StrokeSnapSrc.post for a stroke with a painted hole: the last `n` triples of
 // the restaged soup are the outline's points; fill those instead.
 static void stroke_outline_post(const StrokeOutline* ol, float** verts_io, unsigned* count_io)
@@ -380,7 +439,8 @@ static void stroke_outline_paint(StrokeOutline* ol, const float* cen,
 	// Over a tenth of a square pixel (400 square twips), and past f32 noise.
 	double full = whole != NULL ? stroke_tris_area(whole, un) : 0.0;
 	free(whole);
-	if (!(full - stroke_tris_area(fill, n) > 40.0 + full * 1e-5)) { free(fill); return; }
+	if (!(full - stroke_tris_area(fill, n) > 40.0 + full * 1e-5)
+	    && !stroke_hole_covered(ol, *t->verts, *t->vert_count)) { free(fill); return; }
 	free(*t->verts);
 	*t->verts = fill;
 	*t->vert_count = n;

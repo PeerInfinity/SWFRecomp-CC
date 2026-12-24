@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# s32 w2-lowq-strokes. Golden = Flash Player 32 quality LOW (Linux capture,
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/
+# wave-1-captures/wave-2-prep/joins2).
+# Round joins, turns of 50 to 90 degrees, widths 6 to 24 (render_webgpu.c lqs_join,
+# lqs_fan). 139 of 140 joins match. Budget = the measured residual, 3 px (9
+# channels), in one join of a 24 px line; 356 px were wrong before.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 9
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

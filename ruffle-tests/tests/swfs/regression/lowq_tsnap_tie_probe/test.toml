@@ -10,9 +10,10 @@ num_ticks = 1
 # under a WORLD-translation snap).
 # s31 w3-low-residues: 183 channels with the LOW scan (render_webgpu.c lowq_scan);
 # the budget was 3152. s32 w1-lowq-caps: 36 channels (round caps and joins).
+# s32 w2-lowq-strokes: every pixel matches.
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 36
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

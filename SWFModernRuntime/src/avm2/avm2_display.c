@@ -11727,28 +11727,30 @@ static Avm2Value gfx_draw_round_rect_complex(Avm2Activation* act)
 	return avm2_undefined();
 }
 
-// Flash draws a cubic as quadratics: it is halved until a single quadratic misses it by
-// no more than half a pixel, |p3 - 3 c2 + 3 c1 - p0| * sqrt(3) / 36, and each piece's
-// control point is (3 (c1 + c2) - p0 - p3) / 4, all to the nearest twip. FP32 picture,
-// regression/avm2_cubic_split: nine cubics give the limit as 0.48 to 0.67 px, and their
-// thick outlines show each joint. Recorded as cmd type 3 (gfx_flatten_cmds).
+// Flash draws a cubic as quadratics: it is halved while |p3 - 3 c2 + 3 c1 - p0| is
+// more than 12 px (one quadratic then misses it by 0.58 px at most), and each piece's
+// control point is (3 (c1 + c2) - p0 - p3) / 4. Only the points of the pieces round to
+// a twip, not the midpoints on the way. FP32 pictures: regression/lowq_cubics_probe
+// (120 cubics, exact) puts the miss it accepts between 0.549 and 0.79 px,
+// regression/avm2_cubic_split between 0.48 and 0.67; 12 px is the round number inside.
+// Recorded as cmd type 3 (gfx_flatten_cmds).
 static void gfx_add_cubic_part(Avm2GraphicsExt* g, const double p[4][2], int depth)
 {
 	double e[2];
 	for (int k = 0; k < 2; k++) e[k] = p[3][k] - 3.0 * p[2][k] + 3.0 * p[1][k] - p[0][k];
-	if (depth > 0 && hypot(e[0], e[1]) * sqrt(3.0) / 36.0 > 10.0)
+	if (depth > 0 && hypot(e[0], e[1]) > 240.0)
 	{
 		double l[4][2], r[4][2];
 		for (int k = 0; k < 2; k++)
 		{
-			const double m = nearbyint((p[1][k] + p[2][k]) / 2.0);
+			const double m = (p[1][k] + p[2][k]) / 2.0;
 			l[0][k] = p[0][k];
 			r[3][k] = p[3][k];
-			l[1][k] = nearbyint((p[0][k] + p[1][k]) / 2.0);
-			r[2][k] = nearbyint((p[2][k] + p[3][k]) / 2.0);
-			l[2][k] = nearbyint((l[1][k] + m) / 2.0);
-			r[1][k] = nearbyint((m + r[2][k]) / 2.0);
-			l[3][k] = r[0][k] = nearbyint((l[2][k] + r[1][k]) / 2.0);
+			l[1][k] = (p[0][k] + p[1][k]) / 2.0;
+			r[2][k] = (p[2][k] + p[3][k]) / 2.0;
+			l[2][k] = (l[1][k] + m) / 2.0;
+			r[1][k] = (m + r[2][k]) / 2.0;
+			l[3][k] = r[0][k] = (l[2][k] + r[1][k]) / 2.0;
 		}
 		gfx_add_cubic_part(g, l, depth - 1);
 		gfx_add_cubic_part(g, r, depth - 1);
@@ -11763,8 +11765,8 @@ static void gfx_add_cubic_part(Avm2GraphicsExt* g, const double p[4][2], int dep
 	c->type = 3;
 	c->cx = (float) (nearbyint((3.0 * (p[1][0] + p[2][0]) - p[0][0] - p[3][0]) / 4.0) / 20.0);
 	c->cy = (float) (nearbyint((3.0 * (p[1][1] + p[2][1]) - p[0][1] - p[3][1]) / 4.0) / 20.0);
-	c->x = g->pen_x = (float) (p[3][0] / 20.0);
-	c->y = g->pen_y = (float) (p[3][1] / 20.0);
+	c->x = g->pen_x = (float) (nearbyint(p[3][0]) / 20.0);
+	c->y = g->pen_y = (float) (nearbyint(p[3][1]) / 20.0);
 	g->pen_set = 1;
 }
 
@@ -21424,8 +21426,7 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 				uint32_t sn = 0;
 				const float* sv = renderer_stroke_snap(context, &src, xid, &sn);
 				if (sv != NULL && sn > 0) { lv = sv; ln = sn; }
-				// A holed outline (stroke_outline.h) is painted as built.
-				if (!p->outline.hole)
+				// LOW scans a holed outline (stroke_outline.h) from its path too.
 				renderer_lowq_stroke_path(context, (const float (*)[3]) p->raw.v, p->raw.n,
 				                          p->ldecl_twips, p->lflags,
 				                          p->lcaps * 5u | (p->ljoints == 1 ? 2u : p->ljoints == 2 ? 1u : 0u) << 4

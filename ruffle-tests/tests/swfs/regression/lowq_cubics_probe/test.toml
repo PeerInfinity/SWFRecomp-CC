@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# s32 w2-lowq-strokes. Golden = Flash Player 32 quality LOW (Linux capture,
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/
+# wave-1-captures/wave-2-prep/cubics).
+# 120 filled cubics: monotone, S-shaped, turning back (avm2_display.c
+# gfx_add_cubic_part). Every pixel matches; 123 px were wrong while the points
+# rounded to a twip at each halving.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }
