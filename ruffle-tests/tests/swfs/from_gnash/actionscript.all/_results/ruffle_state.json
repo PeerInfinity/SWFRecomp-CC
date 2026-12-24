@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-24T18:15:29.811649+00:00",
+"generated": "2026-12-24T23:14:34.755846+00:00",
 "suite": "from_gnash/actionscript.all",
 "ruffle_commit": "8ac301c9348f11229d988b301eec4727d758e2fe",
 "tests": 243
@@ -21,7 +21,10 @@
 "known_failure": "no_ruffle_check"
 }
 },
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "ASnative-v6": {
 "toml": true,
@@ -38,7 +41,10 @@
 "known_failure": "no_ruffle_check"
 }
 },
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "ASnative-v7": {
 "toml": true,
@@ -55,7 +61,10 @@
 "known_failure": "no_ruffle_check"
 }
 },
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "ASnative-v8": {
 "toml": true,
@@ -72,7 +81,10 @@
 "known_failure": "no_ruffle_check"
 }
 },
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Accessibility-v5": {
 "toml": true,
@@ -162,17 +174,26 @@
 "Camera-v6": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Camera-v7": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Camera-v8": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Color-v5": {
 "toml": true,
@@ -248,7 +269,10 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"test.toml"
+]
 },
 "Date-v6": {
 "toml": true,
@@ -264,7 +288,10 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"test.toml"
+]
 },
 "Date-v7": {
 "toml": true,
@@ -280,7 +307,10 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"test.toml"
+]
 },
 "Date-v8": {
 "toml": true,
@@ -296,7 +326,10 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"test.toml"
+]
 },
 "Error-v5": {
 "toml": true,
@@ -611,22 +644,34 @@
 "Math-v5": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Math-v6": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Math-v7": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Math-v8": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Matrix-v5": {
 "toml": true,
@@ -656,17 +701,26 @@
 "Microphone-v6": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Microphone-v7": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Microphone-v8": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "Mouse-v5": {
 "toml": true,

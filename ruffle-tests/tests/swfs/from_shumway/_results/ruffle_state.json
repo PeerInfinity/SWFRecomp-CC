@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-24T18:15:29.811649+00:00",
+"generated": "2026-12-24T23:14:34.755846+00:00",
 "suite": "from_shumway",
 "ruffle_commit": "8ac301c9348f11229d988b301eec4727d758e2fe",
 "tests": 229
@@ -14,7 +14,10 @@
 "MaskTest": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "MaskTest-2": {
 "toml": true,
@@ -89,7 +92,10 @@
 "acid/acid-blend": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "acid/acid-blend-2": {
 "toml": true,
@@ -179,7 +185,10 @@
 "acid/acid-gradient-2": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "acid/acid-image": {
 "toml": true,
@@ -711,7 +720,10 @@
 "doubleAndRegister": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "encoding1": {
 "toml": true,
@@ -736,7 +748,10 @@
 "flash_net_SharedObject": {
 "toml": true,
 "known_failure": "trace",
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.txt"
+]
 },
 "flash_net_URLLoader": {
 "toml": true,

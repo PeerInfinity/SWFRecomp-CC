@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-24 18:15 UTC
+**Date**: 2026-12-24 22:59 UTC
 
-**Git SHA**: `5922d822eb`
+**Git SHA**: `b2dad80831`
 
-**Run Duration**: 6m 28s
+**Run Duration**: 8m 16s
 
 **Filtered**: 0 tests ignored out of 24 available
 
@@ -33,27 +33,27 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `action_execution_order_test10` | 16 | 1.3s |  |
-| 2 | `action_execution_order_test12` | 22 | 2.6s |  |
-| 3 | `button_test1` | 31 | 2.3s |  |
-| 4 | `edittext_test1` | 47 | 3.7s |  |
-| 5 | `gotoFrameFromInterval` | 23 | 23.0s |  |
-| 6 | `gotoFrameFromInterval2` | 23 | 21.9s |  |
-| 7 | `gotoFrameLabelAsFunction` | 6 | 28.0s |  |
-| 8 | `hello` | 4 | 26.8s |  |
-| 9 | `matrix_accuracy_test1` | 18 | 2.6s |  |
-| 10 | `mouse_drag_test` | 12 | 2.6s |  |
-| 11 | `movieclip_destruction_test1` | 52 | 22.5s |  |
-| 12 | `movieclip_destruction_test2` | 56 | 28.6s |  |
-| 13 | `movieclip_destruction_test3` | 18 | 22.2s |  |
-| 14 | `movieclip_destruction_test4` | 40 | 25.8s |  |
-| 15 | `opcode_guard_test2` | 24 | 4.3s |  |
-| 16 | `registerclass_test3` | 27 | 2.5s |  |
-| 17 | `soft_reference_test1` | 45 | 22.1s |  |
-| 18 | `sound` | 7 | 23.3s |  |
-| 19 | `stackscope` | 11 | 18.3s |  |
-| 20 | `submoviegetvar` | 4 | 21.8s |  |
-| 21 | `swf4opcode` | 117 | 29.1s |  |
+| 1 | `action_execution_order_test10` | 16 | 18.8s |  |
+| 2 | `action_execution_order_test12` | 22 | 24.3s |  |
+| 3 | `button_test1` | 31 | 3.6s |  |
+| 4 | `edittext_test1` | 47 | 22.1s |  |
+| 5 | `gotoFrameFromInterval` | 23 | 20.7s |  |
+| 6 | `gotoFrameFromInterval2` | 23 | 19.9s |  |
+| 7 | `gotoFrameLabelAsFunction` | 6 | 29.6s |  |
+| 8 | `hello` | 4 | 24.6s |  |
+| 9 | `matrix_accuracy_test1` | 18 | 3.9s |  |
+| 10 | `mouse_drag_test` | 12 | 2.5s |  |
+| 11 | `movieclip_destruction_test1` | 52 | 19.9s |  |
+| 12 | `movieclip_destruction_test2` | 56 | 23.9s |  |
+| 13 | `movieclip_destruction_test3` | 18 | 21.4s |  |
+| 14 | `movieclip_destruction_test4` | 40 | 25.6s |  |
+| 15 | `opcode_guard_test2` | 24 | 23.5s |  |
+| 16 | `registerclass_test3` | 27 | 25.8s |  |
+| 17 | `soft_reference_test1` | 45 | 23.4s |  |
+| 18 | `sound` | 7 | 18.7s |  |
+| 19 | `stackscope` | 11 | 29.5s |  |
+| 20 | `submoviegetvar` | 4 | 24.1s |  |
+| 21 | `swf4opcode` | 117 | 22.1s |  |
 
 ## Ruffle-Matched Tests
 
@@ -61,8 +61,8 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `matrix_accuracy_test1__fp9` | 7 | 7 | 24.4s |  |
-| 2 | `movieclip_destruction_test3__fp9` | 12 | 12 | 22.5s |  |
+| 1 | `matrix_accuracy_test1__fp9` | 7 | 7 | 19.4s |  |
+| 2 | `movieclip_destruction_test3__fp9` | 12 | 12 | 24.4s |  |
 
 ## Near-Passing Tests
 
