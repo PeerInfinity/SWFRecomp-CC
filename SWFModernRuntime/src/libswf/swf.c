@@ -836,6 +836,12 @@ void tagMain(SWFAppContext* app_context)
 			prev_stage_y = my;
 			prev_mouse_initialized = 1;
 			if (moved) {
+				// The dragged clip follows the pointer (dragMoveUpdate,
+				// action.c). Same point as input_events.c's EV_MOUSE_MOVE.
+				if (is_dragging) {
+					g_drag_virt_x = mx;
+					g_drag_virt_y = my;
+				}
 				// CLIP_EVENT_MOUSE_MOVE and CLIP_EVENT_ROLL_*/DRAG_* clip-action
 				// dispatch. Matches swf_core.c's EV_MOUSE_MOVE handler (line ~501-503).
 				// Without these, sprites with PlaceObject2 onClipEvent(mouseMove) /

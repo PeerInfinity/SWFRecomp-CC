@@ -2102,6 +2102,14 @@ static void ng_overlay_entry_as_transform(DisplayObject* child,
         return;
     }
 }
+#if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+// The same overlay for tag.c's browser clip-event hit tests.
+void ng_overlayEntryAsTransform(DisplayObject* child,
+    float* a, float* b, float* c, float* d, float* tx, float* ty)
+{
+    ng_overlay_entry_as_transform(child, a, b, c, d, tx, ty);
+}
+#endif
 
 int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
     double ma, double mb, double mc, double md, double mtx, double mty,

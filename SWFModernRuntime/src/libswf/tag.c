@@ -1301,7 +1301,6 @@ static int ng_loopback_entry_survives(const DisplayObject* e, size_t swf_depth,
 	return 0;
 }
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 // Forward decl — single-entry body of fire_recursive_child_unloads (defined
 // alongside it below); the loop-back path fires it per non-surviving entry.
 static void fire_entry_unloads(SWFAppContext* app_context,
@@ -1355,7 +1354,6 @@ static int lb_skip_surviving_child(MovieClip* child, void* ud)
 	}
 	return ng_loopback_entry_survives(&c->dl[idx], idx, c->f0, c->f0_count);
 }
-#endif
 
 // Recurse into a non-advancing sprite's children WITHOUT advancing the parent's
 // own playhead or re-running its frame script. Flash advances a sprite's
@@ -1781,7 +1779,6 @@ static void advance_sprite_frames_impl(SWFAppContext* app_context)
 			u16 lb_f0_count = 0;
 			const FramePlacement* lb_f0 =
 				ng_sprite_frame_placements((u16)obj->char_id, 0, &lb_f0_count);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			// Flash rewinds a looping sprite to frame 0 via run_goto, which
 			// removes every object not present in frame 0 and fires their
 			// UNLOAD events. Queue the clip-action UNLOADs + AS-level onUnload
@@ -1811,7 +1808,6 @@ static void advance_sprite_frames_impl(SWFAppContext* app_context)
 						_lb_mc != NULL ? _lb_mc : &root_movieclip);
 				}
 			}
-#endif
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
 			// Browser-WASM: the NO_GRAPHICS/OFFSCREEN path above invalidates the
 			// cached child MovieClips for the soon-to-be-freed entries via
@@ -12600,6 +12596,11 @@ int sprite_content_bounds_twips(DisplayObject* dl, size_t dl_max,
 	}
 	return found;
 }
+#else
+// Browser-WASM: graphics_stubs.c, over the shared bounds engine.
+extern int sprite_content_bounds_twips(DisplayObject* dl, size_t dl_max,
+    float* xmin_out, float* xmax_out, float* ymin_out, float* ymax_out);
+#endif
 
 // ---------------------------------------------------------------------------
 // _droptarget computation: Z-order front-to-back traversal
@@ -12808,9 +12809,6 @@ int ng_compute_droptarget(float stage_x_twips, float stage_y_twips,
 	    skip_name, out_path, out_size);
 }
 
-#endif // close NO_GRAPHICS||OFFSCREEN_RENDER for sprite_content_bounds + droptarget;
-       // the clip-event dispatchers below need to compile in browser-WASM too.
-
 // ---------------------------------------------------------------------------
 // CLIP_EVENT_PRESS / CLIP_EVENT_RELEASE dispatch
 // ---------------------------------------------------------------------------
@@ -12845,6 +12843,7 @@ static void dispatch_clip_event_press_dl(SWFAppContext* app_context,
 		// without updating transform_data).
 		u32 tid = obj->transform_id;
 		float (*_otd)[16] = ng_entryTransformData(obj);
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 		double ca = (double)_otd[tid][0];
 		double cb = (double)_otd[tid][1];
 		double cc = (double)_otd[tid][4];
@@ -12857,6 +12856,16 @@ static void dispatch_clip_event_press_dl(SWFAppContext* app_context,
 			ctx_v = (double)g_drag_virt_x;
 			cty_v = (double)g_drag_virt_y;
 		}
+#else
+		// Browser-WASM: where a script or a drag put the clip. A clip dropped
+		// off-centre is not at the pointer, so the test-mode rule above misses
+		// it on the next press (regression/avm1_drag_pick_up_again).
+		float _oa = _otd[tid][0], _ob = _otd[tid][1], _oc = _otd[tid][4], _od = _otd[tid][5];
+		float _ox = _otd[tid][12], _oy = _otd[tid][13];
+		extern void ng_overlayEntryAsTransform(DisplayObject*, float*, float*, float*, float*, float*, float*);
+		ng_overlayEntryAsTransform(obj, &_oa, &_ob, &_oc, &_od, &_ox, &_oy);
+		double ca = _oa, cb = _ob, cc = _oc, cd = _od, ctx_v = _ox, cty_v = _oy;
+#endif
 		double na = ma*ca + mc_m*cb, nb = mb*ca + md*cb;
 		double nc = ma*cc + mc_m*cd, nd = mb*cc + md*cd;
 		double ntx = ma*ctx_v + mc_m*cty_v + mtx;
@@ -13010,6 +13019,7 @@ static void dispatch_clip_event_roll_dl(SWFAppContext* app_context,
 		// matches dispatch_clip_event_press_dl).
 		u32 tid = obj->transform_id;
 		float (*_otd)[16] = ng_entryTransformData(obj);
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 		double ca = (double)_otd[tid][0];
 		double cb = (double)_otd[tid][1];
 		double cc = (double)_otd[tid][4];
@@ -13022,6 +13032,16 @@ static void dispatch_clip_event_roll_dl(SWFAppContext* app_context,
 			ctx_v = (double)g_drag_virt_x;
 			cty_v = (double)g_drag_virt_y;
 		}
+#else
+		// Browser-WASM: where a script or a drag put the clip. A clip dropped
+		// off-centre is not at the pointer, so the test-mode rule above misses
+		// it on the next press (regression/avm1_drag_pick_up_again).
+		float _oa = _otd[tid][0], _ob = _otd[tid][1], _oc = _otd[tid][4], _od = _otd[tid][5];
+		float _ox = _otd[tid][12], _oy = _otd[tid][13];
+		extern void ng_overlayEntryAsTransform(DisplayObject*, float*, float*, float*, float*, float*, float*);
+		ng_overlayEntryAsTransform(obj, &_oa, &_ob, &_oc, &_od, &_ox, &_oy);
+		double ca = _oa, cb = _ob, cc = _oc, cd = _od, ctx_v = _ox, cty_v = _oy;
+#endif
 		double na = ma*ca + mc_m*cb, nb = mb*ca + md*cb;
 		double nc = ma*cc + mc_m*cd, nd = mb*cc + md*cd;
 		double ntx = ma*ctx_v + mc_m*cty_v + mtx;

@@ -24390,7 +24390,6 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 
 	MovieClip* mc = start_mc;
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// Track current position in display list tree for correct child lookup.
 	// cur_sprite_dl/cur_sprite_max point to the current MC's sprite children.
 	extern DisplayObject* display_list;
@@ -24432,16 +24431,13 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 		}
 		if (found_all) { cur_sprite_dl = dl; cur_sprite_max = dlmax; }
 	}
-#endif
 
 	// Absolute path: leading '/' means start from root
 	u32 pos = 0;
 	if (path[0] == '/') {
 		mc = &root_movieclip;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 		cur_sprite_dl = display_list;
 		cur_sprite_max = max_depth;
-#endif
 		pos = 1;
 		if (pos >= path_len) return mc; // just "/"
 	}
@@ -24478,10 +24474,8 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 			extern int g_swf_version;
 			if (g_swf_version >= 5 && (swf_name_match(seg_buf, "_root") || swf_name_match(seg_buf, "_level0"))) {
 				mc = &root_movieclip;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				cur_sprite_dl = display_list;
 				cur_sprite_max = max_depth;
-#endif
 			} else if (seg_len > 6 && strncmp(seg_buf, "_level", 6) == 0) {
 				// "_levelN" (N > 0): resolve to g_levels[N]. Required for paths
 				// like `eval("_level50/target10")` that originate from
@@ -24495,7 +24489,6 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 					int level_num = atoi(after);
 					if (level_num > 0 && levelByNumber(level_num) != NULL) {
 						mc = levelByNumber(level_num);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 						cur_sprite_dl = NULL;
 						cur_sprite_max = 0;
 						if (mc->display_obj != NULL) {
@@ -24505,7 +24498,6 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 								cur_sprite_max = dobj->sprite_max_depth;
 							}
 						}
-#endif
 						goto slash_path_segment_done;
 					}
 				}
@@ -24513,7 +24505,6 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 				goto slash_path_named_child;
 			} else {
 				slash_path_named_child:;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				// Search cur_sprite_dl first (tracks our position in display tree)
 				size_t child_depth = SIZE_MAX;
 				DisplayObject* found_entry = NULL;
@@ -24663,65 +24654,6 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 					cur_sprite_dl = NULL; cur_sprite_max = 0;
 				}
 				mc = child_mc;
-#else
-				// Graphics mode: search display list for child by instance name
-				{
-					extern DisplayObject* display_list;
-					extern size_t max_depth;
-					size_t child_depth = SIZE_MAX;
-
-					// Search root display list
-					if (mc == &root_movieclip) {
-						child_depth = ng_findDisplayEntryByName(seg_buf);
-					}
-					// Search parent MC's sprite display list
-					if (child_depth == SIZE_MAX && mc->display_obj != NULL) {
-						DisplayObject* pdobj = (DisplayObject*)mc->display_obj;
-						if (pdobj->sprite_display_list != NULL) {
-							for (size_t _cd = 1; _cd <= pdobj->sprite_max_depth; _cd++) {
-								DisplayObject* _ch = &pdobj->sprite_display_list[_cd];
-								if (_ch->char_id == 0) continue;
-								if (_ch->instance_name != NULL && swf_name_match(_ch->instance_name, seg_buf)) {
-									child_depth = _cd;
-									break;
-								}
-							}
-						}
-					}
-					if (child_depth == SIZE_MAX) {
-						// Dynamic clips (duplicateMovieClip / attachMovie /
-						// createEmptyMovieClip) live in child_mc_cache, NOT the
-						// display list, so the display-list scans above miss them.
-						// Find the clip there by name+parent (find-only, no
-						// creation) so tellTarget / SetTarget can redirect to it.
-						// Without this, a bare-name SetTarget to a duplicated clip
-						// returns NULL and the redirect falls back to root — e.g.
-						// Minesweeper's board build
-						// `tellTarget("cell"+i+"_"+j){gotoAndStop("Unknown")}`
-						// no-op'd, freezing all 480 cells on frame 1. The
-						// NO_GRAPHICS branch already resolves these via its
-						// dynamic_props / findOrCreateMovieClip fallbacks.
-						MovieClip* want_parent = (mc == &root_movieclip) ? &root_movieclip : mc;
-						MovieClip* dyn = NULL;
-						for (int _i = 0; _i < child_mc_count; _i++) {
-							MovieClip* _c = child_mc_cache[_i];
-							if (_c == NULL || _c->depth == INT_MIN) continue;
-							if (_c->parent != want_parent) continue;
-							if (!swf_name_match(_c->name, seg_buf)) continue;
-							dyn = _c;
-							break;
-						}
-						if (dyn == NULL) return NULL;
-						mc = dyn;
-					} else {
-						MovieClip* child_mc = findOrCreateMovieClip(app_context, seg_buf,
-							mc == &root_movieclip ? &root_movieclip : mc);
-						if (child_mc == NULL) return NULL;
-						child_mc->parent = mc;
-						mc = child_mc;
-					}
-				}
-#endif
 			}
 		}
 		slash_path_segment_done:;
@@ -43550,7 +43482,6 @@ void actionGotoFrame2(SWFAppContext* app_context, u8 play_flag, u16 scene_bias)
 	}
 }
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 // The clip or text field being dragged, and how (Ruffle DragObject). The
 // name-keyed globals (g_drag_target_name, g_drag_virt_x/y) stay the source of
 // the drop-target and pick code; this record moves the object itself.
@@ -43617,7 +43548,6 @@ static void dragMoveUpdate(void)
 	mc->as_set_flags |= 3;
 	markTransformedByScript(mc);
 }
-#endif
 
 /**
  * actionEndDrag - Stops dragging the currently dragged sprite/MovieClip
@@ -43636,7 +43566,6 @@ void actionEndDrag(SWFAppContext* app_context)
 	if (is_dragging) {
 		is_dragging = 0;
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 		// startDrag + stopDrag in one script still moves the object once.
 		dragMoveUpdate();
 		g_drag_move.mc = NULL;
@@ -43662,7 +43591,6 @@ void actionEndDrag(SWFAppContext* app_context)
 		else if (g_current_context)
 			snprintf(g_current_context->droptarget, sizeof(g_current_context->droptarget),
 			    "%s", path);
-#endif
 
 		if (dragged_target) {
 			free(dragged_target);
@@ -43713,7 +43641,6 @@ void actionStopSounds(SWFAppContext* app_context)
 // Builds the path string for the highest-depth matching MC. Walks each
 // candidate's parent chain to construct a slash-path (e.g. "/target10",
 // "/loadedTarget/target20"), matching the Flash _droptarget format.
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 // Does this drawing-API clip's ART (not its bounding box) cover the given point
 // in the clip's own local pixel space? Same geometry test MovieClip.hitTest's
 // shapeflag arm uses: the tessellated fill/line triangles, or a winding test
@@ -43756,12 +43683,10 @@ static int ng_drawing_art_contains_local(MovieClip* mc, double lx_px, double ly_
 	}
 	return 0;
 }
-#endif
 
 int actionFindDynamicDropTarget(float stage_x_twips, float stage_y_twips,
     const char* skip_name, char* out_path, size_t out_size)
 {
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	if (out_size == 0) return 0;
 	out_path[0] = '\0';
 
@@ -43846,11 +43771,6 @@ int actionFindDynamicDropTarget(float stage_x_twips, float stage_y_twips,
 		pos += (size_t)n;
 	}
 	return 1;
-#else
-	(void)stage_x_twips; (void)stage_y_twips; (void)skip_name;
-	(void)out_path; (void)out_size;
-	return 0;
-#endif
 }
 
 // Recompute the dragged clip's stored `_droptarget`. This is Ruffle's
@@ -43863,7 +43783,6 @@ int actionFindDynamicDropTarget(float stage_x_twips, float stage_y_twips,
 // grades that one-frame lag directly.
 static void ng_update_drag_droptarget(void)
 {
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	if (!is_dragging) return;
 	dragMoveUpdate();
 	if (g_drag_target_name[0] == '\0') return;
@@ -43875,7 +43794,6 @@ static void ng_update_drag_droptarget(void)
 	    const char* skip_name, char* out_path, size_t out_size);
 	ng_compute_droptarget(g_drag_virt_x, g_drag_virt_y,
 	    g_drag_target_name, drag_mc->droptarget, sizeof(drag_mc->droptarget));
-#endif
 }
 
 // Reading `_droptarget` is a plain field read of that snapshot — deliberately
@@ -56468,7 +56386,6 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 				target_len = _tp_len;
 			}
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			// Try resolving left side as MC path via resolveFlashPathToMC
 			// Ruffle compatibility: _level0 in dot-paths only resolves when the scope's
 			// local object is a MovieClip (via StageObject _levelN handling). Inside a
@@ -56577,7 +56494,6 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 					return;
 				}
 			}
-#endif
 
 			// Fall back: walk sanitized target_ptr[0..target_len] segment-by-segment,
 			// then GetMember(prop_name) on the final object. Empty sanitized target
@@ -58076,7 +57992,6 @@ void actionSetVariable(SWFAppContext* app_context)
 				target_len = _tp_len;
 			}
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 			// Resolve target path via resolveFlashPathToMC (first_element=1)
 			MovieClip* ctx = g_current_context ? g_current_context : &root_movieclip;
 			MovieClip* target_mc = resolveFlashPathToMC(app_context, target_ptr, target_len, ctx, 1, 1);
@@ -58088,7 +58003,6 @@ void actionSetVariable(SWFAppContext* app_context)
 				actionSetMember(app_context);
 				return;
 			}
-#endif
 			// Check if the target path contains a slash (indicating slash-path semantics)
 			{
 				int has_slash_in_target = (memchr(target_ptr, '/', target_len) != NULL);
@@ -88483,12 +88397,10 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// directly here to suppress timeline PlaceObject MOVE updates on the
 				// dragged clip (and persist post-stopDrag — Flash semantics).
 				markTransformedByScript(mc);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				g_drag_virt_x = app_context->mouse.stage_x;
 				g_drag_virt_y = app_context->mouse.stage_y;
 				snprintf(g_drag_target_name, sizeof(g_drag_target_name), "%s", mc->name);
 				dragMoveBegin(app_context, mc, lock_flag, has_constraint, x1_d, y1_d, x2_d, y2_d);
-#endif
 			}
 			(void)lock_flag; (void)has_constraint;
 			(void)x1_d; (void)y1_d; (void)x2_d; (void)y2_d;
@@ -89680,7 +89592,6 @@ void actionStartDrag(SWFAppContext* app_context)
 		dragged_target = NULL;
 	}
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	// Initialize virtual drag position to current mouse position.
 	// For lock_center=true, the clip center tracks the mouse exactly.
 	g_drag_virt_x = app_context->mouse.stage_x;
@@ -89690,7 +89601,6 @@ void actionStartDrag(SWFAppContext* app_context)
 	if (target_name && *target_name)
 		snprintf(g_drag_target_name, sizeof(g_drag_target_name), "%s", target_name);
 	dragMoveBegin(app_context, drag_mc, lock_flag, has_constraint, x1, y1, x2, y2);
-#endif
 	(void)lock_flag; (void)has_constraint; (void)x1; (void)y1; (void)x2; (void)y2;
 }
 
