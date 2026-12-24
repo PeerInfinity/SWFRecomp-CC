@@ -5365,6 +5365,7 @@ void render_webgpu_draw_gradient_tris(WebGPURenderContext* ctx,
 // stretches via UV mapping when src != dst (Flash's Video render rule).
 // When src == dst, equivalent to the original unscaled function.
 // ---------------------------------------------------------------------------
+static int g_quad_turned = 0;   // render_webgpu_draw_bitmap_quad_turned
 void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 	const uint32_t* argb_pixels, u32 src_w, u32 src_h,
 	u32 dst_w, u32 dst_h,
@@ -5446,6 +5447,13 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 		float sy = (float)src_h / ((float)dst_h * 20.0f);
 		float tx = -x_twips * sx;
 		float ty = -y_twips * sy;
+		if (g_quad_turned)   // corner to corner = first to last texel centre
+		{
+			const float kx = (float) (src_w - 1) / (float) src_w;
+			const float ky = (float) (src_h - 1) / (float) src_h;
+			sx *= kx; tx = tx * kx + 0.5f;
+			sy *= ky; ty = ty * ky + 0.5f;
+		}
 		float inv_mat[16] = {
 			sx,   0.0f, 0.0f, 0.0f,
 			0.0f, sy,   0.0f, 0.0f,
@@ -5476,7 +5484,7 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 	x0.f = x_twips;            y0.f = y_twips;
 	x1.f = x_twips + w_twips;  y1.f = y_twips + h_twips;
 
-	u32 sx = render_webgpu_bitmap_fill_style_word(0, 0);  // clipped, non-smoothed
+	u32 sx = render_webgpu_bitmap_fill_style_word(0, g_quad_turned);  // clipped, non-smoothed unless turned
 	u32 sy = (bmp_slot & 0xFFFF) | ((inv_mat_id & 0xFFFF) << 16);
 
 	u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
@@ -5499,6 +5507,27 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 	render_webgpu_draw_shape(ctx, vert_base, 6, transform_id, cxform_id);
 	// Restore normal blend pipeline — and the ACTIVE CLIP with it.
 	restore_draw_pipeline(ctx);
+}
+
+// A Bitmap with a 3D property. Flash Player 32 (regression/avm2_turned_paint) maps
+// the pixels and two transparent ones around them on to the quad, from the centre of
+// the first to the centre of the last, and filters bilinearly whatever `smoothing` is.
+void render_webgpu_draw_bitmap_quad_turned(WebGPURenderContext* ctx,
+	const uint32_t* argb_pixels, u32 w, u32 h,
+	float x_twips, float y_twips,
+	u32 transform_id, u32 cxform_id)
+{
+	if (!ctx->renderer_ok || argb_pixels == NULL || w == 0 || h == 0) return;
+	const u32 pw = w + 4, ph = h + 4;
+	uint32_t* px = (uint32_t*) calloc((size_t) pw * ph, sizeof(uint32_t));
+	if (px == NULL) return;
+	for (u32 y = 0; y < h; y++)
+		memcpy(px + (size_t) (y + 2) * pw + 2, argb_pixels + (size_t) y * w, (size_t) w * 4);
+	g_quad_turned = 1;
+	render_webgpu_draw_bitmap_quad_scaled(ctx, px, pw, ph, pw, ph,
+		x_twips - 40.0f, y_twips - 40.0f, transform_id, cxform_id);
+	g_quad_turned = 0;
+	free(px);
 }
 
 // Unscaled wrapper — quad geometry matches source dims (no GPU sample-stretch).

@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# The cubic in the last cell is known to differ: Flash builds it from fewer quadratics.
+# The other eleven cells agree but for their edges.
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 13400
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 6100
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

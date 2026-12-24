@@ -1978,15 +1978,33 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-
 
 - **`rotationX`, `rotationY`, `rotationZ`, `scaleZ`, `z`** (`regression/avm2_rotation3d`). The matrix is scale, then the X, Y and Z turns, then the
   position, in float32. The angles read back as written; an infinity stays, NaN reads 0. `width` and `height` are those of the corners in
-  perspective (55 degrees over the stage, centred on it), to a quarter pixel and then outwards to whole pixels. Ruffle has stubs. Flash
-  draws the object in that perspective too, as we do, but half a pixel right and down of ours, and it samples a turned `Bitmap` bilinearly
-  (`w3-avm2-3d-strokes-oracle/turned_paint.lnx.png`; not matched yet).
+  perspective (55 degrees over the stage, centred on it), to a quarter pixel and then outwards to whole pixels. Ruffle has stubs. It is
+  drawn in that perspective too: s31 w3-3d-queries entry.
 - **`curveTo` and `cubicCurveTo` bounds** (`regression/avm2_pen_rounding`) are those of the curve, not of its control points. All drawing methods
   round to the nearest twip; an exact half goes to the even one. Ruffle truncates the coordinates.
 - **AVM1 thick closed outlines** have the hole as well, painted and in `hitTest(x, y, true)` (`regression/avm1_thick_stroke`). Ruffle fills it.
 - **The hole of a thick curved outline has corners** (`regression/avm2_thick_curve_paint`). Flash offsets each quadratic as a quadratic and
   scales its control arm by the unsigned ratio of the chords, so an edge that has turned inside out bows the wrong way. A quadratic that turns by
-  143 degrees is cut in two first, one of 90 is not. Unverified: where between them the limit lies.
+  95 degrees or more is cut in two first, one of 90 is not (`regression/avm2_curve_split`). A cubic is made of fewer quadratics than ours; how many
+  is unverified.
 - **`BitmapData.pixelDissolve`** (`regression/avm2_pixel_dissolve_order`, AVM1 `bitmap_data_thorough/pixelDissolve`) visits the pixels in the
   order of a maximal-length shift register ("A Digital Dissolve Effect", Graphics Gems) and returns the register's state. Ruffle guesses a
-  Feistel permutation. Unverified: registers of 5 bits and more (areas over 16 pixels).
+  Feistel permutation. Confirmed on eleven sizes up to 64x48 (`regression/avm2_turned_query`).
+
+## s31 Bounds, points, hits and paint of objects with a 3D property (s31 w3-3d-queries, 2026-12-24)
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w3-avm2-3d-strokes-oracle/{turned_query,hole_ties}.lnx.txt`, `turned_paint.lnx.png`
+(FP32 LNX, HIGH). Ruffle was read, not run, on them; it treats such an object as flat in every query.
+**Decision for all:** match Flash. Prune criterion: Ruffle passes the named fixtures.
+
+- **`getBounds`, `getRect`, `width`, `height`** (`regression/avm2_turned_query`): the corners in perspective, to a quarter pixel, then the whole stage pixels
+  they touch; for another space, the corners of that box go back through its matrix. A flat object inside a turned one has each corner rounded to a whole pixel.
+- **`localToGlobal`** answers whole pixels for them, **`globalToLocal`** the nearest twip. **`pixelBounds`** takes the matrix of each such object as the identity.
+- **`hitTestPoint`** finds no shape in an object whose parent (or a parent above) is turned, and no box either unless the object is turned itself. This looks
+  like a Flash bug; we replicate it for the object asked. UNVERIFIED: asked of a turned container, its flat children are found at their drawn place (ours).
+- **`hitTestPoint(x, y, true)`** tests a thick closed outline at a whole pixel, a half going to the even one, on flat objects as well
+  (`regression/avm2_hole_ties`). A fill is tested at the exact point (Flash golden `avm2/displayobject_globaltolocal`). Other strokes: unverified.
+- **Paint** (`regression/avm2_turned_paint`, `avm2/displayobject_z`): Flash paints the object flat into a bitmap and stretches that over the quad with a bilinear
+  filter, half a pixel right and down, and half a pixel larger on each side. We place geometry the same way but draw it directly, so edges inside a shape stay
+  sharper; a `Bitmap` is filtered as Flash does. Ruffle does none of it.
+- UNVERIFIED: `mouseX` / `mouseY` in a turned object, filters, masks and `BitmapData.draw` of one (ours: flat), an object behind the eye.

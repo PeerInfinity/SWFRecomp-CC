@@ -32,6 +32,7 @@ typedef WebGPURenderContext RenderContext;
 #define renderer_draw_gradient_tris(ctx, v, n, gt, sm, interp, fr, ramp, mat, t, c) render_webgpu_draw_gradient_tris(ctx, v, n, gt, sm, interp, fr, ramp, mat, t, c)
 #define renderer_draw_bitmap_quad(ctx, px, w, h, x, y, t, c) render_webgpu_draw_bitmap_quad(ctx, px, w, h, x, y, t, c)
 #define renderer_draw_bitmap_quad_scaled(ctx, px, sw, sh, dw, dh, x, y, t, c) render_webgpu_draw_bitmap_quad_scaled(ctx, px, sw, sh, dw, dh, x, y, t, c)
+#define renderer_draw_bitmap_quad_turned(ctx, px, w, h, x, y, t, c) render_webgpu_draw_bitmap_quad_turned(ctx, px, w, h, x, y, t, c)
 #define renderer_draw_bitmap_tris(ctx, v, n, px, sw, sh, m, rep, smo, t, c) render_webgpu_draw_bitmap_tris(ctx, v, n, px, sw, sh, m, rep, smo, t, c)
 #define renderer_fit_dynamic_bitmap(ctx, w, h) render_webgpu_fit_dynamic_bitmap(ctx, w, h)
 // Drawing-API stroke snap (stroke_snap.h): restaged soup or NULL.
@@ -122,6 +123,7 @@ typedef FlashbangContext RenderContext;
 #define renderer_draw_gradient_tris(ctx, v, n, gt, sm, interp, fr, ramp, mat, t, c) ((void)0)
 #define renderer_draw_bitmap_quad(ctx, px, w, h, x, y, t, c) ((void)0)
 #define renderer_draw_bitmap_quad_scaled(ctx, px, sw, sh, dw, dh, x, y, t, c) ((void)0)
+#define renderer_draw_bitmap_quad_turned(ctx, px, w, h, x, y, t, c) ((void)0)
 #define renderer_draw_bitmap_tris(ctx, v, n, px, sw, sh, m, rep, smo, t, c) ((void)0)
 #define renderer_fit_dynamic_bitmap(ctx, w, h) (0)
 #define renderer_stroke_snap(ctx, src, t, n) ((void) (n), (const float*) 0)
