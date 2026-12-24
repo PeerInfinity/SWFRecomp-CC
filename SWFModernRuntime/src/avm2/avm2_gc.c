@@ -528,8 +528,63 @@ static void trace_vector(Avm2Object* o)
 	for (uint32_t i = 0; i < ext->length; i++) { WHY_SET("velem", i); avm2_gc_mark_value(ext->elems[i]); }
 }
 
+// --- weak-keyed Dictionaries -------------------------------------------------
+//
+// A weak dictionary holds its VALUES strongly and its object keys weakly
+// (avmplus WeakKeyHashtable). The mark skips the keys and queues the
+// dictionary; once the mark is complete, every entry whose key stayed white is
+// deleted, before the sweep frees the key. Collections run between ticks, so an
+// entry never disappears inside a method.
+//
+// When: FP32 loses the entries of avm2/dictionary_weak_keys after 6,020 small
+// objects (about 1 MB here). Our 4 MB floor would not collect at all in a
+// short movie, so while a weak dictionary is alive a small heap (below 8 MB,
+// where a mark is cheap) collects every 512 KB. Larger heaps keep their
+// live-size watermark, i.e. their cadence.
+#define WEAK_DICT_WATERMARK (512u * 1024)
+#define WEAK_DICT_SMALL_HEAP (8u * 1024 * 1024)
+static Avm2Object** g_weak_dicts = NULL;  // reached by this cycle's mark
+static uint32_t g_weak_dict_count = 0, g_weak_dict_cap = 0;
+static int g_weak_dict_live = 0;          // the last completed mark reached one
+
+void avm2_gc_set_weak_keys(Avm2Object* dict)
+{
+	if (!g_gc_configured) gc_configure();
+	dict->weak_keys = 1;
+	if (!g_gc_adaptive) return;  // an explicit cadence wins
+	if (g_gc_watermark <= WEAK_DICT_SMALL_HEAP && g_gc_watermark > WEAK_DICT_WATERMARK)
+		g_gc_watermark = WEAK_DICT_WATERMARK;
+}
+
+// Queue a weak dictionary reached by the mark. 0 = out of memory: the caller
+// then marks the keys as strong ones (over-retain, never a dangling key).
+static int weak_dict_note(Avm2Object* o)
+{
+	if (g_weak_dict_count == g_weak_dict_cap)
+	{
+		uint32_t nc = g_weak_dict_cap == 0 ? 64 : g_weak_dict_cap * 2;
+		Avm2Object** grown = realloc(g_weak_dicts, nc * sizeof(Avm2Object*));
+		if (grown == NULL) return 0;
+		g_weak_dicts = grown;
+		g_weak_dict_cap = nc;
+	}
+	g_weak_dicts[g_weak_dict_count++] = o;
+	return 1;
+}
+
+static void weak_dict_sweep(void)
+{
+	g_weak_dict_live = g_weak_dict_count > 0;
+	for (uint32_t i = 0; i < g_weak_dict_count; i++)
+		for (Avm2DynProp* p = g_weak_dicts[i]->dyn_props; p != NULL; p = p->next)
+			if (!p->dead && p->key_obj != NULL && !avm2_gc_is_marked(p->key_obj))
+				p->dead = 1;  // tombstone; the object sweep purges it
+	g_weak_dict_count = 0;
+}
+
 static void trace_object(Avm2Object* o)
 {
+	int weak = o->weak_keys && weak_dict_note(o);
 	g_why_parent = o;
 	WHY_SET("proto", 0);
 	avm2_gc_mark_object(o->proto);
@@ -539,7 +594,7 @@ static void trace_object(Avm2Object* o)
 	{
 		WHY_SET("dyn", why_dyn++);
 		avm2_gc_mark_value(p->value);
-		avm2_gc_mark_object(p->key_obj);
+		if (!weak) avm2_gc_mark_object(p->key_obj);
 		// The prop name is a by-value COPY of a heap string (set_dynamic:
 		// p->name = *avm2_string_new(...)); its utf8 points into that census
 		// string's inline bytes, which must survive as long as the prop does.
@@ -929,6 +984,7 @@ static void gc_collect(Avm2Context* ctx)
 	if (g_gc_epoch > 0x7FFFFFFFu) g_gc_epoch = 1;  // (2^31 collects; wrap only over-retains)
 	g_census_sorted_count = 0;
 	g_wl_count = 0;
+	g_weak_dict_count = 0;
 	g_gc_mark_failed = 0;
 	if (g_bm == NULL)
 	{
@@ -1041,6 +1097,7 @@ static void gc_collect(Avm2Context* ctx)
 	// below will free (it intentionally holds weak references — see
 	// avm2_display_gc_prune_dead_orphans). Runs only on a completed mark.
 	avm2_display_gc_prune_dead_orphans();
+	weak_dict_sweep();
 
 	// E4X nodes no wrapper reached die now (their wrappers die in the object
 	// sweep below and never read them). Only on a completed mark.
@@ -1114,6 +1171,8 @@ static void gc_collect(Avm2Context* ctx)
 			if (cap > live && w > (cap - live) / 4) w = (cap - live) / 4;
 			if (w > 256u * 1024 * 1024) w = 256u * 1024 * 1024;
 			if (w < g_gc_watermark_base) w = g_gc_watermark_base;
+			if (g_weak_dict_live && live < WEAK_DICT_SMALL_HEAP
+			    && w > WEAK_DICT_WATERMARK) w = WEAK_DICT_WATERMARK;
 			g_gc_watermark = w;
 		}
 	}

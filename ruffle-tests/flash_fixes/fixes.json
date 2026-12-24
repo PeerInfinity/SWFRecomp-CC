@@ -1483,5 +1483,27 @@
     "reason": "The golden lost its trailing space when it was edited; one byte on line 141.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 w1-gnash-core recording hosts and stripped spaces",
     "added": "2026-12-24"
+  },
+  {
+    "test": "avm2/array_sort_swf10_32bit",
+    "file": "test.toml",
+    "upstream_sha256": "a1cdd28e8b4ac0f786fc1d5f63a650d89365cedb6d5d6f7a9ed2fac66359b28f",
+    "fix": "avm2/array_sort_swf10_32bit/test.toml",
+    "kind": "toml",
+    "evidence": "Flash Player 32: Windows (32-bit) prints this golden, Linux (64-bit) that of array_sort_swf10_64bit. SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w1-rm-avm2/avm2_array_sort_swf10_32bit.r1.{lnx,win}.txt",
+    "reason": "The golden was recorded on a 32-bit player. We imitate the 64-bit Linux player; this setting selects the integer width of the recording (ruling of the maintainer, 2026-12-24). The golden is unchanged.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 w1-avm2-small",
+    "added": "2026-12-24"
+  },
+  {
+    "test": "avm2/blend_transform",
+    "file": "output.expected.png",
+    "upstream_sha256": "7e717b5f60b0fb2f093f10da2ee8e70d61cc5cca69451a297bb39171534e1a8d",
+    "fix": "avm2/blend_transform/output.expected.png",
+    "kind": "image",
+    "evidence": "Flash Player 32, quality low: Linux SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/avm2__blend_transform__output.png; Windows SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w1-avm2-small/blend_transform.win.png (identical)",
+    "reason": "Flash truncates the result alpha of a blended draw; the golden is Ruffle's rounded one, one level off in 7,500 channels.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 w1-avm2-small",
+    "added": "2026-12-24"
   }
 ]

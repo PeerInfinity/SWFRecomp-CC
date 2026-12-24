@@ -1,0 +1,3 @@
+num_ticks = 1
+# This golden is the 32-bit player's (Windows); see RUFFLE_VS_FLASH_DIFFERENCES.md.
+mock_avm2_atom_bits = 32

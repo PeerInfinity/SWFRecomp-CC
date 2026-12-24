@@ -92,6 +92,9 @@ void avm2_gc_pin(Avm2Object* obj);
 // disabled (AVM2_GC=0).
 void avm2_gc_maybe_collect(Avm2Context* ctx);
 
+// Mark a Dictionary as weak-keyed (`new Dictionary(true)`).
+void avm2_gc_set_weak_keys(Avm2Object* dict);
+
 // Force a collection now (soak harness / shutdown accounting). Same quiescence
 // requirement as avm2_gc_maybe_collect.
 void avm2_gc_collect_now(Avm2Context* ctx);

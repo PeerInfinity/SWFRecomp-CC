@@ -847,42 +847,38 @@ static int cmp_string_values(Avm2Context* ctx, Avm2Value a, Avm2Value b, int cas
 	return x->len < y->len ? -1 : (x->len > y->len ? 1 : 0);
 }
 
-// Ruffle Value::normalize: canonicalize to Integer only when the value
-// fits avmplus's 29-bit atom integer range (fits_in_value_integer_i32).
-static int normalize_to_i32(Avm2Value v, int32_t* out)
+// Width of the emulated player's atoms. A 32-bit player keeps integers in the
+// atom up to 29 bits, a 64-bit one up to 53. The Linux FP32 is a 64-bit binary
+// and the Windows one a 32-bit binary, and they sort differently below SWF 11
+// (avm2/array_sort_swf10_{32,64}bit are one SWF with the two outputs).
+// verify_output.py sets 32 for a test whose toml has mock_avm2_atom_bits = 32.
+#ifndef AVM2_ATOM_BITS
+#define AVM2_ATOM_BITS 64
+#endif
+
+// The value as an integer atom's payload; 0 when avmplus boxes a double.
+static int normalize_to_int_atom(Avm2Value v, int64_t* out)
 {
-	if (v.kind == AVM2_VALUE_INTEGER)
-	{
-		if (v.u.i < (1 << 28) && v.u.i >= -(1 << 28))
-		{
-			*out = v.u.i;
-			return 1;
-		}
+	const double limit = AVM2_ATOM_BITS == 32 ? 268435456.0 : 9007199254740992.0;
+	double d;
+	if (v.kind == AVM2_VALUE_INTEGER) d = v.u.i;
+	else if (v.kind == AVM2_VALUE_NUMBER) d = v.u.d;
+	else return 0;
+	if (!(d >= -limit && d < limit) || d != floor(d) || (d == 0.0 && signbit(d)))
 		return 0;
-	}
-	if (v.kind == AVM2_VALUE_NUMBER)
-	{
-		int32_t i = (int32_t) v.u.d;
-		if (v.u.d == (double) i && !(v.u.d == 0.0 && signbit(v.u.d))
-		    && i < (1 << 28) && i >= -(1 << 28))
-		{
-			*out = i;
-			return 1;
-		}
-	}
-	return 0;
+	*out = (int64_t) d;
+	return 1;
 }
 
-// compare_numeric with the SWF<11 avmplus atom-overflow quirk.
+// compare_numeric with the SWF<11 avmplus quirk: two integer atoms compare by
+// their difference (payload << 3), cut to int32 at either atom width.
 static int cmp_numeric_values(Avm2Context* ctx, Avm2Value a, Avm2Value b, int compat)
 {
-	int32_t ia;
-	int32_t ib;
-	if (compat && normalize_to_i32(a, &ia) && normalize_to_i32(b, &ib))
+	int64_t ia;
+	int64_t ib;
+	if (compat && normalize_to_int_atom(a, &ia) && normalize_to_int_atom(b, &ib))
 	{
-		int32_t x = (int32_t) (((uint32_t) ia << 3) | 6u);
-		int32_t y = (int32_t) (((uint32_t) ib << 3) | 6u);
-		int32_t diff = (int32_t) ((uint32_t) x - (uint32_t) y);
+		int32_t diff = (int32_t) (uint32_t) (((uint64_t) ia - (uint64_t) ib) << 3);
 		return diff < 0 ? -1 : (diff > 0 ? 1 : 0);
 	}
 	double x = avm2_coerce_to_number(ctx, a);
@@ -1108,7 +1104,7 @@ static Avm2Value sort_apply(Avm2Activation* act, SortCtx* sc)
 		else
 		{
 			new_elems[i].kind = AVM2_VALUE_HOLE;
-			new_elems[i]._pad = 0;
+			new_elems[i].null_is_object = 0;
 			new_elems[i].u.obj = NULL;
 		}
 	}

@@ -1228,7 +1228,7 @@ namespace abc
 				out << "\tstk[sp++] = avm2_bool(false);" << endl;
 				return true;
 			case IrOpcode::PushNull:
-				out << "\tstk[sp++] = avm2_null();" << endl;
+				out << "\tstk[sp++] = avm2_null_object();" << endl;
 				return true;
 			case IrOpcode::PushUndefined:
 				out << "\tstk[sp++] = avm2_undefined();" << endl;
@@ -3054,6 +3054,62 @@ namespace abc
 			}
 		}
 
+		// `"ab" + "c"` written twice in straight-line code is ONE string object in
+		// Flash. Only a method bound to the string shows it: FP32 prints true for
+		// ("ab" + "c").AS3::toString === ("ab" + "c").AS3::toString, and false
+		// against the literal "abc" (avm2/primitive_bound_methods). The likely
+		// cause is the JIT's common-subexpression pass, so interpreted bodies are
+		// left out and every label starts over. concat_slot: op index of an Add ->
+		// slot; concat_first: the Add that fills the slot.
+		std::map<size_t, size_t> concat_slot;
+		std::set<size_t> concat_first;
+		if (!bc.has_exc && !bc.interp_mode)
+		{
+			struct Seen { size_t op; size_t slot; bool used; };
+			std::map<std::pair<u32, u32>, Seen> seen;
+			size_t slots = 0;
+			size_t p1 = SIZE_MAX, p2 = SIZE_MAX;  // the last two real ops
+			for (size_t i = 0; i < body.ir.ops.size(); i++)
+			{
+				const IrOp& o = body.ir.ops[i];
+				if (targets.count((u32) i))
+				{
+					seen.clear();
+					p1 = p2 = SIZE_MAX;
+				}
+				if (o.op == IrOpcode::DebugLine || o.op == IrOpcode::Nop) continue;
+				if (o.op == IrOpcode::Add && p2 != SIZE_MAX
+				    && body.ir.ops[p1].op == IrOpcode::PushString
+				    && body.ir.ops[p2].op == IrOpcode::PushString)
+				{
+					std::pair<u32, u32> key(body.ir.ops[p2].arg1, body.ir.ops[p1].arg1);
+					std::map<std::pair<u32, u32>, Seen>::iterator f = seen.find(key);
+					if (f == seen.end())
+					{
+						Seen s = { i, 0, false };
+						seen[key] = s;
+					}
+					else
+					{
+						if (!f->second.used)
+						{
+							f->second.used = true;
+							f->second.slot = slots++;
+							concat_slot[f->second.op] = f->second.slot;
+							concat_first.insert(f->second.op);
+						}
+						concat_slot[i] = f->second.slot;
+					}
+				}
+				p2 = p1;
+				p1 = i;
+			}
+			if (slots > 0)
+			{
+				out << "\tAvm2Value __concat[" << slots << "];" << endl;
+			}
+		}
+
 		for (size_t i = 0; i < body.ir.ops.size(); i++)
 		{
 			if (lit_skip[i]) continue;
@@ -3100,6 +3156,18 @@ namespace abc
 			else if (bc.has_exc)
 			{
 				out << "\t_tf.op_index = " << i << ";" << endl;
+			}
+
+			{
+				std::map<size_t, size_t>::const_iterator cs = concat_slot.find(i);
+				if (cs != concat_slot.end())
+				{
+					out << "\tsp--; stk[sp - 1] = __concat[" << cs->second << "]";
+					if (concat_first.count(i))
+						out << " = avm2_op_add(act, stk[sp - 1], stk[sp])";
+					out << ";" << endl;
+					continue;
+				}
 			}
 
 			if (op.op == IrOpcode::ReturnValue)

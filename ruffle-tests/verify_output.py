@@ -2925,6 +2925,24 @@ def get_mock_timezone(test_dir):
     return tz
 
 
+def avm2_atom_bits_defines(test_dir):
+    """-DAVM2_ATOM_BITS=32 for a test whose toml has mock_avm2_atom_bits = 32.
+
+    A project-only key, like mock_timezone. avm2/array_sort_swf10_32bit and
+    _64bit are one SWF; the goldens are the Windows (32-bit) and the Linux
+    (64-bit) FP32 projector. We emulate the 64-bit one unless the key is there.
+    Every other test keeps its compile command (and its ccache entries).
+    """
+    toml_path = test_dir / "test.toml"
+    text = toml_path.read_text() if toml_path.exists() else ""
+    m = re.search(r'^\s*mock_avm2_atom_bits\s*=\s*(\S+)', text, re.MULTILINE)
+    if not m or m.group(1) == "64":
+        return []
+    if m.group(1) != "32":
+        raise ValueError("mock_avm2_atom_bits must be 32 or 64")
+    return ["-DAVM2_ATOM_BITS=32"]
+
+
 # POSIX TZ (IEEE 1003.1 §8.3), the forms glibc parses without a zone file.
 _TZ_NAME = r'(?:[A-Za-z]{3,}|<[A-Za-z0-9+-]{3,}>)'
 _TZ_OFF = r'[+-]?\d{1,2}(?::\d{2}(?::\d{2})?)?'
@@ -3425,6 +3443,7 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
         mock_platform = 1  # Linux -- Ruffle's universal default, see the helper
     extra_defines.append(f"-DMOCK_PLATFORM={mock_platform}")
     extra_defines.extend(variant_defines(test_dir))
+    extra_defines.extend(avm2_atom_bits_defines(test_dir))
     if get_log_fetch(test_dir):
         extra_defines.append("-DLOG_FETCH=1")
     if get_runtime_is_air(test_dir):

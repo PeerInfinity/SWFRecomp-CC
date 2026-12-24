@@ -86,6 +86,9 @@ struct Avm2Object
 	// from a scope stack / Avm2ScopeChain, so unboxing cannot be observed
 	// anywhere else. Lives in the padding after `kind`: no sizeof change.
 	uint8_t is_prim_box;
+	// `new Dictionary(true)`: object keys do not keep their object alive; the
+	// collector drops the entry (avm2_gc.c weak_dict_sweep). In the padding too.
+	uint8_t weak_keys;
 	Avm2Class* cls;           // class this object is an instance of
 	Avm2Object* proto;        // prototype link (ES3 chain, dynamic reads)
 	const Avm2VTable* vtable; // instance vtable (usually &cls->ivtable) or own

@@ -8,13 +8,13 @@
 // so for-in interleaves them in insertion order. Stringified properties
 // are always enumerable (setPropertyIsEnumerable is a no-op).
 //
-// Weak keys are accepted but behave like strong keys: AVM2 allocations
-// are census-invisible/immortal (avm2_object.c GC note), so collection is
-// unobservable anyway (dictionary_weak_keys is upstream-ignored).
+// `new Dictionary(true)` holds its object keys weakly: the collector drops an
+// entry once nothing else reaches the key (avm2_gc.c weak_dict_sweep).
 
 #include <string.h>
 
 #include <avm2/avm2_class.h>
+#include <avm2/avm2_gc.h>
 #include <avm2/avm2_globals.h>
 #include <avm2/avm2_main.h>
 #include <avm2/avm2_object.h>
@@ -31,6 +31,15 @@ int avm2_is_dictionary(Avm2Object* obj)
 	return 0;
 }
 
+// Dictionary(weakKeys:Boolean = false)
+static Avm2Value dictionary_init(Avm2Activation* act)
+{
+	if (act->argc > 0 && avm2_coerce_to_boolean(act->args[0])
+	    && act->this_val.kind == AVM2_VALUE_OBJECT)
+		avm2_gc_set_weak_keys(act->this_val.u.obj);
+	return avm2_undefined();
+}
+
 static Avm2Value dictionary_proto_to_json(Avm2Activation* act)
 {
 	return avm2_string(avm2_string_from_literal(act->ctx, "Dictionary"));
@@ -42,7 +51,8 @@ void avm2_register_dictionary(Avm2Context* ctx)
 	Avm2Class* cls = avm2_builtin_class(ctx, "flash.utils", "Dictionary",
 	                                    b->object_class);
 	b->dictionary_class = cls;
-	// dynamic class; the constructor ignores weakKeys (see header note).
+	cls->instance_init.fn = dictionary_init;
+	cls->instance_init.debug_name = "Dictionary";
 	avm2_proto_add_function(ctx, cls->prototype_obj, "toJSON",
 	                        dictionary_proto_to_json);
 }

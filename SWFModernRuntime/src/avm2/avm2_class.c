@@ -1933,7 +1933,8 @@ Avm2Value avm2_coerce_to_class(Avm2Context* ctx, Avm2Class* cls, Avm2Value v)
 	if (cls == b->boolean_class) return avm2_bool(avm2_coerce_to_boolean(v));
 	if (v.kind == AVM2_VALUE_UNDEFINED || v.kind == AVM2_VALUE_NULL)
 	{
-		return avm2_null();
+		// A null literal stays an object null, except as a String.
+		return (v.kind == AVM2_VALUE_NULL && cls != b->string_class) ? v : avm2_null();
 	}
 	if (cls == b->string_class) return avm2_string(avm2_coerce_to_string(ctx, v));
 	if (cls == b->object_class) return v;

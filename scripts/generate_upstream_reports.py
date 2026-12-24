@@ -156,6 +156,7 @@ WEAK = {
         "Math-v7", "Math-v8", "ASnative-v5", "ASnative-v6", "ASnative-v7", "ASnative-v8")},
     "from_avmplus/as3/Types/Number/cos": _HOST,
     "avm2/error_1034_debug_string": "capture-host time zone in one `Date` line",
+    "avm2/array_sort_swf10_32bit": "both files are real Flash output; this one comes from a 32-bit player, and our own config names it",
     **{f"from_gnash/actionscript.all/Date-v{v}": "host settings: the golden was recorded in Central European Time, after April 2007"
        for v in (5, 6, 7, 8)},
     "from_gnash/misc-ming.all/NetStream-SquareTest": "one trailing space, and `num_ticks` 100 ends inside the second playback",

@@ -162,6 +162,10 @@ comparison.
 
 ## AVM2 bound methods on String receivers: one closure per string *pointer*
 
+> **2026-12-24: line 2 now matches Flash; the row passes 11/11.** The recompiler makes one string object of the same
+> literal concatenation written twice in straight-line code (`abc_emit.cpp`, `concat_slot`). The pointer key below is
+> unchanged. How far Flash's sharing goes (across a label, with local operands, in a `try`) is unverified.
+
 > **B1 follow-up, 2026-11-28: REFUTED.** FP32 == golden byte for byte. We are only `ruffle_matched` (we print `false` on line 2, where Flash prints `true`), so the tweak follows Ruffle rather than Flash. This is a real gap. Capture: `ruffle-tests/policy/captures/b1/``avm2_primitive_bound_methods.txt`.
 
 **Test**: `avm2/primitive_bound_methods` (`known_failure = true`; s24 w2-avm2-small-natives,

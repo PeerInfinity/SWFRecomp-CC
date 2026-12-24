@@ -4277,8 +4277,11 @@ static void et_relayout(Avm2Context* ctx, Avm2EditTextExt* et)
 			{
 				case 1: break;  // left: x unchanged
 				case 2:         // center
+					// An odd leftover twip goes to the left side: FP32 puts
+					// the 4281-twip field of from_shumway/acid/acid-text-x,
+					// centred on 5460, at 3320 (3319.5).
 					new_x = (et->bounds_x + (et->bounds_x + et->bounds_w)
-					         - width) / 2;
+					         - width + 1) >> 1;
 					break;
 				case 3:         // right
 					new_x = et->bounds_x + et->bounds_w - width;

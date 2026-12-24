@@ -33,6 +33,12 @@ Avm2Value avm2_null(void)
 	return v;
 }
 
+Avm2Value avm2_null_object(void)
+{
+	Avm2Value v = { AVM2_VALUE_NULL, 1, { 0 } };
+	return v;
+}
+
 Avm2Value avm2_bool(bool b)
 {
 	Avm2Value v = { AVM2_VALUE_BOOL, 0, { 0 } };
@@ -753,6 +759,12 @@ bool avm2_coerce_to_boolean(Avm2Value v)
 	return false;
 }
 
+static bool is_primitive_result(Avm2Value v)
+{
+	return v.kind != AVM2_VALUE_OBJECT
+	    && !(v.kind == AVM2_VALUE_NULL && v.null_is_object);
+}
+
 Avm2Value avm2_coerce_to_primitive(Avm2Context* ctx, Avm2Value v, int hint)
 {
 	if (v.kind != AVM2_VALUE_OBJECT)
@@ -781,9 +793,9 @@ Avm2Value avm2_coerce_to_primitive(Avm2Context* ctx, Avm2Value v, int hint)
 	const char* second = (hint == 2) ? "valueOf" : "toString";
 
 	Avm2Value prim = avm2_call_public_property(ctx, v, first, (uint32_t) strlen(first), NULL, 0);
-	if (prim.kind != AVM2_VALUE_OBJECT) return prim;
+	if (is_primitive_result(prim)) return prim;
 	prim = avm2_call_public_property(ctx, v, second, (uint32_t) strlen(second), NULL, 0);
-	if (prim.kind != AVM2_VALUE_OBJECT) return prim;
+	if (is_primitive_result(prim)) return prim;
 
 	Avm2Class* cls = avm2_value_class(ctx, v);
 	avm2_throw_error(ctx, ctx->builtins.type_error_class,

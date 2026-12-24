@@ -208,7 +208,7 @@ static uint32_t blend_screen(uint32_t dst, uint32_t src)
 // premultiplied; blend_func operates on UN-premultiplied channels; the result
 // is premultiplied:
 //   out.rgb = src*(1-da) + dst*(1-sa) + sa*da*B(src/sa, dst/da)
-//   out.a   = sa + da*(1-sa)
+//   out.a   = sa + da*(1-sa), truncated (blend_over_alpha)
 // src.a==0 -> discard (leave dst). dst.a==0 -> src (EVERY mode reduces to it —
 // the formula's limit at da=0 is exactly src — and it avoids the shader's 0/0
 // in dst/da).
@@ -259,13 +259,15 @@ static uint32_t blend_complex(int mode, uint32_t dst, uint32_t src)
 	double outr = sr * (1.0 - da) + dr * (1.0 - sa) + sa * da * br;
 	double outg = sg * (1.0 - da) + dg * (1.0 - sa) + sa * da * bg;
 	double outb = sb * (1.0 - da) + db * (1.0 - sa) + sa * da * bb;
-	double outa = sa + da * (1.0 - sa);
 	int ri = (int) (outr * 255.0 + 0.5), gi = (int) (outg * 255.0 + 0.5);
-	int bi = (int) (outb * 255.0 + 0.5), ai = (int) (outa * 255.0 + 0.5);
+	int bi = (int) (outb * 255.0 + 0.5);
+	// The alpha truncates like SUBTRACT's and SCREEN's; it does not round. FP32,
+	// avm2/blend_transform (0xaa over 0xdd): getPixel 0x6da6a6 and the stage pixel
+	// (116, 171, 171) both need alpha 243; the exact value is 243.67.
+	int ai = (int) blend_over_alpha(dst, src);
 	if (ri < 0) ri = 0; if (ri > 255) ri = 255;
 	if (gi < 0) gi = 0; if (gi > 255) gi = 255;
 	if (bi < 0) bi = 0; if (bi > 255) bi = 255;
-	if (ai < 0) ai = 0; if (ai > 255) ai = 255;
 	return CMK(ri, gi, bi, ai);
 }
 

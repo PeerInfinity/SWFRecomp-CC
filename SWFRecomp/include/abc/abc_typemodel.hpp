@@ -36,8 +36,9 @@ namespace abc
 	// static type is either a primitive builtin, a user ABC class instance, or
 	// UNKNOWN (any / Object / a native class with no ABC layout we model).
 	// TK_NULL = a null LITERAL (PushNull provenance): coercing null to any
-	// class/interface or String target yields null unchanged (a value no-op),
-	// but null → Number/int/uint/Boolean changes representation (0/false).
+	// class/interface target yields null unchanged (a value no-op), null →
+	// String drops the object-null mark, and null → Number/int/uint/Boolean
+	// changes representation (0/false).
 	enum TK { TK_UNK = 0, TK_INT, TK_UINT, TK_NUM, TK_BOOL, TK_STR, TK_INST,
 	          TK_NULL };
 	struct TV { TK k = TK_UNK; int inst = -1; };
@@ -511,7 +512,9 @@ namespace abc
 				return S.k == TK_NULL
 				    || (S.k == TK_INST && isSubtypeOrEqual(S.inst, T.inst));
 			if (T.k == TK_UNK) return false;
-			if (T.k == TK_STR) return S.k == TK_STR || S.k == TK_NULL;
+			// A null literal is an object null; as a String it is another
+			// value (avm2_null_object), so that coercion must run.
+			if (T.k == TK_STR) return S.k == TK_STR;
 			return S.k == T.k;
 		}
 		// Static type of the value produced by reading property `name` off a

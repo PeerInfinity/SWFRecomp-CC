@@ -950,3 +950,8 @@ regression/lowq_thin_curve_probe                    # curved strokes 1 to 3 px, 
 regression/avm2_turned_container
 regression/avm2_cubic_split                         # gfx_add_cubic_part            1 cmp
 regression/avm2_turned_text                         # render_webgpu_*_turned_layer  1 cmp
+# s32 w1-avm2-small: a line style index above 255 (recompiler swf.cpp), and the
+#   truncated result alpha of BitmapData.draw with a blend mode (avm2_bitmap.c).
+# tier=1
+swf/define_shape_style_count/swf1                   # line style 300                2 cmp
+avm2/blend_transform                                # DIFFERENCE, SUBTRACT          1 cmp

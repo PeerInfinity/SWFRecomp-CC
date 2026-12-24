@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 132 are not worth filing one by one: 63 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 69 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 134 are not worth filing one by one: 64 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -21,17 +21,17 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## The rest, by kind
 
-- **Host-dependent or trivial** (63): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
-- **Image** (69): pixel goldens that FP32 renders differently. They are judged separately from trace output.
+- **Host-dependent or trivial** (64): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
+- **Image** (70): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**136 reports:**
-- 122 tests with a `flash_fixes` correction (135 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**138 reports:**
+- 124 tests with a `flash_fixes` correction (137 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 12 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 30, image 69, image/toml 1, nondeterministic 2, toml/trace 1, trace 33. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 31, image 70, image/toml 1, nondeterministic 2, toml/trace 1, trace 33. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -54,8 +54,10 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `avm1/movieclip_hittest_shapeflag` | trace | strong | flash_fixes ×1 | +3 / −3 lines | none found; possibly related: [#3244](https://github.com/ruffle-rs/ruffle/issues/3244) | [report](avm1/movieclip_hittest_shapeflag.md) |
 | `avm1/watch_recursion_double_swf6` | trace | host-dependent or trivial (trailing spaces on four lines) | flash_fixes ×1 | +4 / −4 lines |  | [report](avm1/watch_recursion_double_swf6.md) |
 | `avm1/watch_recursion_swf6` | trace | host-dependent or trivial (one trailing space) | flash_fixes ×1 | +1 / −1 lines |  | [report](avm1/watch_recursion_swf6.md) |
+| `avm2/array_sort_swf10_32bit` | config | host-dependent or trivial (both files are real Flash output; this one comes from a 32-bit player, and our own config names it) | flash_fixes ×1 | test.toml +2 / −0 lines |  | [report](avm2/array_sort_swf10_32bit.md) |
 | `avm2/bitmapdata_opaque` | image | image | flash_fixes ×1 | 2 ch over tol 0 (max Δ 255) |  | [report](avm2/bitmapdata_opaque.md) |
 | `avm2/blend_scroll` | image | image | flash_fixes ×1 | 174 ch over tol 0 (max Δ 255) |  | [report](avm2/blend_scroll.md) |
+| `avm2/blend_transform` | image | image | flash_fixes ×1 | 7,500 ch over tol 0 (max Δ 1) |  | [report](avm2/blend_transform.md) |
 | `avm2/dependent_strings` | trace | host-dependent or trivial (the golden prints a Ruffle-only debug hook (`isDependent`), not a Flash API) | flash_fixes ×1 | +38 / −38 lines |  | [report](avm2/dependent_strings.md) |
 | `avm2/displayobject_mask` | image | image | flash_fixes ×1 | 56 ch over tol 0 (max Δ 255) |  | [report](avm2/displayobject_mask.md) |
 | `avm2/displayobject_opaque_background` | image | image | flash_fixes ×1 | 484 ch over tol 1 (max Δ 255) |  | [report](avm2/displayobject_opaque_background.md) |
@@ -180,7 +182,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 135 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 137 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -319,3 +321,5 @@ All 135 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 133 | `from_gnash/actionscript.all/Date-v8` | `test.toml` | toml | 2026-12-24 | [report](from_gnash/actionscript.all/Date-v8.md) |
 | 134 | `from_gnash/misc-ming.all/NetStream-SquareTest` | `test.toml` | toml | 2026-12-24 | [report](from_gnash/misc-ming.all/NetStream-SquareTest.md) |
 | 135 | `from_gnash/misc-ming.all/NetStream-SquareTest` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/misc-ming.all/NetStream-SquareTest.md) |
+| 136 | `avm2/array_sort_swf10_32bit` | `test.toml` | toml | 2026-12-24 | [report](avm2/array_sort_swf10_32bit.md) |
+| 137 | `avm2/blend_transform` | `output.expected.png` | image | 2026-12-24 | [report](avm2/blend_transform.md) |

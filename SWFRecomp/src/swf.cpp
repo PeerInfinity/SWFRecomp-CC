@@ -11601,7 +11601,9 @@ namespace SWFRecomp
 				{
 					emit_layer_fills(paths[i].line_style_list);
 
-					u8 line_style_i = paths[i].line_style;
+					// 32 bits: with an extended LINESTYLEARRAY the index can pass
+					// 255 (swf/define_shape_style_count uses style 300).
+					u32 line_style_i = paths[i].line_style;
 
 					// A LineStyle index past its LINESTYLEARRAY (malformed or
 					// mis-parsed record) would read off the heap array — skip

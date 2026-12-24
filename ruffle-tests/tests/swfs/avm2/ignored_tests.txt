@@ -179,13 +179,11 @@ soundchannel_position
 #
 # PRUNED 2026-12-23: `edittext_tab_stops` is `pass` (Flash's default tab pitch,
 # RUFFLE_VS_FLASH_DIFFERENCES.md "Default tab stops"); the entry was hiding a win.
+# array_sort_swf10_64bit, blend_transform, coerce_to_primitive_side_effects_with_nulls
+# and dictionary_weak_keys: entries removed 2026-12-24, their traces pass.
 array_access_oob_interpreter
-array_sort_swf10_64bit
 avm1_root
-blend_transform
 bounds_mode
-coerce_to_primitive_side_effects_with_nulls
-dictionary_weak_keys
 edittext_device_transform_layout
 edittext_getcharboundaries_culling
 edittext_getcharboundaries_missing_embedded_font

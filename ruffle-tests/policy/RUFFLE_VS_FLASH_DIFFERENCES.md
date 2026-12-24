@@ -2162,3 +2162,18 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/tra
 - **`Video.prototype.smoothing` and `deblocking`** are defined with `width` and `height` when a Video is placed (capture). Ruffle has neither.
 - **`Stage` resize events** (gnash `Stage-v6..8`): in `noScale`, Flash fires `onResize` for each change of `displayState`. The other resizes in the goldens come from the
   recording's window manager and are not a rule. Not implemented here.
+## s32 Small AVM2 rules: blend alpha, weak keys, typed nulls, atom width, centred fields (s32 w1-avm2-small, 2026-12-24)
+
+Each rule is what the row's FP32 golden needs; Ruffle's own output (`output.ruffle.txt`, or its image) differs there.
+**Decision for all:** match Flash. Prune criterion: Ruffle passes the named row.
+
+- **`BitmapData.draw` with a blend mode: the result alpha is truncated**, `sa + da * (255 - sa) / 255` (`avm2/blend_transform`). The trace and the
+  FP32 picture (`SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/avm2__blend_transform__output.png`) both need 243
+  where the exact value is 243.67. Ruffle rounds, and the corpus picture is Ruffle's. Other alphas: unverified.
+- **`new Dictionary(true)` loses unreachable keys** once enough has been allocated (`avm2/dictionary_weak_keys`). Ruffle keeps them. Ours go between
+  ticks, never inside a method; when exactly Flash drops one is unverified.
+- **A `toString` or `valueOf` that returns an object null is not a primitive**: the next method is tried, then #1050. A String null is a primitive
+  (`avm2/coerce_to_primitive_side_effects_with_nulls`). We mark the `null` literal only; nulls from native properties count as primitives (unverified).
+- **Numeric `Array.sort` below SWF 11** (`avm2/array_sort_swf10_32bit` / `_64bit`). This replaces the decision of the s30 entry on the two rows: the 64-bit
+  player is now the default, and the `_32bit` row asks for the 32-bit one with the project-only toml key `mock_avm2_atom_bits = 32`.
+- **A centred `TextField` with `autoSize`** gives an odd leftover twip to its left side (`from_shumway/acid/acid-text-x`: 3319.5 becomes 3320). One sample.
