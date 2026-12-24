@@ -908,6 +908,9 @@ regression/avm2_pen_rounding                        # gfx_quad_extent           
 regression/avm2_thick_curve_paint                   # stroke_pts_quad             1 cmp
 regression/avm1_thick_stroke                        # stroke_outline.h, AVM1      1 cmp
 regression/avm2_pixel_dissolve_order
+# s31 w3-bitmap-objects: Bitmap objects and enlarged fills (sampler), slanted edges of bitmap fills at LOW
+regression/avm2_bitmap_objects_high                 # smoothing, mips, HIGH            1 cmp
+regression/avm2_bitmap_objects_low                  # the same at LOW, exact           1 cmp
 
 # s31 w3-3d-queries: bounds, hits and paint of turned objects, whole-pixel shape hits, the split of a tight quadratic (FP32)
 regression/avm2_turned_query

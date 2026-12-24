@@ -1,10 +1,10 @@
-# FP32 Linux capture at quality high. 392 channels are 2 levels off, none more.
+# FP32 Linux capture at quality high. 303 channels are 2 levels off, none more.
 # See regression/README.md.
 num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 1
-max_outliers = 392
+max_outliers = 303
 
 [[image_comparisons.output.checks]]
 tolerance = 2

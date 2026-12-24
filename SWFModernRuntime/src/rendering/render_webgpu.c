@@ -141,7 +141,7 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // Everything here is preprocessor-dead at MSAA_SAMPLES != 1.
 #if MSAA_SAMPLES == 1
 #ifndef LOWQ_VS_COND
-#define LOWQ_VS_COND "(out.v_style_type & 0xF0u) != 0x40u && (in.style.x & 0x1000u) == 0u && transform[2].w == 0.0"
+#define LOWQ_VS_COND "(in.style.x & 0x1000u) == 0u && transform[2].w == 0.0"
 #endif
 // s30 w2-lowq-land (w1-lowq-residues prototype C + the x half): Flash LOW
 // resolves an exact pixel-centre tie of a VERTEX (geometry, not translation)
@@ -281,60 +281,96 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 #define LOWQ_SPREAD_FIX ""
 #endif
 
-// Flash's sampler for a bitmap fill (0x40 to 0x43) drawn at 1:1 or smaller, at
-// both qualities. Fitted on FP32 captures (SWFRecomp-CC-history:SWFRecompDocs/
-// plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/; fixtures
-// regression/avm2_minified_bitmap_*, avm1_minified_bitmap_timeline_high).
+// Flash's sampler for bitmaps, at both qualities: bitmap fills (0x40 to 0x43)
+// and AVM2 Bitmap objects. Fitted on FP32 captures (SWFRecomp-CC-history:
+// SWFRecompDocs/plans/session31-fanout-reports/w3-local-oracles/minified-bitmap/;
+// fixtures regression/avm2_minified_bitmap_*, avm1_minified_bitmap_timeline_high,
+// avm2_bitmap_objects_*).
 // - (A, C) and (B, D) = texels stepped per device px along x and y, for u and
 //   v; wu = hypot(A, C), wv = hypot(B, D). Level = floor(log2(min(wu, wv))),
-//   capped by how often both sizes halve evenly (bitmap_mip_cap).
+//   0 when enlarged, capped by how often both sizes halve evenly (bitmap_mip_cap).
 // - Mip texel = floor(sum of 2 x 2 texels / 4) per channel, level by level;
 //   built at upload (bitmap_write_mips).
-// - LOW, and unsmoothed fills at HIGH: the nearest texel of the level. HIGH
+// - LOW, and unsmoothed bitmaps at HIGH: the nearest texel of the level. HIGH
 //   smoothed: bilinear inside the level, cut to 8 bits.
 // - The origin is the object's translation as the display list snapped it: whole
 //   px at LOW, 1/4 px at HIGH, level by level.
-// - Each step is FLOORED to 16.16 and multiplied by the absolute px position.
-//   That decides which texel an exact tie reads, so the fragment stage works in
-//   16.16 integers: u = step * (px + 0.5 - origin) + base.
+// - Each step (texels per px) is rounded to 16.16 at full size, then divided by
+//   2^level and truncated toward zero. That step multiplies the absolute px
+//   position, the exact one the origin. This decides which texel an exact tie
+//   reads, so the fragment stage works in 16.16 integers:
+//   u = step * (px + 0.5 - origin) + base.
 // - The sample is the pixel centre moved by (wu - |A| - |C|) / 2 texels in u and
-//   likewise in v. That is 0 for an axis-aligned fill.
-// Magnified fills, and Bitmap / video quads (slot.z = 0), keep the other
-// samplers. Kill switch: SWF_BITMAP_MIP=0 (slot.z stays 0).
-// mip_step: a step in 16.16 units; f32 noise around a whole number is removed,
-// because the origin multiplies it.
-#define BITMAP_MIP_STEP_FN \
-"fn mip_step(j: vec2f) -> vec2f {\n" \
-"  let e = j * 65536.0; let r = round(e);\n" \
-"  return select(e, r, abs(e - r) <= abs(j) * 0.04);\n" \
+//   likewise in v. That is 0 for an axis-aligned bitmap.
+// This path serves draws whose slot.z has bit 8. Enlarged smoothed ones at HIGH and
+// enlarged Bitmap objects read level 0 through the plain samplers; video and AVM1
+// attachBitmap keep slot.z = 0 (no capture). Kill switch: SWF_BITMAP_MIP=0.
+// Enlarged fills take the integer path where they are nearest (the plain sampler
+// loses exact ties to f32 noise, x1.5 in avm2_bitmap_objects_*); HIGH smoothed ones
+// have no ties to lose. Bitmap objects decide on the CPU (draw_bitmap_object).
+#if MSAA_SAMPLES == 1
+#define BITMAP_MIP_ENLARGED "true"
+#define BITMAP_MIP_BIAS "0.0"
+#else
+#define BITMAP_MIP_ENLARGED "(out.v_style_type & 2u) != 0u"
+// In 1/65536 texel. Fitted on one cell of ties (avm2_minified_bitmap_timeline_high,
+// 0x42 at .45 px), which accepts 1.2 to 1.8; every other capture is indifferent.
+#define BITMAP_MIP_BIAS "1.5"
+#endif
+#define BITMAP_MIP_SNAP_FN \
+"fn mip_snap(s: vec2f) -> vec2f {\n" \
+"  let r = round(s);\n" \
+"  return select(s, r, abs(s - r) <= abs(s) * 3e-7);\n" \
 "}\n"
 #define BITMAP_MIP_VS \
 "    let mip_wh = stage_transform.matrix[2].xy;\n" \
-"    if (mip_wh.x > 0.0 && (slot.z & 0x100u) != 0u) {\n" \
+/* A perspective transform (AVM2 rotationX / Y) is not affine: plain samplers. */ \
+"    if (mip_wh.x > 0.0 && (slot.z & 0x100u) != 0u && transform[0].w == 0.0 && transform[1].w == 0.0) {\n" \
 "      let im = inv_mats[style_upper];\n" \
 "      let sm = stage_transform.matrix;\n" \
 "      let ax = vec2f((sm[0].x * transform[0].x + sm[1].x * transform[0].y) * mip_wh.x, -(sm[0].y * transform[0].x + sm[1].y * transform[0].y) * mip_wh.y) * 0.5;\n" \
 "      let ay = vec2f((sm[0].x * transform[1].x + sm[1].x * transform[1].y) * mip_wh.x, -(sm[0].y * transform[1].x + sm[1].y * transform[1].y) * mip_wh.y) * 0.5;\n" \
 "      let md = ax.x * ay.y - ay.x * ax.y;\n" \
-"      if (abs(md) > 1e-12) {\n" \
+"      let mi = im[0].x * im[1].y - im[1].x * im[0].y;\n" \
+"      if (abs(md) > 1e-12 && mi != 0.0) {\n" \
 "        let jx = (im[0].xy * ay.y - im[1].xy * ax.y) / md;\n" \
 "        let jy = (im[1].xy * ax.x - im[0].xy * ay.x) / md;\n" \
-"        let ww = vec2f(length(vec2f(jx.x, jy.x)), length(vec2f(jx.y, jy.y)));\n" \
-"        let wmin = min(ww.x, ww.y) * 1.0001;\n" \
+"        let wmin = min(length(vec2f(jx.x, jy.x)), length(vec2f(jx.y, jy.y))) * 1.0001;\n" \
 "        let reach = (abs(jx) * mip_wh.x + abs(jy) * mip_wh.y) * 2.0 + abs(im[3].xy);\n" \
-"        if (wmin >= 1.0 && max(reach.x, reach.y) < 32000.0) {\n" \
-"          let o4 = sm * vec4f(transform[3].xy, 0.0, 1.0);\n" \
-"          let o = vec2f(o4.x * 0.5 + 0.5, 0.5 - o4.y * 0.5) * mip_wh;\n" \
-"          let o16 = round(o * 16.0);\n" \
-"          let ex = mip_step(jx); let ey = mip_step(jy);\n" \
-"          let fx = floor(ex); let fy = floor(ey);\n" \
-"          let base = im[3].xy * 65536.0 - ((ex - fx) * o16.x + (ey - fy) * o16.y) / 16.0\n" \
-"                   + (ww - abs(jx) - abs(jy)) * 32768.0;\n" \
-"          let lv = min(u32(floor(log2(wmin))), slot.z & 0xFu);\n" \
-"          out.v_mip_step = vec4i(vec2i(fx), vec2i(fy));\n" \
-"          out.v_mip_base = vec4i(vec2i(o16), vec2i(round(base)));\n" \
-"          out.v_mip_size = sizes.xy >> vec2u(lv);\n" \
-"          out.v_style_type = out.v_style_type | 0x200u | (lv << 10u);\n" \
+"        if ((wmin >= 1.0 || " BITMAP_MIP_ENLARGED ") && max(reach.x, reach.y) < 32000.0) {\n" \
+"          let lv = min(u32(max(floor(log2(wmin)), 0.0)), slot.z & 0xFu);\n" \
+/* Device px per texel along u and v, in 1/80 of a 16.16 unit: placement and \
+   twip-scaled fill matrices are whole there, so f32 noise is snapped away. */ \
+"          let su = mip_snap((ax * im[1].y - ay * im[0].y) / mi * 5242880.0);\n" \
+"          let sv = mip_snap((ay * im[0].x - ax * im[1].x) / mi * 5242880.0);\n" \
+"          let sd = su.x * sv.y - sv.x * su.y;\n" \
+"          if (sd != 0.0 && max(max(abs(su.x), abs(su.y)), max(abs(sv.x), abs(sv.y))) < 1.0e9) {\n" \
+"            let o4 = sm * vec4f(transform[3].xy, 0.0, 1.0);\n" \
+"            let o = vec2f(o4.x * 0.5 + 0.5, 0.5 - o4.y * 0.5) * mip_wh;\n" \
+"            let o16 = round(o * 16.0);\n" \
+"            let ex = vec2f(sv.y, -su.y) / sd * 343597383680.0;\n" \
+"            let ey = vec2f(-sv.x, su.x) / sd * 343597383680.0;\n" \
+"            let fx = vec2i(round(ex)); let fy = vec2i(round(ey));\n" \
+/* rx = ex - fx and ry = ey - fy, exact: the i32 products wrap at 2^32, which \
+   leaves the small remainder of (rounded inverse * matrix - 80 * 2^32). An f32 \
+   difference is off by several units after the origin multiplies it. */ \
+"            let iu = vec2i(round(su)); let iv = vec2i(round(sv));\n" \
+"            let du = su - round(su); let dv = sv - round(sv);\n" \
+"            let ru = vec2f(fx * iu.x + fy * iu.y) + vec2f(fx) * du.x + vec2f(fy) * du.y;\n" \
+"            let rv = vec2f(fx * iv.x + fy * iv.y) + vec2f(fx) * dv.x + vec2f(fy) * dv.y;\n" \
+"            let rx = -(ru * ex.x + rv * ex.y) / 343597383680.0;\n" \
+"            let ry = -(ru * ey.x + rv * ey.y) / 343597383680.0;\n" \
+/* The step inside the level; i32 division truncates toward zero, as Flash does. */ \
+"            let ki = i32(1u << lv); let k = f32(ki);\n" \
+"            let lx = fx / ki; let ly = fy / ki;\n" \
+"            let ww = vec2f(length(vec2f(ex.x, ey.x)), length(vec2f(ex.y, ey.y)));\n" \
+"            let base = (im[3].xy * 65536.0 + (ww - abs(ex) - abs(ey)) * 0.5\n" \
+"                      - ((rx + vec2f(fx - lx * ki)) * o16.x + (ry + vec2f(fy - ly * ki)) * o16.y) / 16.0) / k + " BITMAP_MIP_BIAS ";\n" \
+"            out.v_mip_step = vec4i(lx, ly);\n" \
+"            out.v_mip_base = vec4i(vec2i(o16), vec2i(round(base)));\n" \
+"            out.v_mip_size = sizes.xy >> vec2u(lv);\n" \
+"            out.v_style_type = out.v_style_type | 0x200u | (lv << 10u);\n" \
+"          }\n" \
 "        }\n" \
 "      }\n" \
 "    }\n"
@@ -351,12 +387,18 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // A magnified repeating fill (0x40) wraps at the tile seam and is cut to 8 bits
 // (regression/avm2_bitmap_paint_snap, FP32).
 #define HQ_REPEAT_FS "      color = hq_repeat_bilinear(in.v_style_id >> 16u, in.v_args.xy, bm_ratio, i32(in.v_style_id & 0xFFFFu));\n"
+#define HQ_CLAMP_FS "      color = sample_bitmap(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu), true);\n"
 #else
 #define BITMAP_MIP_SMOOTH "false"
 #define HQ_REPEAT_FN ""
+// Flash LOW never smooths, enlarged or not (regression/avm2_bitmap_objects_low).
+// Bit 14: a smoothed quad, at LOW only the turned (3D) Bitmap, still filtered; no
+// LOW capture of one exists.
 #define HQ_REPEAT_FS \
-"      let uv = fract(in.v_args.xy) * bm_ratio;\n" \
-"      color = sample_bitmap(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu), true);\n"
+"      color = bitmap_nearest_repeat(in.v_style_id >> 16u, in.v_args.xy, bm_ratio, i32(in.v_style_id & 0xFFFFu));\n"
+#define HQ_CLAMP_FS \
+"      if ((in.v_style_type & 0x4000u) != 0u) { color = sample_bitmap(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu), true); }\n" \
+"      else { color = bitmap_nearest_clamp(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu)); }\n"
 #endif
 #define BITMAP_MIP_FNS \
 "fn bilinear_cut(pool: u32, i0: vec2i, i1: vec2i, f: vec2f, layer: i32, lv: u32) -> vec4f {\n" \
@@ -380,10 +422,10 @@ HQ_REPEAT_FN \
 "  let qi = q >> vec2u(4u); let qf = q & vec2i(15);\n" \
 "  let u = in.v_mip_step.xy * qi.x + in.v_mip_step.zw * qi.y + ((in.v_mip_step.xy * qf.x + in.v_mip_step.zw * qf.y) >> vec2u(4u)) + in.v_mip_base.zw;\n" \
 "  if (" BITMAP_MIP_SMOOTH ") {\n" \
-"    let w = (u >> vec2u(lv)) - vec2i(32768); let i = w >> vec2u(16u);\n" \
+"    let w = u - vec2i(32768); let i = w >> vec2u(16u);\n" \
 "    return bilinear_cut(pool, mip_index(i, n, rep), mip_index(i + vec2i(1), n, rep), vec2f(w & vec2i(65535)) / 65536.0, layer, lv);\n" \
 "  }\n" \
-"  return pool_texel_lv(pool, mip_index(u >> vec2u(16u + lv), n, rep), layer, lv);\n" \
+"  return pool_texel_lv(pool, mip_index(u >> vec2u(16u), n, rep), layer, lv);\n" \
 "}\n"
 #define BITMAP_MIP_FS "  if ((in.v_style_type & 0x200u) != 0u) { color = mip_sample(in); } else\n"
 
@@ -420,7 +462,7 @@ static const char* vertex_wgsl =
 "  @location(6) @interpolate(flat) v_mip_size: vec2u,\n"
 "};\n"
 "\n"
-BITMAP_MIP_STEP_FN
+BITMAP_MIP_SNAP_FN
 "@vertex\n"
 "fn vs_main(in: VertexInput, @builtin(instance_index) instance_id: u32) -> VertexOutput {\n"
 "  var out: VertexOutput;\n"
@@ -459,7 +501,7 @@ LOWQ_SPREAD_FIX
 // bitmap's own content instead of reading the rest of the pool layer, which a
 // previous frame may have written. Forwarded as bit 8 of v_style_type; the
 // fragment stage compares the fill type on the low byte only.
-"    out.v_style_type = out.v_style_type | ((in.style.x >> 3u) & 0x100u);\n"
+"    out.v_style_type = out.v_style_type | ((in.style.x >> 3u) & 0x100u) | ((in.style.x << 2u) & 0x4000u);\n"
 BITMAP_MIP_VS
 // Repeating fills (0x40/0x42) tile on the bitmap's own size: v_args.xy is the
 // position in TILE units, v_args.zw scales one tile back into layer UV. The
@@ -806,7 +848,7 @@ HQ_REPEAT_FS
 "    if (ftype == 0x43u) {\n"
 "      color = bitmap_nearest_clamp(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu));\n"
 "    } else {\n"
-"      color = sample_bitmap(in.v_style_id >> 16u, uv, i32(in.v_style_id & 0xFFFFu), true);\n"
+HQ_CLAMP_FS
 "    }\n"
 "  } else {\n"
 "    color = vec4f(0.0);\n"
@@ -6322,10 +6364,10 @@ void render_webgpu_draw_gradient_tris(WebGPURenderContext* ctx,
 // When src == dst, equivalent to the original unscaled function.
 // ---------------------------------------------------------------------------
 static int g_quad_turned = 0;   // render_webgpu_draw_bitmap_quad_turned
-void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
+static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	const uint32_t* argb_pixels, u32 src_w, u32 src_h,
 	u32 dst_w, u32 dst_h,
-	float x_twips, float y_twips,
+	float x_twips, float y_twips, u32 mips, u32 mip_word, int smooth,
 	u32 transform_id, u32 cxform_id)
 {
 	if (!ctx->renderer_ok || argb_pixels == NULL) return;
@@ -6335,7 +6377,7 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 
 	// Allocate a dynamic slot + a pool layer that fits the source.
 	u32 bmp_slot, bmp_pool, bmp_layer;
-	if (!dynamic_bitmap_acquire(ctx, src_w, src_h, 0, &bmp_slot, &bmp_pool, &bmp_layer))
+	if (!dynamic_bitmap_acquire(ctx, src_w, src_h, mips, &bmp_slot, &bmp_pool, &bmp_layer))
 		return;
 	BitmapPool* pool = &ctx->bitmap_pools[bmp_pool];
 
@@ -6387,7 +6429,8 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 		// style 0x43 (clipped, non-smoothed), so the shader normalizes by the
 		// padded half — `inv_pos / padded`; the content half is recorded
 		// truthfully for completeness.
-		write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer, 0);
+		bitmap_write_mips(ctx, pool, bmp_layer, dst, up_w, src_w, src_h, mips, 0);
+		write_bitmap_slot(ctx, bmp_slot, src_w, src_h, bmp_pool, bmp_layer, mip_word);
 
 		free(temp);
 	}
@@ -6423,16 +6466,11 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 
 	// Generate 6 vertices (2 triangles) for the quad
 	// Vertex format: { float x, float y, u32 style_type, u32 style_id }
-	// style_type = 0x43 (clipped bitmap fill, no repeat, NOT smoothed)
+	// style_type = 0x43 (clipped bitmap fill, no repeat), 0x41 when smoothed
 	// style_id = bitmap slot (lower 16) | inv_mat_id (upper 16)
 	//
-	// This path (attachBitmap / Bitmap display objects / the video fallback)
-	// carries no smoothing information, and Flash's default for both
-	// Bitmap.smoothing and attachBitmap is false — so it asks for the Nearest
-	// sampler explicitly. Before per-fill smoothing existed it emitted 0x41 and
-	// got Nearest anyway from the single fixed sampler, so this keeps every such
-	// draw byte-identical. Wire a real flag through here (not a literal) if
-	// Bitmap.smoothing is ever honoured.
+	// attachBitmap and the video fallback carry no smoothing information and
+	// Flash's default for both is false, so they ask for the Nearest sampler.
 	float w_twips = (float)dst_w * 20.0f;
 	float h_twips = (float)dst_h * 20.0f;
 
@@ -6440,7 +6478,7 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 	x0.f = x_twips;            y0.f = y_twips;
 	x1.f = x_twips + w_twips;  y1.f = y_twips + h_twips;
 
-	u32 sx = render_webgpu_bitmap_fill_style_word(0, g_quad_turned);  // clipped, non-smoothed unless turned
+	u32 sx = render_webgpu_bitmap_fill_style_word(0, smooth) | 0x1000u;
 	u32 sy = (bmp_slot & 0xFFFF) | ((inv_mat_id & 0xFFFF) << 16);
 
 	u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
@@ -6465,6 +6503,16 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 	restore_draw_pipeline(ctx);
 }
 
+void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
+	const uint32_t* argb_pixels, u32 src_w, u32 src_h,
+	u32 dst_w, u32 dst_h,
+	float x_twips, float y_twips,
+	u32 transform_id, u32 cxform_id)
+{
+	draw_bitmap_quad(ctx, argb_pixels, src_w, src_h, dst_w, dst_h,
+		x_twips, y_twips, 0, 0, 0, transform_id, cxform_id);
+}
+
 // A Bitmap with a 3D property. Flash Player 32 (regression/avm2_turned_paint) maps
 // the pixels and two transparent ones around them on to the quad, from the centre of
 // the first to the centre of the last, and filters bilinearly whatever `smoothing` is.
@@ -6480,8 +6528,8 @@ void render_webgpu_draw_bitmap_quad_turned(WebGPURenderContext* ctx,
 	for (u32 y = 0; y < h; y++)
 		memcpy(px + (size_t) (y + 2) * pw + 2, argb_pixels + (size_t) y * w, (size_t) w * 4);
 	g_quad_turned = 1;
-	render_webgpu_draw_bitmap_quad_scaled(ctx, px, pw, ph, pw, ph,
-		x_twips - 40.0f, y_twips - 40.0f, transform_id, cxform_id);
+	draw_bitmap_quad(ctx, px, pw, ph, pw, ph,
+		x_twips - 40.0f, y_twips - 40.0f, 0, 0, 1, transform_id, cxform_id);
 	g_quad_turned = 0;
 	free(px);
 }
@@ -6518,6 +6566,47 @@ static u32 bitmap_mips_needed(const WebGPURenderContext* ctx, u32 transform_id,
 	u32 n = 0;
 	while (n < cap && step >= (double) (2u << n)) n++;
 	return n;
+}
+
+// An AVM2 Bitmap object, by Flash's sampler (BITMAP_MIP_VS). Bitmap objects are
+// the main draw of blitting games, so the draw only leaves the plain nearest quad
+// when the sampler can show: shrunk, or smoothed (HIGH only) and not lying 1:1 on
+// whole pixels. Mips are built only for a level the draw reads (shrunk by 2 or more).
+void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
+	const uint32_t* argb_pixels, u32 w, u32 h, int smooth,
+	u32 transform_id, u32 cxform_id)
+{
+	static const float unit[6] = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
+	u32 mips = 0, word = 0;
+	double k[7];
+#if MSAA_SAMPLES == 1
+	smooth = 0;
+#endif
+	if (w == 0 || h == 0 || !bitmap_mip_on() || !stroke_device_affine(ctx, transform_id, k, NULL))
+		smooth = 0;
+	else
+	{
+		// Device px per texel; k maps twips.
+		const double a = 20.0 * k[0], c = 20.0 * k[1], b = 20.0 * k[3], d = 20.0 * k[4];
+		const double det = fabs(a * d - b * c), eps = 1e-5;
+		if (fabs(a - 1.0) < eps && fabs(d - 1.0) < eps && fabs(b) < eps && fabs(c) < eps)
+		{
+			if (fabs(k[2] - floor(k[2] + 0.5)) < 1e-3 && fabs(k[5] - floor(k[5] + 0.5)) < 1e-3)
+				smooth = 0;
+			if (smooth) word = 0x100u;
+		}
+		else if (det > 1e-12)
+		{
+			const double wu = sqrt(c * c + d * d) / det, wv = sqrt(a * a + b * b) / det;
+			if ((wu < wv ? wu : wv) > 1.0 + eps)
+			{
+				mips = bitmap_mips_needed(ctx, transform_id, unit, w, h);
+				word = 0x100u | mips;
+			}
+		}
+	}
+	draw_bitmap_quad(ctx, argb_pixels, w, h, w, h, 0.0f, 0.0f, mips, word, smooth,
+		transform_id, cxform_id);
 }
 
 // ---------------------------------------------------------------------------
