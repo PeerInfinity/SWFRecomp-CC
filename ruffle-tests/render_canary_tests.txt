@@ -888,3 +888,6 @@ regression/avm2_thick_stroke_hit                 # drawing-API stroke outline   
 # s31 w2-high-sample-bias: HIGH 1/4-px vertex grid + translation snap, and lineStyle() inside an open AVM1 fill
 from_shumway/acid/acid-mask                         # HIGH grid, 4 nested robots 3 cmp
 regression/avm1_lines_in_open_fill                  # AVM1 fill line runs        1 cmp
+# s31 w3-avm2-display-followups: hole of a thick closed AVM2 stroke, nearest-twip pen coordinates (FP32)
+regression/avm2_thick_stroke_paint                  # gfx_paint_outline           1 cmp
+regression/avm2_display_followups                   # pixelBounds, rotationZ      0 cmp

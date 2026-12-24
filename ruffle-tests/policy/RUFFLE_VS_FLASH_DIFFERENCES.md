@@ -1914,3 +1914,20 @@ Prune criterion: Ruffle passes the named row.
   own output was not run for it.
 
 **Decision for all:** match Flash. Prune criterion: Ruffle passes the named rows.
+
+## s31 AVM2 display: pen coordinates, thick outlines, pixelBounds, rotationZ, pixelDissolve (s31 w3-avm2-display-followups, 2026-12-24)
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session31-fanout-reports/w2-local-oracles/w2-avm2-display/`
+(FP32 LNX), graded by `regression/avm2_display_followups` and `regression/avm2_thick_stroke_paint`. Ruffle was read, not run, on them.
+
+- **Pen coordinates** go to the nearest twip: `moveTo` and `drawRect` at 9.33 read 9.35 from `getBounds`. Ruffle truncates (`Twips::from_pixels`).
+  Unverified: the other drawing methods, and an exact half twip (we take the even one).
+- **A thick closed outline has a hole** where its inner edge turns inside out: a 120 px line round a 40 px square leaves a 40 px diamond of
+  background. Ruffle fills it. Unverified: AVM1.
+- **`Transform.pixelBounds`** truncates the origin toward zero and rounds the size up, separately.
+- **`rotationZ`** drops a skew, reads 0 after NaN and 400 after 400; `rotation` then reads 400 too. Unverified: an infinity, and `scaleY`
+  after a skew was dropped.
+- **`BitmapData.pixelDissolve`** writes nothing, and returns the seed, when the area is one pixel wide or high, or `destPoint` is no int.
+  Ruffle writes the first pixel. That one-pixel rule is also in the source of `avm2/bitmapdata_pixeldissolve`. Unverified: AVM1.
+
+**Decision for all:** match Flash. Prune criterion: Ruffle passes both fixtures.

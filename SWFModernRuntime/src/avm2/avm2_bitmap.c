@@ -645,7 +645,8 @@ static void read_point_i32(Avm2Context* ctx, Avm2Value pt, int32_t* px, int32_t*
 // A destPoint that is no int copies nothing, even when the source rect starts
 // as far out so that the two would line up. FP32 capture: copyPixels,
 // copyChannel, paletteMap, threshold, merge (regression/avm2_bitmap_points).
-// applyFilter and pixelDissolve follow the same rule UNVERIFIED.
+// applyFilter and pixelDissolve follow the same rule (regression/
+// avm2_display_followups).
 static int read_dest_point(Avm2Context* ctx, Avm2Value pt, int32_t* px, int32_t* py)
 {
 	read_point_i32(ctx, pt, px, py);
@@ -1916,8 +1917,10 @@ static Avm2Value bd_pixel_dissolve(Avm2Activation* act)
 	}
 	if (sw < 0) sw = 0;
 	if (sh < 0) sh = 0;
-	if (!dest_ok) return avm2_integer(0);
-	if (sw == 0 || sh == 0) return avm2_integer(0);
+	// Nothing to write returns the seed: an empty area or one off the bitmap
+	// (FP32 golden, avm1/bitmap_data_thorough/pixelDissolve), a destPoint that is
+	// no int (FP32 capture, regression/avm2_display_followups).
+	if (!dest_ok || sw == 0 || sh == 0) return avm2_integer(random_seed);
 
 	PixelRegion src_region = pr_for_region_i32(sx, sy, sw, sh);
 	pr_clamp(&src_region, src->width, src->height);
@@ -1926,7 +1929,11 @@ static Avm2Value bd_pixel_dissolve(Avm2Activation* act)
 	int32_t size_y = (int32_t) pr_h(&src_region);
 	pr_clamp_intersection(&dst_region, dx, dy, (int32_t) src_region.x_min,
 	                      (int32_t) src_region.y_min, size_x, size_y, &src_region);
-	if (pr_w(&dst_region) == 0 || pr_h(&dst_region) == 0) return avm2_integer(0);
+	// So does an area one pixel wide or high: Flash writes nothing there, not even
+	// its first pixel (same capture; the source of avm2/bitmapdata_pixeldissolve
+	// says so too).
+	if (pr_w(&dst_region) <= 1 || pr_h(&dst_region) <= 1)
+		return avm2_integer(random_seed);
 
 	uint32_t dw = pr_w(&dst_region);
 	uint32_t rox = src_region.x_min, roy = src_region.y_min;

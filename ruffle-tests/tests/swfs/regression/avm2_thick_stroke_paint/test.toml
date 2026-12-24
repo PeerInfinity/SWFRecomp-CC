@@ -1,0 +1,15 @@
+# FP32 LNX golden (HIGH, Flash's default). Budgets = our outliers with the hole
+# painted: the rest is the edge of the circle's hole and the outer round joins.
+# A solid fill puts all of the holes (about 5,000 px) over every tolerance.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 4574
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 2644
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

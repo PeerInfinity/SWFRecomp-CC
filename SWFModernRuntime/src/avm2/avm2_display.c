@@ -4834,6 +4834,8 @@ static Avm2Value do_set_scale_y(Avm2Activation* act)
 	return avm2_undefined();
 }
 
+static int m3d_stub_get(Avm2Object* target);
+
 static Avm2Value do_get_rotation(Avm2Activation* act)
 {
 	Avm2DisplayObjectExt* ext = this_display(act);
@@ -4842,7 +4844,8 @@ static Avm2Value do_get_rotation(Avm2Activation* act)
 	// Normalize into [-180, 180]. Both wraps are strict so that a rotation set
 	// to exactly +180 or -180 reads back with its original sign (Flash/Ruffle
 	// keep them distinct; the sign survives matrix decomposition as ±0 in the
-	// atan2 numerator).
+	// atan2 numerator). A 3D object reads the angle as it was set.
+	if (m3d_stub_get(this_obj(act))) return avm2_number(ext->rotation_deg);
 	double rem = fmod(ext->rotation_deg, 360.0);
 	if (rem > 180.0) rem -= 360.0;
 	else if (rem < -180.0) rem += 360.0;
@@ -9039,6 +9042,7 @@ typedef struct
 	float*    ol_pts;
 	uint32_t* ol_ends;              // end index of each contour
 	uint32_t  ol_n, ol_count;
+	uint8_t   ol_hole;              // painted from the outline (gfx_paint_outline)
 } Avm2GfxPath;
 
 typedef struct Avm2GraphicsExt
@@ -9148,6 +9152,20 @@ static void draw_union_point(Avm2DisplayObjectExt* ext, double x_px, double y_px
 	draw_union_edge_tw(ext, x, y);
 }
 
+// A pen coordinate goes to the NEAREST twip, unlike `x`, `y` and a matrix's
+// tx / ty, which truncate. FP32 capture (regression/avm2_display_followups):
+// moveTo and drawRect at 9.33 and 9.34 read 9.35, at -9.33 -9.35. A second
+// capture (SWFRecomp-CC-history, session31-fanout-reports, w3-avm2-display-followups-oracle/
+// pen_rounding) shows the same for every drawing method, and half twips going to the even one.
+static int32_t gfx_pen_twips(double px)
+{
+	double t = nearbyint(px * 20.0);
+	if (isnan(t)) return 0;
+	if (t >= 2147483647.0) return INT32_MAX;
+	if (t <= -2147483648.0) return INT32_MIN;
+	return (int32_t) t;
+}
+
 // Ruffle `stretch_bounds`: `let radius = stroke_width / 2;` — Twips integer
 // division, so a hairline (thickness 0, and thickness < 0.1 px generally) has
 // radius 0 and contributes nothing. Flash declares an AVM2 stroke in whole
@@ -9167,8 +9185,8 @@ static void draw_union_stroke(Avm2DisplayObjectExt* ext,
                               const Avm2GraphicsExt* g,
                               double x_px, double y_px)
 {
-	int32_t x = twips_from_pixels(x_px);
-	int32_t y = twips_from_pixels(y_px);
+	int32_t x = gfx_pen_twips(x_px);
+	int32_t y = gfx_pen_twips(y_px);
 	int32_t r = gfx_stroke_radius_tw(g);
 	draw_union_shape_tw(ext, x - r, y - r);
 	draw_union_shape_tw(ext, x + r, y + r);
@@ -9190,7 +9208,7 @@ static Avm2GraphicsExt* gfx_self_ext(Avm2Activation* act)
 
 static double gfx_quantize_twips(double px)
 {
-	return (double) twips_from_pixels(px) / 20.0;
+	return (double) gfx_pen_twips(px) / 20.0;
 }
 
 static void gfx_add_cmd(Avm2GraphicsExt* g, uint8_t type, double x, double y,
@@ -9203,13 +9221,9 @@ static void gfx_add_cmd(Avm2GraphicsExt* g, uint8_t type, double x, double y,
 	}
 	Avm2GfxCmd* c = &g->cmds[g->cmd_count++];
 	c->type = type;
-	// Ruffle's runtime `Drawing` stores every pen command as a Point<Twips>,
-	// and `Twips::from_pixels` is `(px * 20.0) as i32` — TRUNCATION toward
-	// zero (swf/src/types/twips.rs). drawCircle / drawEllipse / drawRoundRect
-	// all funnel through `draw_round_rect_internal`, which builds each anchor
-	// and control with `Point::from_pixels`, so Ruffle's circle is flattened
-	// from twip-truncated control points and sits ~0.1 px inside ours. Quantize
-	// at command-record time — the same place Ruffle does.
+	// Every pen command is stored in whole twips, the anchors and controls of
+	// drawCircle / drawEllipse / drawRoundRect included. Flash rounds to the
+	// nearest one (gfx_pen_twips); Ruffle's `Twips::from_pixels` truncates.
 	c->x = (float) gfx_quantize_twips(x);
 	c->y = (float) gfx_quantize_twips(y);
 	c->cx = (float) gfx_quantize_twips(cx);
@@ -9629,7 +9643,9 @@ static void gfx_build_stroke(Avm2GfxPath* path, const float* poly,
 	#undef _GNEEDCLOSE
 }
 
-// ---- Hit-test outline of a thick stroke ----
+static void gfx_union_tris(float** verts_io, unsigned* count_io);
+
+// ---- Outline of a thick stroke, for hit tests and paint ----
 //
 // Flash tests a stroke against its outline, filled nonzero: the two offset
 // curves of the path, joined as the line style says on the outer side of a
@@ -9650,63 +9666,69 @@ static void gfx_build_stroke(Avm2GfxPath* path, const float* poly,
 #define GFX_PICK_DX (-5.0)
 #define GFX_PICK_DY (8.0)
 
-typedef struct { float* v; uint32_t n, cap; int oom; } GfxPts;
+// v: the points; c: the path vertex each one was offset from, as (x, y, its
+// STROKE_SNAP_* flags). Path vertices are such triples too.
+typedef struct { float *v, *c; uint32_t n, cap; int oom; } GfxPts;
 
-static void gfx_pts_add(GfxPts* o, double x, double y)
+static void gfx_pts_add(GfxPts* o, const double* cen, double x, double y)
 {
 	if (o->oom) return;
 	if (o->n == o->cap)
 	{
 		uint32_t nc = o->cap ? o->cap * 2 : 64;
 		float* nv = realloc(o->v, (size_t) nc * 2 * sizeof(float));
-		if (nv == NULL) { o->oom = 1; return; }
-		o->v = nv; o->cap = nc;
+		if (nv != NULL) o->v = nv;
+		float* ncen = realloc(o->c, (size_t) nc * 3 * sizeof(float));
+		if (ncen != NULL) o->c = ncen;
+		if (nv == NULL || ncen == NULL) { o->oom = 1; return; }
+		o->cap = nc;
 	}
 	o->v[o->n * 2] = (float) x;
 	o->v[o->n * 2 + 1] = (float) y;
+	for (int k = 0; k < 3; k++) o->c[o->n * 3 + k] = (float) cen[k];
 	o->n++;
 }
 
-// The inner points of an arc round (cx,cy) from direction a0 through `sweep`.
-static void gfx_pts_arc(GfxPts* o, double cx, double cy, double a0, double sweep,
+// The inner points of an arc round `cen` from direction a0 through `sweep`.
+static void gfx_pts_arc(GfxPts* o, const double* cen, double a0, double sweep,
                         double h)
 {
 	uint32_t n = gfx_arc_segments((float) h, (float) fabs(sweep));
 	for (uint32_t i = 1; i < n; i++)
 	{
 		double a = a0 + sweep * (double) i / (double) n;
-		gfx_pts_add(o, cx + h * cos(a), cy + h * sin(a));
+		gfx_pts_add(o, cen, cen[0] + h * cos(a), cen[1] + h * sin(a));
 	}
 }
 
 // One side of a polyline, `dir` = +1 or -1, walked forwards. `v` holds n points
-// (twips) with no two neighbours equal; closed: the last joins the first.
+// (twips, see GfxPts.c) with no two neighbours equal; closed: the last joins the first.
 static void gfx_pts_side(GfxPts* o, const double* v, uint32_t n, int closed,
                          double h, int dir, uint8_t joints, double miter)
 {
 	uint32_t segs = closed ? n : n - 1;
 	for (uint32_t i = 0; i < segs; i++)
 	{
-		const double* a = &v[i * 2];
-		const double* b = &v[((i + 1) % n) * 2];
+		const double* a = &v[i * 3];
+		const double* b = &v[((i + 1) % n) * 3];
 		double dx = b[0] - a[0], dy = b[1] - a[1], l = sqrt(dx * dx + dy * dy);
 		dx /= l; dy /= l;
 		double nx = -dy * dir, ny = dx * dir;
-		gfx_pts_add(o, a[0] + nx * h, a[1] + ny * h);
-		gfx_pts_add(o, b[0] + nx * h, b[1] + ny * h);
+		gfx_pts_add(o, a, a[0] + nx * h, a[1] + ny * h);
+		gfx_pts_add(o, b, b[0] + nx * h, b[1] + ny * h);
 		if (!closed && i + 1 == segs) break;
-		const double* c = &v[((i + 2) % n) * 2];
+		const double* c = &v[((i + 2) % n) * 3];
 		double ex = c[0] - b[0], ey = c[1] - b[1], m = sqrt(ex * ex + ey * ey);
 		ex /= m; ey /= m;
 		double cross = dx * ey - dy * ex, dot = dx * ex + dy * ey;
 		// The inner side, or straight on: the next point follows directly.
 		if (cross * dir >= 0.0 && !(cross == 0.0 && dot < 0.0 && dir < 0)) continue;
 		if (joints == 0)
-			gfx_pts_arc(o, b[0], b[1], atan2(ny, nx), atan2(cross, dot), h);
+			gfx_pts_arc(o, b, atan2(ny, nx), atan2(cross, dot), h);
 		else if (joints == 1 && 2.0 <= miter * miter * (1.0 + dot))
 		{
 			double mx = nx - ey * dir, my = ny + ex * dir, k = h / (1.0 + dot);
-			gfx_pts_add(o, b[0] + mx * k, b[1] + my * k);
+			gfx_pts_add(o, b, b[0] + mx * k, b[1] + my * k);
 		}
 	}
 }
@@ -9716,11 +9738,11 @@ static void gfx_pts_cap(GfxPts* o, const double* from, const double* end, double
 {
 	double dx = end[0] - from[0], dy = end[1] - from[1], l = sqrt(dx * dx + dy * dy);
 	dx /= l; dy /= l;
-	if (caps == 0) gfx_pts_arc(o, end[0], end[1], atan2(dx, -dy), -M_PI, h);
+	if (caps == 0) gfx_pts_arc(o, end, atan2(dx, -dy), -M_PI, h);
 	else if (caps == 2)
 	{
-		gfx_pts_add(o, end[0] + (dx - dy) * h, end[1] + (dy + dx) * h);
-		gfx_pts_add(o, end[0] + (dx + dy) * h, end[1] + (dy - dx) * h);
+		gfx_pts_add(o, end, end[0] + (dx - dy) * h, end[1] + (dy + dx) * h);
+		gfx_pts_add(o, end, end[0] + (dx + dy) * h, end[1] + (dy - dx) * h);
 	}
 }
 
@@ -9736,7 +9758,117 @@ static void gfx_pts_reverse(GfxPts* o, uint32_t from)
 			o->v[i * 2 + k] = o->v[j * 2 + k];
 			o->v[j * 2 + k] = t;
 		}
+		for (int k = 0; k < 3; k++)
+		{
+			float t = o->c[i * 3 + k];
+			o->c[i * 3 + k] = o->c[j * 3 + k];
+			o->c[j * 3 + k] = t;
+		}
 	}
+}
+
+// Nonzero fill of `count` contours: `xy` holds their points, stride floats
+// apart, and ends[] where each one stops. Returns malloc'd triangles.
+static float* gfx_fill_contours(const float* xy, uint32_t stride, const uint32_t* ends,
+                                uint32_t count, uint32_t* out_n)
+{
+	*out_n = 0;
+	TESStesselator* tess = tessNewTess(NULL);
+	if (tess == NULL) return NULL;
+	float* out = NULL;
+	for (uint32_t c = 0, s = 0; c < count; s = ends[c++])
+		if (ends[c] >= s + 3)
+			tessAddContour(tess, 2, xy + (size_t) s * stride,
+			               (int) (stride * sizeof(float)), (int) (ends[c] - s));
+	if (tessTesselate(tess, TESS_WINDING_NONZERO, TESS_POLYGONS, 3, 2, NULL)
+	    && tessGetElementCount(tess) > 0)
+	{
+		const TESSreal* v = tessGetVertices(tess);
+		const TESSindex* el = tessGetElements(tess);
+		uint32_t n = (uint32_t) tessGetElementCount(tess) * 3;
+		out = malloc((size_t) n * 2 * sizeof(float));
+		for (uint32_t i = 0; out != NULL && i < n; i++)
+		{
+			out[i * 2] = (float) v[el[i] * 2];
+			out[i * 2 + 1] = (float) v[el[i] * 2 + 1];
+		}
+		if (out != NULL) *out_n = n;
+	}
+	tessDeleteTess(tess);
+	return out;
+}
+
+static double gfx_tris_area(const float* v, uint32_t n)
+{
+	double a = 0.0;
+	for (uint32_t t = 0; t + 3 <= n; t += 3, v += 6)
+		a += fabs((double) (v[2] - v[0]) * (v[5] - v[1])
+		          - (double) (v[4] - v[0]) * (v[3] - v[1])) * 0.5;
+	return a;
+}
+
+// StrokeSnapSrc.post for a stroke with a painted hole: the last ol_n triples
+// of the restaged soup are the outline's points; fill those instead. The hook
+// takes no argument, so the caller names the path.
+static const Avm2GfxPath* g_gfx_hole_path = NULL;
+
+static void gfx_post_hole(float** verts_io, unsigned* count_io)
+{
+	const Avm2GfxPath* p = g_gfx_hole_path;
+	if (p == NULL || *verts_io == NULL || *count_io < p->ol_n * 3) return;
+	uint32_t n = 0;
+	float* out = gfx_fill_contours(*verts_io + (size_t) (*count_io - p->ol_n * 3) * 2, 6,
+	                               p->ol_ends, p->ol_count, &n);
+	if (out == NULL) return;
+	free(*verts_io);
+	*verts_io = out;
+	*count_io = n;
+}
+
+// Flash paints the outline it hit-tests, hole included (FP32 capture,
+// regression/avm2_thick_stroke_paint). When the outline leaves out part of what
+// the soup covers, paint it: line_verts becomes its fill, and each of its points
+// joins the soup as a one-centre triple, so that the device-space stroke rule
+// moves it as it moves the join and cap points (gfx_post_hole). A stroke without
+// a hole keeps the soup, and its pixels. `cen`: GfxPts.c.
+static void gfx_paint_outline(Avm2GfxPath* path, const float* cen)
+{
+	uint32_t n = 0;
+	float* fill = gfx_fill_contours(path->ol_pts, 2, path->ol_ends, path->ol_count, &n);
+	if (fill == NULL) return;
+	unsigned un = path->line_vert_count;
+	float* whole = malloc((size_t) un * 2 * sizeof(float));
+	if (whole != NULL) memcpy(whole, path->line_verts, (size_t) un * 2 * sizeof(float));
+	gfx_union_tris(&whole, &un);
+	// Over a tenth of a square pixel (400 square twips), and past f32 noise.
+	double full = whole != NULL ? gfx_tris_area(whole, un) : 0.0;
+	free(whole);
+	if (!(full - gfx_tris_area(fill, n) > 40.0 + full * 1e-5)) { free(fill); return; }
+	free(path->line_verts);
+	path->line_verts = fill;
+	path->line_vert_count = n;
+	if (path->soup == NULL) return;
+	const uint32_t n0 = path->soup_n, n1 = n0 + path->ol_n * 3;
+	float* xy = realloc(path->soup, (size_t) n1 * 2 * sizeof(float));
+	if (xy != NULL) path->soup = xy;
+	float* sc = realloc(path->soup_cen, (size_t) n1 * 2 * sizeof(float));
+	if (sc != NULL) path->soup_cen = sc;
+	uint8_t* sf = realloc(path->soup_sf, n1);
+	if (sf != NULL) path->soup_sf = sf;
+	if (xy == NULL || sc == NULL || sf == NULL) { path->soup_n = 0; return; }
+	for (uint32_t i = 0; i < path->ol_n; i++)
+	{
+		const float* c = &cen[i * 3];
+		for (uint32_t k = n0 + i * 3; k < n0 + i * 3 + 3; k++)
+		{
+			xy[k * 2] = path->ol_pts[i * 2];
+			xy[k * 2 + 1] = path->ol_pts[i * 2 + 1];
+			sc[k * 2] = c[0]; sc[k * 2 + 1] = c[1];
+			sf[k] = (uint8_t) c[2];
+		}
+	}
+	path->soup_n = n1;
+	path->ol_hole = 1;
 }
 
 static void gfx_build_pick_outline(Avm2GfxPath* path, const float* poly,
@@ -9763,7 +9895,7 @@ static void gfx_build_pick_outline(Avm2GfxPath* path, const float* poly,
 	if (!wide) return;
 	const double h = half_w, miter = path->lmiter > 0.0f ? path->lmiter : 3.0;
 	GfxPts o = { 0 };
-	double* v = malloc((size_t) poly_count * 2 * sizeof(double));
+	double* v = malloc((size_t) poly_count * 3 * sizeof(double));
 	uint32_t* ends = malloc((size_t) ccount * 2 * sizeof(uint32_t));
 	uint32_t ne = 0;
 	for (uint32_t ci = 0; v != NULL && ends != NULL && ci < ccount; ci++)
@@ -9773,13 +9905,13 @@ static void gfx_build_pick_outline(Avm2GfxPath* path, const float* poly,
 		for (uint32_t i = cs; i < ce; i++)
 		{
 			double x = poly[i * 2] * 20.0, y = poly[i * 2 + 1] * 20.0;
-			if (n > 0 && fabs(v[n * 2 - 2] - x) < 0.01 && fabs(v[n * 2 - 1] - y) < 0.01)
+			if (n > 0 && fabs(v[n * 3 - 3] - x) < 0.01 && fabs(v[n * 3 - 2] - y) < 0.01)
 				continue;
-			v[n * 2] = x; v[n * 2 + 1] = y; n++;
+			v[n * 3] = x; v[n * 3 + 1] = y; v[n * 3 + 2] = 0.0; n++;
 		}
 		// Closed by the path itself, or by the open fill (gfx_build_stroke).
 		int closed = 0;
-		if (n >= 3 && fabs(v[n * 2 - 2] - v[0]) < 0.2 && fabs(v[n * 2 - 1] - v[1]) < 0.2)
+		if (n >= 3 && fabs(v[n * 3 - 3] - v[0]) < 0.2 && fabs(v[n * 3 - 2] - v[1]) < 0.2)
 		{
 			closed = 1;
 			n--;
@@ -9788,21 +9920,33 @@ static void gfx_build_pick_outline(Avm2GfxPath* path, const float* poly,
 		         && !(keep_last && ce == poly_count))
 			closed = 1;
 		if (n < 2) continue;
+		// The device-space snap flags, as gfx_build_stroke gives them.
+		for (uint32_t i = 0; i + (closed ? 0 : 1) < n; i++)
+		{
+			double *a = &v[i * 3], *b = &v[((i + 1) % n) * 3];
+			int f = a[0] == b[0] ? STROKE_SNAP_VERT : a[1] == b[1] ? STROKE_SNAP_HORZ : 0;
+			a[2] = (int) a[2] | f;
+			b[2] = (int) b[2] | f;
+		}
+		v[2] = (int) v[2] | (closed ? STROKE_SNAP_CLOSE : STROKE_SNAP_END);
+		if (!closed) v[n * 3 - 1] = (int) v[n * 3 - 1] | STROKE_SNAP_END;
 		gfx_pts_side(&o, v, n, closed, h, 1, path->ljoints, miter);
 		if (closed) ends[ne++] = o.n;
-		else gfx_pts_cap(&o, &v[n * 2 - 4], &v[n * 2 - 2], h, path->lcaps);
+		else gfx_pts_cap(&o, &v[n * 3 - 6], &v[n * 3 - 3], h, path->lcaps);
 		uint32_t back = o.n;
 		gfx_pts_side(&o, v, n, closed, h, -1, path->ljoints, miter);
 		if (!o.oom) gfx_pts_reverse(&o, back);
-		if (!closed) gfx_pts_cap(&o, &v[2], &v[0], h, path->lcaps);
+		if (!closed) gfx_pts_cap(&o, &v[3], &v[0], h, path->lcaps);
 		ends[ne++] = o.n;
 	}
 	free(v);
-	if (o.oom || ne == 0) { free(o.v); free(ends); return; }
+	if (o.oom || ne == 0) { free(o.v); free(o.c); free(ends); return; }
 	path->ol_pts = o.v;
 	path->ol_n = o.n;
 	path->ol_ends = ends;
 	path->ol_count = ne;
+	gfx_paint_outline(path, o.c);
+	free(o.c);
 }
 
 // s30 w2-stroke-geometry-land: drawing-API curve flattening tolerance scale.
@@ -10850,9 +10994,8 @@ static Avm2Value gfx_line_to(Avm2Activation* act)
 // `avm2/displayobject_getbounds_shape`'s self-drawn getBounds rectangle
 // 46 px too wide.
 //
-// Ruffle works in twips throughout (`Twips::to_pixels` in, `Twips::from_pixels`
-// out), so quantize the endpoints the same way before solving; the shape box
-// then grows by the stroke half-width per side and the edge box takes the
+// The path is in whole twips, so quantize the endpoints the same way before
+// solving; the shape box then grows by the stroke half-width per side and the edge box takes the
 // extrema raw, exactly as `stretch_bounds` does with `stroke_width` vs
 // `Twips::ZERO`.
 // A curve's turning point goes to the NEAREST twip: 28 / 3 reads 9.35, not 9.3
@@ -10891,8 +11034,8 @@ static void draw_union_quad(Avm2DisplayObjectExt* ext, const Avm2GraphicsExt* g,
 		if (q > max_y) max_y = q;
 	}
 	int32_t r = gfx_stroke_radius_tw(g);
-	int32_t tmin_x = twips_from_pixels(min_x), tmin_y = twips_from_pixels(min_y);
-	int32_t tmax_x = twips_from_pixels(max_x), tmax_y = twips_from_pixels(max_y);
+	int32_t tmin_x = gfx_pen_twips(min_x), tmin_y = gfx_pen_twips(min_y);
+	int32_t tmax_x = gfx_pen_twips(max_x), tmax_y = gfx_pen_twips(max_y);
 	draw_union_shape_tw(ext, tmin_x - r, tmin_y - r);
 	draw_union_shape_tw(ext, tmax_x + r, tmax_y + r);
 	draw_union_edge_tw(ext, tmin_x, tmin_y);
@@ -11094,7 +11237,7 @@ static Avm2Value gfx_draw_round_rect_complex(Avm2Activation* act)
 
 // Port of lyon_geom 1.0.6 `CubicBezierSegment::for_each_flattened_with_t`,
 // which is how Ruffle's tessellator flattens a drawing-API cubic. Ruffle keeps
-// the cubic itself (anchors and controls twip-truncated like every pen
+// the cubic itself (anchors and controls in whole twips like every pen
 // command); lyon splits it into num_quadratics(0.4 * tol) equal-t sub-cubics
 // (`split_range`), turns each into one quadratic (`to_quadratic`) and flattens
 // that at 0.8 * tol. The derived quadratics are NOT re-quantized to twips, so
@@ -11183,8 +11326,8 @@ static Avm2Value gfx_cubic_curve_to(Avm2Activation* act)
 // drawCircle and drawEllipse are round rects whose radii eat every side, so
 // they share gfx_emit_round_rect's anchor order and Ruffle's hard-coded
 // unit-circle constants. Computing anchors with cos()/sin() instead put the
-// top anchor at r*cos(3pi/2) = -1.8e-16 below the exact value, and the twip
-// truncation then dropped it a whole twip (from_shumway/MaskTest).
+// top anchor at r*cos(3pi/2) = -1.8e-16 below the exact value, which a twip
+// truncation then dropped a whole twip (from_shumway/MaskTest).
 static Avm2Value gfx_draw_circle(Avm2Activation* act)
 {
 	Avm2DisplayObjectExt* ext = graphics_owner_ext(act);
@@ -11733,7 +11876,7 @@ static void gfx_decode_path(Avm2DisplayObjectExt* ext,
 {
 	uint32_t di = 0, nd = data != NULL ? data->length : 0;
 	// Ruffle stores every path coordinate as Twips::from_pixels(v), whose
-	// `as i32` cast maps NaN to 0 (the same Rust rule twips_from_pixels follows).
+	// `as i32` cast maps NaN to 0 (gfx_pen_twips does the same).
 	// A NaN coordinate therefore makes ONE subpath degenerate — it does NOT
 	// discard the rest of the path, which is what dropping the whole command
 	// stream used to do (avm2/graphics_draw_path case 6 "Non-integer coord":
@@ -14221,18 +14364,17 @@ static Avm2Value transform_get_pixel_bounds(Avm2Activation* act)
 	// Ruffle reports the plain bounds.
 	if (is_on_stage(ctx, text->target))
 	{
-		// Whole pixels (FP32 golden, avm2/bounds_mode): -0.75..64.25 reads
-		// x=0, w=65. The left edge drops its fraction, the right one goes up;
-		// a clip to the stage's left edge would give the same numbers. A
-		// TextField reports an empty box at its own origin (one line of that
-		// golden: it was placed by the timeline and never drawn).
+		// Whole pixels: the origin truncates toward zero and the size, taken
+		// before that, goes up (FP32 capture, regression/avm2_display_followups:
+		// -10.5 with width 20.25 reads x=-10, w=21). A TextField reports an
+		// empty box at its own origin, laid out or not (same capture).
 		const Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, text->target);
 		if (ext != NULL && ext->edittext != NULL)
 			return avm2_text_new_rectangle(ctx, trunc(m.tx / 20.0),
 			                               trunc(m.ty / 20.0), 0, 0);
-		double x0 = trunc(r.xmin / 20.0), y0 = trunc(r.ymin / 20.0);
-		return avm2_text_new_rectangle(ctx, x0, y0, ceil(r.xmax / 20.0) - x0,
-		                               ceil(r.ymax / 20.0) - y0);
+		return avm2_text_new_rectangle(ctx, trunc(r.xmin / 20.0), trunc(r.ymin / 20.0),
+		                               ceil((r.xmax - r.xmin) / 20.0),
+		                               ceil((r.ymax - r.ymin) / 20.0));
 	}
 	double k = 5.0 / 20.0;
 	return avm2_text_new_rectangle(ctx, r.xmin * k, r.ymin * k,
@@ -14587,7 +14729,9 @@ static Avm2Value do_set_z(Avm2Activation* act)
 // null, matrix3D live), whose rotation block is the float32 cosine and sine, not
 // the 16.16 table `rotation` uses; `rotation` reads the same angle back. On a 2D
 // object rotationZ reads 0, whatever `rotation` is (FP32 golden,
-// avm2/displayobject_rotation_z). With a scale set as well: UNVERIFIED.
+// avm2/displayobject_rotation_z). FP32 capture (regression/
+// avm2_display_followups): the scale stays, a skew is dropped, NaN reads 0, and
+// 400 reads 400 through both properties, not 40.
 static Avm2Value do_get_rotation_z(Avm2Activation* act)
 {
 	return m3d_stub_get(this_obj(act)) ? do_get_rotation(act) : avm2_number(0);
@@ -14598,16 +14742,19 @@ static Avm2Value do_set_rotation_z(Avm2Activation* act)
 	Avm2DisplayObjectExt* ext = this_display(act);
 	if (ext == NULL || act->argc < 1) return avm2_undefined();
 	double deg = avm2_coerce_to_number(act->ctx, act->args[0]);
+	if (!isfinite(deg)) deg = 0.0;          // an infinity: UNVERIFIED
 	mark_transformed_by_script(ext);
 	cache_scale_rotation(ext);
 	ext->rotation_deg = deg;
-	// A non-finite angle turns nothing (UNVERIFIED).
-	float a = isfinite(deg) ? (float) (deg * (M_PI / 180.0)) : 0.0f;
-	float k = isfinite(ext->skew) ? (float) ext->skew : 0.0f;
+	// Dropping a skew keeps the area: (1, 0, 0.5, 1) goes on with a y scale of 1,
+	// not of |(0.5, 1)|. One captured matrix; what scaleY reads then was not.
+	if (isfinite(ext->skew)) ext->scale_y *= cos(ext->skew);
+	ext->skew = 0.0;
+	float a = (float) (deg * (M_PI / 180.0));
 	ext->mtx_a = cosf(a) * (float) ext->scale_x;
 	ext->mtx_b = sinf(a) * (float) ext->scale_x;
-	ext->mtx_c = -sinf(a + k) * (float) ext->scale_y;
-	ext->mtx_d = cosf(a + k) * (float) ext->scale_y;
+	ext->mtx_c = -sinf(a) * (float) ext->scale_y;
+	ext->mtx_d = cosf(a) * (float) ext->scale_y;
 	m3d_stub_set(act->ctx, this_obj(act), 1);
 	return avm2_undefined();
 }
@@ -20724,6 +20871,7 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 				src.flags = p->lflags;
 				src.gen = p->soup_gen;
 				src.post = gfx_stroke_translucent(p) ? gfx_union_tris : NULL;
+				if (p->ol_hole) { src.post = gfx_post_hole; g_gfx_hole_path = p; }
 				uint32_t sn = 0;
 				const float* sv = renderer_stroke_snap(context, &src, xid, &sn);
 				if (sv != NULL && sn > 0) { lv = sv; ln = sn; }
