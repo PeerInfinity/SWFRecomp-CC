@@ -1,38 +1,33 @@
 # Ruffle Test Results Diff
 
-**Previous:** `5922d822eb55` (2026-12-24T18:15:22.564881+00:00)
-**Current:** `6d130077c6ca` (2026-12-24T21:56:56.892129+00:00)
-**⚠️ Incomplete run: 28/30 shards produced results (2 missing).** Tests absent from results are likely from failed shards, not intentional removals.
+**Previous:** `6d130077c6ca` (2026-12-24T21:56:56.892129+00:00)
+**Current:** `b2dad8083129` (2026-12-24T22:59:20.192637+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 1373 | 1283 | -90 |
-| Total | 1391 | 1297 | -94 |
-| Pass rate | 98.7% | 98.9% | +0.2% |
-| Mismatched lines | 246 | 156 | -90 |
-|   Decreased | | | -44 |
+| Passing | 1283 | 1382 | +99 |
+| Total | 1297 | 1391 | +94 |
+| Pass rate | 98.9% | 99.4% | +0.5% |
+| Mismatched lines | 156 | 151 | -5 |
+|   Decreased | | | -51 |
 
-## Newly Passing (3)
+## Newly Passing (6)
 
 | Test | Previous Status | Lines (prev) | Lines (now) |
 |------|----------------|--------------|-------------|
-| `error_1034_debug_string` | ruffle_matched | 11/30 | 30/30 |
-| `soundchannel_soundcomplete` | ruffle_matched | 6/16 | 16/16 |
-| `uncaught_errors_stringified` | ruffle_matched | 3/18 | 18/18 |
+| `array_sort_swf10_64bit` | ruffle_matched | 0/1 | 1/1 |
+| `blend_transform` | ruffle_matched | 0/1 | 1/1 |
+| `coerce_to_primitive_side_effects_with_nulls` | ruffle_matched | 33/37 | 37/37 |
+| `dictionary_weak_keys` | ruffle_matched | 1/2 | 2/2 |
+| `loader_events_2` | ruffle_matched | 5/35 | 35/35 |
+| `primitive_bound_methods` | ruffle_matched | 10/11 | 11/11 |
 
-## Missing Tests — Shard Failure (94)
+## Added Tests (94)
 
-These tests were in the previous run but absent from this run due to missing shards. This is **not** a regression — the tests were not executed.
-
-- 93 were previously passing
-- 1 were previously failing
-
-<details><summary>Show all missing tests</summary>
-
-| Test | Previous Status | Lines |
-|------|----------------|-------|
+| Test | Status | Lines |
+|------|--------|-------|
 | `array_sparse_ops` | pass | 41/41 |
 | `array_splice` | pass | 133/133 |
 | `array_splice2` | pass | 428/428 |
@@ -128,4 +123,9 @@ These tests were in the previous run but absent from this run due to missing sha
 | `bitor` | pass | 1058/1058 |
 | `bitxor` | pass | 1058/1058 |
 
-</details>
+## Line Count Changed (2)
+
+| Test | Status | Lines (prev) | Lines (now) | Diff |
+|------|--------|--------------|-------------|------|
+| `edittext_device_transform_layout` | ruffle_matched | 268/288 | 280/288 | -12 |
+| `sprite_dropTarget` | ruffle_matched | 6/19 | 7/19 | -1 |

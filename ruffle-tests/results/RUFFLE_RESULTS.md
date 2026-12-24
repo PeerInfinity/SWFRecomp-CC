@@ -157,7 +157,7 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 
 | Suite | Pass | Total | Rate |
 |-------|-----:|------:|-----:|
-| avm1 | 1 | 4 | 25.0% |
+| avm1 | 2 | 4 | 50.0% |
 
 ## Per-Suite Details
 

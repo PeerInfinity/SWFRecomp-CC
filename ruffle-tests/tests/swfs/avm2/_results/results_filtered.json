@@ -6,19 +6,19 @@
     "total_available": 1391,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 20,
+    "ignored_count": 16,
     "filtered": true
   },
-  "total": 1371,
+  "total": 1375,
   "pass": 1363,
-  "ruffle_matched": 7,
+  "ruffle_matched": 11,
   "fail": 1,
-  "pass_rate": 99.4,
-  "effective_pass": 1370,
+  "pass_rate": 99.1,
+  "effective_pass": 1374,
   "effective_pass_rate": 99.9,
   "breakdown": {
     "output_mismatch": 1,
-    "ruffle_matched": 7
+    "ruffle_matched": 11
   },
   "tests": [
     {
@@ -1478,6 +1478,25 @@
       },
       "duration": 8.47,
       "status": "pass"
+    },
+    {
+      "test": "array_sort_swf10_64bit",
+      "phases": {
+        "recomp": 0.006,
+        "compile": 0.344,
+        "run": 0.004
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 0
+      },
+      "duration": 0.36,
+      "ruffle_diff_count": 1,
+      "ours_diff_count": 1,
+      "status": "ruffle_matched",
+      "detail": "diffs 1 \u2286 ruffle 1"
     },
     {
       "test": "array_sorton",
@@ -3052,6 +3071,25 @@
       "status": "pass"
     },
     {
+      "test": "blend_transform",
+      "phases": {
+        "recomp": 0.008,
+        "compile": 7.708,
+        "run": 0.006
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 0
+      },
+      "duration": 7.73,
+      "ruffle_diff_count": 1,
+      "ours_diff_count": 1,
+      "status": "ruffle_matched",
+      "detail": "diffs 1 \u2286 ruffle 1"
+    },
+    {
       "test": "blur_filter",
       "phases": {
         "recomp": 0.008,
@@ -3986,6 +4024,25 @@
       "status": "pass"
     },
     {
+      "test": "coerce_to_primitive_side_effects_with_nulls",
+      "phases": {
+        "recomp": 0.008,
+        "compile": 9.38,
+        "run": 0.006
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 37,
+        "expected_lines": 37,
+        "matching_lines": 33
+      },
+      "duration": 9.4,
+      "ruffle_diff_count": 4,
+      "ours_diff_count": 4,
+      "status": "ruffle_matched",
+      "detail": "diffs 4 \u2286 ruffle 4"
+    },
+    {
       "test": "collator_compare_basic",
       "phases": {
         "recomp": 0.009,
@@ -4896,6 +4953,25 @@
       },
       "duration": 7.49,
       "status": "pass"
+    },
+    {
+      "test": "dictionary_weak_keys",
+      "phases": {
+        "recomp": 0.008,
+        "compile": 29.579,
+        "run": 0.007
+      },
+      "num_frames": 25,
+      "lines": {
+        "actual_lines": 2,
+        "expected_lines": 2,
+        "matching_lines": 1
+      },
+      "duration": 29.6,
+      "ruffle_diff_count": 1,
+      "ours_diff_count": 1,
+      "status": "ruffle_matched",
+      "detail": "diffs 1 \u2286 ruffle 1"
     },
     {
       "test": "displacement_map_filter",

@@ -1,25 +1,25 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T21:56:59.855145+00:00",
+    "timestamp": "2026-12-24T22:59:23.454306+00:00",
     "suite": "swf",
     "stem": "results_graphics",
-    "git_sha": "6d130077c6ca23e93bd1b375618c1337daa58167",
+    "git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51656490938",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51656490938",
+    "run_id": "51676468519",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51676468519",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 2,
   "comparisons": 2,
   "ignored": 2,
-  "pass": 0,
-  "fail": 2,
+  "pass": 2,
+  "fail": 0,
   "skip": 0,
   "no_render": 0,
   "fail_known_failure": 0,
   "ruffle_matched_fail": 0,
-  "pass_rate": 0.0,
+  "pass_rate": 100.0,
   "results": [
     {
       "suite": "swf",
@@ -31,30 +31,29 @@
       "png_name": "output.fp2",
       "ignored_upstream": "player version 2 variant not emulated (this row grades fp32)",
       "status": "ignored",
-      "message": "Image comparison failed: 2800 outliers exceed limit of 0, max difference 255",
-      "reason": "pixel_mismatch",
-      "max_diff": 255,
-      "would_pass": false,
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
+      "would_pass": true,
       "expected_source": "repo",
       "width": 140,
       "height": 140,
       "total_channels": 78400,
-      "diff_channels": 2800,
-      "mean_diff": 9.1071,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 0,
-          "outliers": 2800,
-          "passed": false
+          "outliers": 0,
+          "passed": true
         }
       ],
       "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 2800,
+      "failed_checks": 0,
+      "outliers": 0,
       "max_outliers": 0,
       "tolerance": 0,
-      "excess_outliers": 2800
+      "excess_outliers": 0
     },
     {
       "suite": "swf",
@@ -64,30 +63,29 @@
       "known_failure": false,
       "subtest": "fp32",
       "png_name": "output.fp32",
-      "status": "fail",
-      "message": "Image comparison failed: 2800 outliers exceed limit of 0, max difference 255",
-      "reason": "pixel_mismatch",
-      "max_diff": 255,
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 140,
       "height": 140,
       "total_channels": 78400,
-      "diff_channels": 2800,
-      "mean_diff": 9.1071,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 0,
-          "outliers": 2800,
-          "passed": false
+          "outliers": 0,
+          "passed": true
         }
       ],
       "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 2800,
+      "failed_checks": 0,
+      "outliers": 0,
       "max_outliers": 0,
       "tolerance": 0,
-      "excess_outliers": 2800
+      "excess_outliers": 0
     },
     {
       "suite": "swf",
@@ -99,30 +97,29 @@
       "png_name": "output.fp2",
       "ignored_upstream": "player version 2 variant not emulated (this row grades fp32)",
       "status": "ignored",
-      "message": "Image comparison failed: 2800 outliers exceed limit of 0, max difference 255",
-      "reason": "pixel_mismatch",
-      "max_diff": 255,
-      "would_pass": false,
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
+      "would_pass": true,
       "expected_source": "repo",
       "width": 140,
       "height": 140,
       "total_channels": 78400,
-      "diff_channels": 2800,
-      "mean_diff": 9.1071,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 0,
-          "outliers": 2800,
-          "passed": false
+          "outliers": 0,
+          "passed": true
         }
       ],
       "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 2800,
+      "failed_checks": 0,
+      "outliers": 0,
       "max_outliers": 0,
       "tolerance": 0,
-      "excess_outliers": 2800
+      "excess_outliers": 0
     },
     {
       "suite": "swf",
@@ -132,30 +129,29 @@
       "known_failure": false,
       "subtest": "fp32",
       "png_name": "output.fp32",
-      "status": "fail",
-      "message": "Image comparison failed: 2800 outliers exceed limit of 0, max difference 255",
-      "reason": "pixel_mismatch",
-      "max_diff": 255,
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 140,
       "height": 140,
       "total_channels": 78400,
-      "diff_channels": 2800,
-      "mean_diff": 9.1071,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 0,
-          "outliers": 2800,
-          "passed": false
+          "outliers": 0,
+          "passed": true
         }
       ],
       "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 2800,
+      "failed_checks": 0,
+      "outliers": 0,
       "max_outliers": 0,
       "tolerance": 0,
-      "excess_outliers": 2800
+      "excess_outliers": 0
     }
   ]
 }

@@ -6,18 +6,18 @@
     "total_available": 229,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 6,
+    "ignored_count": 5,
     "filtered": true
   },
-  "total": 223,
+  "total": 224,
   "pass": 219,
-  "ruffle_matched": 4,
+  "ruffle_matched": 5,
   "fail": 0,
-  "pass_rate": 98.2,
-  "effective_pass": 223,
+  "pass_rate": 97.8,
+  "effective_pass": 224,
   "effective_pass_rate": 100.0,
   "breakdown": {
-    "ruffle_matched": 4
+    "ruffle_matched": 5
   },
   "tests": [
     {
@@ -2140,6 +2140,25 @@
       },
       "duration": 7.51,
       "status": "pass"
+    },
+    {
+      "test": "flash_net_SharedObject",
+      "phases": {
+        "recomp": 0.01,
+        "compile": 7.703,
+        "run": 0.004
+      },
+      "num_frames": 4,
+      "lines": {
+        "actual_lines": 4,
+        "expected_lines": 4,
+        "matching_lines": 3
+      },
+      "duration": 7.72,
+      "ruffle_diff_count": 1,
+      "ours_diff_count": 1,
+      "status": "ruffle_matched",
+      "detail": "diffs 1 \u2286 ruffle 1"
     },
     {
       "test": "flash_net_URLLoader",

@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T13:43:55.474294+00:00",
-    "old_git_sha": "4ac92a1551ff9f7b928b0599424f5619e93fd127",
-    "new_timestamp": "2026-12-24T21:56:56.989839+00:00",
-    "new_git_sha": "6d130077c6ca23e93bd1b375618c1337daa58167",
+    "old_timestamp": "2026-12-24T21:56:56.989839+00:00",
+    "old_git_sha": "6d130077c6ca23e93bd1b375618c1337daa58167",
+    "new_timestamp": "2026-12-24T22:59:20.267546+00:00",
+    "new_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
     "partial": false,
     "same_commit": false
   },
@@ -13,21 +13,54 @@
     "old_effective_pass": 157,
     "old_total": 157,
     "old_pass_rate": 98.7,
-    "new_pass": 155,
-    "new_ruffle_matched": 2,
+    "new_pass": 157,
+    "new_ruffle_matched": 0,
     "new_effective_pass": 157,
     "new_total": 157,
-    "new_pass_rate": 98.7,
+    "new_pass_rate": 100.0,
     "old_mismatched_lines": 49,
-    "new_mismatched_lines": 49,
+    "new_mismatched_lines": 0,
     "increased_mismatches": 0,
-    "decreased_mismatches": 0,
+    "decreased_mismatches": 49,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 157,
+    "status_changed": 2,
+    "unchanged": 155,
     "added": 0,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "edittext/edittext_device_transform_metrics",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 40,
+        "expected_lines": 40,
+        "matching_lines": 32
+      },
+      "new_lines": {
+        "actual_lines": 40,
+        "expected_lines": 40,
+        "matching_lines": 40
+      }
+    },
+    {
+      "test": "edittext/edittext_device_transform_negative",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 120,
+        "expected_lines": 120,
+        "matching_lines": 79
+      },
+      "new_lines": {
+        "actual_lines": 120,
+        "expected_lines": 120,
+        "matching_lines": 120
+      }
+    }
+  ]
 }

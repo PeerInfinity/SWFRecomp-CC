@@ -15,7 +15,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 |-------|-----:|-----:|-----:|------:|-----:|-----:|--------|
 | audio | 4 | 0 | 1 | 5 | 80.0% | 80.0% | [details](../tests/swfs/audio/_results/results_filtered.md) |
 | avm1 | 865 | 4 | 4 | 873 | 99.1% | 99.5% | [details](../tests/swfs/avm1/_results/results_filtered.md) |
-| avm2 | 1363 | 7 | 1 | 1371 | 99.4% | 99.9% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
+| avm2 | 1363 | 11 | 1 | 1375 | 99.1% | 99.9% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
 | fonts | 10 | 1 | 0 | 11 | 90.9% | 100% | [details](../tests/swfs/fonts/_results/results_filtered.md) |
 | from_avmplus | 1571 | 1 | 0 | 1572 | 99.9% | 100% | [details](../tests/swfs/from_avmplus/_results/results_filtered.md) |
 | from_gnash/actionscript.all | 212 | 97 | 43 | 352 | 60.2% | 87.8% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_filtered.md) |
@@ -23,7 +23,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_gnash/misc-mtasc.all | 8 | 1 | 0 | 9 | 88.9% | 100% | [details](../tests/swfs/from_gnash/misc-mtasc.all/_results/results_filtered.md) |
 | from_gnash/misc-swfc.all | 21 | 2 | 1 | 24 | 87.5% | 95.8% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results_filtered.md) |
 | from_gnash/misc-swfmill.all | 20 | 1 | 1 | 22 | 90.9% | 95.5% | [details](../tests/swfs/from_gnash/misc-swfmill.all/_results/results_filtered.md) |
-| from_shumway | 219 | 4 | 0 | 223 | 98.2% | 100% | [details](../tests/swfs/from_shumway/_results/results_filtered.md) |
+| from_shumway | 219 | 5 | 0 | 224 | 97.8% | 100% | [details](../tests/swfs/from_shumway/_results/results_filtered.md) |
 | from_shumway/avm1 *(inside from_shumway; not added to Total)* | 47 | 0 | 0 | 47 | 100% | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results_filtered.md) |
 | import_assets | 3 | 0 | 0 | 3 | 100% | 100% | [details](../tests/swfs/import_assets/_results/results_filtered.md) |
 | mixed_avm | 10 | 1 | 1 | 12 | 83.3% | 91.7% | [details](../tests/swfs/mixed_avm/_results/results_filtered.md) |
@@ -33,12 +33,12 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 12 | 0 | 0 | 12 | 100% | 100% | [details](../tests/swfs/text/_results/results_filtered.md) |
 | timeline | 21 | 0 | 0 | 21 | 100% | 100% | [details](../tests/swfs/timeline/_results/results_filtered.md) |
 | visual | 155 | 2 | 0 | 157 | 98.7% | 100% | [details](../tests/swfs/visual/_results/results_filtered.md) |
-| **Upstream corpus** (all but regression) | **4613** | **134** | **57** | **4804** | **96.0%** | **98.8%** | |
-| **Total** (upstream + this project's own suite) | **5046** | **134** | **57** | **5237** | **96.4%** | **98.9%** | |
+| **Upstream corpus** (all but regression) | **4613** | **139** | **57** | **4809** | **95.9%** | **98.8%** | |
+| **Total** (upstream + this project's own suite) | **5046** | **139** | **57** | **5242** | **96.3%** | **98.9%** | |
 
 *Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
-*57 tests ignored.*
+*52 tests ignored.*
 
 ## Line-Level Accuracy
 
@@ -46,7 +46,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 |-------|--------:|---------:|---------:|
 | audio | 18 | 24 | 75.0% |
 | avm1 | 126,676 | 129,827 | 97.6% |
-| avm2 | 173,096 | 173,290 | 99.9% |
+| avm2 | 173,130 | 173,331 | 99.9% |
 | fonts | 1,174 | 1,188 | 98.8% |
 | from_avmplus | 85,969 | 85,970 | 100.00% |
 | from_gnash/actionscript.all | 78,346 | 82,021 | 95.5% |
@@ -54,7 +54,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_gnash/misc-mtasc.all | 230 | 231 | 99.6% |
 | from_gnash/misc-swfc.all | 639 | 660 | 96.8% |
 | from_gnash/misc-swfmill.all | 129 | 139 | 92.8% |
-| from_shumway | 2,386 | 2,409 | 99.0% |
+| from_shumway | 2,389 | 2,413 | 99.0% |
 | from_shumway/avm1 *(nested)* | 491 | 491 | 100% |
 | import_assets | 14 | 14 | 100% |
 | mixed_avm | 57 | 79 | 72.2% |
@@ -64,7 +64,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 979 | 979 | 100% |
 | timeline | 432 | 432 | 100% |
 | visual | 366 | 415 | 88.2% |
-| **Total** | **483,669** | **491,367** | **98.4%** |
+| **Total** | **483,706** | **491,412** | **98.4%** |
 
 ## Failure Breakdown
 
@@ -72,7 +72,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 |-------|-----------------:|----------------:|
 | audio | 1 | - |
 | avm1 | 4 | 4 |
-| avm2 | 1 | 7 |
+| avm2 | 1 | 11 |
 | fonts | - | 1 |
 | from_avmplus | - | 1 |
 | from_gnash/actionscript.all | 43 | 97 |
@@ -80,7 +80,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_gnash/misc-mtasc.all | - | 1 |
 | from_gnash/misc-swfc.all | 1 | 2 |
 | from_gnash/misc-swfmill.all | 1 | 1 |
-| from_shumway | - | 4 |
+| from_shumway | - | 5 |
 | from_shumway/avm1 | - | - |
 | import_assets | - | - |
 | mixed_avm | 1 | 1 |
@@ -90,7 +90,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | - | - |
 | timeline | - | - |
 | visual | - | 2 |
-| **Total** | **57** | **134** |
+| **Total** | **57** | **139** |
 
 ## Near-Passing Tests (≥80% line match)
 
@@ -152,7 +152,7 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 
 | Suite | Pass | Total | Rate |
 |-------|-----:|------:|-----:|
-| avm1 | 1 | 4 | 25.0% |
+| avm1 | 2 | 4 | 50.0% |
 
 ## Per-Suite Details
 
@@ -173,10 +173,10 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 
 ### avm2
 
-- **Pass:** 1363/1371 (99.4%)
-- **Ignored:** 20 tests
+- **Pass:** 1363/1375 (99.1%)
+- **Ignored:** 16 tests
 - **Duration:** 4h15m34s across 30 shards
-- **Lines:** 173,096/173,290 matching (99.9%)
+- **Lines:** 173,130/173,331 matching (99.9%)
 - **Avg test duration:** 10.9s — slowest: `away3d_advanced_shallow_water_demo` (75.7s)
 
 ### fonts
@@ -233,10 +233,10 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 
 ### from_shumway
 
-- **Pass:** 219/223 (98.2%)
-- **Ignored:** 6 tests
+- **Pass:** 219/224 (97.8%)
+- **Ignored:** 5 tests
 - **Duration:** 48m58s across 30 shards
-- **Lines:** 2,386/2,409 matching (99.0%)
+- **Lines:** 2,389/2,413 matching (99.0%)
 - **Avg test duration:** 12.4s — slowest: `acid/acid-large` (74.4s)
 
 ### from_shumway/avm1

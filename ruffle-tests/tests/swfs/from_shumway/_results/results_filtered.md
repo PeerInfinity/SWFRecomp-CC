@@ -6,20 +6,20 @@
 
 **Run Duration**: 48m 59s
 
-**Filtered**: 6 tests ignored out of 229 available
+**Filtered**: 5 tests ignored out of 229 available
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 223 |
-| Passing | **219** (98.2%) |
-| Ruffle-matched | 4 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **223** (100.0%) |
+| Total tests | 224 |
+| Passing | **219** (97.8%) |
+| Ruffle-matched | 5 (diffs ⊆ Ruffle's against Flash) |
+| Effective pass | **224** (100.0%) |
 | Failing | 0 |
-| Total expected lines | 2409 |
-| Matching lines | 2386 (99.0%) |
-| Mismatched lines | 23 |
+| Total expected lines | 2413 |
+| Matching lines | 2389 (99.0%) |
+| Mismatched lines | 24 |
 
 ## Passing Tests
 
@@ -249,14 +249,15 @@
 
 ## Ruffle-Matched Tests
 
-**4 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
+**5 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
 | 1 | `acid/acid-text-x` | 1 | 1 | 9.9s |  |
 | 2 | `as3-loader/LoaderTest` | 2 | 2 | 30.1s |  |
 | 3 | `as3-loader/events/loader-events` | 20 | 28 | 27.4s |  |
-| 4 | `flash_text_TextField` | 4 | 8 | 27.2s |  |
+| 4 | `flash_net_SharedObject` | 1 | 1 | 7.7s |  |
+| 5 | `flash_text_TextField` | 4 | 8 | 27.2s |  |
 
 ## Near-Passing Tests
 
@@ -292,4 +293,4 @@ No output mismatches.
 | 2 | [SHUMWAY_AVM1_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) | 11 | 11 | 0 |
 | 3 | [SHUMWAY_AVM1_SUBTREES_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_SUBTREES_PLAN.md) | 1 | 1 | 0 |
 | 4 | [SHUMWAY_FUZZ_TIMELINE_PLAN.md](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) | 20 | 20 | 0 |
-| | *(tests not in any document)* | 189 | 185 | 4 |
+| | *(tests not in any document)* | 190 | 185 | 5 |
