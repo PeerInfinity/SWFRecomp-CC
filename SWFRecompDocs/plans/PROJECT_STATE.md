@@ -23,7 +23,7 @@ of session numbers and internal terms ([`GLOSSARY.md`](../GLOSSARY.md) decodes t
 
 ---
 
-**As of:** 2026-12-24, after fan-out session 31 (code `4ac92a155`). **Maintained by:** each fan-out coordinator at
+**As of:** 2026-12-24, after fan-out session 32 (code `d69e2afb5`). **Maintained by:** each fan-out coordinator at
 closeout (update §1–§3), plus any one-task session that changes a track's status (update §4).
 **Companion:** [`NO_GO_REGISTER.md`](NO_GO_REGISTER.md) lists everything ruled not worth doing, each entry with a
 reopen criterion.
@@ -38,50 +38,51 @@ oracle is a real FP32 projector, scripted locally (`tools/flash-oracle/`).
 
 ## 1. Corpus state (Ruffle test suites)
 
-Source: the s31 FINAL runs. Graphics `51580925053` (results `a8e8fc22b`); no-graphics `51580929727`. The no-graphics run (results `5dbd369de`) has the same rows except `audio/aac` and `avm2/audio_computespectrum`, which fail there. Never quote these
+Source: the s32 FINAL runs. Graphics `51735087421` (results `533cd79d3`); no-graphics `51735102746` (results `9b505799c`). The no-graphics run has the same rows except `audio/aac` and `avm2/audio_computespectrum`, which fail there. Never quote these
 forward: re-read the newest results (memory `ci-baseline-must-be-read-fresh`).
 
 ### Trace (graphics mode)
 
 | suite | rows | pass | ruffle_matched | failing | effective |
 |---|---:|---:|---:|---:|---:|
-| from_avmplus | 1574 | 1571 | 1 | 2 | 99.9% |
-| avm2 | 1391 | 1373 | 15 | 3 | 99.8% |
-| avm1 | 882 | 869 | 6 | 7 | 99.2% |
-| regression | 433 | 433 | 0 | 0 | 100.0% |
-| from_gnash/actionscript.all | 371 | 212 | 97 | 62 | 83.3% |
-| from_shumway | 229 | 221 | 7 | 1 | 99.6% |
-| visual | 157 | 155 | 2 | 0 | 100.0% |
-| from_gnash/misc-ming.all | 120 | 102 | 13 | 5 | 95.8% |
+| from_avmplus | 1574 | 1572 | 0 | 2 | 99.9% |
+| avm2 | 1391 | 1383 | 5 | 3 | 99.8% |
+| avm1 | 882 | 878 | 2 | 2 | 99.8% |
+| regression | 536 | 536 | 0 | 0 | 100% |
+| from_gnash/actionscript.all | 371 | 244 | 68 | 59 | 84.1% |
+| from_shumway | 229 | 228 | 0 | 1 | 99.6% |
+| visual | 157 | 157 | 0 | 0 | 100% |
+| from_gnash/misc-ming.all | 120 | 109 | 7 | 4 | 96.7% |
 | from_gnash/misc-swfc.all | 24 | 21 | 2 | 1 | 95.8% |
 | from_gnash/misc-swfmill.all | 22 | 20 | 1 | 1 | 95.5% |
-| timeline | 21 | 21 | 0 | 0 | 100.0% |
-| mixed_avm | 12 | 10 | 1 | 1 | 91.7% |
-| text | 12 | 12 | 0 | 0 | 100.0% |
-| fonts | 11 | 10 | 1 | 0 | 100.0% |
-| from_gnash/misc-mtasc.all | 9 | 8 | 1 | 0 | 100.0% |
-| stage3d | 9 | 9 | 0 | 0 | 100.0% |
-| swf | 9 | 9 | 0 | 0 | 100.0% |
-| audio | 5 | 5 | 0 | 0 | 100.0% |
-| import_assets | 3 | 3 | 0 | 0 | 100.0% |
-| **total** | **5294** | **5064** | **147** | **83** | **98.4%** |
+| timeline | 21 | 21 | 0 | 0 | 100% |
+| mixed_avm | 12 | 11 | 0 | 1 | 91.7% |
+| text | 12 | 12 | 0 | 0 | 100% |
+| fonts | 11 | 11 | 0 | 0 | 100% |
+| from_gnash/misc-mtasc.all | 9 | 8 | 1 | 0 | 100% |
+| stage3d | 9 | 9 | 0 | 0 | 100% |
+| swf | 9 | 9 | 0 | 0 | 100% |
+| audio | 5 | 5 | 0 | 0 | 100% |
+| import_assets | 3 | 3 | 0 | 0 | 100% |
+| **total** | **5397** | **5237** | **86** | **74** | **98.6%** |
 
 **Read "effective" with care.** `ruffle_matched` (rm) means "our diffs are a subset of Ruffle's diffs". It is not a
 Flash pass: most of these rows have Flash goldens and are real gaps (re-derive per row before citing).
-- 136 of the 230 rows that do not pass are per-version variants (`__fpN`): they record an older player, and the runtime
+- 133 of the 160 rows that do not pass are per-version variants (`__fpN`): they record an older player, and the runtime
   has no player-version setting ([`variant-grading.md`](variant-grading.md)).
-- Hidden work on bare rows: 76 rm + 18 failing.
+- Hidden work on bare rows: 18 rm + 9 failing.
 - `regression/` is our own fixture suite, goldens mostly FP32 captures.
 
-**The 18 failing bare rows**, all dispositioned in `NO_GO_REGISTER.md` §1a: `actionscript.all/argstest-v6`, `actionscript.all/argstest-v7`, `actionscript.all/argstest-v8`, `avm1_loads_avm2`, `avm1_root`, `bom`, `date`, `ecma3/Statements/eforin_001`, `ecma3/Statements/eforin_002`, `esc`, `external_interface_monkeypatch`, `global_proto_decls`, `global_proto_decls_delete`, `globals_monkeypatch`, `loader_load`, `misc-ming.all/GradientFillTest`, `movieclip_hittest_shapeflag`, `set_property_values/swf4`.
+**The 9 failing bare rows**, all dispositioned in `NO_GO_REGISTER.md` §1a: `avm1/globals_monkeypatch`, `avm1/movieclip_hittest_shapeflag`, `avm2/avm1_root`, `avm2/bom`, `avm2/loader_load`, `ecma3/Statements/eforin_001`, `ecma3/Statements/eforin_002`, `from_shumway/esc`, `mixed_avm/avm1_loads_avm2`.
 
 ### Pixels (graphics `images=true`)
 
-- **621 pass / 129 fail** (interim runs and every named move: arc §32).
+- **711 pass / 71 fail** (interim runs and every named move: arc §33).
+- s32 Flash models: HIGH fills and strokes with 16 samples (graded builds); gradients, filters and turned objects by Flash's integer rules; LOW caps, joins, curves and text (playbook §31).
 - s31 Flash models: HIGH vertices on the quarter-pixel grid; LOW shapes rasterised from their paths row by row; one
   bitmap sampler (with CPU-built mips) for fills, AVM2 `Bitmap` objects and AVM1 `attachBitmap`. Earlier: drawing-API and
   timeline HIGH curve flatten 0.01 px, LOW field-local pen, HIGH text coverage, the LOW stroke raster, seams.
-- 104 goldens are FP32-corrected through `ruffle-tests/flash_fixes/fixes.json`.
+- 188 entries correct goldens and test settings to FP32 through `ruffle-tests/flash_fixes/fixes.json`.
 - Flash-exact HIGH AA: DONE in s32 for fills and strokes in graded builds (the s29 NO-GO measured 16 samples, not Flash's grid; `NO_GO_REGISTER.md` §1b). The residual convex stroke excess is NO-GO (s30).
 
 ### Trajectory
@@ -95,34 +96,33 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
 | s28 (2026-11-26) | 4827 / 4864 | 545 / 685 | Flash over Ruffle: +75 trace by name, −101 priced pixels |
 | s29 (2026-11-27) | 4860 / 4893 | 552 / 692 | +34 trace by name, 0 regressions; flash_fixes 62 → 93 |
 | s30 (2026-11-27) | 4891 / 4921 | 564 / 701 | +30 trace by name (26 rm→pass), 0 real regressions; pixels +3 / 0; flash_fixes 93 → 100 |
-| **s31 (2026-12-24)** | **5211 / 5294** | **621 / 750** | variant rows and 446 new Ruffle commits in the denominator; trace passes 4802 → 5064, rm 210 → 147; flash_fixes 98 → 104 |
+| s31 (2026-12-24) | 5211 / 5294 | 621 / 750 | variant rows and 446 new Ruffle commits in the denominator; trace passes 4802 → 5064, rm 210 → 147; flash_fixes 98 → 104 |
+| **s32 (2026-12-24)** | **5323 / 5397** | **711 / 782** | trace passes 5064 → 5237, rm 147 → 86, 103 new rows; flash_fixes 104 → 188 |
 
-## 2. Worth doing: corpus (ranked; detail in arc §32.4 and playbook §30)
+## 2. Worth doing: corpus (ranked; detail in arc §33.4 and playbook §31)
 
-1. **The 15 gnash `TextField-v6..v8` rows** (all rm, 9 to 13 lines each, about 6 causes). Best value on the trace axis.
-2. **The other bare rm rows with Flash goldens** (register §1a, "priced, not worked").
-3. **3D objects:** done but for a filter on the mask of a turned object (`regression/avm2_turned_vary_*`, cell 35) and the edges of masks at HIGH
-   (`w4-turned-objects-report.md`, s32, history repo).
-4. **Pixels, LOW:** round caps on slanted legs, flat curve starts, curves that turn back in y, thin-stroke chord counts. Three FP32
-   captures are requested in `w3-low-curves-report.md` (history repo).
-5. **Pixels, bitmaps:** turned `attachBitmap` outlines and the first column and row of shrunk smoothed bitmaps at HIGH; cache the mip
-   levels of a bitmap shrunk 2x or more (now rebuilt on every draw).
-6. **`flash_fixes` candidates:** `acid-blend` and `acid-color-0` (their goldens are not Flash at LOW).
-7. **Fixtures: DONE 2026-12-24.** The 64 `regression/` SWFs (54 tests) whose stage decoded to -38.4 x 400 are now 200 x 200 (`stage_rect` in `_lib/avm1asm.py`).
-8. **Ask FP32 first:** AVM1 pen rounding and whole-pixel rounding in `hitTest`; buttons in a rewind.
+The trace axis is nearly done: 27 bare rows do not pass, and all but four have a verdict in register §1a or in `ruffle-tests/policy/`. The best value left is in pictures and in speed.
+
+1. **Trace, the four bare rows without a verdict** (all gnash, all `ruffle_matched`): `ButtonPropertiesTest`, `KeyEventOrder` (`w1-gnash-input-report.md`), `DefineTextTest` (`w2-input-picks-report.md`) and `misc-mtasc.all/TextFieldTest`.
+   The reports (history repo) say what each still lacks.
+2. **Pictures at HIGH:** fills of loaded movies are not scanned (`regression/avm2_parent_child_render`); the edges of masks (`acid-mask`); text on the 4 x 4 grid (moved rows away from Flash, cause unknown).
+3. **Pictures at LOW:** the bevel, glow and shadow rows (mostly the host's font and 3 or 4 source pixels per shape); `visual/filters/color_matrix` (one green); AVM1 clips on the root are never cropped by `scrollRect`.
+4. **3D objects:** a filter on the mask of a turned object (`regression/avm2_turned_vary_*`, cell 35).
+5. **Gradients:** ties in turned boxes need one probe, then AVM1 and AVM2 can share a rule; `BitmapData.draw` of translucent gradients is up to 3 levels off.
+6. **Speed:** the frame loop is quadratic in the clip count (`w3-speed-report.md`, history repo); a cheaper HIGH scan would allow it in real-time builds.
+7. **Timeline:** `gotoAndStop(1)` from `_root.onEnterFrame` in a main movie (Flash stays on frame 1, capture `child_goto_alone`).
 
 ## 3. Not worth doing (summary; full register in `NO_GO_REGISTER.md`)
 
 - **Trace:**
   - shumway `esc` and other runtime-compiled ABC (AOT ceiling);
   - the `avm2/avm1_root` temporal rule (two gates refuted);
-  - `eforin_*` and `date` (Flash itself is nondeterministic or platform UB);
+  - `eforin_*`, `bom` and `loader_load` (Flash itself is nondeterministic);
   - rows whose goldens record a Flash crash or hang;
   - platform-split rows with Windows-FP32 goldens (soft: only if we decide to target Windows FP32).
 - **Pixels:**
   - recovering the 101 priced Ruffle-golden losses (only an FP32 capture reopens one);
   - FlashType `acid-textfield`;
-  - GPU display-filter growth;
   - the device-text rows from an unreproducible Windows host;
   - Flash-exact HIGH AA for text, mask edges and real-time builds (fills and strokes: DONE in s32).
 - **Infra/perf:**

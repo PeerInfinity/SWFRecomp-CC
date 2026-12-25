@@ -1849,3 +1849,36 @@ See arc §32.4. A failing row's golden is not always Flash: `w3-local-oracles/pi
 
 - LOW and HIGH goldens get mixed up upstream. Capture both qualities before fitting a rule to a golden.
 - `ruffle-tests/render_canary.py capture --out DIR --label L --tests LIST --jobs 4 [--recompile]` renders a list for a pixel A/B; use `--recompile` whenever the recompiler changed.
+
+## 31. Session-32 state of the board (2026-12-24)
+
+**Baseline:** `51580925053` at `4ac92a155`: 621 pass / 129 fail. **Final:** `51735087421`, NG `51735102746` at `d69e2afb5` (results `533cd79d3`): **711 pass / 71 fail**.
+Pictures that passed at the baseline and fail now: `from_shumway/acid/acid-blend-2` `output.10` only (one channel, 131 off where the limit is 130; the picture as a whole is closer to Flash). Trace side and run table: arc §33.
+
+**Models landed** (rules proved by FP32 captures unless marked):
+
+| model (commit) | rule |
+|---|---|
+| HIGH scan, `hqs_*` (`ed3b45eab`) | The LOW rasteriser on a grid 4 times finer in x and y: crossings to 1/4 px, ties to even; the colours of the 16 sub-pixels are averaged and cut to a whole level. Each sub-pixel has one owner, the topmost fill. Pen = 2 x floor(u / 2) sub-pixels, at least 4. In a transparent layer, and for a cacheAsBitmap object, the alpha is cut too. Graded builds only (`HIGH_SCAN` in `stroke_snap.h`; `SWF_HIGH_SCAN=0/1/2`) |
+| Gradient ramp (`cb009077e`) | One of 256 entries per pixel, read at the top-left corner at every quality, never interpolated. Pad radials on Linux go through SSE's 12-bit `rcpps(rsqrtps())` and never below entry 8 |
+| Ties of a linear ramp in `BitmapData.draw` (`ed3b45eab`) | Fixed point, 19 bits below an entry: span start to the nearest, step cut (`regression/avm2_gradient_ties`, 1,612 of 1,612; boxes that are not turned) |
+| LOW caps, joins, curves, hairlines (`8779dea5e`, `78f2c0adc`, `ac363c83e`, `9b2d778ed`, `f6640a96d`) | Any angle, thick and thin, cubics included; the points of a hairline round to nearest like any other |
+| LOW scenes (`82cd3e5ae`) | text placement, tied edges and layer blends |
+| Display filters (`37efbe90c`, `9f8562f4c`, `d69e2afb5`) | Integer arithmetic, whole levels after each pass. At LOW a filtered object has its own bitmap: origin on whole px, left edge at an odd distance, so a tied span end goes to that bitmap's even column. Passes cover only the filtered object (`db0d40d2e`): **a new way to draw must call `filter_ext_note_draw`, or a filter cuts it away** |
+| Turned (3D) objects (`b1cb496b7`, `3385d5134`, `15206ab56`) | drawn into a flat bitmap first, then stretched, with their filters, masks and blends |
+| Embedded text (`ff5d1ff5c`) | whole-pixel advances, imported fonts, cut words |
+
+**Kill switches:** `SWF_HIGH_SCAN=0`, `SWF_BITMAP_MIP=0`. **Cost to know about:** the HIGH scan needs 14 to 26 ms of CPU per frame for 300 moving shapes and about 10 times the vertices for large ones (no real GPU was measured), which is why real-time builds do not have it.
+Mip levels are kept while the `BitmapData` does not change (`2e76e750f`).
+
+**Not settled:** text at HIGH on the 4 x 4 grid; mask edges at HIGH; fills of loaded movies (not scanned at HIGH); everything in arc §33.4.
+
+### Flash fixes at closeout (`ruffle-tests/flash_fixes/fixes.json`, 188 entries)
+
+104 at the start of the session. The new ones are FP32 captures: text and shape pictures at LOW (`62e00abbc`), host-dependent rows graded against Linux Flash (`6d130077c`), and two rounds ruled on by the maintainer (`7201a51d1`, `c7f739174`).
+
+### Process notes added in session 32
+
+- `run_image.py` does not bring child movies along; `direct_shot.py` does.
+- Rebuild `SWFRecomp/build` after a recompiler change; the HIGH scan also needs new generated code for timeline shapes.
+- Local pictures of JPEG XR rows fail without libjxr (`loader_jpegxr*`, `stage3d_texture_bytearray*`): not a regression.

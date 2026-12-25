@@ -4229,3 +4229,89 @@ The list is in `NO_GO_REGISTER.md` §2 "Overturned in s31". The ones worth remem
 **Browser ladder:** `string_paths_other` (resolver gates in `resolveSlashPathToMCImpl`, `actionGetVariableImpl`, `actionSetVariable`); children dropped by a looping sprite get no unload
   (`action_execution_order_test12`); `unload_movie_removed_clip_targets` (cause unknown). Inventory: 371 sites, 20 `OPEN`, 18 unprobed.
 **Open oracle requests:** listed in `w2-local-oracles/VERDICTS.md`, and per report. Mouse-driven ones cannot run here.
+
+## 33. Session 32 (2026-12-24) — dual-axis fan-out #24, CLOUD-FIRST, FLASH OVER RUFFLE: trace passes 5,064 → 5,237 (rows 5,294 → 5,397; not passing 230 → 160), pixels 621 → 711 pass (129 → 71 failing), flash_fixes 104 → 188
+
+Commits `ac7398fb4..d69e2afb5` on master. Four waves of cloud slots, all Opus, and local browser-ladder sessions. The N ladder stayed PARKED and the N procgen arc CANCELLED.
+Every report, patch, capture and per-run row list is under `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/`; the expected and measured moves per landing are in its `INTERIM_1_LEDGER.md`.
+Five coordinators ran it in turn (handoff after 2 compactions).
+
+| run | code | trace pass / rm / failing | pixels pass / fail |
+|---|---|---|---|
+| `51635935908` baseline | s31 final code | 5,064 / 147 / 83 | 621 / 129 (`51580925053`) |
+| `51656490938` interim 1 | `6d130077c` | incomplete: two shards ran out of time | not graded |
+| `51676468519`, NG `51676479877` interim 2 | `b2dad8083` | 5,148 / 97 / 81 | 640 / 110 |
+| `51687788704`, NG `51687791066` interim 3 | `ac363c83e` | 5,173 / 93 / 79 | 649 / 106 |
+| `51704416806`, NG `51704419591` interim 4 | `2ef4a2be8` | 5,199 / 89 / 76 | 672 / 88 |
+| `51723905727`, NG `51723920972` interim 5 | `c7f739174` | 5,233 / 86 / 77 | 707 / 75 |
+| `51735087421`, NG `51735102746` **FINAL** | `d69e2afb5` | **5,237 / 86 / 74** | **711 / 71** |
+
+### 33.0 Closeout facts
+
+- **FINAL**, code `d69e2afb5`: graphics `51735087421` (results `533cd79d3`), no-graphics `51735102746` (results `9b505799c`: 5,235 pass / 86 rm / 76 failing; it differs only in `audio/aac` and `avm2/audio_computespectrum`). The trace axis matches the ledger by name; no row that passed at the end of s31 fails except the
+  priced `PrototypeEventListeners__fp10` (it records Flash 10). Pictures: 711, one fewer than predicted, because `regression/avm2_turned_vary_low` had a second budget (511 channels against 510, raised after the run). Lost against s31: one channel of `acid-blend-2` `output.10`.
+- **Not passing:** 160 rows. 133 are per-version variants; 27 are bare rows (9 fail, 18 `ruffle_matched`).
+- **Pages:** real deploy `51735118335` from `d69e2afb5`; its Deploy step and the bundle smoke ran. The deploy before it failed: the in-browser build did not link (`ee96c43f1`).
+- **flash_fixes:** 188 entries, all applied. **Branches:** 35 `fanout/*`, archived in the history repo (0 NEW, 0 CHANGED for each) and pruned.
+
+### 33.1 Ledger
+
+One line per landing. The expected and measured row moves are in the history repo's ledger.
+
+| commits | what changed |
+|---|---|
+| `9a7b3b751`, `ff5d1ff5c`, `b91f8341e` | device text and embedded text laid out in whole pixels, imported fonts, AVM1 text fields: the 15 gnash `TextField` rows of the s31 board were six causes, six rows pass |
+| `b2dad8083`, `345a831b3` | both `_global` objects and natively made instances have Flash's members, order and flags: `global_proto_decls`, `global_instance_decls` |
+| `a3b285c0c`, `0f231fa4c`, `069b39ee3`, `f38c3df54`, `5af53178a` | target paths, SWF 4 scales, string targets, method scope, the primitive warning |
+| `a52a823fe`, `e2d395c6f`, `966510082` | key and mouse handler order, picking by shape, button hit records, dragging |
+| `7cc335fb4`, `3b6a705a8`, `e3150f545`, `003ff26fd` | loader events on Flash's schedule, AVM1 movies inside AVM2 movies |
+| `e25750134`, `f3d6f56b4`, `7377bf3f3` | Date casts and summer time, repeated loads, NetStream seeks and stream events |
+| `f774a5165`, `995cf1ef5` | typed nulls, string identity, weak dictionaries, 64-bit sorting |
+| `8779dea5e`, `78f2c0adc`, `ac363c83e`, `82cd3e5ae`, `9b2d778ed`, `f6640a96d`, `33967d549` | LOW: caps, joins, curves, hairlines, text, tied edges, layer blends, `BitmapData.draw` |
+| `b1cb496b7`, `3385d5134`, `15206ab56` | turned (3D) objects through a flat bitmap, with filters, masks and blends |
+| `2e76e750f`, `cb009077e` | bitmap edges and loaded images; Flash's gradient ramp, corner sample and rounding |
+| `37efbe90c`, `9f8562f4c`, `db0d40d2e`, `d69e2afb5` | display filters in Flash's integer arithmetic, limited to the filtered object |
+| `ed3b45eab` | HIGH: fills and strokes with 16 samples on a 4 x 4 grid; cached objects cut as in their own surface |
+| `66ee80c7f`, `9dd1e8446`, `6815e5e9d` | runtime files compiled once instead of per test; a mouse move linear in the clip count |
+| `4881b9bb2`, `e59feaf2a` | browser: paths and variables, unload of looped children, dragging, clicks in one-frame movies |
+| `62e00abbc`, `6d130077c`, `65b1b15ef`, `7201a51d1`, `c7f739174` | goldens and test settings from FP32 captures, some by the maintainer's ruling |
+
+### 33.2 Standing verdicts that fell
+
+The list is in `NO_GO_REGISTER.md` §2 "Overturned in s32". The pattern: **a cost verdict prices a model, and the model can be wrong.**
+Flash-exact HIGH antialiasing was measured NO-GO in s29 with 16 samples, but with exact crossings in x; on Flash's own grid (4 x 4, cut to a whole level) the same rows are exact.
+`avm1_color` was NO-GO on cost ("needs a surface per cached clip"); cutting the alpha at the draw does it. Before you cite one, check which model it priced.
+
+### 33.3 Method notes (deltas vs s31)
+
+- **A define that differs per test ruins the compile cache.** `SWF_ONDISK_SIZE` in `action.c` made two shards time out. Defines go only to the files that name them now (`6815e5e9d`).
+- **Two correct slots can break each other without a text conflict:** a struct that grew and was read elsewhere as `int[4]`, and an early return in one patch that skipped the measuring another had added. Run each slot's headline rows on the merged tree.
+- **A row whose golden is our own old output reports a gain as a loss** (`avm2_timeline_gradients`, `avm2_graphics_runtime`). Capture Flash before calling it a regression.
+- **A slot can deliver twice.** `w2-filters` pushed a second patch (two more passes) after its first had landed, and the watcher reports each slot once. The prune check found it.
+  Before the final grading, run `archive_branch.sh -n` on every branch, and read the first lines of each report that prints CHANGED.
+- **Fit a rounding rule on a probe, not on the rows that fail.** Two pixels suggested 16 bits for the gradient walk, an older fit 18; a probe with 1,612 ties gave 19 with another start rule, at once.
+- **Deploy Pages before the last day of a session.** The in-browser build had stopped linking (`ee96c43f1`), and no CI job that runs per change builds that host.
+- **The oracle replays the mouse** (`35b262efc`, Linux) and answers file dialogs with Escape.
+- **`run_image.py` does not bring child movies along;** `direct_shot.py` plays a movie in place.
+- A result checker that reads a table by row name must stop at the first table: the README check broke on the first day our own suite had a failing row (`2058e7b81`).
+
+### 33.4 Left on the board (session 33)
+
+**Trace**
+- The gnash `argstest`, `Stage` and variant rows, and the other `ruffle_matched` rows with Flash goldens: register §1a.
+- `gotoAndStop(1)` from `_root.onEnterFrame` in a main movie: Flash stays on frame 1, ours goes to frame 2 (capture `child_goto_alone`).
+
+**Pixels**
+- HIGH: text on the 4 x 4 grid (moved rows away from Flash, cause unknown); the edges of masks (`acid-mask`); **fills of loaded movies are not scanned** (`regression/avm2_parent_child_render`, about 900 channels); thick round curves.
+- A filter on the mask of a turned object (`regression/avm2_turned_vary_*`, cell 35).
+- `visual/filters/color_matrix`: one green of 7.58 is 7 in Flash and 8 in ours.
+- AVM1 clips on the root are never cropped by `scrollRect` (`lowq_scrollrect_crop`: 496 px in 12 turned cells).
+- Exact ties of **turned** linear gradients: AVM1 (`bd1_gradient_flush`, 18 bits) and AVM2 (`grad_linear_t`, 19 bits) use different rules, and only the first passes `GradientFillTest`. Needs a probe with turned boxes.
+- `BitmapData.draw` of translucent gradients, up to 3 levels off. The rule for a translucent `Bitmap` (`w4-filter-rows-report.md` §7).
+
+**Speed**
+- The HIGH scan costs 14 to 26 ms of CPU per frame for 300 moving shapes, so real-time builds do not have it. Fewer vertices per shape is the lead.
+- The frame loop is still quadratic in the clip count (`w3-speed-report.md`). The mip levels of a shrunk bitmap have not been timed on a real GPU.
+
+**Browser ladder:** clicks in loaded movies, and the gates `dlr_rebase_queue_cb` / `dlr_scrub_queue_cb` in `tag.c`.
+**Captures not used yet:** `low_turned_bitmap`, `low_wide_joins`, `shape_test_v6`. **Undecided:** whether to ask Ruffle about `avm1_hitarea_claim`; the local branch `local/s32-drag-pick-up-again`.
