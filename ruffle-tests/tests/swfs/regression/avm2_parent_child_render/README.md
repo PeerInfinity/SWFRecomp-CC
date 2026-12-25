@@ -77,9 +77,9 @@ and not the bounding box.
 ## Image tolerance
 
 The picture is Flash Player 32's (Linux, HIGH), so the row uses `tolerance = 2` and
-`max_outliers = 1000`. About 900 channels are off, most of them on the child's circle: the
-fills of a loaded movie are not scanned as Flash does at HIGH. A missing child circle
-costs far more (about 34000).
+`max_outliers = 800`. 744 channels are off, 372 on each circle: the child's fills are
+scanned as the parent's are (s33), and what is left is how a curve is stepped at HIGH. A
+missing child circle costs far more (about 34000).
 
 ## Regenerate
 

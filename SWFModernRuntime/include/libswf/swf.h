@@ -614,9 +614,10 @@ typedef struct MovieEntry {
 	size_t       uninv_mat_count;
 	const u8*    gradient_data_ptr;   // u8[gradient_count * 256][4]
 	size_t       gradient_count;      // ramps, 256 RGBA rows each
-	// path_data is NOT combined: it is read only by the CPU hit tester, so the
-	// movie's own table is recorded per CHARACTER at ng_record_char_path time
-	// (the same shape as place_transform_data) instead.
+	// path_data is NOT combined here: the CPU hit tester records the movie's own
+	// table per CHARACTER at ng_record_char_path time (the same shape as
+	// place_transform_data), and the renderer joins its own copy
+	// (render_webgpu.c scan_tables_init).
 	const float* path_data_ptr;       // float[path_count][3]
 	size_t       path_count;
 	size_t       transform_count;     // rows in transform_data_ptr
@@ -657,6 +658,25 @@ typedef struct MovieEntry {
 	u32 glyph_base;
 	u32 morph_end_vert_base;
 	u32 morph_end_color_base;
+	// Which vertices of shape_data are one stroke or one fill, and the path each
+	// was made from: the renderer scans these (render_webgpu.c scan_tables_init
+	// joins them, with this movie's shape_vert_base and path_data_ptr). Rows as
+	// the recompiler writes them (SWFRecomp/include/swf.hpp). The fill and
+	// stroke PATH tables are NULL in a build that does not scan.
+	const u32*   stroke_run_data_ptr;     // u32[stroke_run_count][5]
+	size_t       stroke_run_count;
+	const u32*   stroke_centre_data_ptr;  // u32[stroke_centre_count][2]
+	size_t       stroke_centre_count;
+	const u32*   stroke_run_flags_ptr;    // u32[stroke_run_count]
+	const u8*    stroke_snap_data_ptr;    // u8[stroke_centre_count]
+	const u32*   fill_run_data_ptr;       // u32[fill_run_count][6]
+	size_t       fill_run_count;
+	const u32*   stroke_path_data_ptr;    // u32[stroke_run_count][5]
+	// The same for glyphs at quality=LOW (tag.c lowq_glyph_tables).
+	const u32*   glyph_low_data_ptr;      // u32[glyph_low_count][1 + 2 * tiers]
+	size_t       glyph_low_count;
+	const u32*   glyph_path_index_ptr;    // u32[glyph_low_count][2], NULL unless LOW
+	const float* glyph_path_data_ptr;     // float[][3], NULL unless LOW
 } MovieEntry;
 
 // Find a pre-compiled movie entry by filename (defined in movie_registry.c when HAS_CHILD_MOVIES)

@@ -134,6 +134,13 @@ tick k depends on the child's VM:
 - **Windows timing:** about 4 s before the first flashlog write, then flushes of about 5 KB/s. The runner adds 8 s and
   counts idle only after the first write. A force-kill loses the unflushed tail.
 
+## Hand-written SWFs that crash or confuse the real player
+
+`stop=exited` with an empty log means that the projector died. Known causes (s33, Linux and Windows):
+
+- a `DefineMorphShape` whose start edges set only `FillStyle1`: the player crashes when the morph is placed. Use `FillStyle0`.
+- `FileAttributes` that is not the first tag is ignored, so an AVM2 movie runs as AVM1.
+
 ## Trace-mode limits
 
 - **Direct mode doesn't stop at `num_frames`.** Looping content appends extra lines past the Ruffle cut. Take the

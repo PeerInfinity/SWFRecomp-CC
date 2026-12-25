@@ -2115,6 +2115,19 @@ def generate_image_movie_file(child_swf_name, build_dir, image_width, image_heig
     return prefix
 
 
+# Arrays of draws.c that only some builds have: the condition SWF::finishTags
+# (SWFRecomp/src/swf.cpp) puts around each.
+_SCAN_GUARD = ("(defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || defined(OFFSCREEN_RENDER)"
+               " || (HIGH_SCAN + 0)")
+_LOW_GUARD = "defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1"
+CHILD_ARRAY_GUARDS = {
+    "fill_run_data": _SCAN_GUARD,
+    "stroke_path_data": _SCAN_GUARD,
+    "glyph_path_index": _LOW_GUARD,
+    "glyph_path_data": _LOW_GUARD,
+}
+
+
 def generate_child_movie_file(child_swf_name, child_recomp_dir, build_dir, swf_file_size=0, movie_id=1, string_id_offset=0, is_prelude=False, avm2_tables_symbol=None, swf_bytes=None, raw_bytes=None):
     """Generate a self-contained C file for a child SWF movie.
 
@@ -2467,7 +2480,24 @@ def generate_child_movie_file(child_swf_name, child_recomp_dir, build_dir, swf_f
             (r'u8\s+sound_data\s*\[\s*\d+\s*\]', 'sound_data'),
             (r'float\s+path_data\s*\[\s*\d+\s*\]\s*\[\s*3\s*\]', 'path_data'),
             (r'u32\s+bitmap_descs\s*\[\s*\d+\s*\]\s*\[\s*4\s*\]', 'bitmap_descs'),
+            # Fill and stroke runs with their paths, and glyph outlines: what
+            # the renderer scans at LOW and at HIGH.
+            (r'u32\s+stroke_run_data\s*\[\s*\d+\s*\]\s*\[\s*5\s*\]', 'stroke_run_data'),
+            (r'u32\s+stroke_centre_data\s*\[\s*\d+\s*\]\s*\[\s*2\s*\]', 'stroke_centre_data'),
+            (r'u32\s+stroke_run_flags\s*\[\s*\d+\s*\]', 'stroke_run_flags'),
+            (r'unsigned\s+char\s+stroke_snap_data\s*\[\s*\d+\s*\]', 'stroke_snap_data'),
+            (r'u32\s+fill_run_data\s*\[\s*\d+\s*\]\s*\[\s*6\s*\]', 'fill_run_data'),
+            (r'u32\s+stroke_path_data\s*\[\s*\d+\s*\]\s*\[\s*5\s*\]', 'stroke_path_data'),
+            (r'u32\s+glyph_low_data\s*\[\s*\d+\s*\]\s*\[\s*\d+\s*\]', 'glyph_low_data'),
+            (r'u32\s+glyph_path_index\s*\[\s*\d+\s*\]\s*\[\s*2\s*\]', 'glyph_path_index'),
+            (r'float\s+glyph_path_data\s*\[\s*\d+\s*\]\s*\[\s*3\s*\]', 'glyph_path_data'),
         ]
+        # An array with no rows still has one placeholder row, so the row counts
+        # of the run tables come from the generated counters.
+        for name in ('stroke_run_count', 'fill_run_count', 'glyph_low_count'):
+            m = re.search(rf'u32\s+{name}\s*=\s*(\d+)\s*;', draws_text)
+            if m:
+                draws_array_counts[name] = int(m.group(1))
         for sig_re, name in draws_arrays:
             m = re.search(rf'({sig_re}\s*=\s*\{{.*?\}};)', draws_text, re.DOTALL)
             if m:
@@ -2488,7 +2518,12 @@ def generate_child_movie_file(child_swf_name, child_recomp_dir, build_dir, swf_f
                 # Rename only the first occurrence of `name` (the declaration);
                 # don't touch any inline references inside the initializer.
                 arr_def = re.sub(rf'\b{name}\b', f'{prefix}_{name}', arr_def, count=1)
+                guard = CHILD_ARRAY_GUARDS.get(name)
+                if guard:
+                    lines.append(f"#if {guard}")
                 lines.append(arr_def)
+                if guard:
+                    lines.append("#endif")
                 lines.append("")
                 extracted_array_names.add(name)
                 if name == 'transform_data':
@@ -2593,6 +2628,20 @@ def generate_child_movie_file(child_swf_name, child_recomp_dir, build_dir, swf_f
     lines.append(f"    .morph_end_vert_count = {_count('morph_end_shape_data')},")
     lines.append(f"    .morph_end_color_data_ptr = (const float*){_tbl('morph_end_color_data')},")
     lines.append(f"    .morph_end_color_count = {_count('morph_end_color_data')},")
+    lines.append(f"    .stroke_run_data_ptr = (const u32*){_tbl('stroke_run_data')},")
+    lines.append(f"    .stroke_run_count = {_count('stroke_run_count')},")
+    lines.append(f"    .stroke_centre_data_ptr = (const u32*){_tbl('stroke_centre_data')},")
+    lines.append(f"    .stroke_centre_count = {_count('stroke_centre_data')},")
+    lines.append(f"    .stroke_run_flags_ptr = (const u32*){_tbl('stroke_run_flags')},")
+    lines.append(f"    .stroke_snap_data_ptr = (const u8*){_tbl('stroke_snap_data')},")
+    lines.append(f"    .fill_run_count = {_count('fill_run_count')},")
+    lines.append(f"    .glyph_low_data_ptr = (const u32*){_tbl('glyph_low_data')},")
+    lines.append(f"    .glyph_low_count = {_count('glyph_low_count')},")
+    for name, guard in CHILD_ARRAY_GUARDS.items():
+        ctype = "float" if name == "glyph_path_data" else "u32"
+        lines.append(f"#if {guard}")
+        lines.append(f"    .{name}_ptr = (const {ctype}*){_tbl(name)},")
+        lines.append("#endif")
     lines.append(f"}};")
     lines.append("")
 

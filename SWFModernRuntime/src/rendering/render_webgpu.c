@@ -2652,7 +2652,18 @@ extern u32 __attribute__((weak)) stroke_centre_data[][2];
 // them: no snapping, the historical min-1px pass only.
 extern u32 __attribute__((weak)) stroke_run_flags[];
 extern unsigned char __attribute__((weak)) stroke_snap_data[];
+// The paths of the fill and stroke runs, in builds that scan (lowq_scan, hqs_*).
+extern u32 __attribute__((weak)) fill_run_count;
+extern u32 __attribute__((weak)) fill_run_data[][6];
+extern float __attribute__((weak)) path_data[][3];
+extern u32 __attribute__((weak)) stroke_path_data[][5];
 #endif
+// What the scans read: the tables above, or their joined copy when loaded movies
+// have shapes too (scan_tables_init). NULL = this build has none.
+static u32 scan_fill_n = 0;
+static const u32 (*scan_fills)[6] = NULL;
+static const float (*scan_paths)[3] = NULL;
+static const u32 (*scan_stroke_paths)[5] = NULL;
 
 static u32 hairline_run_n = 0;
 static const u32 (*hairline_runs)[5] = NULL;
@@ -2925,9 +2936,177 @@ static inline double stroke_noscale_axis(double v)
 
 static void stroke_snap_cache_clear(void);
 
+#ifndef DYNAMIC_HOST
+// One movie's run tables, as the recompiler numbers them, and where its
+// vertices start in the joined vertex table.
+typedef struct {
+	const u32 (*runs)[5]; u32 run_n;
+	const u32 (*centres)[2];
+	const u32* flags;
+	const unsigned char* snap;
+	const u32 (*fills)[6]; u32 fill_n;
+	const u32 (*stroke_paths)[5];
+	const float (*paths)[3];
+	u32 vert_base;
+} ScanMovie;
+
+static size_t scan_centre_rows(const ScanMovie* m)
+{
+	size_t n = 0;
+	for (u32 i = 0; i < m->run_n; i++)
+		if ((size_t) m->runs[i][2] + m->runs[i][1] > n) n = (size_t) m->runs[i][2] + m->runs[i][1];
+	return n;
+}
+
+static size_t scan_path_rows(const ScanMovie* m)
+{
+	size_t n = 0;
+	for (u32 i = 0; i < m->fill_n; i++)
+		if ((size_t) m->fills[i][2] + m->fills[i][3] > n) n = (size_t) m->fills[i][2] + m->fills[i][3];
+	for (u32 i = 0; m->stroke_paths != NULL && i < m->run_n; i++)
+		if ((size_t) m->stroke_paths[i][0] + m->stroke_paths[i][1] > n) n = (size_t) m->stroke_paths[i][0] + m->stroke_paths[i][1];
+	return n;
+}
+
+// Joins the run tables of the root and of every linked movie, in the vertex
+// numbering of ng_buildMovieRenderTables, so that a loaded movie's shapes find
+// their paths and stroke centres as the root's do. Movies come in the order of
+// their vertices there, so the joined runs stay sorted. The tables last as long
+// as the program: a movie that is loaded twice, unloaded or replaced keeps its
+// rows. 0 = no memory; the caller then keeps the root's tables.
+static int scan_tables_join(const ScanMovie* m, int movies)
+{
+	size_t rn = 0, cn = 0, fn = 0, pn = 0;
+	for (int i = 0; i < movies; i++)
+	{
+		rn += m[i].run_n; cn += scan_centre_rows(&m[i]);
+		fn += m[i].fill_n; pn += scan_path_rows(&m[i]);
+	}
+	u32 (*runs)[5] = (u32 (*)[5]) calloc(rn + 1, sizeof(*runs));
+	u32 (*centres)[2] = (u32 (*)[2]) calloc(cn + 1, sizeof(*centres));
+	u32* flags = (u32*) calloc(rn + 1, sizeof(*flags));
+	unsigned char* snap = (unsigned char*) calloc(cn + 1, 1);
+	u32 (*fills)[6] = (u32 (*)[6]) calloc(fn + 1, sizeof(*fills));
+	u32 (*stroke_paths)[5] = (u32 (*)[5]) calloc(rn + 1, sizeof(*stroke_paths));
+	float (*paths)[3] = (float (*)[3]) calloc(pn + 1, sizeof(*paths));
+	if (!runs || !centres || !flags || !snap || !fills || !stroke_paths || !paths)
+	{
+		free(runs); free(centres); free(flags); free(snap); free(fills); free(stroke_paths); free(paths);
+		return 0;
+	}
+	size_t r = 0, c = 0, f = 0, p = 0;
+	int have_paths = 0;
+	for (int i = 0; i < movies; i++)
+	{
+		const ScanMovie* e = &m[i];
+		const size_t ec = scan_centre_rows(e), ep = scan_path_rows(e);
+		for (u32 k = 0; k < e->run_n; k++)
+		{
+			memcpy(runs[r + k], e->runs[k], sizeof(*runs));
+			runs[r + k][0] += e->vert_base;
+			runs[r + k][2] += (u32) c;
+			if (e->flags != NULL) flags[r + k] = e->flags[k];
+			if (e->stroke_paths == NULL) continue;
+			memcpy(stroke_paths[r + k], e->stroke_paths[k], sizeof(*stroke_paths));
+			stroke_paths[r + k][0] += (u32) p;
+		}
+		for (u32 k = 0; k < e->fill_n; k++)
+		{
+			memcpy(fills[f + k], e->fills[k], sizeof(*fills));
+			fills[f + k][0] += e->vert_base;
+			fills[f + k][2] += (u32) p;
+		}
+		if (ec != 0) memcpy(centres + c, e->centres, ec * sizeof(*centres));
+		if (ec != 0 && e->snap != NULL) memcpy(snap + c, e->snap, ec);
+		if (ep != 0) { memcpy(paths + p, e->paths, ep * sizeof(*paths)); have_paths = 1; }
+		r += e->run_n; c += ec; f += e->fill_n; p += ep;
+	}
+	hairline_run_n = (u32) rn;
+	hairline_runs = (const u32 (*)[5]) runs;
+	hairline_centres = (const u32 (*)[2]) centres;
+	hairline_run_flags = flags;
+	hairline_snap = snap;
+	if (have_paths)
+	{
+		scan_fill_n = (u32) fn;
+		scan_fills = (const u32 (*)[6]) fills;
+		scan_stroke_paths = (const u32 (*)[5]) stroke_paths;
+		scan_paths = (const float (*)[3]) paths;
+	}
+	else { free(fills); free(stroke_paths); free(paths); }
+	return 1;
+}
+
+// Sets hairline_runs etc. and scan_*. Without a loaded movie that has shapes
+// they are the generated tables themselves.
+extern int ng_movieRenderTablesActive(void);
+static void scan_tables_init(void)
+{
+	static int done = 0;
+	enum { SCAN_MOVIES = 32 };   // NG_MAX_RENDER_MOVIES (ng_shared.c), root included
+	ScanMovie m[SCAN_MOVIES];
+	if (done) return;
+	done = 1;
+	memset(m, 0, sizeof(m));
+	if (&stroke_run_count != NULL && stroke_run_data != NULL && stroke_centre_data != NULL)
+	{
+		m[0].run_n = stroke_run_count;
+		m[0].runs = (const u32 (*)[5]) stroke_run_data;
+		m[0].centres = (const u32 (*)[2]) stroke_centre_data;
+		m[0].flags = (&stroke_run_flags[0] != NULL) ? stroke_run_flags : NULL;
+		m[0].snap = (&stroke_snap_data[0] != NULL) ? stroke_snap_data : NULL;
+	}
+	if (&fill_run_count != NULL && fill_run_data != NULL && path_data != NULL)
+	{
+		m[0].fill_n = fill_run_count;
+		m[0].fills = (const u32 (*)[6]) fill_run_data;
+		m[0].stroke_paths = stroke_path_data != NULL ? (const u32 (*)[5]) stroke_path_data : NULL;
+		m[0].paths = (const float (*)[3]) path_data;
+	}
+	hairline_run_n = m[0].run_n;
+	hairline_runs = m[0].runs;
+	hairline_centres = m[0].centres;
+	hairline_run_flags = m[0].flags;
+	hairline_snap = m[0].snap;
+	scan_fill_n = m[0].fill_n;
+	scan_fills = m[0].fills;
+	scan_stroke_paths = m[0].stroke_paths;
+	scan_paths = m[0].paths;
+
+	if (!ng_movieRenderTablesActive()) return;
+	int n = 1;
+	for (int i = 0; n < SCAN_MOVIES; i++)
+	{
+		const MovieEntry* e = getMovieEntryAt(i);
+		if (e == NULL) break;
+		// Movie 0 is the root loading itself: it draws with the root's rows.
+		if (e->movie_id == 0 || e->movie_id >= SCAN_MOVIES) continue;
+		ScanMovie* q = &m[n];
+		q->vert_base = e->shape_vert_base;
+		if (e->stroke_run_data_ptr != NULL && e->stroke_centre_data_ptr != NULL)
+		{
+			q->run_n = (u32) e->stroke_run_count;
+			q->runs = (const u32 (*)[5]) e->stroke_run_data_ptr;
+			q->centres = (const u32 (*)[2]) e->stroke_centre_data_ptr;
+			q->flags = e->stroke_run_flags_ptr;
+			q->snap = e->stroke_snap_data_ptr;
+		}
+		if (e->fill_run_data_ptr != NULL && e->path_data_ptr != NULL)
+		{
+			q->fill_n = (u32) e->fill_run_count;
+			q->fills = (const u32 (*)[6]) e->fill_run_data_ptr;
+			q->stroke_paths = (const u32 (*)[5]) e->stroke_path_data_ptr;
+			q->paths = (const float (*)[3]) e->path_data_ptr;
+		}
+		if (q->run_n != 0 || q->fill_n != 0) n++;
+		else memset(q, 0, sizeof(*q));
+	}
+	if (n > 1) scan_tables_join(m, n);
+}
+#endif
+
 static void hairline_init(WebGPURenderContext* ctx)
 {
-	hairline_run_n = 0;
 	stroke_snap_cache_clear();
 	free(hairline_xform);
 	hairline_xform = NULL;
@@ -2976,21 +3155,13 @@ static void hairline_init(WebGPURenderContext* ctx)
 	if (ctx->stage_to_ndc)
 		memcpy(hairline_stage, ctx->stage_to_ndc, sizeof(hairline_stage));
 #ifndef DYNAMIC_HOST
-	if (&stroke_run_count == NULL || stroke_run_data == NULL || stroke_centre_data == NULL)
-		return;
-	if (stroke_run_count == 0)
-		return;
-	hairline_runs = (const u32 (*)[5]) stroke_run_data;
-	hairline_centres = (const u32 (*)[2]) stroke_centre_data;
-	hairline_run_flags = (&stroke_run_flags[0] != NULL) ? stroke_run_flags : NULL;
-	hairline_snap = (&stroke_snap_data[0] != NULL) ? stroke_snap_data : NULL;
+	scan_tables_init();
 	{
 		const char* e = getenv("SWF_STROKE_SNAP");
 		if (e != NULL && e[0] == '0') { hairline_run_flags = NULL; hairline_snap = NULL; }
 		const char* fw = getenv("SWF_STROKE_FLASH_WIDTH");
 		hairline_flash_width = !(fw != NULL && fw[0] == '0');
 	}
-	hairline_run_n = stroke_run_count;
 #else
 	(void) ctx;
 #endif
@@ -5212,13 +5383,6 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 // A fill the scan cannot take (open outline, far-off or singular placement,
 // dynamic region full) keeps its triangles. Kill switch SWF_LOWQ_SCAN=0.
 // ---------------------------------------------------------------------------
-#ifndef DYNAMIC_HOST
-extern u32 __attribute__((weak)) fill_run_count;
-extern u32 __attribute__((weak)) fill_run_data[][6];
-extern float __attribute__((weak)) path_data[][3];
-extern u32 __attribute__((weak)) stroke_path_data[][5];
-#endif
-
 #define LQS_PI 3.14159265358979323846
 typedef struct { int r, x, w; } LowqCross;
 typedef struct { int x0, y0, x1, y1, lost; } LowqSpan;   // lost: 255 - the pixel's level (lowq_scan_advanced), else 0
@@ -6270,18 +6434,18 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
                               size_t* num_verts, u32 transform_id)
 {
 #ifndef DYNAMIC_HOST
-	if (!lowq_scan_on() || &fill_run_count == NULL || fill_run_data == NULL || path_data == NULL) return;
+	if (!lowq_scan_on() || scan_fills == NULL) return;
 	const size_t nv = *num_verts, end = offset + nv;
-	u32 f0 = 0, hi = fill_run_count;
+	u32 f0 = 0, hi = scan_fill_n;
 	while (f0 < hi)
 	{
 		const u32 mid = f0 + (hi - f0) / 2;
-		if (fill_run_data[mid][0] < offset) f0 = mid + 1;
+		if (scan_fills[mid][0] < offset) f0 = mid + 1;
 		else hi = mid;
 	}
 	u32 f1 = f0;
-	while (f1 < fill_run_count && fill_run_data[f1][0] + fill_run_data[f1][1] <= end) f1++;
-	const int strokes = lowq_scan_stroke_on() && hairline_run_n != 0 && stroke_path_data != NULL;
+	while (f1 < scan_fill_n && scan_fills[f1][0] + scan_fills[f1][1] <= end) f1++;
+	const int strokes = lowq_scan_stroke_on() && hairline_run_n != 0 && scan_stroke_paths != NULL;
 	u32 s0 = 0, s1 = 0;
 	if (strokes)
 	{
@@ -6316,16 +6480,16 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 		LowqItem e;
 		e.a = lqs_span_n;
 		int ok;
-		if (f < f1 && (s >= s1 || fill_run_data[f][0] < hairline_runs[s][0]))
+		if (f < f1 && (s >= s1 || scan_fills[f][0] < hairline_runs[s][0]))
 		{
-			const u32* d = fill_run_data[f++];
+			const u32* d = scan_fills[f++];
 			e.vs = d[0]; e.vn = d[1];
-			ok = lowq_scan_fill(ctx, (const float (*)[3]) path_data + d[2], d[3], (int) (d[4] >> 16),
+			ok = lowq_scan_fill(ctx, scan_paths + d[2], d[3], (int) (d[4] >> 16),
 			                    d[4] & 0xFFFFu, (int) d[5], k);
 		}
 		else
 		{
-			const u32* d = stroke_path_data[s];
+			const u32* d = scan_stroke_paths[s];
 			e.vs = hairline_runs[s][0]; e.vn = hairline_runs[s][1];
 			const double w_px = lowq_scan_run_width(s, k, scale);
 			int W = ((int) floor(4.0 * w_px + 0.5) + 2) / 4;
@@ -6333,7 +6497,7 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 			union { float f; u32 u; } x, y;
 			x.u = d[2]; y.u = d[3];
 			lowq_scan_begin(ctx);
-			ok = lqs_stroke((const float (*)[3]) path_data + d[0], d[1], x.f, y.f, W, d[4], k) && lqs_fill(1);
+			ok = lqs_stroke(scan_paths + d[0], d[1], x.f, y.f, W, d[4], k) && lqs_fill(1);
 			s++;
 		}
 		if (!ok) continue;
@@ -6713,29 +6877,29 @@ int render_webgpu_lowq_draw_path(const float (*path)[3], u32 n, int nonzero, dou
 }
 
 // The same for the timeline fill or stroke run that starts at vertex `vert` of
-// the root movie's shape table; *run_n = its vertex count. -1 = no such run.
+// the joined shape table; *run_n = its vertex count. -1 = no such run.
 int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, int H, const int (**rects)[5])
 {
 #ifndef DYNAMIC_HOST
 	double k[7], scale;
-	if (!lowq_scan_on() || &fill_run_count == NULL || fill_run_data == NULL || path_data == NULL) return -1;
+	if (!lowq_scan_on() || scan_fills == NULL) return -1;
 	lowq_draw_begin(w, W, H, k, &scale);
 	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return -1;
 	int ok = 0;
-	u32 lo = 0, hi = fill_run_count;
+	u32 lo = 0, hi = scan_fill_n;
 	while (lo < hi)
 	{
 		const u32 mid = lo + (hi - lo) / 2;
-		if (fill_run_data[mid][0] < vert) lo = mid + 1;
+		if (scan_fills[mid][0] < vert) lo = mid + 1;
 		else hi = mid;
 	}
-	if (lo < fill_run_count && fill_run_data[lo][0] == vert)
+	if (lo < scan_fill_n && scan_fills[lo][0] == vert)
 	{
-		const u32* d = fill_run_data[lo];
+		const u32* d = scan_fills[lo];
 		*run_n = d[1];
-		ok = lqs_path((const float (*)[3]) path_data + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) && lqs_fill((int) d[5]);
+		ok = lqs_path(scan_paths + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) && lqs_fill((int) d[5]);
 	}
-	else if (lowq_scan_stroke_on() && hairline_run_n != 0 && stroke_path_data != NULL)
+	else if (lowq_scan_stroke_on() && hairline_run_n != 0 && scan_stroke_paths != NULL)
 	{
 		lo = 0; hi = hairline_run_n;
 		while (lo < hi)
@@ -6745,11 +6909,11 @@ int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, 
 			else hi = mid;
 		}
 		if (lo >= hairline_run_n || hairline_runs[lo][0] != vert) return -1;
-		const u32* d = stroke_path_data[lo];
+		const u32* d = scan_stroke_paths[lo];
 		*run_n = hairline_runs[lo][1];
 		union { float f; u32 u; } x, y;
 		x.u = d[2]; y.u = d[3];
-		ok = lqs_stroke((const float (*)[3]) path_data + d[0], d[1], x.f, y.f,
+		ok = lqs_stroke(scan_paths + d[0], d[1], x.f, y.f,
 		                lowq_draw_pen(lowq_scan_run_width(lo, k, scale)), d[4], k) && lqs_fill(1);
 	}
 	if (!ok) return -1;
@@ -7280,19 +7444,19 @@ static void hqs_restage(WebGPURenderContext* ctx, size_t offset, size_t* num_ver
 {
 	*src = offset;
 #if !defined(DYNAMIC_HOST) && HIGH_SCAN
-	if (&fill_run_count == NULL || fill_run_data == NULL || path_data == NULL) return;
+	if (scan_fills == NULL) return;
 	const size_t nv = *num_verts, end = offset + nv;
-	u32 f0 = 0, hi = fill_run_count;
+	u32 f0 = 0, hi = scan_fill_n;
 	while (f0 < hi)
 	{
 		const u32 mid = f0 + (hi - f0) / 2;
-		if (fill_run_data[mid][0] < offset) f0 = mid + 1;
+		if (scan_fills[mid][0] < offset) f0 = mid + 1;
 		else hi = mid;
 	}
 	u32 f1 = f0;
-	while (f1 < fill_run_count && fill_run_data[f1][0] + fill_run_data[f1][1] <= end) f1++;
+	while (f1 < scan_fill_n && scan_fills[f1][0] + scan_fills[f1][1] <= end) f1++;
 	u32 s0 = 0, s1 = 0;
-	if (hairline_run_n != 0 && stroke_path_data != NULL)
+	if (hairline_run_n != 0 && scan_stroke_paths != NULL)
 	{
 		hi = hairline_run_n;
 		while (s0 < hi)
@@ -7334,22 +7498,22 @@ static void hqs_restage(WebGPURenderContext* ctx, size_t offset, size_t* num_ver
 		size_t vs = nv, vn = 0;
 		int ok = 0, over = 0;   // over = may cover earlier items
 		const size_t a = lqs_span_n;
-		if (f < f1 && (s >= s1 || fill_run_data[f][0] < hairline_runs[s][0]))
+		if (f < f1 && (s >= s1 || scan_fills[f][0] < hairline_runs[s][0]))
 		{
-			const u32* d = fill_run_data[f++];
+			const u32* d = scan_fills[f++];
 			over = m != 0 && d[4] >> 16 != layer;
 			layer = d[4] >> 16;
 			vs = d[0] - offset; vn = d[1];
 			hqs_begin(ctx);
-			ok = lqs_path((const float (*)[3]) path_data + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) && lqs_fill((int) d[5]);
+			ok = lqs_path(scan_paths + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) && lqs_fill((int) d[5]);
 		}
 		else if (s < s1)
 		{
-			const u32* d = stroke_path_data[s];
+			const u32* d = scan_stroke_paths[s];
 			vs = hairline_runs[s][0] - offset; vn = hairline_runs[s][1];
 			union { float f; u32 u; } x, y;
 			x.u = d[2]; y.u = d[3];
-			ok = hqs_stroke(ctx, (const float (*)[3]) path_data + d[0], d[1], x.f, y.f, lowq_scan_run_width(s, kd, scale),
+			ok = hqs_stroke(ctx, scan_paths + d[0], d[1], x.f, y.f, lowq_scan_run_width(s, kd, scale),
 			                hairline_run_flags != NULL && (hairline_run_flags[s] & 1u), d[4], k);
 			over = 1;
 			s++;

@@ -1024,3 +1024,10 @@ from_shumway/acid/acid-filter                       # exact against Flash Player
 # s33 w1-pixel-tail: a cacheAsBitmap object at LOW: one band, whole-px background (tag.c cab_bg_whole_px).
 # tier=1
 regression/cached_button_low                        # exact against Flash Player 32  1 cmp
+# s33 w1-high-loaded-fills: shapes, text and a button of a loaded movie at HIGH and LOW (render_webgpu.c scan_tables_join).
+# tier=1
+import_assets/avm1_imports_avm1                     # an imported shape, HIGH       1 cmp
+regression/avm1_child_shapes_high                   # equal halves                  1 cmp
+regression/avm1_child_shapes_low                    # equal halves                  1 cmp
+regression/avm2_child_shapes_high                   # equal halves                  1 cmp
+regression/avm2_child_shapes_low                    # equal halves                  1 cmp

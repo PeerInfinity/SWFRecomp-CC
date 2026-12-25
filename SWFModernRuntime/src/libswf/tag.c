@@ -64,6 +64,35 @@ static inline void tag_text_glyph_compose(float* out, const float* parent, const
 extern u32 __attribute__((weak)) glyph_low_count;
 extern u32 __attribute__((weak)) glyph_path_index[][2];
 extern float __attribute__((weak)) glyph_path_data[][3];
+extern u32 __attribute__((weak)) glyph_low_data[];
+// The LOW tables of the movie that defines glyph *idx of the joined glyph table
+// (ng_buildMovieRenderTables); *idx becomes its number in that movie. NULL if
+// that movie has no such table.
+typedef struct { const u32* low; const u32 (*index)[2]; const float (*path)[3]; u32 vert_base; } LowqGlyphTables;
+static const LowqGlyphTables* lowq_glyph_tables(size_t* idx)
+{
+	static LowqGlyphTables t;
+	if (&glyph_low_count != NULL && *idx < glyph_low_count) {
+		t.low = glyph_low_data;
+		t.index = glyph_path_index != NULL ? (const u32 (*)[2]) glyph_path_index : NULL;
+		t.path = (const float (*)[3]) glyph_path_data;
+		t.vert_base = 0;
+		return &t;
+	}
+	if (!ng_movieRenderTablesActive()) return NULL;
+	for (int i = 0; ; i++) {
+		const MovieEntry* e = getMovieEntryAt(i);
+		if (e == NULL) return NULL;
+		if (e->movie_id == 0 || e->glyph_low_data_ptr == NULL
+		    || *idx < e->glyph_base || *idx - e->glyph_base >= e->glyph_low_count) continue;
+		*idx -= e->glyph_base;
+		t.low = e->glyph_low_data_ptr;
+		t.index = (const u32 (*)[2]) e->glyph_path_index_ptr;
+		t.path = (const float (*)[3]) e->glyph_path_data_ptr;
+		t.vert_base = e->shape_vert_base;
+		return &t;
+	}
+}
 // quality=LOW: hands glyph `global_idx`'s raw outline, mapped by m (a b c d tx
 // ty), to the scan rasteriser for the draw that follows. pen (path space): the
 // outline rounds relative to it, and it rounds relative to the text object's
@@ -78,11 +107,13 @@ static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pe
 		const char* e = getenv("SWF_LOWQ_SCAN_GLYPH");
 		on = !(e != NULL && e[0] == '0');
 	}
-	if (!on || glyph_path_index == NULL || &glyph_low_count == NULL || global_idx >= glyph_low_count) return;
+	size_t own_idx = global_idx;
+	const LowqGlyphTables* tab = on ? lowq_glyph_tables(&own_idx) : NULL;
+	if (tab == NULL || tab->index == NULL) return;
 	static float (*buf)[3] = NULL;
 	static u32 cap = 0;
-	const u32 n = glyph_path_index[global_idx][1];
-	const float (*src)[3] = (const float (*)[3]) glyph_path_data + glyph_path_index[global_idx][0];
+	const u32 n = tab->index[own_idx][1];
+	const float (*src)[3] = tab->path + tab->index[own_idx][0];
 	if (n == 0) return;
 	if (n + 4 > cap) {
 		float (*p)[3] = (float (*)[3]) realloc(buf, (n + 4) * sizeof(*p));
@@ -9566,8 +9597,6 @@ static int g_tf_low_pen_run_em = 1024;
 // The recompiler's glyph_low_data holds coarser tessellations per glyph
 // (swf.hpp); weak, so older generated code links. SWF_TF_LOW_GLYPH_TOL = the
 // 0.5 (0 = off).
-extern u32 __attribute__((weak)) glyph_low_data[];
-extern u32 __attribute__((weak)) glyph_low_count;
 extern u32 __attribute__((weak)) glyph_low_tiers;
 extern float __attribute__((weak)) glyph_low_tier[];
 static void tf_low_glyph_soup(size_t global_idx, float px_per_em, size_t* off, size_t* size)
@@ -9577,13 +9606,14 @@ static void tf_low_glyph_soup(size_t global_idx, float px_per_em, size_t* off, s
 		const char* e = getenv("SWF_TF_LOW_GLYPH_TOL");
 		tol = (e != NULL) ? (float) atof(e) : 0.5f;
 	}
-	if (tol <= 0.0f || &glyph_low_count == NULL || global_idx >= glyph_low_count) return;
-	const u32* row = (const u32*) glyph_low_data + global_idx * (1 + 2 * glyph_low_tiers);
+	const LowqGlyphTables* tab = tol > 0.0f ? lowq_glyph_tables(&global_idx) : NULL;
+	if (tab == NULL) return;
+	const u32* row = tab->low + global_idx * (1 + 2 * glyph_low_tiers);
 	union { u32 u; float f; } dev;
 	dev.u = row[0];
 	for (u32 k = 0; k < glyph_low_tiers; k++) {
 		if (row[2 * k + 2] == 0 || dev.f * px_per_em > 1.001f * tol * glyph_low_tier[k]) continue;
-		*off = row[2 * k + 1];
+		*off = row[2 * k + 1] + tab->vert_base;
 		*size = row[2 * k + 2];
 		return;
 	}
@@ -11187,6 +11217,17 @@ static int offscreen_attached_pass_member(MovieClip* mc)
 	if (p->display_obj != NULL
 	    && ((DisplayObject*)p->display_obj)->sprite_display_list != NULL)
 		return 0;                                  // aliased: drawn by the parent
+	// A clip or button of a movie loaded into an empty clip stands in the list
+	// of the holder's shell (loaded_dl_shell), which this pass draws with the
+	// holder. A second draw composed its children from slots already rewritten:
+	// a button's state lost its record matrix.
+	if (p->display_obj == NULL && p->loaded_dl_shell != NULL && mc->display_obj != NULL)
+	{
+		const DisplayObject* sh = (const DisplayObject*)p->loaded_dl_shell;
+		uintptr_t lo = (uintptr_t)sh->sprite_display_list, e = (uintptr_t)mc->display_obj;
+		if (lo != 0 && e >= lo && e < lo + (uintptr_t)sh->sprite_dl_capacity * sizeof(DisplayObject))
+			return 0;
+	}
 	for (MovieClip* a = p; a != &root_movieclip; a = a->parent) {
 		if (a == NULL || a->depth == INT_MIN) return 0;
 	}
@@ -11797,7 +11838,7 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 	// ng_attachMovie gives them a STANDALONE display_obj that lives in no
 	// sprite_display_list, so this never matches them (e.g. Tetris board cells).
 	for (MovieClip* anc = mc->parent; anc != NULL && anc != &root_movieclip; anc = anc->parent) {
-		DisplayObject* ad = (DisplayObject*)anc->display_obj;
+		DisplayObject* ad = (DisplayObject*)(anc->display_obj != NULL ? anc->display_obj : anc->loaded_dl_shell);
 		if (ad == NULL || ad->sprite_display_list == NULL) continue;
 		uintptr_t alo = (uintptr_t)ad->sprite_display_list;
 		uintptr_t ahi = alo + (uintptr_t)ad->sprite_dl_capacity * sizeof(DisplayObject);
