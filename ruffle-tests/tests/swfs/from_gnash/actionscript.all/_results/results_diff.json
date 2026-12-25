@@ -1,193 +1,97 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T23:14:15.390228+00:00",
-    "old_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
-    "new_timestamp": "2026-12-25T00:48:10.028418+00:00",
-    "new_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "old_timestamp": "2026-12-25T00:48:10.028418+00:00",
+    "old_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "new_timestamp": "2026-12-25T03:00:43.264048+00:00",
+    "new_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 239,
-    "old_ruffle_matched": 70,
+    "old_pass": 242,
+    "old_ruffle_matched": 67,
     "old_effective_pass": 309,
     "old_total": 371,
-    "old_pass_rate": 64.4,
-    "new_pass": 242,
-    "new_ruffle_matched": 67,
-    "new_effective_pass": 309,
+    "old_pass_rate": 65.2,
+    "new_pass": 244,
+    "new_ruffle_matched": 68,
+    "new_effective_pass": 312,
     "new_total": 371,
-    "new_pass_rate": 65.2,
-    "old_mismatched_lines": 41022,
-    "new_mismatched_lines": 40501,
-    "increased_mismatches": 701,
-    "decreased_mismatches": 1222,
-    "newly_passing": 0,
+    "new_pass_rate": 65.8,
+    "old_mismatched_lines": 40501,
+    "new_mismatched_lines": 33602,
+    "increased_mismatches": 252,
+    "decreased_mismatches": 7151,
+    "newly_passing": 3,
     "newly_failing": 0,
-    "status_changed": 3,
-    "unchanged": 337,
+    "status_changed": 5,
+    "unchanged": 349,
     "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "Stage-v6",
+      "test": "TextFormat-v7",
       "change_type": "changed",
       "old_status": "ruffle_matched",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 64,
-        "matching_lines": 50
+        "actual_lines": 174,
+        "expected_lines": 174,
+        "matching_lines": 136
       },
       "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 62,
-        "matching_lines": 62
+        "actual_lines": 174,
+        "expected_lines": 174,
+        "matching_lines": 174
       }
     },
     {
-      "test": "Stage-v6__fp10",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 63,
-        "matching_lines": 50
-      },
-      "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 63,
-        "matching_lines": 50
-      }
-    },
-    {
-      "test": "Stage-v6__fp9",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 62,
-        "matching_lines": 50
-      },
-      "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 62,
-        "matching_lines": 58
-      }
-    },
-    {
-      "test": "Stage-v7",
+      "test": "TextFormat-v8",
       "change_type": "changed",
       "old_status": "ruffle_matched",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 64,
-        "matching_lines": 50
+        "actual_lines": 172,
+        "expected_lines": 172,
+        "matching_lines": 136
       },
       "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 62,
-        "matching_lines": 62
+        "actual_lines": 172,
+        "expected_lines": 172,
+        "matching_lines": 172
       }
     },
     {
-      "test": "Stage-v7__fp10",
+      "test": "TextFormat-v8__fp9",
       "change_type": "changed",
       "old_status": "ruffle_matched",
       "new_status": "ruffle_matched",
       "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 63,
-        "matching_lines": 50
+        "actual_lines": 172,
+        "expected_lines": 172,
+        "matching_lines": 136
       },
       "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 63,
-        "matching_lines": 50
-      }
-    },
-    {
-      "test": "Stage-v7__fp9",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 62,
-        "matching_lines": 50
-      },
-      "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 62,
-        "matching_lines": 58
-      }
-    },
-    {
-      "test": "Stage-v8",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 64,
-        "matching_lines": 50
-      },
-      "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 62,
-        "matching_lines": 62
-      }
-    },
-    {
-      "test": "Stage-v8__fp10",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 63,
-        "matching_lines": 50
-      },
-      "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 63,
-        "matching_lines": 50
-      }
-    },
-    {
-      "test": "Stage-v8__fp9",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 60,
-        "expected_lines": 62,
-        "matching_lines": 50
-      },
-      "new_lines": {
-        "actual_lines": 62,
-        "expected_lines": 62,
-        "matching_lines": 58
+        "actual_lines": 172,
+        "expected_lines": 172,
+        "matching_lines": 160
       }
     },
     {
       "test": "argstest-v6",
       "change_type": "changed",
       "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
+      "new_status": "ruffle_matched",
       "old_lines": {
-        "actual_lines": 2190,
-        "expected_lines": 2192,
-        "matching_lines": 507
-      },
-      "new_lines": {
         "actual_lines": 2192,
         "expected_lines": 2192,
         "matching_lines": 821
+      },
+      "new_lines": {
+        "actual_lines": 2191,
+        "expected_lines": 2192,
+        "matching_lines": 1673
       }
     },
     {
@@ -196,14 +100,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2190,
-        "expected_lines": 2184,
-        "matching_lines": 109
-      },
-      "new_lines": {
         "actual_lines": 2192,
         "expected_lines": 2184,
         "matching_lines": 141
+      },
+      "new_lines": {
+        "actual_lines": 2191,
+        "expected_lines": 2184,
+        "matching_lines": 118
       }
     },
     {
@@ -212,14 +116,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2190,
-        "expected_lines": 2231,
-        "matching_lines": 150
-      },
-      "new_lines": {
         "actual_lines": 2192,
         "expected_lines": 2231,
         "matching_lines": 115
+      },
+      "new_lines": {
+        "actual_lines": 2191,
+        "expected_lines": 2231,
+        "matching_lines": 89
       }
     },
     {
@@ -228,14 +132,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2190,
-        "expected_lines": 2191,
-        "matching_lines": 169
-      },
-      "new_lines": {
         "actual_lines": 2192,
         "expected_lines": 2191,
         "matching_lines": 412
+      },
+      "new_lines": {
+        "actual_lines": 2191,
+        "expected_lines": 2191,
+        "matching_lines": 757
       }
     },
     {
@@ -244,14 +148,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2190,
-        "expected_lines": 2231,
-        "matching_lines": 150
-      },
-      "new_lines": {
         "actual_lines": 2192,
         "expected_lines": 2231,
         "matching_lines": 115
+      },
+      "new_lines": {
+        "actual_lines": 2191,
+        "expected_lines": 2231,
+        "matching_lines": 89
       }
     },
     {
@@ -260,14 +164,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2190,
-        "expected_lines": 2191,
-        "matching_lines": 169
-      },
-      "new_lines": {
         "actual_lines": 2192,
         "expected_lines": 2191,
         "matching_lines": 412
+      },
+      "new_lines": {
+        "actual_lines": 2191,
+        "expected_lines": 2191,
+        "matching_lines": 757
       }
     },
     {
@@ -276,30 +180,30 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2190,
-        "expected_lines": 2114,
-        "matching_lines": 111
-      },
-      "new_lines": {
         "actual_lines": 2192,
         "expected_lines": 2114,
         "matching_lines": 95
+      },
+      "new_lines": {
+        "actual_lines": 2191,
+        "expected_lines": 2114,
+        "matching_lines": 77
       }
     },
     {
       "test": "argstest-v7",
       "change_type": "changed",
       "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
+      "new_status": "ruffle_matched",
       "old_lines": {
-        "actual_lines": 2059,
-        "expected_lines": 2061,
-        "matching_lines": 517
-      },
-      "new_lines": {
         "actual_lines": 2061,
         "expected_lines": 2061,
         "matching_lines": 813
+      },
+      "new_lines": {
+        "actual_lines": 2060,
+        "expected_lines": 2061,
+        "matching_lines": 1533
       }
     },
     {
@@ -308,14 +212,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2059,
-        "expected_lines": 2058,
-        "matching_lines": 168
-      },
-      "new_lines": {
         "actual_lines": 2061,
         "expected_lines": 2058,
         "matching_lines": 127
+      },
+      "new_lines": {
+        "actual_lines": 2060,
+        "expected_lines": 2058,
+        "matching_lines": 65
       }
     },
     {
@@ -324,14 +228,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2059,
-        "expected_lines": 2102,
-        "matching_lines": 166
-      },
-      "new_lines": {
         "actual_lines": 2061,
         "expected_lines": 2102,
         "matching_lines": 62
+      },
+      "new_lines": {
+        "actual_lines": 2060,
+        "expected_lines": 2102,
+        "matching_lines": 83
       }
     },
     {
@@ -340,14 +244,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2059,
-        "expected_lines": 2060,
-        "matching_lines": 216
-      },
-      "new_lines": {
         "actual_lines": 2061,
         "expected_lines": 2060,
         "matching_lines": 228
+      },
+      "new_lines": {
+        "actual_lines": 2060,
+        "expected_lines": 2060,
+        "matching_lines": 755
       }
     },
     {
@@ -356,14 +260,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2059,
-        "expected_lines": 2102,
-        "matching_lines": 166
-      },
-      "new_lines": {
         "actual_lines": 2061,
         "expected_lines": 2102,
         "matching_lines": 62
+      },
+      "new_lines": {
+        "actual_lines": 2060,
+        "expected_lines": 2102,
+        "matching_lines": 83
       }
     },
     {
@@ -372,14 +276,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2059,
-        "expected_lines": 2060,
-        "matching_lines": 216
-      },
-      "new_lines": {
         "actual_lines": 2061,
         "expected_lines": 2060,
         "matching_lines": 228
+      },
+      "new_lines": {
+        "actual_lines": 2060,
+        "expected_lines": 2060,
+        "matching_lines": 755
       }
     },
     {
@@ -388,30 +292,30 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2059,
-        "expected_lines": 1996,
-        "matching_lines": 86
-      },
-      "new_lines": {
         "actual_lines": 2061,
         "expected_lines": 1996,
         "matching_lines": 67
+      },
+      "new_lines": {
+        "actual_lines": 2060,
+        "expected_lines": 1996,
+        "matching_lines": 58
       }
     },
     {
       "test": "argstest-v8",
       "change_type": "changed",
       "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
+      "new_status": "ruffle_matched",
       "old_lines": {
-        "actual_lines": 2416,
-        "expected_lines": 2434,
-        "matching_lines": 273
-      },
-      "new_lines": {
         "actual_lines": 2418,
         "expected_lines": 2434,
         "matching_lines": 225
+      },
+      "new_lines": {
+        "actual_lines": 2433,
+        "expected_lines": 2434,
+        "matching_lines": 1906
       }
     },
     {
@@ -420,14 +324,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2416,
-        "expected_lines": 2479,
-        "matching_lines": 119
-      },
-      "new_lines": {
         "actual_lines": 2418,
         "expected_lines": 2479,
         "matching_lines": 121
+      },
+      "new_lines": {
+        "actual_lines": 2433,
+        "expected_lines": 2479,
+        "matching_lines": 77
       }
     },
     {
@@ -436,14 +340,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2416,
-        "expected_lines": 2433,
-        "matching_lines": 198
-      },
-      "new_lines": {
         "actual_lines": 2418,
         "expected_lines": 2433,
         "matching_lines": 119
+      },
+      "new_lines": {
+        "actual_lines": 2433,
+        "expected_lines": 2433,
+        "matching_lines": 1126
       }
     },
     {
@@ -452,14 +356,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2416,
-        "expected_lines": 2479,
-        "matching_lines": 119
-      },
-      "new_lines": {
         "actual_lines": 2418,
         "expected_lines": 2479,
         "matching_lines": 121
+      },
+      "new_lines": {
+        "actual_lines": 2433,
+        "expected_lines": 2479,
+        "matching_lines": 77
       }
     },
     {
@@ -468,110 +372,14 @@
       "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 2416,
-        "expected_lines": 2433,
-        "matching_lines": 198
-      },
-      "new_lines": {
         "actual_lines": 2418,
         "expected_lines": 2433,
         "matching_lines": 119
-      }
-    },
-    {
-      "test": "getvariable-v6",
-      "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 64,
-        "expected_lines": 64,
-        "matching_lines": 64
       },
       "new_lines": {
-        "actual_lines": 65,
-        "expected_lines": 65,
-        "matching_lines": 65
-      }
-    },
-    {
-      "test": "getvariable-v6__fp9",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 64,
-        "expected_lines": 64,
-        "matching_lines": 61
-      },
-      "new_lines": {
-        "actual_lines": 65,
-        "expected_lines": 64,
-        "matching_lines": 14
-      }
-    },
-    {
-      "test": "getvariable-v7",
-      "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 64,
-        "expected_lines": 64,
-        "matching_lines": 64
-      },
-      "new_lines": {
-        "actual_lines": 66,
-        "expected_lines": 66,
-        "matching_lines": 66
-      }
-    },
-    {
-      "test": "getvariable-v7__fp9",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 64,
-        "expected_lines": 64,
-        "matching_lines": 61
-      },
-      "new_lines": {
-        "actual_lines": 66,
-        "expected_lines": 64,
-        "matching_lines": 14
-      }
-    },
-    {
-      "test": "getvariable-v8",
-      "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 64,
-        "expected_lines": 64,
-        "matching_lines": 64
-      },
-      "new_lines": {
-        "actual_lines": 66,
-        "expected_lines": 66,
-        "matching_lines": 66
-      }
-    },
-    {
-      "test": "getvariable-v8__fp9",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 64,
-        "expected_lines": 64,
-        "matching_lines": 61
-      },
-      "new_lines": {
-        "actual_lines": 66,
-        "expected_lines": 64,
-        "matching_lines": 14
+        "actual_lines": 2433,
+        "expected_lines": 2433,
+        "matching_lines": 1126
       }
     }
   ]
