@@ -2500,3 +2500,29 @@ every next pixel adds `floor(ia)`; after 256 pixels a new span starts. Code: `gr
 - **Windows** differs from Linux in one of the 42 cells, a box turned by 53.13 degrees: 4 pixels in AVM2, 3 in AVM1. **Decision:** follow Linux.
 - **Open:** 85 pixels of `regression/lowq_gradient_orient_probe` (gradients of a SWF tag) are one entry off.
 - Ruffle samples the ramp at the pixel's centre with a bilinear filter, so it has no such ties.
+
+## s33 Device text: Flash on Linux draws FreeType's bitmaps (2026-12-25)
+
+Captures below are Flash Player 32 on Linux; `golden-provenance/` is `SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/`,
+`wave-1-captures/` is in `session32-fanout-reports/` there. A test asks for this with `device_font_renderer = "freetype"` and `[fonts.*]` tables; every other test keeps our outlines.
+
+- **Glyphs:** FreeType's default hinted, antialiased bitmap, at every stage quality, not an outline and not aliased at LOW. `visual/fonts/device-font` (`wave-1-captures/device-font.low.lnx.png`),
+  `from_shumway/flash_text_TextField` (`golden-provenance/from_shumway__flash_text_TextField__output.direct-pinned.png`) and `from_shumway/hardwrap` (`from_shumway__hardwrap__output.png`) have 0 channels off.
+- **Pens** are whole pixels: 232.95 becomes 233 (`visual/text/String_path_variable_button`), 231.5 becomes 231 (`from_shumway/captions`). Advances are the hinted ones: "E" of DejaVu Sans Bold at 30 px is 21, not 20.49 (`visual/fonts/font_lookup_as3`).
+- **No kerning** of device text (`from_shumway/stylesheet`, `golden-provenance/from_shumway__stylesheet__output.png`). Ruffle kerns it.
+- **`embedFonts` and the movie has no such face:** nothing is drawn (`visual/fonts/font_lookup_as3`, the right column's first four lines). Ruffle falls back to a device face.
+- **The empty line behind a paragraph under a style sheet** has the paragraph's own font: 15 px in `from_shumway/captions`, on Linux and on Windows. Ruffle uses the field's default format, 12 px, and puts the field 4 px too low.
+
+**Decision:** match Flash. Prune criterion: Ruffle renders device text with FreeType, or changes the named rule.
+
+## s33 Text is painted in its exact colour byte (2026-12-25)
+
+`text/style_changes_in_html`, 0xFF99CC: FP32 paints 255,153,204, Ruffle 255,152,203 (`Fixed8::from_f32(c / 255)`). Capture:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/text_style_changes_in_html.lnx.low.png` (Windows: 2 channels differ from it, in one pixel).
+AVM1 text now takes the exact byte on every path, not only when skewed (the s29 entry above). The picture then has 0 channels off that capture; the golden, Ruffle's, has 24,446. **Decision:** match Flash.
+
+## s33 TextLine: `width` breaks lines, and `getBaselinePosition` answers (2026-12-25)
+
+`visual/definefont4` (`golden-provenance/visual__definefont4__output.png`, Linux and Windows alike): FP32 breaks the 657 px paragraph at the 406 px that TLF asks for, and TLF puts the first baseline one ascent
+below the frame's top, which it computes from `getBaselinePosition("ascent")`. In Ruffle `createTextLine` breaks at separators only and `getBaselinePosition` is a stub that returns 0.
+We do both for a DefineFont4 face of the movie. The `ideographic*` baselines still return 0 (unverified). **Decision:** match Flash.

@@ -7882,7 +7882,9 @@ static void register_capabilities(Avm2Context* ctx)
 		{ "os", "Windows 8" },
 		// Not "AVMPlus": that string means the Tamarin command-line shell, and
 		// five avmplus tests take a shell-only code path when they see it.
-#ifdef __EMSCRIPTEN__
+#ifdef SWF_RUNTIME_AIR
+		{ "playerType", "Desktop" },   // Flash's name for AIR
+#elif defined(__EMSCRIPTEN__)
 		{ "playerType", "PlugIn" },
 #else
 		{ "playerType", "StandAlone" },

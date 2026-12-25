@@ -1050,3 +1050,6 @@ visual/cache_as_bitmap/cab_mask_triangle            # cached content            
 regression/avm2_mask_edges_high                     # 16 kinds, white and dark blue 1 cmp
 regression/avm1_mask_edges_high                     # setMask                       1 cmp
 regression/avm2_turned_vary_high                    # turned, a filter on the mask  1 cmp
+# s33 w1-text-rows: TextLine of an embedded DefineFont4, LOW.
+# tier=2
+visual/definefont4                                  # TLF text: wrap, pen, glyphs   1 cmp

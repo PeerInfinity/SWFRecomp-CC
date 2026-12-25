@@ -11,6 +11,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include <rendering/device_freetype.h>
 #include <avm2/avm2_value.h>
 #include <html_img.h>  // w2-htmltext: shared AVM1/AVM2 htmlText <img> rules
 #include <memory/heap.h>
@@ -2070,8 +2071,12 @@ static void spans_from_html(Avm2Context* ctx, Avm2EditTextExt* et,
 					span_fmt.url = empty_string(ctx);
 					span_fmt.target = empty_string(ctx);
 					span_fmt.present |= TFP_URL | TFP_TARGET;
+					// Under a style sheet it is the paragraph's own font:
+					// from_shumway/captions measures its empty last line at the
+					// `p` style's 15 px in FP32, on Linux and on Windows.
 					Avm2TextFormatFields font_src = have_last_closed_font
-						? last_closed_font : default_format;
+						? last_closed_font
+						: et->style_sheet != NULL ? stack[stack_n - 1] : default_format;
 					// Copy the font-family fields.
 					if (font_src.present & TFP_FONT)
 					{ span_fmt.font = font_src.font; span_fmt.present |= TFP_FONT; }
@@ -3240,11 +3245,30 @@ static EvalParams eval_params(const Avm2TextFormatFields* fmt)
 
 // Ruffle Font::evaluate (core/src/font.rs:889):
 //   kerning_enabled = has_kerning_info() && (font_type().is_device() || params.kerning)
-// A DEVICE face always kerns, whatever TextFormat.kerning says.
+// A DEVICE face always kerns there, whatever TextFormat.kerning says. Flash never
+// kerns device text ("Te" in FP32's picture of from_shumway/stylesheet, Liberation
+// Serif), so a test that asks for Flash's device text does without.
+static int flash_linux_device_text(void)
+{
+	static int on = -1;   // SWF_DEVICE_FT_FONTS: see rendering/device_freetype.c
+	if (on < 0) on = getenv("SWF_DEVICE_FT_FONTS") != NULL;
+	return on;
+}
+
 static int kerning_enabled(const LFont* f, EvalParams p)
 {
 	if (f->data->kern_value == NULL || f->data->kern_count == 0) return 0;
-	return f->is_device || p.kerning;
+	return f->is_device ? !flash_linux_device_text() : p.kerning;
+}
+
+// FreeType's hinted advance of a declared face, which is what Flash steps by: at
+// 30 px the "E" of DejaVu Sans Bold is 21 px, not the 20.49 of its outline
+// (visual/fonts/font_lookup_as3 in FP32). -1 without FreeType.
+static int32_t device_ft_advance_twips(const LFont* f, const Avm2FontData* gf, int32_t height, uint32_t cp)
+{
+	if (device_ft_advance == NULL) return -1;
+	const int px = device_ft_advance(gf->name, gf->bold, gf->italic, cp, (float) height * f->k / 20.0f);
+	return px < 0 ? -1 : (int32_t) nearbyintf((float) px * 20.0f / f->k);
 }
 
 // Per-character advance (Ruffle Font::evaluate). `next_cp` is the following
@@ -3268,8 +3292,9 @@ static int32_t char_advance(const LFont* f, EvalParams p, uint32_t cp,
 	float scale = (float) p.height / (float) gf->em_square;
 	if (f->is_device)
 	{
-		int32_t unspaced = f->snap
-			? device_units_to_twips(f, units, p.height, gf->em_square, 0)
+		const int32_t hinted = flash_linux_device_text() ? device_ft_advance_twips(f, gf, p.height, cp) : -1;
+		int32_t unspaced = hinted >= 0 ? hinted
+			: f->snap ? device_units_to_twips(f, units, p.height, gf->em_square, 0)
 			: round_to_pixel((int32_t) ((float) units * scale));
 		int32_t spaced = unspaced + round_to_pixel_ties_even(p.letter_spacing);
 		return spaced > 0 ? spaced : unspaced;
@@ -4453,6 +4478,20 @@ static int line_char_x_bounds(const LLine* line, uint32_t pos,
 	return 0;
 }
 
+// Selection colours. AIR's differ from Flash Player's: black text on light blue or
+// grey instead of white on black or dark grey (goldens air.* and flash.* of
+// visual/edittext/edittext_selection_color). The field's colour transform applies
+// on top of all of them.
+#ifdef SWF_RUNTIME_AIR
+#define SEL_BG_FOCUSED 0xB5D5FFu
+#define SEL_BG_UNFOCUSED 0xD4D4D4u
+#define SEL_TEXT 0x000000u
+#else
+#define SEL_BG_FOCUSED 0x000000u
+#define SEL_BG_UNFOCUSED 0x555555u
+#define SEL_TEXT 0xFFFFFFu
+#endif
+
 // Selection-background rectangles in field-local twips — Ruffle
 // render_selection_background / _for_line (edit_text.rs:1131-1196). Each entry
 // is {x, y, w, h}; the box is clipped to the line, and only covers the line's
@@ -4473,7 +4512,7 @@ uint32_t avm2_edittext_collect_selection(Avm2Context* ctx, Avm2Object* tf_obj,
 	// Color::GRAY is 0x555555 (swf/src/types/color.rs:34), NOT 0x808080 —
 	// the comment above already named the constant; the value was
 	// mis-transcribed (avm2/edittext_always_show_selection, 432 outliers).
-	*out_color = focused ? 0x000000u : 0x555555u;
+	*out_color = focused ? SEL_BG_FOCUSED : SEL_BG_UNFOCUSED;
 
 	LLayout* l = et_layout(ctx, et);
 	et_apply_lazy_bounds(et);
@@ -4715,7 +4754,7 @@ uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
 	uint32_t text_len;
 	uint16_t* units = et_units(ctx, et, &text_len);
 
-	// Selected glyphs render inverted (Ruffle render_layout_box:1259-1268 pushes
+	// Selected glyphs render in SEL_TEXT (Ruffle render_layout_box:1259-1268 pushes
 	// ColorTransform::IDENTITY over the selected run — "Set text color to white").
 	int32_t sel_s = 0, sel_e = 0;
 	int sel_focus = 0;
@@ -4733,6 +4772,9 @@ uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
 			LBox* b = &line->boxes[bi];
 			if (b->is_bullet || b->char_count == 0 || b->char_end == NULL)
 				continue;
+			// embedFonts, and the movie has no such face: laid out, but not drawn
+			// (visual/fonts/font_lookup_as3 in FP32).
+			if (!et->device_font && b->font.is_device) continue;
 			// Ruffle render_layout_box: a box whose top is under the field
 			// bottom is culled.
 			if (b->y + GUTTER - vscroll > et->bounds_h) continue;
@@ -4785,7 +4827,7 @@ uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
 					gl[n].color =
 						(has_sel && (int32_t) (b->start + i) >= sel_s
 						 && (int32_t) (b->start + i) < sel_e)
-						? 0xFFFFFFu : color;
+						? SEL_TEXT : color;
 					n++;
 				}
 				i += step;
@@ -8008,6 +8050,80 @@ static int tl_face_advance(const Avm2Cff4FontData* f, uint32_t cp, uint32_t* adv
 // +descent (textblock_recreate_text_line_width). Controls take no advance.
 // A code point the face does not map leaves the box unset (bounds stay
 // empty, the pre-layout behaviour) rather than guess a fallback face.
+static uint32_t utf8_step(const Avm2String* s, uint32_t* i)
+{
+	const unsigned char* b = (const unsigned char*) s->utf8 + *i;
+	const uint32_t n = b[0] < 0x80 ? 1 : b[0] < 0xE0 ? 2 : b[0] < 0xF0 ? 3 : 4;
+	uint32_t cp = n == 1 ? b[0] : b[0] & (0x7Fu >> n);
+	for (uint32_t k = 1; k < n; k++) cp = (cp << 6) | (b[k] & 0x3Fu);
+	*i += n;
+	return cp;
+}
+
+// The end of the line that starts at `pos`, no later than its separator at
+// `end` (UTF-16 offsets): behind the last space whose text before it fits
+// `width` px, else behind the last character that fits. Only for a face we have
+// the advances of; otherwise the line keeps its whole paragraph.
+static uint32_t tl_wrap(Avm2Context* ctx, Avm2Object* block, const Avm2String* text,
+                        uint32_t pos, uint32_t end, double width)
+{
+	double size = 0;
+	const Avm2Cff4FontData* f = tl_block_face(ctx, block, &size);
+	if (f == NULL || f->adv == NULL || f->adv_count == 0) return end;
+	const double room = width * f->units_per_em / size;
+	uint64_t units = 0;
+	uint32_t i = u16_to_byte(text, pos), u = pos, after_space = 0;
+	const uint32_t stop = u16_to_byte(text, end);
+	while (i < stop)
+	{
+		const uint32_t cp = utf8_step(text, &i), nu = cp >= 0x10000 ? 2 : 1;
+		uint32_t a = 0;
+		if (cp >= 0x20 && cp != 0x2028 && cp != 0x2029 && !tl_face_advance(f, cp, &a)) return end;
+		units += a;
+		if (cp != ' ' && a > 0 && (double) units > room)
+			return after_space > 0 ? after_space : u > pos ? u : u + nu;
+		u += nu;
+		if (cp == ' ') after_space = u;
+	}
+	return end;
+}
+
+// The line's glyphs for the painter, line-local twips, baseline at y = 0.
+// *out is avm2_alloc'ed and owned by the caller.
+uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2GlyphPlacement** out)
+{
+	*out = NULL;
+	Avm2TextLineExt* tl = textline_ext_of(line);
+	if (tl == NULL || !tl->box_valid || tl->end_index <= tl->begin_index) return 0;
+	const Avm2Cff4FontData* f = tl->face;
+	const Avm2String* text = tl->text;
+	if (f->outlines == NULL) return 0;
+	Avm2GlyphPlacement* gl = avm2_alloc(ctx, (tl->end_index - tl->begin_index) * sizeof(Avm2GlyphPlacement));
+	const double k = tl->size * 20.0 / f->units_per_em;
+	uint64_t units = 0;
+	uint32_t n = 0, i = u16_to_byte(text, tl->begin_index);
+	const uint32_t stop = u16_to_byte(text, tl->end_index);
+	while (i < stop)
+	{
+		const uint32_t cp = utf8_step(text, &i);
+		uint32_t a = 0, gi;
+		if (cp < 0x20 || !tl_face_advance(f, cp, &a)) continue;
+		if (glyph_index_of(f->outlines, cp, &gi))
+		{
+			gl[n].font = f->outlines;
+			gl[n].glyph = gi;
+			gl[n].x_twips = (int32_t) lrint((double) units * k);
+			gl[n].y_twips = 0;
+			gl[n].scale = (float) k;
+			gl[n].color = tl->color;
+			n++;
+		}
+		units += a;
+	}
+	*out = gl;
+	return n;
+}
+
 static void tl_layout_box(Avm2Context* ctx, Avm2TextLineExt* tl,
                           const Avm2String* text)
 {
@@ -8020,13 +8136,7 @@ static void tl_layout_box(Avm2Context* ctx, Avm2TextLineExt* tl,
 	uint32_t end = u16_to_byte(text, tl->end_index);
 	while (i < end && i < text->len)
 	{
-		const unsigned char* b = (const unsigned char*) text->utf8 + i;
-		uint32_t cp, n;
-		if (b[0] < 0x80) { cp = b[0]; n = 1; }
-		else if (b[0] < 0xE0) { cp = ((b[0] & 0x1Fu) << 6) | (b[1] & 0x3Fu); n = 2; }
-		else if (b[0] < 0xF0) { cp = ((b[0] & 0x0Fu) << 12) | ((b[1] & 0x3Fu) << 6) | (b[2] & 0x3Fu); n = 3; }
-		else { cp = ((b[0] & 0x07u) << 18) | ((b[1] & 0x3Fu) << 12) | ((b[2] & 0x3Fu) << 6) | (b[3] & 0x3Fu); n = 4; }
-		i += n;
+		const uint32_t cp = utf8_step(text, &i);
 		if (cp < 0x20 || cp == 0x2028 || cp == 0x2029) continue;
 		uint32_t a;
 		if (!tl_face_advance(f, cp, &a)) return;
@@ -8036,6 +8146,12 @@ static void tl_layout_box(Avm2Context* ctx, Avm2TextLineExt* tl,
 	tl->box_asc = tl_face_metric(f, size, 0) * 20.0;
 	tl->box_desc = tl_face_metric(f, size, 1) * 20.0;
 	tl->box_valid = 1;
+	Avm2Value c = avm2_get_public_property(ctx, avm2_object_value(tl->text_block), "content", 7, NULL);
+	Avm2Value ef = avm2_get_public_property(ctx, c, "elementFormat", 13, NULL);
+	tl->face = f;
+	tl->text = text;
+	tl->size = size;
+	tl->color = (uint32_t) avm2_coerce_to_number(ctx, avm2_get_public_property(ctx, ef, "color", 5, NULL)) & 0xFFFFFF;
 }
 int avm2_text_textline_box(Avm2Object* line, double* xmin, double* xmax,
                            double* ymin, double* ymax)
@@ -8063,6 +8179,18 @@ static Avm2Value tl_const_null(Avm2Activation* act) { (void) act; return avm2_nu
 static Avm2Value tl_const_i0(Avm2Activation* act) { (void) act; return avm2_integer(0); }
 static Avm2Value tl_const_im1(Avm2Activation* act) { (void) act; return avm2_integer(-1); }
 static Avm2Value tl_noop(Avm2Activation* act) { (void) act; return avm2_undefined(); }
+
+// From the roman baseline, down: the typographic ascent and descent of a line
+// whose face we know (visual/definefont4: TLF puts its first line one ascent
+// below the top of the frame). The ideographic baselines still read 0.
+static Avm2Value tl_get_baseline_position(Avm2Activation* act)
+{
+	const Avm2TextLineExt* tl = this_tl(act);
+	const Avm2String* b = avm2_coerce_to_string(act->ctx, arg_or_undef(act, 0));
+	if (tl == NULL || !tl->box_valid) return avm2_number(0.0);
+	return avm2_number(tl_str_eq(b, "ascent") ? -tl->box_asc / 20.0
+	                 : tl_str_eq(b, "descent") ? tl->box_desc / 20.0 : 0.0);
+}
 
 static Avm2Value tl_get_rotate0(Avm2Activation* act)
 {
@@ -8442,9 +8570,9 @@ static Avm2Value tb_ctor(Avm2Activation* act)
 }
 
 // --- the layout core -------------------------------------------------------
-// createTextLine splits on line separators and NOTHING else: `width` is
-// recorded as specifiedWidth and never consulted for breaking, the break keeps
-// its separator, and a trailing empty segment yields no line. No graded line
+// createTextLine splits on line separators, and at `width` only when the face is
+// an embedded DefineFont4 (tl_wrap; visual/definefont4 in FP32). A break keeps
+// its separator, and a trailing empty segment yields no line. No other graded line
 // reads textWidth/ascent/atomCount, so no glyph or font resolution is
 // involved — lines are created successfully against a font that cannot resolve.
 
@@ -8640,6 +8768,7 @@ static Avm2Value tb_do_create_text_line(Avm2Activation* act, Avm2Object* prev,
 		tb->creation_result = fte_lit(ctx, "complete");
 		return avm2_null();
 	}
+	next = tl_wrap(ctx, self, text, pos, next, width);
 	Avm2Object* line = avm2_display_new_textline(ctx);
 	if (line == NULL) return avm2_null();
 	Avm2TextLineExt* tl = textline_ext_of(line);
@@ -8788,6 +8917,7 @@ static Avm2Value tb_recreate_text_line(Avm2Activation* act)
 		if (tbx != NULL) tbx->creation_result = fte_lit(ctx, "complete");
 		return avm2_null();
 	}
+	next = tl_wrap(ctx, this_obj(act), text, pos, next, width);
 	tl_release(ctx, tlv.u.obj);
 	tl_reset_display_state(ctx, tlv.u.obj);
 	tl->validity = fte_lit(ctx, "valid");
@@ -8911,7 +9041,7 @@ void avm2_text_init_textline_class(Avm2Context* ctx, Avm2Class* textline)
 	avm2_builtin_add_getter(ctx, textline, "hasGraphicElement", tl_const_false);
 	avm2_builtin_add_getter(ctx, textline, "hasTabs", tl_get_has_tabs);
 	avm2_builtin_add_getter(ctx, textline, "atomCount", tl_get_atom_count);
-	avm2_builtin_add_method(ctx, textline, "getBaselinePosition", tl_const_0);
+	avm2_builtin_add_method(ctx, textline, "getBaselinePosition", tl_get_baseline_position);
 	avm2_builtin_add_method(ctx, textline, "getAtomIndexAtPoint", tl_const_im1);
 	avm2_builtin_add_method(ctx, textline, "getAtomIndexAtCharIndex",
 	                        tl_get_atom_index_at_char_index);

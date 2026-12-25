@@ -627,6 +627,16 @@ size_t ng_font_get_glyph_base(int font_idx)
 // render glyph shapes must skip it (reading glyph_data at its glyph indices is
 // out of bounds, e.g. for trace-only SWFs whose glyph_data is a 1-element
 // placeholder).
+// Name and style of a font slot; the name stays valid until fonts are registered.
+int ng_font_get_style(int font_idx, const char** name, int* bold, int* italic)
+{
+	if (font_idx < 0 || (size_t) font_idx >= ng_font_count) return 0;
+	*name = ng_fonts[font_idx].name;
+	*bold = ng_fonts[font_idx].bold;
+	*italic = ng_fonts[font_idx].italic;
+	return 1;
+}
+
 int ng_font_is_builtin(int font_idx)
 {
 	if (font_idx < 0 || (size_t)font_idx >= ng_font_count) return 0;

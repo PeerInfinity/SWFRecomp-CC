@@ -2077,5 +2077,16 @@
   "reason": "The upstream golden is not Flash Player 32 output: every pixel is (218, 255, 193), Flash gives (217, 255, 192) on both platforms.",
   "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s33 translucent paint",
   "added": "2026-12-25"
+ },
+ {
+  "test": "text/style_changes_in_html",
+  "file": "output.expected.png",
+  "upstream_sha256": "8bd225f5d4e28b534386ffc04b50dd5d498acc50846da0d5d2c09e02d061100d",
+  "fix": "text/style_changes_in_html/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 (Linux) capture SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/w1-local-oracles/w2-lowq-land/screen/text_style_changes_in_html.lnx.low.png",
+  "reason": "Embedded fonts only. The upstream golden differs from Flash in 24,446 channels.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s33 Device text",
+  "added": "2026-12-25"
  }
 ]

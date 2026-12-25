@@ -352,6 +352,8 @@ def _parse_subtest_image_comparisons(data, subtests, ignored_upstream):
             cfg["png_name"] = cmp_name
             cfg["subtest"] = sub_name
             cfg["msaa"] = msaa if msaa is not None else 4
+            if isinstance(po, dict) and po.get("runtime") == "AIR":
+                cfg["air"] = True
             # A subtest's OWN known_failure marks its comparisons (as a
             # per-comparison known_failure does). A top-level known_failure is
             # not propagated: for a non-subtest test it never marks the image
@@ -1455,6 +1457,9 @@ def get_max_execution_duration(test_dir):
     return 0
 
 
+RUNTIME_AIR_OVERRIDE = None  # set while rebuilding a [subtests] variant
+
+
 def get_runtime_is_air(test_dir):
     """True when test.toml sets `[player_options] runtime = "AIR"`.
 
@@ -1465,11 +1470,45 @@ def get_runtime_is_air(test_dir):
     unconditionally trades one test for the other, so the runtime gates on
     -DSWF_RUNTIME_AIR.
     """
+    if RUNTIME_AIR_OVERRIDE is not None:
+        return RUNTIME_AIR_OVERRIDE
     toml_path = test_dir / "test.toml"
     if not toml_path.exists():
         return False
-    return bool(re.search(r'^\s*runtime\s*=\s*"AIR"\s*$',
-                          toml_path.read_text(), re.MULTILINE))
+    # The top-level table only: a `[subtests.X]` that asks for AIR says nothing
+    # about the other subtests (visual/edittext/edittext_selection_color).
+    try:
+        with open(toml_path, "rb") as f:
+            po = tomllib.load(f).get("player_options")
+    except Exception:
+        return False
+    return isinstance(po, dict) and po.get("runtime") == "AIR"
+
+
+def get_freetype_fonts(test_dir):
+    """The SWF_DEVICE_FT_FONTS value (src/rendering/device_freetype.c) of a test
+    whose top-level `[player_options]` says `device_font_renderer = "freetype"`:
+    its [fonts.*] faces, one a line. "" for every other test."""
+    try:
+        with open(test_dir / "test.toml", "rb") as f:
+            data = tomllib.load(f)
+    except Exception:
+        return ""
+    if (data.get("player_options") or {}).get("device_font_renderer") != "freetype":
+        return ""
+    faces = [(f["family"], int(bool(f.get("bold"))), int(bool(f.get("italic"))),
+              (test_dir / f["path"]).resolve())
+             for f in (data.get("fonts") or {}).values()
+             if isinstance(f, dict) and "family" in f and "path" in f]
+    # `_sans` and its like: the first declared family of the [default_fonts] list.
+    defaults = data.get("default_fonts") or {}
+    for key, alias in (("sans", "_sans"), ("serif", "_serif"), ("typewriter", "_typewriter")):
+        for family in defaults.get(key) or []:
+            rows = [f for f in faces if f[0].lower() == family.lower()]
+            faces += [(alias, *f[1:]) for f in rows]
+            if rows:
+                break
+    return "\n".join("\t".join(map(str, f)) for f in faces)
 
 
 def get_player_mode_is_release(test_dir):
@@ -3699,6 +3738,7 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
     mode_defines = []
     mode_includes = []
     mode_libs = []
+    freetype_flags = []  # for device_freetype.c alone
     if mode == "graphics":
         # Full graphics native: NO_GRAPHICS NOT defined; OFFSCREEN_RENDER
         # tells render_webgpu.c to skip SDL3 / browser paths.
@@ -3760,6 +3800,24 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
         # Nothing is drawn, but scripts can read the stage quality.
         if get_msaa_samples(test_dir) == 1:
             early_defines.append("-DMSAA_SAMPLES=1")
+
+    # Flash-on-Linux device text. The file is added only for the tests that
+    # ask for it; the runtime refers to it weakly, so no other test's
+    # compile or link command changes.
+    if get_freetype_fonts(test_dir):
+        try:
+            ft_cflags = subprocess.check_output(
+                ["pkg-config", "--cflags", "freetype2"], stderr=subprocess.DEVNULL,
+            ).decode().split()
+            ft_libs = subprocess.check_output(
+                ["pkg-config", "--libs", "freetype2"], stderr=subprocess.DEVNULL,
+            ).decode().split()
+            shutil.copy2(SWFMODERN / "src/rendering/device_freetype.c", build_dir)
+            freetype_flags = ft_cflags
+            mode_libs.extend(ft_libs)
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            print(f"WARNING: {test_dir.name} asks for FreeType device text; "
+                  "libfreetype-dev is not installed, drawing outlines")
 
     # Archipelago (opt-in via WITH_AP=1): define WITH_AP + add APCpp include for
     # the C sources, and collect the prebuilt static libs for the link step.
@@ -3925,6 +3983,8 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
                         and not (_browser and f == "-DHEADLESS_RENDER_ENABLED")),
                       *(browser_flags if _browser else common_flags),
                       *(f for f in extra_defines if _define_name(f) in _needed)]
+            if src.name == "device_freetype.c":
+                _flags = [*_flags, *freetype_flags]
             # The Flex framework inside a `.swz` is ~20 MB of generated C in one
             # file: 187 s at -O2, 45 s at -O0. The tests only look classes up.
             if "_swz_" in src.name and src.name.endswith("_methods.c"):
@@ -5002,27 +5062,41 @@ def _fmt_phases(pt):
     return f" [{' '.join(parts)}]" if parts else ""
 
 
+def _main_build_key(test_dir):
+    """(MSAA, AIR) of the build the row's main run uses."""
+    return (get_msaa_samples(test_dir),
+            get_runtime_is_air(test_dir)
+            or bool((current_row_variant(test_dir) or {}).get("air")))
+
+
+def _comparison_build_key(cfg, main):
+    """(MSAA, AIR) a picture needs. Only a [subtests] picture can differ from
+    the main build."""
+    return (cfg.get("msaa", main[0]),
+            bool(cfg.get("air")) if "subtest" in cfg else main[1])
+
+
 def _rerun_subtest_variants(test_dir, num_frames, build_dir, args,
                             image_comparisons, run_env, event_file):
-    """Rebuild + rerun once per [subtests] MSAA that differs from the main
-    build, capturing only that variant's comparisons into build_dir."""
-    global MSAA_OVERRIDE
-    main_msaa = get_msaa_samples(test_dir)
-    by_msaa = {}
+    """Rebuild + rerun once per [subtests] (MSAA, AIR) pair that differs from the
+    main build, capturing only that variant's comparisons into build_dir."""
+    global MSAA_OVERRIDE, RUNTIME_AIR_OVERRIDE
+    main = _main_build_key(test_dir)
+    by_key = {}
     for cmp_name, cfg in image_comparisons.items():
-        m = cfg.get("msaa", main_msaa)
-        if m != main_msaa:
-            by_msaa.setdefault(m, []).append(cmp_name)
-    for msaa, names in sorted(by_msaa.items()):
-        vdir = build_dir / f"variant_msaa{msaa}"
+        key = _comparison_build_key(cfg, main)
+        if key != main:
+            by_key.setdefault(key, []).append(cmp_name)
+    for (msaa, air), names in sorted(by_key.items()):
+        vdir = build_dir / f"variant_msaa{msaa}{'_air' if air else ''}"
         vdir.mkdir(exist_ok=True)
-        MSAA_OVERRIDE = msaa
+        MSAA_OVERRIDE, RUNTIME_AIR_OVERRIDE = msaa, air
         try:
             ok, _err = compile_native(test_dir, num_frames, vdir, mode=args.mode,
                                       has_image_comparisons=True, asan=args.asan,
                                       use_ccache=not args.no_ccache)
         finally:
-            MSAA_OVERRIDE = None
+            MSAA_OVERRIDE = RUNTIME_AIR_OVERRIDE = None
         if not ok:
             continue
         env = dict(run_env)
@@ -5452,11 +5526,13 @@ def main():
             if shared_objects:
                 prepare_so_store(test_dir, so_store, shared_objects)
                 run_env["SWF_SO_STORE_DIR"] = str(so_store)
+            if ft_fonts := get_freetype_fonts(test_dir):
+                run_env["SWF_DEVICE_FT_FONTS"] = ft_fonts
             if has_image_cmps and args.uses_dawn:
                 triggers = []
-                main_msaa = get_msaa_samples(test_dir)
+                main_key = _main_build_key(test_dir)
                 for cmp_name, cmp_config in image_comparisons.items():
-                    if cmp_config.get("msaa", main_msaa) != main_msaa:
+                    if _comparison_build_key(cmp_config, main_key) != main_key:
                         continue  # captured by a rebuilt variant below
                     trig = cmp_config["trigger"]
                     if trig[0] == "last_frame":

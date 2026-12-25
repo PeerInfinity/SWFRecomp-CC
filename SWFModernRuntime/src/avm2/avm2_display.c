@@ -21424,6 +21424,7 @@ int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double wo
 #if defined(OFFSCREEN_RENDER) || (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))
 
 #include <renderer.h>
+#include <rendering/device_freetype.h>
 #include <libswf/swf.h>
 #ifdef OFFSCREEN_RENDER
 #include <libswf/capture.h>
@@ -22016,6 +22017,7 @@ uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
                                       int32_t out_clip[4]);
 float avm2_edittext_device_layout_sx(Avm2Context* ctx, Avm2Object* tf_obj,
                                      int32_t* out_off_x);
+uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2GlyphPlacement** out);
 uint32_t avm2_statictext_collect_glyphs(Avm2Context* ctx,
                                         const Avm2StaticTextData* st,
                                         Avm2GlyphPlacement** out);
@@ -22175,8 +22177,9 @@ static void avm2_draw_border_line(double ax, double ay, double bx, double by,
 // them to stage twips, then EditTextPixelSnapping runs on the resulting
 // translation exactly as it does for the box.
 static void avm2_render_underlines(const int32_t* u, uint32_t n,
-                                   const Mat* world, double alpha)
+                                   const Mat* world, double alpha, int device_ft)
 {
+	const double px = avm2_text_device_twip();
 	for (uint32_t i = 0; i < n; i++)
 	{
 		double lx = (double) u[i * 4 + 0], ly = (double) u[i * 4 + 1];
@@ -22190,6 +22193,13 @@ static void avm2_render_underlines(const int32_t* u, uint32_t n,
 		double ax = world->a * lx + world->c * ly + world->tx;
 		double ay = world->b * lx + world->d * ly + world->ty;
 		double sa = world->a * lw, sb = world->b * lw;
+		if (device_ft)   // with the pens of the glyphs (from_shumway/captions)
+		{
+			ax = device_ft_pen(ax / px) * px;
+			ay = device_ft_pen(ay / px) * px;
+		}
+		else
+		{
 #if MSAA_SAMPLES == 1
 		ax = tw_round_to_device_px(ax);
 		ay = tw_round_to_device_px(ay);
@@ -22203,6 +22213,7 @@ static void avm2_render_underlines(const int32_t* u, uint32_t n,
 			sb = nearbyint(sb / d - 0.35) * d;
 		}
 #endif
+		}
 		// Same emulate_line_as_rect the rotated border falls back to: a
 		// 1-DEVICE-pixel rect fitted between the two transformed endpoints,
 		// offset by HALF_PX along the line and its normal.
@@ -22699,6 +22710,35 @@ static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
 	free(batch);
 }
 
+// Device text as Flash on Linux draws it (rendering/device_freetype.h), for a test
+// that asks for it. 0 = a face is not declared there; the outlines are drawn then.
+static int avm2_render_device_ft(const Avm2GlyphPlacement* gl, uint32_t n,
+                                 const Mat* world, uint32_t cxid)
+{
+	if (device_ft_draw == NULL || n == 0) return 0;
+	for (uint32_t i = 0; i < n; i++)
+		if (gl[i].font == NULL || !device_ft_has_face(gl[i].font->name, gl[i].font->bold, gl[i].font->italic))
+			return 0;
+	DeviceFtGlyph* g = (DeviceFtGlyph*) malloc((size_t) n * sizeof(*g));
+	if (g == NULL) return 0;
+	const double px = ((context != NULL && context->stage_scale > 0.0f) ? (double) context->stage_scale : 1.0) / 20.0;
+	for (uint32_t i = 0; i < n; i++)
+	{
+		const Avm2FontData* fd = gl[i].font;
+		g[i].family = fd->name;
+		g[i].bold = fd->bold;
+		g[i].italic = fd->italic;
+		g[i].code = fd->codes[gl[i].glyph];
+		g[i].size_px = (float) (gl[i].scale * fd->em_square * world->d * px);
+		g[i].x = device_ft_pen((world->a * gl[i].x_twips + world->tx) * px);
+		g[i].y = device_ft_pen((world->d * gl[i].y_twips + world->ty) * px);
+		g[i].rgb = gl[i].color;
+	}
+	device_ft_draw(g, n, (float) (px * 20.0), cxid);
+	free(g);
+	return 1;
+}
+
 // EditText/TextField GPU entry: collect the field's laid-out glyphs, draw via the
 // shared avm2_render_glyphs. Thin wrapper (unchanged dispatch from
 // avm2_render_node for ext->edittext).
@@ -22810,7 +22850,10 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 		g_avm2_glyph_adv = avm2_text_advanced(ext->edittext);
 		g_avm2_glyph_field = 1;
 #endif
-		if (!clip_empty) avm2_render_glyphs(ctx, gl, n, gxid, cxid);
+		const int device_ft = !clip_empty && avm2_text_is_device_font(ext->edittext)
+		                      && avm2_render_device_ft(gl, n, &gworld, cxid);
+		if (!clip_empty && !device_ft)
+			avm2_render_glyphs(ctx, gl, n, gxid, cxid);
 #if MSAA_SAMPLES == 1
 		g_avm2_glyph_low = 0;
 		g_avm2_glyph_adv = 0;
@@ -22821,7 +22864,7 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 		// glyphs). They go through the IDENTITY slot because the geometry is
 		// already stage twips — like the border, their thickness must not be
 		// transformed by the field matrix.
-		if (un > 0) avm2_render_underlines(ul, un, &gworld, alpha);
+		if (un > 0) avm2_render_underlines(ul, un, &gworld, alpha, device_ft);
 		if (has_clip) renderer_end_clip(context);
 	}
 	// Caret last, outside the field mask (Ruffle replays draw_caret_command
@@ -22882,6 +22925,26 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 	g_avm2_glyph_adv = 0;
 #endif
 	heap_free(ctx->app, gl);
+}
+
+// flash.text.engine.TextLine with a DefineFont4 face (visual/definefont4).
+static void avm2_render_textline(Avm2Context* ctx, Avm2Object* obj, const Mat* world, double alpha)
+{
+	Avm2GlyphPlacement* gl = NULL;
+	const uint32_t n = avm2_textline_collect_glyphs(ctx, obj, &gl);
+	if (n > 0)
+	{
+		uint32_t xid = 0, cxid = 0;
+		avm2_text_slots(world, alpha, &xid, &cxid);
+#if MSAA_SAMPLES == 1
+		g_avm2_glyph_low = 1;
+#endif
+		avm2_render_glyphs(ctx, gl, n, xid, cxid);
+#if MSAA_SAMPLES == 1
+		g_avm2_glyph_low = 0;
+#endif
+	}
+	if (gl != NULL) heap_free(ctx->app, gl);
 }
 
 // ---------------------------------------------------------------------------
@@ -24848,6 +24911,9 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 		// Native timeline static text (DefineText/2 -> StaticText) glyphs.
 		if (ext->statictext != NULL)
 			avm2_render_statictext(ctx, obj, &draw_world, alpha);
+
+		if (obj->cls == g_textline_class && g_textline_class != NULL)
+			avm2_render_textline(ctx, obj, &draw_world, alpha);
 
 		// T4: script-drawn Graphics geometry (independent of a timeline shape).
 		avm2_render_graphics(ctx, obj, &draw_world, alpha);

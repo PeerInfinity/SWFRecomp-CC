@@ -967,6 +967,12 @@ typedef struct Avm2TextLineExt
 	// TextLine's display bounds when box_valid (avm2_text_textline_box).
 	uint8_t box_valid;
 	double box_w, box_asc, box_desc;
+	// What the painter draws, kept from the line's creation: a released line
+	// has no block any more but stays on the screen.
+	const Avm2Cff4FontData* face;
+	const Avm2String* text;         // the BLOCK's text; begin/end index into it
+	double size;
+	uint32_t color;
 } Avm2TextLineExt;
 // TextLine self bounds (twips); returns 0 when the line has no laid-out box.
 int avm2_text_textline_box(Avm2Object* line, double* xmin, double* xmax,

@@ -19,6 +19,7 @@
 
 #ifndef NO_GRAPHICS
 #include <renderer.h>
+#include <rendering/device_freetype.h>
 extern RenderContext* context;
 #endif
 
@@ -9268,11 +9269,20 @@ static s32 tf_kern_units(const TextFieldGlyphInfo* info, int run_idx, int kfont_
 
 // Ruffle core/src/html/layout.rs newline(): the line pitch is max_ascent + max_descent
 // + leading, each metric truncated to whole twips (core/src/font.rs FontMetrics).
+// 1 while a field's device text is drawn with FreeType: FP32 then lays its lines out
+// with FreeType's size metrics, the ascent and the descent each rounded up to a pixel
+// (regression/avm1_textfield_layout_v8: 12 px Liberation Serif lines are 14 px apart).
+static int g_tf_ft_lines = 0;
+static inline float tf_line_extent_twips(float em_units, float scale)
+{
+	const float t = (float)(s32)(em_units * scale);
+	return g_tf_ft_lines ? ceilf(t / 20.0f) * 20.0f : t;
+}
 static inline float tf_line_pitch_twips(s16 ascent, s16 descent, int em_square,
                                         u16 font_height, s32 leading_twips)
 {
 	float s = (float)font_height / (float)em_square;
-	return (float)((s32)((float)ascent * s) + (s32)((float)descent * s)) + (float)leading_twips;
+	return tf_line_extent_twips(ascent, s) + tf_line_extent_twips(descent, s) + (float)leading_twips;
 }
 
 // ---------------------------------------------------------------------------
@@ -9739,6 +9749,41 @@ static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
 #endif
 }
 
+// The device glyphs of the field being drawn, in a build with FreeType device text.
+static DeviceFtGlyph* g_tf_ft;
+static u32 g_tf_ft_n, g_tf_ft_cap;
+
+// 0 = the face has no FreeType face, or the build has no FreeType.
+static int tf_ft_push(int font_idx, u16 cp, float em_twips, float x_twips, float y_twips, u32 rgb)
+{
+	if (device_ft_draw == NULL) return 0;
+	const char* name; int bold, italic;
+	if (!ng_font_get_style(font_idx, &name, &bold, &italic) || !device_ft_has_face(name, bold, italic)) return 0;
+	if (g_tf_ft_n == g_tf_ft_cap) {
+		const u32 cap = g_tf_ft_cap ? g_tf_ft_cap * 2 : 256;
+		DeviceFtGlyph* p = (DeviceFtGlyph*) realloc(g_tf_ft, cap * sizeof(*p));
+		if (p == NULL) return 0;
+		g_tf_ft = p;
+		g_tf_ft_cap = cap;
+	}
+	const float px = ((context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f) / 20.0f;
+	DeviceFtGlyph* g = &g_tf_ft[g_tf_ft_n++];
+	g->family = name; g->bold = bold; g->italic = italic;
+	g->code = cp;
+	g->size_px = em_twips * px;
+	g->x = device_ft_pen(x_twips * px);
+	g->y = device_ft_pen(y_twips * px);
+	g->rgb = rgb & 0xFFFFFFu;
+	return 1;
+}
+
+static void tf_ft_flush(void)
+{
+	if (g_tf_ft_n == 0) return;
+	device_ft_draw(g_tf_ft, g_tf_ft_n, (context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f, 0);
+	g_tf_ft_n = 0;
+}
+
 static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void* user_data)
 {
 	GEN_EXTERN_SHAPE_DATA;
@@ -9896,7 +9941,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	}
 	float baseline_scale = (float)baseline_fh / (float)em_square;
 	// Ruffle FontMetrics::ascent truncates to whole twips (font.rs:280).
-	float y_pos = info->y * 20.0f + bymin_off + (float)(s32)((float)ascent * baseline_scale) + gutter_twips;
+	float y_pos = info->y * 20.0f + bymin_off + tf_line_extent_twips(ascent, baseline_scale) + gutter_twips;
 	// Author-set vertical scroll (TextField.scroll, or a mouse-wheel notch):
 	// Ruffle draws the layout translated up by the top of line `scroll - 1`
 	// (edit_text.rs render_self, `scroll_offset`), clipped to the field box.
@@ -9916,7 +9961,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	// s27 w2-avm1-text-layout: line 0's baseline and its ascent, so a glyph's
 	// pen position splits into Ruffle's three composed translations.
 	const float tf_y0_base = y_pos;
-	const float tf_asc0 = (float)(s32)((float)ascent * baseline_scale);
+	const float tf_asc0 = tf_line_extent_twips(ascent, baseline_scale);
 
 	// Per-glyph vertex buffer. SWF glyphs are stored as triangulated fills in
 	// shape_data, and complex glyphs can hold many vertices (e.g. Bitstream
@@ -10330,7 +10375,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	if (sb_n > 0) {
 		float pitch = tf_line_pitch_twips(ascent, descent, em_square, info->font_height, info->leading_twips);
 		float s_fh = (float)info->font_height / (float)em_square;
-		float asc_desc = (float)((s32)((float)ascent * s_fh) + (s32)((float)descent * s_fh));
+		float asc_desc = tf_line_extent_twips(ascent, s_fh) + tf_line_extent_twips(descent, s_fh);
 		float target = info->h * 20.0f - 2.0f * gutter_twips;
 		for (int k = 1; pitch > 0.0f && k < 100000; k++) {
 			if ((float)k * pitch + asc_desc > target) { cull_from = hidden_lines + k; break; }
@@ -10424,14 +10469,11 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		if (glyph_idx < 0) continue; // missing glyph — skip
 
 		float scale = (float)cur_fh / (float)run_em;
-		// s24 w2-text-pitch: Ruffle colours glyphs with a colour
-		// transform, set_mult_color -> Fixed8::from_f32(c / 255.0) (truncated
-		// to 1/256), so 0x99 draws as 152 and 0xCC as 203 (font_like.rs:98).
-#define TF_FIXED8_MULT(c) ((float)(s32)(((float)(c) / 255.0f) * 256.0f) / 256.0f)
-		float r = TF_FIXED8_MULT((cur_color >> 16) & 0xFF);
-		float g = TF_FIXED8_MULT((cur_color >> 8) & 0xFF);
-		float b = TF_FIXED8_MULT(cur_color & 0xFF);
-#undef TF_FIXED8_MULT
+		// Flash paints the exact colour byte (text/style_changes_in_html in FP32:
+		// 0xFF99CC is 255,153,204); Ruffle's Fixed8 multiply gives 152 and 203.
+		float r = (float)((cur_color >> 16) & 0xFF) / 255.0f;
+		float g = (float)((cur_color >> 8) & 0xFF) / 255.0f;
+		float b = (float)(cur_color & 0xFF) / 255.0f;
 		// Selected glyphs draw white over the black selection box (see the
 		// selection block above). caret_count was bumped for THIS char already.
 		if (sel_invert_lo >= 0 && (int)caret_count - 1 >= sel_invert_lo
@@ -10448,6 +10490,17 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		//    global (the OFFSCREEN_RENDER layout turns that OOB into a SIGABRT).
 		// Bound-check against the actual glyph_data length (4 u32 per glyph).
 		// The pen still advances below for layout either way.
+		if (info->device_font && line_no >= hidden_lines && line_no < cull_from) {
+			const int white = (r == 1.0f && g == 1.0f && b == 1.0f);
+			float ft_x = x_pos, ft_y = y_pos, ft_em = (float)cur_fh;
+			if (tf_mm) {
+				const float lx = x_pos - tf_lx, ly = y_pos - tf_y0_base + tf_asc0;
+				ft_x = tf_m2[4] + tf_m2[0] * lx + tf_m2[2] * ly;
+				ft_y = tf_m2[5] + tf_m2[1] * lx + tf_m2[3] * ly;
+				ft_em *= tf_m2[3];
+			}
+			(void) tf_ft_push(run_font_idx, cp, ft_em, ft_x, ft_y, white ? 0xFFFFFFu : cur_color);
+		}
 		if (line_no >= hidden_lines && line_no < cull_from
 		    && !ng_font_is_builtin(run_font_idx) && (4 * global_idx + 1) < glyph_data_entries) {
 		// glyph_base is already a COMBINED glyph index (tagDefineFontGlyphBase
@@ -10587,6 +10640,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		}
 	}
 	tf_cov_flush();   // s29 w2-text-coverage-land: the field's batched coverage runs
+	tf_ft_flush();
 	#undef MAX_TF_PARAGRAPHS_ROOM
 #undef TF_RESOLVE_RUN_FONT
 #undef TF_TAB_REF
@@ -10655,9 +10709,14 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 // s30 w2-lowq-land: g_tf_low_adv_ceil_q lives for one field's layout only.
 static void textfield_glyph_render_cb(const TextFieldGlyphInfo* info, void* user_data)
 {
+	const char* name; int bold, italic;
 	g_tf_low_adv_ceil_q = 0.0f;
+	g_tf_ft_lines = device_ft_draw != NULL && info->device_font
+		&& ng_font_get_style(ng_find_font_with_metrics(info->font_id), &name, &bold, &italic)
+		&& device_ft_has_face(name, bold, italic);
 	textfield_glyph_render_cb_impl(info, user_data);
 	g_tf_low_adv_ceil_q = 0.0f;
+	g_tf_ft_lines = 0;
 }
 
 // Helper: render a single drawing path (fill + stroke), handling gradients

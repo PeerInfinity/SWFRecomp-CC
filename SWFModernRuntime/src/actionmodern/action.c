@@ -12,6 +12,7 @@
 #include <stroke_outline.h> // thick outlines and their holes; stroke_snap.h, both shared with AVM2
 #include <fixed16_matrix.h>  // 16.16 transform setters + matrix inverse, shared with AVM2
 #include <gradient_ramp.h>  // w2-gfx-gradient: Ruffle CommonGradient::new ramp walk
+#include <rendering/device_freetype.h>
 #include <pixel_dissolve.h> // pixelDissolve's visiting order, shared with AVM2
 #include <flash_color_matrix.h> // un-premultiply table, colour matrix, shared with AVM2
 #include <html_img.h>       // w2-htmltext: shared AVM1/AVM2 htmlText <img> rules
@@ -36488,6 +36489,22 @@ static int tf_is_editable(ASObject* props)
 	return (ty->str_size == 5 && tyu != NULL && tyu[0] == 'i') ? 1 : 0;
 }
 
+// The declared device face (test.toml [fonts.*]) that draws a device field's text in
+// a build with FreeType device text (rendering/device_freetype.h); 0 = no such face,
+// or any other build. `name` NULL = the field's own font, font_id 0 = none given.
+static u16 tfDefaultDeviceFontId(void);
+static u16 tf_ft_face(u16 font_id, const char* name, int bold, int italic)
+{
+	if (device_ft_draw == NULL) return 0;
+	if (name == NULL && font_id != 0) {
+		name = ng_getFontName(font_id);
+		bold = ng_getFontBold(font_id);
+		italic = ng_getFontItalic(font_id);
+	}
+	const u16 id = (name != NULL && name[0] != '\0') ? ng_resolveDeviceFontId(name, bold, italic) : 0;
+	return id != 0 ? id : tfDefaultDeviceFontId();
+}
+
 // Iterate text fields and provide glyph rendering info (text content, font, color).
 int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 {
@@ -36533,7 +36550,9 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 				int embed = (ef && ef->type == ACTION_STACK_VALUE_BOOLEAN &&
 				             ef->data.numeric_value != 0);
 				embed_fonts = embed;
-				if (!embed) {
+				const u16 ft_face = embed ? 0 : tf_ft_face(font_id, NULL, 0, 0);
+				if (ft_face != 0) font_id = ft_face;
+				else if (!embed) {
 					const char* fname = ng_getFontName(font_id);
 					if (fname == NULL || fname[0] != '_') {
 						int dev = ng_find_device_fallback_font();
@@ -36641,6 +36660,8 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 					    && _rf != font_id)
 						_tfg_runs[ri].font_id = _rf;
 				}
+				if (!embed_fonts && r->font_name[0] != '\0')
+					_tfg_runs[ri].font_id = tf_ft_face(0, r->font_name, r->bold, r->italic);
 				// SWF 8 and below: a run whose style is not embedded draws
 				// nothing and takes no room.
 				if (embed_fonts && tf_html_run_font_missing(r))
@@ -36841,6 +36862,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		info.mc = (void*)mc;
 		info.device_font = (mc->ng_textfield_idx >= 0
 		    && !(ng_getTextFieldFlags(mc->ng_textfield_idx) & 0x0080)) ? 1 : 0;
+		if (device_ft_draw != NULL) info.device_font = !embed_fonts;
 		{
 			// s27 w1-text-wordwrap (landed s27 w2-avm1-text-layout): the same `wordWrap` read the
 			// metric path uses (actionTextFieldMetric's word_wrap).
@@ -37163,6 +37185,8 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 					otf_html_runs[ri].bullet = 0;
 					otf_html_runs[ri].font_id =
 						((tf_flags & 0x0080) && tf_html_run_font_missing(r)) ? TF_RUN_FONT_NONE : 0;
+					if (!(tf_flags & 0x0080) && r->font_name[0] != '\0')
+						otf_html_runs[ri].font_id = tf_ft_face(0, r->font_name, r->bold, r->italic);
 					otf_html_runs[ri].kerning = r->kerning ? 1 : 0;
 				}
 				emit_runs = otf_html_runs;
@@ -37197,6 +37221,10 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 		emit_run_count = 1;
 	}
 
+	if (!(tf_flags & 0x0080)) {
+		const u16 ft_face = tf_ft_face(font_id, NULL, 0, 0);
+		if (ft_face != 0) font_id = ft_face;
+	}
 	TextFieldGlyphInfo info = {0};
 	info.font_id = font_id;
 	info.font_height = font_height;

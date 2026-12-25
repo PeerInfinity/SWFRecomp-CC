@@ -1,17 +1,19 @@
 num_frames = 10
 
 [player_options]
+device_font_renderer = "freetype"
 with_renderer = { optional = false, quality = "high" }
 
 # Golden: FP32 (Linux). Guards the whole-pixel advances of the embedded SmallText
-# font at HIGH. The budget is ours: 1,995 channels, nearly all from the device
-# text, which we do not draw for a declared face; 2,274 with exact advances.
+# font at HIGH, and device text drawn with FreeType: the wrapped lines below the
+# first one (device text alone) match to 1 level. The budget is ours: 669 channels,
+# in the first line, where the embedded HIGH glyphs lie over each other.
 [image_comparisons.output]
 tolerance = 16
-max_outliers = 2100
+max_outliers = 700
 
 # The device lines need a face with the metrics of Times New Roman, which the
-# capture used. This is Liberation Serif (SIL OFL 1.1) cut to ASCII and renamed.
+# capture used. This is Liberation Serif (SIL OFL 1.1) cut to ASCII and renamed, with its hinting.
 [default_fonts]
 serif = ["Times New Roman"]
 
