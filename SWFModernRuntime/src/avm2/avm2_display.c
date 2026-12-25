@@ -21227,6 +21227,15 @@ static int avm2_flat_matrix(Avm2Context* ctx, Avm2Object* obj, const Avm2Object*
 	return 1;
 }
 
+// Does the bitmap of a turned object take the alpha arm for its mask? The object counts
+// as cached, so it does when the mask is (FP32, session 33's capture turned_masks: a filter
+// or cacheAsBitmap on the mask). LOW still cuts it with the stencil.
+static int avm2_flat_alpha_mask(Avm2Context* ctx, const Avm2DisplayObjectExt* ext)
+{
+	const Avm2DisplayObjectExt* me = MSAA_SAMPLES != 1 && ext->mask != NULL ? avm2_display_ext_of(ctx, ext->mask) : NULL;
+	return me != NULL && !me->is_3d && avm2_is_bitmap_cached(ext->mask, me);
+}
+
 // Can everything in `obj` be painted into the bitmap of `root`? Not a turned object (it
 // has a bitmap of its own), nor what needs a layer the size of the stage: a blend mode,
 // a mask of two cached objects. `filters` is set when something in it has one.
@@ -21249,6 +21258,7 @@ static int avm2_flat_paintable(Avm2Context* ctx, Avm2Object* obj, const Avm2Obje
 		}
 	}
 	if (e->filter_count > 0) *filters = 1;
+	if (obj == root && avm2_flat_alpha_mask(ctx, e)) *filters = 1;
 	Avm2Object* state = avm2_button_state_child(e);
 	if (state != NULL && !avm2_flat_paintable(ctx, state, root, filters)) return 0;
 	for (uint32_t i = 0; i < e->render_len; i++)
@@ -23836,10 +23846,16 @@ static void avm2_render_alpha_masked(Avm2Context* ctx, Avm2Object* obj,
                                      Avm2DisplayObjectExt* mext,
                                      const Mat* parent_world,
                                      double parent_alpha,
-                                     const Avm2Cx* parent_cx)
+                                     const Avm2Cx* parent_cx,
+                                     const double mask_at[2])
 {
 	Mat mpw = mext->parent != NULL
 		? display_world_matrix(ctx, mext->parent) : mat_identity();
+	if (mask_at != NULL)   // in the bitmap of a turned object
+	{
+		mpw.tx += mask_at[0];
+		mpw.ty += mask_at[1];
+	}
 
 	Avm2Object* saved_maskee = g_avm2_alpha_maskee;
 	Avm2Object* saved_masker = g_avm2_alpha_masker;
@@ -24625,9 +24641,17 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 		    && avm2_bitmap_cache_size_ok(ctx, ext->mask))
 		{
 			avm2_render_alpha_masked(ctx, obj, ext, amext, parent_world,
-			                         parent_alpha, parent_cx);
+			                         parent_alpha, parent_cx, NULL);
 			return;
 		}
+	}
+
+	if (flat_root && !g_avm2_flat_own && g_avm2_mask_capture == 0 && obj != g_avm2_alpha_maskee
+	    && g_avm2_filter_active == 0 && avm2_flat_alpha_mask(ctx, ext))
+	{
+		avm2_render_alpha_masked(ctx, obj, ext, avm2_display_ext_of(ctx, ext->mask), parent_world,
+		                         parent_alpha, parent_cx, g_avm2_flat_mask);
+		return;
 	}
 
 	const Avm2W3 saved_w3 = g_avm2_w3, saved_w3_paint = g_avm2_w3_paint;

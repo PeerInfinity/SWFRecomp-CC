@@ -8,7 +8,7 @@ max_outliers = 420
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 4
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

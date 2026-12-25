@@ -288,7 +288,7 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // colour itself (RGBA8) in style.y.
 #if MSAA_SAMPLES != 1 && HIGH_SCAN
 #define HQS_VS "  if (out.v_style_type == 0x01u) { out.v_args = unpack4x8unorm(in.style.y); out.v_style_type = 0u; }\n" \
-"  out.v_cxform_id = cxform_id | (((in.style.x >> 20u) & 0xFFFu) << 16u);\n"
+"  out.v_cxform_id = cxform_id | (((in.style.x >> 20u) & 0xFFFu) << 16u) | ((in.style.x & 0x80000u) << 9u);\n"
 #define HQS_CXFORM_ID "(in.v_cxform_id & 0xFFFFu)"
 // Flash cuts the average to a whole level, the blend unit rounds: the paint's
 // own share is cut here, which is exact over black and closer over the rest
@@ -300,13 +300,58 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 "    let cov = f32(hq_cov) / 1024.0;\n" \
 "    if ((in.v_style_type & 0xF0u) == 0x40u && (in.v_style_id >> 16u) >= 8u) { return color * cov; }\n" \
 "    let a = color.a * cov * 255.0;\n" \
-"    let hq_a = max(select(round(a), floor(a + 0.01), in.v_cxform_id >= 0x8000000u), 1.0);\n" \
+"    let hq_a = max(select(round(a), floor(a + 0.01), (in.v_cxform_id & 0x8000000u) != 0u), 1.0);\n" \
 "    color = vec4f(floor(color.rgb * a + 0.01) / hq_a, hq_a / 255.0);\n" \
 "  }\n"
 #else
 #define HQS_VS "  out.v_cxform_id = cxform_id;\n"
 #define HQS_CXFORM_ID "in.v_cxform_id"
 #define HQS_FS ""
+#endif
+// Masks at HIGH (hqm_*): the open mask's coverage, 0 to 16 per pixel; a 1 x 1
+// texture = no mask. Style bit 0x80000 = cut on the CPU already (bit 28 of
+// v_cxform_id). hqm_uv is for a quad over the whole target.
+#if MSAA_SAMPLES != 1 && HIGH_SCAN
+#define HQM 1
+#define HQM_WGSL(group) "@group(" group ") @binding(0) var hqm_tex: texture_2d<f32>;\n" \
+"fn hqm_at(p: vec2i) -> f32 {\n" \
+"  if (all(textureDimensions(hqm_tex) == vec2u(1u))) { return 1.0; }\n" \
+"  return round(textureLoad(hqm_tex, p, 0).r * 255.0) / 16.0;\n" \
+"}\n" \
+"fn hqm_uv(uv: vec2f) -> f32 { return hqm_at(vec2i(uv * vec2f(textureDimensions(hqm_tex)))); }\n"
+#define HQM_FS "  if ((in.v_cxform_id & 0x10000000u) == 0u) {\n" \
+"    let m = hqm_at(vec2i(in.position.xy));\n" \
+"    if ((in.v_style_type & 0xF0u) == 0x40u && (in.v_style_id >> 16u) >= 8u) { color = color * m; }\n" \
+"    else { color.a = color.a * m; }\n" \
+"  }\n"
+#define HQM_CUT(c) "(" c ") * hqm_uv(uv)"
+#define HQM_ALPHA "vec4f(c.rgb, 1.0 - hqm_uv(uv) * (1.0 - c.a))"
+#define HQM_MIX(v) "mix(dst, " v ", hqm_uv(uv))"
+#define HQM_LAYOUTS 2   // groups of a compositing pipeline: its own, the mask
+#define HQM_BIND_NONE(ctx) hqm_bind_none(ctx)
+#define HQM_BIND(pass, group, bg) wgpuRenderPassEncoderSetBindGroup(pass, group, bg, 0, NULL)
+#else
+#define HQM 0
+#define HQM_WGSL(group) ""
+#define HQM_FS ""
+#define HQM_CUT(c) c
+#define HQM_ALPHA "c"
+#define HQM_MIX(v) v
+#define HQM_LAYOUTS 1
+#define hqm_bgl NULL
+#define HQM_BIND_NONE(ctx) ((void) 0)
+#define HQM_BIND(pass, group, bg) ((void) 0)
+#endif
+#if HQM
+// Masks at HIGH (before render_webgpu_draw_shape).
+struct HqmMask;
+static const struct HqmMask* hqm_now = NULL;   // what cuts the content painted now
+static int hqm_collecting = 0;                 // the masker's draws are being collected
+static u32 hqm_base = 0;                       // clip levels parked by the passes around the open one
+static WGPUBindGroupLayout hqm_bgl = NULL;
+static void hqm_init(WebGPURenderContext* ctx);
+static void hqm_bind_none(WebGPURenderContext* ctx);
+static void hqm_replay(WebGPURenderContext* ctx);
 #endif
 // Reflect / repeat gradients: Flash uses the gradient matrix's translation
 // scaled by 255/256 (shape-local; the law fits every spread cell of the probe
@@ -797,6 +842,7 @@ HQS_VS
 "}\n"
 
 static const char* fragment_wgsl =
+HQM_WGSL("3")
 "@group(0) @binding(4) var<storage, read> cxforms: array<vec4f>;\n"
 "\n"
 "@group(2) @binding(0) var gradient_tex: texture_2d<f32>;\n"
@@ -1074,6 +1120,7 @@ LOWQ_LOST_FS
 HQS_FS
 LOWQ_PREMUL_FS
 BITMAP_OBJ_OUT
+HQM_FS
 "  return color;\n"
 "}\n"
 "\n"
@@ -3774,14 +3821,20 @@ static void create_pipelines(WebGPURenderContext* ctx)
 	ctx->fragment_sampler_bgl = wgpuDeviceCreateBindGroupLayout(ctx->device, &bg2_desc);
 
 	// Render pipeline layout
-	WGPUBindGroupLayout render_bgls[3] = {
+#if HQM
+	hqm_init(ctx);
+#endif
+	WGPUBindGroupLayout render_bgls[] = {
 		ctx->vertex_storage_bgl,
 		ctx->vertex_uniform_bgl,
 		ctx->fragment_sampler_bgl,
+#if HQM
+		hqm_bgl,
+#endif
 	};
 	WGPUPipelineLayoutDescriptor pl_desc = {0};
 	pl_desc.label = WGPU_LABEL("render_pipeline_layout");
-	pl_desc.bindGroupLayoutCount = 3;
+	pl_desc.bindGroupLayoutCount = sizeof(render_bgls) / sizeof(render_bgls[0]);
 	pl_desc.bindGroupLayouts = render_bgls;
 	ctx->render_pipeline_layout = wgpuDeviceCreatePipelineLayout(ctx->device, &pl_desc);
 
@@ -4643,6 +4696,11 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 	ctx->mask_ref = 0;
 	ctx->mask_capture_depth = 0;
 	ctx->mask_save_sp = 0;
+#if HQM
+	hqm_base = 0;
+	hqm_now = NULL;
+	hqm_collecting = 0;
+#endif
 
 	turned_layers_new_frame();
 	WGPURenderPassDescriptor rp_desc = {0};
@@ -4661,6 +4719,7 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, draw_pipeline(ctx, 0));
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 
 	// Upload stage_to_ndc uniform
 	lowq_upload_stage(ctx, ctx->stage_to_ndc);
@@ -7240,6 +7299,9 @@ static int hqs_on(void)
 #if HIGH_SCAN
 	static int on = -1;
 	if (on < 0) on = lowq_scan_opt("SWF_HIGH_SCAN", HIGH_SCAN);
+#if HQM
+	if (on == 2 && (hqm_now != NULL || hqm_collecting)) return 1;   // a mask does not move with the shape
+#endif
 	return on;
 #else
 	return 0;
@@ -7540,10 +7602,18 @@ static int hqs_compose(const WebGPURenderContext* ctx, const HqsItem* it, u32 m)
 	return 1;
 }
 
+#if HQM
+static int hqm_clip(HqsItem* it, u32 m);
+#endif
+
 // Composes the items group by group: a translucent stroke starts a new one.
-static int hqs_compose_all(const WebGPURenderContext* ctx, const HqsItem* it, u32 m, const double k[7])
+static int hqs_compose_all(const WebGPURenderContext* ctx, HqsItem* it, u32 m, const double k[7])
 {
 	u32 a = 0;
+	const size_t spans = lqs_span_n;
+#if HQM
+	if (hqm_now != NULL && !hqm_clip(it, m)) return 0;
+#endif
 	hqs_set_inverse(k);
 	for (u32 i = 1; i <= m; i++)
 		if (i == m || it[i].breaks)
@@ -7551,6 +7621,7 @@ static int hqs_compose_all(const WebGPURenderContext* ctx, const HqsItem* it, u3
 			if (!hqs_compose(ctx, it + a, i - a)) return 0;
 			a = i;
 		}
+	lqs_span_n = spans;
 	return 1;
 }
 
@@ -7610,6 +7681,16 @@ static void hqs_hash(uint64_t h[2], const void* data, size_t n)
 // instead (tag.c cab_snap_in_place, m[11]).
 static int hqs_cached = 0;
 
+#if HQM
+typedef struct HqmMask   // sub-row r has the intervals iv[row[r - y0] .. row[r - y0 + 1])
+{
+	uint64_t key[2];   // of the content
+	int y0, y1;
+	u32* row; size_t row_cap;
+	int (*iv)[2]; size_t iv_cap;
+} HqmMask;
+#endif
+
 static void hqs_hash_place(uint64_t h[2], const double kd[7], u32 transform_id, u32 cxform_id, const WebGPURenderContext* ctx)
 {
 	const float a = hqs_cxform_alpha(ctx, cxform_id);
@@ -7618,6 +7699,9 @@ static void hqs_hash_place(uint64_t h[2], const double kd[7], u32 transform_id, 
 	hqs_hash(h, kd, 7 * sizeof(double));
 	hqs_hash(h, lqs_stage_o, sizeof(lqs_stage_o));
 	hqs_hash(h, &a, sizeof(a));
+#if HQM
+	if (hqm_now != NULL) hqs_hash(h, hqm_now->key, sizeof(hqm_now->key));
+#endif
 }
 
 static HqsKept* hqs_find(const uint64_t h[2])
@@ -8123,6 +8207,504 @@ static void filter_ext_note_draw(const WebGPURenderContext* ctx, size_t offset, 
 	}
 }
 
+#if HQM
+// ---------------------------------------------------------------------------
+// hqm — masks at quality=HIGH (s33 w1-high-masks).
+// Flash scans the mask on the same 4 x 4 grid as the fills, and a sub-pixel of
+// the content is painted where the mask covers that sub-pixel too: the two are
+// combined one by one, not coverage by coverage. from_shumway/acid/acid-mask,
+// Flash Player 32, summed distance over the pixels of the mask's edge, frames
+// 1 / 5 / 10: 676 / 1956 / 4476 one by one, 3072 / 3124 / 5468 with the mask's
+// coverage scaling the paint, 17340 / 10436 / 8796 with the 4-sample stencil.
+// - The masker's draws are collected instead of drawn. A masker whose edges all
+//   lie on whole pixels (most rectangles) is then drawn into the stencil as
+//   before and costs nothing more; so does one the scan cannot take.
+// - Else the stencil gets every pixel the mask touches, and the mask is kept as
+//   intervals per sub-row, cut by the mask around it. What hqs scans is cut on
+//   the CPU (hqm_clip). Everything else (text, bitmaps, turned and cached
+//   layers, filters, blends) is scaled by the mask's coverage, which the
+//   shaders read from a texture made at the first such draw and kept.
+// A mask inside an offscreen pass does not see those outside it, as in the
+// stencil: the levels of a pass start at hqm_base.
+// ---------------------------------------------------------------------------
+#define HQM_LEVELS 64
+typedef struct { HqmMask m; const HqmMask* eff; } HqmLevel;   // eff: what cuts the content of this level, NULL = the stencil alone
+typedef struct { size_t offset, n; u32 transform_id, cxform_id; } HqmDraw;
+static HqmLevel hqm_level[HQM_LEVELS];
+static struct { size_t n; double kd[7]; u32 transform_id; } g_hqm;   // the capture that is open
+static HqmDraw* hqm_draws = NULL;
+static size_t hqm_draw_cap = 0;
+
+// SWF_HIGH_MASK=0 keeps the stencil for every mask.
+static int hqm_on(void)
+{
+	static int on = -1;
+	if (on < 0) on = lowq_scan_opt("SWF_HIGH_MASK", 1);
+	return on && hqs_on();
+}
+
+// After every change of the clip level.
+static void hqm_sync(const WebGPURenderContext* ctx)
+{
+	const u32 l = hqm_base + ctx->mask_ref;
+	hqm_now = ctx->mask_ref != 0 && l < HQM_LEVELS ? hqm_level[l].eff : NULL;
+}
+
+// Another pass begins, whose stencil is its own; hqm_leave with the parked level.
+static void hqm_enter(const WebGPURenderContext* ctx) { hqm_base += ctx->mask_ref; hqm_now = NULL; }
+static void hqm_leave(const WebGPURenderContext* ctx)
+{
+	hqm_base = hqm_base > ctx->mask_ref ? hqm_base - ctx->mask_ref : 0;
+	hqm_sync(ctx);
+}
+
+// Adds triangles [0, n) to the scan. A path point rounds to the grid like that of
+// a fill; a glyph is sampled at the middle of each sub-pixel.
+static void hqm_tris(const u32* v, size_t n, const double k[7])
+{
+	for (size_t i = 0; i + 3 <= n; i += 3)
+	{
+		double P[3][2];
+		for (int c = 0; c < 3; c++)
+		{
+			float xy[2];
+			memcpy(xy, v + (i + c) * 4, sizeof(xy));
+			P[c][0] = k[0] * xy[0] + k[1] * xy[1] + k[2];
+			P[c][1] = k[3] * xy[0] + k[4] * xy[1] + k[5];
+			if (!(fabs(P[c][0]) < 1.0e7) || !(fabs(P[c][1]) < 1.0e7)) { lqs_fail = 1; return; }
+			if (v[(i + c) * 4 + 2] & 0x10000u) { P[c][0] -= 0.5; P[c][1] -= 0.5; }
+			else { P[c][0] = lqs_rhe(P[c][0]); P[c][1] = lqs_rhe(P[c][1]); }
+		}
+		lqs_poly(P, 3);
+	}
+}
+
+// Scans one draw of the masker, appended to lqs_span. 0 = it has to stay a stencil.
+static int hqm_scan(const WebGPURenderContext* ctx, size_t offset, size_t n, const double k[7])
+{
+	const int is_static = offset < ctx->dynamic_vertex_base;
+	const u32* v;
+	if (is_static) v = ctx->shape_data != NULL && !g_ext_blind ? (const u32*) ctx->shape_data + offset * 4 : NULL;
+	else v = ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4 : NULL;
+	if (v == NULL) return 0;
+	if (!is_static && g_lowq_next.path != NULL && g_lowq_next.vertex_count == n && !(v[2] & 0x10000u))
+	{
+		hqs_begin(ctx);
+		if (!g_lowq_next.stroke && g_lowq_next.n != 0 && lqs_path(g_lowq_next.path, g_lowq_next.n, -1, 0, k)
+		    && lqs_fill(g_lowq_next.nonzero)) return 1;
+	}
+	size_t at = 0;   // vertices dealt with
+#ifndef DYNAMIC_HOST
+	if (is_static && &fill_run_count != NULL && fill_run_data != NULL && path_data != NULL)
+	{
+		u32 f = 0, hi = fill_run_count;
+		while (f < hi)
+		{
+			const u32 mid = f + (hi - f) / 2;
+			if (fill_run_data[mid][0] < offset) f = mid + 1;
+			else hi = mid;
+		}
+		for (; f < fill_run_count && fill_run_data[f][0] + fill_run_data[f][1] <= offset + n; f++)
+		{
+			const u32* d = fill_run_data[f];
+			if (d[0] - offset > at) return 0;   // strokes and the like in between
+			hqs_begin(ctx);
+			if (!lqs_path((const float (*)[3]) path_data + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) || !lqs_fill((int) d[5])) return 0;
+			at = d[0] - offset + d[1];
+		}
+	}
+#endif
+	if (at == n) return 1;
+	for (size_t i = at; i < n; i++)
+		if (v[i * 4 + 2] & 0x80000000u) return 0;   // a stroke: re-expanded when it is drawn
+	hqs_begin(ctx);
+	hqm_tris(v + at * 4, n - at, k);
+	return lqs_fill(1);
+}
+
+// Draws what was collected into the stencil, the old way.
+static void hqm_replay(WebGPURenderContext* ctx)
+{
+	const size_t n = g_hqm.n;
+	hqm_collecting = 0;
+	g_hqm.n = 0;
+	g_lowq_next.path = NULL;
+	for (size_t i = 0; i < n; i++)
+		render_webgpu_draw_shape(ctx, hqm_draws[i].offset, hqm_draws[i].n, hqm_draws[i].transform_id, hqm_draws[i].cxform_id);
+}
+
+static void hqm_begin(WebGPURenderContext* ctx)
+{
+	const u32 l = hqm_base + ctx->mask_ref;
+	hqm_collecting = 0;
+	if (l >= HQM_LEVELS) return;
+	hqm_level[l].eff = ctx->mask_ref > 1 ? hqm_level[l - 1].eff : NULL;
+	if (!hqm_on()) return;
+	hqm_collecting = 1;
+	g_hqm.n = 0;
+	lqs_span_n = 0;
+}
+
+// Is this draw of the masker only a stroke? Flash masks with fills alone: a mask that is
+// a stroke hides everything (FP32, regression/avm2_mask_edges_high, cell 14).
+static int hqm_is_stroke(const WebGPURenderContext* ctx, size_t offset, size_t n)
+{
+	if (!hqm_on()) return 0;
+	if (offset >= ctx->dynamic_vertex_base)
+		return g_lowq_next.path != NULL && g_lowq_next.stroke && g_lowq_next.vertex_count == n;
+	if (ctx->shape_data == NULL || n == 0) return 0;
+	const u32* v = (const u32*) ctx->shape_data + offset * 4;
+	for (size_t i = 0; i < n; i++)
+		if (!(v[i * 4 + 2] & 0x80000000u)) return 0;
+	return 1;
+}
+
+// Takes one draw of the masker; 0 = the caller draws it into the stencil.
+static int hqm_take(WebGPURenderContext* ctx, size_t offset, size_t n, u32 transform_id, u32 cxform_id)
+{
+	if (!hqm_collecting) return 0;
+	double k[7], scale;
+	n = mask_stencil_vert_count(ctx, offset, n);
+	HqmDraw* q = (HqmDraw*) hqs_grow(hqm_draws, &hqm_draw_cap, g_hqm.n + 1, sizeof(HqmDraw));
+	if (q != NULL) hqm_draws = q;
+	const HqmDraw d = { offset, n, transform_id, cxform_id };
+	const int ok = q != NULL && hqs_affine(ctx, transform_id, g_hqm.kd, k, &scale) && hqm_scan(ctx, offset, n, k);
+	g_lowq_next.path = NULL;
+	if (!ok) { hqm_replay(ctx); return 0; }
+	g_hqm.transform_id = transform_id;
+	hqm_draws[g_hqm.n++] = d;
+	return 1;
+}
+
+static int hqm_iv_cmp(const void* a, const void* b)
+{
+	const int* p = (const int*) a; const int* q = (const int*) b;
+	return p[0] < q[0] ? -1 : p[0] > q[0];
+}
+
+// Appends the intervals that a and b share to iv; returns the new count.
+static u32 hqm_cut(int (*iv)[2], u32 n, const int (*a)[2], const int (*ae)[2], const int (*b)[2], const int (*be)[2])
+{
+	while (a < ae && b < be)
+	{
+		const int x0 = (*a)[0] > (*b)[0] ? (*a)[0] : (*b)[0], x1 = (*a)[1] < (*b)[1] ? (*a)[1] : (*b)[1];
+		if (x0 < x1) { iv[n][0] = x0; iv[n++][1] = x1; }
+		if ((*a)[1] < (*b)[1]) a++;
+		else b++;
+	}
+	return n;
+}
+
+// The collected spans, as intervals per sub-row, cut by `outer`. 0 = out of memory.
+static int hqm_build(HqmMask* m, const HqmMask* outer)
+{
+	static int (*tmp)[2] = NULL; static size_t tmp_cap = 0;
+	static u32* at = NULL; static size_t at_cap = 0;
+	int lo = 0x7FFFFFFF, hi = -0x7FFFFFFF;
+	for (size_t i = 0; i < lqs_span_n; i++)
+	{
+		if (lqs_span[i].y0 < lo) lo = lqs_span[i].y0;
+		if (lqs_span[i].y1 > hi) hi = lqs_span[i].y1;
+	}
+	if (outer != NULL && lo < outer->y0) lo = outer->y0;
+	if (outer != NULL && hi > outer->y1) hi = outer->y1;
+	if (lo >= hi) lo = hi = 0;
+	const size_t rows = (size_t) (hi - lo);
+	u32* a = (u32*) hqs_grow(at, &at_cap, rows + 2, sizeof(u32));
+	if (a == NULL) return 0;
+	at = a;
+	memset(at, 0, (rows + 2) * sizeof(u32));
+	#define HQM_ROWS(s) for (int r = (s)->y0 > lo ? (s)->y0 : lo; r < (s)->y1 && r < hi; r++)
+	for (size_t i = 0; i < lqs_span_n; i++) HQM_ROWS(&lqs_span[i]) at[r - lo + 2]++;
+	for (size_t r = 1; r < rows + 2; r++) at[r] += at[r - 1];
+	const size_t total = at[rows + 1];
+	int (*t)[2] = hqs_grow(tmp, &tmp_cap, total + 1, sizeof(*tmp));
+	if (t == NULL) return 0;
+	tmp = t;
+	for (size_t i = 0; i < lqs_span_n; i++)
+		HQM_ROWS(&lqs_span[i])
+		{
+			int* e = tmp[at[r - lo + 1]++];
+			e[0] = lqs_span[i].x0; e[1] = lqs_span[i].x1;
+		}
+	#undef HQM_ROWS
+	// A cut has at most as many intervals as both sides together.
+	const size_t room = total + 1 + (outer != NULL ? outer->row[outer->y1 - outer->y0] : 0);
+	u32* row = (u32*) hqs_grow(m->row, &m->row_cap, rows + 1, sizeof(u32));
+	if (row == NULL) return 0;
+	m->row = row;
+	int (*iv)[2] = hqs_grow(m->iv, &m->iv_cap, room, sizeof(*m->iv));
+	if (iv == NULL) return 0;
+	m->iv = iv;
+	m->y0 = lo; m->y1 = hi;
+	u32 n = 0;
+	for (size_t r = 0; r < rows; r++)
+	{
+		int (*b)[2] = tmp + at[r]; int (*e)[2] = tmp + at[r + 1];
+		row[r] = n;
+		if (e - b > 1) qsort(b, (size_t) (e - b), sizeof(*b), hqm_iv_cmp);
+		int (*w)[2] = b;   // merged in place
+		for (int (*p)[2] = b; p < e; p++)
+		{
+			if (w > b && (*p)[0] <= w[-1][1]) { if ((*p)[1] > w[-1][1]) w[-1][1] = (*p)[1]; }
+			else if ((*p)[1] > (*p)[0]) { (*w)[0] = (*p)[0]; (*w)[1] = (*p)[1]; w++; }
+		}
+		if (outer == NULL) for (int (*p)[2] = b; p < w; p++) { iv[n][0] = (*p)[0]; iv[n++][1] = (*p)[1]; }
+		else
+		{
+			const u32* o = outer->row + (lo + (int) r - outer->y0);
+			n = hqm_cut(iv, n, (const int (*)[2]) b, (const int (*)[2]) w, (const int (*)[2]) outer->iv + o[0], (const int (*)[2]) outer->iv + o[1]);
+		}
+	}
+	row[rows] = n;
+	m->key[0] = 7; m->key[1] = 8;
+	const int range[2] = { lo, hi };
+	hqs_hash(m->key, range, sizeof(range));
+	hqs_hash(m->key, row, (rows + 1) * sizeof(u32));
+	hqs_hash(m->key, iv, (size_t) n * sizeof(*iv));
+	return 1;
+}
+
+// Every pixel the mask touches, into the stencil. 0 = no room.
+static int hqm_stencil(WebGPURenderContext* ctx, const HqmMask* m)
+{
+	static int (*run)[2] = NULL; static size_t run_cap = 0;
+	size_t p0 = 0, pn = 0, offset = 0;   // the runs of the row above
+	int top = 0;
+	if (m->row[m->y1 - m->y0] == 0) return 1;
+	hqs_set_inverse(g_hqm.kd);
+	hqs_vn = 0;
+	for (int y = m->y0 >> 2; y <= (m->y1 + 3) >> 2; y++)   // one row more, empty: flushes
+	{
+		const int a = 4 * y > m->y0 ? 4 * y : m->y0, b = 4 * y + 4 < m->y1 ? 4 * y + 4 : m->y1;
+		const u32 i0 = a < b ? m->row[a - m->y0] : 0, i1 = a < b ? m->row[b - m->y0] : 0;
+		int (*q)[2] = hqs_grow(run, &run_cap, p0 + pn + (i1 - i0) + 1, sizeof(*run));
+		if (q == NULL) return 0;
+		run = q;
+		int (*r)[2] = run + p0 + pn;
+		size_t n = 0;
+		for (u32 i = i0; i < i1; i++) { r[i - i0][0] = m->iv[i][0] >> 2; r[i - i0][1] = (m->iv[i][1] + 3) >> 2; }
+		if (i1 - i0 > 1) qsort(r, i1 - i0, sizeof(*r), hqm_iv_cmp);
+		for (u32 i = 0; i < i1 - i0; i++)
+		{
+			if (n > 0 && r[i][0] <= r[n - 1][1]) { if (r[i][1] > r[n - 1][1]) r[n - 1][1] = r[i][1]; }
+			else { r[n][0] = r[i][0]; r[n][1] = r[i][1]; n++; }
+		}
+		if (n == pn && memcmp(r, run + p0, n * sizeof(*r)) == 0) continue;
+		for (size_t i = 0; i < pn; i++) if (!hqs_rect(run[p0 + i][0], top, run[p0 + i][1], y, 0x80000u, 0)) return 0;
+		memmove(run, r, n * sizeof(*r));
+		p0 = 0; pn = n; top = y;
+	}
+	if (!hqs_stage(ctx, hqs_v, hqs_vn, &offset)) return 0;
+	wgpuRenderPassEncoderSetVertexBuffer(ctx->render_pass, 0, ctx->vertex_buffer, (uint64_t) offset * 16, (uint64_t) hqs_vn * 16);
+	wgpuRenderPassEncoderDraw(ctx->render_pass, (u32) hqs_vn, 1, 0, g_hqm.transform_id);
+	return 1;
+}
+
+// The masker is complete: decide what it needs.
+static void hqm_end(WebGPURenderContext* ctx)
+{
+	if (!hqm_collecting) return;
+	HqmLevel* l = &hqm_level[hqm_base + ctx->mask_ref];
+	int whole = 1;
+	for (size_t i = 0; whole && i < lqs_span_n; i++)
+		whole = ((lqs_span[i].x0 | lqs_span[i].x1 | lqs_span[i].y0 | lqs_span[i].y1) & 3) == 0;
+	if (whole || !hqm_build(&l->m, l->eff) || !hqm_stencil(ctx, &l->m)) { hqm_replay(ctx); return; }
+	l->eff = &l->m;
+	hqm_collecting = 0;
+	g_hqm.n = 0;
+}
+
+// Cuts the spans of items [0, m) by the open mask. The cut copies go to the end
+// of lqs_span. 0 = out of memory.
+static int hqm_clip(HqsItem* it, u32 m)
+{
+	const HqmMask* w = hqm_now;
+	for (u32 i = 0; i < m; i++)
+	{
+		const size_t first = lqs_span_n;
+		for (size_t s = it[i].a; s < it[i].b; s++)
+		{
+			const LowqSpan c = lqs_span[s];
+			const int one[1][2] = { { c.x0, c.x1 } };
+			size_t pa = 0, pn = 0;   // the pieces of the row above, which grow
+			for (int r = c.y0 > w->y0 ? c.y0 : w->y0; r < c.y1 && r < w->y1; r++)
+			{
+				const u32* o = w->row + (r - w->y0);
+				const size_t need = lqs_span_n + (o[1] - o[0]);
+				if (need > lqs_span_cap)
+				{
+					LowqSpan* p = (LowqSpan*) realloc(lqs_span, 2 * need * sizeof(LowqSpan));
+					if (p == NULL) return 0;
+					lqs_span = p;
+					lqs_span_cap = 2 * need;
+				}
+				size_t n = 0;
+				int same = 1;
+				for (u32 q = o[0]; q < o[1]; q++)
+				{
+					int d[1][2];
+					if (w->iv[q][0] >= c.x1) break;
+					if (hqm_cut(d, 0, one, one + 1, (const int (*)[2]) w->iv + q, (const int (*)[2]) w->iv + q + 1) == 0) continue;
+					const LowqSpan e = { d[0][0], r, d[0][1], r + 1, 0 };
+					same = same && n < pn && lqs_span[pa + n].x0 == e.x0 && lqs_span[pa + n].x1 == e.x1;
+					lqs_span[lqs_span_n + n++] = e;
+				}
+				if (same && n == pn) { for (size_t q = 0; q < pn; q++) lqs_span[pa + q].y1 = r + 1; continue; }
+				pa = lqs_span_n; pn = n;
+				lqs_span_n += n;
+			}
+		}
+		it[i].a = first;
+		it[i].b = lqs_span_n;
+	}
+	return 1;
+}
+
+// --- The coverage texture: one byte per pixel of the target, 0 to 16.
+typedef struct { uint64_t key[2]; int w, h, pad; u32 used; WGPUTexture tex; WGPUTextureView view; WGPUBindGroup bg; } HqmTex;
+#define HQM_TEXTURES 64
+static HqmTex hqm_tex[HQM_TEXTURES];
+static HqmTex hqm_none;   // 1 x 1: no mask
+static u32 hqm_clock = 0;
+
+static void hqm_tex_release(HqmTex* t)
+{
+	if (t->bg) wgpuBindGroupRelease(t->bg);
+	if (t->view) wgpuTextureViewRelease(t->view);
+	if (t->tex) wgpuTextureRelease(t->tex);
+	memset(t, 0, sizeof(*t));
+}
+
+static int hqm_tex_create(WebGPURenderContext* ctx, HqmTex* t, u32 w, u32 h, const u8* px)
+{
+	WGPUTextureDescriptor td = {0};
+	td.label = WGPU_LABEL("mask_coverage");
+	td.dimension = WGPUTextureDimension_2D;
+	td.size = (WGPUExtent3D){ w, h, 1 };
+	td.format = WGPUTextureFormat_R8Unorm;
+	td.mipLevelCount = 1;
+	td.sampleCount = 1;
+	td.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
+	t->tex = wgpuDeviceCreateTexture(ctx->device, &td);
+	if (t->tex == NULL) return 0;
+	WGPUTexelCopyTextureInfo dst = {0};
+	dst.texture = t->tex;
+	dst.aspect = WGPUTextureAspect_All;
+	WGPUTexelCopyBufferLayout layout = {0};
+	layout.bytesPerRow = w;
+	layout.rowsPerImage = h;
+	wgpuQueueWriteTexture(ctx->queue, &dst, px, (size_t) w * h, &layout, &td.size);
+	t->view = wgpuTextureCreateView(t->tex, NULL);
+	WGPUBindGroupEntry e = {0};
+	e.binding = 0;
+	e.textureView = t->view;
+	WGPUBindGroupDescriptor bd = {0};
+	bd.label = WGPU_LABEL("mask_coverage_bg");
+	bd.layout = hqm_bgl;
+	bd.entryCount = 1;
+	bd.entries = &e;
+	t->bg = wgpuDeviceCreateBindGroup(ctx->device, &bd);
+	return t->bg != NULL;
+}
+
+// Once, before the first pipeline.
+static void hqm_init(WebGPURenderContext* ctx)
+{
+	WGPUBindGroupLayoutEntry e = {0};
+	e.binding = 0;
+	e.visibility = WGPUShaderStage_Fragment;
+	e.texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
+	e.texture.viewDimension = WGPUTextureViewDimension_2D;
+	WGPUBindGroupLayoutDescriptor d = {0};
+	d.label = WGPU_LABEL("mask_coverage_bgl");
+	d.entryCount = 1;
+	d.entries = &e;
+	hqm_bgl = wgpuDeviceCreateBindGroupLayout(ctx->device, &d);
+	const u8 full = 16;
+	hqm_tex_create(ctx, &hqm_none, 1, 1, &full);
+}
+
+static void hqm_free(void)
+{
+	for (int i = 0; i < HQM_TEXTURES; i++) hqm_tex_release(&hqm_tex[i]);
+	hqm_tex_release(&hqm_none);
+	if (hqm_bgl) wgpuBindGroupLayoutRelease(hqm_bgl);
+	hqm_bgl = NULL;
+}
+
+// The bind group for what is painted now.
+static WGPUBindGroup hqm_group(WebGPURenderContext* ctx)
+{
+	const HqmMask* m = ctx->mask_capture_depth == 0 ? hqm_now : NULL;
+	if (m == NULL) return hqm_none.bg;
+	const int P = ctx->filter_pad, w = ctx->width + 2 * P, h = ctx->height + 2 * P;
+	HqmTex* pick = &hqm_tex[0];
+	hqm_clock++;
+	for (int i = 0; i < HQM_TEXTURES; i++)
+	{
+		HqmTex* t = &hqm_tex[i];
+		if (t->bg != NULL && t->key[0] == m->key[0] && t->key[1] == m->key[1] && t->w == w && t->h == h && t->pad == P)
+		{
+			t->used = hqm_clock;
+			return t->bg;
+		}
+		if (t->used < pick->used) pick = t;
+	}
+	u8* px = (u8*) calloc((size_t) w * h, 1);
+	if (px == NULL) return hqm_none.bg;
+	for (int r = m->y0 > -4 * P ? m->y0 : -4 * P; r < m->y1 && r < 4 * (h - P); r++)
+	{
+		u8* line = px + (size_t) ((r >> 2) + P) * w;
+		for (u32 i = m->row[r - m->y0]; i < m->row[r - m->y0 + 1]; i++)
+		{
+			int x0 = m->iv[i][0] + 4 * P, x1 = m->iv[i][1] + 4 * P;
+			if (x0 < 0) x0 = 0;
+			if (x1 > 4 * w) x1 = 4 * w;
+			for (int x = x0; x < x1;)
+			{
+				const int e = (x | 3) + 1 < x1 ? (x | 3) + 1 : x1;
+				line[x >> 2] = (u8) (line[x >> 2] + (e - x));
+				x = e;
+			}
+		}
+	}
+	hqm_tex_release(pick);   // a pass that uses it keeps it
+	const int ok = hqm_tex_create(ctx, pick, (u32) w, (u32) h, px);
+	free(px);
+	if (!ok) { hqm_tex_release(pick); return hqm_none.bg; }
+	pick->key[0] = m->key[0]; pick->key[1] = m->key[1];
+	pick->w = w; pick->h = h; pick->pad = P;
+	pick->used = hqm_clock;
+	return pick->bg;
+}
+
+static WGPUBindGroup hqm_bound = NULL;   // group 3 of the open pass
+static void hqm_bind_none(WebGPURenderContext* ctx)
+{
+	hqm_bound = hqm_none.bg;
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 3, hqm_bound, 0, NULL);
+}
+
+// Are all of [offset, offset + n) rects that the CPU cut already?
+static int hqm_is_cut(const WebGPURenderContext* ctx, size_t offset, size_t n)
+{
+	if (offset < ctx->dynamic_vertex_base || ctx->dyn_vtx_staging == NULL) return 0;
+	const u32* v = ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4;
+	for (size_t i = 0; i < n; i += 3)
+		if (!(v[i * 4 + 2] & 0x80000u)) return 0;
+	return 1;
+}
+
+static void hqm_bind_draw(WebGPURenderContext* ctx)
+{
+	const WGPUBindGroup bg = hqm_group(ctx);
+	if (bg == hqm_bound) return;
+	hqm_bound = bg;
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 3, bg, 0, NULL);
+}
+#endif
+
 #if OVER_ON
 // ---------------------------------------------------------------------------
 // over_* — translucent paint at quality=LOW in Flash's integers (over_wgsl).
@@ -8389,6 +8971,14 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
                               size_t num_verts, u32 transform_id, u32 cxform_id)
 {
 	if (!ctx->renderer_ok) return;
+#if HQM
+	if (ctx->mask_capture_depth > 0
+	    && (hqm_is_stroke(ctx, offset, num_verts) || hqm_take(ctx, offset, num_verts, transform_id, cxform_id)))
+	{
+		g_lowq_next.path = NULL;
+		return;
+	}
+#endif
 #if MSAA_SAMPLES != 1
 	const int defer = g_hqs.defer && g_hqs.open;
 	g_hqs.defer = 0;
@@ -8427,6 +9017,9 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 	}
 #endif
 	filter_ext_note_draw(ctx, offset, num_verts, transform_id);
+#if HQM
+	if (!hqm_is_cut(ctx, offset, num_verts)) hqm_bind_draw(ctx);
+#endif
 	// Set vertex buffer with byte offset
 	uint64_t byte_offset = offset * 4 * sizeof(u32);
 	uint64_t byte_size = num_verts * 4 * sizeof(u32);
@@ -9471,6 +10064,9 @@ void render_webgpu_begin_clip_mask(WebGPURenderContext* ctx)
 	// of a mask capture. Everything drawn inside the capture belongs to the
 	// same mask, so the inner pair is a no-op and the outer reference stands.
 	if (ctx->mask_capture_depth++ > 0) return;
+#if MSAA_SAMPLES != 1
+	hqs_flush(ctx);
+#endif
 	// Ruffle's push_mask(): num_masks += 1, DrawMaskStencil at num_masks - 1
 	// (render/wgpu/src/surface/commands.rs:399-433). The geometry drawn next
 	// can therefore only raise texels the ENCLOSING mask owns.
@@ -9478,12 +10074,24 @@ void render_webgpu_begin_clip_mask(WebGPURenderContext* ctx)
 	// Switch to stencil-write pipeline: draws to stencil buffer only (no color)
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, ctx->stencil_write_pipeline);
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref - 1);
+#if HQM
+	hqm_begin(ctx);
+#endif
 }
 
 void render_webgpu_end_clip_mask(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok) return;
 	if (ctx->mask_capture_depth > 0) ctx->mask_capture_depth--;
+#if HQM
+	if (ctx->mask_capture_depth == 0)
+	{
+		ctx->mask_capture_depth = 1;
+		hqm_end(ctx);
+		ctx->mask_capture_depth = 0;
+		hqm_sync(ctx);
+	}
+#endif
 	if (ctx->mask_capture_depth > 0) return;   // still capturing the outer mask
 	// Ruffle's activate_mask(): DrawMaskedContent at num_masks. Content passes
 	// only where the stencil reached THIS level, i.e. inside every mask that
@@ -9534,8 +10142,14 @@ void render_webgpu_restore_clip(WebGPURenderContext* ctx, u32 ref)
 	// 5920/6173/6905, avm2_display.c:15624/15635/15648/15654/15656); a raise is
 	// a bug, not a case — clamp rather than pretend the texels came back.
 	if (ref > ctx->mask_ref) ref = ctx->mask_ref;
+#if MSAA_SAMPLES != 1
+	hqs_flush(ctx);
+#endif
 	while (ctx->mask_ref > ref)
 		pop_mask_level(ctx);
+#if HQM
+	hqm_sync(ctx);
+#endif
 	restore_draw_pipeline(ctx);
 }
 
@@ -10117,6 +10731,7 @@ static const char* blur_wgsl =
 	"}\n";
 
 static const char* composite_wgsl =
+	HQM_WGSL("1")
 	"struct Params {\n"
 	"  offset_and_mode: vec4f,\n"  // xy=NDC offset, z=tint_mode (0=passthrough, 1=tint), w=group alpha (0 = none = 1.0)
 	"  tint: vec4f,\n"             // RGBA tint color (used when tint_mode > 0.5)
@@ -10156,8 +10771,8 @@ static const char* composite_wgsl =
 	// unpremultiplied group (an empty texel stays empty).
 	"  let a_row = clamp(raw.a * ga + params.tint.a, 0.0, 1.0);\n"
 	"  let rowed = select(vec4f(0.0), raw * (a_row / max(raw.a, 1e-6)), raw.a > 0.0);\n"
-	"  return select(select(c, tinted, params.offset_and_mode.z > 0.5), rowed,\n"
-	"                params.offset_and_mode.z > 1.5);\n"
+	"  return " HQM_CUT("select(select(c, tinted, params.offset_and_mode.z > 0.5), rowed,\n"
+	"                params.offset_and_mode.z > 1.5)") ";\n"
 	"}\n";
 
 #if MSAA_SAMPLES == 1
@@ -10216,6 +10831,7 @@ static const char* lowq_composite_wgsl =
 // over-blend then reproduces the compositeSource=1 formula exactly, so the
 // common outer+compositeSource case keeps its MSAA-sharp source.
 static const char* compose_wgsl =
+	HQM_WGSL("1")
 	"struct Params {\n"
 	"  color1: vec4f,\n"   // glow colour / bevel highlight (straight alpha in .a)
 	"  color2: vec4f,\n"   // bevel shadow
@@ -10338,8 +10954,8 @@ static const char* compose_wgsl =
 	"  let v = min((o * 256u + sc * (256u - o.a)) >> vec4u(8u), vec4u(255u));\n"
 	"  return vec4f(vec4u(mul8(v, d.a).rgb, d.a)) / 255.0;\n"
 	"}\n"
-	"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f { return compose_main(uv); }\n"
-	"@fragment fn fs_atop(@location(0) uv: vec2f) -> @location(0) vec4f { return compose_atop(uv); }\n"
+	"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f { return " HQM_CUT("compose_main(uv)") "; }\n"
+	"@fragment fn fs_atop(@location(0) uv: vec2f) -> @location(0) vec4f { return " HQM_CUT("compose_atop(uv)") "; }\n"
 #if MSAA_SAMPLES == 1
 	LOWQ_STAGE_BLEND_WGSL
 	"@fragment fn fs_main_stage(@location(0) uv: vec2f, @builtin(position) pos: vec4f) -> @location(0) vec4f {\n"
@@ -10526,8 +11142,9 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 		ctx->composite_bgl = wgpuDeviceCreateBindGroupLayout(ctx->device, &bgl_desc);
 
 		WGPUPipelineLayoutDescriptor pl_desc = {0};
-		pl_desc.bindGroupLayoutCount = 1;
-		pl_desc.bindGroupLayouts = &ctx->composite_bgl;
+		WGPUBindGroupLayout bgls[2] = { ctx->composite_bgl, hqm_bgl };
+		pl_desc.bindGroupLayoutCount = HQM_LAYOUTS;
+		pl_desc.bindGroupLayouts = bgls;
 		ctx->composite_pipeline_layout = wgpuDeviceCreatePipelineLayout(ctx->device, &pl_desc);
 
 		WGPUShaderModule comp_sm = create_shader(ctx->device, composite_wgsl, "composite_shader");
@@ -10605,8 +11222,9 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 		ctx->compose_bgl = wgpuDeviceCreateBindGroupLayout(ctx->device, &bgl_desc);
 
 		WGPUPipelineLayoutDescriptor pl_desc = {0};
-		pl_desc.bindGroupLayoutCount = 1;
-		pl_desc.bindGroupLayouts = &ctx->compose_bgl;
+		WGPUBindGroupLayout bgls[2] = { ctx->compose_bgl, hqm_bgl };
+		pl_desc.bindGroupLayoutCount = HQM_LAYOUTS;
+		pl_desc.bindGroupLayouts = bgls;
 		ctx->compose_pipeline_layout = wgpuDeviceCreatePipelineLayout(ctx->device, &pl_desc);
 
 		WGPUShaderModule sm = create_shader(ctx->device, compose_wgsl, "compose_shader");
@@ -10724,6 +11342,7 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 		// by the mask's alpha keeps the result premultiplied and the ordinary
 		// One / OneMinusSrcAlpha over-blend below is correct.
 		static const char* alpha_mask_wgsl =
+			HQM_WGSL("1")
 			"@group(0) @binding(0) var maskee_tex: texture_2d<f32>;\n"
 			"@group(0) @binding(1) var in_samp: sampler;\n"
 			"@group(0) @binding(3) var mask_tex: texture_2d<f32>;\n"
@@ -10746,7 +11365,7 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 			"  let c = textureSample(maskee_tex, in_samp, uv);\n"
 			"  let m = textureSample(mask_tex, in_samp, uv);\n"
 			"  let a8 = round(m.a * 255.0);\n"
-			"  return floor(round(c * 255.0) * a8 / 256.0) / 255.0;\n"
+			"  return " HQM_CUT("floor(round(c * 255.0) * a8 / 256.0) / 255.0") ";\n"
 			"}\n";
 
 		WGPUShaderModule am_sm = create_shader(ctx->device, alpha_mask_wgsl,
@@ -10817,6 +11436,7 @@ int render_webgpu_blend_mode_is_layered(WebGPURenderContext* ctx, u8 blend_mode)
 // object. dst.a == 0 returns src, which is exactly the limit of compose() there
 // and avoids 0/0 in dst.rgb/dst.a.
 static const char* blend_shader_wgsl_head =
+	HQM_WGSL("1")
 	"@group(0) @binding(0) var parent_tex: texture_2d<f32>;\n"
 	"@group(0) @binding(1) var current_tex: texture_2d<f32>;\n"
 	"@group(0) @binding(2) var tex_samp: sampler;\n"
@@ -10865,9 +11485,9 @@ static const char* blend_shader_wgsl_frag =
 	"    if (dst.a > 0.0) {\n"
 	"      let s = src.rgb / src.a;\n"
 	"      let d = dst.rgb / dst.a;\n"
-	"      return compose(src, dst, %s);\n"
+	"      return " HQM_MIX("compose(src, dst, %s)") ";\n"
 	"    } else {\n"
-	"      return src;\n"
+	"      return " HQM_CUT("src") ";\n"
 	"    }\n"
 	"  } else {\n"
 	"    discard;\n"
@@ -11036,8 +11656,9 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 		ctx->blend_shader_bgl = wgpuDeviceCreateBindGroupLayout(ctx->device, &bgl_desc);
 
 		WGPUPipelineLayoutDescriptor pl_desc = {0};
-		pl_desc.bindGroupLayoutCount = 1;
-		pl_desc.bindGroupLayouts = &ctx->blend_shader_bgl;
+		WGPUBindGroupLayout bgls[2] = { ctx->blend_shader_bgl, hqm_bgl };
+		pl_desc.bindGroupLayoutCount = HQM_LAYOUTS;
+		pl_desc.bindGroupLayouts = bgls;
 		ctx->blend_shader_pl = wgpuDeviceCreatePipelineLayout(ctx->device, &pl_desc);
 
 		// One module holding all seven fragment entry points.
@@ -11253,6 +11874,7 @@ void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 
 
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
+	HQM_BIND(ctx->render_pass, 1, hqm_group(ctx));
 	// The caller's stencil_ref is only a boolean "is a clip active" (it passed a
 	// literal 1 back when every mask wrote 1). The reference is per-mask now, so
 	// take it from the context — 0 when no clip is open, which is exactly what
@@ -11265,6 +11887,7 @@ void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 
 	wgpuBindGroupRelease(bg);
@@ -11290,6 +11913,7 @@ void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 
 #define CHILD_SWAP(T, a, b) do { T t_ = (a); (a) = (b); (b) = t_; } while (0)
 
 static const char* child_layer_wgsl =
+	HQM_WGSL("1")
 	"@group(0) @binding(0) var in_tex: texture_2d<f32>;\n"
 	"@group(0) @binding(1) var in_samp: sampler;\n"
 	"struct VSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }\n"
@@ -11311,7 +11935,7 @@ static const char* child_layer_wgsl =
 	"@fragment fn fs_alpha_erase(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  let c = textureSample(in_tex, in_samp, uv);\n"
 	"  if (c.a <= 0.0) { discard; }\n"
-	"  return c;\n"
+	"  return " HQM_CUT("c") ";\n"
 	"}\n"
 	// Flash Player 32: paint of alpha 0 in an ALPHA child erases the group
 	// (visual/blend_modes/layer_alpha, golden, x 116..124: the clear end of a
@@ -11320,10 +11944,10 @@ static const char* child_layer_wgsl =
 	"@fragment fn fs_alpha(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  let c = textureSample(in_tex, in_samp, uv);\n"
 	"  if (c.a <= 0.0 && c.r <= 0.0) { discard; }\n"
-	"  return c;\n"
+	"  return " HQM_ALPHA ";\n"
 	"}\n"
 	"@fragment fn fs_over(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
-	"  return textureSample(in_tex, in_samp, uv);\n"
+	"  return " HQM_CUT("textureSample(in_tex, in_samp, uv)") ";\n"
 	"}\n";
 
 #define CHILD_LAYER_MAX ((int) (sizeof(((WebGPURenderContext*)0)->child_layers) / sizeof(((WebGPURenderContext*)0)->child_layers[0])))
@@ -11511,6 +12135,7 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	{
 		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, pl);
 		wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
+		HQM_BIND(ctx->render_pass, 1, hqm_group(ctx));
 		wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
 		wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
 	}
@@ -11518,6 +12143,7 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 }
 
@@ -11603,6 +12229,7 @@ static void begin_group_pass_on(WebGPURenderContext* ctx, WGPUTextureView view,
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 }
 
@@ -11654,6 +12281,9 @@ static void lowq_copy_stage(WebGPURenderContext* ctx, double grow);
 void render_webgpu_suspend_pass(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok) return;
+#if HQM
+	if (hqm_collecting && ctx->render_pass != NULL) hqm_replay(ctx);   // this stencil is about to be parked
+#endif
 #if MSAA_SAMPLES == 1
 	g_lowq_stage_copied = 0;
 #endif
@@ -11711,6 +12341,7 @@ void render_webgpu_resume_pass(WebGPURenderContext* ctx)
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 }
 
@@ -11926,6 +12557,9 @@ static void pad_finish(WebGPURenderContext* ctx)
 void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok) return;
+#if HQM
+	if (hqm_collecting && ctx->render_pass != NULL) hqm_replay(ctx);   // this stencil is about to be parked
+#endif
 	render_webgpu_ensure_filter_resources(ctx);
 	render_webgpu_ensure_blend_resources(ctx);
 	{
@@ -11978,6 +12612,9 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 	{
 		ctx->mask_save_ref[ctx->mask_save_sp] = ctx->mask_ref;
 		ctx->mask_save_cap[ctx->mask_save_sp] = ctx->mask_capture_depth;
+#if HQM
+		hqm_enter(ctx);
+#endif
 	}
 	ctx->mask_save_sp++;
 	ctx->mask_ref = 0;
@@ -12026,6 +12663,7 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 }
 
@@ -12042,6 +12680,9 @@ void render_webgpu_end_offscreen_pass(WebGPURenderContext* ctx)
 		{
 			ctx->mask_ref = ctx->mask_save_ref[ctx->mask_save_sp];
 			ctx->mask_capture_depth = ctx->mask_save_cap[ctx->mask_save_sp];
+#if HQM
+			hqm_leave(ctx);
+#endif
 		}
 	}
 	if (ctx->render_pass)
@@ -12309,6 +12950,7 @@ static void lowq_stage_draw(WebGPURenderContext* ctx, WGPURenderPipeline pipelin
 	WGPUBindGroup bg = wgpuDeviceCreateBindGroup(ctx->device, &bgd);
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
+	HQM_BIND(ctx->render_pass, 1, hqm_group(ctx));
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
 	const int cut = filter_ext_scissor(ctx, ctx->render_pass, gx, gy);
 	wgpuRenderPassEncoderDraw(ctx->render_pass, pipeline == ctx->lowq_composite_pipeline ? 3 : 6, 1, 0, 0);
@@ -12316,6 +12958,7 @@ static void lowq_stage_draw(WebGPURenderContext* ctx, WGPURenderPipeline pipelin
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 	wgpuBindGroupRelease(bg);
 }
@@ -12356,6 +12999,7 @@ static void composite_filtered_params(WebGPURenderContext* ctx, const float para
 
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, ctx->composite_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
+	HQM_BIND(ctx->render_pass, 1, hqm_group(ctx));
 	// composite_pipeline stencil-tests Equal, so a hard-coded 0 composited a
 	// filtered object OUTSIDE any enclosing mask. Use the active clip's
 	// reference; it is 0 when no clip is open, i.e. unchanged in the common case.
@@ -12368,6 +13012,7 @@ static void composite_filtered_params(WebGPURenderContext* ctx, const float para
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 
 	wgpuBindGroupRelease(bg);
@@ -12450,6 +13095,7 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass,
 		variant == 1 && !knockout && composite_source ? ctx->compose_atop_pipeline : ctx->compose_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
+	HQM_BIND(ctx->render_pass, 1, hqm_group(ctx));
 	// Same stencil-reference rule as render_webgpu_composite_filtered: honour
 	// the enclosing clip mask instead of a hard-coded 0.
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
@@ -12460,6 +13106,7 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 
 	wgpuBindGroupRelease(bg);
@@ -12525,6 +13172,7 @@ void render_webgpu_compose_filter_to_layer(WebGPURenderContext* ctx, int kind,
 	wgpuRenderPassEncoderSetPipeline(pass,
 		variant == 1 && !knockout && composite_source ? ctx->compose_atop_layer_pipeline : ctx->compose_layer_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, NULL);
+	HQM_BIND(pass, 1, hqm_none.bg);   // the mask cuts the layer when it is drawn
 	filter_ext_scissor(ctx, pass, 0.0, 0.0);
 	wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 	wgpuRenderPassEncoderEnd(pass);
@@ -12573,12 +13221,14 @@ void render_webgpu_composite_alpha_mask(WebGPURenderContext* ctx)
 
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, ctx->alpha_mask_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
+	HQM_BIND(ctx->render_pass, 1, hqm_group(ctx));
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
 	wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
 
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 
 	wgpuBindGroupRelease(bg);
@@ -13279,6 +13929,7 @@ static void turned_layers_new_frame(void)
 #define TURNED_QUAD_POINTS 12
 #define TURNED_QUAD_FLOATS (12 + 4 + 4 + TURNED_QUAD_POINTS * 4)
 static const char* turned_layer_wgsl =
+	HQM_WGSL("1")
 	"struct Q { inv: array<vec4f, 3>, box: vec4f, size: vec4f, pts: array<vec4f, 12> };\n"
 	"@group(0) @binding(0) var tex: texture_2d<f32>;\n"
 	"@group(0) @binding(1) var samp: sampler;\n"
@@ -13312,6 +13963,9 @@ static const char* turned_layer_wgsl =
 	"    cov += clamp(min(p.x + 1.0, s.y) - max(p.x, s.x), 0.0, 1.0);\n"
 	"  }\n"
 	"  cov = floor(cov * 4.0 + 0.5) / 16.0;\n"
+#if HQM
+	"  cov = cov * hqm_at(vec2i(pos.xy));\n"
+#endif
 #endif
 	"  let h = vec3f(p + 0.5, 1.0);\n"
 	"  let w = dot(q.inv[2].xyz, h);\n"
@@ -13494,7 +14148,34 @@ static int turned_pipeline_ready(WebGPURenderContext* ctx)
 	rpd.multisample.count = MSAA_SAMPLES;
 	rpd.multisample.mask = 0xFFFFFFFF;
 	rpd.depthStencil = &ds;
+#if HQM
+	WGPUBindGroupLayoutEntry le[3] = {0};
+	le[0].binding = 0;
+	le[0].visibility = WGPUShaderStage_Fragment;
+	le[0].texture.sampleType = WGPUTextureSampleType_Float;
+	le[0].texture.viewDimension = WGPUTextureViewDimension_2D;
+	le[1].binding = 1;
+	le[1].visibility = WGPUShaderStage_Fragment;
+	le[1].sampler.type = WGPUSamplerBindingType_Filtering;
+	le[2].binding = 2;
+	le[2].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+	le[2].buffer.type = WGPUBufferBindingType_Uniform;
+	WGPUBindGroupLayoutDescriptor ld = {0};
+	ld.label = WGPU_LABEL("turned_layer_bgl");
+	ld.entryCount = 3;
+	ld.entries = le;
+	WGPUBindGroupLayout bgls[2] = { wgpuDeviceCreateBindGroupLayout(ctx->device, &ld), hqm_bgl };
+	WGPUPipelineLayoutDescriptor pld = {0};
+	pld.bindGroupLayoutCount = 2;
+	pld.bindGroupLayouts = bgls;
+	WGPUPipelineLayout pl = wgpuDeviceCreatePipelineLayout(ctx->device, &pld);
+	rpd.layout = pl;
+#endif
 	g_turned_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+#if HQM
+	wgpuPipelineLayoutRelease(pl);
+	wgpuBindGroupLayoutRelease(bgls[0]);
+#endif
 	wgpuShaderModuleRelease(sm);
 	return g_turned_pipeline != NULL && g_turned_sampler != NULL;
 }
@@ -13656,6 +14337,9 @@ int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u
 	g_turned.view = g_pass_view;
 	g_turned.msaa = g_pass_msaa;
 	g_turned.ds = g_pass_ds;
+#if HQM
+	hqm_enter(ctx);
+#endif
 	g_turned.mask_ref = ctx->mask_ref;
 	g_turned.mask_capture_depth = ctx->mask_capture_depth;
 	g_turned.x0 = (float) x0 * 20.0f;
@@ -13722,6 +14406,7 @@ int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 	return 1;
 }
@@ -13753,6 +14438,9 @@ void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world
 	ctx->vertex_uniform_bg = g_turned.uniform_bg;
 	ctx->mask_ref = g_turned.mask_ref;
 	ctx->mask_capture_depth = g_turned.mask_capture_depth;
+#if HQM
+	hqm_leave(ctx);
+#endif
 	ctx->offscreen_depth = g_turned.offscreen_depth;
 	hairline_note_stage(g_turned.stage_copy);
 	g_ext.full = 1;   // a capture inside the bitmap has replaced the rect
@@ -13781,11 +14469,13 @@ void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world
 	wgpuQueueWriteBuffer(ctx->queue, l->quad_buf, 0, q, sizeof(q));
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, g_turned_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, l->quad_bg, 0, NULL);
+	HQM_BIND(ctx->render_pass, 1, hqm_group(ctx));
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
 	wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	HQM_BIND_NONE(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 }
 
@@ -13796,6 +14486,9 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 {
 	(void)app_context;
 	turned_layers_free();
+#if HQM
+	hqm_free();
+#endif
 #if OVER_ON
 	over_free();
 #endif
