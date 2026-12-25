@@ -103,13 +103,19 @@ typedef struct E4XName
 	// handle_input rebuild with no dxns: original set PLUS public — also
 	// match empty-uri nodes even if the set lacks the public namespace.
 	uint8_t also_public;
+	// The default XML namespace, when the name also matches in it (avmplus
+	// Toplevel::CoerceE4XMultiname adds it to every name that is no QName).
+	const Avm2String* extra_uri;
 } E4XName;
 
 // Builders (all apply the Ruffle handle_input_multiname semantics,
 // including the default-XML-namespace rebuild).
 E4XName avm2_e4x_name_from_mn(Avm2Context* ctx, const Avm2AbcFileData* data,
                               uint32_t mn_idx);
-// string_to_multiname: "@*" / "@name" / "*" / plain (public or dxns).
+// Gives an unqualified name the namespace set of a multiname; its extra_uri
+// (the default XML namespace) stays.
+void avm2_e4x_name_use_set(E4XName* n, const Avm2AbcFileData* data, uint32_t ns_set);
+// string_to_multiname: "@*" / "@name" / "*" / plain (public plus dxns).
 E4XName avm2_e4x_name_from_string(Avm2Context* ctx, const Avm2String* s,
                                   int force_attribute);
 // name_to_multiname over a runtime value (QName objects keep their own
@@ -262,6 +268,13 @@ int avm2_xml_has_property_via_in(Avm2Context* ctx, Avm2Value recv,
                                  const Avm2String* name);
 int avm2_xml_has_own(Avm2Context* ctx, Avm2Value recv,
                      const char* name, uint32_t name_len);
+// The integer key of `in` (hasUintProperty), and hasOwnProperty /
+// propertyIsEnumerable with the argument as it was passed.
+int avm2_xml_has_index(Avm2Value recv, uint32_t idx);
+int avm2_xml_has_own_value(Avm2Context* ctx, Avm2Value recv, Avm2Value p);
+int avm2_xml_property_is_enumerable(Avm2Context* ctx, Avm2Value recv, Avm2Value p);
+int avm2_xml_scope_defines_mn(Avm2Context* ctx, Avm2Value recv,
+                              const Avm2AbcFileData* data, uint32_t mn_idx);
 // Enumeration hooks (avm2_object.c protocol); return 0 if not xmlish.
 int avm2_xml_next_enumerant(Avm2Object* obj, uint32_t cur, uint32_t* out);
 int avm2_xml_enumerant_name(Avm2Context* ctx, Avm2Object* obj, uint32_t idx,

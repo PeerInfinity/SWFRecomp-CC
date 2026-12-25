@@ -716,17 +716,33 @@ static E4XName name_any(void)
 	return n;
 }
 
+// The default XML namespace, or NULL when it is the unnamed one.
+static const Avm2String* default_ns_uri(Avm2Context* ctx)
+{
+	const Avm2String* dxns = avm2_dxns_uri(ctx);
+	return (dxns != NULL && dxns->len > 0) ? dxns : NULL;
+}
+
+// A name in the public namespace and in the default XML namespace.
 static E4XName name_public(Avm2Context* ctx, const Avm2String* local, int attr)
 {
 	E4XName n;
 	memset(&n, 0, sizeof(n));
 	n.local = local;
 	n.is_attribute = (uint8_t) attr;
-	// Public or the default XML namespace (handle_input_multiname).
-	const Avm2String* dxns = avm2_dxns_uri(ctx);
-	n.single_uri = (dxns != NULL) ? dxns : str_empty(ctx);
+	n.single_uri = str_empty(ctx);
 	n.single_is_real = 1;
+	n.extra_uri = default_ns_uri(ctx);
 	return n;
+}
+
+void avm2_e4x_name_use_set(E4XName* n, const Avm2AbcFileData* data, uint32_t ns_set)
+{
+	n->single_uri = NULL;
+	n->single_is_real = 0;
+	n->data = data;
+	n->ns_set = ns_set;
+	n->also_public = (n->extra_uri == NULL);
 }
 
 E4XName avm2_e4x_name_from_string(Avm2Context* ctx, const Avm2String* s,
@@ -786,9 +802,9 @@ E4XName avm2_e4x_name_from_value(Avm2Context* ctx, Avm2Value v, int force_attrib
 	return avm2_e4x_name_from_string(ctx, s, force_attribute);
 }
 
-// From a static multiname, applying handle_input_multiname: names without
-// an explicit namespace rebuild onto {public} or {dxns}; attribute names
-// and any-forms keep the compiler's set.
+// From a static multiname, as avmplus Toplevel::CoerceE4XMultiname: a QName
+// keeps its one namespace, whatever the default XML namespace is; any other
+// name keeps its compiler set and gets the default XML namespace ADDED.
 E4XName avm2_e4x_name_from_mn(Avm2Context* ctx, const Avm2AbcFileData* data,
                               uint32_t mn_idx)
 {
@@ -853,21 +869,18 @@ E4XName avm2_e4x_name_from_mn(Avm2Context* ctx, const Avm2AbcFileData* data,
 			break;
 	}
 
-	// handle_input_multiname rebuild: dxns replaces the set exclusively;
-	// otherwise the ORIGINAL set is kept and public added (use-namespace
-	// names must still match their opened namespaces —
-	// xml_explicit_use_namespace).
-	if (!explicit_ns && !n.is_attribute && n.local != NULL && !n.any_ns)
+	// The ORIGINAL set is kept (use-namespace names must still match their
+	// opened namespaces — xml_explicit_use_namespace).
+	if (!explicit_ns && n.local != NULL && !n.any_ns)
 	{
-		E4XName r = avm2_e4x_name_from_string(ctx, n.local, 0);
-		if (avm2_dxns_uri(ctx) == NULL && n.data != NULL)
+		if (n.is_attribute)
 		{
-			r.single_uri = NULL;
-			r.single_is_real = 0;
-			r.data = n.data;
-			r.ns_set = n.ns_set;
-			r.also_public = 1;
+			if (!n.is_qname) n.extra_uri = default_ns_uri(ctx);
+			return n;
 		}
+		E4XName r = avm2_e4x_name_from_string(ctx, n.local, 0);
+		if (n.is_qname) r.extra_uri = NULL;
+		if (n.data != NULL) avm2_e4x_name_use_set(&r, n.data, n.ns_set);
 		return r;
 	}
 	return n;
@@ -877,6 +890,7 @@ int avm2_e4x_name_is_public_like(const E4XName* n)
 {
 	if (n->any_ns) return 1;
 	if (n->also_public) return 1;
+	if (n->extra_uri != NULL && n->extra_uri->len == 0) return 1;
 	if (n->single_uri != NULL) return n->single_uri->len == 0;
 	if (n->data != NULL)
 	{
@@ -906,6 +920,12 @@ int avm2_e4x_matches_name(const E4XNode* node, const E4XName* name)
 	if (name->any_ns) return 1;
 
 	const Avm2String* self_uri = node_ns_uri(node);
+	if (name->extra_uri != NULL
+	    && (self_uri != NULL ? str_eq(name->extra_uri, self_uri)
+	                         : name->extra_uri->len == 0))
+	{
+		return 1;
+	}
 	if (name->single_uri != NULL)
 	{
 		if (!name->single_is_real)

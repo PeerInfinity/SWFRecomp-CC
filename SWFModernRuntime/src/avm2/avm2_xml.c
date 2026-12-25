@@ -95,6 +95,7 @@ void avm2_xml_gc_trace_ext(Avm2Object* o)
 		{
 			avm2_gc_mark_string(le->target_prop.local);
 			avm2_gc_mark_string(le->target_prop.single_uri);
+			avm2_gc_mark_string(le->target_prop.extra_uri);
 		}
 	}
 }
@@ -190,14 +191,30 @@ static _Noreturn void throw_1004(Avm2Context* ctx, const char* cls)
 static E4XNode* this_xml_node(Avm2Activation* act)
 {
 	Avm2XmlExt* xe = avm2_xml_ext_of(act->this_val);
-	if (xe == NULL) throw_1004(act->ctx, "XML");
+	if (xe == NULL)
+	{
+		// Only a prototype function gets here: `var x:XML = this`, #1034.
+		avm2_coerce_to_class(act->ctx, act->ctx->builtins.xml_class, act->this_val);
+		throw_1004(act->ctx, "XML");
+	}
 	return xe->node;
+}
+
+static int this_is_prototype_of(Avm2Activation* act, const Avm2Class* cls)
+{
+	return act->this_val.kind == AVM2_VALUE_OBJECT
+	       && act->this_val.u.obj == cls->prototype_obj;
 }
 
 static Avm2XmlListExt* this_list(Avm2Activation* act)
 {
 	Avm2XmlListExt* le = avm2_xmllist_ext_of(act->this_val);
-	if (le == NULL) throw_1004(act->ctx, "XMLList");
+	if (le == NULL)
+	{
+		avm2_coerce_to_class(act->ctx, act->ctx->builtins.xml_list_class,
+		                     act->this_val);
+		throw_1004(act->ctx, "XMLList");
+	}
 	return le;
 }
 
@@ -378,23 +395,19 @@ static Avm2Object* list_resolve_value(Avm2Context* ctx, Avm2Object* list_obj)
 // XML [[Put]] (ECMA-357 9.1.1.2, Ruffle xml_object.rs set_property_local)
 // ---------------------------------------------------------------------------
 
-// namespace_for_multiname: the name's explicit ns, else dxns, else none.
-static int name_namespace(Avm2Context* ctx, const E4XName* name, E4XNamespace* out)
+// The namespace [[Put]] gives a node it creates: the name's own when it has
+// only one, else the default XML namespace for an element and none for an
+// attribute (avmplus XMLObject::setMultinameProperty).
+static int name_namespace(const E4XName* name, E4XNamespace* out)
 {
-	if (name->single_uri != NULL && name->single_uri->len > 0)
-	{
-		out->uri = name->single_uri;
-		out->prefix = NULL;
-		return 1;
-	}
-	const Avm2String* dxns = avm2_dxns_uri(ctx);
-	if (dxns != NULL && dxns->len > 0)
-	{
-		out->uri = dxns;
-		out->prefix = NULL;
-		return 1;
-	}
-	return 0;
+	const Avm2String* uri =
+		(name->single_uri != NULL && name->extra_uri == NULL) ? name->single_uri
+		: name->is_attribute ? NULL
+		: name->extra_uri;
+	if (uri == NULL || uri->len == 0) return 0;
+	out->uri = uri;
+	out->prefix = NULL;
+	return 1;
 }
 
 // The namespace [[Put]] on an XMLList gives an item it creates for `name`, the
@@ -402,10 +415,9 @@ static int name_namespace(Avm2Context* ctx, const E4XName* name, E4XNamespace* o
 // that still carries its compiler namespace set takes the first namespace of
 // that set, which in a class body is the class's own ("Test" in
 // avm2/xml_list_put).
-static int target_prop_namespace(Avm2Context* ctx, const E4XName* name,
-                                 E4XNamespace* out)
+static int target_prop_namespace(const E4XName* name, E4XNamespace* out)
 {
-	if (name_namespace(ctx, name, out)) return 1;
+	if (name_namespace(name, out)) return 1;
 	if (name->single_uri != NULL || name->data == NULL) return 0;
 	const Avm2AbcFileData* data = name->data;
 	const Avm2AbcNsSet* set = &data->ns_sets[name->ns_set];
@@ -613,7 +625,7 @@ static void xml_set_local(Avm2Context* ctx, Avm2Object* xml_obj, E4XNode* node,
 		else if (name->local != NULL)
 		{
 			E4XNamespace ns;
-			E4XNamespace* nsp = name_namespace(ctx, name, &ns) ? &ns : NULL;
+			E4XNamespace* nsp = name_namespace(name, &ns) ? &ns : NULL;
 			E4XNode* attr = avm2_e4x_attribute(ctx, nsp, name->local, s, node);
 			avm2_e4x_append_attribute(ctx, node, attr);
 			avm2_xml_notify(ctx, node, "attributeAdded",
@@ -648,7 +660,7 @@ static void xml_set_local(Avm2Context* ctx, Avm2Object* xml_obj, E4XNode* node,
 		if (primitive_assign)
 		{
 			E4XNamespace ns;
-			E4XNamespace* nsp = name_namespace(ctx, name, &ns) ? &ns : NULL;
+			E4XNamespace* nsp = name_namespace(name, &ns) ? &ns : NULL;
 			E4XNode* elem = avm2_e4x_element(ctx, nsp, name->local, node);
 			elem->parent = node;
 			node->children[index] = elem;
@@ -742,7 +754,7 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 			}
 			E4XNamespace ns;
 			E4XNamespace* nsp =
-				target_prop_namespace(ctx, &list->target_prop, &ns) ? &ns : NULL;
+				target_prop_namespace(&list->target_prop, &ns) ? &ns : NULL;
 			y = avm2_e4x_attribute(ctx, nsp, list->target_prop.local,
 			                       lit(ctx, ""), r_node);
 		}
@@ -756,7 +768,7 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 		{
 			E4XNamespace ns;
 			E4XNamespace* nsp =
-				target_prop_namespace(ctx, &list->target_prop, &ns) ? &ns : NULL;
+				target_prop_namespace(&list->target_prop, &ns) ? &ns : NULL;
 			y = avm2_e4x_element(ctx, nsp, list->target_prop.local, r_node);
 		}
 
@@ -788,7 +800,7 @@ static void list_set_index(Avm2Context* ctx, Avm2Object* list_obj, uint32_t inde
 				{
 					y->local = vl->target_prop.local;
 					E4XNamespace ns;
-					if (target_prop_namespace(ctx, &vl->target_prop, &ns))
+					if (target_prop_namespace(&vl->target_prop, &ns))
 					{
 						y->has_ns = 1;
 						y->ns = ns;
@@ -999,6 +1011,9 @@ static void xml_delete_local(Avm2Context* ctx, E4XNode* node, const E4XName* nam
 // has_property (in / hasOwnProperty)
 // ---------------------------------------------------------------------------
 
+// avmplus XMLObject::hasMultinameProperty: a child that is not an element has
+// no name to compare (a processing instruction included), so only the
+// unqualified `*` matches it.
 static int xml_node_has_property(const E4XNode* node, const E4XName* name)
 {
 	if (node->kind != E4X_ELEMENT) return 0;
@@ -1008,6 +1023,11 @@ static int xml_node_has_property(const E4XNode* node, const E4XName* name)
 	uint32_t n = name->is_attribute ? node->attr_count : node->child_count;
 	for (uint32_t i = 0; i < n; i++)
 	{
+		if (!name->is_attribute && arr[i]->kind != E4X_ELEMENT)
+		{
+			if (name->local == NULL && !name->is_qname) return 1;
+			continue;
+		}
 		if (avm2_e4x_matches_name(arr[i], name)) return 1;
 	}
 	return 0;
@@ -1218,60 +1238,114 @@ static int dyn_or_proto_has(Avm2Value recv, const Avm2String* name)
 	return 0;
 }
 
+int avm2_xml_has_index(Avm2Value recv, uint32_t idx)
+{
+	Avm2XmlListExt* le = avm2_xmllist_ext_of(recv);
+	return le != NULL ? idx < le->count : idx == 0;
+}
+
+// The name of a has-property query. avmplus runs Toplevel::ToXMLName, then
+// CoerceE4XMultiname, which ADDS the default namespace to the name's own one.
+// ToXMLName does not carry a QName's "qualified" flag over, so a QName gets the
+// default namespace too, its `*` is the unqualified one, and a null uri becomes
+// the uri "null".
+static E4XName xml_has_name(Avm2Context* ctx, Avm2Value p)
+{
+	E4XName n = avm2_e4x_name_from_value(ctx, p, 0);
+	const Avm2QNameExt* q = avm2_qname_ext_of(p);
+	if (q == NULL) return n;
+	n.is_qname = 0;
+	n.any_ns = 0;
+	n.single_uri = (q->uri != NULL) ? q->uri : lit(ctx, "null");
+	n.single_is_real = 1;
+	const Avm2String* dxns = avm2_dxns_uri(ctx);
+	n.extra_uri = (dxns != NULL) ? dxns : lit(ctx, "");
+	if (!n.is_attribute && n.local != NULL && n.local->len > 0
+	    && n.local->utf8[0] == '@')
+	{
+		n.is_attribute = 1;
+		n.local = (n.local->len == 2 && n.local->utf8[1] == '*')
+			? NULL
+			: avm2_string_new(ctx, n.local->utf8 + 1, n.local->len - 1);
+	}
+	else if (n.local != NULL && n.local->len == 1 && n.local->utf8[0] == '*')
+	{
+		n.local = NULL;
+	}
+	return n;
+}
+
+// XMLObject / XMLListObject::hasAtomProperty.
+static int xmlish_has_value(Avm2Context* ctx, Avm2Value recv, Avm2Value p)
+{
+	E4XName n = xml_has_name(ctx, p);
+	uint32_t idx;
+	if (name_parses_index(&n, &idx)) return avm2_xml_has_index(recv, idx);
+	Avm2XmlExt* xe = avm2_xml_ext_of(recv);
+	if (xe != NULL) return xml_node_has_property(xe->node, &n);
+	Avm2XmlListExt* le = avm2_xmllist_ext_of(recv);
+	for (uint32_t i = 0; i < le->count; i++)
+	{
+		if (xml_node_has_property(le->items[i], &n)) return 1;
+	}
+	return 0;
+}
+
 int avm2_xml_has_property_via_in(Avm2Context* ctx, Avm2Value recv,
                                  const Avm2String* name)
 {
-	E4XName n = avm2_e4x_name_from_string(ctx, name, 0);
-	uint32_t idx;
-	Avm2XmlExt* xe = avm2_xml_ext_of(recv);
-	if (xe != NULL)
-	{
-		if (name_parses_index(&n, &idx)) return idx == 0;
-		if (xml_node_has_property(xe->node, &n)) return 1;
-		return dyn_or_proto_has(recv, name);
-	}
-	Avm2XmlListExt* le = avm2_xmllist_ext_of(recv);
-	if (name_parses_index(&n, &idx)) return idx < le->count;
-	for (uint32_t i = 0; i < le->count; i++)
-	{
-		if (le->items[i]->kind == E4X_ELEMENT
-		    && xml_node_has_property(le->items[i], &n))
-		{
-			return 1;
-		}
-	}
-	return dyn_or_proto_has(recv, name);
+	return xmlish_has_value(ctx, recv, avm2_string(name))
+	       || dyn_or_proto_has(recv, name);
+}
+
+// hasOwnProperty: never the prototype chain (unlike the `in` operator). A QName
+// keeps its namespace and attribute flag; null and undefined throw #1010.
+int avm2_xml_has_own_value(Avm2Context* ctx, Avm2Value recv, Avm2Value p)
+{
+	return xmlish_has_value(ctx, recv, p);
 }
 
 int avm2_xml_has_own(Avm2Context* ctx, Avm2Value recv,
                      const char* name, uint32_t name_len)
 {
-	// hasOwnProperty: E4X property or an OWN dynamic prop — never the
-	// prototype chain (unlike the `in` operator).
-	const Avm2String* s = avm2_string_new(ctx, name, name_len);
-	E4XName n = avm2_e4x_name_from_string(ctx, s, 0);
-	uint32_t idx;
-	Avm2XmlExt* xe = avm2_xml_ext_of(recv);
-	if (xe != NULL)
+	return xmlish_has_value(ctx, recv,
+	                        avm2_string(avm2_string_new(ctx, name, name_len)));
+}
+
+// Is `mn_idx` found on an XML / XMLList with-scope (a filter's item)? avmplus
+// MethodEnv::findWithProperty asks the traits first, so a method called by its
+// bare name in a filter (`list.(hasOwnProperty("@id"))`) binds to the item.
+int avm2_xml_scope_defines_mn(Avm2Context* ctx, Avm2Value recv,
+                              const Avm2AbcFileData* data, uint32_t mn_idx)
+{
+	if (avm2_vtable_find_mn(avm2_value_vtable(ctx, recv), data, mn_idx) != NULL)
 	{
-		if (name_parses_index(&n, &idx)) return idx == 0;
-		if (xml_node_has_property(xe->node, &n)) return 1;
+		return 1;
 	}
-	else
+	if (avm2_xml_has_property_mn(ctx, recv, data, mn_idx)) return 1;
+	if (data->multinames[mn_idx].name == 0 || !avm2_mn_has_public_ns(data, mn_idx))
 	{
-		Avm2XmlListExt* le = avm2_xmllist_ext_of(recv);
-		if (name_parses_index(&n, &idx)) return idx < le->count;
-		for (uint32_t i = 0; i < le->count; i++)
-		{
-			if (le->items[i]->kind == E4X_ELEMENT
-			    && xml_node_has_property(le->items[i], &n))
-			{
-				return 1;
-			}
-		}
+		return 0;
 	}
-	return recv.kind == AVM2_VALUE_OBJECT
-	       && avm2_object_find_dynamic(recv.u.obj, name, name_len) != NULL;
+	const char* name;
+	uint32_t name_len;
+	avm2_mn_name(data, mn_idx, &name, &name_len);
+	return dyn_or_proto_has(recv, avm2_string_new(ctx, name, name_len));
+}
+
+// E4X 13.4.4.30 / 13.5.4.18 as avmplus has them: an XML compares ToString(P)
+// with "0"; an XMLList compares ToNumber(P) with its length, so 0.5, "", null
+// and false are all indices of a list that is not empty.
+int avm2_xml_property_is_enumerable(Avm2Context* ctx, Avm2Value recv, Avm2Value p)
+{
+	Avm2XmlListExt* le = avm2_xmllist_ext_of(recv);
+	if (le != NULL)
+	{
+		double index = avm2_coerce_to_number(ctx, p);
+		return index >= 0.0 && index < (double) le->count;
+	}
+	const Avm2String* s = avm2_coerce_to_string(ctx, p);
+	return s->len == 1 && s->utf8[0] == '0';
 }
 
 // ---------------------------------------------------------------------------
@@ -1603,6 +1677,7 @@ static Avm2Value n_xml_to_string(Avm2Activation* act)
 	if (xe == NULL)
 	{
 		// XML.prototype.toString() on the bare prototype returns "".
+		if (!this_is_prototype_of(act, ctx->builtins.xml_class)) this_xml_node(act);
 		return avm2_string(avm2_string_from_literal(ctx, ""));
 	}
 	return avm2_string(avm2_e4x_to_string(ctx, xe->node));
@@ -2154,6 +2229,7 @@ static Avm2Value n_xml_elements(Avm2Activation* act)
 	Avm2Context* ctx = act->ctx;
 	E4XNode* node = this_xml_node(act);
 	E4XName name = name_arg_default_any(act, 0, 0);
+	name.extra_uri = NULL;  // avmplus AS3_elements: no default namespace here
 	Avm2Object* out = avm2_xmllist_new(ctx, act->this_val.u.obj, &name);
 	Avm2XmlListExt* oe = (Avm2XmlListExt*) out->native_ext;
 	if (node->kind == E4X_ELEMENT)
@@ -2457,6 +2533,7 @@ static Avm2Value n_list_to_string(Avm2Activation* act)
 	Avm2XmlListExt* le = avm2_xmllist_ext_of(act->this_val);
 	if (le == NULL)
 	{
+		if (!this_is_prototype_of(act, ctx->builtins.xml_list_class)) this_list(act);
 		return avm2_string(avm2_string_from_literal(ctx, ""));
 	}
 	if (list_has_simple_content(ctx, le))
@@ -2651,6 +2728,7 @@ static Avm2Value n_list_elements(Avm2Activation* act)
 	Avm2Context* ctx = act->ctx;
 	Avm2XmlListExt* le = this_list(act);
 	E4XName name = name_arg_default_any(act, 0, 0);
+	name.extra_uri = NULL;  // avmplus AS3_elements: no default namespace here
 	Avm2Object* out = avm2_xmllist_new(ctx, act->this_val.u.obj, &name);
 	Avm2XmlListExt* oe = (Avm2XmlListExt*) out->native_ext;
 	for (uint32_t i = 0; i < le->count; i++)
@@ -3052,6 +3130,47 @@ static void add_list_methods(Avm2Context* ctx, Avm2Class* cls)
 
 void avm2_register_xml_legacy(Avm2Context* ctx);
 
+// XML.prototype / XMLList.prototype hold a public function for every AS3 method
+// except the two notification ones (avmplus XML.as), all DontEnum.
+static void proto_add_xml_functions(Avm2Context* ctx, Avm2Object* proto,
+                                    const Avm2VTable* vt, const Avm2Class* cls)
+{
+	for (uint32_t i = 0; i < vt->count; i++)
+	{
+		const Avm2PropEntry* e = &vt->entries[i];
+		if (e->kind != AVM2_PROP_METHOD || e->defining_class != cls) continue;
+		if (e->method.fn == n_xml_set_notification
+		    || e->method.fn == n_xml_notification) continue;
+		avm2_proto_add_function(ctx, proto, e->key.name, e->method.fn);
+	}
+}
+
+// The two functions the prototypes also answer for themselves (`this ===
+// prototype` in XML.as); any other receiver has to be an XML / XMLList.
+static Avm2Value xml_proto_has_own_property(Avm2Activation* act)
+{
+	if (!this_is_prototype_of(act, act->ctx->builtins.xml_class)) this_xml_node(act);
+	return avm2_object_has_own_property(act);
+}
+
+static Avm2Value xml_proto_property_is_enumerable(Avm2Activation* act)
+{
+	if (!this_is_prototype_of(act, act->ctx->builtins.xml_class)) this_xml_node(act);
+	return avm2_object_property_is_enumerable(act);
+}
+
+static Avm2Value list_proto_has_own_property(Avm2Activation* act)
+{
+	if (!this_is_prototype_of(act, act->ctx->builtins.xml_list_class)) this_list(act);
+	return avm2_object_has_own_property(act);
+}
+
+static Avm2Value list_proto_property_is_enumerable(Avm2Activation* act)
+{
+	if (!this_is_prototype_of(act, act->ctx->builtins.xml_list_class)) this_list(act);
+	return avm2_object_property_is_enumerable(act);
+}
+
 void avm2_register_xml(Avm2Context* ctx)
 {
 	Avm2Builtins* b = &ctx->builtins;
@@ -3078,20 +3197,11 @@ void avm2_register_xml(Avm2Context* ctx)
 	                               n_xml_default_settings);
 	avm2_builtin_add_static_const(ctx, xml, "length", avm2_integer(1));
 
-	// Prototype functions (dont_enum), reachable via .call on any receiver.
-	Avm2Object* xp = xml->prototype_obj;
-	avm2_proto_add_function(ctx, xp, "toString", n_xml_to_string);
-	avm2_proto_add_function(ctx, xp, "toXMLString", n_xml_to_xml_string);
-	avm2_proto_add_function(ctx, xp, "localName", n_xml_local_name);
-	avm2_proto_add_function(ctx, xp, "name", n_xml_name);
-	avm2_proto_add_function(ctx, xp, "valueOf", n_xml_value_of);
-	avm2_proto_add_function(ctx, xp, "toJSON", n_xml_to_json);
-	avm2_proto_add_function(ctx, xp, "nodeKind", n_xml_node_kind);
-	avm2_proto_add_function(ctx, xp, "attributes", n_xml_attributes);
-	avm2_proto_add_function(ctx, xp, "children", n_xml_children);
-	avm2_proto_add_function(ctx, xp, "copy", n_xml_copy);
-	avm2_proto_add_function(ctx, xp, "hasSimpleContent", n_xml_has_simple_content);
-	avm2_proto_add_function(ctx, xp, "hasComplexContent", n_xml_has_complex_content);
+	proto_add_xml_functions(ctx, xml->prototype_obj, &xml->ivtable, xml);
+	avm2_proto_add_function(ctx, xml->prototype_obj, "hasOwnProperty",
+	                        xml_proto_has_own_property);
+	avm2_proto_add_function(ctx, xml->prototype_obj, "propertyIsEnumerable",
+	                        xml_proto_property_is_enumerable);
 
 	Avm2Class* xl = avm2_builtin_class(ctx, "", "XMLList", b->object_class);
 	b->xml_list_class = xl;
@@ -3101,12 +3211,11 @@ void avm2_register_xml(Avm2Context* ctx)
 	add_list_methods(ctx, xl);
 	avm2_builtin_add_static_const(ctx, xl, "length", avm2_integer(1));
 
-	Avm2Object* lp = xl->prototype_obj;
-	avm2_proto_add_function(ctx, lp, "toString", n_list_to_string);
-	avm2_proto_add_function(ctx, lp, "toXMLString", n_list_to_xml_string);
-	avm2_proto_add_function(ctx, lp, "valueOf", n_xml_value_of);
-	avm2_proto_add_function(ctx, lp, "toJSON", n_list_to_json);
-	avm2_proto_add_function(ctx, lp, "length", n_list_length);
+	proto_add_xml_functions(ctx, xl->prototype_obj, &xl->ivtable, xl);
+	avm2_proto_add_function(ctx, xl->prototype_obj, "hasOwnProperty",
+	                        list_proto_has_own_property);
+	avm2_proto_add_function(ctx, xl->prototype_obj, "propertyIsEnumerable",
+	                        list_proto_property_is_enumerable);
 
 	avm2_register_xml_legacy(ctx);
 }

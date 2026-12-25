@@ -107,12 +107,7 @@ static void e4x_name_attach_mn_set(Avm2Activation* act, uint32_t mn_idx, E4XName
 	uint8_t k = data->multinames[mn_idx].kind;
 	if (k != 0x09 && k != 0x0e && k != 0x1b && k != 0x1c) return;
 	if (n->is_qname || n->any_ns || n->is_attribute || n->local == NULL) return;
-	if (avm2_dxns_uri(act->ctx) != NULL) return;
-	n->single_uri = NULL;
-	n->single_is_real = 0;
-	n->data = data;
-	n->ns_set = data->multinames[mn_idx].ns_set;
-	n->also_public = 1;
+	avm2_e4x_name_use_set(n, data, data->multinames[mn_idx].ns_set);
 }
 
 _Noreturn void avm2_fatal(const char* fmt, ...)
@@ -2439,8 +2434,8 @@ static int scope_defines_mn(Avm2Activation* act, const Avm2ScopeEntry* se, uint3
 	Avm2Value sv = avm2_object_value(se->obj);
 	if (avm2_value_is_xmlish(sv))
 	{
-		// E4X filter loops (with-scope per item): has_property semantics.
-		return avm2_xml_has_property_mn(act->ctx, sv, act->file->data, mn_idx);
+		// E4X filter loops (with-scope per item).
+		return avm2_xml_scope_defines_mn(act->ctx, sv, act->file->data, mn_idx);
 	}
 	Resolved r;
 	return resolve_mn(act, sv, mn_idx, &r);
@@ -4339,6 +4334,16 @@ Avm2Value avm2_op_in(Avm2Activation* act, Avm2Value name, Avm2Value obj)
 		Avm2Value v = avm2_proxy_call_hook(ctx, obj.u.obj, "hasProperty", &arg, 1);
 		return avm2_bool(avm2_coerce_to_boolean(v));
 	}
+	// An integer key asks an XML for its index alone, never the prototypes.
+	if (avm2_value_is_xmlish(obj)
+	    && (name.kind == AVM2_VALUE_INTEGER || name.kind == AVM2_VALUE_NUMBER))
+	{
+		double d = avm2_coerce_to_number(ctx, name);
+		if (d >= 0.0 && d <= 4294967295.0 && d == (double) (uint32_t) d)
+		{
+			return avm2_bool(avm2_xml_has_index(obj, (uint32_t) d) != 0);
+		}
+	}
 	const Avm2String* ns = avm2_coerce_to_string(ctx, name);
 	if (avm2_value_is_xmlish(obj))
 	{
@@ -4930,6 +4935,12 @@ int avm2_xml_has_property_mn(Avm2Context* ctx, Avm2Value recv,
 		uint32_t cnt = n.is_attribute ? node->attr_count : node->child_count;
 		for (uint32_t i = 0; i < cnt; i++)
 		{
+			// Only the unqualified `*` matches a child that is no element.
+			if (!n.is_attribute && arr[i]->kind != E4X_ELEMENT)
+			{
+				if (n.local == NULL && !n.is_qname) return 1;
+				continue;
+			}
 			if (avm2_e4x_matches_name(arr[i], &n)) return 1;
 		}
 		return 0;

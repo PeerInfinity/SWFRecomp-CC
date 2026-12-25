@@ -2584,3 +2584,17 @@ One order for all three kinds. Code: `gradient_ramp.h` `gradient_place`; WGSL: `
   `regression/avm2_morph` (3,600 channels off by 1 before, now 0) and `from_gnash/misc-ming.all/morph_test1` frames 2 to 5 (10,201 each before, now 0) have Flash goldens and agree.
 - **Code:** `morph_lerp.h`.
 - **Decision:** match Flash. `flash_fixes` carries the capture of `visual/cache_as_bitmap/morph` (Linux = Windows).
+## s33 XML and XMLList: names in property queries, and the default XML namespace (2026-12-25)
+
+Flash looks a name up on XML by two rules (avmplus `Toplevel::ToXMLName`, `CoerceE4XMultiname`). Code: `avm2_e4x.c` `avm2_e4x_name_from_mn`, `avm2_xml.c` `xml_has_name`, `avm2_globals.c` `object_proto_set_property_is_enumerable`.
+Ruffle's side is read from its source (`3901ab5e4`: `e4x.rs`, `object/xml_object.rs`, `globals/object.rs`), not run.
+
+- **The default XML namespace is ADDED to a name; a static QName is left alone.** With `default xml namespace = "u"`, `xml.hasOwnProperty("d")` and `("e")` are both true for a plain `<d>` and a `<u::e>`.
+  For names compiled as public QNames `xml.d.length()` is 1, `xml.e.length()` is 0, and `with (xml)` finds `d` and not `e`. Ruffle uses the default namespace alone for a property read, and never for `hasOwnProperty`.
+- **`hasOwnProperty(QName)` uses the QName, plus the default namespace:** `new QName("u", "e")` finds `<u::e>`, `new QName("v", "d")` finds a plain `<d>`, `new QName("u", "*")` finds any child. Ruffle turns the QName into a string and finds nothing.
+- **`hasOwnProperty(null)` and `(undefined)` throw #1010.** Ruffle looks for the names "null" and "undefined".
+- **A processing instruction is not found by its name** (`"pi" in xml` is false for `<?pi x?>`). Ruffle finds it.
+- **`setPropertyIsEnumerable` on an XML or XMLList throws #1056.** Ruffle does nothing.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-3-captures/xml/xml_property_queries.trace.txt` (`regression/avm2_xml_property_queries`, all 441 lines).
+- **Unverified:** a static name with a namespace set, which is what AS3 compilers write for `xml.d`. By avmplus's source `xml.d` finds both `<d>` and `<u::d>`, and ours does that; `avm2/xml_descendants` shows the second half only.
+- **Decision:** match Flash.

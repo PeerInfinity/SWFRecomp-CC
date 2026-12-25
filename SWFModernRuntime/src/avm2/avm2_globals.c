@@ -722,6 +722,12 @@ static Avm2Value object_proto_to_locale_string(Avm2Activation* act)
 static Avm2Value object_proto_has_own_property(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
+	if (avm2_value_is_xmlish(act->this_val))
+	{
+		return avm2_bool(avm2_xml_has_own_value(
+			ctx, act->this_val,
+			act->argc > 0 ? act->args[0] : avm2_undefined()) != 0);
+	}
 	if (act->argc == 0) return avm2_bool(false);
 	// The PROTOTYPE hasOwnProperty never consults a Proxy's hooks or its
 	// traits — always false on Proxy receivers (proxy_hasproperty).
@@ -790,28 +796,13 @@ static Avm2Value object_proto_property_is_enumerable(Avm2Activation* act)
 	{
 		return avm2_bool(false);
 	}
+	if (avm2_value_is_xmlish(act->this_val))
+	{
+		return avm2_bool(avm2_xml_property_is_enumerable(ctx, act->this_val,
+		                                                 act->args[0]) != 0);
+	}
 	const Avm2String* name = avm2_coerce_to_string(ctx, act->args[0]);
 	Avm2Object* obj = act->this_val.u.obj;
-	// E4X 13.4.4.30 / 13.5.4.18: an XML reports only "0"; an XMLList reports
-	// its own indices (e4x/XML/e13_4_4_30, e4x/XMLList/e13_5_4_18; FP32).
-	if (avm2_xml_ext_of(act->this_val) != NULL)
-	{
-		return avm2_bool(name->len == 1 && name->utf8[0] == '0');
-	}
-	{
-		Avm2XmlListExt* le = avm2_xmllist_ext_of(act->this_val);
-		if (le != NULL)
-		{
-			uint64_t li = 0;
-			if (name->len == 0 || name->len > 10) return avm2_bool(false);
-			for (uint32_t i = 0; i < name->len; i++)
-			{
-				if (name->utf8[i] < '0' || name->utf8[i] > '9') return avm2_bool(false);
-				li = li * 10 + (uint64_t) (name->utf8[i] - '0');
-			}
-			return avm2_bool(li < le->count);
-		}
-	}
 	// Array index?
 	if (obj->kind == AVM2_OBJ_ARRAY && name->len > 0 && name->len <= 10)
 	{
@@ -854,9 +845,30 @@ static Avm2Value object_proto_property_is_enumerable(Avm2Activation* act)
 	return avm2_bool(false);
 }
 
+Avm2Value avm2_object_has_own_property(Avm2Activation* act)
+{
+	return object_proto_has_own_property(act);
+}
+
+Avm2Value avm2_object_property_is_enumerable(Avm2Activation* act)
+{
+	return object_proto_property_is_enumerable(act);
+}
+
 static Avm2Value object_proto_set_property_is_enumerable(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
+	// An XML or XMLList holds no dynamic properties (avmplus
+	// ScriptObject::setAtomPropertyIsEnumerable: no hashtable).
+	if (act->argc >= 1 && avm2_value_is_xmlish(act->this_val))
+	{
+		const Avm2String* xml_name = avm2_coerce_to_string(ctx, act->args[0]);
+		char cn[160];
+		avm2_class_qname_buf(act->this_val.u.obj->cls, cn, sizeof(cn));
+		avm2_throw_error(ctx, ctx->builtins.reference_error_class,
+		                 "Error #1056: Cannot create property %.*s on %s.",
+		                 (int) xml_name->len, xml_name->utf8, cn);
+	}
 	if (act->argc < 2 || act->this_val.kind != AVM2_VALUE_OBJECT)
 	{
 		return avm2_undefined();
@@ -879,6 +891,21 @@ static Avm2Value object_proto_set_property_is_enumerable(Avm2Activation* act)
 		}
 	}
 	return avm2_undefined();
+}
+
+static void object_trio_set_as3_strict(Avm2Class* cls)
+{
+	for (uint32_t i = 0; i < cls->ivtable.count; i++)
+	{
+		Avm2PropEntry* e = &cls->ivtable.entries[i];
+		if (e->kind == AVM2_PROP_METHOD
+		    && (e->method.fn == object_as3_has_own_property
+		        || e->method.fn == object_proto_is_prototype_of
+		        || e->method.fn == object_proto_property_is_enumerable))
+		{
+			e->as3_strict = 1;
+		}
+	}
 }
 
 static Avm2Value object_construct(Avm2Context* ctx, Avm2Class* cls,
@@ -9288,6 +9315,13 @@ void avm2_globals_init(Avm2Context* ctx)
 		avm2_builtin_add_method(ctx, es3_trio_hosts[i], "propertyIsEnumerable",
 		                        object_proto_property_is_enumerable);
 	}
+
+	// avmplus declares the trio as `AS3 function`; the public name is the
+	// prototype function above, which `X.public::hasOwnProperty.call(y)` reads
+	// unbound (avm2/xml_property_is_enumerable, "Object.prototype's method").
+	object_trio_set_as3_strict(b->object_class);
+	object_trio_set_as3_strict(b->class_class);
+	object_trio_set_as3_strict(b->function_class);
 
 	// XML/XMLList: the E4X engine (avm2_xml.c / avm2_e4x.c).
 	avm2_register_xml(ctx);
