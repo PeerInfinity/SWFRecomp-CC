@@ -2292,13 +2292,14 @@ Captures (FP32): `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-repo
 **Decision for all:** match Flash. Prune criterion: Ruffle prints `Load complete!` first in `mixed_avm/avm2_loads_avm1`.
 
 - **The first script of a loaded AVM1 movie runs in the tick after `complete`**, after `enterFrame`. `mixed_avm/avm2_loads_avm1` has the child's
-  `hello from avm1!` before `Load complete!`, which is Ruffle's order; upstream's `test.toml` says so too. The golden's last line,
-  `onmousedown at 10, 10!`, needs a mouse click and is in no capture: unverified.
+  `hello from avm1!` before `Load complete!`, which is Ruffle's order; upstream's `test.toml` says so too. The whole golden, its mouse
+  click included, is a Flash capture now (`after-interim-3/avm2_loads_avm1.mouse.lnx.txt`).
 - **One poll per tick** (`regression/avm2_load_order`): Flash delivers `Loader` and `URLLoader` loads together, in the order they were started, after
   `exitFrame`; a load of the movie's first tick, or one started by a handler of the poll, waits for the next one. Ruffle delivers them at once. An image becomes the Loader's child in the next tick, and `complete` follows its `exitFrame`.
-- **`LocalConnection.send()` from inside that poll** (a `complete` handler) reaches a listener that connects in the next tick
-  (`mixed_avm/avm2_loads_avm1_v9`, `_v10`: 3 Windows runs each; the Linux runs vary). Elsewhere a send before `connect()` gives `error`
-  (`avm2/localconnection`). That the poll is what makes the difference is our reading, UNVERIFIED (probe `localconnection` of the slot).
+- **`LocalConnection.send()` with no listener is an error**, also from a `complete` handler, and also when an AVM2 listener connects in the next tick
+  (`regression/avm2_localconnection_no_listener`, `_from_complete`; Windows and Linux). An AVM1 child whose first script connects in the tick after `complete`
+  still gets the message (`mixed_avm/avm2_loads_avm1_v9`, `_v10`; Windows and Linux). Why the two differ is not known.
+
 ## s32 Turned AVM2 objects: layers, projections and `BitmapData.draw` (s32 w2-3d-layers, 2026-12-24)
 
 FP32 LNX captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/wave-2-prep/turned_layers.{high,low}.lnx.png` and

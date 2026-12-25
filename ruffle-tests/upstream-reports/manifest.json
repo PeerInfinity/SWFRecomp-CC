@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 148,
+ "fixes_entries": 149,
  "reports": [
   {
    "test": "avm1/asnative_instrument",
@@ -776,6 +776,14 @@
    "kind": "config",
    "strength": "host-dependent or trivial",
    "report": "from_shumway/timeline/nav/clipDepth.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "mixed_avm/avm2_loads_avm1",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "known upstream",
+   "report": "mixed_avm/avm2_loads_avm1.md",
    "fixes_entries": 1
   },
   {

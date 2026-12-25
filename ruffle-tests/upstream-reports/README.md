@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 1 that Ruffle already has in an open PR. The other 141 are not worth filing one by one: 71 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 2 that Ruffle already knows about. The other 141 are not worth filing one by one: 71 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -13,6 +13,7 @@ Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens
 
 **Known upstream** (the same finding is in an open Ruffle issue or PR; don't file):
 - [`avm1/goto_rewind_movieclip_replace`](avm1/goto_rewind_movieclip_replace.md): FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` rewind; Linux and Windows agree, and FP32 equals Ruffle's own output. Upstream: known upstream ([PR #25344](https://github.com/ruffle-rs/ruffle/pull/25344)): PR #25344 (open) swaps in a Flash-recorded golden with the same finding, tried in 12 Flash versions. Don't file; our `flash_fixes` entry becomes redundant when it merges.
+- [`mixed_avm/avm2_loads_avm1`](mixed_avm/avm2_loads_avm1.md): FP32 prints `Load complete!` before the loaded movie's first script runs; Linux and Windows agree, and the test's own `test.toml` says so. Upstream: known upstream ([its test.toml](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/mixed_avm/avm2_loads_avm1/test.toml)): a comment in the test's `test.toml` names the Flash order and blames Ruffle's chunked loading.
 
 **Ruffle design choice** (a clear FP32 disproof of behaviour Ruffle keeps on purpose; held, not a bug):
 - None. The two `.swz` rows that were here were retired on 2026-11-29: FP32's Error #2046 came from the file's expired Adobe certificate, and inside its validity FP32 prints Ruffle's goldens ([`2026-11-swz-signature.md`](../../SWFRecompDocs/upstream-comparison/2026-11-swz-signature.md)).
@@ -26,12 +27,12 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## What is counted
 
-**145 reports:**
-- 131 tests with a `flash_fixes` correction (148 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**146 reports:**
+- 132 tests with a `flash_fixes` correction (149 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 12 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 30, image 70, image/toml 1, nondeterministic 2, toml/trace 5, trace 37. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 30, image 70, image/toml 1, nondeterministic 2, toml/trace 5, trace 38. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -138,6 +139,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_shumway/gradientTransform` | image | image | flash_fixes ×1 | 9 ch over tol 3 (max Δ 15) |  | [report](from_shumway/gradientTransform.md) |
 | `from_shumway/invalidClipDepth` | image | image | flash_fixes ×1 | 1,800 ch over tol 0 (max Δ 1) |  | [report](from_shumway/invalidClipDepth.md) |
 | `from_shumway/timeline/nav/clipDepth` | config | host-dependent or trivial (harness config: `num_ticks` 3 cuts a 4-tick golden) | flash_fixes ×1 | test.toml +1 / −1 lines | already tracked: [#12142](https://github.com/ruffle-rs/ruffle/issues/12142) | [report](from_shumway/timeline/nav/clipDepth.md) |
+| `mixed_avm/avm2_loads_avm1` | trace | known upstream | flash_fixes ×1 | +5 / −5 lines | known upstream: [its test.toml](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/mixed_avm/avm2_loads_avm1/test.toml) | [report](mixed_avm/avm2_loads_avm1.md) |
 | `visual/blend_modes/add` | image | image | flash_fixes ×1 | 5,465 ch over tol 2 (max Δ 255) |  | [report](visual/blend_modes/add.md) |
 | `visual/blend_modes/alpha_no_layer` | image | image | flash_fixes ×1 | 12,301 ch over tol 2 (max Δ 255) |  | [report](visual/blend_modes/alpha_no_layer.md) |
 | `visual/blend_modes/darken` | image | image | flash_fixes ×1 | 8,513 ch over tol 2 (max Δ 255) |  | [report](visual/blend_modes/darken.md) |
@@ -189,7 +191,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 148 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 149 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -341,3 +343,4 @@ All 148 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 146 | `from_gnash/actionscript.all/getvariable-v8` | `output.fp10.txt` | trace | 2026-12-24 | [report](from_gnash/actionscript.all/getvariable-v8.md) |
 | 147 | `from_gnash/misc-ming.all/path_format_test` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/misc-ming.all/path_format_test.md) |
 | 148 | `avm1/asnative_instrument` | `output.txt` | trace | 2026-12-24 | [report](avm1/asnative_instrument.md) |
+| 149 | `mixed_avm/avm2_loads_avm1` | `output.txt` | trace | 2026-12-24 | [report](mixed_avm/avm2_loads_avm1.md) |

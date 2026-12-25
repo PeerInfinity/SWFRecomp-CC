@@ -7742,9 +7742,9 @@ static void avm2_loader_run_exit_frame(Avm2Context* ctx)
 	}
 }
 
-// 1 while the I/O poll, or the AVM1 children it brought, run handlers.
-static uint8_t g_loader_polling;
-int avm2_loader_is_polling(void) { return g_loader_polling; }
+// 1 while the AVM1 children of the I/O poll complete (avm2_net.c lc_send).
+static uint8_t g_loader_finishing_avm1;
+int avm2_loader_is_finishing_avm1(void) { return g_loader_finishing_avm1; }
 
 // After `render`: the AVM1 children of this tick's poll appear and complete, in
 // load() order. Frame 1's tags have run by then, its scripts run in the next tick
@@ -7755,7 +7755,7 @@ static void loader_finish_avm1_children(Avm2Context* ctx)
 	Avm2Object* batch[AVM2_MAX_ACTIVE_LOADS];
 	uint32_t n = g_active_loader_info_count;
 	memcpy(batch, g_active_loader_infos, n * sizeof(Avm2Object*));
-	g_loader_polling = 1;
+	g_loader_finishing_avm1 = 1;
 	for (uint32_t i = 0; i < n; i++)
 	{
 		Avm2LoaderInfoExt* lx = loaderinfo_ext_of(ctx, batch[i]);
@@ -7782,7 +7782,7 @@ static void loader_finish_avm1_children(Avm2Context* ctx)
 		avm1_child_boot(ctx, mov, entry);
 		loaderinfo_fire_init_and_complete(ctx, batch[i]);
 	}
-	g_loader_polling = 0;
+	g_loader_finishing_avm1 = 0;
 }
 
 // Construct phase: build the children whose bytes the last poll delivered,
@@ -7927,9 +7927,13 @@ static void avm2_loader_resolve_fetches(Avm2Context* ctx)
 		    && !swf_log_fetch_pending() && !swf_dialog_pending()) break;
 		swf_log_fetch_flush();
 		avm2_html_img_flush_failed();
-		g_loader_polling = 1;
-		if (poll_loads) avm2_loader_run_pending(ctx);
-		g_loader_polling = 0;
+		if (poll_loads)
+		{
+			avm2_loader_run_pending(ctx);
+			// What a URLLoader's `complete` sent is answered in the same tick
+			// (regression/avm2_localconnection_no_listener).
+			avm2_net_deliver_local_connections(ctx);
+		}
 		// File dialogs are futures on the same executor: one opened during the
 		// frame resolves here, and one opened from a resolution callback
 		// resolves in the same drain (filereference_save_and_browse chains

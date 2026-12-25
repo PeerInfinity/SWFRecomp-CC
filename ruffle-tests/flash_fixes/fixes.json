@@ -1626,5 +1626,16 @@
     "reason": "Both files are real Flash output. The upstream one comes from a Windows machine with a camera and a microphone, where Camera.get() and Microphone.get() return an object; without the devices they return null (2 lines). Ruling of the maintainer, 2026-12-24, for exactly this row. The upstream recording is kept as output.recorded-on-another-host.txt.",
     "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 AVM1: the rest of the target path rules, SWF 4 scales, and wrappers that call by name",
     "added": "2026-12-24"
+  },
+  {
+    "test": "mixed_avm/avm2_loads_avm1",
+    "file": "output.txt",
+    "upstream_sha256": "ae941401c489cba3563f78db38fb87bb26c47ed2a04a8370733af1aad0386b8d",
+    "fix": "mixed_avm/avm2_loads_avm1/output.txt",
+    "kind": "trace",
+    "evidence": "Flash Player 32: SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/avm2_loads_avm1.* (4 Linux and 3 Windows runs, identical) and, with the test's mouse click, after-interim-3/avm2_loads_avm1.mouse.lnx.txt there (the whole file).",
+    "reason": "Flash prints `Load complete!` before the loaded movie's first script runs; the upstream golden has Ruffle's order.",
+    "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 AVM1 children of an AVM2 movie: `complete` comes before the child's script",
+    "added": "2026-12-24"
   }
 ]

@@ -112,6 +112,8 @@ STRONG = {
 KNOWN = {
     "avm1/goto_rewind_movieclip_replace": "FP32 does not re-run `Child A frame 1` after the frame-3 `gotoAndStop(1)` "
                                           "rewind; Linux and Windows agree, and FP32 equals Ruffle's own output",
+    "mixed_avm/avm2_loads_avm1": "FP32 prints `Load complete!` before the loaded movie's first script runs; Linux and Windows "
+                                 "agree, and the test's own `test.toml` says so",
 }
 # Empty since 2026-11-29: its two rows (avm2/swz, avm2/loader_applicationDomain) were retired from flash_fixes.
 # FP32's #2046 was the signed .swz's expired Adobe certificate, not Flash behaviour
@@ -130,6 +132,9 @@ UPSTREAM = {
         "none found; possibly related", [("#3244", _RI + "3244")],
         "nothing upstream names this test. #3244 (open) says FP32's `shapeFlag` hitTest needs a hit in both the "
         "current and the previous frame, which could explain the three false results; unverified"),
+    "mixed_avm/avm2_loads_avm1": (
+        "known upstream", [("its test.toml", "https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/mixed_avm/avm2_loads_avm1/test.toml")],
+        "a comment in the test's `test.toml` names the Flash order and blames Ruffle's chunked loading"),
     "from_shumway/flash_net_SharedObject": (
         "none found; possibly related", [("PR #12081", _RP + "12081")],
         "searched 2026-12-24. PR #12081 (merged) added `SharedObject.size`; the test is marked `known_failure`"),
@@ -550,7 +555,7 @@ def main():
          "file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.",
          "",
          f"**For a Ruffle developer, the short version:** {n_str['strong']} clear finding with nothing found upstream, "
-         f"and {n_str['known']} that Ruffle already has in an open PR. The other {n_rest} are not worth filing one by one: "
+         f"and {n_str['known']} that Ruffle already knows about. The other {n_rest} are not worth filing one by one: "
          f"{n_str['weak']} come from the capture host or are trivial (time zone, file I/O, the debug player, trailing "
          f"spaces, a Ruffle-only debug hook), and {n_str['image']} are pixel goldens, judged separately.",
          "",

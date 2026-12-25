@@ -1488,6 +1488,7 @@ typedef struct LcMessage
 	size_t arg_len[LC_MAX_ARGS];
 	int argc;
 	int failure;                 // 1 = no listener at send time
+	int may_connect_late;        // an AVM1 child may still connect (see lc_send)
 } LcMessage;
 
 static Avm2Class* g_local_connection_class;
@@ -1709,13 +1710,13 @@ static Avm2Value lc_send(Avm2Activation* act)
 		m->arg_len[i] = len;
 	}
 	m->argc = (int) n;
-	// A send() from inside the I/O poll (an AVM1 child's or a URLLoader's
-	// `complete`) is not refused here: a listener that connects in the next tick's
-	// scripts still gets it (FP32 Windows, mixed_avm/avm2_loads_avm1_v9 and _v10).
-	// From an ordinary handler it is (avm2/localconnection).
-	extern int avm2_loader_is_polling(void);
-	m->failure = (!avm2_loader_is_polling()
-	              && lc_find_listener(m->key) == NULL
+	// No listener now is an error, whoever connects later (FP32, s32
+	// w2-avm2-loaders-probes: from enterFrame, exitFrame, a URLLoader's and a
+	// Loader's `complete`). One exception: from `complete`, an AVM1 child whose first
+	// script connects in the next tick still gets it (avm2_loads_avm1_v9 and _v10).
+	extern int avm2_loader_is_finishing_avm1(void);
+	m->may_connect_late = avm2_loader_is_finishing_avm1();
+	m->failure = (lc_find_listener(m->key) == NULL
 	              && !actionAvm1LocalConnectionHasChannel(m->key)) ? 1 : 0;
 	g_lc_queue_count++;
 	return avm2_undefined();
@@ -1816,6 +1817,8 @@ void avm2_net_deliver_local_connections(Avm2Context* ctx)
 	for (int i = 0; i < count; i++)
 	{
 		LcMessage* m = &batch[i];
+		if (m->failure && m->may_connect_late && actionAvm1LocalConnectionHasChannel(m->key))
+			m->failure = 0;
 		Avm2Object* receiver = m->failure ? NULL : lc_find_listener(m->key);
 		if (receiver != NULL)
 		{
