@@ -32167,7 +32167,12 @@ MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
 		if (versionGroup(g_swf_version) == 0 && g_global_legacy) global_object = g_global_legacy;
 		else if (versionGroup(g_swf_version) == 1 && g_global_modern) global_object = g_global_modern;
 		actionSetCurrentContext(mc);
+		// Its sprites and buttons keep the table that is active while they are defined.
+		extern float (*g_active_transform_data)[16];
+		float (*_saved_td)[16] = g_active_transform_data;
+		if (entry->transform_data_ptr != NULL) g_active_transform_data = entry->transform_data_ptr;
 		entry->init_func(app_context);
+		g_active_transform_data = _saved_td;
 		actionSetCurrentContext(_saved_ctx);
 		g_swf_version = _saved_ver;
 		global_object = _saved_global;
