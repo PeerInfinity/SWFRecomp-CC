@@ -703,6 +703,10 @@ typedef struct MovieEntry {
 	size_t       glyph_low_count;
 	const u32*   glyph_path_index_ptr;    // u32[glyph_low_count][2], NULL in a build without scan
 	const float* glyph_path_data_ptr;     // float[][3], the same
+	// Morph shapes for the scan (render_webgpu.c morph_scan_find), the same.
+	const u32*   morph_run_data_ptr;      // u32[morph_run_count][9]
+	size_t       morph_run_count;
+	const s32*   morph_paint_data_ptr;
 } MovieEntry;
 
 // Find a pre-compiled movie entry by filename (defined in movie_registry.c when HAS_CHILD_MOVIES)

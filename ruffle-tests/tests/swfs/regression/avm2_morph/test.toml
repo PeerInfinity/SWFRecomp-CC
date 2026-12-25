@@ -1,6 +1,6 @@
 num_frames = 1
 
 [image_comparisons.output]
-# Golden: Flash Player 32 at HIGH (Linux = Windows, 2026-12-25). The budget is that day's distance.
-tolerance = 2
+# Golden: Flash Player 32 at HIGH (Linux = Windows, 2026-12-25): exact.
+tolerance = 0
 max_outliers = 0

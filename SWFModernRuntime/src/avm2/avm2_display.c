@@ -21439,6 +21439,7 @@ int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double wo
 // see none of this.
 #if defined(OFFSCREEN_RENDER) || (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))
 
+#include <morph_lerp.h>
 #include <renderer.h>
 #include <rendering/device_freetype.h>
 #include <libswf/swf.h>
@@ -21838,7 +21839,8 @@ static inline float avm2_bits_to_f(uint32_t u)
 // through the runtime-tris path (renderer_draw_tris) T4 built, NOT the static
 // renderer_draw_shape. Solid fills lerp colour too; consecutive same-style
 // triangles are batched into one draw (the recompiler emits each fill's tris
-// contiguously). Gradient / stroke morph is deferred (skipped). CPU twin:
+// contiguously). A build that scans draws the paths instead, with every kind of
+// fill and stroke (renderer_draw_morph_paths). CPU twin:
 // avm2_cpu_raster_morph.
 static void avm2_render_morph(Avm2Context* ctx, Avm2Object* obj,
                               const Mat* world, double alpha)
@@ -21850,8 +21852,6 @@ static void avm2_render_morph(Avm2Context* ctx, Avm2Object* obj,
 	double b_w = ratio, a_w = 1.0 - ratio;  // Ruffle: b weights END, a START
 
 	uint32_t n = ext->shape_vert_count;
-	float* verts = (float*) malloc((size_t) n * 2 * sizeof(float));
-	if (verts == NULL) return;
 	// Combined tables when a child movie contributed geometry; the generated
 	// symbol is only the ROOT's prefix then (see shape_contains_local).
 	const u32 (*sd)[4] = ng_combinedShapeData();
@@ -21862,6 +21862,26 @@ static void avm2_render_morph(Avm2Context* ctx, Avm2Object* obj,
 	if (cd == NULL) cd = (const float (*)[4]) color_data;
 	const float (*mecd)[4] = ng_combinedMorphEndColorData();
 	if (mecd == NULL) mecd = (const float (*)[4]) morph_end_color_data;
+
+	uint32_t xid = 0;
+	if (g_avm2_xform_next < context->xform_slot_count)
+	{
+		float m16[16];
+		avm2_world_to_mat16(world, m16);
+		AVM2_LOWQ_TSNAP_SLOT(m16);
+		xid = g_avm2_xform_next++;
+		renderer_write_transform(context, xid, m16);
+	}
+	// Full concatenated colour transform (see avm2_alloc_cx_slot); this used
+	// to be an alpha-only matrix, which dropped every RGB colorTransform.
+	(void) alpha;
+	uint32_t cxid = avm2_alloc_cx_slot();
+
+	if (renderer_draw_morph_paths(context, ext->shape_vert_offset, n, sd[ext->shape_vert_offset],
+	                              med[ext->morph_end_offset], ext->ratio, xid, cxid)) return;
+
+	float* verts = (float*) malloc((size_t) n * 2 * sizeof(float));
+	if (verts == NULL) return;
 	for (uint32_t i = 0; i < n; i++)
 	{
 		uint32_t si = ext->shape_vert_offset + i;
@@ -21874,19 +21894,6 @@ static void avm2_render_morph(Avm2Context* ctx, Avm2Object* obj,
 		verts[i * 2]     = (float) floor(sxs * a_w + sxe * b_w + 0.5);
 		verts[i * 2 + 1] = (float) floor(sys * a_w + sye * b_w + 0.5);
 	}
-
-	uint32_t xid = 0;
-	if (g_avm2_xform_next < context->xform_slot_count)
-	{
-		float m16[16];
-		avm2_world_to_mat16(world, m16);
-		xid = g_avm2_xform_next++;
-		renderer_write_transform(context, xid, m16);
-	}
-	// Full concatenated colour transform (see avm2_alloc_cx_slot); this used
-	// to be an alpha-only matrix, which dropped every RGB colorTransform.
-	(void) alpha;
-	uint32_t cxid = avm2_alloc_cx_slot();
 
 	uint32_t t = 0;
 	while (t + 3 <= n)
@@ -21905,18 +21912,12 @@ static void avm2_render_morph(Avm2Context* ctx, Avm2Object* obj,
 
 		if (style_type == 0x00u)
 		{
-			// Ruffle lerp_color: (a*start + b*end) as u8 (truncation), per
-			// channel. color_data holds u8/255; recover u8, lerp, re-normalise.
 			uint32_t sid = style_index & 0xFFFFu;
 			uint32_t eid = (style_index >> 16) & 0xFFFFu;
-			uint32_t sr = (uint32_t)(cd[sid][0]*255.0f+0.5f), er = (uint32_t)(mecd[eid][0]*255.0f+0.5f);
-			uint32_t sg = (uint32_t)(cd[sid][1]*255.0f+0.5f), eg = (uint32_t)(mecd[eid][1]*255.0f+0.5f);
-			uint32_t sb = (uint32_t)(cd[sid][2]*255.0f+0.5f), eb = (uint32_t)(mecd[eid][2]*255.0f+0.5f);
-			uint32_t sa = (uint32_t)(cd[sid][3]*255.0f+0.5f), ea = (uint32_t)(mecd[eid][3]*255.0f+0.5f);
-			float r = (float)(uint32_t)(a_w * sr + b_w * er) / 255.0f;
-			float g = (float)(uint32_t)(a_w * sg + b_w * eg) / 255.0f;
-			float b = (float)(uint32_t)(a_w * sb + b_w * eb) / 255.0f;
-			float a = (float)(uint32_t)(a_w * sa + b_w * ea) / 255.0f;
+			float r = morph_lerp_unorm(cd[sid][0], mecd[eid][0], ext->ratio);
+			float g = morph_lerp_unorm(cd[sid][1], mecd[eid][1], ext->ratio);
+			float b = morph_lerp_unorm(cd[sid][2], mecd[eid][2], ext->ratio);
+			float a = morph_lerp_unorm(cd[sid][3], mecd[eid][3], ext->ratio);
 			renderer_draw_tris(context, &verts[t * 2], run_end - t,
 			                   r, g, b, a, xid, cxid);
 		}

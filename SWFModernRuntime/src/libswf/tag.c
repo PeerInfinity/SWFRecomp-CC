@@ -18,6 +18,7 @@
 #endif
 
 #ifndef NO_GRAPHICS
+#include <morph_lerp.h>
 #include <renderer.h>
 #include <rendering/device_freetype.h>
 extern RenderContext* context;
@@ -3901,22 +3902,6 @@ static int root_entry_runtime_cxform(SWFAppContext* app_context,
 	return 1;
 }
 
-// Ruffle lerp_color: (a*start + b*end) as u8 — TRUNCATION on the u8 scale, per
-// channel. color_data / morph_end_color_data hold the SWF u8 channel divided by
-// 255; recover the u8, lerp in double, truncate, re-normalise. Lerping in
-// normalised float and letting the unorm8 write round to nearest is one unit
-// HIGH whenever the exact product lands just above an integer: ratio 43691
-// morphing RED->BLUE gives a*255 = 84.998, ruffle 84, round-to-nearest 85
-// (visual/cache_as_bitmap/morph, all 2832 outliers). The AVM2 twins already do
-// it this way — avm2_display.c avm2_render_morph, avm2_cpu_raster.c.
-static inline float morph_lerp_color_u8(float start, float end, float t)
-{
-	double a_w = 1.0 - (double) t, b_w = (double) t;
-	u32 su = (u32) (start * 255.0f + 0.5f);
-	u32 eu = (u32) (end   * 255.0f + 0.5f);
-	return (float) (u32) (a_w * su + b_w * eu) / 255.0f;
-}
-
 // Draw one morph-shape instance at ITS ratio (renderer_draw_morph lerps into
 // per-frame dynamic vertices/colour slots). The compose passes used to lerp
 // into the character's single shared vertex region, so two instances of one
@@ -3925,9 +3910,11 @@ static inline float morph_lerp_color_u8(float start, float end, float t)
 static void draw_morph_instance(SWFAppContext* app_context, const Character* ch,
 	u16 ratio, u32 transform_id, u32 cxform_id)
 {
-	float t = (float) ratio / 65535.0f;
 	const u32* start = (const u32*) (app_context->shape_data + ch->morph_start_offset * 4 * sizeof(u32));
 	const float* end = (const float*) (app_context->morph_end_shape_data + ch->morph_end_offset * 2 * sizeof(float));
+	if (renderer_draw_morph_paths(context, (u32) ch->morph_start_offset, (u32) ch->morph_start_size,
+	                              start, end, ratio, transform_id, cxform_id)) return;
+	float t = (float) ratio / 65535.0f;
 	float colors_stack[16 * 4];
 	float* colors = colors_stack;
 	u32 ncol = (u32) ch->morph_color_count;
@@ -3939,7 +3926,7 @@ static void draw_morph_instance(SWFAppContext* app_context, const Character* ch,
 		const float* sc = (const float*) (app_context->color_data) + (ch->morph_color_start + c) * 4;
 		const float* ec = (const float*) (app_context->morph_end_color_data) + (ch->morph_end_color_start + c) * 4;
 		for (int k = 0; k < 4; k++)
-			colors[c * 4 + k] = morph_lerp_color_u8(sc[k], ec[k], t);
+			colors[c * 4 + k] = morph_lerp_unorm(sc[k], ec[k], ratio);
 	}
 	renderer_draw_morph(context, ch->morph_start_offset, ch->morph_start_size,
 		start, end, t, (u32) ch->morph_color_start, ncol, colors,
@@ -11801,6 +11788,11 @@ void tagRerenderFrame(SWFAppContext* app_context)
 				renderer_draw_shape(context, ch->shape_offset, ch->size, obj->transform_id, obj->cxform_id);
 				renderer_end_clip_mask(context);
 				active_clip_depth = obj->clip_depth;
+			} else if (ch->type == CHAR_TYPE_MORPH_SHAPE) {
+				renderer_begin_clip_mask(context);
+				draw_morph_instance(app_context, ch, obj->ratio, obj->transform_id, obj->cxform_id);
+				renderer_end_clip_mask(context);
+				active_clip_depth = obj->clip_depth;
 			} else if (ch->type == CHAR_TYPE_SPRITE) {
 				// Sprite clip mask: render sprite content + Drawing API into stencil
 				renderer_begin_clip_mask(context);
@@ -12944,6 +12936,13 @@ void tagShowFrame(SWFAppContext* app_context)
 			{
 				renderer_begin_clip_mask(context);
 				renderer_draw_shape(context, ch->shape_offset, ch->size, obj->transform_id, obj->cxform_id);
+				renderer_end_clip_mask(context);
+				active_clip_depth = obj->clip_depth;
+			}
+			else if (ch->type == CHAR_TYPE_MORPH_SHAPE)
+			{
+				renderer_begin_clip_mask(context);
+				draw_morph_instance(app_context, ch, obj->ratio, obj->transform_id, obj->cxform_id);
 				renderer_end_clip_mask(context);
 				active_clip_depth = obj->clip_depth;
 			}

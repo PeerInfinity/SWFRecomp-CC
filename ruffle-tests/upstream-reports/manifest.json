@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 190,
+ "fixes_entries": 191,
  "reports": [
   {
    "test": "avm1/asnative_instrument",
@@ -1096,6 +1096,14 @@
    "kind": "image",
    "strength": "image",
    "report": "visual/blend_modes/subtract.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/cache_as_bitmap/morph",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/cache_as_bitmap/morph.md",
    "fixes_entries": 1
   },
   {

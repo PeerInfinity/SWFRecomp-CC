@@ -2,9 +2,9 @@ num_ticks = 12
 
 [image_comparisons.output]
 # Golden: Flash Player 32 (Linux, direct_shot.py). The budget is the distance on 2026-12-25; both
-# halves are equally far off (morph edges, and at HIGH curves and text). Lower it when they get closer.
+# halves are equally far off (curves and text; at LOW one point of the morph). Lower it when they get closer.
 tolerance = 2
-max_outliers = 2720
+max_outliers = 492
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

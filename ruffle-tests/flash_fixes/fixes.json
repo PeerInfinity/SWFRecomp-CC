@@ -2088,5 +2088,16 @@
   "reason": "Embedded fonts only. The upstream golden differs from Flash in 24,446 channels.",
   "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s33 Device text",
   "added": "2026-12-25"
+ },
+ {
+  "test": "visual/cache_as_bitmap/morph",
+  "file": "output.expected.png",
+  "upstream_sha256": "b58ffab3c7b0c724fb579f792e9eb3b260703bd9285d1fd9b1eed4701567507b",
+  "fix": "visual/cache_as_bitmap/morph/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-3-captures/morph/cache_as_bitmap_morph.screen.png (Linux, used) and SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-3-captures/morph/cache_as_bitmap_morph.win.png (Windows), quality=low, tick 4",
+  "reason": "The upstream golden is not Flash Player 32 output: 2,832 channels are off by 1. Flash rounds an interpolated morph colour to the nearest whole number, Ruffle cuts it.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s33 morph colours",
+  "added": "2026-12-25"
  }
 ]

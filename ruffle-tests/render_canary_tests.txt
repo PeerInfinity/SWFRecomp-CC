@@ -1088,3 +1088,7 @@ visual/blend_modes/overlay                          # the same, sides swapped   
 # tier=1
 regression/lowq_scaled_strokes                      # 2x, plain, cached, blurred   1 cmp
 regression/lowq_scaled_strokes_1_5x                 # 1.5x, half-px bounds         1 cmp
+# s33 w3-morph-scan: a morph is scanned from its interpolated paths (morph_paths.h, render_webgpu_draw_morph_paths).
+# tier=1
+regression/avm1_morph_ties_high                     # interpolated edges, HIGH     1 cmp
+visual/cache_as_bitmap/morph                        # interpolated colour, LOW     1 cmp

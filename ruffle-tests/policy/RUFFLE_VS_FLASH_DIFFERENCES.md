@@ -2575,3 +2575,12 @@ One order for all three kinds. Code: `gradient_ramp.h` `gradient_place`; WGSL: `
   2 pixels of the probe's focal cell are one entry off, and more would be far from the middle of a ramp. AVM1's `draw` keeps the exact formula too, its goldens are Windows recordings.
 - **Unverified:** the snap on the stage at HIGH, and whether a `draw` at LOW also cuts the place of the SHAPE's edges (the captures show its gradient only; ours rounds the edges to the nearest px).
 - **Decision:** match Flash.
+
+## s33 A morph's colour is rounded, not cut (2026-12-25)
+
+- **Flash:** a channel between the two ends is `(start * (65536 - ratio) + end * ratio) / 65536`, rounded to the nearest whole number. Red to blue at ratio 43691 is (85, 0, 170).
+- **Ruffle:** cuts it (`lerp_color`, `as u8`): (84, 0, 170), which is its golden for `visual/cache_as_bitmap/morph`.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/visual__cache_as_bitmap__morph__output.png`: ours is equal to it in every channel, Ruffle's golden is off by 1 in 2,832.
+  `regression/avm2_morph` (3,600 channels off by 1 before, now 0) and `from_gnash/misc-ming.all/morph_test1` frames 2 to 5 (10,201 each before, now 0) have Flash goldens and agree.
+- **Code:** `morph_lerp.h`.
+- **Decision:** match Flash. `flash_fixes` carries the capture of `visual/cache_as_bitmap/morph` (Linux = Windows).

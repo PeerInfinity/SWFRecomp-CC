@@ -155,6 +155,7 @@ namespace SWFRecomp
 		// for this fill's END colour (parallels `index` into color_data for the
 		// START colour). 0 for non-morph fills.
 		size_t morph_end_index = 0;
+		size_t morph_paint = 0;   // its record in morph_paint_data
 		u8 r;
 		u8 g;
 		u8 b;
@@ -193,6 +194,7 @@ namespace SWFRecomp
 		// NoVScaleFlag (bit 2). Read by the runtime's device-space stroke
 		// pass (stroke_run_flags; s28 n-stroke-snap). 0 before DefineShape4.
 		u8 scale_flags = 0;
+		size_t morph_paint = 0;   // morph strokes: record in morph_paint_data
 	};
 	
 	class SWFHeader
@@ -310,6 +312,18 @@ namespace SWFRecomp
 		// point), cap / join codes}: the raw centreline for the same pass.
 		std::stringstream stroke_path_data;
 		size_t current_stroke_centre = 0;
+
+		// Morph shapes for the scan (render_webgpu.c morph_scan_*). One run per
+		// fill and per line style that has edges, fills first, in drawing order:
+		// {the character's first vertex, one vertex of the run or ~0, path_start,
+		// path_count, stroke << 31 | nonzero << 30 | style id, paint, bitmap slot
+		// or start width | end width << 16, cap / join codes as in
+		// stroke_path_data, LineStyle::scale_flags}. `paint` indexes
+		// morph_paint_data (SWF::morphPaint*), which has both ends of each colour,
+		// gradient and matrix.
+		std::stringstream morph_run_data;
+		size_t current_morph_run = 0;
+		std::vector<s32> morph_paint_data;
 
 		std::stringstream morph_end_shape_data;
 		size_t current_morph_end_vertex;
@@ -557,6 +571,8 @@ namespace SWFRecomp
 		void recompileGradientMatrix(MATRIX matrix, std::stringstream& out);
 		FillStyle* parseFillStyles(u16 fill_style_count);
 		FillStyle* parseMorphFillStyles(u16 fill_style_count);
+		static s32 morphPaintColor(u8 r, u8 g, u8 b, u8 a);
+		void morphPaintMatrix(const MATRIX& m);
 		LineStyle* parseLineStyles(u16 line_style_count);
 		LineStyle* parseMorphLineStyles(u16 line_style_count);
 		LineStyle* parseLineStyles2(u16 line_style_count);

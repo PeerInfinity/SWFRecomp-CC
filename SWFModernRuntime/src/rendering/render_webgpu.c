@@ -3217,6 +3217,10 @@ extern u32 __attribute__((weak)) fill_run_count;
 extern u32 __attribute__((weak)) fill_run_data[][6];
 extern float __attribute__((weak)) path_data[][3];
 extern u32 __attribute__((weak)) stroke_path_data[][5];
+// The same for morph shapes (morph_scan_find).
+extern u32 __attribute__((weak)) morph_run_count;
+extern u32 __attribute__((weak)) morph_run_data[][9];
+extern s32 __attribute__((weak)) morph_paint_data[];
 #endif
 // What the scans read: the tables above, or their joined copy when loaded movies
 // have shapes too (scan_tables_init). NULL = this build has none.
@@ -3952,6 +3956,14 @@ static void create_textures(WebGPURenderContext* ctx)
 	// out-of-range textureLoad returns.
 	u32 grad_rows_max = ctx->max_texture_dimension_2d ? ctx->max_texture_dimension_2d : 8192;
 	u32 static_grad_rows = (u32)num_gradients;
+	// A gradient's id is also its matrix's, and bitmap fills have matrices too: the
+	// dynamic ids start after both, or they overwrite the last bitmap matrices.
+	const size_t static_mats = ctx->uninv_mat_data_size / (16 * sizeof(float));
+	if (static_mats > num_gradients && static_mats + MAX_DYNAMIC_GRADIENTS <= grad_rows_max)
+	{
+		ctx->static_gradient_count = (u32) static_mats;
+		total_gradient_layers = (u32) static_mats + MAX_DYNAMIC_GRADIENTS;
+	}
 	if (total_gradient_layers > grad_rows_max)
 	{
 		total_gradient_layers = grad_rows_max;
@@ -8999,6 +9011,7 @@ static HqsPath* hqs_paths = NULL;
 static size_t hqs_path_cap = 0;
 
 // Scans path i of the waiting object into hqs_items[i].
+static int hqs_apart = 0;   // the paths are the fills of ONE shape: none lies over another (morphs)
 static int hqs_scan_path(const WebGPURenderContext* ctx, u32 i)
 {
 	const HqsPath* p = &hqs_paths[i];
@@ -9011,7 +9024,7 @@ static int hqs_scan_path(const WebGPURenderContext* ctx, u32 i)
 		hqs_begin(ctx);
 		if (!lqs_path(p->path, p->n, -1, 0, g_hqs.k) || !hqs_fill(p->nonzero)) return 0;
 	}
-	hqs_items[i] = hqs_item(ctx, p->sx, p->sy, g_hqs.cxform_id, 1);
+	hqs_items[i] = hqs_item(ctx, p->sx, p->sy, g_hqs.cxform_id, p->stroke || !hqs_apart);
 	hqs_paths[i].done = 1;
 	return 1;
 }
@@ -9405,7 +9418,7 @@ static int hqs_dynamic(WebGPURenderContext* ctx, size_t offset, size_t num_verts
 		memcpy(g_hqs.k, k, sizeof(k));
 	}
 	uint64_t h[2] = { 5, 6 };
-	const u32 what[5] = { p.n, p.style, (u32) p.stroke, (u32) p.nonzero, (u32) p.hinted };
+	const u32 what[5] = { p.n, p.style, (u32) p.stroke, (u32) p.nonzero, (u32) p.hinted | (u32) hqs_apart << 1 };
 	hqs_hash(h, what, sizeof(what));
 	hqs_hash(h, &p.w_px, sizeof(p.w_px));
 	hqs_hash(h, path, (size_t) p.n * sizeof(*path));
@@ -11540,6 +11553,201 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 	render_webgpu_draw_shape(ctx, vert_base, vertex_count, transform_id, cxform_id);
 	restore_draw_pipeline(ctx);
 }
+
+// ---------------------------------------------------------------------------
+// render_webgpu_draw_morph_paths: a morph shape at one ratio, each fill and each
+// line style as one path (morph_paths.h) that the scans take like a drawing's.
+// `start` / `end`: the character's triangles at both ends, drawn at the ratio
+// where a scan declines. 0 = nothing is drawn: the caller draws the triangles
+// (a build without scan, a movie without run tables, or no room this frame).
+// ---------------------------------------------------------------------------
+#if (MSAA_SAMPLES == 1 || HIGH_SCAN) && !defined(DYNAMIC_HOST)
+#define MORPH_SCAN 1
+#include <gradient_ramp.h>
+#include <morph_paths.h>
+
+typedef struct { const u32 (*runs)[9]; u32 n; const float (*paths)[3]; const s32* paint; u32 vert_base, bitmap_base; } MorphMovie;
+
+// The runs of the morph whose first vertex in the joined vertex table is `vert`.
+static u32 morph_runs_of(MorphMovie* m, u32 vert)
+{
+	u32 lo = 0, hi = m->n;
+	if (m->runs == NULL || m->paths == NULL || m->paint == NULL || vert < m->vert_base) return 0;
+	vert -= m->vert_base;
+	while (lo < hi)
+	{
+		const u32 mid = lo + (hi - lo) / 2;
+		if (m->runs[mid][0] < vert) lo = mid + 1;
+		else hi = mid;
+	}
+	for (hi = lo; hi < m->n && m->runs[hi][0] == vert; ) hi++;
+	m->runs += lo;
+	return hi - lo;
+}
+
+static u32 morph_scan_find(u32 vert, MorphMovie* m)
+{
+	u32 n;
+	memset(m, 0, sizeof(*m));
+	if (&morph_run_count != NULL && path_data != NULL)
+	{
+		m->runs = (const u32 (*)[9]) morph_run_data; m->n = morph_run_count;
+		m->paths = (const float (*)[3]) path_data; m->paint = morph_paint_data;
+		if ((n = morph_runs_of(m, vert)) != 0) return n;
+	}
+	if (!ng_movieRenderTablesActive()) return 0;
+	for (int i = 0; ; i++)
+	{
+		const MovieEntry* e = getMovieEntryAt(i);
+		if (e == NULL) return 0;
+		if (e->movie_id == 0) continue;
+		const MorphMovie q = { (const u32 (*)[9]) e->morph_run_data_ptr, (u32) e->morph_run_count,
+		                       (const float (*)[3]) e->path_data_ptr, e->morph_paint_data_ptr,
+		                       e->shape_vert_base, e->bitmap_base };
+		*m = q;
+		if ((n = morph_runs_of(m, vert)) != 0) return n;
+	}
+}
+
+// The triangles of run d at the ratio: those with the style words of its first
+// vertex. A run without triangles gets an empty one, so that its path is drawn.
+static u32 morph_run_soup(const MorphMovie* m, const u32* d, u32 vert, u32 n, const u32* start, const float* end,
+                          unsigned ratio, float* xy)
+{
+	const u32 at = d[1] + m->vert_base - vert;
+	const double t = ratio / 65535.0;
+	u32 o = 0;
+	for (u32 i = 0; d[1] != 0xFFFFFFFFu && at < n && i + 3 <= n; i += 3)
+	{
+		if (start[i * 4 + 2] != start[at * 4 + 2] || start[i * 4 + 3] != start[at * 4 + 3]) continue;
+		for (u32 v = i; v < i + 3; v++, o++)
+		{
+			float s[2];
+			memcpy(s, start + v * 4, sizeof(s));
+			xy[o * 2] = (float) (s[0] + t * (end[v * 2] - s[0]));
+			xy[o * 2 + 1] = (float) (s[1] + t * (end[v * 2 + 1] - s[1]));
+		}
+	}
+	if (o == 0) { memset(xy, 0, 6 * sizeof(float)); o = 3; }
+	return o;
+}
+
+// A bitmap fill: the static bitmap, with a matrix of this draw's own in the slot of
+// a dynamic gradient.
+static void morph_draw_bitmap(WebGPURenderContext* ctx, const float* xy, u32 n, u32 type, u32 slot, const double m[6],
+                              u32 transform_id, u32 cxform_id)
+{
+	const float fwd[16] = { (float) m[0], (float) m[1], 0, 0, (float) m[2], (float) m[3], 0, 0, 0, 0, 1, 0,
+	                        (float) m[4], (float) m[5], 0, 1 };
+	float inv[16];
+	if (ctx->dynamic_vertex_used + n > MAX_DYNAMIC_VERTICES) return;
+	const u32 mat = ctx->static_gradient_count + ctx->dynamic_gradient_used++;
+	if (!invert_4x4_matrix(fwd, inv))
+		for (int i = 0; i < 16; i++) inv[i] = (i % 5 == 0) ? 1.0f : 0.0f;
+	wgpuQueueWriteBuffer(ctx->queue, ctx->inv_mat_buffer, (uint64_t) mat * sizeof(inv), inv, sizeof(inv));
+	const u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
+	ctx->dynamic_vertex_used += n;
+	stage_dyn_soup(ctx, vert_base, xy, n, type, (slot & 0xFFFFu) | mat << 16);
+#if MSAA_SAMPLES != 1
+	g_hqs.defer = 1;
+#endif
+	render_webgpu_draw_shape(ctx, vert_base, n, transform_id, cxform_id);
+}
+
+static void morph_draw_gradient(WebGPURenderContext* ctx, const float* xy, u32 n, const s32* p, unsigned ratio,
+                                u32 transform_id, u32 cxform_id)
+{
+	GradientRampStop stops[15];
+	unsigned char ramp[256 * 4];
+	double m[6];
+	for (int i = 0; i < p[1]; i++)
+	{
+		const s32* q = p + 16 + 3 * i;
+		unsigned char c[4];
+		morph_color(q[1], q[2], ratio, c);
+		const GradientRampStop s = { (unsigned char) morph_lerp(q[0] & 0xFF, (q[0] >> 8) & 0xFF, ratio), c[0], c[1], c[2], c[3] };
+		stops[i] = s;
+	}
+	gradient_ramp_build(stops, p[1], GRADIENT_RAMP_SRGB, GRADIENT_RAMP_TRUNC, ramp);
+	morph_matrix(p + 4, p + 10, ratio, m);
+	const float fwd[16] = { (float) m[0], (float) m[1], 0, 0, (float) m[2], (float) m[3], 0, 0, 0, 0, 1, 0,
+	                        (float) m[4], (float) m[5], 0, 1 };
+	render_webgpu_draw_gradient_tris(ctx, xy, n, (u8) p[0], 0, 0, (float) (morph_lerp(p[2], p[3], ratio) / 256.0),
+	                                 ramp, fwd, transform_id, cxform_id);
+}
+
+int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, const u32* start, const float* end,
+                                   u32 ratio, u32 transform_id, u32 cxform_id)
+{
+	MorphMovie m;
+	u32 runs, paints = 0;
+	if (!ctx->renderer_ok || n == 0) return 0;
+#if MSAA_SAMPLES == 1
+	if (!lowq_scan_on()) return 0;
+#else
+	if (!hqs_on()) return 0;
+#endif
+	if ((runs = morph_scan_find(vert, &m)) == 0) return 0;
+	for (u32 i = 0; i < runs; i++) paints += m.paint[m.runs[i][5]] != 0;
+	if (ctx->dynamic_gradient_used + paints > ctx->dynamic_gradient_capacity
+	    || ctx->dynamic_rect_count + runs > MAX_DYNAMIC_RECTS
+	    || ctx->dynamic_vertex_used + (size_t) n + 3 * runs > MAX_DYNAMIC_VERTICES) return 0;
+	float* xy = malloc(((size_t) n + 3) * 2 * sizeof(float));
+	MorphPath* path = calloc(runs, sizeof(*path));   // the scans read them until the group ends
+	int ok = xy != NULL && path != NULL;
+	for (u32 i = 0; ok && i < runs; i++)
+	{
+		const u32* d = m.runs[i];
+		ok = morph_run_path(m.paths + d[2], d[3], d[4] >> 31, (int) (d[4] & 0x3FFFFFFFu), ratio, &path[i]);
+	}
+	if (ok) render_webgpu_hq_group(ctx, 1);
+#if MSAA_SAMPLES != 1
+	hqs_apart = 1;
+#endif
+	for (u32 i = 0; ok && i < runs; i++)
+	{
+		const u32* d = m.runs[i];
+		const s32* p = m.paint + d[5];
+		const int stroke = d[4] >> 31;
+		// A mask is the masker's fills alone (mask_stencil_vert_count).
+		if (path[i].n == 0 || (stroke && ctx->mask_capture_depth > 0)) continue;
+		const u32 count = morph_run_soup(&m, d, vert, n, start, end, ratio, xy);
+		if (stroke)
+			render_webgpu_lowq_stroke_path(ctx, (const float (*)[3]) path[i].v, path[i].n,
+			                               morph_lerp(d[6] & 0xFFFFu, d[6] >> 16, ratio), d[8], d[7], count);
+		else render_webgpu_lowq_fill_path(ctx, (const float (*)[3]) path[i].v, path[i].n, (d[4] >> 30) & 1u, count);
+		if (p[0] == 0)
+		{
+			unsigned char c[4];
+			morph_color(p[1], p[2], ratio, c);
+			render_webgpu_draw_tris(ctx, xy, count, c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f, c[3] / 255.0f,
+			                        transform_id, cxform_id);
+		}
+		else if (p[0] < 0x40) morph_draw_gradient(ctx, xy, count, p, ratio, transform_id, cxform_id);
+		else
+		{
+			double mat[6];
+			morph_matrix(p + 1, p + 7, ratio, mat);
+			morph_draw_bitmap(ctx, xy, count, (u32) p[0], d[6] + m.bitmap_base, mat, transform_id, cxform_id);
+		}
+	}
+	if (ok) render_webgpu_hq_group(ctx, 0);
+#if MSAA_SAMPLES != 1
+	hqs_apart = 0;
+#endif
+	for (u32 i = 0; path != NULL && i < runs; i++) free(path[i].v);
+	free(path);
+	free(xy);
+	return ok;
+}
+#else
+int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, const u32* start, const float* end,
+                                   u32 ratio, u32 transform_id, u32 cxform_id)
+{
+	(void) ctx; (void) vert; (void) n; (void) start; (void) end; (void) ratio; (void) transform_id; (void) cxform_id;
+	return 0;
+}
+#endif
 
 // ---------------------------------------------------------------------------
 // Clip mask control: stencil-based clipping for PlaceObject2 clipDepth

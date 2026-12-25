@@ -2163,6 +2163,8 @@ CHILD_ARRAY_GUARDS = {
     "stroke_path_data": _SCAN_GUARD,
     "glyph_path_index": _SCAN_GUARD,
     "glyph_path_data": _SCAN_GUARD,
+    "morph_run_data": _SCAN_GUARD,
+    "morph_paint_data": _SCAN_GUARD,
 }
 
 
@@ -2529,10 +2531,12 @@ def generate_child_movie_file(child_swf_name, child_recomp_dir, build_dir, swf_f
             (r'u32\s+glyph_low_data\s*\[\s*\d+\s*\]\s*\[\s*\d+\s*\]', 'glyph_low_data'),
             (r'u32\s+glyph_path_index\s*\[\s*\d+\s*\]\s*\[\s*2\s*\]', 'glyph_path_index'),
             (r'float\s+glyph_path_data\s*\[\s*\d+\s*\]\s*\[\s*3\s*\]', 'glyph_path_data'),
+            (r'u32\s+morph_run_data\s*\[\s*\d+\s*\]\s*\[\s*9\s*\]', 'morph_run_data'),
+            (r's32\s+morph_paint_data\s*\[\s*\d+\s*\]', 'morph_paint_data'),
         ]
         # An array with no rows still has one placeholder row, so the row counts
         # of the run tables come from the generated counters.
-        for name in ('stroke_run_count', 'fill_run_count', 'glyph_low_count'):
+        for name in ('stroke_run_count', 'fill_run_count', 'glyph_low_count', 'morph_run_count'):
             m = re.search(rf'u32\s+{name}\s*=\s*(\d+)\s*;', draws_text)
             if m:
                 draws_array_counts[name] = int(m.group(1))
@@ -2675,8 +2679,9 @@ def generate_child_movie_file(child_swf_name, child_recomp_dir, build_dir, swf_f
     lines.append(f"    .fill_run_count = {_count('fill_run_count')},")
     lines.append(f"    .glyph_low_data_ptr = (const u32*){_tbl('glyph_low_data')},")
     lines.append(f"    .glyph_low_count = {_count('glyph_low_count')},")
+    lines.append(f"    .morph_run_count = {_count('morph_run_count')},")
     for name, guard in CHILD_ARRAY_GUARDS.items():
-        ctype = "float" if name == "glyph_path_data" else "u32"
+        ctype = {"glyph_path_data": "float", "morph_paint_data": "s32"}.get(name, "u32")
         lines.append(f"#if {guard}")
         lines.append(f"    .{name}_ptr = (const {ctype}*){_tbl(name)},")
         lines.append("#endif")

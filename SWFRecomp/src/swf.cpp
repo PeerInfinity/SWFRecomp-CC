@@ -1629,7 +1629,19 @@ namespace SWFRecomp
 		context.out_draws << "u32 stroke_path_data[" << to_string(current_stroke_run ? current_stroke_run : 1) << "][5] =" << endl
 						  << "{" << endl
 						  << (current_stroke_run ? stroke_path_data.str() : "\t{0}\n")
-						  << "};" << endl << "#endif" << endl;
+						  << "};" << endl;
+		if (current_morph_run)
+		{
+			context.out_draws << "u32 morph_run_count = " << to_string(current_morph_run) << ";" << endl
+							  << "u32 morph_run_data[" << to_string(current_morph_run) << "][9] =" << endl
+							  << "{" << endl << morph_run_data.str() << "};" << endl
+							  << "s32 morph_paint_data[" << to_string(morph_paint_data.size()) << "] =" << endl
+							  << "{";
+			for (size_t i = 0; i < morph_paint_data.size(); i++)
+				context.out_draws << (i % 12 ? " " : "\n\t") << to_string(morph_paint_data[i]) << ",";
+			context.out_draws << endl << "};" << endl;
+		}
+		context.out_draws << "#endif" << endl;
 		context.out_draws << "u32 stroke_run_flags[" << to_string(current_stroke_run ? current_stroke_run : 1) << "] =" << endl
 						  << "{" << endl
 						  << (current_stroke_run ? stroke_run_flags.str() : "\t0\n")
@@ -8579,6 +8591,26 @@ namespace SWFRecomp
 		return line_styles;
 	}
 
+	// morph_paint_data: {fill type, ...}. A colour is r | g << 8 | b << 16 | a << 24,
+	// a matrix a, b, c, d (16.16) and tx, ty (twips).
+	//   solid     start colour, end colour
+	//   gradient  number of stops, start focal, end focal (8.8), start matrix, end
+	//             matrix, then per stop: start ratio | end ratio << 8, start colour,
+	//             end colour
+	//   bitmap    start matrix, end matrix
+	s32 SWF::morphPaintColor(u8 r, u8 g, u8 b, u8 a)
+	{
+		return (s32) ((u32) r | ((u32) g << 8) | ((u32) b << 16) | ((u32) a << 24));
+	}
+
+	void SWF::morphPaintMatrix(const MATRIX& m)
+	{
+		for (float v : { m.scale_x, m.rotateskew_0, m.rotateskew_1, m.scale_y })
+			morph_paint_data.push_back((s32) llround((double) v * 65536.0));
+		morph_paint_data.push_back(m.translate_x);
+		morph_paint_data.push_back(m.translate_y);
+	}
+
 	FillStyle* SWF::parseMorphFillStyles(u16 fill_style_count)
 	{
 		SWFTag fill_data;
@@ -8606,6 +8638,9 @@ namespace SWFRecomp
 			{
 				fill_styles[i].type |= 0x02;
 			}
+
+			fill_styles[i].morph_paint = morph_paint_data.size();
+			morph_paint_data.push_back(fill_styles[i].type);
 
 			switch (fill_styles[i].type)
 			{
@@ -8649,6 +8684,9 @@ namespace SWFRecomp
 
 					current_morph_end_color += 1;
 
+					morph_paint_data.push_back(morphPaintColor(fill_styles[i].r, fill_styles[i].g, fill_styles[i].b, fill_styles[i].a));
+					morph_paint_data.push_back(morphPaintColor(end_r, end_g, end_b, end_a));
+
 					break;
 				}
 
@@ -8663,9 +8701,14 @@ namespace SWFRecomp
 					recompileGradientMatrix(matrix, uninv_mat_data);
 					current_uninv += 1;
 
-					// Skip EndGradientMatrix
+					// The triangles keep the start matrix; the scan has both.
 					MATRIX end_matrix;
 					parseMatrix(end_matrix);
+
+					const size_t head = morph_paint_data.size();
+					morph_paint_data.insert(morph_paint_data.end(), 3, 0);
+					morphPaintMatrix(matrix);
+					morphPaintMatrix(end_matrix);
 
 					// Morph gradient count is a plain UI8 (no spread/interp mode bits)
 					fill_data.clearFields();
@@ -8706,14 +8749,30 @@ namespace SWFRecomp
 							fill_styles[i].gradient.records[j].a = (u8) RGBA.fields[3].value;
 						}
 
-						// Skip EndRatio (1 byte) + EndColor (4 bytes) = 5 bytes
-						cur_pos += 5;
+						const s32 start_color = morphPaintColor((u8) RGBA.fields[0].value, (u8) RGBA.fields[1].value,
+						                                        (u8) RGBA.fields[2].value, (u8) RGBA.fields[3].value);
+
+						// EndRatio (UI8), EndColor (RGBA)
+						fill_data.clearFields();
+						fill_data.setFieldCount(1);
+						fill_data.configureNextField(SWF_FIELD_UI8);
+						fill_data.parseFields(cur_pos);
+						RGBA.parseFields(cur_pos);
+
+						if (j < 15)
+						{
+							morph_paint_data.push_back(start_ratio | ((s32) (u8) fill_data.fields[0].value << 8));
+							morph_paint_data.push_back(start_color);
+							morph_paint_data.push_back(morphPaintColor((u8) RGBA.fields[0].value, (u8) RGBA.fields[1].value,
+							                                           (u8) RGBA.fields[2].value, (u8) RGBA.fields[3].value));
+						}
 					}
 
 					if (fill_styles[i].gradient.num_grads > 15)
 					{
 						fill_styles[i].gradient.num_grads = 15;
 					}
+					morph_paint_data[head] = fill_styles[i].gradient.num_grads;
 
 					// Bake the start ramp with the same Ruffle CommonGradient walk
 					// (render/wgpu/src/mesh.rs) as
@@ -8770,6 +8829,14 @@ namespace SWFRecomp
 
 						u16 focal_encoded = (u16) (focal_point * 16384.0f + 32768.0f);
 						fill_styles[i].index |= ((size_t) focal_encoded << 16);
+
+						// EndFocalPoint (FIXED8)
+						fill_data.clearFields();
+						fill_data.setFieldCount(1);
+						fill_data.configureNextField(SWF_FIELD_UI16);
+						fill_data.parseFields(cur_pos);
+						morph_paint_data[head + 1] = focal_fixed8;
+						morph_paint_data[head + 2] = (s16) fill_data.fields[0].value;
 					}
 
 					current_gradient += 1;
@@ -8800,9 +8867,11 @@ namespace SWFRecomp
 					recompileMatrix(matrix, uninv_mat_data);
 					current_uninv += 1;
 
-					// Skip EndBitmapMatrix
+					// The triangles keep the start matrix; the scan has both.
 					MATRIX end_matrix;
 					parseMatrix(end_matrix);
+					morphPaintMatrix(matrix);
+					morphPaintMatrix(end_matrix);
 
 					break;
 				}
@@ -8866,11 +8935,19 @@ namespace SWFRecomp
 				u8 join_style = (flags1 >> 4) & 0x03;
 				bool has_fill = (flags1 >> 3) & 0x01;
 
+				line_styles[i].start_cap = (flags1 >> 6) & 0x03;
+				line_styles[i].line_join = join_style;
+				line_styles[i].scale_flags = (u8) ((flags1 & 0x01)          // pixelHinting
+				                                 | (((flags1 >> 2) & 1) << 1)  // noHScale
+				                                 | (((flags1 >> 1) & 1) << 2)); // noVScale
+
 				// Reserved(UB5), NoClose(UB1), EndCapStyle(UB2)
 				line_data.clearFields();
 				line_data.setFieldCount(1);
 				line_data.configureNextField(SWF_FIELD_UI8, 8);
 				line_data.parseFields(cur_pos);
+
+				line_styles[i].end_cap = ((u8) line_data.fields[0].value) & 0x03;
 
 				// MiterLimitFactor: FIXED8 (only if JoinStyle == 2)
 				if (join_style == 2)
@@ -8879,51 +8956,34 @@ namespace SWFRecomp
 					line_data.setFieldCount(1);
 					line_data.configureNextField(SWF_FIELD_UI16, 16);
 					line_data.parseFields(cur_pos);
+					line_styles[i].miter_limit = ((double) (u16) line_data.fields[0].value) / 256.0;
 				}
 
 				if (has_fill)
 				{
-					// StartFillType — parse as a single fill style (reuse parseFillStyles for 1 entry)
-					// For simplicity, skip it — extract solid color equivalent
-					// FillStyleType (UI8) + color/gradient/bitmap data
-					line_data.clearFields();
-					line_data.setFieldCount(1);
-					line_data.configureNextField(SWF_FIELD_UI8, 8);
-					line_data.parseFields(cur_pos);
+					// MORPHFILLSTYLE: one type for both ends.
+					FillStyle* fill = parseMorphFillStyles(1);
 
-					u8 fill_type = (u8) line_data.fields[0].value;
-					if (fill_type == 0x00)
+					line_styles[i].morph_paint = fill->morph_paint;
+					if (fill->type == FILL_SOLID)
 					{
-						// Solid fill: StartColor (RGBA)
-						RGBA.parseFields(cur_pos);
-						line_styles[i].r = (u8) RGBA.fields[0].value;
-						line_styles[i].g = (u8) RGBA.fields[1].value;
-						line_styles[i].b = (u8) RGBA.fields[2].value;
-						line_styles[i].a = (u8) RGBA.fields[3].value;
-
-						// EndFillType: same structure — read EndColor (RGBA)
-						line_data.clearFields();
-						line_data.setFieldCount(1);
-						line_data.configureNextField(SWF_FIELD_UI8, 8);
-						line_data.parseFields(cur_pos);
-
-						RGBA.parseFields(cur_pos);
-						end_r = (u8) RGBA.fields[0].value;
-						end_g = (u8) RGBA.fields[1].value;
-						end_b = (u8) RGBA.fields[2].value;
-						end_a = (u8) RGBA.fields[3].value;
-						have_end_color = true;
+						// parseMorphFillStyles has written the pair of colours.
+						line_styles[i].r = fill->r;
+						line_styles[i].g = fill->g;
+						line_styles[i].b = fill->b;
+						line_styles[i].a = fill->a;
+						line_styles[i].index = fill->index;
+						delete[] fill;
+						continue;
 					}
-					else
+					if (fill->type == FILL_GRAD_LINEAR || fill->type == FILL_GRAD_RADIAL || fill->type == FILL_GRAD_FOCAL)
 					{
-						// Non-solid fill in morph line — not commonly used, fall back to black
-						line_styles[i].r = 0;
-						line_styles[i].g = 0;
-						line_styles[i].b = 0;
-						line_styles[i].a = 255;
-						// Skip remaining fill data — advance to next line style is imprecise
-						// This should be handled more thoroughly if needed
+						line_styles[i].fill_type = fill->type;
+						line_styles[i].fill_index = fill->index;
 					}
+					// The triangles of a bitmap stroke stay black.
+					line_styles[i].a = 255;
+					delete[] fill;
 				}
 				else
 				{
@@ -8967,6 +9027,14 @@ namespace SWFRecomp
 				end_g = line_styles[i].g;
 				end_b = line_styles[i].b;
 				end_a = line_styles[i].a;
+			}
+
+			if (have_end_color)
+			{
+				line_styles[i].morph_paint = morph_paint_data.size();
+				morph_paint_data.push_back(FILL_SOLID);
+				morph_paint_data.push_back(morphPaintColor(line_styles[i].r, line_styles[i].g, line_styles[i].b, line_styles[i].a));
+				morph_paint_data.push_back(morphPaintColor(end_r, end_g, end_b, end_a));
 			}
 
 			line_styles[i].index = current_color;
@@ -10435,6 +10503,15 @@ namespace SWFRecomp
 							float my = (float)(FRAME_HEIGHT - last_y);
 							emitPath(5.0f, mx, my);
 						}
+						else if (is_morph && path_recording && line_style_change)
+						{
+							// The pen stays; only the line style changes.
+							const bool known = line_style != 0 && line_style <= line_style_count
+							                   && current_line_style_list < all_line_styles.size();
+							const LineStyle* ls = known ? &all_line_styles[current_line_style_list][line_style - 1] : nullptr;
+							emitPath(1.5f, (float) line_style, ls ? (float) ls->width : 0.0f);
+							morph_end_widths_buf.push_back(ls ? (float) ls->end_width : 0.0f);
+						}
 						else if (is_font && state_move_to)
 							emitPath(5.0f, (float) last_x, (float) (FRAME_HEIGHT - last_y));
 						current_path->path_entry = current_path_entry;
@@ -11263,6 +11340,8 @@ namespace SWFRecomp
 				// recorded into avm2_shape_geom).
 				bool shape_has_bitmap_fill = false;
 				size_t morph_end_start_vertex = current_morph_end_vertex;
+				// Morphs: the first vertex of each fill, and of each line style (| 1 << 31).
+				std::map<u32, size_t> morph_run_vertex;
 
 				// Non-morph fills, grouped per (layer, fill id) by the directed-edge
 				// fill model below and emitted by the stroke loop further down, so
@@ -11305,6 +11384,8 @@ namespace SWFRecomp
 
 							fillShape(shapes[i], tris);
 
+							if (!tris.empty())
+								morph_run_vertex.emplace(shapes[i].inner_fill, 3*(current_tri + tris_size));
 							tris_size += tris.size();
 
 							for (Tri t : tris)
@@ -11672,6 +11753,8 @@ namespace SWFRecomp
 
 						drawLines(paths[i], line_style, tris, 1.0, want_seam_caps ? &seam_owner : nullptr);
 
+						if (is_morph && !tris.empty())
+							morph_run_vertex.emplace(0x80000000u | line_style_i, 3*(current_tri + tris_size));
 						tris_size += tris.size();
 
 						// The same stroke with every offset collapsed (offset_scale
@@ -11919,6 +12002,19 @@ namespace SWFRecomp
 				// shape with no paths in its last layers) still draw.
 				emit_layer_fills(UINT32_MAX);
 
+				// A morph that starts with no area has no triangles, and nothing is
+				// drawn for a character without vertices. One empty triangle keeps it.
+				if (is_morph && !is_font && tris_size == 0 && !morph_start_buf.empty())
+				{
+					for (int j = 0; j < 3; ++j)
+					{
+						shape_data << "\t{ 0x0, 0x0, 0x0, 0x0 }," << endl;
+						morph_end_shape_data << "\t{ 0.0f, 0.0f }," << endl;
+					}
+					current_morph_end_vertex += 3;
+					tris_size = 1;
+				}
+
 				// Lockstep assertion for the morph tables: this character's
 				// morph_end_shape_data run must be exactly as long as its
 				// shape_data run, or morph_end_offset + k walks off the end.
@@ -12034,6 +12130,38 @@ namespace SWFRecomp
 									current_path_entry++;
 								}
 							}
+						}
+
+						// One run per fill, then one per line style (morph_run_data).
+						std::set<u32> used;
+						u32 fill0 = 0, fill1 = 0, line = 0;
+						for (auto& entry : morph_start_buf)
+						{
+							if (entry[0] == 1.0f) { fill0 = (u32) entry[1]; fill1 = (u32) entry[2]; }
+							else if (entry[0] == 1.5f) line = (u32) entry[1];
+							if (entry[0] != 2.0f && entry[0] != 4.0f) continue;
+							if (fill0 != fill1) { used.insert(fill0); used.insert(fill1); }
+							used.insert(0x80000000u | line);
+						}
+						for (u32 key : used)
+						{
+							const bool stroke = (key & 0x80000000u) != 0;
+							const u32 id = key & 0x7FFFFFFFu;
+							if (id == 0 || id > (stroke ? all_line_style_counts[0] : all_fill_style_counts[0])) continue;
+							const FillStyle* f = stroke ? nullptr : &all_fill_styles[0][id - 1];
+							const LineStyle* l = stroke ? &all_line_styles[0][id - 1] : nullptr;
+							const size_t paint = stroke ? l->morph_paint : f->morph_paint;
+							const auto at = morph_run_vertex.find(key);
+							morph_run_data << "\t{ " << std::dec << 3*current_tri << "u, "
+							               << (at == morph_run_vertex.end() ? 0xFFFFFFFFu : (u32) at->second) << "u, "
+							               << path_start << "u, " << (current_path_entry - path_start) << "u, "
+							               << (key | (shape_uses_nonzero_winding ? 0x40000000u : 0u)) << "u, "
+							               << paint << "u, "
+							               << (stroke ? (l->width | ((u32) l->end_width << 16)) : ((u32) f->index & 0xFFFFu)) << "u, "
+							               << (stroke ? (l->start_cap | (l->end_cap << 2) | (l->line_join << 4)
+							                             | ((u32) (l->miter_limit * 256.0) << 16)) : 0u) << "u, "
+							               << (stroke ? (u32) l->scale_flags : 0u) << "u }," << endl;
+							current_morph_run += 1;
 						}
 					}
 

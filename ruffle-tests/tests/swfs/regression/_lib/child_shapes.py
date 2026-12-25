@@ -295,17 +295,22 @@ def halves(path):
     return sum(a != b for a, b in zip(left, right))
 
 
-if sys.argv[1:2] == ['--halves']:
-    counts = [halves(p) for p in sys.argv[2:]]
-    for p, n in zip(sys.argv[2:], counts):
-        print(p, n)
-    sys.exit(any(counts))
+def main():
+    if sys.argv[1:2] == ['--halves']:
+        counts = [halves(p) for p in sys.argv[2:]]
+        for p, n in zip(sys.argv[2:], counts):
+            print(p, n)
+        sys.exit(any(counts))
 
-for quality in ('high', 'low'):
-    for vm in (1, 2):
-        out = DIR / f'avm{vm}_child_shapes_{quality}'
-        out.mkdir(exist_ok=True)
-        if vm == 1:
-            avm1(out)
-        else:
-            avm2(out, quality)
+    for quality in ('high', 'low'):
+        for vm in (1, 2):
+            out = DIR / f'avm{vm}_child_shapes_{quality}'
+            out.mkdir(exist_ok=True)
+            if vm == 1:
+                avm1(out)
+            else:
+                avm2(out, quality)
+
+
+if __name__ == '__main__':
+    main()
