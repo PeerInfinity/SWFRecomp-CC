@@ -158,12 +158,11 @@ static inline double grad_spread(double t, uint32_t mode)
 	return t;
 }
 
-// quality=LOW: Flash paints a drawn gradient as it paints the stage's: at the
+// Flash paints a drawn gradient as it paints the stage's, at every quality: at the
 // pixel's top-left corner, from one ramp entry (render_webgpu.c
 // GRADIENT_INDEX_FNS, where the rule and the SSE approximations are explained).
 // Flash Player 32, the map of visual/filters/displacement_map (a 200 x 200 radial
-// ramp through BitmapData.draw).
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// ramp through BitmapData.draw) and BitmapData.draw of linear, radial and focal ramps.
 #define CPU_PAINT_AT 0.0
 
 static double sse_rsqrt(double x)
@@ -184,23 +183,15 @@ static double sse_rcp(double x)
 	const double mid = 1.0 + (floor((m - 1.0) * 2048.0) + 0.5) / 2048.0;
 	return ldexp(floor(8192.0 / mid + 0.5), -13 - e);
 }
-#else
-#define CPU_PAINT_AT 0.5
-#endif
 
 // The ramp position of t: entry (int) u, the fraction toward the next one left.
 static double ramp_pos(double t, uint32_t style, uint32_t spread)
 {
 	if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
 	double u = t * 256.0;
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 	if (style == 0x10) u = floor(u + 0.0005);
 	else if (style == 0x12 && spread == 0) u = rint(sse_rcp(sse_rsqrt(u * u < 64.0 ? 64.0 : u * u)));
 	else u = rint(u);
-#else
-	(void) style; (void) spread;
-	u -= 0.5;
-#endif
 	return u < 0.0 ? 0.0 : u > 255.0 ? 255.0 : u;
 }
 

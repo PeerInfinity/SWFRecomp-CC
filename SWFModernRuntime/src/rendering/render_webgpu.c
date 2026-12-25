@@ -10555,7 +10555,7 @@ static const char* displace_wgsl =
 	"  rect: vec4f,\n"       // xy = rect origin (texture px), zw = rect size (px)
 	"  mapinfo: vec4f,\n"    // xy = map size (px), zw = mapPoint (stage px)
 	"  misc: vec4f,\n"       // xy = viewscale, zw = scaleX/scaleY
-	"  texsize: vec4f,\n"    // xy = source texture size (px)
+	"  texsize: vec4f,\n"    // xy = source texture size (px), zw = mode 3's band (px)
 	"}\n"
 	"@group(0) @binding(0) var src_tex: texture_2d<f32>;\n"
 	"@group(0) @binding(1) var map_tex: texture_2d<f32>;\n"
@@ -10625,10 +10625,8 @@ static const char* displace_wgsl =
 	"  let pix = uv * p.texsize.xy;\n"
 	"  let local = pix - p.rect.xy;\n"
 	// Outside the object's own rect there is no FilterSource at all.
-	// Mode "color" also paints the band the displacement can reach, half the
-	// scale on every side (Flash Player 32, visual/filters/displacement_map:
-	// 7 px for a scale of 15).
-	"  let band = select(vec2f(0.0), floor(abs(p.misc.zw * p.misc.xy) / 2.0), p.comp.z == 3.0);\n"
+	// Mode "color" also paints the band the displacement can reach.
+	"  let band = p.texsize.zw;\n"
 	"  if (local.x < -band.x || local.x > p.rect.z + band.x\n"
 	"      || local.y < -band.y || local.y > p.rect.w + band.y) {\n"
 	"    return vec4f(0.0, 0.0, 0.0, 0.0);\n"
@@ -10650,7 +10648,9 @@ static const char* displace_wgsl =
 	"  var q = c + vec2i(floor((cv - vec2f(128.0)) * vec2f(p.misc.z, p.misc.w) * vs + vec2f(0.5)));\n"
 	"  let oob = (q < vec2i(0)) | (q >= vec2i(p.rect.zw) * 256);\n"
 	"  let mode = p.comp.z;\n"
-	"  if (mode == 2.0) { q = select(q, c, oob); }\n"   // ignore, axis by axis
+	// Mode "ignore", axis by axis: back to the own pixel, but with the fraction
+	// of the displaced position (Flash Player 32, regression/avm2_displacement_modes).
+	"  if (mode == 2.0) { q = select(q, c | (q & vec2i(255)), oob); }\n"
 	"  return sample_src(q, mode);\n"
 	"}\n";
 
@@ -10729,29 +10729,25 @@ static void ensure_displace_resources(WebGPURenderContext* ctx)
 static void upload_displace_map(WebGPURenderContext* ctx,
 	const uint32_t* argb_pixels, u32 map_w, u32 map_h)
 {
-	if (ctx->displace_map_tex == NULL
-	    || ctx->displace_map_w != map_w || ctx->displace_map_h != map_h)
-	{
-		if (ctx->displace_map_view) wgpuTextureViewRelease(ctx->displace_map_view);
-		if (ctx->displace_map_tex) wgpuTextureRelease(ctx->displace_map_tex);
-		ctx->displace_map_view = NULL;
-		ctx->displace_map_tex = NULL;
-		WGPUTextureDescriptor td = {0};
-		td.label = WGPU_LABEL("displace_map");
-		td.dimension = WGPUTextureDimension_2D;
-		td.size = (WGPUExtent3D){map_w, map_h, 1};
-		td.format = WGPUTextureFormat_RGBA8Unorm;
-		td.mipLevelCount = 1;
-		td.sampleCount = 1;
-		td.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
-		ctx->displace_map_tex = wgpuDeviceCreateTexture(ctx->device, &td);
-		WGPUTextureViewDescriptor vd = {0};
-		vd.mipLevelCount = 1;
-		vd.arrayLayerCount = 1;
-		ctx->displace_map_view = wgpuTextureCreateView(ctx->displace_map_tex, &vd);
-		ctx->displace_map_w = map_w;
-		ctx->displace_map_h = map_h;
-	}
+	// A new texture for every pass: queue writes land before the frame's encoder
+	// runs, so a reused one would give every filter of the frame the last map.
+	if (ctx->displace_map_view) wgpuTextureViewRelease(ctx->displace_map_view);
+	if (ctx->displace_map_tex) wgpuTextureRelease(ctx->displace_map_tex);
+	ctx->displace_map_view = NULL;
+	ctx->displace_map_tex = NULL;
+	WGPUTextureDescriptor td = {0};
+	td.label = WGPU_LABEL("displace_map");
+	td.dimension = WGPUTextureDimension_2D;
+	td.size = (WGPUExtent3D){map_w, map_h, 1};
+	td.format = WGPUTextureFormat_RGBA8Unorm;
+	td.mipLevelCount = 1;
+	td.sampleCount = 1;
+	td.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
+	ctx->displace_map_tex = wgpuDeviceCreateTexture(ctx->device, &td);
+	WGPUTextureViewDescriptor vd = {0};
+	vd.mipLevelCount = 1;
+	vd.arrayLayerCount = 1;
+	ctx->displace_map_view = wgpuTextureCreateView(ctx->displace_map_tex, &vd);
 
 	size_t n = (size_t)map_w * (size_t)map_h;
 	u8* temp = (u8*)malloc(n * 4);
@@ -10815,6 +10811,25 @@ void render_webgpu_run_displacement(WebGPURenderContext* ctx,
 	// at the integer (P, P), so the shift is exact.
 	params[8] += (float) ctx->filter_pad; params[9] += (float) ctx->filter_pad;
 	params[20] = (float)filter_tex_w(ctx); params[21] = (float)filter_tex_h(ctx);
+	if (mode == 3)
+	{
+		// The band of mode "color": the longest displacement the map's own values
+		// give, the same on both sides (Flash Player 32, regression/
+		// avm2_displacement_modes: values 100 to 156 at scale 50 give 5 px, 0 to 255 give 25).
+		const int shift[2] = { comp_x == 1 ? 16 : comp_x == 2 ? 8 : comp_x == 4 ? 0 : comp_x == 8 ? 24 : -1,
+		                       comp_y == 1 ? 16 : comp_y == 2 ? 8 : comp_y == 4 ? 0 : comp_y == 8 ? 24 : -1 };
+		const float scale[2] = { scale_x, scale_y };
+		for (int axis = 0; axis < 2; axis++)
+		{
+			int far = 0;
+			for (size_t i = 0; shift[axis] >= 0 && i < (size_t) map_w * map_h; i++)
+			{
+				const int d = abs((int) ((map_pixels[i] >> shift[axis]) & 0xFF) - 128);
+				if (d > far) far = d;
+			}
+			params[22 + axis] = floorf((float) far * fabsf(scale[axis] * viewscale) / 256.0f);
+		}
+	}
 	u32 params_offset = filter_uniform_push(ctx, params, 96);
 
 	WGPUBindGroupEntry bg_entries[3] = {0};

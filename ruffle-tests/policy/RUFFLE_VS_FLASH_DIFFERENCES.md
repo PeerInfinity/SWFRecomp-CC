@@ -2329,7 +2329,8 @@ Captures: Flash Player 32, Linux and Windows, at each test's own quality:
   Flash, and Linux equals Windows on both rows.
 - **Displacement** (`displacement_map_through_filters`, `displacement_map`): the source is read bilinearly at 1/256 px with each weight floored to
   8 bits, alpha included, so an opaque source comes out at alpha 253 to 255. Outside the map nothing moves (Ruffle moves by half a level). Mode
-  `color` colours each tap outside the source, and paints a band of half the scale around it; mode `ignore` gives up one axis at a time. The first
+  `color` colours each tap outside the source, and paints a band around it as wide as the map's own longest displacement (values 100 to 156 at scale 50:
+  5 px); mode `ignore` gives up one axis at a time, but only its whole pixels: the fraction stays (`regression/avm2_displacement_modes`). The first
   row's golden is 3,600 channels (up to 2 levels) off Flash; Linux equals Windows.
 - **Glow, drop shadow and bevel** (`glow_with_alpha_strength`, `bevel*`): the colour is multiplied by its alpha, then by the amount, each rounded to a level;
   the outer composite floors. An inner glow blurs the inverted alpha. A bevel reads the blurred alpha at 1/256 px.

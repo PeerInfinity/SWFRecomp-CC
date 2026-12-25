@@ -988,3 +988,8 @@ regression/avm2_turned_layers_low                   # nearest texel, whole px   
 #   (render_webgpu.c displace_wgsl). AVM2, 11 bitmaps.
 # tier=1
 visual/filters/displacement_map_through_filters     # exact against Flash Player 32  1 cmp
+# s32: displacement modes "color" and "ignore", one map for each filter of a frame
+#   (render_webgpu.c displace_wgsl); LOW text pens on half pixels. FP32 captures.
+# tier=1
+regression/avm2_displacement_modes                  # 24 displacement filters          1 cmp
+regression/lowq_pen_ties                            # static text pens at .5, LOW      1 cmp

@@ -3799,10 +3799,10 @@ static uint32_t* bd_displace_source_region(Avm2Context* ctx, Avm2BitmapDataExt* 
 			const int64_t cy = (int64_t) (region->y_min + (uint32_t) y) * 256;
 			int64_t qx = cx + (int64_t) floor((cvx - 128.0) * (double) f->scale_x + 0.5);
 			int64_t qy = cy + (int64_t) floor((cvy - 128.0) * (double) f->scale_y + 0.5);
-			if (f->dm_mode == 2)                          // ignore, axis by axis
+			if (f->dm_mode == 2)   // ignore, axis by axis: the own pixel, the fraction kept
 			{
-				if (qx < 0 || qx >= sw * 256) qx = cx;
-				if (qy < 0 || qy >= sh * 256) qy = cy;
+				if (qx < 0 || qx >= sw * 256) qx = cx | (qx & 255);
+				if (qy < 0 || qy >= sh * 256) qy = cy | (qy & 255);
 			}
 			out[(size_t) y * (size_t) rw + (size_t) x] =
 				dm_sample(src, qx, qy, (int) f->dm_mode, mode_color);

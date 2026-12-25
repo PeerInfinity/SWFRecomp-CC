@@ -350,8 +350,6 @@ typedef struct WebGPURenderContext
 	WGPURenderPipeline displace_pipeline;
 	WGPUTexture displace_map_tex;
 	WGPUTextureView displace_map_view;
-	u32 displace_map_w;
-	u32 displace_map_h;
 
 	// Premultiplied-alpha bitmap blend behind the Equal-compare stencil test
 	// (s17 P3). Bound instead of blend_premul_pipeline whenever a clip mask is
