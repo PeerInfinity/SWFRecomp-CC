@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T14:49:58.447871+00:00",
+    "timestamp": "2026-12-25T16:45:22.251056+00:00",
     "suite": "visual",
     "stem": "results_graphics",
-    "git_sha": "97eb01fd044a742d6d7a86f28ca7ae33c56bfa6f",
+    "git_sha": "fb87127078ac2407ea5ea81b07fe708245cf5d4c",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51799063774",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51799063774",
+    "run_id": "51812075615",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51812075615",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 154,
@@ -238,14 +238,14 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
-      "max_diff": 1,
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 5594,
-      "mean_diff": 0.0064,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 2,
@@ -274,8 +274,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 3529,
-      "mean_diff": 0.004,
+      "diff_channels": 3,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 2,
@@ -334,8 +334,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 58277,
-      "mean_diff": 0.0662,
+      "diff_channels": 3,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 4,
@@ -358,14 +358,14 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
-      "max_diff": 1,
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 9076,
-      "mean_diff": 0.0103,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 2,
@@ -394,8 +394,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 3616,
-      "mean_diff": 0.0042,
+      "diff_channels": 87,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 2,
@@ -424,8 +424,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 3667,
-      "mean_diff": 0.0042,
+      "diff_channels": 78,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 3,
@@ -454,8 +454,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 3528,
-      "mean_diff": 0.004,
+      "diff_channels": 3,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 2,
@@ -514,8 +514,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 9404,
-      "mean_diff": 0.0107,
+      "diff_channels": 2,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 2,
@@ -544,8 +544,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 75067,
-      "mean_diff": 0.0853,
+      "diff_channels": 1490,
+      "mean_diff": 0.0017,
       "checks": [
         {
           "tolerance": 2,
@@ -574,19 +574,19 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 33081,
-      "mean_diff": 0.042,
+      "diff_channels": 13498,
+      "mean_diff": 0.0197,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 40000,
-          "outliers": 33081,
+          "outliers": 13498,
           "passed": true
         },
         {
           "tolerance": 16,
           "max_outliers": 1300,
-          "outliers": 127,
+          "outliers": 119,
           "passed": true
         },
         {
@@ -622,8 +622,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 9743,
-      "mean_diff": 0.0111,
+      "diff_channels": 1,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 2,
@@ -3558,8 +3558,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 15024,
-      "mean_diff": 0.0218,
+      "diff_channels": 13140,
+      "mean_diff": 0.0191,
       "checks": [
         {
           "tolerance": 4,
@@ -3590,8 +3590,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 15096,
-      "mean_diff": 0.0219,
+      "diff_channels": 13212,
+      "mean_diff": 0.0192,
       "checks": [
         {
           "tolerance": 4,
@@ -3622,8 +3622,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 15024,
-      "mean_diff": 0.0218,
+      "diff_channels": 13140,
+      "mean_diff": 0.0191,
       "checks": [
         {
           "tolerance": 4,
@@ -3654,8 +3654,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 15048,
-      "mean_diff": 0.0219,
+      "diff_channels": 13164,
+      "mean_diff": 0.0191,
       "checks": [
         {
           "tolerance": 4,
@@ -3686,8 +3686,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 13158,
-      "mean_diff": 0.0191,
+      "diff_channels": 13188,
+      "mean_diff": 0.0192,
       "checks": [
         {
           "tolerance": 4,
@@ -3718,8 +3718,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 7650,
-      "mean_diff": 0.0111,
+      "diff_channels": 5766,
+      "mean_diff": 0.0084,
       "checks": [
         {
           "tolerance": 4,
@@ -3750,8 +3750,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 18786,
-      "mean_diff": 0.0273,
+      "diff_channels": 16902,
+      "mean_diff": 0.0246,
       "checks": [
         {
           "tolerance": 4,
@@ -3782,8 +3782,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 15024,
-      "mean_diff": 0.0218,
+      "diff_channels": 13140,
+      "mean_diff": 0.0191,
       "checks": [
         {
           "tolerance": 4,
@@ -3814,7 +3814,7 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 10842,
+      "diff_channels": 10872,
       "mean_diff": 0.0158,
       "checks": [
         {
@@ -3846,7 +3846,7 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 10770,
+      "diff_channels": 10800,
       "mean_diff": 0.0157,
       "checks": [
         {
@@ -3878,7 +3878,7 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 10842,
+      "diff_channels": 10872,
       "mean_diff": 0.0158,
       "checks": [
         {
@@ -3910,7 +3910,7 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 10818,
+      "diff_channels": 10848,
       "mean_diff": 0.0158,
       "checks": [
         {
@@ -3942,8 +3942,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 10848,
-      "mean_diff": 0.0158,
+      "diff_channels": 10902,
+      "mean_diff": 0.0159,
       "checks": [
         {
           "tolerance": 4,
@@ -3974,8 +3974,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 13380,
-      "mean_diff": 0.0194,
+      "diff_channels": 13410,
+      "mean_diff": 0.0195,
       "checks": [
         {
           "tolerance": 4,
@@ -4006,8 +4006,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 8940,
-      "mean_diff": 0.013,
+      "diff_channels": 8970,
+      "mean_diff": 0.0131,
       "checks": [
         {
           "tolerance": 4,
@@ -4038,7 +4038,7 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 10842,
+      "diff_channels": 10872,
       "mean_diff": 0.0158,
       "checks": [
         {
@@ -4568,8 +4568,8 @@
       "width": 550,
       "height": 650,
       "total_channels": 1430000,
-      "diff_channels": 13229,
-      "mean_diff": 0.519,
+      "diff_channels": 17179,
+      "mean_diff": 0.5217,
       "checks": [
         {
           "tolerance": 3,
@@ -4599,8 +4599,8 @@
       "width": 900,
       "height": 800,
       "total_channels": 2880000,
-      "diff_channels": 26343,
-      "mean_diff": 0.7497,
+      "diff_channels": 40206,
+      "mean_diff": 0.7545,
       "checks": [
         {
           "tolerance": 4,
@@ -4630,8 +4630,8 @@
       "width": 900,
       "height": 800,
       "total_channels": 2880000,
-      "diff_channels": 14833,
-      "mean_diff": 0.7461,
+      "diff_channels": 25624,
+      "mean_diff": 0.7499,
       "checks": [
         {
           "tolerance": 4,
@@ -4661,8 +4661,8 @@
       "width": 900,
       "height": 800,
       "total_channels": 2880000,
-      "diff_channels": 22653,
-      "mean_diff": 0.749,
+      "diff_channels": 39015,
+      "mean_diff": 0.7547,
       "checks": [
         {
           "tolerance": 3,
@@ -4775,29 +4775,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 73025 outliers exceed limit of 0, max difference 42",
+      "message": "Image comparison failed: 59171 outliers exceed limit of 0, max difference 31",
       "reason": "pixel_mismatch",
-      "max_diff": 42,
+      "max_diff": 31,
       "expected_source": "repo",
       "width": 400,
       "height": 400,
       "total_channels": 640000,
-      "diff_channels": 74375,
-      "mean_diff": 2.05,
+      "diff_channels": 63099,
+      "mean_diff": 2.0836,
       "checks": [
         {
           "tolerance": 2,
           "max_outliers": 0,
-          "outliers": 73025,
+          "outliers": 59171,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 73025,
+      "outliers": 59171,
       "max_outliers": 0,
       "tolerance": 2,
-      "excess_outliers": 73025
+      "excess_outliers": 59171
     },
     {
       "suite": "visual",
@@ -4903,8 +4903,8 @@
       "width": 500,
       "height": 1000,
       "total_channels": 2000000,
-      "diff_channels": 145,
-      "mean_diff": 0.0016,
+      "diff_channels": 11760,
+      "mean_diff": 0.0074,
       "checks": [
         {
           "tolerance": 20,

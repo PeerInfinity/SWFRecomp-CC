@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T13:22:36.512376+00:00",
-    "git_sha": "cfe44c85ab1a76a799181a410414bfaf387c95be",
-    "duration_seconds": 68.11,
+    "timestamp": "2026-12-25T14:49:56.362456+00:00",
+    "git_sha": "97eb01fd044a742d6d7a86f28ca7ae33c56bfa6f",
+    "duration_seconds": 76.17,
     "total_available": 5,
     "shards": 30,
     "expected_shards": 30
@@ -19,9 +19,9 @@
     {
       "test": "aac",
       "phases": {
-        "recomp": 0.008,
-        "compile": 22.704,
-        "run": 1.184
+        "recomp": 0.01,
+        "compile": 35.921,
+        "run": 1.915
       },
       "num_frames": 400,
       "lines": {
@@ -29,15 +29,15 @@
         "expected_lines": 18,
         "matching_lines": 18
       },
-      "duration": 23.91,
+      "duration": 37.87,
       "status": "pass"
     },
     {
       "test": "g711",
       "phases": {
-        "recomp": 0.008,
-        "compile": 32.987,
-        "run": 2.081
+        "recomp": 0.007,
+        "compile": 29.363,
+        "run": 1.737
       },
       "num_frames": 600,
       "lines": {
@@ -45,15 +45,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 35.09,
+      "duration": 31.11,
       "status": "pass"
     },
     {
       "test": "g711_event_alaw",
       "phases": {
-        "recomp": 0.004,
-        "compile": 0.87,
-        "run": 1.013
+        "recomp": 0.003,
+        "compile": 0.835,
+        "run": 1.003
       },
       "num_frames": 2,
       "lines": {
@@ -61,15 +61,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 1.89,
+      "duration": 1.85,
       "status": "pass"
     },
     {
       "test": "g711_event_mulaw",
       "phases": {
-        "recomp": 0.006,
-        "compile": 1.77,
-        "run": 1.122
+        "recomp": 0.005,
+        "compile": 1.311,
+        "run": 0.874
       },
       "num_frames": 2,
       "lines": {
@@ -77,15 +77,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 2.91,
+      "duration": 2.2,
       "status": "pass"
     },
     {
       "test": "stream_incomplete_loop",
       "phases": {
-        "recomp": 0.011,
-        "compile": 2.594,
-        "run": 1.538
+        "recomp": 0.007,
+        "compile": 1.789,
+        "run": 1.172
       },
       "num_frames": 120,
       "lines": {
@@ -93,7 +93,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 4.15,
+      "duration": 2.97,
       "status": "pass"
     }
   ]
