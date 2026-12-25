@@ -1,20 +1,15 @@
 # Ruffle Test Results Diff
 
-**Previous:** `97eb01fd044a` (2026-12-25T14:52:18.837474+00:00)
-**Current:** `fb87127078ac` (2026-12-25T16:34:01.426673+00:00)
+**Previous:** `fb87127078ac` (2026-12-25T16:34:01.426673+00:00)
+**Current:** `3974aed1321f` (2026-12-25T18:02:31.267043+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 1383 | 1384 | +1 |
+| Passing | 1384 | 1384 | 0 |
 | Total | 1392 | 1392 | 0 |
 | Pass rate | 99.4% | 99.4% | 0% |
-| Mismatched lines | 266 | 243 | -23 |
-|   Decreased | | | -23 |
+| Mismatched lines | 243 | 243 | 0 |
 
-## Newly Passing (1)
-
-| Test | Previous Status | Lines (prev) | Lines (now) |
-|------|----------------|--------------|-------------|
-| `xml_property_is_enumerable` | output_mismatch | 171/194 | 194/194 |
+No changes detected.

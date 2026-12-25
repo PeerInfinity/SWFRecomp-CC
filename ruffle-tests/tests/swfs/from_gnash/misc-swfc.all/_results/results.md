@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-25 16:34 UTC
+**Date**: 2026-12-25 18:02 UTC
 
-**Git SHA**: `fb87127078`
+**Git SHA**: `3974aed132`
 
-**Run Duration**: 0m 39s
+**Run Duration**: 0m 37s
 
 ## Summary
 
@@ -31,26 +31,26 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `action_execution_order_test10` | 16 | 1.7s |  |
-| 2 | `action_execution_order_test12` | 22 | 1.8s |  |
-| 3 | `button_test1` | 31 | 1.7s |  |
-| 4 | `edittext_test1` | 47 | 2.4s |  |
+| 1 | `action_execution_order_test10` | 16 | 1.8s |  |
+| 2 | `action_execution_order_test12` | 22 | 1.4s |  |
+| 3 | `button_test1` | 31 | 1.8s |  |
+| 4 | `edittext_test1` | 47 | 1.7s |  |
 | 5 | `gotoFrameFromInterval` | 23 | 1.2s |  |
-| 6 | `gotoFrameFromInterval2` | 23 | 1.5s |  |
-| 7 | `gotoFrameLabelAsFunction` | 6 | 1.3s |  |
-| 8 | `hello` | 4 | 1.0s |  |
-| 9 | `matrix_accuracy_test1` | 18 | 1.1s |  |
-| 10 | `mouse_drag_test` | 12 | 1.3s |  |
-| 11 | `movieclip_destruction_test1` | 52 | 2.6s |  |
+| 6 | `gotoFrameFromInterval2` | 23 | 1.3s |  |
+| 7 | `gotoFrameLabelAsFunction` | 6 | 0.9s |  |
+| 8 | `hello` | 4 | 1.1s |  |
+| 9 | `matrix_accuracy_test1` | 18 | 1.0s |  |
+| 10 | `mouse_drag_test` | 12 | 1.6s |  |
+| 11 | `movieclip_destruction_test1` | 52 | 2.8s |  |
 | 12 | `movieclip_destruction_test2` | 56 | 1.4s |  |
 | 13 | `movieclip_destruction_test3` | 18 | 1.6s |  |
-| 14 | `movieclip_destruction_test4` | 40 | 1.4s |  |
-| 15 | `opcode_guard_test2` | 24 | 1.8s |  |
-| 16 | `registerclass_test3` | 27 | 1.6s |  |
-| 17 | `soft_reference_test1` | 45 | 1.9s |  |
-| 18 | `sound` | 7 | 1.2s |  |
+| 14 | `movieclip_destruction_test4` | 40 | 1.7s |  |
+| 15 | `opcode_guard_test2` | 24 | 2.0s |  |
+| 16 | `registerclass_test3` | 27 | 1.3s |  |
+| 17 | `soft_reference_test1` | 45 | 1.2s |  |
+| 18 | `sound` | 7 | 1.1s |  |
 | 19 | `stackscope` | 11 | 0.9s |  |
-| 20 | `submoviegetvar` | 4 | 1.4s |  |
+| 20 | `submoviegetvar` | 4 | 0.9s |  |
 | 21 | `swf4opcode` | 117 | 2.8s |  |
 
 ## Ruffle-Matched Tests
@@ -59,8 +59,8 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `matrix_accuracy_test1__fp9` | 7 | 7 | 1.1s |  |
-| 2 | `movieclip_destruction_test3__fp9` | 12 | 12 | 1.4s |  |
+| 1 | `matrix_accuracy_test1__fp9` | 7 | 7 | 1.4s |  |
+| 2 | `movieclip_destruction_test3__fp9` | 12 | 12 | 1.7s |  |
 
 ## Near-Passing Tests
 

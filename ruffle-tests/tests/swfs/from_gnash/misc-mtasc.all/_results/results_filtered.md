@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-25 16:34 UTC
+**Date**: 2026-12-25 18:02 UTC
 
-**Git SHA**: `fb87127078`
+**Git SHA**: `3974aed132`
 
-**Run Duration**: 0m 16s
+**Run Duration**: 0m 14s
 
 **Filtered**: 0 tests ignored out of 9 available
 
@@ -27,14 +27,14 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `enum` | 19 | 1.4s |  |
-| 2 | `exception` | 35 | 2.0s |  |
-| 3 | `function_test` | 26 | 1.4s |  |
-| 4 | `hello` | 8 | 1.5s |  |
+| 1 | `enum` | 19 | 1.2s |  |
+| 2 | `exception` | 35 | 1.6s |  |
+| 3 | `function_test` | 26 | 1.8s |  |
+| 4 | `hello` | 8 | 1.0s |  |
 | 5 | `implementsOpTest` | 28 | 1.4s |  |
-| 6 | `inheritance` | 22 | 1.7s |  |
-| 7 | `levels` | 68 | 3.2s |  |
-| 8 | `super_test1` | 17 | 1.6s |  |
+| 6 | `inheritance` | 22 | 1.4s |  |
+| 7 | `levels` | 68 | 2.7s |  |
+| 8 | `super_test1` | 17 | 1.8s |  |
 
 ## Ruffle-Matched Tests
 
