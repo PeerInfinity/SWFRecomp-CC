@@ -386,6 +386,7 @@ if [ "$TARGET" == "wasm" ]; then
             --use-port=emdawnwebgpu \
             -Wno-error=implicit-function-declaration \
             "${WASM_LD_GUARD[@]}" \
+            -sUSE_ZLIB=1 \
             -I. \
             -I"${SWFMODERN_INC}" \
             -I"${SWFMODERN_INC}/actionmodern" \
@@ -410,6 +411,7 @@ if [ "$TARGET" == "wasm" ]; then
             -DNO_GRAPHICS \
             ${EXTRA_DEFINES} \
             "${WASM_LD_GUARD[@]}" \
+            -sUSE_ZLIB=1 \
             -I. \
             -I"${SWFMODERN_INC}" \
             -I"${SWFMODERN_INC}/actionmodern" \

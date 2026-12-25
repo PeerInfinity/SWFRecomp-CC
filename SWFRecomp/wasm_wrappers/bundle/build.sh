@@ -136,7 +136,8 @@ echo "=== Linking out/${NAME}.js + out/${NAME}.wasm ==="
 # (s27: ng_rootDLLeave, 78fee9e13 -> eaa3e70f7). A clean browser link has zero
 # wasm-ld warnings, so any warning fails the build. SWF_WASM_LD_WARN_OK=1 opts out.
 WASM_LD_GUARD=(-Wl,--fatal-warnings); [ "${SWF_WASM_LD_WARN_OK:-0}" = "1" ] && WASM_LD_GUARD=()
-LINK_EXTRA=(); [ "${IS_AVM2}" = true ] && LINK_EXTRA=(-sUSE_ZLIB=1 -s MAXIMUM_MEMORY=4GB)
+LINK_EXTRA=(-sUSE_ZLIB=1)   # AVM1 too: screenvideo_decode_frame in action.c
+[ "${IS_AVM2}" = true ] && LINK_EXTRA+=(-s MAXIMUM_MEMORY=4GB)
 emcc "${OBJS[@]}" --use-port=emdawnwebgpu "${SIMD[@]}" "${WASM_LD_GUARD[@]}" \
     -o "${OUT}/${NAME}.js" \
     -s WASM=1 \

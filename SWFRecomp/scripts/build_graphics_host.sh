@@ -99,12 +99,12 @@ EMCC_FLAGS=(
     -I"${SWFMODERN_ROOT}/third_party/libtess2"
     -O2 -fno-strict-aliasing  # VAL()/stack puns: see actionmodern/action.h VAL comment
 )
-LINK_EXTRA=()
+LINK_EXTRA=(-sUSE_ZLIB=1)   # AVM1 too: screenvideo_decode_frame in action.c
 if [ "${AVM2}" = "1" ]; then
     # Same defines as the downloadable bundle's AVM2 arm (SWF_URL/SWF_*_SIZE are
     # compile-time there; a host variant would have to make them runtime-set).
     EMCC_FLAGS+=(-DSWF_AVM2 -DMOCK_DATE_TIME=981152406000LL -msimd128 -I"${SWFMODERN_INC}/avm2" -sUSE_ZLIB=1)
-    LINK_EXTRA=(-sUSE_ZLIB=1 -msimd128)
+    LINK_EXTRA+=(-msimd128)
 fi
 
 echo "=== Compiling host objects ==="
