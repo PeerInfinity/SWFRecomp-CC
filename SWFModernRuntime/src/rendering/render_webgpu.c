@@ -6174,6 +6174,19 @@ static u32 lowq_scan_style(void)
 	return 0x1000u | (g_filter_surface.on ? 0x40000u : 0u);
 }
 
+// Flash draws a cacheAsBitmap object into its own bitmap, which is one band, not
+// the stage's 16 strips: the disc of regression/cached_button_low is exact
+// without them, 4 px off with. lqs_cached > 0 in a cached AVM2 subtree
+// (render_webgpu_hq_cached); a cached AVM1 one is marked in its matrices (tag.c
+// cab_snap_in_place, m[11]).
+static int lqs_cached = 0;
+static int lqs_one_band = 0;   // for the draw being scanned
+
+static void lowq_scan_band(u32 transform_id)
+{
+	lqs_one_band = lqs_cached > 0 || hairline_xform[(size_t) transform_id * 16 + 11] == 1.0f;
+}
+
 // Empties the crossing list and sets the clip.
 static void lowq_scan_begin(const WebGPURenderContext* ctx)
 {
@@ -6182,7 +6195,7 @@ static void lowq_scan_begin(const WebGPURenderContext* ctx)
 	// A blend / filter layer may show parts outside the stage: keep a margin.
 	lqs_x0 = -(int) ctx->width; lqs_x1 = 2 * (int) ctx->width;
 	lqs_y0 = -(int) ctx->height; lqs_y1 = 2 * (int) ctx->height;
-	lqs_strip = (int) ctx->height / 16;
+	lqs_strip = lqs_one_band ? 0 : (int) ctx->height / 16;
 	if (g_filter_surface.on)
 	{
 		lqs_x0 -= g_filter_surface.x; lqs_x1 -= g_filter_surface.x;
@@ -6291,6 +6304,7 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 	memcpy(kd, k, sizeof(kd));
 	lowq_cab_unsnap(ctx, transform_id, k);
 	lowq_surface_frame(k, kd);
+	lowq_scan_band(transform_id);
 
 	// Scan every run first: the vertex count decides whether it fits.
 	LowqItem* it = (LowqItem*) malloc(cap * sizeof(LowqItem));
@@ -6601,6 +6615,7 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	memcpy(kd, k, sizeof(kd));
 	lowq_cab_unsnap(ctx, transform_id, k);
 	lowq_surface_frame(k, kd);
+	lowq_scan_band(transform_id);
 	lqs_span_n = 0;
 	if (!g_lowq_next.stroke)
 	{
@@ -7507,7 +7522,7 @@ void render_webgpu_hq_cached(int add)
 #if MSAA_SAMPLES != 1
 	hqs_cached += add;
 #else
-	(void) add;
+	lqs_cached += add;
 #endif
 }
 

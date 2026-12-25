@@ -4087,28 +4087,6 @@ static void cab_bg_note(const DisplayObject* obj, float dx, float dy)
 	if (k == CAB_BG_NOTES) { k = g_cab_bg_next; g_cab_bg_next = (k + 1) % CAB_BG_NOTES; }
 	g_cab_bg[k].obj = obj; g_cab_bg[k].dx = dx; g_cab_bg[k].dy = dy;
 }
-// Moves the local rect b back by the snap. 0 = unknown snap or a matrix that
-// is not axis-aligned.
-static int cab_bg_unsnap(SWFAppContext* app_context, DisplayObject* obj, float b[4])
-{
-	if (!obj->cache_as_bitmap || obj_filter_routed(obj)) return 0;
-	const float* w = entry_world_matrix(app_context, obj);
-	if (w == NULL)   // a root entry's snapped slot: the baked matrix has the scale
-	{
-		const u32 id = ng_get_original_transform_id(obj);
-		if (id >= app_context->transform_data_size / (16 * sizeof(float))) return 0;
-		w = (const float*) app_context->transform_data + (size_t) id * 16;
-	}
-	if (w[1] != 0.0f || w[4] != 0.0f || w[0] == 0.0f || w[5] == 0.0f) return 0;
-	for (int k = 0; k < CAB_BG_NOTES; k++)
-		if (g_cab_bg[k].obj == obj)
-		{
-			const float ox = g_cab_bg[k].dx / w[0], oy = g_cab_bg[k].dy / w[5];
-			b[0] -= ox; b[1] -= ox; b[2] -= oy; b[3] -= oy;
-			return 1;
-		}
-	return 0;
-}
 #endif
 
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
@@ -4118,6 +4096,78 @@ static inline double lowq_whole_px(double v)
 	const double f = floor(v);
 	if (fabs(v - f - 0.5) < 1.0 / 1024.0) return fmod(f, 2.0) == 0.0 ? f : f + 1.0;
 	return floor(v + 0.5);
+}
+
+// 1 when the bounds of `obj` come from shapes without a stroke only.
+static int bg_fill_only(const DisplayObject* obj)
+{
+	extern u32 __attribute__((weak)) stroke_run_count;
+	extern u32 __attribute__((weak)) stroke_run_data[][5];
+	const Character* ch = &dictionary[obj->char_id];
+	if (ch->type == CHAR_TYPE_SPRITE || ch->type == CHAR_TYPE_BUTTON)
+	{
+		if (obj->sprite_display_list == NULL) return 0;
+		for (size_t i = 0; i <= obj->sprite_max_depth; i++)
+		{
+			const DisplayObject* c = &obj->sprite_display_list[i];
+			if (c->char_id != 0 && c->clip_depth == 0 && !bg_fill_only(c)) return 0;
+		}
+		return 1;
+	}
+	if (ch->type != CHAR_TYPE_SHAPE || &stroke_run_count == NULL || stroke_run_data == NULL) return 0;
+	for (u32 r = 0; r < stroke_run_count; r++)
+		if (stroke_run_data[r][0] >= ch->shape_offset && stroke_run_data[r][0] < ch->shape_offset + ch->size) return 0;
+	return 1;
+}
+
+// Flash LOW, a cached object without strokes: the box b (local twips) becomes the
+// whole px it fills, its corners rounded as path points are and both ends
+// included: 12.5..112.5 fills 12..112 (regression/cached_button_low). With a
+// stroke the outward rule holds (visual/opaque_background). The box is drawn at
+// (tx, ty), which the snap has moved by (dx, dy) from where Flash rounds it.
+// 0 = b unchanged.
+static int cab_bg_whole_px(const DisplayObject* obj, const float* w, float tx, float ty,
+                           float dx, float dy, float b[4])
+{
+	if (!(w[0] > 0.0f && w[5] > 0.0f) || !bg_fill_only(obj)) return 0;
+	const double q = 20.0 / ((context != NULL && context->stage_scale > 0.0f) ? (double) context->stage_scale : 1.0);
+	for (int k = 0; k < 4; k++)
+	{
+		const double s = k < 2 ? w[0] : w[5], t = k < 2 ? tx : ty, d = k < 2 ? dx : dy;
+		b[k] = (float) (((lowq_whole_px((b[k] * s + t - d) / q) + (k & 1)) * q - t) / s);
+	}
+	return 1;
+}
+
+// Moves the local rect b back by the snap. 0 = unknown snap or a matrix that
+// is not axis-aligned, 2 = b is now whole px (cab_bg_whole_px).
+static int cab_bg_unsnap(SWFAppContext* app_context, DisplayObject* obj, float b[4])
+{
+	if (!obj->cache_as_bitmap || obj_filter_routed(obj)) return 0;
+	const float* w = entry_world_matrix(app_context, obj);
+	const int baked = w == NULL;
+	if (baked)   // a root entry's snapped slot: the baked matrix has the scale
+	{
+		const u32 id = ng_get_original_transform_id(obj);
+		if (id >= app_context->transform_data_size / (16 * sizeof(float))) return 0;
+		w = (const float*) app_context->transform_data + (size_t) id * 16;
+	}
+	if (w[1] != 0.0f || w[4] != 0.0f || w[0] == 0.0f || w[5] == 0.0f) return 0;
+	for (int k = 0; k < CAB_BG_NOTES; k++)
+		if (g_cab_bg[k].obj == obj)
+		{
+			const float dx = g_cab_bg[k].dx, dy = g_cab_bg[k].dy;
+			float fx = dx, fy = dy;
+			if (!baked && fabsf(w[10]) >= 3.5f)   // an ancestor's snap too, see cab_tie_exempt
+			{
+				const int v = (int) (fabsf(w[10]) - 4.0f);
+				fx = (float) (v / 1024 - 512) / 8.0f; fy = (float) (v % 1024 - 512) / 8.0f;
+			}
+			if (cab_bg_whole_px(obj, w, w[12] + (baked ? dx : 0.0f), w[13] + (baked ? dy : 0.0f), fx, fy, b)) return 2;
+			b[0] -= dx / w[0]; b[1] -= dx / w[0]; b[2] -= dy / w[5]; b[3] -= dy / w[5];
+			return 1;
+		}
+	return 0;
 }
 #endif
 
@@ -5425,7 +5475,8 @@ static void draw_entry_opaque_background(SWFAppContext* app_context,
 	// that is unknown the rect only skips the y rule).
 	int inward = cab_snaps(obj);
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
-	if (inward && cab_bg_unsnap(app_context, obj, b)) inward = 0;
+	if (inward && cab_bg_unsnap(app_context, obj, b) == 1) inward = 0;
+	w = b[1] - b[0]; h = b[3] - b[2];
 #endif
 	if (inward)
 		renderer_draw_rect_nolowq(context, b[0], b[2], w, h,

@@ -1020,3 +1020,7 @@ avm2/graphics_draw_triangles                        # hqs_fill                  
 # s32 w2-filters: column ties in a filtered object's own bitmap, LOW (render_webgpu.c g_filter_surface).
 # tier=1
 from_shumway/acid/acid-filter                       # exact against Flash Player 32  1 cmp
+
+# s33 w1-pixel-tail: a cacheAsBitmap object at LOW: one band, whole-px background (tag.c cab_bg_whole_px).
+# tier=1
+regression/cached_button_low                        # exact against Flash Player 32  1 cmp
