@@ -92,27 +92,80 @@ static unsigned char gradient_ramp_chan(unsigned char start, unsigned char end,
 }
 
 // The focal ratio of beginGradientFill / lineGradientStyle, as Flash Player 32
-// stores it: floor(255 f) in 1/256 units, at most 250 (drawing_api/
-// gradient_focal_point, 20 ratios on both signs). Anything that does not fit an
+// stores it: 255 f in 1/256 units, at most 250. AVM1 cuts it (drawing_api/
+// gradient_focal_point, 20 ratios on both signs), AVM2 (`nearest`) rounds it: 0.5 is
+// 128, not 127 (regression/avm2_gradient_radial_spread). Anything that does not fit an
 // int, NaN included, becomes INT_MIN in Flash's cast and ends at -250
 // (avm1/movieclip_begin_gradient_fill passes "???"). A SWF's own FIXED8 focal
 // value is used as it stands.
-static float gradient_focal_from_script(double f)
+static float gradient_focal_from_script(double f, int nearest)
 {
 	double v = f * 255.0;
 	if (!(v > -2147483649.0 && v < 2147483648.0)) return -250.0f / 256.0f;
-	v = v < 0.0 ? ceil(v) : floor(v);
+	v = nearest ? rint(v) : trunc(v);
 	if (v > 250.0) v = 250.0;
 	if (v < -250.0) v = -250.0;
 	return (float) (v / 256.0);
 }
 
+// Where Flash Player 32 puts a gradient on the target, linear or radial.
+// `g` = the gradient's matrix (a, b, c, d of one ramp entry and the middle, in twips
+// of the object), `w` = the object's matrix (its translation in px of the target).
+// - The gradient's own translation is a whole number of twips. With reflect and
+//   repeat it is scaled by 255/256.
+// - The object's translation is snapped for the paint: at HIGH cut toward zero to
+//   1/4 px (BitmapData.draw), at LOW rounded to a whole px, x.5 down.
+// - The middle on the target, all added up, is rounded to 1/256 px, ties to even.
+// - a to d become px by a single-precision product with 0.05f, not by a division.
+// Evidence: regression/avm2_gradient_radial_spread (HIGH), lowq_gradient_orient_probe
+// (LOW). The renderer has the same in WGSL (render_webgpu.c GRAD_WALK_VS).
+typedef struct
+{
+	double a, b, c, d, tx, ty;
+} GradientPlace;
+
+static double gradient_object_snap(double px, int low)
+{
+	if (!(fabs(px) < 1.0e9)) return px;
+	return low ? ceil(px - 0.5) : trunc(px * 4.0) / 4.0;
+}
+
+static void gradient_place(GradientPlace* p, const double g[6], const double w[6], int spread, int low)
+{
+	const double k = (spread ? 255.0 : 256.0) / 256.0 / 20.0;
+	const double x = rint(g[4]) * k, y = rint(g[5]) * k;
+	p->a = (float) (w[0] * g[0] + w[2] * g[1]) * 0.05f;
+	p->b = (float) (w[1] * g[0] + w[3] * g[1]) * 0.05f;
+	p->c = (float) (w[0] * g[2] + w[2] * g[3]) * 0.05f;
+	p->d = (float) (w[1] * g[2] + w[3] * g[3]) * 0.05f;
+	p->tx = rint((w[0] * x + w[2] * y + gradient_object_snap(w[4], low)) * 256.0) / 256.0;
+	p->ty = rint((w[1] * x + w[3] * y + gradient_object_snap(w[5], low)) * 256.0) / 256.0;
+}
+
+// The place of the corner of pixel (px, py) inside a radial gradient whose rim is 1:
+// the inverse matrix in single precision, times the pixel. The order decides the
+// ties (every radial cell of the two rows above; regression/avm2_timeline_gradients).
+static void gradient_radial_at(const GradientPlace* p, int px, int py, double* u, double* v)
+{
+	const float a = (float) p->a, b = (float) p->b, c = (float) p->c, d = (float) p->d;
+	const float tx = (float) p->tx, ty = (float) p->ty, x = (float) px, y = (float) py;
+	const float ad = a * d, bc = b * c, det = ad - bc;
+	*u = *v = -1.0;
+	if (det == 0.0f || det != det) return;
+	const float ia = d / det, ib = -b / det, ic = -c / det, id = a / det;
+	const float cy = c * ty, dx = d * tx, bx = b * tx, ay = a * ty;
+	const float nu = cy - dx, nv = bx - ay, itx = nu / det, ity = nv / det;
+	const float ux = ia * x, uy = ic * y, vx = ib * x, vy = id * y;
+	const float us = ux + uy, vs = vx + vy, ut = us + itx, vt = vs + ity;
+	*u = ut / 128.0;
+	*v = vt / 128.0;
+}
+
 // How Flash Player 32 walks a LINEAR ramp along a scanline, straight or turned, in
 // AVM1 and AVM2, on the stage and in BitmapData.draw, at LOW and at HIGH.
-// (a, b, c, d) = one ramp entry along the gradient's x and y in device TWIPS,
-// (tx, ty) = its middle in device px. The unit is 1/32768 of a ramp entry (1/256
+// (a, b, c, d) = one ramp entry along the gradient's x and y in device px,
+// (tx, ty) = its middle in device px, both from gradient_place. The unit is 1/32768 of a ramp entry (1/256
 // of a gradient twip):
-// - a to d become px by a single-precision product with 0.05f, not by a division;
 // - the inverse matrix is single precision: ia = d / det, ic = -c / det and
 //   it = -(ia * tx + ic * ty), every operation rounded to 32 bits;
 // - after that, ia and ic are rounded to 16.16 numbers in gradient twips (to the
@@ -120,21 +173,20 @@ static float gradient_focal_from_script(double f)
 // - a span starts at round(ia * x0 + ic * y), half away from zero, plus
 //   it, which rounds half to even; (x0, y) = the corner of its first pixel;
 // - every pixel after that adds floor(ia); after 256 pixels the next span starts.
-// The translation comes through gradient_linear_translate. This decides which entry
+// This decides which entry
 // a pixel exactly between two reads. Every pixel of regression/avm1_turned_gradient_ties,
-// avm2_turned_gradient_ties, avm2_gradient_spread_ties, avm2_gradient_wide_ties and
-// lowq_gradient_orient_probe (its linear cells) agrees, the 1,612 ties of
+// avm2_turned_gradient_ties, avm2_gradient_spread_ties, avm2_gradient_wide_ties, the linear cells of
+// avm2_gradient_radial_spread and lowq_gradient_orient_probe (its linear cells) agrees, the 1,612 ties of
 // avm2_gradient_ties, and the turned reflect ramp of gradients/gradients.
 typedef struct
 {
 	double ia, ic, it, step;
 } GradientWalk;
 
-static void gradient_walk_init(GradientWalk* w, double a_, double b_, double c_, double d_,
-                               double tx_, double ty_)
+static void gradient_walk_init(GradientWalk* w, const GradientPlace* p)
 {
-	const float a = (float) a_ * 0.05f, b = (float) b_ * 0.05f, c = (float) c_ * 0.05f, d = (float) d_ * 0.05f;
-	const float tx = (float) tx_, ty = (float) ty_;
+	const float a = (float) p->a, b = (float) p->b, c = (float) p->c, d = (float) p->d;
+	const float tx = (float) p->tx, ty = (float) p->ty;
 	const float ad = a * d, bc = b * c, det = ad - bc;
 	w->ia = w->ic = w->it = w->step = 0.0;
 	if (det == 0.0f || det != det) return;
@@ -154,14 +206,6 @@ static double gradient_walk_at(const GradientWalk* w, int x0, int y, int k)
 	return floor((round(w->ia * x0 + w->ic * y) + w->it + w->step * k) / 32768.0);
 }
 
-// The middle of a LINEAR gradient, one coordinate in twips: whole twips, times
-// 255/256 when it reflects or repeats, then to the nearest 1/256 px. This comes
-// before the object's own matrix.
-static double gradient_linear_translate(double twips, int spread)
-{
-	return rint(rint(twips) * (spread ? 255.0 : 256.0) / 20.0) * (20.0 / 256.0);
-}
-
 // The spread wraps the entry number: 0 pad, 1 reflect, 2 repeat.
 static int gradient_spread_entry(double u, int spread)
 {
@@ -174,15 +218,12 @@ static int gradient_spread_entry(double u, int spread)
 }
 
 // The ramp entry Flash Player 32 paints at gradient position (x, y) of a RADIAL
-// ramp, in units where the gradient square is [-128, 128]. Every lookup reads ONE
-// entry. Used for AVM1's BitmapData.draw readback,
+// ramp whose rim is 1 (gradient_radial_at). Every lookup reads ONE entry. Used for AVM1's BitmapData.draw readback,
 // whose goldens are Windows recordings: Windows cuts the distance of a radial,
 // Linux rounds it (the renderer follows Linux, render_webgpu.c
 // GRADIENT_INDEX_FNS).
 static int gradient_radial_entry(double x, double y, int type, int spread, double focal)
 {
-	x /= 128.0;
-	y /= 128.0;
 	double u = sqrt(x * x + y * y) * 256.0;
 	if (type == 0x13 && focal != 0.0)
 	{

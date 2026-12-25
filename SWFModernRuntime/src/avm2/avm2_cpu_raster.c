@@ -182,13 +182,7 @@ static inline int grad_wrap(double u, uint32_t mode)
 	return i < 0 ? 0 : i > 255 ? 255 : i;
 }
 
-// Flash paints a drawn gradient as it paints the stage's, at every quality: at the
-// pixel's top-left corner, from one ramp entry (render_webgpu.c
-// GRADIENT_INDEX_FNS, where the rule and the SSE approximations are explained).
-// Flash Player 32, the map of visual/filters/displacement_map (a 200 x 200 radial
-// ramp through BitmapData.draw) and BitmapData.draw of linear, radial and focal ramps.
-#define CPU_PAINT_AT 0.0
-
+// The SSE approximations of render_webgpu.c GRADIENT_INDEX_FNS.
 static double sse_rsqrt(double x)
 {
 	int e;
@@ -208,53 +202,9 @@ static double sse_rcp(double x)
 	return ldexp(floor(8192.0 / mid + 0.5), -13 - e);
 }
 
-// The ramp entry at t. A linear t comes from cpu_linear_t.
-static int ramp_entry(double t, uint32_t style, uint32_t spread)
-{
-	double u = t * 256.0;
-	if (style == 0x10) u = floor(u);
-	else if (style == 0x12 && spread == 0)
-	{
-		if (u > 256.0) u = 256.0;
-		u = rint(sse_rcp(sse_rsqrt(u * u < 64.0 ? 64.0 : u * u)));
-	}
-	else u = rint(u);
-	return grad_wrap(u, spread);
-}
-
 static uint32_t ramp_argb(const uint8_t* c)
 {
 	return ((uint32_t) c[3] << 24) | ((uint32_t) c[0] << 16) | ((uint32_t) c[1] << 8) | c[2];
-}
-
-// The straight ARGB of ramp `row` at t.
-static uint32_t grad_sample(uint32_t row, double t, uint32_t style, uint32_t spread)
-{
-	const uint8_t (*grad)[4] = cpu_gradient_table();
-	return ramp_argb(grad[row * 256 + ramp_entry(t, style, spread)]);
-}
-
-// gradient parameter t from normalised UV (gu,gv in [0,1]) per fill type.
-static double grad_t(uint32_t style_type, double gu, double gv, double focal_z)
-{
-	if (style_type == 0x10)          // linear
-		return gu;
-	if (style_type == 0x12)          // radial
-	{
-		double x = gu * 2.0 - 1.0, y = gv * 2.0 - 1.0;
-		return sqrt(x * x + y * y);
-	}
-	// focal (0x13) — Ruffle's focal formula (render_webgpu.c focal_radial_t;
-	// Ruffle render/wgpu/shaders/gradient.wgsl find_t).
-	double fx = focal_z;
-	double ux = gu * 2.0 - 1.0, uy = gv * 2.0 - 1.0;
-	double dx = fx - ux, dy = 0.0 - uy;
-	double l = sqrt(dx * dx + dy * dy);
-	if (l < 0.00001) return 0.0;
-	dx /= l; dy /= l;
-	double denom = sqrt(fmax(1.0 - fx * fx * dy * dy, 0.0)) + fx * dx;
-	if (fabs(denom) < 0.00001) return 0.0;
-	return l / denom;
 }
 
 // ---------------------------------------------------------------------------
@@ -271,10 +221,11 @@ typedef struct {
 	double focal_z, node_alpha;
 	// inverted 2D affine (shape twips -> UV[0,1])
 	double ia, ib, ic, id, itx, ity;
-	GradientWalk walk;   // a linear ramp (cpu_walk_init)
+	GradientPlace place; // cpu_grad_init
+	GradientWalk walk;   // a linear ramp
 	int span_x0;         // where its spans start, unless g_spans knows it row by row
 	int by_row;
-	// shape-local vertices (for gradient barycentric interp)
+	// shape-local vertices (for the barycentric interpolation of a bitmap fill)
 	double sx0, sy0, sx1, sy1, sx2, sy2;
 	// solid colour (straight ARGB, node-alpha already applied)
 	uint32_t solid_argb;
@@ -294,22 +245,24 @@ typedef struct {
 	double bmp_mip_scale;
 } RasterCtx;
 
-// The walk of a linear ramp whose inverse (local twips -> [0,1]) is in R, for an
+static int g_cpu_aa = 0;   // avm2_cpu_raster_set_aa
+
+// The place of the gradient whose inverse (local twips -> [0,1]) is in R, for an
 // object at w (local twips -> target twips). The inverse is double, so inverting
 // it again gives the matrix that was set, to the last bit of a float.
-static void cpu_walk_init(RasterCtx* R, const double w[6])
+static void cpu_grad_init(RasterCtx* R, const double w[6])
 {
 	const double det = R->ia * R->id - R->ib * R->ic, e = 1.0 / 256.0;
-	if (R->style_type != 0x10u) return;
-	if (det == 0.0) { gradient_walk_init(&R->walk, 0, 0, 0, 0, 0, 0); return; }
-	const double a = R->id / det, b = -R->ib / det, c = -R->ic / det, d = R->ia / det;
-	const double u = 0.5 - R->itx, v = 0.5 - R->ity;
-	double tx = a * u + c * v, ty = b * u + d * v;
-	tx = gradient_linear_translate(tx, (int) R->spread);
-	ty = gradient_linear_translate(ty, (int) R->spread);
-	gradient_walk_init(&R->walk, (w[0] * a + w[2] * b) * e, (w[1] * a + w[3] * b) * e,
-	                   (w[0] * c + w[2] * d) * e, (w[1] * c + w[3] * d) * e,
-	                   (w[0] * tx + w[2] * ty + w[4]) / 20.0, (w[1] * tx + w[3] * ty + w[5]) / 20.0);
+	memset(&R->place, 0, sizeof(R->place));
+	if (det != 0.0)
+	{
+		const double a = R->id / det, b = -R->ib / det, c = -R->ic / det, d = R->ia / det;
+		const double u = 0.5 - R->itx, v = 0.5 - R->ity;
+		const double g[6] = { a * e, b * e, c * e, d * e, a * u + c * v, b * u + d * v };
+		gradient_place(&R->place, g, (const double[6]) { w[0], w[1], w[2], w[3], w[4] / 20.0, w[5] / 20.0 },
+		               (int) R->spread, !g_cpu_aa);
+	}
+	gradient_walk_init(&R->walk, &R->place);
 }
 
 // The first pixel of a triangle run on every row of the target.
@@ -346,13 +299,41 @@ static void cpu_spans_add(const double x[3], const double y[3])
 	}
 }
 
-// t of a linear ramp at a pixel: the middle of its entry.
-static double cpu_linear_t(const RasterCtx* R, int px, int py)
+// The straight ARGB of a gradient at pixel (px, py): ONE ramp entry, read at the
+// pixel's top-left corner as Flash does at every quality (Flash Player 32, the map
+// of visual/filters/displacement_map and BitmapData.draw of linear, radial and focal
+// ramps; render_webgpu.c GRADIENT_INDEX_FNS).
+static uint32_t grad_color(const RasterCtx* R, int px, int py)
 {
-	int x0 = R->by_row ? g_spans.x0[py] : R->span_x0;
-	if (x0 < 0) x0 = 0;
-	if (x0 > px) x0 = px;
-	return (gradient_walk_at(&R->walk, x0, py, px - x0) + 0.5) / 256.0;
+	double u, x, y;
+	if (R->style_type == 0x10)
+	{
+		int x0 = R->by_row ? g_spans.x0[py] : R->span_x0;
+		if (x0 < 0) x0 = 0;
+		if (x0 > px) x0 = px;
+		u = gradient_walk_at(&R->walk, x0, py, px - x0);
+	}
+	else if (gradient_radial_at(&R->place, px, py, &x, &y), R->style_type == 0x12)
+	{
+		const float fx = (float) (x * 256.0), fy = (float) (y * 256.0), xx = fx * fx, yy = fy * fy, r2 = xx + yy;
+		u = R->spread ? rint(sqrt(r2)) : rint(sse_rcp(sse_rsqrt(r2 < 64.0f ? 64.0 : r2 > 1.0e6f ? 1.0e6 : r2)));
+	}
+	else
+	{
+		// focal (0x13): Ruffle's focal formula (render_webgpu.c focal_radial_t;
+		// Ruffle render/wgpu/shaders/gradient.wgsl find_t).
+		const double f = R->focal_z;
+		double dx = f - x, dy = 0.0 - y;
+		const double l = sqrt(dx * dx + dy * dy);
+		u = 0.0;
+		if (l >= 0.00001)
+		{
+			dx /= l; dy /= l;
+			const double denom = sqrt(fmax(1.0 - f * f * dy * dy, 0.0)) + f * dx;
+			if (fabs(denom) >= 0.00001) u = rint(l / denom * 256.0);
+		}
+	}
+	return ramp_argb((R->ramp != NULL ? R->ramp : cpu_gradient_table()[R->style_id * 256u]) + 4 * grad_wrap(u, R->spread));
 }
 
 // libswf/tag.c (declared in libswf/tag.h, which this TU does not include).
@@ -515,13 +496,6 @@ static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 	return c;
 }
 
-// Sample a runtime 256-row RGBA8 ramp at t in [0,1] (hardware-sampler phase,
-// clamp-to-edge, manual lerp). Straight ARGB.
-static uint32_t grad_sample_ramp(const uint8_t* ramp, double t, uint32_t style, uint32_t spread)
-{
-	return ramp_argb(ramp + 4 * ramp_entry(t, style, spread));
-}
-
 // ---------------------------------------------------------------------------
 // 4x-sample anti-aliasing for BitmapData.draw().
 //
@@ -540,8 +514,6 @@ static uint32_t grad_sample_ramp(const uint8_t* ramp, double t, uint32_t style, 
 // Off by default: only bd_draw turns it on, so the AVM2_CPU_DUMP frame path
 // and every other caller are byte-unchanged.
 // ---------------------------------------------------------------------------
-
-static int g_cpu_aa = 0;
 
 int avm2_cpu_raster_set_aa(int on)
 {
@@ -721,22 +693,7 @@ static void raster_tri_aa(RasterCtx* R,
 				straight = R->solid_argb;
 			else
 			{
-				// Shaded once at the pixel centre (LOW: its corner), extrapolated
-				// when that is outside the triangle, as the GPU's fragment is.
-				double qx = (double) px + CPU_PAINT_AT, qy = (double) py + CPU_PAINT_AT;
-				double w0 = ((bx - ax) * (qy - ay) - (by - ay) * (qx - ax)) * sgn;
-				double w1 = ((cx - bx) * (qy - by) - (cy - by) * (qx - bx)) * sgn;
-				double w2 = ((ax - cx) * (qy - cy) - (ay - cy) * (qx - cx)) * sgn;
-				double aA = w1 * inv_area, aB = w2 * inv_area, aC = w0 * inv_area;
-				double sx = aA * R->sx0 + aB * R->sx1 + aC * R->sx2;
-				double sy = aA * R->sy0 + aB * R->sy1 + aC * R->sy2;
-				double gu = R->ia * sx + R->ic * sy + R->itx;
-				double gv = R->ib * sx + R->id * sy + R->ity;
-				double t = grad_t(R->style_type, gu, gv, R->focal_z);
-				if (R->style_type == 0x10u) t = cpu_linear_t(R, px, py);
-				uint32_t sampled = R->ramp != NULL
-					? grad_sample_ramp(R->ramp, t, R->style_type, R->spread)
-					: grad_sample(R->style_id, t, R->style_type, R->spread);
+				uint32_t sampled = grad_color(R, px, py);
 				if (R->node_alpha < 0.999)
 				{
 					uint32_t sa = (uint32_t) (((sampled >> 24) & 0xFF)
@@ -813,25 +770,7 @@ static void raster_tri(RasterCtx* R,
 			}
 			else
 			{
-				// Barycentric: alphaA = w1, alphaB = w2, alphaC = w0 (action.c
-				// RASTER_TRI_GRADIENT ordering). Interpolate shape-local coords,
-				// map through the inverted gradient matrix to UV[0,1].
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
-				const double cx0 = (double) px, cy0 = (double) py;   // LOW: the corner
-				w0 = ((bx - ax) * (cy0 - ay) - (by - ay) * (cx0 - ax)) * sgn;
-				w1 = ((cx - bx) * (cy0 - by) - (cy - by) * (cx0 - bx)) * sgn;
-				w2 = ((ax - cx) * (cy0 - cy) - (ay - cy) * (cx0 - cx)) * sgn;
-#endif
-				double aA = w1 * inv_area, aB = w2 * inv_area, aC = w0 * inv_area;
-				double sx = aA * R->sx0 + aB * R->sx1 + aC * R->sx2;
-				double sy = aA * R->sy0 + aB * R->sy1 + aC * R->sy2;
-				double gu = R->ia * sx + R->ic * sy + R->itx;
-				double gv = R->ib * sx + R->id * sy + R->ity;
-				double t = grad_t(R->style_type, gu, gv, R->focal_z);
-				if (R->style_type == 0x10u) t = cpu_linear_t(R, px, py);
-				uint32_t sampled = R->ramp != NULL
-					? grad_sample_ramp(R->ramp, t, R->style_type, R->spread)
-					: grad_sample(R->style_id, t, R->style_type, R->spread);
+				uint32_t sampled = grad_color(R, px, py);
 				if (R->node_alpha < 0.999)
 				{
 					uint32_t sa = (uint32_t) (((sampled >> 24) & 0xFF)
@@ -1080,7 +1019,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 			R.itx = (_ic * _ity - _id * _itx) * _inv;
 			R.ity = (_ib * _itx - _ia * _ity) * _inv;
 		}
-		cpu_walk_init(&R, (const double[6]) { wa, wb, wc, wd, wtx, wty });
+		cpu_grad_init(&R, (const double[6]) { wa, wb, wc, wd, wtx, wty });
 		CPU_PAINT();
 	}
 	#undef CPU_PAINT
@@ -1116,7 +1055,7 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 		R.ia = fill->inv2d[0]; R.ib = fill->inv2d[1];
 		R.ic = fill->inv2d[2]; R.id = fill->inv2d[3];
 		R.itx = fill->inv2d[4]; R.ity = fill->inv2d[5];
-		cpu_walk_init(&R, (const double[6]) { wa, wb, wc, wd, wtx, wty });
+		cpu_grad_init(&R, (const double[6]) { wa, wb, wc, wd, wtx, wty });
 		R.span_x0 = 0;
 		R.by_row = fill->grad_type == 0x10 && cpu_spans_begin(H);
 		for (uint32_t j = 0; R.by_row && j + 3 <= vert_count; j += 3)

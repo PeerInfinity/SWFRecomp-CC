@@ -636,6 +636,9 @@ BITMAP_OBJ_FNS \
 // 1 marks it. The forward matrix rides in the free z and w of inv_mats
 // (grad_forward): entry vectors in columns 0 and 1, the middle in column 3.
 // Triangles that no scan made keep the estimate of grad_tie.
+// Radial and focal ramps (v_mip_size.y = 2) need no span, only the inverse
+// (gradient_radial_at): v_mip_step = its a to d, v_mip_base.xy = its translation, in
+// entries, all f32 bits. An interpolated position is too coarse for the ties.
 // At HIGH a rect starts where the mixture of the 16 sub-pixels changes, so inside
 // a slanted edge the walk starts up to a few px late.
 #if MSAA_SAMPLES == 1
@@ -649,17 +652,22 @@ BITMAP_OBJ_FNS \
 "fn gw_snap(v: vec2f, k: f32) -> vec2f { let r = round(v * k) / k; return select(v, r, abs(v - r) < vec2f(2e-4)); }\n"
 #define GRAD_WALK_VS \
 "    let gw_wh = stage_transform.matrix[2].xy;\n" \
-"    if (out.v_style_type == 0x10u && (in.style.x & " GRAD_WALK_RECT ") != 0u && gw_wh.x > 0.0 && transform[0].w == 0.0 && transform[1].w == 0.0) {\n" \
+"    if ((out.v_style_type != 0x10u || (in.style.x & " GRAD_WALK_RECT ") != 0u) && gw_wh.x > 0.0 && transform[0].w == 0.0 && transform[1].w == 0.0) {\n" \
 "      let sm = stage_transform.matrix; let gm = inv_mats[out.v_style_id];\n" \
 "      let s = gw_snap(vec2f(sm[0].x, -sm[1].y) * gw_wh * 10.0, 1024.0);\n" \
 "      let o = gw_snap((vec2f(sm[3].x, -sm[3].y) + 1.0) * gw_wh * 0.5, 64.0);\n" \
 "      let gx = (transform[0].xy * gm[0].z + transform[1].xy * gm[0].w) * s * 0.05;\n" \
 "      let gy = (transform[0].xy * gm[1].z + transform[1].xy * gm[1].w) * s * 0.05;\n" \
-"      let gt = round(round(gm[3].zw) * select(12.75, 12.8, spread_mode == 0u)) * 0.078125;\n" \
+"      let gt = round(gm[3].zw) * select(0.99609375, 1.0, spread_mode == 0u);\n" \
 "      let oo = transform[3].xy * s / 20.0 + o;\n" \
-"      let t = (transform[0].xy * gt.x + transform[1].xy * gt.y + transform[3].xy) * s / 20.0 + o" GRAD_WALK_SNAP ";\n" \
+"      let t = round(((transform[0].xy * gt.x + transform[1].xy * gt.y + transform[3].xy) * s / 20.0 + o" GRAD_WALK_SNAP ") * 256.0) / 256.0;\n" \
 "      let gd = gx.x * gy.y - gx.y * gy.x;\n" \
-"      if (gd != 0.0) {\n" \
+"      if (gd != 0.0 && out.v_style_type != 0x10u) {\n" \
+"        let im = vec4f(gy.y, -gx.y, -gy.x, gx.x) / gd;\n" \
+"        out.v_mip_step = bitcast<vec4i>(im);\n" \
+"        out.v_mip_base = vec4i(bitcast<vec2i>(vec2f(gy.x * t.y - gy.y * t.x, gx.y * t.x - gx.x * t.y) / gd), vec2i(0));\n" \
+"        out.v_mip_size = vec2u(0u, 2u);\n" \
+"      } else if (gd != 0.0) {\n" \
 "        let ia = gy.y / gd; let ic = -gy.x / gd;\n" \
 "        let it = -(ia * t.x + ic * t.y);\n" \
 "        if (abs(it) + (abs(ia) * gw_wh.x + abs(ic) * gw_wh.y) * 2.0 < 60000.0) {\n" \
@@ -682,6 +690,11 @@ BITMAP_OBJ_FNS \
 "  let up = q > 0.5 || (q == 0.5 && r >= 0);\n" \
 "  let u = r + select(0, 1, up) + w.w + i32(ai) * (k & 255);\n" \
 "  return spread_index(f32(u >> 15u), mode);\n" \
+"}\n" \
+"fn radial_pos(args: vec2f, m: vec4i, t: vec2i, how: u32, px: vec2f) -> vec2f {\n" \
+"  if (how != 2u) { return args * 512.0 - 256.0; }\n" \
+"  let g = bitcast<vec4f>(m);\n" \
+"  return 2.0 * (g.xy * px.x + g.zw * px.y + bitcast<vec2f>(t));\n" \
 "}\n"
 
 // quality=LOW: a translucent ramp entry painted into a filtered object's own
@@ -842,9 +855,8 @@ HQS_VS
 "  return (f32(clamp(i, 0, 255)) + 0.5) / 256.0;\n" \
 "}\n" \
 "fn linear_t(v_args: vec4f) -> f32 { return spread_index(floor(v_args.x * 256.0 + select(0.0005, -0.0005, v_args.w > 3.5)), v_args.w); }\n" \
-"fn radial_t(v_args: vec4f) -> f32 {\n" \
-"  let p = v_args.xy * 512.0 - 256.0;\n" \
-"  if ((u32(v_args.w + 0.5) & 0x3u) != 0u) { return spread_index(round(length(p)), v_args.w); }\n" \
+"fn radial_t(p: vec2f, mode: f32) -> f32 {\n" \
+"  if ((u32(mode + 0.5) & 0x3u) != 0u) { return spread_index(round(sqrt(dot(p, p))), mode); }\n" \
 "  let r2 = clamp(dot(p, p), 64.0, 1.0e6);\n" \
 "  return spread_index(round(sse_rcp(sse_rsqrt(r2))), 0.0);\n" \
 "}\n"
@@ -896,17 +908,16 @@ HQS_FS_STAGE
 "\n"
 GRADIENT_INDEX_FNS
 GRAD_WALK_FN
-"fn focal_radial_t(v_args: vec4f) -> f32 {\n"
+"fn focal_radial_t(p: vec2f, f: f32, mode: f32) -> f32 {\n"
 "  // Match Ruffle's focal gradient formula exactly (render/wgpu/shaders/gradient.wgsl)\n"
-"  let f = v_args.z;\n"
-"  let uv = v_args.xy * 2.0 - 1.0;\n"
+"  let uv = p / 256.0;\n"
 "  var d = vec2f(f, 0.0) - uv;\n"
 "  let l = length(d);\n"
 "  if (l < 0.00001) { return 0.0; }\n"
 "  d = d / l;\n"
 "  let denom = sqrt(max(1.0 - f * f * d.y * d.y, 0.0)) + f * d.x;\n"
 "  if (abs(denom) < 0.00001) { return 0.0; }\n"
-"  return spread_index(round(l / denom * 256.0), v_args.w);\n"
+"  return spread_index(round(l / denom * 256.0), mode);\n"
 "}\n"
 "\n"
 "fn apply_cxform(color: vec4f, cxform_id: u32) -> vec4f {\n"
@@ -1094,9 +1105,9 @@ BITMAP_MIP_FS
 "    if (in.v_mip_size.y == 1u) { color = sample_gradient(walk_t(in.v_mip_step, vec2i(floor(in.position.xy)), in.v_args.w), i32(in.v_style_id)); }\n"
 "    else { color = sample_gradient(linear_t(in.v_args), i32(in.v_style_id)); }\n"
 "  } else if (ftype == 0x12u) {\n"
-"    color = sample_gradient(radial_t(in.v_args), i32(in.v_style_id));\n"
+"    color = sample_gradient(radial_t(radial_pos(in.v_args.xy, in.v_mip_step, in.v_mip_base.xy, in.v_mip_size.y, floor(in.position.xy)), in.v_args.w), i32(in.v_style_id));\n"
 "  } else if (ftype == 0x13u) {\n"
-"    color = sample_gradient(focal_radial_t(in.v_args), i32(in.v_style_id));\n"
+"    color = sample_gradient(focal_radial_t(radial_pos(in.v_args.xy, in.v_mip_step, in.v_mip_base.xy, in.v_mip_size.y, floor(in.position.xy)), in.v_args.z, in.v_args.w), i32(in.v_style_id));\n"
 "  } else if (ftype == 0x40u || ftype == 0x42u) {\n"
 "    let bm_ratio = max(in.v_args.zw, vec2f(0.001));\n"
 "    if (ftype == 0x42u) {\n"

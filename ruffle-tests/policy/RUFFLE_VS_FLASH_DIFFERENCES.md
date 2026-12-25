@@ -2498,7 +2498,7 @@ every next pixel adds `floor(ia)`; after 256 pixels a new span starts. Code: `gr
 - **Reflect and repeat** scale the translation of the gradient matrix by 255/256 and cut it to 1/256 px. With the 256-pixel spans, the Flash goldens of
   `visual/simple_shapes/gradients/reflect` and `repeat` are exact and `gradients` has 1 pixel left. No script capture covers these two spreads yet.
 - **Windows** differs from Linux in one of the 42 cells, a box turned by 53.13 degrees: 4 pixels in AVM2, 3 in AVM1. **Decision:** follow Linux.
-- **Open:** 85 pixels of `regression/lowq_gradient_orient_probe` (gradients of a SWF tag) are one entry off.
+- **Closed since:** 83 of the 85 pixels of `regression/lowq_gradient_orient_probe` that were one entry off (see "s33 Where a gradient sits on the target" below).
 - Ruffle samples the ramp at the pixel's centre with a bilinear filter, so it has no such ties.
 
 ## s33 Device text: Flash on Linux draws FreeType's bitmaps (2026-12-25)
@@ -2547,11 +2547,28 @@ Flash puts embedded text on the 4 x 4 grid of its fills: the text object's origi
 
 ## s33 Linear gradients: the translation and the two steps, exactly (2026-12-25)
 
-This corrects the reflect and repeat bullet of "s33 Linear gradients: one walk along the scanline" above and closes its open point. Code: `gradient_ramp.h` `gradient_linear_translate`, `gradient_walk_init`; WGSL: `render_webgpu.c` `GRAD_WALK_VS`.
+This corrects the reflect and repeat bullet of "s33 Linear gradients: one walk along the scanline" above and closes its open point. Code: `gradient_ramp.h` `gradient_place`, `gradient_walk_init`; WGSL: `render_webgpu.c` `GRAD_WALK_VS`.
 
 - **Translation:** cut to whole twips (a script's 274.875 px is 5,497 twips), times 255/256 with reflect and repeat, then to the NEAREST 1/256 px, ties to even. Pad ramps are rounded too. It was cut, and only with reflect and repeat.
 - **Steps:** twips become px by a single-precision product with `0.05f`. After the inversion the two steps are rounded to 16.16 numbers in gradient twips; the translation is computed before that.
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-turned-gradients/spread_ties.lnx.txt` and `wide_ties.lnx.txt`: every pixel
   (`regression/avm2_gradient_spread_ties`, `avm2_gradient_wide_ties`). The linear cells of `regression/lowq_gradient_orient_probe` and the turned reflect ramp of `visual/simple_shapes/gradients/gradients` agree too.
-- **Captured since** (`wave-2-captures/radial_spread/` in the same directory): a negative translation is cut toward zero, as here. **Not matched yet:** reflect and repeat scale the translation of radial ramps too, and a `draw` with its own matrix rounds elsewhere (one level off).
+- **Captured since:** a negative translation is cut toward zero, as here. The rounding to 1/256 px comes AFTER the object's matrix; see the next entry.
 - **Decision:** match Flash. Ruffle samples the ramp at the pixel's centre with a bilinear filter, so it has no such ties.
+
+## s33 Where a gradient sits on the target: linear, radial and focal (2026-12-25)
+
+One order for all three kinds. Code: `gradient_ramp.h` `gradient_place`; WGSL: `render_webgpu.c` `GRAD_WALK_VS`, `radial_pos`.
+
+1. The gradient's own translation is a whole number of twips, times 255/256 with reflect and repeat. That holds for radial and focal ramps too; our AVM2 `draw` did not scale them.
+2. Then the object's matrix.
+3. The object's translation is snapped for the paint: `BitmapData.draw` at HIGH cuts it toward zero to 1/4 px (0.35 is 0.25, -0.65 is -0.5); at LOW it is rounded to a whole px, x.5 down.
+4. The sum is rounded to the nearest 1/256 px, ties to even.
+5. Radial and focal ramps then use the inverse matrix in single precision (`gradient_radial_at`); the order of its operations decides which entry a pixel between two reads.
+
+- **Focal ratio of a script:** AVM2 rounds 255 f to the nearest whole number of 1/256 (0.5 is 128); AVM1 cuts it (`drawing_api/gradient_focal_point`).
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-2-captures/radial_spread/output.fp32-lnx.txt` (`regression/avm2_gradient_radial_spread`): every pixel of the 8 linear
+  and 6 radial cells, and of both focal cells with pad. LOW: `regression/lowq_gradient_orient_probe`, all but 2 pixels of a focal cell.
+- **Not matched:** in the two focal cells of the capture 15 pixels with reflect and 15 with repeat are one entry off. The gap grows along the row, so Flash seems to add a rounded step from pixel to pixel; its unit is not known.
+- **Unverified:** a negative translation at LOW, and the snap on the stage at HIGH.
+- **Decision:** match Flash.

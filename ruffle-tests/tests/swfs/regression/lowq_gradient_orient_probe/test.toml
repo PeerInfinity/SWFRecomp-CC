@@ -1,8 +1,8 @@
 num_ticks = 1
 
 # Golden = Flash Player 32 LNX draw() at quality LOW (README.md). origin/master
-# before s28 lowq-corner-rule: 93 696 channels over tol 2; s33 (gradient_walk_init): none.
-# The linear cells are exact; 47 pixels of radial and focal cells are 1 level off.
+# before s28 lowq-corner-rule: 93 696 channels over tol 2; s33 (gradient_place): none.
+# 2 pixels of a focal cell are 1 level off, the rest is exact.
 [image_comparisons.output]
 tolerance = 2
 max_outliers = 0

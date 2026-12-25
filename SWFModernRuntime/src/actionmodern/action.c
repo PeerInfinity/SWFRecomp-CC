@@ -17102,8 +17102,7 @@ static void bd1_tri_mark_flush(BitmapDataNative* dest, uint8_t* mark,
 
 // Paint a gradient fill into the pixels marked by RASTER_TRI, as Flash does: the
 // colour is the ramp entry at the pixel's top-left corner. A linear ramp is walked
-// along each span (gradient_walk_init, gradient_linear_translate). A radial reflect /
-// repeat fill scales the translation of its matrix by 255/256.
+// along each span (gradient_place, gradient_walk_init).
 // The entry's alpha blends: floor(c (a + 1) / 256) + floor(d (256 - a) / 256), of
 // premultiplied pixels where the target is transparent.
 static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const DrawPath* path,
@@ -17113,35 +17112,26 @@ static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const Draw
                                const DrawColorTransform* cx)
 {
 	if (mark == NULL) return;
-	double g[6], ts = path->spread_mode ? 255.0 / 256.0 : 1.0;
+	double g[6];
 	static const int slot[6] = { 0, 1, 4, 5, 12, 13 };
-	for (int k = 0; k < 6; k++) g[k] = path->gradient_matrix[slot[k]];
+	// 128 gradient twips = one ramp entry of a linear gradient.
+	for (int k = 0; k < 6; k++) g[k] = path->gradient_matrix[slot[k]] * (k < 4 ? 128.0 : 1.0);
 	const int linear = path->gradient_type == 0x10;
-	if (linear) {
-		g[4] = gradient_linear_translate(g[4], path->spread_mode);
-		g[5] = gradient_linear_translate(g[5], path->spread_mode);
-		ts = 1.0;
-	}
-	// 128 gradient twips (one ramp entry of a linear gradient) in device px.
-	double a = (ma * g[0] + mc_ * g[1]) * 6.4, b = (mb * g[0] + md * g[1]) * 6.4;
-	double c = (ma * g[2] + mc_ * g[3]) * 6.4, d = (mb * g[2] + md * g[3]) * 6.4;
-	double tx = (ma * g[4] + mc_ * g[5]) * ts / 20.0 + mtx;
-	double ty = (mb * g[4] + md * g[5]) * ts / 20.0 + mty;
-	double det = a * d - b * c;
-	if (det == 0.0) det = INFINITY;
+	GradientPlace place;
 	GradientWalk walk;
-	gradient_walk_init(&walk, (ma * g[0] + mc_ * g[1]) * 128.0, (mb * g[0] + md * g[1]) * 128.0,
-	                   (ma * g[2] + mc_ * g[3]) * 128.0, (mb * g[2] + md * g[3]) * 128.0, tx, ty);
+	gradient_place(&place, g, (const double[6]) { ma, mb, mc_, md, mtx, mty }, path->spread_mode, !AVM2_CPU_DRAW_AA);
+	gradient_walk_init(&walk, &place);
 	for (int y = dy0; y < dy1; y++) {
 		int span_x0 = -1;
 		for (int x = dx0; x < dx1; x++) {
 			size_t i = (size_t) y * dest->width + x;
 			if (!mark[i]) { span_x0 = -1; continue; }
 			if (span_x0 < 0) span_x0 = x;
+			double gx, gy;
+			gradient_radial_at(&place, x, y, &gx, &gy);
 			const uint8_t* e = path->gradient_ramp + 4 * (linear
 				? gradient_spread_entry(gradient_walk_at(&walk, span_x0, y, x - span_x0), path->spread_mode)
-				: gradient_radial_entry((d * (x - tx) - c * (y - ty)) / det, (a * (y - ty) - b * (x - tx)) / det,
-				                        path->gradient_type, path->spread_mode, path->focal_ratio));
+				: gradient_radial_entry(gx, gy, path->gradient_type, path->spread_mode, path->focal_ratio));
 			int v[4] = { e[0], e[1], e[2], e[3] };
 			if (cx) {
 				const double m[4] = { cx->rm, cx->gm, cx->bm, cx->am };
@@ -38255,7 +38245,7 @@ static void drawingGenerateGradientRamp(
 static float drawingFocalFromArg(ActionVar* v)
 {
 	if (v->type == ACTION_STACK_VALUE_UNDEFINED || v->type == ACTION_STACK_VALUE_NULL) return 0.0f;
-	return gradient_focal_from_script(varToDouble(v));
+	return gradient_focal_from_script(varToDouble(v), 0);
 }
 
 // Build a 4x4 column-major gradient matrix from "box" parameters.

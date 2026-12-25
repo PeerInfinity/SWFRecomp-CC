@@ -11458,7 +11458,7 @@ static int gfx_build_gradient_style(Avm2Context* ctx, const Avm2Value* a,
 		interp = gfx_str_is(is, "linearRGB") ? 1 : 0;
 	}
 	double focal = n > 7 ? avm2_coerce_to_number(ctx, a[7]) : 0.0;
-	focal = gradient_focal_from_script(focal);
+	focal = gradient_focal_from_script(focal, 1);
 	if (focal != 0.0 && gt == 0x12) gt = 0x13;   // a linear gradient has no focal point
 
 	out->grad_type = gt; out->grad_spread = spread; out->grad_interp = interp;
