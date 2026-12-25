@@ -44,7 +44,8 @@
 # `_play_stop_replay` do need real playback state and a decoder (bucket M is
 # right about those three); `soundchannel_soundcomplete` (6/16) and
 # `soundchannel_position` (66/140) now sit directly on the mechanism above and
-# are the obvious next probe.
+# are the obvious next probe. (s32: `soundchannel_position` cannot pass. Its golden
+# has two header lines of the recorder and the wall-clock positions of a real device.)
 #
 # PER-NAME RATIONALES ADDED 2026-08-18 (s17 wave-2 `tooling-hygiene`, trace
 # board T9 / §5d). The bucket header above dispositioned the *bucket*; five of
@@ -233,7 +234,7 @@ bytearray_oom
 #   same SWF; insertion order is irrelevant). URLVariables.toString joins in
 #   `for (p in this)` order, so the golden is ONE FP32 run's order. Same category
 #   as eforin_*: no deterministic implementation can match it. bom's ceiling is
-#   6/9, loader_load's 126/128. ruffle-tests/policy/ACCEPTED_DIFFS.md
+#   6/9, loader_load's 125/128 (the third line is a `[Test.as:63]` suffix). ruffle-tests/policy/ACCEPTED_DIFFS.md
 #   "AVM2 for-in order is Flash-nondeterministic" + RVF EOF s29 entry.
 # (dependent_strings removed 2026-11-26, s29 w2-disposition-land: golden swapped to the FP32
 #  capture via flash_fixes; FP32 traces "" for each ruffle::isDependent() call, as we do. pass.)

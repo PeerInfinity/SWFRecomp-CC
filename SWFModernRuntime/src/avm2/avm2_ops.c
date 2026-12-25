@@ -3440,9 +3440,12 @@ Avm2Value avm2_op_callproplex(Avm2Activation* act, Avm2Value recv, uint32_t mn_i
 	}
 	Resolved r;
 	int ok = resolve_mn(act, recv, mn_idx, &r);
-	// Lex call: the callee receives null as `this`.
+	// Lex call: a function found in a slot receives null as `this`. A method runs
+	// on the object it was found on, as in callproperty (avmplus
+	// Toplevel::callproperty; Ruffle calls the bound method).
+	int is_method = ok && r.entry != NULL && r.entry->kind == AVM2_PROP_METHOD;
 	return callproperty_common(act->ctx, recv, name, name_len, ok, &r, args, argc,
-	                           avm2_null());
+	                           is_method ? recv : avm2_null());
 }
 
 Avm2Value avm2_op_call(Avm2Activation* act, Avm2Value func, Avm2Value recv,

@@ -546,6 +546,14 @@ static void trace_vector(Avm2Object* o)
 //   and for avm2/dictionary_weak_keys; larger heaps keep their live-size
 //   watermark, i.e. their cadence;
 // - a display object key is held strongly while the heap is that small.
+//
+// One more kind is held in a small heap, once the mark is done (weak_dict_hold):
+// a key that refers back to itself. No count drops to zero, so only a full
+// collection could free it. In FP32 (weak_kinds, weak_second_*, two runs each) it
+// stayed for all 310 frames and 843,000 allocations. A function is such a key: its
+// `prototype` has it as `constructor`. We make that object only when it is read.
+// Not modelled: a BitmapData that was the LAST key put in a dictionary stayed for
+// 29 frames (weak_kinds) or 400 and more (weak_second_*); an earlier one goes at once.
 #define WEAK_DICT_WATERMARK (512u * 1024)
 #define WEAK_DICT_SMALL_HEAP (8u * 1024 * 1024)
 static Avm2Object** g_weak_dicts = NULL;  // reached by this cycle's mark
@@ -578,6 +586,62 @@ static int weak_dict_note(Avm2Object* o)
 	return 1;
 }
 
+#define WEAK_TRIAL_BUDGET 20000   // objects one collection may walk looking for cycles
+static int g_weak_trial = 0;              // trace_object is only looking, not marking for good
+
+static void trace_object(Avm2Object* o);
+
+static void gc_drain(void)
+{
+	while (g_wl_count > 0) trace_object(g_wl[--g_wl_count]);
+}
+
+// A function whose `prototype` would be made when read. A bound method has none.
+static int has_own_prototype(const Avm2Object* o)
+{
+	return o->kind == AVM2_OBJ_FUNCTION && !o->fn_has_receiver
+	    && o->fn_prototype == NULL && !o->fn_proto_nulled;
+}
+
+// Does an unreachable key refer back to itself? Marks what it reaches, then
+// takes those marks back. (Strings keep theirs: they die one collection later.)
+static int weak_key_in_cycle(Avm2Object* key, uint32_t* budget)
+{
+	uint32_t dicts = g_weak_dict_count, next = 0;
+	g_weak_trial = 1;
+	trace_object(key);
+	while (!avm2_gc_is_marked(key) && next < g_wl_count && *budget > 0)
+	{
+		(*budget)--;
+		trace_object(g_wl[next++]);
+	}
+	g_weak_trial = 0;
+	int found = avm2_gc_is_marked(key);
+	for (uint32_t i = 0; i < g_wl_count; i++)
+		g_wl[i]->gc_mark = ((g_gc_epoch - 1) << 1) | (g_wl[i]->gc_mark & 1);
+	g_wl_count = 0;
+	g_weak_dict_count = dicts;
+	return found;
+}
+
+// Runs on a complete mark: marks the unreachable keys that Flash would still
+// hold. A held key can reach another weak dictionary, which joins the list.
+static void weak_dict_hold(void)
+{
+	uint32_t budget = WEAK_TRIAL_BUDGET;
+	for (uint32_t i = 0; i < g_weak_dict_count; i++)
+	{
+		for (Avm2DynProp* p = g_weak_dicts[i]->dyn_props; p != NULL; p = p->next)
+		{
+			if (p->dead || p->key_obj == NULL || avm2_gc_is_marked(p->key_obj)) continue;
+			if (!has_own_prototype(p->key_obj)
+			    && (budget == 0 || !weak_key_in_cycle(p->key_obj, &budget))) continue;
+			avm2_gc_mark_object(p->key_obj);
+			gc_drain();
+		}
+	}
+}
+
 static void weak_dict_sweep(void)
 {
 	g_weak_dict_live = g_weak_dict_count > 0;
@@ -608,8 +672,10 @@ static void trace_object(Avm2Object* o)
 		// string's inline bytes, which must survive as long as the prop does.
 		if (p->name.utf8 != NULL) avm2_gc_mark_string_bytes(p->name.utf8);
 	}
+	// The cache of bound methods is ours: `o.f` does not make `o` refer to
+	// itself in avmplus, so it is no edge for weak_key_in_cycle.
 	WHY_SET("bound_method", 0);
-	for (Avm2BoundMethod* bm = o->bound_methods; bm != NULL; bm = bm->next)
+	for (Avm2BoundMethod* bm = g_weak_trial ? NULL : o->bound_methods; bm != NULL; bm = bm->next)
 	{
 		avm2_gc_mark_object(bm->fn);
 	}
@@ -1082,11 +1148,9 @@ static void gc_collect(Avm2Context* ctx)
 	avm2_gc_mark_roots_flixel(ctx);
 
 	// Drain: trace every marked object's edges (may mark more).
-	while (g_wl_count > 0)
-	{
-		Avm2Object* o = g_wl[--g_wl_count];
-		trace_object(o);
-	}
+	gc_drain();
+	if (!g_gc_mark_failed && g_weak_dict_count > 0 && g_weak_keep_display != NULL)
+		weak_dict_hold();
 
 	if (g_gc_time) t_trace = gc_now_ms();
 	if (g_why_tab != NULL) why_report();

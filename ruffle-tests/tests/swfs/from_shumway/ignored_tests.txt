@@ -73,10 +73,11 @@
 #                           than Flash does. Hit-test containment breadth, the
 #                           same family as the avm2 hit-test rows.
 #   esc                     (reason added s26 `w1-trace-tail-audit` §6; NOT
-#                           known_failure upstream) `output_mismatch` 0/2 —
+#                           known_failure upstream) `output_mismatch` 1/2 —
 #                           runtime ESC compile + `loadBytes` of generated ABC:
-#                           AOT ceiling (Cat 13 class). The #1009 in its script
-#                           init is a robustness lead only; fixing it caps at 1/2.
+#                           AOT ceiling (Cat 13 class). The compiler itself
+#                           runs since s32 (`callproplex` had passed a null
+#                           `this`); 1/2 is the ceiling.
 # flash_text_TextField2 left the list in s32: it passes.
 # None is an accepted diff. Prune each the moment it reaches `pass`.
 MaskTest-3

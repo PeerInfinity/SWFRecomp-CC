@@ -1,0 +1,92 @@
+play(test_video.flv)
+after play(test_video.flv)
+NetStream.Play.Start status [undefined]
+seek(0.5)
+NetStream.SeekStart.Notify status [Start Seeking 500]
+after seek(0.5)
+NetStream.Seek.Notify status [undefined]
+NetStream.Seek.Complete status [Seek Complete -1]
+seek(1.5)
+NetStream.SeekStart.Notify status [Start Seeking 1500]
+after seek(1.5)
+NetStream.Seek.Notify status [undefined]
+NetStream.Seek.Complete status [Seek Complete -1]
+seek(0.5)
+NetStream.SeekStart.Notify status [Start Seeking 500]
+after seek(0.5)
+NetStream.Seek.Notify status [undefined]
+NetStream.Seek.Complete status [Seek Complete -1]
+seek(0)
+NetStream.SeekStart.Notify status [Start Seeking 0]
+after seek(0)
+NetStream.Seek.Notify status [undefined]
+NetStream.Seek.Complete status [Seek Complete -1]
+pause()
+NetStream.Pause.Notify status [Pausing]
+after pause()
+seek(2)
+NetStream.SeekStart.Notify status [Start Seeking 2000]
+after seek(2)
+NetStream.Seek.Notify status [undefined]
+NetStream.Seek.Complete status [Seek Complete -1]
+resume()
+NetStream.Unpause.Notify status [Unpausing]
+after resume()
+done
+play(test_video.flv)
+after play(test_video.flv)
+NetStream.Play.Start status [undefined]
+play(None)
+after play(None)
+resume()
+NetStream.Unpause.Notify status [Unpausing]
+after resume()
+play(test_video.flv)
+after play(test_video.flv)
+NetStream.Play.Start status [undefined]
+seek(99)
+NetStream.SeekStart.Notify status [Start Seeking 99000]
+after seek(99)
+NetStream.Seek.InvalidTime error [undefined]
+NetStream.Play.Stop status [undefined]
+NetStream.Buffer.Flush status [undefined]
+seek(0)
+NetStream.SeekStart.Notify status [Start Seeking 0]
+after seek(0)
+NetStream.Seek.Notify status [undefined]
+NetStream.Seek.Complete status [Seek Complete -1]
+close()
+after close()
+seek(0)
+after seek(0)
+play(test_video.flv)
+after play(test_video.flv)
+NetStream.Play.Start status [undefined]
+dispose()
+after dispose()
+play(test_video.flv)
+after play(test_video.flv)
+NetStream.Play.Start status [undefined]
+done
+play(test_video.flv)
+after play(test_video.flv)
+NetStream.Play.Start status [undefined]
+pause()
+NetStream.Pause.Notify status [Pausing]
+after pause()
+seek(99)
+NetStream.SeekStart.Notify status [Start Seeking 99000]
+after seek(99)
+NetStream.Seek.InvalidTime error [undefined]
+NetStream.Play.Stop status [undefined]
+NetStream.Buffer.Flush status [undefined]
+resume()
+NetStream.Unpause.Notify status [Unpausing]
+after resume()
+togglePause()
+NetStream.Pause.Notify status [Pausing]
+after togglePause()
+togglePause()
+NetStream.Unpause.Notify status [Unpausing]
+after togglePause()
+done

@@ -2380,3 +2380,21 @@ Captures are FP32; paths are in `SWFRecomp-CC-history:SWFRecompDocs/plans/`. **D
   Whether that also holds for the mask clip's own `scrollRect`, or under a timeline mask, is not captured.
 - **SWF 5 text at LOW rounds a half px up;** SWF 6 rounds it to the even px. gnash's `place_object_test` and `shape_test` (SWF 5) and `morph_test1` (SWF 6) draw the same line of
   text and Flash's pictures of it differ by 9 px (`session27-fanout-reports/golden-provenance/*newstub*`). SWF 7 and later at LOW follow SWF 6 in every golden we have.
+
+## s32 AVM2 `NetStream` seeking, weak `Dictionary` keys and `callproplex` (s32 w3-avm2-media, 2026-12-25)
+
+FP32 LNX captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w3-avm2-media/` (`ns_*`, `weak_second_*`, `lex_call`) and
+`w2-avm2-rules/weak_kinds.r{1,2}.lnx.txt` beside it. **Decision for all:** match Flash, except where a golden made with Ruffle's timing would be lost.
+
+- **`NetStream.seek()` lands on the first keyframe at or after the target**, also when it seeks back (`ns_seek`). Ruffle takes the keyframe before the target.
+- **Past the last keyframe**: `Seek.InvalidTime` (level `error`), `Play.Stop`, and `Buffer.Flush` a frame or more later. Ruffle has none of this.
+- **`Play.Start` comes after `play()` has returned**, in the same frame. `play(null)` stops the stream and `time` stays; `close()` and `dispose()` set it to 0.
+- **`resume()` and `togglePause()` send `Unpause.Notify`** inside the call, also on a stopped stream. Ruffle sends nothing.
+- **`Buffer.Flush` comes when the file has been read to its end**, about 2.5 s before `Play.Stop`; `bufferLength` is 2.5 s and up to one more tag while the stream plays.
+- **What we do not match**, because of `avm2/netstream_seek_flv` and `netstream_play_flv`, whose goldens upstream edited to Ruffle's timing (`81740d09f`): the first
+  `Buffer.Full` comes two or three frames after `onMetaData`, not before it; one comes after a seek of a paused stream; one comes between `Play.Stop` and
+  `Buffer.Empty`. Flash's own times and the place of `Buffer.Full` vary between runs of `netstream_seek_flv`, so its golden stays.
+- **Weak `Dictionary` keys that refer back to themselves stay** (`regression/avm2_weak_key_kinds`, `avm2_weak_key_cycles`): an object in a cycle, a dispatcher that
+  listens to itself, and a function (its `prototype` has it as `constructor`). A `BitmapData` goes at once, unless it was the last key made: then it stayed for
+  29 frames (`weak_kinds`) or 400 and more (`weak_second_*`). We drop that one at the next collection; what decides in Flash is not known.
+- **`callproplex`** calls a method with the object it was found on as `this`, as Ruffle does, and a function in a slot with none (`regression/avm2_callproplex_this`).

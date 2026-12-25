@@ -1931,6 +1931,7 @@ typedef struct Avm2NetStreamExt
 	Avm2Value client;                   // defaults to the stream itself
 	Avm2Value pending_meta;             // queued onMetaData argument
 	uint8_t has_pending_meta;
+	double buffer_time;                 // seconds; stored, nothing waits for it
 } Avm2NetStreamExt;
 
 static Avm2NetStreamExt* ns_ext(Avm2Activation* act)
@@ -1944,6 +1945,7 @@ static Avm2Value ns_init(Avm2Activation* act)
 	Avm2NetStreamExt* e = ns_ext(act);
 	if (e == NULL) return avm2_undefined();
 	e->client = act->this_val;
+	e->buffer_time = 0.1;
 	return avm2_undefined();
 }
 
@@ -2331,7 +2333,17 @@ typedef struct NsVideoStream
 	NsAudio audio;                // FLV audio tap (computeSpectrum)
 	// Ruffle streams.rs status-event state (s24 w2-avm2-netstream-sound).
 	uint8_t playing;
+	uint8_t paused;               // by pause(); play() clears it
+	uint8_t closed;               // by close(): no call but play() does anything
+	uint8_t ended;                // 1: stopped at its end, 2: by a seek past the last keyframe
 	uint8_t has_seek;
+	uint8_t start_due;            // events for the next poll, see ns_video_tick
+	uint8_t full_due;             // counts down: Buffer.Full after a seek
+	uint8_t flush_due;
+	uint8_t empty_due;
+	uint8_t fresh;                // play() ran and the clock has not started: `time` is still the old one
+	uint8_t filled;               // the buffer has had time to fill
+	uint8_t flushed;              // Buffer.Flush was sent: the file has been read to its end
 	double queued_seek_ms;
 	uint32_t gen;                 // bumped by every play(): "source replaced"
 } NsVideoStream;
@@ -2351,6 +2363,13 @@ static NsVideoStream* ns_video_find(const Avm2Object* ns)
 	for (int i = 0; i < g_ns_video_count; i++)
 		if (g_ns_video[i].ns == ns) return &g_ns_video[i];
 	return NULL;
+}
+
+static void ns_video_reset_events(NsVideoStream* v)
+{
+	v->ended = v->has_seek = 0;
+	v->start_due = v->full_due = v->flush_due = v->empty_due = 0;
+	v->filled = v->flushed = 0;
 }
 
 // play() on a bundled FLV: (re)start the media half from the top of the file.
@@ -2379,11 +2398,33 @@ static void ns_video_start(Avm2Object* ns, const unsigned char* data, size_t len
 	           | ((size_t) data[7] << 8) | (size_t) data[8];   // DataOffset
 	if (off < 9 || off > len) off = 9;
 	v->offset = off + 4;   // first PreviousTagSize
-	v->stream_time = 0;
+	v->fresh = 1;
 	v->loaded = 0;
 	v->playing = 1;
-	v->has_seek = 0;
+	v->paused = v->closed = 0;
+	ns_video_reset_events(v);
+	v->start_due = 1;
 	v->gen++;
+}
+
+// play(null) and close(): the stream sends nothing more. The last picture stays,
+// and so does `time` after play(null); after close() it is 0 (FP32, ns_close).
+static void ns_video_stop(NsVideoStream* v, int close)
+{
+	video_decoder_destroy(v->dec);
+	v->dec = NULL;
+	v->codec_id = 0;
+	ns_audio_reset(&v->audio);
+	v->data = NULL;
+	v->len = 0;
+	v->offset = 0;
+	v->playing = v->fresh = 0;
+	ns_video_reset_events(v);
+	v->gen++;
+	if (!close) return;
+	v->stream_time = 0;
+	v->paused = 0;
+	v->closed = 1;
 }
 
 static void ns_video_store_frame(NsVideoStream* v, unsigned char* rgba, int w, int h)
@@ -2456,62 +2497,175 @@ static void ns_video_tag(NsVideoStream* v, const unsigned char* body, size_t siz
 }
 
 static Avm2Context* g_ns_ctx;
-static void ns_status(Avm2Object* ns, const char* code, const char* desc)
+static void ns_status_level(Avm2Object* ns, const char* code, const char* desc,
+                            const char* level)
 {
 	if (g_ns_ctx == NULL || ns == NULL) return;
 	static const char* const k3[3] = { "code", "description", "level" };
 	static const char* const k2[2] = { "code", "level" };
-	const char* v3[3] = { code, desc, "status" };
-	const char* v2[2] = { code, "status" };
+	const char* v3[3] = { code, desc, level };
+	const char* v2[2] = { code, level };
 	Avm2Object* ev = desc != NULL
 		? avm2_net_status_event_new(g_ns_ctx, k3, v3, 3)
 		: avm2_net_status_event_new(g_ns_ctx, k2, v2, 2);
 	if (ev != NULL) avm2_dispatch_event(g_ns_ctx, ns, ev);
 }
 
-// Ruffle execute_seek over the bundled bytes: snap to the keyframe at or
-// before (backward) / at or after (forward) the offset.
+static void ns_status(Avm2Object* ns, const char* code, const char* desc)
+{
+	ns_status_level(ns, code, desc, "status");
+}
+
+static void ns_queue_meta(Avm2Context* ctx, Avm2Object* ns,
+                          const unsigned char* data, size_t len);
+static void ns_deliver_meta(Avm2Context* ctx);
+
+// The tag a seek lands on: the first keyframe at or after `ms`, from wherever the
+// stream is; in a file without video the first sound tag. 0 when there is none.
+// (Flash: `time` after seek(0.5) from 2.157 read 0.667 in the first recording of
+// avm2/netstream_seek_flv, whose file has a keyframe every 0.667 s. Ruffle takes
+// the keyframe before the target when it seeks back.)
+static int ns_seek_point(const NsVideoStream* v, double ms, size_t* out_off, double* out_ts)
+{
+	size_t off = ((size_t) v->data[5] << 24) | ((size_t) v->data[6] << 16)
+	           | ((size_t) v->data[7] << 8) | (size_t) v->data[8];
+	if (off < 9 || off > v->len) off = 9;
+	off += 4;
+	int has_video = 0, has_audio = 0;
+	while (off + 11 <= v->len)
+	{
+		const unsigned char* t = v->data + off;
+		size_t sz = ((size_t) t[1] << 16) | ((size_t) t[2] << 8) | t[3];
+		uint32_t ts = ((uint32_t) t[7] << 24) | ((uint32_t) t[4] << 16)
+		            | ((uint32_t) t[5] << 8) | t[6];
+		if (off + 11 + sz > v->len) break;
+		int type = t[0] & 0x1F;
+		if (type == 9)
+		{
+			has_video = 1;
+			if (sz > 0 && (t[11] >> 4) == 1 && ts >= ms)
+			{
+				*out_off = off;
+				*out_ts = ts;
+				return 1;
+			}
+		}
+		else if (type == 8 && !has_audio && ts >= ms)
+		{
+			has_audio = 1;
+			*out_off = off;
+			*out_ts = ts;
+		}
+		off += 11 + sz + 4;
+	}
+	return !has_video && has_audio;
+}
+
+// The timestamp of the first tag at or after `ms`, or of the last tag.
+static double ns_tag_time(const NsVideoStream* v, double ms)
+{
+	size_t off = v->offset;
+	double last = v->stream_time;
+	while (off + 11 <= v->len)
+	{
+		const unsigned char* t = v->data + off;
+		size_t sz = ((size_t) t[1] << 16) | ((size_t) t[2] << 8) | t[3];
+		if (off + 11 + sz > v->len) break;
+		last = ((uint32_t) t[7] << 24) | ((uint32_t) t[4] << 16) | ((uint32_t) t[5] << 8) | t[6];
+		if (last >= ms) break;
+		off += 11 + sz + 4;
+	}
+	return last;
+}
+
+// How far ahead of the clock the file has been read, in ms. FP32 (ns_seek, ns_close)
+// starts with bufferTime, and then keeps 2.5 s or a little more, up to a whole tag.
+// In between it fills for two or three frames, at a rate that varies; we fill at once.
+#define NS_READ_AHEAD_MS 2500.0
+static double ns_buffer_ms(const NsVideoStream* v)
+{
+	if (v->data == NULL || v->has_seek || v->ended || v->start_due) return 0;
+	double now = v->fresh ? 0 : v->stream_time;
+	const Avm2NetStreamExt* e = (const Avm2NetStreamExt*) v->ns->native_ext;
+	double want = e != NULL ? e->buffer_time * 1000.0 : 0;
+	if (v->filled && !(want > NS_READ_AHEAD_MS)) want = NS_READ_AHEAD_MS;
+	double ahead = ns_tag_time(v, now + want) - now;
+	return ahead > 0 ? ahead : 0;
+}
+
+// Carry out a queued seek (FP32: ns_seek, ns_close, ns_paused_end, ns_end). Past the
+// last keyframe: Seek.InvalidTime, and a stream that had not ended stops where it
+// is, with Buffer.Flush some frames later. A valid seek makes an ended stream play
+// again, and one that lands at 0 reads the script data again.
 static void ns_execute_seek(NsVideoStream* v, double offset)
 {
-	ns_status(v->ns, "NetStream.Seek.Notify", NULL);
-	if (v->stream_time != offset)
+	uint32_t gen = v->gen;
+	size_t off = 0;
+	double ts = 0;
+	v->full_due = v->flush_due = v->empty_due = 0;
+	if (!ns_seek_point(v, offset, &off, &ts))
 	{
-		size_t off = ((size_t) v->data[5] << 24) | ((size_t) v->data[6] << 16)
-		           | ((size_t) v->data[7] << 8) | (size_t) v->data[8];
-		if (off < 9 || off > v->len) off = 9;
-		off += 4;
-		int back = v->stream_time > offset;
-		size_t best = (size_t) -1; double best_ts = 0;
-		while (off + 11 <= v->len)
-		{
-			const unsigned char* t = v->data + off;
-			size_t sz = ((size_t) t[1] << 16) | ((size_t) t[2] << 8) | t[3];
-			uint32_t ts = ((uint32_t) t[7] << 24) | ((uint32_t) t[4] << 16)
-			            | ((uint32_t) t[5] << 8) | t[6];
-			if (off + 11 + sz > v->len) break;
-			int key = (t[0] & 0x1F) == 9 && sz > 0 && (t[11] >> 4) == 1;
-			if (key)
-			{
-				if (back ? ts <= offset : ts >= offset)
-				{
-					if (!back) { best = off; best_ts = ts; break; }
-					best = off; best_ts = ts;
-				}
-			}
-			off += 11 + sz + 4;
-		}
-		if (best != (size_t) -1) { v->offset = best; v->stream_time = best_ts; }
+		int was_live = !v->ended;
+		v->playing = 0;
+		if (was_live) v->ended = 2;
+		v->flush_due = was_live;
+		ns_status_level(v->ns, "NetStream.Seek.InvalidTime", NULL, "error");
+		if (was_live && v->gen == gen) ns_status(v->ns, "NetStream.Play.Stop", NULL);
+		return;
+	}
+	ns_status(v->ns, "NetStream.Seek.Notify", NULL);
+	if (v->gen != gen) return;   // the handler closed or restarted the stream
+	v->offset = off;
+	v->stream_time = ts;
+	v->playing = !v->paused;
+	v->ended = v->fresh = v->filled = v->flushed = 0;
+	// FP32 sends Buffer.Full after a seek of a paused stream too. We do not: the golden
+	// of avm2/netstream_seek_flv, edited to Ruffle's timing, ends with such a seek.
+	v->full_due = v->playing;
+	if (ts == 0 && g_ns_ctx != NULL)
+	{
+		ns_queue_meta(g_ns_ctx, v->ns, v->data, v->len);
+		ns_deliver_meta(g_ns_ctx);
+		if (v->gen != gen) return;
+	}
+	// The picture is there at once, if the stream plays. A paused one keeps the old
+	// picture: the golden image of avm2/netstream_seek_flv has it so (not a capture).
+	const unsigned char* t = v->data + off;
+	size_t size = ((size_t) t[1] << 16) | ((size_t) t[2] << 8) | t[3];
+	if (v->playing && (t[0] & 0x1F) == 9)
+	{
+		ns_video_tag(v, t + 11, size);
+		v->offset = off + 11 + size + 4;
 	}
 	ns_status(v->ns, "NetStream.Seek.Complete", "Seek Complete -1");
 }
 
+// One of the *_due counters: is its event to be sent in this poll?
+static int ns_due(uint8_t* due)
+{
+	return *due != 0 && --*due == 0;
+}
+
 static void ns_video_tick_one(NsVideoStream* v, double dt)
 {
+	if (v->data == NULL) return;   // closed
+	uint32_t gen = v->gen;
+	if (v->start_due)
+	{
+		v->start_due = 0;
+		ns_status(v->ns, "NetStream.Play.Start", NULL);
+		if (v->gen != gen) return;
+	}
 	if (v->loaded && v->has_seek)
 	{
 		v->has_seek = 0;
 		ns_execute_seek(v, v->queued_seek_ms);
+		return;   // the clock runs on from the next poll
 	}
+	if (v->loaded) v->filled = 1;
+	if (ns_due(&v->flush_due)) ns_status(v->ns, "NetStream.Buffer.Flush", NULL);
+	else if (ns_due(&v->empty_due)) ns_status(v->ns, "NetStream.Buffer.Empty", NULL);
+	if (v->gen != gen) return;
 	if (v->loaded && !v->playing) return;
 	if (!v->loaded)
 	{
@@ -2520,8 +2674,22 @@ static void ns_video_tick_one(NsVideoStream* v, double dt)
 		ns_status(v->ns, "NetStream.Buffer.Full", NULL);
 		return;
 	}
-	uint32_t gen = v->gen;
+	if (ns_due(&v->full_due)) ns_status(v->ns, "NetStream.Buffer.Full", NULL);
+	if (v->gen != gen || !v->playing) return;
+	if (v->fresh) v->stream_time = 0;
+	v->fresh = 0;
+	if (!v->flushed && !v->has_seek)
+	{
+		double end = v->stream_time + NS_READ_AHEAD_MS;
+		if (ns_tag_time(v, end) < end)
+		{
+			v->flushed = 1;
+			ns_status(v->ns, "NetStream.Buffer.Flush", NULL);
+			if (v->gen != gen || !v->playing) return;
+		}
+	}
 	int underrun = 1, last_lookahead = 0;
+	double last_ts = v->stream_time;
 	double max_time = v->stream_time + dt;
 	int lookahead_audio_left = 5;
 	size_t off = v->offset;
@@ -2539,23 +2707,26 @@ static void ns_video_tick_one(NsVideoStream* v, double dt)
 		if (lookahead && lookahead_audio_left == 0) { underrun = 0; break; }
 		if (tag_type == 8 && lookahead) lookahead_audio_left--;
 		if (tag_type == 9 && !lookahead) ns_video_tag(v, v->data + body, tag_size);
+		if (!lookahead && ts > last_ts) last_ts = ts;
 		if (tag_type == 8 && !lookahead) ns_audio_tag(&v->audio, ts, v->data + body, tag_size);
 		off = body + tag_size + 4;   // skip the trailing PreviousTagSize
 		if (!lookahead) v->offset = off;
 	}
-	v->stream_time = max_time;
 	if (underrun && !last_lookahead)
 	{
-		ns_status(v->ns, "NetStream.Buffer.Flush", NULL);
+		// The clock stops at the last tag.
+		v->stream_time = last_ts;
+		v->playing = 0;
+		v->ended = 1;
+		// A handler that seeks back keeps Buffer.Empty from coming (ns_end).
+		v->empty_due = 1;
 		ns_status(v->ns, "NetStream.Play.Stop", NULL);
-		if (v->gen == gen)
-		{
-			ns_status(v->ns, "NetStream.Buffer.Empty", NULL);
-			v->playing = 0;
-		}
 	}
+	else v->stream_time = max_time;
 }
 
+// play() sends nothing itself: Play.Start comes at the end of the frame that
+// called it (FP32), or here at once when a handler of this poll did.
 static void ns_video_tick(void)
 {
 	double fps = (double) (int16_t) avm2_generated_frame_rate / 256.0;
@@ -2565,6 +2736,11 @@ static void ns_video_tick(void)
 	{
 		NsVideoStream* v = &g_ns_video[i];
 		ns_video_tick_one(v, dt);
+		if (v->start_due)
+		{
+			v->start_due = 0;
+			ns_status(v->ns, "NetStream.Play.Start", NULL);
+		}
 		if (v->audio.have_first && !v->audio.mix_started)
 		{
 			v->audio.mix_started = 1;
@@ -2625,6 +2801,33 @@ int avm2_net_netstream_audio_window(float* out, int frames)
 	return any;
 }
 
+// Queue the file's onMetaData for the end of the frame.
+static void ns_queue_meta(Avm2Context* ctx, Avm2Object* ns,
+                          const unsigned char* data, size_t len)
+{
+	Avm2NetStreamExt* e = (Avm2NetStreamExt*) ns->native_ext;
+	size_t mlen = 0;
+	const unsigned char* meta = flv_find_metadata(data, len, &mlen);
+	if (meta == NULL) return;
+	e->pending_meta = avm2_amf0_read_value(ctx, meta, mlen);
+	if (e->has_pending_meta) return;   // already queued
+	e->has_pending_meta = 1;
+	if (g_ns_pending_meta_count < NS_MAX_PENDING_META)
+		g_ns_pending_meta[g_ns_pending_meta_count++] = ns;
+}
+
+static void ns_stop(Avm2Activation* act, int close)
+{
+	Avm2NetStreamExt* e = ns_ext(act);
+	NsVideoStream* v = ns_video_find(net2_this(act));
+	if (e != NULL)
+	{
+		e->has_pending_meta = 0;   // its queue entry is skipped at delivery
+		e->pending_meta = avm2_undefined();
+	}
+	if (v != NULL) ns_video_stop(v, close);
+}
+
 // play(name) — the script-data half only. A name that resolves to a bundled
 // .flv with an onMetaData tag queues the callback for the end of the frame
 // (Flash never delivers it inside the calling frame: netstream_flv_date traces
@@ -2636,7 +2839,10 @@ static Avm2Value ns_play(Avm2Activation* act)
 	if (self == NULL || e == NULL || act->argc == 0) return avm2_undefined();
 	if (act->args[0].kind == AVM2_VALUE_NULL
 	    || act->args[0].kind == AVM2_VALUE_UNDEFINED)
+	{
+		ns_stop(act, 0);
 		return avm2_undefined();
+	}
 	const Avm2String* url = avm2_coerce_to_string(act->ctx, act->args[0]);
 	avm2_networking_gate(act->ctx, AVM2_NET_NONE, "NetStream.play", 0);
 	if (url == NULL || url->len == 0) return avm2_undefined();
@@ -2662,19 +2868,8 @@ static Avm2Value ns_play(Avm2Activation* act)
 
 	g_ns_ctx = act->ctx;
 	ns_video_start(self, (const unsigned char*) d->content, (size_t) d->content_length);
-	if (ns_video_find(self) != NULL)
-		ns_status(self, "NetStream.Play.Start", NULL);
-
-	size_t mlen = 0;
-	const unsigned char* meta = flv_find_metadata(
-		(const unsigned char*) d->content, (size_t) d->content_length, &mlen);
-	if (meta == NULL) return avm2_undefined();
-
-	e->pending_meta = avm2_amf0_read_value(act->ctx, meta, mlen);
-	if (e->has_pending_meta) return avm2_undefined();   // already queued
-	e->has_pending_meta = 1;
-	if (g_ns_pending_meta_count < NS_MAX_PENDING_META)
-		g_ns_pending_meta[g_ns_pending_meta_count++] = self;
+	ns_queue_meta(act->ctx, self, (const unsigned char*) d->content,
+	              (size_t) d->content_length);
 	return avm2_undefined();
 }
 
@@ -2688,7 +2883,7 @@ static Avm2Value ns_seek_proto(Avm2Activation* act)
 {
 	Avm2Object* self = net2_this(act);
 	NsVideoStream* v = self != NULL ? ns_video_find(self) : NULL;
-	if (v == NULL) return avm2_undefined();
+	if (v == NULL || v->data == NULL) return avm2_undefined();
 	g_ns_ctx = act->ctx;
 	double ms = (act->argc > 0 ? avm2_coerce_to_number(act->ctx, act->args[0]) : 0.0) * 1000.0;
 	v->queued_seek_ms = ms;
@@ -2698,31 +2893,61 @@ static Avm2Value ns_seek_proto(Avm2Activation* act)
 	ns_status(self, "NetStream.SeekStart.Notify", d);
 	return avm2_undefined();
 }
+// pause(), resume(), togglePause(): FP32 sends the event inside the call, whatever
+// state the stream is in: also after play(null) and past its end (ns_close,
+// ns_paused_end). Ruffle sends none for resume().
+static void ns_set_paused(Avm2Activation* act, int paused)
+{
+	NsVideoStream* v = ns_video_find(net2_this(act));
+	if (v == NULL || v->closed) return;
+	if (paused < 0) paused = !v->paused;
+	g_ns_ctx = act->ctx;
+	v->paused = (uint8_t) paused;
+	v->playing = !paused && v->data != NULL && !v->ended;
+	if (paused) ns_status(v->ns, "NetStream.Pause.Notify", "Pausing");
+	else ns_status(v->ns, "NetStream.Unpause.Notify", "Unpausing");
+}
 static Avm2Value ns_pause_proto(Avm2Activation* act)
 {
-	Avm2Object* self = net2_this(act);
-	NsVideoStream* v = self != NULL ? ns_video_find(self) : NULL;
-	if (v == NULL) return avm2_undefined();
-	g_ns_ctx = act->ctx;
-	v->playing = 0;
-	ns_status(self, "NetStream.Pause.Notify", "Pausing");
+	ns_set_paused(act, 1);
 	return avm2_undefined();
 }
-// resume()/togglePause(): Ruffle streams.rs resume / toggle_paused only flip
-// `playing` (and re-activate the stream); unlike pause() they dispatch no
-// status event, so there is no Unpause.Notify here either (bcac30c19).
 static Avm2Value ns_resume_proto(Avm2Activation* act)
 {
-	Avm2Object* self = net2_this(act);
-	NsVideoStream* v = self != NULL ? ns_video_find(self) : NULL;
-	if (v != NULL) v->playing = 1;
+	ns_set_paused(act, 0);
 	return avm2_undefined();
 }
 static Avm2Value ns_toggle_proto(Avm2Activation* act)
 {
-	Avm2Object* self = net2_this(act);
-	NsVideoStream* v = self != NULL ? ns_video_find(self) : NULL;
-	if (v != NULL) v->playing = !v->playing;
+	ns_set_paused(act, -1);
+	return avm2_undefined();
+}
+static Avm2Value ns_close_proto(Avm2Activation* act)
+{
+	ns_stop(act, 1);
+	return avm2_undefined();
+}
+static Avm2Value ns_get_buffer_length(Avm2Activation* act)
+{
+	NsVideoStream* v = ns_video_find(net2_this(act));
+	return avm2_number(v != NULL ? ns_buffer_ms(v) / 1000.0 : 0.0);
+}
+// bytesLoaded and bytesTotal: a bundled file is there at once.
+static Avm2Value ns_get_bytes(Avm2Activation* act)
+{
+	NsVideoStream* v = ns_video_find(net2_this(act));
+	return avm2_number(v != NULL ? (double) v->len : 0.0);
+}
+static Avm2Value ns_get_buffer_time(Avm2Activation* act)
+{
+	Avm2NetStreamExt* e = ns_ext(act);
+	return avm2_number(e != NULL ? e->buffer_time : 0.0);
+}
+static Avm2Value ns_set_buffer_time(Avm2Activation* act)
+{
+	Avm2NetStreamExt* e = ns_ext(act);
+	if (e != NULL && act->argc > 0)
+		e->buffer_time = avm2_coerce_to_number(act->ctx, act->args[0]);
 	return avm2_undefined();
 }
 
@@ -2736,6 +2961,11 @@ void avm2_net_deliver_netstream_meta(Avm2Context* ctx)
 	// StreamManager::tick once per player tick, after the frame).
 	g_ns_ctx = ctx;
 	ns_video_tick();
+	ns_deliver_meta(ctx);
+}
+
+static void ns_deliver_meta(Avm2Context* ctx)
+{
 	if (g_ns_pending_meta_count == 0) return;
 	Avm2Object* batch[NS_MAX_PENDING_META];
 	int count = g_ns_pending_meta_count;
@@ -2837,17 +3067,18 @@ static void register_net_stream(Avm2Context* ctx)
 
 	avm2_builtin_add_getset(ctx, cls, "client", ns_get_client, ns_set_client);
 	avm2_builtin_add_getter(ctx, cls, "time", ns_get_time_proto);
-	avm2_builtin_add_getter(ctx, cls, "bytesLoaded", ns_get_zero);
-	avm2_builtin_add_getter(ctx, cls, "bytesTotal", ns_get_zero);
+	avm2_builtin_add_getter(ctx, cls, "bytesLoaded", ns_get_bytes);
+	avm2_builtin_add_getter(ctx, cls, "bytesTotal", ns_get_bytes);
 	avm2_builtin_add_getter(ctx, cls, "currentFPS", ns_get_zero);
-	avm2_builtin_add_getter(ctx, cls, "bufferLength", ns_get_zero);
+	avm2_builtin_add_getter(ctx, cls, "bufferLength", ns_get_buffer_length);
+	avm2_builtin_add_getset(ctx, cls, "bufferTime", ns_get_buffer_time, ns_set_buffer_time);
 	avm2_builtin_add_method(ctx, cls, "play", ns_play);
 	avm2_builtin_add_method(ctx, cls, "pause", ns_pause_proto);
 	avm2_builtin_add_method(ctx, cls, "resume", ns_resume_proto);
 	avm2_builtin_add_method(ctx, cls, "togglePause", ns_toggle_proto);
 	avm2_builtin_add_method(ctx, cls, "seek", ns_seek_proto);
-	avm2_builtin_add_method(ctx, cls, "close", net2_noop);
-	avm2_builtin_add_method(ctx, cls, "dispose", net2_noop);
+	avm2_builtin_add_method(ctx, cls, "close", ns_close_proto);
+	avm2_builtin_add_method(ctx, cls, "dispose", ns_close_proto);
 
 	// flash.net.NetStreamPlayOptions — a bag of six defaults with no behaviour
 	// (public vars in NetStreamPlayOptions.as; accessor pairs are

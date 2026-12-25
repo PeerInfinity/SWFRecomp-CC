@@ -970,7 +970,7 @@ Diagnostic that identifies this class: **every line on both sides is a `PASSED!`
 (or otherwise identical in content) and only the *sequence* differs. If any
 assertion actually fails, it is a real bug and does not belong here.
 
-### `avm2/bom` (3 diff lines of 9), `avm2/loader_load` (2 diff lines of 128) — FP32 order is nondeterministic
+### `avm2/bom` (3 diff lines of 9), `avm2/loader_load` (3 diff lines of 128) — FP32 order is nondeterministic
 
 <!-- image-axis: none -->
 
@@ -985,7 +985,10 @@ and **4 of the 7 key sets reorder between the two runs** (`aaa,cccc` gives `cccc
 matches it in general. We print insertion order.
 
 **Decision: accept (Flash-nondeterministic, like `eforin_*`).** Kept in
-`ruffle-tests/tests/swfs/avm2/ignored_tests.txt`. Ceilings: `bom` 6/9, `loader_load` 126/128.
+`ruffle-tests/tests/swfs/avm2/ignored_tests.txt`. Ceilings: `bom` 6/9, `loader_load` 125/128.
+
+The third line of `loader_load` is not an order: we end a stack line with `[Test.as:63]`, as a debug player does for a SWF with
+debug information, and the golden does not. That golden is Ruffle's (the test's `test.toml` says that it does not run in Flash).
 
 ### `from_avmplus/ecma3/Statements/eforin_001` (4 diff lines of 16)
 
@@ -1213,7 +1216,7 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | ~~`watch_special_recursion_swf7`~~ (= `watch_recursion_swf7`) | ~~Deep watch re-entrancy (SWF7) + o2 addProperty/watch interplay~~ | **0** | **RESOLVED 2026-08-12 — passes 1042/1042. De-listed from `ignored_tests.txt`; see Category 10** |
 | ~~`watch_special_recursion_double_swf7`~~ (= `watch_recursion_double_swf7`) | ~~Deep mutual watch re-entrancy (130-deep, overflows C stack) + o2 interplay~~ | **0** | **RESOLVED 2026-08-12 — passes 3118/3118. De-listed; see Category 10** |
 | `avm2/bom` | FP32 for-in order nondeterministic between runs (Category 12) | 3 of 9 | Accept; the golden is one FP32 run's hash order |
-| `avm2/loader_load` | FP32 for-in order nondeterministic between runs (Category 12) | 2 of 128 | Accept; same mechanism as `bom` |
+| `avm2/loader_load` | FP32 for-in order nondeterministic between runs (Category 12) | 3 of 128 | Accept; two lines have the same mechanism as `bom`, one is a `[Test.as:63]` suffix that Ruffle does not print |
 | `from_avmplus/ecma3/Statements/eforin_001` | Implementation-defined `for...in` order (Category 12) | 4 of 16 | Accept; every line is `PASSED!` on both sides, only the sequence differs; avmplus, Ruffle and we produce three different orders; ours is `newobject` insertion order (last pair first), not source order |
 | `from_avmplus/ecma3/Statements/eforin_002` | Implementation-defined `for...in` order (Category 12) | 10 of 10 | Accept; ours IS insertion order (the ES2015+ rule); `ruffle_matched` unreachable because Ruffle's order differs from ours too |
 | `avm2/swz`, `avm2/loader_applicationDomain` | Signed `.swz` loadBytes (Category 13) | all lines match | **RESOLVED s31**: CMS unwrap plus the inner SWF as a recompiled child movie |
