@@ -1739,18 +1739,7 @@ int ng_isScriptableAtDepth(size_t depth)
 // Find root-level display entry by name.  Returns SWF depth (entry_idx encoding: upper bits=0).
 size_t ng_findDisplayEntryByName(const char* name)
 {
-	size_t result = SIZE_MAX;
-	for (size_t d = 0; d <= max_depth; d++)
-	{
-		if (display_list[d].char_id == 0) continue;
-		if (display_list[d].instance_name == NULL) continue;
-		if (swf_name_match(display_list[d].instance_name, name))
-		{
-			if (result == SIZE_MAX || d < result)
-				result = d;
-		}
-	}
-	return result;
+	return clipIndexNamedEntry(display_list, 0, max_depth, name, 0);
 }
 
 // Find root-level SWF depth by entry name (returns depth, SIZE_MAX if not found).
@@ -2079,12 +2068,8 @@ static void ng_overlay_entry_as_transform(DisplayObject* child,
     float* a, float* b, float* c, float* d, float* tx, float* ty)
 {
     if (child == NULL || child->instance_name == NULL) return;
-    extern MovieClip* child_mc_cache[];
-    extern int child_mc_count;
-    for (int i = 0; i < child_mc_count; i++) {
-        MovieClip* mc = child_mc_cache[i];
-        if (mc == NULL || mc->depth == INT_MIN) continue;
-        if ((DisplayObject*)mc->display_obj != child) continue;
+    MovieClip* mc = clipIndexOfEntry(child);
+    if (mc != NULL) {
         u8 flags = mc->as_set_flags;
         // Overlay TRANSLATION only (_x/_y). Deliberately NOT scale/rotation
         // (bits 4|8|16): a clip's mc->xscale/yscale can hold extreme or
@@ -2099,7 +2084,6 @@ static void ng_overlay_entry_as_transform(DisplayObject* child,
         if ((flags & 3) == 0) return;  // no _x/_y AS-set — leave placement as-is
         if (flags & 1) *tx = rintf(mc->x * 20.0f);
         if (flags & 2) *ty = rintf(mc->y * 20.0f);
-        return;
     }
 }
 // The same overlay for tag.c's clip-event hit tests.

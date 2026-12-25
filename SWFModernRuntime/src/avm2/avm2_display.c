@@ -16143,11 +16143,7 @@ static Avm2Value stage_get_browser_zoom_factor(Avm2Activation* act)
 static Avm2Value stage_get_contents_scale_factor(Avm2Activation* act)
 {
 	(void) act;
-#ifdef VIEWPORT_SCALE_FACTOR
-	return avm2_number((double) (VIEWPORT_SCALE_FACTOR));
-#else
-	return avm2_number(1);
-#endif
+	return avm2_number(swfViewportScaleFactor());
 }
 
 // Ruffle StageDisplayState (stage.rs:1027) + Stage::set_display_state
@@ -25141,11 +25137,7 @@ static void avm2_stage_view_apply(Avm2Context* ctx)
 	double vh = (double) (app->render_height > 0 ? app->render_height : app->height);
 	double mw = (double) app->width, mh = (double) app->height;
 	if (mw <= 0.0 || mh <= 0.0 || vw <= 0.0 || vh <= 0.0) return;
-#ifdef VIEWPORT_SCALE_FACTOR
-	double sf = (double) (VIEWPORT_SCALE_FACTOR);
-#else
-	double sf = 1.0;
-#endif
+	double sf = swfViewportScaleFactor();
 	double show_all = (vw / vh > mw / mh) ? vh / mh : vw / mw;
 	double sx, sy;
 	switch (g_stage_scale_mode)

@@ -29,13 +29,9 @@
 #define isinff(x) isinf(x)
 #endif
 
-// constants.h is generated per-test and contains SWF_FRAME_COUNT
-// It's optional - if not present, SWF_FRAME_COUNT defaults are used
-#ifdef __has_include
-#  if __has_include("constants.h")
-#    include "constants.h"
-#  endif
-#endif
+// Do not include the generated constants.h here, or read a define that differs from
+// movie to movie: this file would be compiled again for every movie. Those values
+// come from libswf/movie_values.h.
 
 #include <recomp.h>
 #include <utils.h>
@@ -3051,7 +3047,6 @@ static void soundStartExternalPlayback(ASObject* sound_obj, double duration_ms)
 	soundStartPlayback(sound_obj, duration_ms);
 }
 
-#ifdef HAS_DATA_FILES
 // Resolve a scheme'd sound URL to a bundled data file. Ruffle's test navigator
 // maps `http://<host>/<path>` onto `<test_dir>/<host>/<path>`, and
 // verify_output.py's find_data_files registers the file under exactly that
@@ -3085,7 +3080,6 @@ static DataFileEntry* soundResolveUrlData(const char* url)
 	if (d != NULL && d->content != NULL) return d;
 	return NULL;
 }
-#endif
 
 // Ruffle sound.rs:626-647 — only `file:` URLs load synchronously (the Flash
 // desktop projector blocks on local files). Anything else returns immediately
@@ -3212,8 +3206,8 @@ static ActionVar builtin_sound_loadSound(SWFAppContext* app_context, ActionVar* 
 	// Stop any currently playing instances of this sound
 	soundStopForObject(sound_obj);
 
-	// ExternalSound bookkeeping - deliberately OUTSIDE the HAS_DATA_FILES
-	// guard below: the separation from the owner happens whether or not the
+	// ExternalSound bookkeeping - deliberately before the
+	// swfHasDataFiles test below: the separation from the owner happens whether or not the
 	// URL resolves to any bundled file (avm1/sound_load_props loads only the
 	// deliberately-missing "invalid.mp3" and still observes the reset).
 	double sound_load_id = 0.0;
@@ -3261,13 +3255,11 @@ static ActionVar builtin_sound_loadSound(SWFAppContext* app_context, ActionVar* 
 	if (soundUrlIsRemote(url)) {
 		const char* remote_content = NULL;
 		u32 remote_len = 0;
-#ifdef HAS_DATA_FILES
 		DataFileEntry* remote_entry = soundResolveUrlData(url);
 		if (remote_entry != NULL) {
 			remote_content = remote_entry->content;
 			remote_len = (u32) remote_entry->content_length;
 		}
-#endif
 		SoundLoadDeferred* sd = (SoundLoadDeferred*) malloc(sizeof(SoundLoadDeferred));
 		if (sd != NULL) {
 			sd->sound = sound_obj;
@@ -3282,7 +3274,7 @@ static ActionVar builtin_sound_loadSound(SWFAppContext* app_context, ActionVar* 
 	}
 
 	// Look up in data registry
-#ifdef HAS_DATA_FILES
+	if (!swfHasDataFiles()) return ret;
 	// Strip path, match basename
 	const char* basename = url;
 	for (const char* p = url; *p; p++)
@@ -3396,7 +3388,6 @@ static ActionVar builtin_sound_loadSound(SWFAppContext* app_context, ActionVar* 
 	// If streaming mode, auto-start playback (will_autoplay; cleared by stop()).
 	if (soundExtFlag(sound_obj, "__ext_auto__", 12))
 		soundStartExternalPlayback(sound_obj, duration_ms);
-#endif
 
 	return ret;
 }
@@ -5213,10 +5204,6 @@ static void ns_dispatch_onMetaData(SWFAppContext* app_context, ActiveNetStream* 
 	ns_call_handler(app_context, st->ns_obj, func, &info);
 }
 
-#ifdef HAS_DATA_FILES
-extern DataFileEntry* findDataFile(const char* name);
-#endif
-
 // 1 while the stream still has an event to send or time to play.
 static int ns_is_busy(const ActiveNetStream* st)
 {
@@ -5262,7 +5249,6 @@ static ActionVar builtin_ns_play(SWFAppContext* app_context, ActionVar* args, u3
 #endif
 	}
 
-#ifdef HAS_DATA_FILES
 	// Get URL string
 	char url_buf[256] = {0};
 	if (args[0].type == ACTION_STACK_VALUE_STRING && args[0].str_size > 0)
@@ -5316,7 +5302,6 @@ static ActionVar builtin_ns_play(SWFAppContext* app_context, ActionVar* args, u3
 		ns_store_decoded_frame(ns, frame_pixels, frame_w, frame_h);
 	else
 		videoProbeStreamSize(ns, (const unsigned char*)entry->content, entry->content_length);
-#endif
 
 	return ret;
 }
@@ -5705,13 +5690,14 @@ static ActionVar builtin_nc_connect(SWFAppContext* app_context, ActionVar* args,
 	// NetConnection-v5..v8 were recorded there, see verify_output.py).
 	if (strstr(uri_buf, "://") != NULL)
 	{
-#ifdef SWF_SANDBOX_LOCAL_WITH_FILE
-		nc_dispatch_onStatus(app_context, nc, "NetConnection.Connect.Failed", "error");
-#else
+		if (swfSandboxLocalWithFile())
+		{
+			nc_dispatch_onStatus(app_context, nc, "NetConnection.Connect.Failed", "error");
+			return ret;
+		}
 		if (AVM1_FETCH_BLOCKED) return ret;
 		st->has_remote = 1;
 		ret.data.numeric_value = 1;
-#endif
 		return ret;
 	}
 
@@ -12162,13 +12148,7 @@ static DisplayObject* resolveMCDisplayEntry(MovieClip* mc)
 	size_t cur_max = max_depth;
 	DisplayObject* found_entry = NULL;
 	for (int ci = chain_len - 1; ci >= 0; ci--) {
-		size_t found_d = SIZE_MAX;
-		for (size_t d = 1; d <= cur_max; d++) {
-			if (cur_dl[d].char_id == 0) continue;
-			if (cur_dl[d].instance_name && swf_name_match(cur_dl[d].instance_name, chain[ci]->name)) {
-				found_d = d; break;
-			}
-		}
+		size_t found_d = clipIndexNamedEntry(cur_dl, 1, cur_max, chain[ci]->name, 0);
 		if (found_d == SIZE_MAX) return NULL;
 		found_entry = &cur_dl[found_d];
 		if (ci > 0) {
@@ -12216,13 +12196,7 @@ static int resolveMCDisplayList(MovieClip* mc, DisplayObject** out_dl, size_t* o
 		DisplayObject* cur_dl = display_list;
 		size_t cur_max = max_depth;
 		for (int ci = chain_len - 1; ci >= 0; ci--) {
-			size_t found_d = SIZE_MAX;
-			for (size_t d = 1; d <= cur_max; d++) {
-				if (cur_dl[d].char_id == 0) continue;
-				if (cur_dl[d].instance_name && strcmp(cur_dl[d].instance_name, chain[ci]->name) == 0) {
-					found_d = d; break;
-				}
-			}
+			size_t found_d = clipIndexNamedEntry(cur_dl, 1, cur_max, chain[ci]->name, 1);
 			if (found_d == SIZE_MAX) break;
 			if (ci == 0) {
 				if (cur_dl[found_d].sprite_display_list != NULL) {
@@ -12598,12 +12572,12 @@ static void mc_get_local_mouse(SWFAppContext* app_context, MovieClip* mc,
 	}
 
 	// Compute pixel_ratio: viewport_width / stage_width_pixels
-	// When both VIEWPORT_WIDTH and FRAME_WIDTH are defined, pixel_ratio = VP/FW.
-	// Otherwise pixel_ratio = 1.0 (no viewport scaling).
+	// 1.0 (no viewport scaling) when either is unknown.
 	float pixel_ratio = 1.0f;
-#if defined(VIEWPORT_WIDTH) && defined(FRAME_WIDTH) && (FRAME_WIDTH > 0)
-	pixel_ratio = (float)VIEWPORT_WIDTH / (float)FRAME_WIDTH;
-#endif
+	double view_w = 0.0, view_h = 0.0, movie_w = 0.0, movie_h = 0.0;
+	swfMovieSize(&movie_w, &movie_h);
+	if (swfViewportSize(&view_w, &view_h) && movie_w > 0.0)
+		pixel_ratio = (float) view_w / (float) movie_w;
 
 	// Step 1: Build local_to_global world matrix in twips
 	float wa, wb, wc, wd;
@@ -25040,62 +25014,8 @@ static ASObject* xml_create_document(SWFAppContext* app_context, const char* utf
 	return doc;
 }
 
-// _root MovieClip for simplified implementation
-// Note: totalframes is set from SWF_FRAME_COUNT if available, otherwise defaults to 1
-MovieClip root_movieclip = {
-	.x = 0.0f,
-	.y = 0.0f,
-	.xscale = 100.0f,
-	.yscale = 100.0f,
-	.rotation = 0.0f,
-	.alpha = 100.0f,
-	.width = 0.0f,    // Computed dynamically from content bounds in mcGetEffectiveSize
-	.height = 0.0f,
-	.visible = 1,
-	.currentframe = 1,
-#ifdef SWF_FRAME_COUNT
-	.totalframes = SWF_FRAME_COUNT,
-	.framesloaded = SWF_FRAME_COUNT,  // All frames loaded for embedded SWFs
-#else
-	.totalframes = 1,
-	.framesloaded = 1,
-#endif
-	.name = "",       // _root._name is empty string in Flash
-	.target = "/",    // _root._target is "/" (slash-path format)
-	.droptarget = "",  // No drag/drop in NO_GRAPHICS mode
-	.url = "file:///test.swf",  // SWF URL (matches Ruffle test expectations)
-	.highquality = 1.0f,       // Default: high quality
-	.focusrect = 1.0f,         // Default: true (root/stage focusrect defaults to true)
-	.soundbuftime = 5.0f,      // Default: 5 seconds
-	.quality = "HIGH",         // Default: HIGH quality
-	.xmouse = 0.0f,  // No mouse in NO_GRAPHICS mode
-	.ymouse = 0.0f,  // No mouse in NO_GRAPHICS mode
-	.parent = NULL,  // _root has no parent
-	.dynamic_props = NULL,
-	.lockroot = 0,
-	.blend_mode = 0,
-	.is_button_mc = 0,
-	.depth = -16384,   // _root is at Flash "level 0" depth
-	// NOT gated on NO_GRAPHICS || OFFSCREEN_RENDER. These fields exist in every
-	// build, and two of them have a non-zero "unset" value, so gating the
-	// initializer left browser-WASM (neither macro defined) with C's implicit
-	// zeros. `ng_textfield_idx = 0` means "static textfield #0", so
-	// MC_IS_TEXTFIELD(root) evaluated TRUE in the browser and _root reported
-	// typeof "object" with _currentframe/_totalframes/_framesloaded undefined —
-	// the same hazard the _levelN MC constructor already documents against
-	// HCALLOC (see findOrCreateLevelMC). The other six are zero either way.
-	.display_obj = NULL,
-	.last_transform_id = 0,
-	.as_set_flags = 0,
-	.ng_textfield_idx = -1,
-	.draw_has_bounds = 0,
-	.mc_mouse_inside = 0,
-	.mc_as_pressed = 0,
-	.mc_enterframe_eligible = 1,  // Root is always eligible
-	.cx_ra = 100.0f, .cx_ga = 100.0f, .cx_ba = 100.0f, .cx_aa = 100.0f,
-	.cx_rb = 0.0f,   .cx_gb = 0.0f,   .cx_bb = 0.0f,   .cx_ab = 0.0f,
-	.skew = 0.0f,
-};
+// root_movieclip is defined in libswf/movie_values.h (it needs the frame count).
+extern MovieClip root_movieclip;
 
 // Forward declarations for child_mc_cache (defined later in the file)
 extern MovieClip* child_mc_cache[];
@@ -26437,6 +26357,287 @@ static MovieClip* createMovieClip(const char* instance_name, MovieClip* parent) 
 #define MAX_CHILD_MOVIECLIPS 16384
 MovieClip* child_mc_cache[MAX_CHILD_MOVIECLIPS];
 int child_mc_count = 0;
+
+// ---------------------------------------------------------------------------
+// Lookup index for the mouse walks.
+//
+// A mouse event walks every display-list entry and asks, for each one, which
+// clip belongs to it, which entry has a name and where a script moved it. Each
+// answer was a scan of child_mc_cache or of a display list, so one event cost
+// the square of the number of clips.
+//
+// The index is thrown away, never maintained: it serves only between
+// clipIndexBegin and clipIndexEnd, code in which no script runs and nothing is
+// placed or removed. A script call inside such a stretch goes between
+// clipIndexSuspend and clipIndexResume; the scans serve during the call, and the
+// first lookup after it builds the index again. An exception that unwinds out of
+// the script leaves the index off, which is the safe state.
+//
+// Every candidate is tested with the full condition of the scan it replaces, in
+// the scan's order. Only a clip or entry MISSING from the index could change an
+// answer. -DSWF_CLIP_INDEX_VERIFY runs both and aborts on a difference.
+// ---------------------------------------------------------------------------
+#define CI_NONE (-1)
+#define CI_LIST_MIN 8          // shorter display lists are scanned
+typedef struct { const DisplayObject* dl; size_t max; int plain; } CiList;
+typedef struct { const DisplayObject* dl; size_t d; int next; } CiEntry;
+static int g_ci_open = 0, g_ci_fresh = 0;
+static u32 g_ci_gen = 0;       // changes whenever the answers could have
+static int g_ci_count = 0;     // child_mc_count the index covers
+static int g_ci_names_plain = 1;   // every clip name is ASCII
+static u32 g_ci_mask = 0, g_ci_cap = 0;
+static int *g_ci_by_name = NULL, *g_ci_by_entry = NULL, *g_ci_by_parent = NULL;   // chain heads
+static int g_ci_name_next[MAX_CHILD_MOVIECLIPS], g_ci_entry_next[MAX_CHILD_MOVIECLIPS];
+static int g_ci_parent_next[MAX_CHILD_MOVIECLIPS];
+static CiList* g_ci_lists = NULL;
+static int g_ci_list_count = 0, g_ci_list_cap = 0;
+static CiEntry* g_ci_entries = NULL;
+static int g_ci_entry_count = 0, g_ci_entry_cap = 0;
+static int g_ci_dl_heads[1024], g_ci_list_heads[256];
+static int* g_ci_list_next = NULL;
+
+int clipIndexBegin(void)
+{
+	const int prev = g_ci_open;
+	if (!prev) { g_ci_open = 1; g_ci_fresh = 0; g_ci_gen++; }
+	return prev;
+}
+void clipIndexEnd(int prev) { g_ci_open = prev; }
+int clipIndexSuspend(void) { const int prev = g_ci_open; g_ci_open = 0; return prev; }
+void clipIndexResume(int prev)
+{
+	g_ci_open = prev;
+	if (prev) { g_ci_fresh = 0; g_ci_gen++; }
+}
+
+static u32 ciPtrHash(const void* p)
+{
+	const uint64_t v = (uint64_t)(uintptr_t) p * 0x9E3779B97F4A7C15ull;
+	return (u32)(v >> 32);
+}
+// Folds A-Z whatever the version, so names equal under swf_name_match or strcmp
+// hash alike. *plain is cleared for a name with non-ASCII bytes: Unicode folding
+// can equate those with others, so they are left to the scans.
+static u32 ciNameHash(const char* n, int* plain)
+{
+	u32 h = 2166136261u;
+	for (const unsigned char* p = (const unsigned char*) n; *p; p++) {
+		if (*p >= 0x80) *plain = 0;
+		h = (h ^ (u32)((*p >= 'A' && *p <= 'Z') ? *p + 32 : *p)) * 16777619u;
+	}
+	return h;
+}
+static void ciInsertSorted(int* head, int* next, int i)
+{
+	while (*head != CI_NONE && *head < i) head = &next[*head];
+	if (*head == i) return;
+	next[i] = *head;
+	*head = i;
+}
+
+static int ciBuild(void)
+{
+	if (g_ci_fresh && g_ci_count == child_mc_count) return 1;
+	u32 size = 64;
+	while (size < (u32) child_mc_count * 2) size *= 2;
+	if (size > g_ci_cap) {
+		int* n = (int*) malloc((size_t) size * 3 * sizeof(int));
+		if (n == NULL) return 0;
+		free(g_ci_by_name);
+		g_ci_by_name = n;
+		g_ci_cap = size;
+	}
+	g_ci_by_entry = g_ci_by_name + size;
+	g_ci_by_parent = g_ci_by_entry + size;
+	g_ci_mask = size - 1;
+	memset(g_ci_by_name, 0xFF, (size_t) size * 3 * sizeof(int));
+	memset(g_ci_dl_heads, 0xFF, sizeof(g_ci_dl_heads));
+	memset(g_ci_list_heads, 0xFF, sizeof(g_ci_list_heads));
+	g_ci_list_count = g_ci_entry_count = 0;
+	g_ci_names_plain = 1;
+	for (int i = child_mc_count - 1; i >= 0; i--) {   // so that chains ascend
+		const MovieClip* c = child_mc_cache[i];
+		if (c == NULL) continue;
+		int* h = &g_ci_by_name[(ciNameHash(c->name, &g_ci_names_plain) ^ ciPtrHash(c->parent)) & g_ci_mask];
+		g_ci_name_next[i] = *h; *h = i;
+		h = &g_ci_by_parent[ciPtrHash(c->parent) & g_ci_mask];
+		g_ci_parent_next[i] = *h; *h = i;
+		if (c->display_obj != NULL) {
+			h = &g_ci_by_entry[ciPtrHash(c->display_obj) & g_ci_mask];
+			g_ci_entry_next[i] = *h; *h = i;
+		}
+	}
+	g_ci_count = child_mc_count;
+	g_ci_fresh = 1;
+	return 1;
+}
+
+// A walk gave the clip its display_obj.
+void clipIndexClipLinked(const MovieClip* mc)
+{
+	if (!g_ci_open || !g_ci_fresh || mc->display_obj == NULL) return;
+	for (int i = 0; i < g_ci_count; i++)
+		if (child_mc_cache[i] == mc) {
+			ciInsertSorted(&g_ci_by_entry[ciPtrHash(mc->display_obj) & g_ci_mask], g_ci_entry_next, i);
+			return;
+		}
+}
+
+// findOrCreateMovieClip made `mc`. A plain clip in a new last slot is added; any
+// other change (a reused slot, a text field, whose binding can run a setter)
+// throws the index away.
+static void ciClipCreated(const MovieClip* mc, int prev_count)
+{
+	if (!g_ci_fresh) return;
+	const int i = child_mc_count - 1;
+	if (mc == NULL || g_ci_count != prev_count || i != prev_count || child_mc_cache[i] != mc
+	    || mc->ng_textfield_idx != -1 || (u32) child_mc_count > g_ci_mask) {
+		g_ci_fresh = 0;
+		g_ci_gen++;
+		return;
+	}
+	ciInsertSorted(&g_ci_by_name[(ciNameHash(mc->name, &g_ci_names_plain) ^ ciPtrHash(mc->parent)) & g_ci_mask],
+	               g_ci_name_next, i);
+	ciInsertSorted(&g_ci_by_parent[ciPtrHash(mc->parent) & g_ci_mask], g_ci_parent_next, i);
+	if (mc->display_obj != NULL)
+		ciInsertSorted(&g_ci_by_entry[ciPtrHash(mc->display_obj) & g_ci_mask], g_ci_entry_next, i);
+	g_ci_count = child_mc_count;
+}
+
+static MovieClip* ciScanEntry(const DisplayObject* e)
+{
+	for (int i = 0; i < child_mc_count; i++) {
+		MovieClip* c = child_mc_cache[i];
+		if (c != NULL && c->depth != INT_MIN && c->display_obj == (const void*) e) return c;
+	}
+	return NULL;
+}
+// The first live clip whose display_obj is the entry, or NULL.
+MovieClip* clipIndexOfEntry(const DisplayObject* e)
+{
+	if (e == NULL || !g_ci_open || !ciBuild()) return ciScanEntry(e);
+	MovieClip* r = NULL;
+	for (int i = g_ci_by_entry[ciPtrHash(e) & g_ci_mask]; i != CI_NONE; i = g_ci_entry_next[i]) {
+		MovieClip* c = child_mc_cache[i];
+		if (c != NULL && c->depth != INT_MIN && c->display_obj == (const void*) e) { r = c; break; }
+	}
+#ifdef SWF_CLIP_INDEX_VERIFY
+	if (r != ciScanEntry(e)) { fprintf(stderr, "clip index: entry\n"); abort(); }
+#endif
+	return r;
+}
+
+// The children of `parent` in table order: for (i = first; i >= 0; i = next).
+// The table itself outside a clipIndexBegin stretch; the caller tests ->parent.
+static int childClipFirst(const MovieClip* parent)
+{
+	if (g_ci_open && ciBuild()) return g_ci_by_parent[ciPtrHash(parent) & g_ci_mask];
+	return child_mc_count > 0 ? 0 : CI_NONE;
+}
+static int childClipNext(int i)
+{
+	if (g_ci_open && g_ci_fresh) return g_ci_parent_next[i];
+	return i + 1 < child_mc_count ? i + 1 : CI_NONE;
+}
+
+// First clip of the name under `parent` that findOrCreateMovieClip (`gone` = 0)
+// or pickEntryClip (`gone` = 1) accepts.
+static int mc_is_avm1_gone_ng(MovieClip* mc);
+static int ciNamedClipFits(MovieClip* c, const char* name, const MovieClip* parent, int gone)
+{
+	extern int g_skip_pending_removal_mc;
+	if (c == NULL || c->depth == INT_MIN || c->name_displaced || c->parent != parent) return 0;
+	if (gone ? mc_is_avm1_gone_ng(c) : (g_skip_pending_removal_mc && c->pending_removal)) return 0;
+	return swf_name_match(c->name, name);
+}
+static MovieClip* ciNamedClip(const char* name, const MovieClip* parent, int gone)
+{
+	int plain = 1;
+	const u32 h = ciNameHash(name, &plain);
+	if (plain && g_ci_open && ciBuild() && g_ci_names_plain) {
+		MovieClip* r = NULL;
+		for (int i = g_ci_by_name[(h ^ ciPtrHash(parent)) & g_ci_mask]; i != CI_NONE; i = g_ci_name_next[i])
+			if (ciNamedClipFits(child_mc_cache[i], name, parent, gone)) { r = child_mc_cache[i]; break; }
+#ifdef SWF_CLIP_INDEX_VERIFY
+		MovieClip* s = NULL;
+		for (int i = 0; i < child_mc_count && s == NULL; i++)
+			if (ciNamedClipFits(child_mc_cache[i], name, parent, gone)) s = child_mc_cache[i];
+		if (r != s) { fprintf(stderr, "clip index: name\n"); abort(); }
+#endif
+		return r;
+	}
+	for (int i = 0; i < child_mc_count; i++)
+		if (ciNamedClipFits(child_mc_cache[i], name, parent, gone)) return child_mc_cache[i];
+	return NULL;
+}
+
+static CiList* ciList(const DisplayObject* dl, size_t max)
+{
+	int* head = &g_ci_list_heads[ciPtrHash(dl) & 255];
+	for (int k = *head; k != CI_NONE; k = g_ci_list_next[k])
+		if (g_ci_lists[k].dl == dl) return &g_ci_lists[k];
+	if (g_ci_list_count == g_ci_list_cap) {
+		const int cap = g_ci_list_cap ? g_ci_list_cap * 2 : 32;
+		CiList* l = (CiList*) realloc(g_ci_lists, (size_t) cap * sizeof(CiList));
+		if (l == NULL) return NULL;
+		g_ci_lists = l;
+		int* n = (int*) realloc(g_ci_list_next, (size_t) cap * sizeof(int));
+		if (n == NULL) return NULL;
+		g_ci_list_next = n;
+		g_ci_list_cap = cap;
+	}
+	CiList l = { dl, max, 1 };
+	for (size_t d = max + 1; d-- > 0; ) {   // so that chains ascend
+		if (dl[d].char_id == 0 || dl[d].instance_name == NULL) continue;
+		if (g_ci_entry_count == g_ci_entry_cap) {
+			const int cap = g_ci_entry_cap ? g_ci_entry_cap * 2 : 256;
+			CiEntry* e = (CiEntry*) realloc(g_ci_entries, (size_t) cap * sizeof(CiEntry));
+			if (e == NULL) return NULL;
+			g_ci_entries = e;
+			g_ci_entry_cap = cap;
+		}
+		int* h = &g_ci_dl_heads[(ciNameHash(dl[d].instance_name, &l.plain) ^ ciPtrHash(dl)) & 1023];
+		g_ci_entries[g_ci_entry_count] = (CiEntry){ dl, d, *h };
+		*h = g_ci_entry_count++;
+	}
+	g_ci_lists[g_ci_list_count] = l;
+	g_ci_list_next[g_ci_list_count] = *head;
+	*head = g_ci_list_count;
+	return &g_ci_lists[g_ci_list_count++];
+}
+
+static size_t ciScanNamedEntry(const DisplayObject* dl, size_t from, size_t max, const char* name, int exact)
+{
+	for (size_t d = from; d <= max; d++) {
+		if (dl[d].char_id == 0 || dl[d].instance_name == NULL) continue;
+		if (exact ? strcmp(dl[d].instance_name, name) == 0 : swf_name_match(dl[d].instance_name, name)) return d;
+	}
+	return SIZE_MAX;
+}
+// The lowest depth in from..max of `dl` whose entry has the name, or SIZE_MAX.
+// `exact` compares with strcmp, else as names of the SWF version compare.
+size_t clipIndexNamedEntry(const DisplayObject* dl, size_t from, size_t max, const char* name, int exact)
+{
+	int plain = 1;
+	if (!g_ci_open || dl == NULL || max < CI_LIST_MIN) return ciScanNamedEntry(dl, from, max, name, exact);
+	const u32 h = ciNameHash(name, &plain);
+	if (!plain || !ciBuild()) return ciScanNamedEntry(dl, from, max, name, exact);
+	const CiList* l = ciList(dl, max);
+	if (l == NULL || !l->plain || l->max != max) return ciScanNamedEntry(dl, from, max, name, exact);
+	size_t r = SIZE_MAX;
+	for (int k = g_ci_dl_heads[(h ^ ciPtrHash(dl)) & 1023]; k != CI_NONE; k = g_ci_entries[k].next) {
+		const CiEntry* e = &g_ci_entries[k];
+		if (e->dl != dl || e->d < from || dl[e->d].char_id == 0 || dl[e->d].instance_name == NULL) continue;
+		if (exact ? strcmp(dl[e->d].instance_name, name) == 0 : swf_name_match(dl[e->d].instance_name, name)) {
+			r = e->d;
+			break;
+		}
+	}
+#ifdef SWF_CLIP_INDEX_VERIFY
+	if (r != ciScanNamedEntry(dl, from, max, name, exact)) { fprintf(stderr, "clip index: list\n"); abort(); }
+#endif
+	return r;
+}
 // MCs at index >= this threshold were just placed in the current frame's
 // process_sprite_needs_init and should not fire onEnterFrame until next frame.
 int g_enterframe_new_mc_start = -1;  // -1 = no skip
@@ -27543,7 +27744,31 @@ static inline int swf_name_first_byte_maybe(const char* a, const char* b) {
 // Removals vacated by a same-frame Place (tag.c ng_vacate_pending_removal)
 // still in the removed-depth zone; reset when that zone is finalized.
 int g_vacated_removals = 0;
+static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const char* instance_name, MovieClip* parent);
+
 static MovieClip* findOrCreateMovieClip(SWFAppContext* app_context, const char* instance_name, MovieClip* parent) {
+	if (!g_ci_open || g_vacated_removals > 0)
+		return findOrCreateMovieClipScan(app_context, instance_name, parent);
+	extern DisplayObject* display_list;
+	extern size_t max_depth;
+	MovieClip* mc = ciNamedClip(instance_name, parent, 0);
+	if (mc != NULL) {
+		// A root text field of the name with another index sets the clip up anew.
+		const size_t d = clipIndexNamedEntry(display_list, 0, max_depth, instance_name, 0);
+		if (d == SIZE_MAX || !ng_isTextFieldAtDepth(d) || ng_getTextFieldIdx(d) == mc->ng_textfield_idx)
+			return mc;
+	}
+	const int prev_count = child_mc_count;
+	const int created = mc == NULL;
+	const int open = g_ci_open;
+	g_ci_open = 0;
+	mc = findOrCreateMovieClipScan(app_context, instance_name, parent);
+	g_ci_open = open;
+	ciClipCreated(created ? mc : NULL, prev_count);
+	return mc;
+}
+
+static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const char* instance_name, MovieClip* parent) {
 	(void)app_context;  // used only in NO_GRAPHICS for TextField init
 	MovieClip* mc = NULL;
 	int is_new = 0;
@@ -46675,11 +46900,7 @@ static int mcl_missing_is_error(const char* url)
 {
     size_t n = strlen(url);
     if (n >= 4 && strcasecmp(url + n - 4, ".swf") == 0) return 1;
-#ifdef HAS_DATA_FILES
-    extern DataFileEntry* findDataFile(const char* name);
-    if (strstr(url, "://") == NULL && findDataFile(url) == NULL) return 1;
-#endif
-    return 0;
+    return swfHasDataFiles() && strstr(url, "://") == NULL && findDataFile(url) == NULL;
 }
 
 static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
@@ -64924,12 +65145,7 @@ static void stageReportedSize(ASObject* stage, double* w, double* h)
 	               && ((const uint16_t*)(uintptr_t) mode->data.numeric_value)[2] == 'S';  // "noScale"
 	swfMovieSize(w, h);
 	if (!no_scale) return;
-#ifdef VIEWPORT_WIDTH
-	*w = (double) VIEWPORT_WIDTH;
-#endif
-#ifdef VIEWPORT_HEIGHT
-	*h = (double) VIEWPORT_HEIGHT;
-#endif
+	swfViewportSize(w, h);
 #ifdef MOCK_SCREEN_WIDTH
 	ActionVar* state = getProperty(stage, "displayState", 12);
 	if (state != NULL && state->type == ACTION_STACK_VALUE_STRING && state->str_size == 10)  // "fullScreen"
@@ -88389,16 +88605,15 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 		{
 			if (args != NULL) FREE(args);
 			double v = mc->unloaded ? 0.0 : (mc->load_failed ? 0.0 : (double)mc->byte_size);
-#if defined(SWF_BYTES_LOADED) && defined(SWF_FILE_SIZE)
 			// Truncated root SWF (header length > bytes present): FP32 never
 			// finishes loading it and reports the bytes it decoded.
 			{
 				extern MovieClip root_movieclip;
+				u32 loaded;
 				if (mc == &root_movieclip && !mc->unloaded && !mc->load_failed
-				    && mc->byte_size == SWF_FILE_SIZE)
-					v = (double)SWF_BYTES_LOADED;
+				    && swfTruncatedBytesLoaded(mc->byte_size, &loaded))
+					v = (double) loaded;
 			}
-#endif
 			PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v));
 			return;
 		}
@@ -91525,7 +91740,7 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 
 	// Include bounds of dynamically-created child MCs (from child_mc_cache).
 	// This handles children created via createEmptyMovieClip + Drawing API.
-	for (int ci = 0; ci < child_mc_count; ci++) {
+	for (int ci = childClipFirst(mc); ci >= 0; ci = childClipNext(ci)) {
 		MovieClip* child = child_mc_cache[ci];
 		if (child == NULL || child->parent != mc) continue;
 		if (child->draw_has_bounds) {
@@ -91582,7 +91797,7 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 			s_hit_aabb_depth++;
 			float ux1 = 0, uy1 = 0, ux2 = 0, uy2 = 0;
 			int any = 0;
-			for (int ci = 0; ci < child_mc_count; ci++) {
+			for (int ci = childClipFirst(mc); ci >= 0; ci = childClipNext(ci)) {
 				MovieClip* child = child_mc_cache[ci];
 				if (child == NULL || child->parent != mc) continue;
 				// Skip children that are no longer present: an unloadMovie'd
@@ -91682,16 +91897,9 @@ static MovieClip* pickEntryClip(DisplayObject* e, MovieClip* parent)
 	    && swf_name_match(c->name, e->instance_name))
 		return c;
 	if (parent != NULL && parent->pick_child_epoch != g_pick_table_epoch) return NULL;
-	MovieClip* named = NULL;
-	for (int i = 0; i < child_mc_count; i++) {
-		c = child_mc_cache[i];
-		if (c == NULL || c->depth == INT_MIN) continue;
-		if (c->display_obj == (void*) e) return c;
-		if (named == NULL && parent != NULL && c->parent == parent && !c->name_displaced
-		    && !mc_is_avm1_gone_ng(c) && swf_name_match(c->name, e->instance_name))
-			named = c;
-	}
-	return named;
+	c = clipIndexOfEntry(e);
+	if (c != NULL || parent == NULL) return c;
+	return ciNamedClip(e->instance_name, parent, 1);
 }
 
 static int pickEntry(DisplayObject* e, MovieClip* c, const double m[6], const PickPoint* pt, int nest)
@@ -91752,21 +91960,17 @@ static int pickDisplayList(MovieClip* mc, DisplayObject* dl, size_t max, const d
 }
 
 // One pass over the clip table notes who has children, so that the walk need not
-// search the table once for every sprite. While `held` (a loop of picks in which
-// no script runs) the notes serve until the table grows.
-static int g_pick_table_held = 0, g_pick_table_count = -1;
-
-void actionHoldPickTable(int held)
-{
-	g_pick_table_held = held;
-	g_pick_table_count = -1;
-}
+// search the table once for every sprite. Between clipIndexBegin and clipIndexEnd
+// (a loop of picks in which no script runs) the notes serve until the table grows.
+static int g_pick_table_count = -1;
+static u32 g_pick_table_gen = 0;
 
 static void pickBegin(void)
 {
 	g_pick_epoch++;
-	if (g_pick_table_held && g_pick_table_count == child_mc_count) return;
-	g_pick_table_count = child_mc_count;
+	if (g_ci_open && g_pick_table_gen == g_ci_gen && g_pick_table_count == child_mc_count) return;
+	g_pick_table_gen = g_ci_gen;
+	g_pick_table_count = g_ci_open ? child_mc_count : -1;
 	g_pick_table_epoch++;
 	for (int i = 0; i < child_mc_count; i++) {
 		const MovieClip* c = child_mc_cache[i];
@@ -91780,7 +91984,7 @@ static void pickBegin(void)
 static int pickScriptChildren(MovieClip* mc, const double m[6], const PickPoint* pt, int nest)
 {
 	if (mc->pick_script_epoch != g_pick_table_epoch) return 0;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = childClipFirst(mc); i >= 0; i = childClipNext(i)) {
 		MovieClip* c = child_mc_cache[i];
 		if (c == NULL || c->parent != mc || c->pick_epoch == g_pick_epoch) continue;
 		if (c->depth == INT_MIN || c->unloaded || mc_is_avm1_gone_ng(c)) continue;
@@ -92508,7 +92712,7 @@ static int ng_roll_pick_order_cmp(MovieClip* a, MovieClip* b)
 static MovieClip* ng_roll_pick_topmost(float mx, float my)
 {
 	MovieClip* picked = NULL;
-	actionHoldPickTable(1);
+	const int index = clipIndexBegin();
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (!ng_roll_pick_candidate(mc)) continue;
@@ -92518,8 +92722,17 @@ static MovieClip* ng_roll_pick_topmost(float mx, float my)
 		if (picked != NULL && ng_roll_pick_order_cmp(mc, picked) <= 0) continue;
 		if (mc_hit_covers_ng(mc, mx, my)) picked = mc;
 	}
-	actionHoldPickTable(0);
+	clipIndexEnd(index);
 	return picked;
+}
+
+// The handler call of a loop that runs between clipIndexBegin and clipIndexEnd.
+static void mc_call_as2_handler_indexed(SWFAppContext* app_context, MovieClip* mc,
+	const char* name, u32 name_len, ActionVar* args, int arg_count)
+{
+	const int index = clipIndexSuspend();
+	mc_call_as2_handler_ng(app_context, mc, name, name_len, args, arg_count);
+	clipIndexResume(index);
 }
 
 // Dispatch AS2 onRollOver/onRollOut/onDragOver/onDragOut on mouse-move.
@@ -92542,6 +92755,7 @@ void actionDispatchMCMouseMove(SWFAppContext* app_context)
 	// occludes btnZ at depth 1).
 	MovieClip* roll_picked = ng_defbutton_won_pick() ? NULL : ng_roll_pick_topmost(mx, my); // s27 item 1
 
+	const int index = clipIndexBegin();   // each handler call suspends it
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc_no_mouse_handlers_ng(mc)) continue;
@@ -92582,23 +92796,24 @@ void actionDispatchMCMouseMove(SWFAppContext* app_context)
 			if (btn_down) {
 				// onDragOver fires if trackAsMenu=true OR button was pressed inside this MC
 				if (mc_get_track_as_menu_ng(mc) || mc->mc_as_pressed)
-					mc_call_as2_handler_ng(app_context, mc, "onDragOver", 10, NULL, 0);
+					mc_call_as2_handler_indexed(app_context, mc, "onDragOver", 10, NULL, 0);
 			} else {
-				mc_call_as2_handler_ng(app_context, mc, "onRollOver", 10, NULL, 0);
+				mc_call_as2_handler_indexed(app_context, mc, "onRollOver", 10, NULL, 0);
 				g_mouse_hovered_mc = mc;
 			}
 		} else if (was_inside && !now_inside) {
 			// Mouse exited this MC's hit area
 			if (btn_down) {
 				if (mc_get_track_as_menu_ng(mc) || mc->mc_as_pressed)
-					mc_call_as2_handler_ng(app_context, mc, "onDragOut", 9, NULL, 0);
+					mc_call_as2_handler_indexed(app_context, mc, "onDragOut", 9, NULL, 0);
 			} else {
-				mc_call_as2_handler_ng(app_context, mc, "onRollOut", 9, NULL, 0);
+				mc_call_as2_handler_indexed(app_context, mc, "onRollOut", 9, NULL, 0);
 				if (g_mouse_hovered_mc == mc)
 					g_mouse_hovered_mc = NULL;
 			}
 		}
 	}
+	clipIndexEnd(index);
 }
 
 // Global AS2 onMouseMove dispatch — fires on all sprite MCs that have onMouseMove handler.

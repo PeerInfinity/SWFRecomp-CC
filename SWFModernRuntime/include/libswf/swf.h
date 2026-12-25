@@ -688,6 +688,11 @@ DataFileEntry* findDataFile(const char* filename);
 void getDataFilesMaxImageDims(int* out_w, int* out_h);
 
 void swfStart(SWFAppContext* app_context);
-// The main SWF's size on disk (still compressed); 0 when the build doesn't say.
+// Values that differ from movie to movie; see libswf/movie_values.h.
 u32 swfOnDiskSize(void);
 void swfMovieSize(double* w, double* h);
+int swfViewportSize(double* w, double* h);
+double swfViewportScaleFactor(void);
+int swfTruncatedBytesLoaded(u32 byte_size, u32* loaded);
+int swfHasDataFiles(void);
+int swfSandboxLocalWithFile(void);

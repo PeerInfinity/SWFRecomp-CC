@@ -1867,28 +1867,6 @@ frame_loop_exit:
 	free(app_context->stack);
 }
 
-// SWF_ONDISK_SIZE is different for every test, so only this file may read it:
-// a large file that does (action.c, avm2_display.c) is compiled again for every
-// test instead of coming from ccache.
-u32 swfOnDiskSize(void)
-{
-#ifdef SWF_ONDISK_SIZE
-	return (u32) SWF_ONDISK_SIZE;
-#else
-	return 0;
-#endif
-}
-
-// The movie's stage in pixels. Read here for the same reason; *w and *h keep what
-// they hold when the build does not define it.
-void swfMovieSize(double* w, double* h)
-{
-#ifdef FRAME_WIDTH
-	*w = (double) FRAME_WIDTH;
-#endif
-#ifdef FRAME_HEIGHT
-	*h = (double) FRAME_HEIGHT;
-#endif
-}
+#include <libswf/movie_values.h>
 
 #endif // NO_GRAPHICS

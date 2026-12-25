@@ -5,7 +5,7 @@
 // after Math). The public surface is in actionmodern/actiondate.h;
 // everything else here is file-static.
 //
-// NOTE: MOCK_DATE_TIME is a per-test macro (#define'd from constants.h
+// NOTE: MOCK_DATE_TIME is a per-test macro (a compiler flag
 // when a test pins the "now" timestamp). It's consumed inside
 // actionDateConstruct / builtin_date_constructor via the same #ifdef
 // guards the original code used; no header change is needed.
@@ -16,12 +16,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
-#ifdef __has_include
-#  if __has_include("constants.h")
-#    include "constants.h"
-#  endif
-#endif
 
 #include <actionmodern/action_internal.h>
 #include <actionmodern/actiondate.h>

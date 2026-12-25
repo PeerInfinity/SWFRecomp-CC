@@ -3150,6 +3150,118 @@ def copy_avm2_third_party(build_dir):
                 shutil.copy2(f, build_dir)
 
 
+_INCLUDE_RE = re.compile(rb'^[ \t]*#[ \t]*(?:include|include_next|embed)[ \t]*(.*)$', re.MULTILINE)
+_HAS_INCLUDE_RE = re.compile(rb'__has_include[ \t]*\([ \t]*[<"]([^>"\n]+)[>"]')
+_C_TOKEN_RE = re.compile(
+    rb'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.DOTALL)
+
+
+_stripped = {}  # md5 of a runtime file -> its text without comments
+
+
+def _without_comments(data):
+    # Every test of a run scans the same runtime files, and stripping the large ones
+    # takes half a second, so the results are kept. Not those of a test's own files.
+    key = hashlib.md5(data).digest()
+    if _stripped.get(key) is not None:
+        return _stripped[key]
+    # Strings stay: `//` inside one is not a comment.
+    text = _C_TOKEN_RE.sub(lambda m: b" " if m.group(0)[:1] == b"/" else m.group(0), data)
+    if not _stripped:
+        for root in (SWFMODERN / "src", SWFMODERN / "include"):
+            for f in root.rglob("*.[ch]"):
+                _stripped[hashlib.md5(f.read_bytes()).digest()] = None
+    if key in _stripped:
+        _stripped[key] = text
+    return text
+
+
+class DefineScanner:
+    """Which of the per-test -D flags each source file needs.
+
+    A flag that a file does not need still changes its ccache key, so a flag that
+    differs from test to test compiles the whole runtime again. A file gets a flag
+    when the file, or any header it includes (found the way gcc finds them, in every
+    #if arm), has the macro's name anywhere outside a comment. When the scan cannot
+    follow an include it gives the file every flag: a flag too many costs a compile,
+    a flag too few would be a wrong result.
+
+    names: the macros to look for. flags: the rest of the command line, for its -I
+    directories and its other macros.
+    """
+
+    def __init__(self, names, build_dir, flags):
+        self.names = {n.encode() for n in names}
+        self.build_dir = Path(build_dir)
+        self.include_dirs = [self.build_dir / f[2:] for f in flags if f.startswith("-I")]
+        self.flag_macros = {_define_name(f).encode() for f in flags if f.startswith("-D")}
+        self._files = {}
+
+    def _find(self, name, quoted, from_dir):
+        for d in ([from_dir] if quoted else []) + self.include_dirs:
+            if (d / name).is_file():
+                return Path(os.path.normpath(d / name))
+        return None  # a system header, which knows none of our names
+
+    def _scan(self, path):
+        """(names in the file, files it includes, macros it includes, its text)"""
+        if path in self._files:
+            return self._files[path]
+        data = _without_comments(path.read_bytes())
+        found = {n for n in self.names
+                 if n in data and re.search(rb"\b" + n + rb"\b", data)}
+        includes, macros = set(), set()
+        targets = [t.strip() for t in _INCLUDE_RE.findall(data)]
+        targets += [b'"' + t + b'"' for t in _HAS_INCLUDE_RE.findall(data)]
+        for target in targets:
+            m = re.match(rb'"([^"\n]+)"|<([^>\n]+)>', target)
+            if m is None:
+                macros.add(target)
+                continue
+            name = (m.group(1) or m.group(2)).decode("utf-8", "replace")
+            inc = self._find(name, bool(m.group(1)), path.parent)
+            if inc is not None:
+                includes.add(inc)
+        self._files[path] = (found, includes, macros, data)
+        return self._files[path]
+
+    def needed(self, src):
+        """The names that src or its headers use, as a set of str."""
+        names, macros, todo, seen = set(), set(), [Path(src)], set()
+        while todo:
+            path = todo.pop()
+            if path in seen:
+                continue
+            seen.add(path)
+            found, includes, file_macros, _ = self._scan(path)
+            names |= found
+            macros |= file_macros
+            todo += includes
+            if todo or not macros:
+                continue
+            # `#include MACRO`: follow each value the files seen so far give it. With
+            # none, the macro is not defined and the #include is in a dead #if arm
+            # (o1heap.c), or a system header defines it and names a system header.
+            for macro in macros:
+                if macro in self.flag_macros or not re.fullmatch(rb"\w+", macro):
+                    return {n.decode() for n in self.names}
+                define = re.compile(
+                    rb"^[ \t]*#[ \t]*define[ \t]+" + macro + rb"\b(.*)$", re.MULTILINE)
+                for user in seen:
+                    for value in define.findall(self._scan(user)[3]):
+                        m = re.match(rb'\s*["<]([^">\n]+)[">]', value)
+                        if m is None:
+                            return {n.decode() for n in self.names}
+                        inc = self._find(m.group(1).decode("utf-8", "replace"), True, path.parent)
+                        if inc is not None and inc not in seen:
+                            todo.append(inc)
+        return {n.decode() for n in names}
+
+
+def _define_name(flag):
+    return flag[2:].split("=", 1)[0]
+
+
 def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_image_comparisons=False, asan=False, use_ccache=True):
     """Compile generated C code with runtime into native binary.
 
@@ -3447,13 +3559,18 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
 
     # Compile
     inc = SWFMODERN / "include"
+    # Per-test defines, each given only to the files that name it (DefineScanner).
     extra_defines = []
+    # The same, but SWFRECOMP_EXTRA_DEFINES can override them.
+    early_defines = []
+    # Defines every file gets.
+    global_defines = []
     # Opt-in extra compile defines (space-separated -DFOO tokens), e.g.
     # SWFRECOMP_EXTRA_DEFINES="-DAVM2_SLOT_VERIFY" to validate the compile-time
     # slot-specialization numbering against the runtime resolve.
     _extra = os.environ.get("SWFRECOMP_EXTRA_DEFINES", "").strip()
     if _extra:
-        extra_defines.extend(_extra.split())
+        global_defines.extend(_extra.split())
     mock_time = get_mock_date_time(test_dir)
     if mock_time is None:
         # Default mock time matches Ruffle's deterministic mode:
@@ -3511,8 +3628,8 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
             swf_file_size = struct.unpack("<I", swf_header[4:8])[0]
         else:
             swf_file_size = test_swf.stat().st_size
-        # These sizes differ for every test. Only small files may read them
-        # (swf.c, swf_core.c): a runtime file that does misses ccache on every
+        # These sizes differ for every test. Only libswf/movie_values.h, swf.c and
+        # swf_core.c may read them: a runtime file that does misses ccache on every
         # test. action.c did on 2026-12-24, and CI ran into its step timeouts.
         extra_defines.append(f"-DSWF_FILE_SIZE={swf_file_size}")
         _avail = _swf_available_len(test_swf)
@@ -3538,13 +3655,13 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
         # tells render_webgpu.c to skip SDL3 / browser paths.
         mode_defines = ["-DUSE_WEBGPU", "-DOFFSCREEN_RENDER", "-DNDEBUG"]
         if has_image_comparisons:
-            mode_defines.append("-DHEADLESS_RENDER_ENABLED")
+            early_defines.append("-DHEADLESS_RENDER_ENABLED")
         # Stage quality -> MSAA sample count (render_webgpu.c). Only emitted when
         # it differs from the runtime default of 4, so every quality != "low"
         # test keeps a byte-identical compile command (and its ccache entry).
         msaa_samples = get_msaa_samples(test_dir)
         if msaa_samples != 4:
-            mode_defines.append(f"-DMSAA_SAMPLES={msaa_samples}")
+            early_defines.append(f"-DMSAA_SAMPLES={msaa_samples}")
         mode_includes = [
             f"-I{inc}/rendering",
             f"-I{STB_DIR}",
@@ -3593,7 +3710,7 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
         mode_defines = ["-DNO_GRAPHICS"]
         # Nothing is drawn, but scripts can read the stage quality.
         if get_msaa_samples(test_dir) == 1:
-            mode_defines.append("-DMSAA_SAMPLES=1")
+            early_defines.append("-DMSAA_SAMPLES=1")
 
     # Archipelago (opt-in via WITH_AP=1): define WITH_AP + add APCpp include for
     # the C sources, and collect the prebuilt static libs for the link step.
@@ -3678,11 +3795,11 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
     # command line is identical across runs (no random tmpdir name embedded in
     # -I or source path). Combined with -ffile-prefix-map, this lets ccache
     # see identical preprocessed output across independent test builds.
+    early_defines.append(f"-DMAX_FRAMES={num_frames}")
     common_flags = [
         *mode_defines,
-        f"-DMAX_FRAMES={num_frames}",
         "-D_POSIX_C_SOURCE=200809L",
-        *extra_defines,
+        *global_defines,
         "-I.",
         f"-I{inc}",
         f"-I{inc}/actionmodern",
@@ -3744,15 +3861,21 @@ def compile_native(test_dir, num_frames, build_dir, mode="no-graphics", has_imag
     #      onClipEvent(load) order differs (avm1/duplicate_movie_clip).
     # Confirm harness passes with tools/browser-test/child_probe/.
     browser_tus = set(filter(None, os.environ.get("SWF_BROWSER_ARMS_TU", "").split(",")))
-    browser_flags = [f for f in common_flags
-                     if f not in ("-DOFFSCREEN_RENDER", "-DHEADLESS_RENDER_ENABLED")]
+    browser_flags = [f for f in common_flags if f != "-DOFFSCREEN_RENDER"]
+    scanner = DefineScanner(
+        {_define_name(f) for f in early_defines + extra_defines}, build_dir, common_flags)
 
     objects = []
     try:
         for src in sources:
             obj = src.with_suffix(".o")
             objects.append(obj)
-            _flags = browser_flags if (src.name in browser_tus and "-DOFFSCREEN_RENDER" in common_flags) else common_flags
+            _browser = src.name in browser_tus and "-DOFFSCREEN_RENDER" in common_flags
+            _needed = scanner.needed(src)
+            _flags = [*(f for f in early_defines if _define_name(f) in _needed
+                        and not (_browser and f == "-DHEADLESS_RENDER_ENABLED")),
+                      *(browser_flags if _browser else common_flags),
+                      *(f for f in extra_defines if _define_name(f) in _needed)]
             # The Flex framework inside a `.swz` is ~20 MB of generated C in one
             # file: 187 s at -O2, 45 s at -O0. The tests only look classes up.
             if "_swz_" in src.name and src.name.endswith("_methods.c"):

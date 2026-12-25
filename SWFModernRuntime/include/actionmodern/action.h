@@ -311,6 +311,16 @@ void actionReplayConstructParams(SWFAppContext* app_context, MovieClip* mc);
 // actionSetTarget("") resets to base_clip, not root.
 void actionSetBaseClip(MovieClip* mc);
 MovieClip* actionGetBaseClip(void);
+// Lookup index of the mouse walks (action.c, below child_mc_cache). It serves
+// between Begin and End; a script call in between goes inside Suspend/Resume.
+int clipIndexBegin(void);
+void clipIndexEnd(int prev);
+int clipIndexSuspend(void);
+void clipIndexResume(int prev);
+void clipIndexClipLinked(const MovieClip* mc);
+MovieClip* clipIndexOfEntry(const DisplayObject* e);
+size_t clipIndexNamedEntry(const DisplayObject* dl, size_t from, size_t max, const char* name, int exact);
+
 // Create or find a cached MovieClip by instance name
 MovieClip* actionFindOrCreateMovieClip(SWFAppContext* app_context, const char* instance_name, MovieClip* parent);
 // Initialize default textfield properties on a clone of a dynamic textfield

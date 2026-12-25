@@ -7069,8 +7069,10 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				// Set it here as the latest convenient point where both pointers are
 				// known. Safe to set unconditionally: in graphics-native this just
 				// overwrites with the same value process_sprite_needs_init already set.
-				if (sprite_mc != NULL && sprite_mc->display_obj == NULL)
+				if (sprite_mc != NULL && sprite_mc->display_obj == NULL) {
 					sprite_mc->display_obj = (void*)obj;
+					clipIndexClipLinked(sprite_mc);
+				}
 
 				// Ruffle's mouse_pick_avm1 returns the topmost button-mode MC
 				// when its hit area contains the mouse. If this sprite is
@@ -7251,6 +7253,8 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 		obj->button_state = new_state;
 		obj->sticky_char_id = obj->char_id;
 		obj->sticky_button_state = new_state;
+		// A state change places children and runs scripts.
+		const int index = old_state != new_state ? clipIndexSuspend() : 0;
 
 		// On state change, re-populate the button's persistent display list
 		// with the new state's children (shapes, sprites, etc.). Skipped for
@@ -7476,6 +7480,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 			if (!mc_enabled)
 			{
 				obj->button_prev_state = old_state;
+				clipIndexResume(index);
 				continue;
 			}
 
@@ -7609,6 +7614,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 #endif // browser-WASM only (other modes fire via the AABB dispatch path)
 
 		obj->button_prev_state = old_state;
+		if (old_state != new_state) clipIndexResume(index);
 	}
 }
 
@@ -7699,8 +7705,7 @@ int ng_update_button_states(SWFAppContext* app_context)
 	memcpy(saved_path, g_btn_path, sizeof(saved_path));
 
 	// PICK (no script runs in it)
-	extern void actionHoldPickTable(int held);
-	actionHoldPickTable(1);
+	const int index = clipIndexBegin();
 	g_btn_phase = BTN_PHASE_PICK;
 	g_btn_pick_obj = NULL;
 	g_btn_pick_sprite = NULL;
@@ -7712,7 +7717,6 @@ int ng_update_button_states(SWFAppContext* app_context)
 		identity, &root_movieclip, NULL, &unit_hover);
 	g_btn_path_n = 0;
 	ng_update_button_states_attached(app_context, &unit_hover);
-	actionHoldPickTable(0);
 	int found_hover = g_btn_pick_key_n > 0;
 	// s27 w1-avm1-leftovers (item 1): publish the outermost pick's winner so
 	// action.c's AS-handler clip dispatch (actionDispatchMCPress /
@@ -7740,6 +7744,7 @@ int ng_update_button_states(SWFAppContext* app_context)
 		ng_update_button_states_attached(app_context, &enter_hover);
 	}
 
+	clipIndexEnd(index);
 	g_btn_phase = saved_phase;
 	g_btn_pick_obj = saved_obj;
 	g_btn_pick_sprite = saved_sprite;
@@ -13062,6 +13067,14 @@ int ng_compute_droptarget(float stage_x_twips, float stage_y_twips,
 // Called from swf_core.c's input_events_deliver on EV_MOUSE_DOWN_LEFT / UP_LEFT,
 // and from swf.c's per-tick mouse handler in browser-WASM.
 
+// A clip action of a walk that runs between clipIndexBegin and clipIndexEnd.
+static void clip_action_indexed(SWFAppContext* app_context, const ClipAction* ca)
+{
+	const int index = clipIndexSuspend();
+	ca->action(app_context);
+	clipIndexResume(index);
+}
+
 // Recursive helper for dispatch_clip_event_press — walks into nested sprite
 // display lists to find entries with CLIP_EVENT_PRESS clip actions.
 static void dispatch_clip_event_press_dl(SWFAppContext* app_context,
@@ -13137,7 +13150,7 @@ static void dispatch_clip_event_press_dl(SWFAppContext* app_context,
 					}
 					for (size_t a = 0; a < obj->clip_action_count; a++) {
 						if (obj->clip_actions[a].event_flags & CLIP_EVENT_PRESS)
-							obj->clip_actions[a].action(app_context);
+							clip_action_indexed(app_context, &obj->clip_actions[a]);
 					}
 					actionSetCurrentContext(saved_ctx);
 				}
@@ -13168,10 +13181,12 @@ void dispatch_clip_event_press(SWFAppContext* app_context)
 	float my = app_context->mouse.stage_y;  // twips
 
 	// Walk root display list with identity transform
+	const int index = clipIndexBegin();
 	dispatch_clip_event_press_dl(app_context,
 		display_list, max_depth,
 		1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
 		mx, my, &root_movieclip);
+	clipIndexEnd(index);
 }
 
 // Recursive helper for dispatch_clip_event_release — walks into nested sprite
@@ -13195,7 +13210,7 @@ static void dispatch_clip_event_release_dl(SWFAppContext* app_context,
 			}
 			for (size_t a = 0; a < obj->clip_action_count; a++) {
 				if (obj->clip_actions[a].event_flags & CLIP_EVENT_RELEASE)
-					obj->clip_actions[a].action(app_context);
+					clip_action_indexed(app_context, &obj->clip_actions[a]);
 			}
 			actionSetCurrentContext(saved_ctx);
 		}
@@ -13219,8 +13234,10 @@ static void dispatch_clip_event_release_dl(SWFAppContext* app_context,
 
 void dispatch_clip_event_release(SWFAppContext* app_context)
 {
+	const int index = clipIndexBegin();
 	dispatch_clip_event_release_dl(app_context,
 		display_list, max_depth, &root_movieclip);
+	clipIndexEnd(index);
 }
 
 // ---------------------------------------------------------------------------
@@ -13306,7 +13323,7 @@ static void dispatch_clip_event_roll_dl(SWFAppContext* app_context,
 				}
 				for (size_t a = 0; a < obj->clip_action_count; a++) {
 					if (obj->clip_actions[a].event_flags & fire_flag)
-						obj->clip_actions[a].action(app_context);
+						clip_action_indexed(app_context, &obj->clip_actions[a]);
 				}
 				actionSetCurrentContext(saved_ctx);
 			}
@@ -13335,10 +13352,12 @@ void dispatch_clip_event_roll(SWFAppContext* app_context)
 	float my = app_context->mouse.stage_y;  // twips
 	int btn_down = app_context->mouse.button_down;
 
+	const int index = clipIndexBegin();
 	dispatch_clip_event_roll_dl(app_context,
 		display_list, max_depth,
 		1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
 		mx, my, btn_down, &root_movieclip);
+	clipIndexEnd(index);
 }
 
 // ---------------------------------------------------------------------------
@@ -13415,8 +13434,10 @@ static void clip_event_flag_collect(SWFAppContext* app_context, ClipFlagList* ou
 void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag)
 {
 	ClipFlagList list = {0};
+	const int index = clipIndexBegin();
 	clip_event_flag_collect(app_context, &list, display_list, max_depth, flag,
 	    &root_movieclip);
+	clipIndexEnd(index);
 	for (size_t i = 0; i < list.n; i++)
 	{
 		ClipFlagEntry* e = &list.v[i];

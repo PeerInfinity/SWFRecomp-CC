@@ -25,6 +25,7 @@
 #include <avm2/avm2_globals.h>
 #include <avm2/avm2_main.h>
 #include <avm2/avm2_object.h>
+#include <libswf/swf.h>
 #include <memory/heap.h>
 #include <avm2/avm2_ops.h>
 // swf_log_navigate / SWF_LOG_FETCH_ENABLED: the Ruffle test-navigator request
@@ -6980,16 +6981,10 @@ static void register_security(Avm2Context* ctx)
 // SWF's own stage box is the screen.
 static double capabilities_screen_dim(int vertical)
 {
-#if defined(VIEWPORT_WIDTH) && defined(VIEWPORT_HEIGHT)
-	double v = vertical ? (double) VIEWPORT_HEIGHT : (double) VIEWPORT_WIDTH;
-#else
-	double v = vertical
-		? (double) (avm2_generated_stage_rect[3] - avm2_generated_stage_rect[2]) / 20.0
-		: (double) (avm2_generated_stage_rect[1] - avm2_generated_stage_rect[0]) / 20.0;
-#endif
-#ifdef VIEWPORT_SCALE_FACTOR
-	v /= (double) (VIEWPORT_SCALE_FACTOR);
-#endif
+	double w = (double) (avm2_generated_stage_rect[1] - avm2_generated_stage_rect[0]) / 20.0;
+	double h = (double) (avm2_generated_stage_rect[3] - avm2_generated_stage_rect[2]) / 20.0;
+	swfViewportSize(&w, &h);
+	double v = (vertical ? h : w) / swfViewportScaleFactor();
 	return floor(v + 0.5);
 }
 
