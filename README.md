@@ -60,7 +60,7 @@ every run; [`check_readme_figures.py`](SWFRecompDocs/scripts/check_readme_figure
 
 <!-- readme-figures: checked by SWFRecompDocs/scripts/check_readme_figures.py; keep the bold numbers' wording -->
 **Ruffle's corpus** (every upstream suite, `from_shumway/avm1` counted inside `from_shumway`): **4,861 graded trace
-rows**. This project's own `regression` suite adds **484** rows, so the results table totals **5,345** rows.
+rows**. This project's own `regression` suite adds **503** rows, so the results table totals **5,364** rows.
 A row is a test, or one
 per-version variant of a test: a test whose `[subtests]` differ only by player version or `allow_networking` is graded
 once per variant, as `<test>` (the highest version) plus one `<test>__<variant>` row for each other variant
@@ -79,10 +79,10 @@ normalizes line endings. Tests whose `test.toml` has an `[approximations]` secti
 numbers within that section's epsilon and `number_patterns`, as Ruffle's own runner does.
 
 **This project's own [`regression`](ruffle-tests/tests/swfs/regression/README.md) suite**, kept apart because we
-wrote it: 484 of its 484 rows pass.
+wrote it: 503 of its 503 rows pass.
 
 - `ruffle_matched` is **not** a Flash pass. Most of those rows have Flash-captured goldens and are real gaps.
-- Rendered-pixel comparisons (a separate `images=true` run, 2026-12-24): about 83% of ~750 comparisons pass. Many
+- Rendered-pixel comparisons (a separate `images=true` run, 2026-12-24): about 88% of ~760 comparisons pass. Many
   of the reference PNGs are Ruffle's own renders, not Flash captures.
 - The current state of every track, with what is still worth doing:
   [`SWFRecompDocs/plans/PROJECT_STATE.md`](SWFRecompDocs/plans/PROJECT_STATE.md). Work ruled not worth doing, each
