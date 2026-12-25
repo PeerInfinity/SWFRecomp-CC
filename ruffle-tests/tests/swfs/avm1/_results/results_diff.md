@@ -1,44 +1,36 @@
 # Ruffle Test Results Diff
 
-**Previous:** `4ac92a1551ff` (2026-12-24T13:10:15.832262+00:00)
-**Current:** `b2dad8083129` (2026-12-24T23:14:15.256515+00:00)
+**Previous:** `b2dad8083129` (2026-12-24T23:14:15.256515+00:00)
+**Current:** `ac363c83e466` (2026-12-25T00:48:09.884835+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 869 | 874 | +5 |
+| Passing | 874 | 876 | +2 |
 | Total | 882 | 882 | 0 |
-| Pass rate | 98.5% | 99.1% | +0.6% |
-| Mismatched lines | 10512 | 4181 | -6331 |
-|   Decreased | | | -6345 |
-|   Increased | | | +14 |
+| Pass rate | 99.1% | 99.3% | +0.2% |
+| Mismatched lines | 4181 | 3841 | -340 |
+|   Decreased | | | -368 |
+|   Increased | | | +28 |
 
-## Newly Passing (6)
+## Newly Passing (3)
 
 | Test | Previous Status | Lines (prev) | Lines (now) |
 |------|----------------|--------------|-------------|
-| `date` | output_mismatch | 6289/6335 | 6335/6335 |
-| `edittext_onscroller` | ruffle_matched | 6/14 | 14/14 |
-| `global_proto_decls` | output_mismatch | 1610/4562 | 4562/4562 |
-| `set_property_values/swf4` | output_mismatch | 346/1571 | 1571/1571 |
-| `target_paths/swf5` | ruffle_matched | 200/854 | 854/854 |
-| `target_paths/swf6` | ruffle_matched | 200/854 | 854/854 |
+| `asnative_instrument` | ruffle_matched | 1/173 | 173/173 |
+| `external_interface_monkeypatch` | output_mismatch | 4/139 | 139/139 |
+| `netconnection_deserialize_amf0/array_constructor_unavailable` | output_mismatch | 20/22 | 22/22 |
 
 ## Newly Failing (1)
 
 | Test | New Status | Lines (prev) | Lines (now) |
 |------|-----------|--------------|-------------|
-| `netconnection_deserialize_amf0/array_constructor_unavailable` | output_mismatch | 22/22 | 20/22 |
+| `get_variable_in_scope` | output_mismatch | 29/29 | 1/29 |
 
-## Status Changed (1)
-
-| Test | Previous | Current | Lines (prev) | Lines (now) |
-|------|----------|---------|--------------|-------------|
-| `global_proto_decls_delete` | output_mismatch | ruffle_matched | 476/4158 | 1282/4158 |
-
-## Line Count Changed (1)
+## Line Count Changed (2)
 
 | Test | Status | Lines (prev) | Lines (now) | Diff |
 |------|--------|--------------|-------------|------|
-| `global_instance_decls` | ruffle_matched | 37/758 | 25/758 | +12 |
+| `global_instance_decls` | ruffle_matched | 25/758 | 80/758 | -55 |
+| `globals_monkeypatch` | output_mismatch | 49/306 | 53/306 | -4 |
