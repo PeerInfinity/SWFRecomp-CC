@@ -111,6 +111,15 @@ static inline uint32_t cpu_premul(uint32_t c)
 	return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
+// A gradient's ramp entry is premultiplied as floor(c * (a + 1) / 256) (Flash
+// Player 32, regression/avm2_draw_translucent_gradient).
+static inline uint32_t cpu_premul_ramp(uint32_t c)
+{
+	const uint32_t a = c >> 24;
+	return (a << 24) | ((((c >> 16) & 0xFF) * (a + 1) >> 8) << 16)
+	     | ((((c >> 8) & 0xFF) * (a + 1) >> 8) << 8) | ((c & 0xFF) * (a + 1) >> 8);
+}
+
 // Premultiplied source-over (avm2_bitmap.c blend_over): src on top of dest.
 static inline uint32_t cpu_blend_over(uint32_t dest, uint32_t src)
 {
@@ -686,7 +695,7 @@ static void raster_tri_aa(RasterCtx* R,
 				}
 				straight = sampled;
 			}
-			uint32_t pm = cpu_premul(straight);
+			uint32_t pm = R->bmp == NULL && R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul(straight);
 			uint32_t* q = srow + (size_t) (px - ox) * 4;
 			for (int s = 0; s < 4; s++)
 				if (mask & (1 << s)) q[s] = cpu_paint_over(q[s], pm);
@@ -785,7 +794,7 @@ static void raster_tri(RasterCtx* R,
 				}
 				straight = sampled;
 			}
-			row[px] = cpu_paint_over(row[px], cpu_premul(straight));
+			row[px] = cpu_paint_over(row[px], R->bmp == NULL && R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul(straight));
 		}
 	}
 }

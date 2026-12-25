@@ -18225,6 +18225,24 @@ void tagSetColorMatrixLive(SWFAppContext* app_context, size_t depth)
 		display_list[depth].cm_live = 1;
 }
 
+// The fold rounds the recoloured paint; Flash's filter runs in integers, by pairs of
+// pixels (flash_color_matrix.h; Flash Player 32, visual/filters/color_matrix). Graded
+// builds therefore run a folded matrix as the filter pass it is, wherever that keeps
+// Flash's order: not for a sprite that has a colour transform of its own, which its
+// children carry. A real-time build keeps the fold: the pass costs a layer.
+static void cm_unfold(DisplayObject* obj, int own_cxform)
+{
+#if EXACT_BLEND && !defined(NO_GRAPHICS)
+	const int t = dictionary[obj->char_id].type;
+	if (own_cxform && t != CHAR_TYPE_SHAPE && t != CHAR_TYPE_MORPH_SHAPE) return;
+	obj->cxform_id = obj->cm_plain_cxform_id;
+	obj->cm_folded = 0;
+	obj->cm_live = 1;
+#else
+	(void) obj; (void) own_cxform;
+#endif
+}
+
 // s27 w2-applyfilter-cm: emitted after the filter list of a placement whose
 // ColorMatrixFilters the recompiler FOLDED into its cxform; `plain_cxform_id`
 // is the placement's cxform without them (0 = none). Flash/Ruffle
@@ -18240,8 +18258,10 @@ void tagSetColorMatrixFolded(SWFAppContext* app_context, size_t depth, u32 plain
 #endif
 	if (depth <= max_depth)
 	{
-		display_list[depth].cm_folded = 1;
-		display_list[depth].cm_plain_cxform_id = ng_rebaseCxformId(plain_cxform_id);
+		DisplayObject* obj = &display_list[depth];
+		obj->cm_folded = 1;
+		obj->cm_plain_cxform_id = ng_rebaseCxformId(plain_cxform_id);
+		cm_unfold(obj, plain_cxform_id != 0);
 	}
 }
 

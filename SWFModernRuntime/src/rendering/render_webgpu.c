@@ -12,6 +12,7 @@
 #include <common.h>
 #include <render_webgpu.h>
 #include <stroke_snap.h>
+#include <flash_color_matrix.h>
 #include <swf.h>
 #include <heap.h>
 
@@ -1034,6 +1035,35 @@ BITMAP_OBJ_OUT
 "  return c;\n"
 "}\n"
 ;
+
+#if MSAA_SAMPLES == 1 && EXACT_BLEND
+#define OVER_ON 1
+// quality=LOW: Flash blends stored + ((below * (256 - a)) >> 8), where the blend
+// unit rounds below * (255 - a) / 255 (Flash Player 32: see over_draw). `stored` is
+// floor(c * (a + 1) / 256) for a ramp entry, round(c * a / 255) for all else.
+// Appended to fragment_wgsl; over_tex = the target as it was.
+static const char* over_wgsl =
+"@group(3) @binding(0) var over_tex: texture_2d<f32>;\n"
+"fn flash_over(p: vec3u, a: u32, at: vec4f) -> vec4f {\n"
+"  let d = vec4u(round(textureLoad(over_tex, vec2i(at.xy), 0) * 255.0));\n"
+"  return vec4f(min(vec4u(p, a) + ((d * (256u - a)) >> vec4u(8u)), vec4u(255u))) / 255.0;\n"
+"}\n"
+"@fragment\n"
+"fn fs_over(in: FragmentInput) -> @location(0) vec4f {\n"
+"  let c = shade_main(in);\n"
+"  let a = u32(round(c.a * 255.0));\n"
+"  let k = vec3u(round(c.rgb * 255.0));\n"
+"  if ((in.v_style_type & 0xF0u) == 0x10u && (in.v_style_type & 0x800u) == 0u) { return flash_over((k * (a + 1u)) >> vec3u(8u), a, in.position); }\n"
+"  return flash_over((k * a + 127u) / 255u, a, in.position);\n"
+"}\n"
+"@fragment\n"
+"fn fs_over_premul(in: FragmentInput) -> @location(0) vec4f {\n"
+"  let c = shade_main(in);\n"
+"  return flash_over(vec3u(round(c.rgb * 255.0)), u32(round(c.a * 255.0)), in.position);\n"
+"}\n";
+#else
+#define OVER_ON 0
+#endif
 
 static const char* compute_wgsl =
 "@group(0) @binding(0) var<storage, read> gradmats: array<mat4x4f>;\n"
@@ -3525,6 +3555,88 @@ static WGPURenderPipeline draw_pipeline(const WebGPURenderContext* ctx, int sten
 	return stencil ? ctx->stencil_test_pipeline : ctx->render_pipeline;
 }
 
+// What the bound pipeline does with colour: 0 = something else (a blend mode, a
+// mask), 1 = straight over, 2 = premultiplied over.
+static int g_over_kind = 0;
+#if OVER_ON
+static WGPUTextureView g_pass_view, g_pass_msaa, g_pass_ds;
+static int g_nested_filter_level;
+static int turned_layer_open(void);
+static void restore_draw_pipeline(WebGPURenderContext* ctx);
+static void bind_premul_pipeline(WebGPURenderContext* ctx);
+static void begin_group_pass_on(WebGPURenderContext* ctx, WGPUTextureView view, WGPUTextureView msaa_view, WGPUTextureView ds_view);
+static void over_note_cxform(u32 slot, const float* cx);
+#endif
+#if OVER_ON
+static struct
+{
+	WGPURenderPipeline pipeline[2][2];   // [premultiplied][stencil test]
+	WGPUBindGroupLayout bgl;
+	WGPUTexture tex;                     // the copy of the target
+	WGPUBindGroup bg;
+	u32 w, h;
+	u32 copies;                          // in this frame
+} g_over;
+#define OVER_COPIES_MAX 512              // then the blend unit does the rest
+
+// `rp`: the description of the ordinary draw pipelines.
+static void over_create_pipelines(WebGPURenderContext* ctx, WGPURenderPipelineDescriptor rp,
+                                  const WGPUDepthStencilState* normal, const WGPUDepthStencilState* test)
+{
+	WGPUBindGroupLayoutEntry e = {0};
+	e.visibility = WGPUShaderStage_Fragment;
+	e.texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
+	e.texture.viewDimension = WGPUTextureViewDimension_2D;
+	WGPUBindGroupLayoutDescriptor bd = {0};
+	bd.entryCount = 1;
+	bd.entries = &e;
+	g_over.bgl = wgpuDeviceCreateBindGroupLayout(ctx->device, &bd);
+	WGPUBindGroupLayout bgls[4] = { ctx->vertex_storage_bgl, ctx->vertex_uniform_bgl, ctx->fragment_sampler_bgl, g_over.bgl };
+	WGPUPipelineLayoutDescriptor pd = {0};
+	pd.bindGroupLayoutCount = 4;
+	pd.bindGroupLayouts = bgls;
+	WGPUPipelineLayout layout = wgpuDeviceCreatePipelineLayout(ctx->device, &pd);
+
+	const size_t n = strlen(fragment_wgsl), m = strlen(over_wgsl);
+	char* text = (char*) malloc(n + m + 1);
+	assert(text != NULL);
+	memcpy(text, fragment_wgsl, n);
+	memcpy(text + n, over_wgsl, m + 1);
+	WGPUShaderModule module = create_shader(ctx->device, text, "over_shader");
+	free(text);
+
+	WGPUColorTargetState ct = {0};
+	ct.format = ctx->surface_format;
+	ct.writeMask = WGPUColorWriteMask_All;
+	WGPUFragmentState fs = {0};
+	fs.module = module;
+	fs.targetCount = 1;
+	fs.targets = &ct;
+	rp.layout = layout;
+	rp.fragment = &fs;
+	for (int k = 0; k < 4; k++)
+	{
+		fs.entryPoint = (k >> 1) ? WGPU_LABEL("fs_over_premul") : WGPU_LABEL("fs_over");
+		rp.label = WGPU_LABEL("over_pipeline");
+		rp.depthStencil = (k & 1) ? test : normal;
+		g_over.pipeline[k >> 1][k & 1] = wgpuDeviceCreateRenderPipeline(ctx->device, &rp);
+		assert(g_over.pipeline[k >> 1][k & 1] != NULL);
+	}
+	wgpuShaderModuleRelease(module);
+	wgpuPipelineLayoutRelease(layout);
+}
+
+static void over_free(void)
+{
+	for (int k = 0; k < 4; k++)
+		if (g_over.pipeline[k >> 1][k & 1]) wgpuRenderPipelineRelease(g_over.pipeline[k >> 1][k & 1]);
+	if (g_over.bg) wgpuBindGroupRelease(g_over.bg);
+	if (g_over.tex) wgpuTextureRelease(g_over.tex);
+	if (g_over.bgl) wgpuBindGroupLayoutRelease(g_over.bgl);
+	memset(&g_over, 0, sizeof(g_over));
+}
+#endif
+
 // ---------------------------------------------------------------------------
 // create_pipelines: render pipeline + compute pipeline
 // ---------------------------------------------------------------------------
@@ -3943,6 +4055,9 @@ static void create_pipelines(WebGPURenderContext* ctx)
 		assert(ctx->blend_premul_stencil_pipeline != NULL);
 		rp_desc.depthStencil = &ds_normal;
 	}
+#if OVER_ON
+	over_create_pipelines(ctx, rp_desc, &ds_normal, &ds_test);
+#endif
 
 	wgpuShaderModuleRelease(vs_module);
 	wgpuShaderModuleRelease(fs_module);
@@ -4465,6 +4580,10 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 	rp_desc.depthStencilAttachment = &ds_att;
 
 	ctx->render_pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
+	g_over_kind = 1;
+#if OVER_ON
+	g_over.copies = 0;
+#endif
 
 	// Bind pipeline and static bind groups
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, draw_pipeline(ctx, 0));
@@ -7874,6 +7993,265 @@ static void filter_ext_note_draw(const WebGPURenderContext* ctx, size_t offset, 
 	}
 }
 
+#if OVER_ON
+// ---------------------------------------------------------------------------
+// over_* — translucent paint at quality=LOW in Flash's integers (over_wgsl).
+// The rule holds for every channel of a translucent Bitmap in the Flash Player 32
+// capture of avm2/bitmapdata_applyfilter_colormatrix and of the gradients in
+// regression/avm2_draw_translucent_gradient. The shader has to read what it paints
+// on, so the pass is closed and the target copied before a translucent run of
+// triangles; opaque ones are drawn as ever. SWF_EXACT_BLEND=0 turns it off.
+// ---------------------------------------------------------------------------
+static float (*over_cx)[2] = NULL;   // per colour-transform slot: alpha times, plus
+static size_t over_cx_n = 0;
+
+static void over_note_cxform(u32 slot, const float* cx)
+{
+	if (slot >= over_cx_n)
+	{
+		const size_t n = ((size_t) slot + 1) * 2;
+		float (*p)[2] = (float (*)[2]) realloc(over_cx, n * sizeof(*p));
+		if (p == NULL) return;
+		for (size_t i = over_cx_n; i < n; i++) p[i][0] = NAN;   // not written
+		over_cx = p;
+		over_cx_n = n;
+	}
+	over_cx[slot][0] = cx[15];
+	over_cx[slot][1] = cx[19];
+}
+
+static u8 over_dyn_ramp[MAX_DYNAMIC_GRADIENTS];   // 1 = not opaque
+
+static u8 over_ramp_alpha(const u8* ramp)
+{
+	for (int i = 0; i < 256; i++) if (ramp[4 * i + 3] != 0xFF) return 1;
+	return 0;
+}
+
+static int over_ramp_clear(const WebGPURenderContext* ctx, u32 id)
+{
+	static u8* known = NULL;   // static ramps: 0 = not looked at, 1 = opaque, 2 = not
+	if (id >= ctx->static_gradient_count)
+		return id - ctx->static_gradient_count >= MAX_DYNAMIC_GRADIENTS || over_dyn_ramp[id - ctx->static_gradient_count];
+	if (known == NULL && (known = (u8*) calloc(ctx->static_gradient_count, 1)) == NULL) return 1;
+	if (known[id] == 0) known[id] = (u8) (1 + over_ramp_alpha((const u8*) ctx->gradient_data + (size_t) id * 1024));
+	return known[id] == 2;
+}
+
+// Whether a triangle of style (sx, sy) can let through what is below it.
+static int over_see_through(const WebGPURenderContext* ctx, u32 sx, u32 sy, u32 cxform_id)
+{
+	const u32 id = sy & 0xFFFFu;
+	float mul = 1.0f, add = 0.0f, a = 1.0f;
+	if (cxform_id < over_cx_n && !isnan(over_cx[cxform_id][0])) { mul = over_cx[cxform_id][0]; add = over_cx[cxform_id][1]; }
+	else if (ctx->cxform_data != NULL && ((size_t) cxform_id + 1) * 80 <= ctx->cxform_data_size)
+	{
+		const float* c = (const float*) ctx->cxform_data + (size_t) cxform_id * 20;
+		mul = c[15]; add = c[19];
+	}
+	if (mul + add < 0.999f) return 1;
+	if (((sx >> 20) & 0xFFu) != 0) return 1;    // LOWQ_LOST_FS
+	if ((sx & 0xF0u) == 0x10u) return over_ramp_clear(ctx, id);
+	if ((sx & 0xFFu) != 0) return 1;            // a bitmap: not looked at
+	const float* c = NULL;
+	if (id >= ctx->dynamic_color_base)
+	{
+		if (ctx->dyn_color_staging != NULL && id - ctx->dynamic_color_base < MAX_DYNAMIC_RECTS)
+			c = ctx->dyn_color_staging + (size_t) (id - ctx->dynamic_color_base) * 4;
+	}
+	else if (ctx->color_data != NULL && ((size_t) id + 1) * 16 <= ctx->color_data_size)
+		c = (const float*) ctx->color_data + (size_t) id * 4;
+	if (c != NULL) a = c[3];
+	return a * mul + add < 0.999f;
+}
+
+// The texture the open pass draws on, or NULL if it cannot be copied.
+static WGPUTexture over_target(const WebGPURenderContext* ctx)
+{
+	if (turned_layer_open() || g_nested_filter_level >= 0) return NULL;
+	if (g_pass_view == NULL) return ctx->offscreen_depth == 0 ? ctx->main_color_texture : NULL;
+	return g_pass_view == ctx->filter_view_a ? ctx->filter_tex_a : NULL;
+}
+
+// The px box of n vertices under k, grown as the vertex stage may; the whole target
+// if there is none.
+static void over_box(const WebGPURenderContext* ctx, const u32* v, size_t n, const double* k, int box[4])
+{
+	const int P = ctx->filter_pad, w = (int) ctx->width + 2 * P, h = (int) ctx->height + 2 * P;
+	double b[4] = { 1.0e9, 1.0e9, -1.0e9, -1.0e9 };
+	for (size_t i = 0; k != NULL && i < n; i++)
+	{
+		float p[2];
+		memcpy(p, v + i * 4, sizeof(p));
+		const double x = k[0] * p[0] + k[1] * p[1] + k[2] + P, y = k[3] * p[0] + k[4] * p[1] + k[5] + P;
+		if (!(fabs(x) < 1.0e8 && fabs(y) < 1.0e8)) { k = NULL; break; }
+		b[0] = fmin(b[0], x); b[1] = fmin(b[1], y);
+		b[2] = fmax(b[2], x); b[3] = fmax(b[3], y);
+	}
+	const double m = FILTER_EXT_MARGIN;
+	box[0] = k == NULL ? 0 : (int) fmin(fmax(floor(b[0] - m), 0.0), w);
+	box[1] = k == NULL ? 0 : (int) fmin(fmax(floor(b[1] - m), 0.0), h);
+	box[2] = k == NULL ? w : (int) fmin(fmax(ceil(b[2] + m), box[0]), w);
+	box[3] = k == NULL ? h : (int) fmin(fmax(ceil(b[3] + m), box[1]), h);
+}
+
+// Closes the pass, copies the box of its target, opens it again.
+static int over_copy(WebGPURenderContext* ctx, WGPUTexture from, const int box[4])
+{
+	const u32 w = (u32) (ctx->width + 2 * ctx->filter_pad), h = (u32) (ctx->height + 2 * ctx->filter_pad);
+	if (g_over.tex == NULL || g_over.w < w || g_over.h < h)
+	{
+		if (g_over.bg) wgpuBindGroupRelease(g_over.bg);
+		if (g_over.tex) wgpuTextureRelease(g_over.tex);
+		if (g_over.w < w) g_over.w = w;
+		if (g_over.h < h) g_over.h = h;
+		WGPUTextureDescriptor td = {0};
+		td.label = WGPU_LABEL("over_tex");
+		td.dimension = WGPUTextureDimension_2D;
+		td.size = (WGPUExtent3D){g_over.w, g_over.h, 1};
+		td.format = ctx->surface_format;
+		td.mipLevelCount = 1;
+		td.sampleCount = 1;
+		td.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
+		g_over.tex = wgpuDeviceCreateTexture(ctx->device, &td);
+		g_over.bg = NULL;
+		if (g_over.tex == NULL) { g_over.w = g_over.h = 0; return 0; }
+		WGPUBindGroupEntry e = {0};
+		e.textureView = wgpuTextureCreateView(g_over.tex, NULL);
+		WGPUBindGroupDescriptor bd = {0};
+		bd.layout = g_over.bgl;
+		bd.entryCount = 1;
+		bd.entries = &e;
+		g_over.bg = wgpuDeviceCreateBindGroup(ctx->device, &bd);
+		wgpuTextureViewRelease(e.textureView);
+	}
+	g_over.copies++;
+	const WGPUTextureView view = g_pass_view, msaa = g_pass_msaa, ds = g_pass_ds;
+	render_webgpu_suspend_pass(ctx);
+	WGPUTexelCopyTextureInfo src = {0}, dst = {0};
+	src.texture = from;
+	src.aspect = WGPUTextureAspect_All;
+	src.origin = (WGPUOrigin3D){(u32) box[0], (u32) box[1], 0};
+	dst.texture = g_over.tex;
+	dst.aspect = WGPUTextureAspect_All;
+	dst.origin = src.origin;
+	const WGPUExtent3D extent = {(u32) (box[2] - box[0]), (u32) (box[3] - box[1]), 1};
+	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	if (view == NULL) render_webgpu_resume_pass(ctx);
+	else begin_group_pass_on(ctx, view, msaa, ds);
+	return 1;
+}
+
+static int over_on(void)
+{
+	static int on = -1;
+	if (on < 0)
+	{
+		const char* e = getenv("SWF_EXACT_BLEND");
+		on = !(e != NULL && e[0] == '0');
+	}
+	return on;
+}
+
+typedef struct
+{
+	WebGPURenderContext* ctx;
+	WGPUTexture target;
+	const u32* v;             // the draw's n vertices, from `offset` in the buffer
+	size_t offset, n;
+	u32 id;
+	const double* k;
+	int kind, own;            // own: the pipeline bound is over_wgsl's
+	int have[4], dirty[4];    // px boxes: copied; painted since
+} OverDraw;
+
+static void over_bind(OverDraw* r, int own)
+{
+	WebGPURenderContext* ctx = r->ctx;
+	r->own = own;
+	if (own)
+	{
+		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, g_over.pipeline[r->kind - 1][ctx->mask_ref != 0]);
+		wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 3, g_over.bg, 0, NULL);
+	}
+	else if (r->kind == 2) bind_premul_pipeline(ctx);
+	else restore_draw_pipeline(ctx);
+}
+
+// Draws the vertices [a, b) of the draw, translucent (see) or opaque.
+static void over_run(OverDraw* r, size_t a, size_t b, int see)
+{
+	WebGPURenderContext* ctx = r->ctx;
+	int box[4], *have = r->have, *dirty = r->dirty;
+	over_box(ctx, r->v + a * 4, b - a, r->k, box);
+	if (box[2] <= box[0] || box[3] <= box[1]) return;   // off the target
+	const int inside = box[0] >= have[0] && box[1] >= have[1] && box[2] <= have[2] && box[3] <= have[3];
+	const int clean = box[0] >= dirty[2] || box[1] >= dirty[3] || box[2] <= dirty[0] || box[3] <= dirty[1];
+	if (see && !(inside && clean) && g_over.copies >= OVER_COPIES_MAX) see = 0;
+	if (see && !(inside && clean))
+	{
+		// The first copy serves the whole rest of the draw.
+		over_box(ctx, r->v + a * 4, r->n - a, r->k, have);
+		see = over_copy(ctx, r->target, have);
+		memset(dirty, 0, 4 * sizeof(int));
+		wgpuRenderPassEncoderSetVertexBuffer(ctx->render_pass, 0, ctx->vertex_buffer,
+		                                     (uint64_t) r->offset * 16, (uint64_t) r->n * 16);
+		over_bind(r, see);
+	}
+	else if (r->own != see) over_bind(r, see);
+	wgpuRenderPassEncoderDraw(ctx->render_pass, (u32) (b - a), 1, (u32) a, r->id);
+	const int fresh = dirty[2] <= dirty[0];
+	for (int c = 0; c < 4; c++)
+		if (fresh || (c < 2 ? box[c] < dirty[c] : box[c] > dirty[c])) dirty[c] = box[c];
+}
+
+// render_webgpu_draw_shape's draw, paint by paint; 0 = nothing drawn, nothing changed.
+static int over_draw(WebGPURenderContext* ctx, size_t offset, size_t n, u32 transform_id, u32 cxform_id)
+{
+	const int kind = g_over_kind;
+	if (kind == 0 || !over_on() || ctx->mask_capture_depth > 0) return 0;
+	// An ALPHA child layer has a pipeline of its own (draw_pipeline).
+	if (ctx->child_layer_open > 0 && g_child_layer_mark[ctx->child_layer_open - 1]) return 0;
+	const WGPUTexture target = over_target(ctx);
+	if (target == NULL) return 0;
+	const u32* v = offset >= ctx->dynamic_vertex_base
+	               ? (ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4 : NULL)
+	               : ctx->shape_data != NULL ? (const u32*) ctx->shape_data + offset * 4 : NULL;
+	if (v == NULL) return 0;
+	double kd[7];
+	const double* k = stroke_device_affine(ctx, transform_id, kd, NULL)
+	                  && hairline_xform[(size_t) transform_id * 16 + 15] == 1.0f ? kd : NULL;
+	OverDraw r = { ctx, target, v, offset, n, transform_id | (cxform_id << 16), k, kind, 0, { 0 }, { 0 } };
+	size_t from = 0;
+	int see = 0, any = 0;
+	for (size_t i = 0; i + 2 < n && !any; i += 3) any = over_see_through(ctx, v[i * 4 + 2], v[i * 4 + 3], cxform_id);
+	if (!any) return 0;
+	for (size_t i = 0; i < n;)
+	{
+		// One paint, [i, e): translucent if any of its triangles is.
+		size_t e = i;
+		int next = 0;
+		do
+		{
+			next |= over_see_through(ctx, v[e * 4 + 2], v[e * 4 + 3], cxform_id);
+			e += 3;
+		}
+		while (e + 2 < n && ((v[e * 4 + 2] ^ v[i * 4 + 2]) & 0xFFFFFu) == 0 && v[e * 4 + 3] == v[i * 4 + 3]);
+		if (i == 0) see = next;
+		else if (see || next)
+		{
+			over_run(&r, from, i, see);
+			from = i;
+			see = next;
+		}
+		i = e;
+	}
+	over_run(&r, from, n, see);
+	if (r.own) over_bind(&r, 0);
+	return 1;
+}
+#endif
+
 // ---------------------------------------------------------------------------
 // render_webgpu_draw_shape
 // ---------------------------------------------------------------------------
@@ -7930,6 +8308,9 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 	// This avoids uniform buffer writes between draw calls, which don't take
 	// effect until the next queue submit.
 	u32 packed_id = transform_id | (cxform_id << 16);
+#if OVER_ON
+	if (over_draw(ctx, offset, num_verts, transform_id, cxform_id)) return;
+#endif
 	wgpuRenderPassEncoderDraw(ctx->render_pass, (u32)num_verts, 1, 0, packed_id);
 }
 
@@ -8169,6 +8550,7 @@ int render_webgpu_draw_cov_runs(WebGPURenderContext* ctx,
 static void restore_draw_pipeline(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok || ctx->render_pass == NULL) return;
+	g_over_kind = 1;
 	// Inside a mask CAPTURE the "normal" pipeline is the stencil-WRITE one:
 	// everything drawn between begin_clip_mask and end_clip_mask is masker
 	// geometry, not content. Coming back to stencil_test here (mask_ref is
@@ -8224,6 +8606,7 @@ static void bind_premul_pipeline(WebGPURenderContext* ctx)
 			ctx->mask_ref > 0 ? ctx->mask_ref - 1 : 0);
 		return;
 	}
+	g_over_kind = 2;
 	if (ctx->mask_ref != 0 && ctx->blend_premul_stencil_pipeline != NULL)
 	{
 		wgpuRenderPassEncoderSetPipeline(ctx->render_pass,
@@ -8372,6 +8755,9 @@ void render_webgpu_draw_gradient_tris(WebGPURenderContext* ctx,
 	u32 grad_id = ctx->static_gradient_count + ctx->dynamic_gradient_used;
 	ctx->dynamic_gradient_used++;
 
+#if OVER_ON
+	over_dyn_ramp[grad_id - ctx->static_gradient_count] = over_ramp_alpha(gradient_ramp);
+#endif
 #if MSAA_SAMPLES != 1
 	hqs_grad_clear[grad_id - ctx->static_gradient_count] = (u8) hqs_ramp_clear(gradient_ramp);
 #endif
@@ -8972,6 +9358,7 @@ void render_webgpu_end_clip_mask(WebGPURenderContext* ctx)
 	// is currently open.
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, draw_pipeline(ctx, 1));
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
+	g_over_kind = 1;
 }
 
 void render_webgpu_end_clip(WebGPURenderContext* ctx)
@@ -9044,6 +9431,7 @@ void render_webgpu_set_blend_mode(WebGPURenderContext* ctx, u8 blend_mode)
 	// draw. The layer-composite path (render_webgpu_composite_blend) DOES test
 	// the stencil and is what the display loops use for non-trivial modes.
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, pipeline);
+	g_over_kind = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -9471,6 +9859,9 @@ void render_webgpu_write_cxform(WebGPURenderContext* ctx,
 	if (!ctx->renderer_ok) return;
 #if MSAA_SAMPLES != 1
 	hqs_note_cxform(cxform_slot, cxform);
+#endif
+#if OVER_ON
+	over_note_cxform(cxform_slot, cxform);
 #endif
 	uint64_t offset = (uint64_t)cxform_slot * 20 * sizeof(float);
 	wgpuQueueWriteBuffer(ctx->queue, ctx->cxform_buffer, offset,
@@ -12428,17 +12819,10 @@ void render_webgpu_run_displacement(WebGPURenderContext* ctx,
 // ---------------------------------------------------------------------------
 // ColorMatrixFilter pass (s25 w2-avm2-cm-copyfrom)
 // ---------------------------------------------------------------------------
-// A literal port of ruffle render/wgpu/shaders/filter/color_matrix.wgsl:
-// unpremultiply, the 4x5 matrix with the bias column / 255, clamp to 0..1,
-// re-premultiply. One texel in, one texel out (textureLoad at the fragment's
-// own pixel, so no sampler and no filtering), filter_tex_a -> filter_tex_b,
+// The integers of flash_color_matrix.h. One texel out, read with its partner in
+// the pair (no sampler, no filtering), filter_tex_a -> filter_tex_b,
 // then copied back like the displacement pass so the ping-pong invariant
 // ("the layer ends up in filter_tex_a") holds and it chains with run_blur.
-//
-// Ruffle divides by src.a unguarded; a fully transparent texel gives NaN, and
-// clamp(NaN) is implementation-defined in WGSL. We pin src.a == 0 to an
-// unpremultiplied rgb of 0 — the same answer as the CPU twin
-// (avm2_bitmap.c color_matrix_pixel reads unmul()'s 0 for a = 0).
 //
 // Resources are file-static and lazily built on the first colour-matrix
 // filter (a movie that never uses one pays nothing). They hang off the device
@@ -12457,21 +12841,36 @@ static const char* color_matrix_wgsl =
 	"  out.pos = vec4f(positions[vi], 0.0, 1.0);\n"
 	"  return out;\n"
 	"}\n"
+	"fn cm_row(m: vec4f, bias: f32, s: vec4i, alone: bool) -> u32 {\n"
+	"  if (alone) { return u32(clamp(floor(dot(m, vec4f(s)) + bias + 0.5), 0.0, 255.0)); }\n"
+	"  let k = vec4i(clamp(floor(m * 2048.0 + 0.5), vec4f(-8000000.0), vec4f(8000000.0)));\n"
+	"  let t = (k * s) >> vec4u(8u);\n"
+	"  let v = (t.x + t.y + t.z + t.w + i32(floor(clamp(bias, -65536.0, 65536.0) * 8.0)) + 4) >> 3u;\n"
+	"  return u32(clamp(v, 0, 255));\n"
+	"}\n"
 	"@fragment fn fs_main(@builtin(position) fp: vec4f) -> @location(0) vec4f {\n"
 	"  let src = textureLoad(src_tex, vec2i(i32(fp.x), i32(fp.y)), 0);\n"
 	"  if (p.bias.w > 32768.0 && src.a <= 0.0) { return vec4f(0.0); }\n"
-	"  var s = vec4f(0.0, 0.0, 0.0, src.a);\n"
-	"  if (src.a > 0.0) { s = vec4f(src.rgb / src.a, src.a); }\n"
 	"  var bias = p.bias;\n"
 	// s31 w1-lowq-pixels: on a transparent texel Flash adds the GREEN offset
 	// into red (wrapping at 256) and leaves green 0 (FP32: every cell of
 	// visual/filters/color_matrix_transparent; twin of avm2_bitmap.c
 	// color_matrix_pixel).
-	"  if (src.a <= 0.0) { let rg = bias.x + bias.y; bias.x = rg - 256.0 * max(floor(rg / 256.0), 0.0); bias.y = 0.0; }\n"
 	"  if (bias.w > 32768.0) { bias.w = bias.w - 65536.0; }\n"
-	"  let c = clamp(vec4f(dot(p.r, s), dot(p.g, s), dot(p.b, s), dot(p.a, s))\n"
-	"                + bias / 255.0, vec4f(0.0), vec4f(1.0));\n"
-	"  return vec4f(c.rgb * c.a, c.a);\n"
+	"  if (src.a <= 0.0) {\n"
+	"    let rg = bias.x + bias.y; bias.x = rg - 256.0 * max(floor(rg / 256.0), 0.0); bias.y = 0.0;\n"
+	"    let c = clamp(bias / 255.0, vec4f(0.0), vec4f(1.0));\n"
+	"    return vec4f(c.rgb * c.a, c.a);\n"
+	"  }\n"
+	// flash_color_matrix.h.
+	"  let px = vec4u(round(src * 255.0));\n"
+	"  let s = vec4i(vec4u(min((px.rgb * unmul_factor[px.a] + 0xFFFFu) >> vec3u(16u), vec3u(255u)), px.a));\n"
+	"  if (all(p.r == vec4f(1.0, 0.0, 0.0, 0.0)) && all(p.g == vec4f(0.0, 1.0, 0.0, 0.0))\n"
+	"      && all(p.b == vec4f(0.0, 0.0, 1.0, 0.0)) && all(p.a == vec4f(0.0, 0.0, 0.0, 1.0)) && all(bias == vec4f(0.0))) { return src; }\n"
+	"  let alone = textureLoad(src_tex, vec2i(i32(fp.x) ^ 1, i32(fp.y)), 0).a <= 0.0;\n"
+	"  let c = vec4u(cm_row(p.r, bias.x, s, alone), cm_row(p.g, bias.y, s, alone),\n"
+	"                cm_row(p.b, bias.z, s, alone), cm_row(p.a, bias.w, s, alone));\n"
+	"  return vec4f(vec4u(c.rgb * c.a / 255u, c.a)) / 255.0;\n"
 	"}\n";
 
 static WGPUDevice          g_cm_device;
@@ -12516,7 +12915,13 @@ static void ensure_color_matrix_resources(WebGPURenderContext* ctx)
 	pl_desc.bindGroupLayouts = &g_cm_bgl;
 	g_cm_pipeline_layout = wgpuDeviceCreatePipelineLayout(ctx->device, &pl_desc);
 
-	WGPUShaderModule sm = create_shader(ctx->device, color_matrix_wgsl, "color_matrix_shader");
+	// The factor table goes in front of the source.
+	static char src[256 * 12 + 8192];
+	size_t len = (size_t) snprintf(src, sizeof(src), "const unmul_factor = array<u32, 256>(");
+	for (int i = 0; i < 256; i++) len += (size_t) snprintf(src + len, sizeof(src) - len, "%uu,", FLASH_PREMUL_FACTOR[i]);
+	len += (size_t) snprintf(src + len, sizeof(src) - len, ");\n%s", color_matrix_wgsl);
+	assert(len < sizeof(src));
+	WGPUShaderModule sm = create_shader(ctx->device, src, "color_matrix_shader");
 
 	WGPUColorTargetState ct = {0};
 	ct.format = ctx->surface_format;
@@ -13259,6 +13664,9 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 {
 	(void)app_context;
 	turned_layers_free();
+#if OVER_ON
+	over_free();
+#endif
 	release_color_matrix_resources();
 
 	// Nested-filter backdrop twins (render_webgpu_begin_nested_filter). Only

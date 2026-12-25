@@ -1,0 +1,14 @@
+# Flash Player 32 (Linux, LOW) trace and picture. What is left is the position in the
+# ramp of 59 channels of the radial and focal cells, up to 3 levels; the budget is ours.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 59
+
+[[image_comparisons.output.checks]]
+tolerance = 3
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

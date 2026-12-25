@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 188,
+ "fixes_entries": 189,
  "reports": [
   {
    "test": "avm1/asnative_instrument",
@@ -8,6 +8,14 @@
    "kind": "trace",
    "strength": "host-dependent or trivial",
    "report": "avm1/asnative_instrument.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/bitmapdata_applyfilter_colormatrix",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "avm1/bitmapdata_applyfilter_colormatrix.md",
    "fixes_entries": 1
   },
   {

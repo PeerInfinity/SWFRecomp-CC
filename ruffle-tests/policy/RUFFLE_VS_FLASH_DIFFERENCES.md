@@ -2476,3 +2476,13 @@ Flash Player 32 stops the clip where it stands, for the root and for sprites, as
 
 - **Evidence:** FP32 Linux, `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-trace-small/` (`edge/`, `sprite/`). Fixtures:
   `regression/avm1_root_nav_past_end`, `avm1_sprite_nav_past_end`, `avm1_sprite_nav_past_end_prev`.
+## s33 Translucent paint: the paint below is cut, not rounded (s33 w1-translucent, 2026-12-25)
+
+Flash draws a paint of alpha `a` over a pixel as `stored + ((below * (256 - a)) >> 8)`. `stored` is `(c * (a + 1)) >> 8` for an entry of a ramp and
+`round(c * a / 255)` for solid paint and for bitmaps. Ruffle leaves the sum to the GPU, which rounds `below * (255 - a) / 255`: up to 2 levels off, mostly 1.
+**Decision:** match Flash (`over_*` in `render_webgpu.c`), in graded builds only, because the shader needs a copy of the target.
+
+- **Evidence:** `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/wave-4-prep/draw_grad` (ramps, 360 of 360 values, readback and picture) and
+  `.../wave-1-captures/after-wave-3/colormatrix.{lnx,win}.png` (a Bitmap with alpha at LOW, 125,316 of 125,316 channels on both systems; alpha 202 over 238 adds 50, not 49).
+- **Golden of `avm2/bitmapdata_applyfilter_colormatrix`:** not Flash's. It differs from the Linux capture in 178,775 channels and from the Windows capture in 176,698, by at most 2; the test's tolerance hides it.
+- **Not matched:** everything at quality HIGH, objects on turned or filtered layers, and the composite of a layer.

@@ -1,0 +1,25 @@
+0 0 1 false  ffff2000 ffff2000 fffa2401 ffd9450a ffbc6213 ff9e801b ff809e24 ff60be2d ff42dc36 ff24fa3e ff1ef04b ff1bdf59 ff19cc68 ff16ba76 ff14a984 ff129892 ff0f85a1 ff0d73af ff0b62bd ff0851ca
+0  ffdc4209 ffbc6213 ff9e801b ff809e24 ff62bc2c ff45d935 ff24fa3e ff1ef04b ff1bdf59 ff19cd67 ff16ba76 ff14a984 ff129892 ff0f86a0 ff0d75ad ff0b62bd ff0851ca ff063fd8 ff042ee6 ff011bf5
+1 1 1 false  ff0010ff ff0010ff ff0010ff ff0010ff ff0225ed ff063cdb ff084fcc ff0a5fbf ff0c6cb4 ff0d73af ff0d76ac ff0d73af ff0c6cb4 ff0a5fbf ff084fcc ff063cdb ff0225ed ff0010ff ff0010ff ff0010ff
+1  ff0010ff ff0328eb ff074bcf ff0c6fb2 ff119296 ff15b37c ff1ad461 ff1ef349 ff38e638 ff58c62f ff67b72b ff58c62f ff38e638 ff1ef349 ff1ad461 ff15b37c ff119296 ff0c6fb2 ff074bcf ff0328eb
+2 2 1 false  ff0010ff ff0010ff ff0010ff ff0010ff ff021ff2 ff042fe5 ff063fd8 ff084fcc ff0a5cc1 ff0b66b9 ff0c6fb2 ff0d75ad ff0d75ad ff0c71b1 ff0b65ba ff0851ca ff0434e2 ff0010ff ff0010ff ff0010ff
+2  ff0010ff ff011ef3 ff0535e0 ff074bcf ff0b62bd ff0d78ab ff118f99 ff13a587 ff16ba76 ff19d065 ff1ce454 ff1ff944 ff36e839 ff51cd31 ff62bc2c ff62bc2c ff40de36 ff1be058 ff129b8f ff0749d0
+3 0 0.5 false  ffbf5040 ffbf5040 ffbd5240 ffac6245 ff9e7149 ff8f804d ff808f52 ff709f56 ff61ae5b ff52bd5f ff4cbb64 ff47b66a ff42ae71 ff3ca579 ff379c83 ff31918d ff2b8499 ff2575a5 ff2067b2 ff1857c0
+3  ffae6144 ff9e7149 ff8f804d ff808f52 ff719e56 ff62ac5a ff52bd5f ff4cbb64 ff47b66a ff42ae70 ff3ca579 ff379c83 ff31918d ff2b8498 ff2677a3 ff2067b2 ff1857c0 ff1245cf ff0c33df ff041ef2
+4 1 0.5 false  ff0010ff ff0010ff ff0010ff ff0010ff ff0729e7 ff1243d2 ff1856c2 ff1e65b4 ff226fa9 ff2575a5 ff2678a2 ff2575a5 ff226fa9 ff1e65b4 ff1856c2 ff1243d2 ff0729e7 ff0010ff ff0010ff ff0010ff
+4  ff0010ff ff092ce5 ff1651c5 ff2372a7 ff2f8d8f ff39a17d ff44b16d ff4cbc63 ff5cb35c ff6ca357 ff739b55 ff6ca357 ff5cb35c ff4cbc63 ff44b16d ff39a17d ff2f8d8f ff2372a7 ff1651c5 ff092ce5
+5 2 0.5 false  ff0010ff ff0010ff ff0010ff ff0010ff ff0622ee ff0c34dd ff1245cf ff1856c2 ff1d61b6 ff206baf ff2372a7 ff2677a3 ff2677a3 ff2374a7 ff2069af ff1857c0 ff0d39da ff0010ff ff0010ff ff0010ff
+5  ff0010ff ff0421ef ff0f3bd8 ff1651c5 ff2067b2 ff2679a1 ff2f8b92 ff359984 ff3ca579 ff42af6f ff49b768 ff4ebe61 ff5bb45c ff68a658 ff719e56 ff719e56 ff60af5b ff47b669 ff32938b ff164fc6
+6 0 1 true  ffff2000 ffff2000 fffa2401 ffd9450a ffbc6213 ff9e801b ff809e24 ff60be2d ff42dc36 ff24fa3e ff1ef04b ff1bdf59 ff19cc68 ff16ba76 ff14a984 ff129892 ff0f85a1 ff0d73af ff0b62bd ff0851ca
+6  ffdc4209 ffbc6213 ff9e801b ff809e24 ff62bc2c ff45d935 ff24fa3e ff1ef04b ff1bdf59 ff19cd67 ff16ba76 ff14a984 ff129892 ff0f86a0 ff0d75ad ff0b62bd ff0851ca ff063fd8 ff042ee6 ff011bf5
+7 1 1 true  ff0010ff ff0010ff ff0010ff ff0010ff ff0225ed ff063cdb ff084fcc ff0a5fbf ff0c6cb4 ff0d73af ff0d76ac ff0d73af ff0c6cb4 ff0a5fbf ff084fcc ff063cdb ff0225ed ff0010ff ff0010ff ff0010ff
+7  ff0010ff ff0328eb ff074bcf ff0c6fb2 ff119296 ff15b37c ff1ad461 ff1ef349 ff38e638 ff58c62f ff67b72b ff58c62f ff38e638 ff1ef349 ff1ad461 ff15b37c ff119296 ff0c6fb2 ff074bcf ff0328eb
+8 2 1 true  ff0010ff ff0010ff ff0010ff ff0010ff ff021ff2 ff042fe5 ff063fd8 ff084fcc ff0a5cc1 ff0b66b9 ff0c6fb2 ff0d75ad ff0d75ad ff0c71b1 ff0b65ba ff0851ca ff0434e2 ff0010ff ff0010ff ff0010ff
+8  ff0010ff ff011ef3 ff0535e0 ff074bcf ff0b62bd ff0d78ab ff118f99 ff13a587 ff16ba76 ff19d065 ff1ce454 ff1ff944 ff36e839 ff51cd31 ff62bc2c ff62bc2c ff40de36 ff1be058 ff129b8f ff0749d0
+9 0 0.5 true  7fff2000 7fff2000 7ffb2400 7fd9440a 7fbd6212 7f9f801a 7f809f24 7f60bf2c 7f42dd36 7f24fb3e 861df04a 901bdf58 9a19cb66 a316ba75 ac13a984 b6119791 c00f85a1 c90d72af d20b61bc dc0750c9
+9  7fdd4208 7fbd6212 7f9f801a 7f809f24 7f62bd2c 7f44d934 7f24fb3e 861df04a 901bdf58 9919cd66 a316ba75 ac13a984 b6119791 bf0f85a0 c80d74ac d20b61bc dc0750c9 e5063ed8 ee032de5 f8001bf5
+10 1 0.5 true  ff0010ff ff0010ff ff0010ff ff0010ff f30125ec e6063cda dc074fcb d40a5fbd cd0b6bb3 c90d72af c70d76ac c90d72af cd0b6bb3 d40a5fbd dc074fcb e6063cda f30125ec ff0010ff ff0010ff ff0010ff
+10  ff0010ff f10227ea df074ace cb0b6eb1 b9109294 a714b27b 951ad460 851df349 7f38e738 7f58c72e 7f66b72a 7f58c72e 7f38e738 851df349 951ad460 a714b27b b9109294 cb0b6eb1 df074ace f10227ea
+11 2 0.5 true  ff0010ff ff0010ff ff0010ff ff0010ff f6011ef1 ed032ee4 e5063ed8 dc074fcb d50a5bc0 d00a65b9 cb0b6eb1 c80d74ac c80d74ac cb0b71b1 d10b64b9 dc0750c9 eb0333e1 ff0010ff ff0010ff ff0010ff
+11  ff0010ff f7001ef2 ea0434df df074ace d20b61bc c70d77aa ba108e98 af13a586 a316ba75 9718d064 8c1be454 821df943 7f36e938 7f50cd30 7f62bd2c 7f62bd2c 7f40df36 8f1be057 b4119a8f df0748d0
+ok

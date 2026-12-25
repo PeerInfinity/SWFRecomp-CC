@@ -2066,5 +2066,16 @@
   "reason": "The test asks for the device font Arial, which cannot be shipped. This names a face with the same metrics beside the fix: Liberation Sans 2.1.5, cut to ASCII and renamed as its licence (SIL Open Font License 1.1, `OFL.txt` there) asks. Nothing else in the file changes. Ruling of the maintainer, 2026-12-24, for exactly this row.",
   "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
   "added": "2026-12-24"
+ },
+ {
+  "test": "avm1/bitmapdata_applyfilter_colormatrix",
+  "file": "output.expected.png",
+  "upstream_sha256": "f669990da93061ab60ad0508eb02ad7594b5f4226f1621763f2a8ddbcaa1dd1c",
+  "fix": "avm1/bitmapdata_applyfilter_colormatrix/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-translucent/cm_avm1.lnx.png (Linux, used), SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-translucent/cm_avm1.direct.png (Linux, direct) and SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-translucent/cm_avm1.win.png (Windows): identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output: every pixel is (218, 255, 193), Flash gives (217, 255, 192) on both platforms.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s33 translucent paint",
+  "added": "2026-12-25"
  }
 ]

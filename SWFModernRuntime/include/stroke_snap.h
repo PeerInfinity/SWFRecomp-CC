@@ -92,6 +92,16 @@ typedef struct StrokeSnapSrc {
 #define HIGH_SCAN 0
 #endif
 #endif
+// EXACT_BLEND: whether LOW blends translucent paint in Flash's integers
+// (render_webgpu.c, over_*). It copies the target before each such draw, so it is
+// off in real-time builds: -DEXACT_BLEND=1 turns it on there.
+#ifndef EXACT_BLEND
+#ifdef OFFSCREEN_RENDER
+#define EXACT_BLEND 1
+#else
+#define EXACT_BLEND 0
+#endif
+#endif
 #if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN
 #define LOWQ_RAW_PATH 1
 #endif

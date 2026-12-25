@@ -17,6 +17,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <flash_color_matrix.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -70,38 +71,7 @@
 	((((uint32_t) (a) & 0xFF) << 24) | (((uint32_t) (r) & 0xFF) << 16) \
 	 | (((uint32_t) (g) & 0xFF) << 8) | ((uint32_t) (b) & 0xFF))
 
-// Flash's brute-forced un-premultiply factors (Ruffle core/src/bitmap/bitmap_data.rs
-// FLASH_PREMUL_FACTOR). unmultiply(c) = (c * factor + 0x8000) >> 16.
-static const uint32_t FLASH_PREMUL_FACTOR[256] = {
-	0, 16678912, 8339456, 5559638, 4169728, 3335783, 2779819, 2386603, 2086230,
-	1855488, 1667892, 1518251, 1391151, 1285234, 1193302, 1111928, 1043895,
-	981113, 927744, 879275, 834621, 795535, 759126, 726358, 695839, 668183,
-	642538, 618737, 596651, 576171, 555964, 538706, 522104, 506319, 490557,
-	477321, 464038, 451353, 439544, 428244, 417582, 407500, 397768, 388535,
-	379630, 371117, 363179, 355235, 348050, 340965, 334052, 327038, 321269,
-	315077, 309159, 303586, 298189, 293092, 287981, 283080, 278251, 273892,
-	269268, 265179, 261087, 256971, 253160, 249322, 245508, 242164, 238575,
-	235245, 231859, 228848, 225785, 222712, 219616, 216827, 213985, 211432,
-	208835, 206075, 203750, 201196, 198895, 196223, 194301, 191987, 189686,
-	187636, 185559, 183426, 181453, 179444, 177638, 175855, 174054, 171948,
-	170489, 168695, 166889, 165365, 163519, 162045, 160508, 158970, 157429,
-	156150, 154610, 153081, 151803, 150511, 148986, 147709, 146420, 145116,
-	143868, 142586, 141545, 140277, 139194, 137957, 136954, 135676, 134652,
-	133621, 132604, 131577, 130552, 129527, 128508, 127476, 126451, 125432,
-	124670, 123645, 122818, 121847, 121082, 120060, 119288, 118263, 117502,
-	116720, 115967, 115195, 114424, 113655, 112893, 112125, 111356, 110563,
-	109811, 109048, 108287, 107766, 107004, 106236, 105724, 104953, 104434,
-	103676, 102904, 102375, 101879, 101119, 100604, 99834, 99321, 98813, 98112,
-	97533, 97019, 96509, 95994, 95486, 94713, 94185, 93689, 93179, 92667,
-	92149, 91643, 91129, 90621, 90068, 89597, 89342, 88829, 88318, 87804,
-	87294, 87034, 86523, 85994, 85499, 85245, 84732, 84222, 83956, 83450,
-	82937, 82685, 82173, 81840, 81405, 80889, 80638, 80127, 79862, 79354,
-	79103, 78590, 78332, 78077, 77565, 77308, 76795, 76541, 76284, 75766,
-	75518, 75262, 74748, 74493, 74238, 73691, 73470, 73214, 72959, 72447,
-	72189, 71935, 71671, 71166, 70911, 70651, 70399, 70140, 69886, 69615,
-	69116, 68861, 68603, 68350, 68093, 67839, 67576, 67326, 67070, 66813,
-	66556, 66302, 66046, 65791, 65408,
-};
+// FLASH_PREMUL_FACTOR: flash_color_matrix.h.
 
 static uint32_t premul(uint32_t c, int transparency)
 {
@@ -2777,11 +2747,11 @@ static void bd_draw_masked(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 // bitmapdata_draw_filters, Flash golden; Ruffle's own render skips it, hence
 // that row's known_failure). CPU form: raster the node's subtree into a
 // transparent layer at alpha 1, run each non-identity ColorMatrixFilter over
-// it in list order (color_matrix_pixel, the applyFilter arm's kernel), then
+// it in list order (color_matrix_row, the applyFilter arm's kernel), then
 // compose the layer with the node's alpha. s26: Blur / Glow / DropShadow /
 // Bevel / Convolution run here too (bd_filter_is_cpu_drawable); Displacement,
 // Shader and the gradient kinds stay unapplied.
-static uint32_t color_matrix_pixel(uint32_t straight, const float* m);
+static void color_matrix_row(uint32_t* row, size_t n, const float* m);
 static Avm2Object* g_bd_cm_skip = NULL;   // node being captured (no re-entry)
 
 static int bd_cm_is_identity(const float* m)
@@ -2873,8 +2843,7 @@ static void bd_draw_cm_filtered(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		if (!bd_filter_is_cpu_drawable(f)) continue;
 		if (f->kind == AVM2_FILTER_COLOR_MATRIX)
 		{
-			for (size_t i = 0; i < n; i++)
-				layer[i] = premul(color_matrix_pixel(unmul(layer[i]), f->cm), 1);
+			for (size_t y = 0; y < dst->height; y++) color_matrix_row(layer + y * dst->width, dst->width, f->cm);
 			continue;
 		}
 		// s27 w2-flash-filter-kernels: the FLASH model (the same fb_* kernels
@@ -3715,13 +3684,12 @@ static Avm2Value bd_noop(Avm2Activation* act)
 // applyFilter / generateFilterRect (filters arc F2)
 // ---------------------------------------------------------------------------
 
-// ColorMatrixFilter, on the CPU. Ruffle runs this through the renderer
-// (render/wgpu/shaders/filter/color_matrix.wgsl): unpremultiply, apply the
-// 4x5 matrix in 0..1 space with the bias column divided by 255, clamp, then
-// re-premultiply.
-static uint32_t color_matrix_pixel(uint32_t straight, const float* m)
+// ColorMatrixFilter, on the CPU: a stored pixel in, a stored pixel out
+// (flash_color_matrix.h). `alone`: its partner in the pair is transparent.
+static uint32_t color_matrix_pixel(uint32_t raw, const float* m, int src_transparency, int transparency, int alone)
 {
-	if ((straight >> 24) == 0)
+	const uint32_t sa = src_transparency ? CA(raw) : 255u;
+	if (sa == 0)
 	{
 		// s31 w1-lowq-pixels: a transparent pixel takes the offsets, but Flash
 		// adds the GREEN offset into red, wrapping at 256, and leaves green 0
@@ -3732,23 +3700,27 @@ static uint32_t color_matrix_pixel(uint32_t straight, const float* m)
 		rg = rg < 0.0 ? 0.0 : rg > 255.0 ? 255.0 : rg;
 		b = b < 0.0 ? 0.0 : b > 255.0 ? 255.0 : b;
 		a = a < 0.0 ? 0.0 : a > 255.0 ? 255.0 : a;
-		return ((uint32_t) (a + 0.5) << 24) | ((uint32_t) (rg + 0.5) << 16) | (uint32_t) (b + 0.5);
+		return premul(((uint32_t) (a + 0.5) << 24) | ((uint32_t) (rg + 0.5) << 16) | (uint32_t) (b + 0.5), transparency);
 	}
-	double c[4];
-	c[0] = (double) CR(straight) / 255.0;
-	c[1] = (double) CG(straight) / 255.0;
-	c[2] = (double) CB(straight) / 255.0;
-	c[3] = (double) CA(straight) / 255.0;
-	uint32_t out[4];
-	for (int row = 0; row < 4; row++)
+	if (flash_cm_is_identity(m)) return premul(src_transparency ? unmul(raw) : raw, transparency);
+	const uint32_t f = FLASH_PREMUL_FACTOR[sa];
+	const uint32_t s[4] = { flash_cm_unmul(CR(raw), f), flash_cm_unmul(CG(raw), f), flash_cm_unmul(CB(raw), f), sa };
+	uint32_t o[4];
+	for (int k = 0; k < 4; k++) o[k] = flash_cm_row(s, m + 5 * k, alone);
+	const uint32_t a = transparency ? o[3] : 255u;
+	return CMK(o[0] * a / 255, o[1] * a / 255, o[2] * a / 255, a);
+}
+
+// n stored pixels of one row in place; the first is at an even x.
+static void color_matrix_row(uint32_t* row, size_t n, const float* m)
+{
+	for (size_t i = 0; i < n; i += 2)
 	{
-		double v = (double) m[row * 5 + 4] / 255.0;
-		for (int col = 0; col < 4; col++) v += (double) m[row * 5 + col] * c[col];
-		if (!(v > 0.0)) v = 0.0;
-		if (v > 1.0) v = 1.0;
-		out[row] = (uint32_t) (v * 255.0 + 0.5);
+		const uint32_t p = row[i], q = i + 1 < n ? row[i + 1] : 0;
+		const int alone = CA(p) == 0 || CA(q) == 0;
+		row[i] = color_matrix_pixel(p, m, 1, 1, alone);
+		if (i + 1 < n) row[i + 1] = color_matrix_pixel(q, m, 1, 1, alone);
 	}
-	return CMK(out[0], out[1], out[2], out[3]);
 }
 
 // DisplacementMapFilter, on the CPU: the arithmetic of render_webgpu.c
@@ -5029,6 +5001,7 @@ static Avm2Value bd_apply_filter(Avm2Activation* act)
 	uint32_t rw = pr_w(&dst_region), rh = pr_h(&dst_region);
 	for (uint32_t y = 0; y < rh; y++)
 	{
+		uint32_t before = 0;   // the source pixel to the left, as it was
 		for (uint32_t x = 0; x < rw; x++)
 		{
 			uint32_t outc;
@@ -5043,11 +5016,18 @@ static Avm2Value bd_apply_filter(Avm2Activation* act)
 			}
 			else
 			{
-				uint32_t raw = bd_get_raw(src, src_region.x_min + x, src_region.y_min + y);
-				uint32_t straight = src->transparency ? unmul(raw) : raw;
-				outc = premul(passthrough ? straight
-				                          : color_matrix_pixel(straight, f.cm),
-				              dst->transparency);
+				const uint32_t sx = src_region.x_min + x, mate_x = sx ^ 1u;
+				uint32_t raw = bd_get_raw(src, sx, src_region.y_min + y);
+				if (passthrough) outc = premul(src->transparency ? unmul(raw) : raw, dst->transparency);
+				else
+				{
+					const uint32_t mate = mate_x >= src->width ? 0 : mate_x < sx && x > 0
+					                      ? before : bd_get_raw(src, mate_x, src_region.y_min + y);
+					const int alone = mate_x >= src->width
+					                  || (src->transparency && (CA(raw) == 0 || CA(mate) == 0));
+					outc = color_matrix_pixel(raw, f.cm, src->transparency, dst->transparency, alone);
+				}
+				before = raw;
 			}
 			bd_set_raw(dst, dst_region.x_min + x, dst_region.y_min + y, outc);
 		}
