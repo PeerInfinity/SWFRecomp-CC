@@ -109,17 +109,22 @@ static float gradient_focal_from_script(double f)
 
 // How Flash Player 32 walks a LINEAR ramp along a scanline, straight or turned, in
 // AVM1 and AVM2, on the stage and in BitmapData.draw, at LOW and at HIGH.
-// (a, b, c, d) = one ramp entry along x and y in device px, (tx, ty) = the
-// gradient's middle in device px. The unit is 1/32768 of a ramp entry (1/256 of
-// a gradient twip):
+// (a, b, c, d) = one ramp entry along the gradient's x and y in device TWIPS,
+// (tx, ty) = its middle in device px. The unit is 1/32768 of a ramp entry (1/256
+// of a gradient twip):
+// - a to d become px by a single-precision product with 0.05f, not by a division;
 // - the inverse matrix is single precision: ia = d / det, ic = -c / det and
 //   it = -(ia * tx + ic * ty), every operation rounded to 32 bits;
+// - after that, ia and ic are rounded to 16.16 numbers in gradient twips (to the
+//   nearest 1/256 of the unit), and it to the nearest unit;
 // - a span starts at round(ia * x0 + ic * y), half away from zero, plus
-//   round(it), half to even; (x0, y) = the corner of its first pixel;
+//   it, which rounds half to even; (x0, y) = the corner of its first pixel;
 // - every pixel after that adds floor(ia); after 256 pixels the next span starts.
-// This decides which entry a pixel exactly between two reads. All 96,768 pixels
-// of regression/avm1_turned_gradient_ties and avm2_turned_gradient_ties and the
-// 1,612 ties of regression/avm2_gradient_ties agree.
+// The translation comes through gradient_linear_translate. This decides which entry
+// a pixel exactly between two reads. Every pixel of regression/avm1_turned_gradient_ties,
+// avm2_turned_gradient_ties, avm2_gradient_spread_ties, avm2_gradient_wide_ties and
+// lowq_gradient_orient_probe (its linear cells) agrees, the 1,612 ties of
+// avm2_gradient_ties, and the turned reflect ramp of gradients/gradients.
 typedef struct
 {
 	double ia, ic, it, step;
@@ -128,18 +133,17 @@ typedef struct
 static void gradient_walk_init(GradientWalk* w, double a_, double b_, double c_, double d_,
                                double tx_, double ty_)
 {
-	const float a = (float) a_, b = (float) b_, c = (float) c_, d = (float) d_;
+	const float a = (float) a_ * 0.05f, b = (float) b_ * 0.05f, c = (float) c_ * 0.05f, d = (float) d_ * 0.05f;
 	const float tx = (float) tx_, ty = (float) ty_;
 	const float ad = a * d, bc = b * c, det = ad - bc;
 	w->ia = w->ic = w->it = w->step = 0.0;
 	if (det == 0.0f || det != det) return;
 	const float ia = d / det, ic = -c / det;
 	const float px = ia * tx, py = ic * ty, it = -(px + py);
-	w->ia = (double) ia * 32768.0;
-	w->ic = (double) ic * 32768.0;
+	w->ia = rint((double) ia * 8388608.0) / 256.0;
+	w->ic = rint((double) ic * 8388608.0) / 256.0;
 	w->it = rint((double) it * 32768.0) + 128.0 * 32768.0;
-	// 1e-6: cos(270 degrees) is not quite 0, and Flash does not step by -1 there.
-	w->step = floor(w->ia + 1e-6);
+	w->step = floor(w->ia);
 }
 
 // The entry, before the spread, of the pixel `k` px into the span that starts at (x0, y).
@@ -150,13 +154,12 @@ static double gradient_walk_at(const GradientWalk* w, int x0, int y, int k)
 	return floor((round(w->ia * x0 + w->ic * y) + w->it + w->step * k) / 32768.0);
 }
 
-// A linear reflect or repeat fill scales its translation by 255/256 and cuts it to
-// 1/256 px, before the object's own matrix. `twips` is one coordinate of the
-// gradient's middle. Exact on visual/simple_shapes/gradients/reflect and repeat, and
-// on all but one of the 110,742 reflected pixels of gradients/gradients.
-static double gradient_spread_translate(double twips)
+// The middle of a LINEAR gradient, one coordinate in twips: whole twips, times
+// 255/256 when it reflects or repeats, then to the nearest 1/256 px. This comes
+// before the object's own matrix.
+static double gradient_linear_translate(double twips, int spread)
 {
-	return floor(twips * (255.0 / 20.0)) * (20.0 / 256.0);
+	return rint(rint(twips) * (spread ? 255.0 : 256.0) / 20.0) * (20.0 / 256.0);
 }
 
 // The spread wraps the entry number: 0 pad, 1 reflect, 2 repeat.

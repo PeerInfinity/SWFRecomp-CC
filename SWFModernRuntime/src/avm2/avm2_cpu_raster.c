@@ -296,17 +296,17 @@ typedef struct {
 
 // The walk of a linear ramp whose inverse (local twips -> [0,1]) is in R, for an
 // object at w (local twips -> target twips). The inverse is double, so inverting
-// it again gives the matrix that was set, to the last bit of a float. A reflect
-// or repeat fill scales its translation (gradient_spread_translate).
+// it again gives the matrix that was set, to the last bit of a float.
 static void cpu_walk_init(RasterCtx* R, const double w[6])
 {
-	const double det = R->ia * R->id - R->ib * R->ic, e = 1.0 / (256.0 * 20.0);
+	const double det = R->ia * R->id - R->ib * R->ic, e = 1.0 / 256.0;
 	if (R->style_type != 0x10u) return;
 	if (det == 0.0) { gradient_walk_init(&R->walk, 0, 0, 0, 0, 0, 0); return; }
 	const double a = R->id / det, b = -R->ib / det, c = -R->ic / det, d = R->ia / det;
 	const double u = 0.5 - R->itx, v = 0.5 - R->ity;
 	double tx = a * u + c * v, ty = b * u + d * v;
-	if (R->spread) { tx = gradient_spread_translate((float) tx); ty = gradient_spread_translate((float) ty); }
+	tx = gradient_linear_translate(tx, (int) R->spread);
+	ty = gradient_linear_translate(ty, (int) R->spread);
 	gradient_walk_init(&R->walk, (w[0] * a + w[2] * b) * e, (w[1] * a + w[3] * b) * e,
 	                   (w[0] * c + w[2] * d) * e, (w[1] * c + w[3] * d) * e,
 	                   (w[0] * tx + w[2] * ty + w[4]) / 20.0, (w[1] * tx + w[3] * ty + w[5]) / 20.0);

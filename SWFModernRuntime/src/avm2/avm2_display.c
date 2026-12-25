@@ -11385,6 +11385,13 @@ static double gfx_num_array_at(Avm2Context* ctx, Avm2Value v, uint32_t i)
 		avm2_get_public_property(ctx, v, idx, (uint32_t) il, NULL));
 }
 
+// Flash cuts the translation of a gradient matrix to whole twips, as in AVM1
+// (case 2 of regression/avm2_gradient_wide_ties: 274.875 px is 5,497 twips).
+static float gfx_gradient_twips(double px)
+{
+	return (float) trunc(px * 20.0);
+}
+
 // Build a gradient style from the beginGradientFill argument tuple —
 //   a[0] type, a[1] colors, a[2] alphas, a[3] ratios, a[4] matrix,
 //   a[5] spreadMethod, a[6] interpolationMethod, a[7] focalPointRatio
@@ -11470,7 +11477,7 @@ static int gfx_build_gradient_style(Avm2Context* ctx, const Avm2Value* a,
 	}
 	gfx_set_gradient_matrix(out->grad_fwd16, out->grad_inv2d,
 	                        (float) ma, (float) mb, (float) mc, (float) md,
-	                        (float) (mtx * 20.0), (float) (mty * 20.0));
+	                        gfx_gradient_twips(mtx), gfx_gradient_twips(mty));
 	return 1;
 }
 

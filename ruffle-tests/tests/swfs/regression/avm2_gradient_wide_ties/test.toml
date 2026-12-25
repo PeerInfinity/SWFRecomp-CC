@@ -1,0 +1,6 @@
+# Ramp entry of every pixel of linear gradients on spans of 663 to 700 px, with
+# pad, reflect and repeat: Flash Player 32 (Linux), read from BitmapData.draw.
+num_ticks = 2
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

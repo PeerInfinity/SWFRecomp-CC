@@ -1054,6 +1054,8 @@ visual/blend_modes/alpha_no_layer                   # over_draw, solid fills, LO
 regression/avm1_turned_gradient_ties                # exact, LOW                    1 cmp
 regression/avm2_turned_gradient_ties                # exact, HIGH                   1 cmp
 visual/simple_shapes/gradients/reflect              # exact, spans over 256 px      1 cmp
+regression/avm2_gradient_spread_ties                # trace only: reflect, repeat   0 cmp
+regression/avm2_gradient_wide_ties                  # trace only: 700 px spans      0 cmp
 # s33 w1-high-masks: edges of masks at HIGH (render_webgpu.c hqm_*).
 # tier=1
 visual/cache_as_bitmap/cab_mask_triangle            # cached content                1 cmp

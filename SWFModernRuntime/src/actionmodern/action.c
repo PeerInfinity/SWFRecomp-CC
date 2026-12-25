@@ -17102,8 +17102,8 @@ static void bd1_tri_mark_flush(BitmapDataNative* dest, uint8_t* mark,
 
 // Paint a gradient fill into the pixels marked by RASTER_TRI, as Flash does: the
 // colour is the ramp entry at the pixel's top-left corner. A linear ramp is walked
-// along each span (gradient_walk_init). A reflect / repeat fill scales the
-// translation of its matrix by 255/256 (a linear one: gradient_spread_translate).
+// along each span (gradient_walk_init, gradient_linear_translate). A radial reflect /
+// repeat fill scales the translation of its matrix by 255/256.
 // The entry's alpha blends: floor(c (a + 1) / 256) + floor(d (256 - a) / 256), of
 // premultiplied pixels where the target is transparent.
 static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const DrawPath* path,
@@ -17117,12 +17117,12 @@ static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const Draw
 	static const int slot[6] = { 0, 1, 4, 5, 12, 13 };
 	for (int k = 0; k < 6; k++) g[k] = path->gradient_matrix[slot[k]];
 	const int linear = path->gradient_type == 0x10;
-	if (linear && path->spread_mode) {
-		g[4] = gradient_spread_translate(g[4]);
-		g[5] = gradient_spread_translate(g[5]);
+	if (linear) {
+		g[4] = gradient_linear_translate(g[4], path->spread_mode);
+		g[5] = gradient_linear_translate(g[5], path->spread_mode);
 		ts = 1.0;
 	}
-	// One ramp entry of a linear gradient (128 gradient twips) in device px.
+	// 128 gradient twips (one ramp entry of a linear gradient) in device px.
 	double a = (ma * g[0] + mc_ * g[1]) * 6.4, b = (mb * g[0] + md * g[1]) * 6.4;
 	double c = (ma * g[2] + mc_ * g[3]) * 6.4, d = (mb * g[2] + md * g[3]) * 6.4;
 	double tx = (ma * g[4] + mc_ * g[5]) * ts / 20.0 + mtx;
@@ -17130,7 +17130,8 @@ static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const Draw
 	double det = a * d - b * c;
 	if (det == 0.0) det = INFINITY;
 	GradientWalk walk;
-	gradient_walk_init(&walk, a, b, c, d, tx, ty);
+	gradient_walk_init(&walk, (ma * g[0] + mc_ * g[1]) * 128.0, (mb * g[0] + md * g[1]) * 128.0,
+	                   (ma * g[2] + mc_ * g[3]) * 128.0, (mb * g[2] + md * g[3]) * 128.0, tx, ty);
 	for (int y = dy0; y < dy1; y++) {
 		int span_x0 = -1;
 		for (int x = dx0; x < dx1; x++) {

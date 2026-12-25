@@ -2544,3 +2544,14 @@ Flash puts embedded text on the 4 x 4 grid of its fills: the text object's origi
 - **Letters that share a pixel** are one shape: their sub-pixels add up.
 - **"Advanced" text** has the same pixels at HIGH as at LOW.
 - **Not matched:** text drawn by `BitmapData.draw`, and the exact place of "advanced" glyphs.
+
+## s33 Linear gradients: the translation and the two steps, exactly (2026-12-25)
+
+This corrects the reflect and repeat bullet of "s33 Linear gradients: one walk along the scanline" above and closes its open point. Code: `gradient_ramp.h` `gradient_linear_translate`, `gradient_walk_init`; WGSL: `render_webgpu.c` `GRAD_WALK_VS`.
+
+- **Translation:** cut to whole twips (a script's 274.875 px is 5,497 twips), times 255/256 with reflect and repeat, then to the NEAREST 1/256 px, ties to even. Pad ramps are rounded too. It was cut, and only with reflect and repeat.
+- **Steps:** twips become px by a single-precision product with `0.05f`. After the inversion the two steps are rounded to 16.16 numbers in gradient twips; the translation is computed before that.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-turned-gradients/spread_ties.lnx.txt` and `wide_ties.lnx.txt`: every pixel
+  (`regression/avm2_gradient_spread_ties`, `avm2_gradient_wide_ties`). The linear cells of `regression/lowq_gradient_orient_probe` and the turned reflect ramp of `visual/simple_shapes/gradients/gradients` agree too.
+- **Captured since** (`wave-2-captures/radial_spread/` in the same directory): a negative translation is cut toward zero, as here. **Not matched yet:** reflect and repeat scale the translation of radial ramps too, and a `draw` with its own matrix rounds elsewhere (one level off).
+- **Decision:** match Flash. Ruffle samples the ramp at the pixel's centre with a bilinear filter, so it has no such ties.

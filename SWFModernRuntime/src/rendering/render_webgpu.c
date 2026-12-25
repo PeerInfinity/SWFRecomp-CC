@@ -653,9 +653,9 @@ BITMAP_OBJ_FNS \
 "      let sm = stage_transform.matrix; let gm = inv_mats[out.v_style_id];\n" \
 "      let s = gw_snap(vec2f(sm[0].x, -sm[1].y) * gw_wh * 10.0, 1024.0);\n" \
 "      let o = gw_snap((vec2f(sm[3].x, -sm[3].y) + 1.0) * gw_wh * 0.5, 64.0);\n" \
-"      let gx = (transform[0].xy * gm[0].z + transform[1].xy * gm[0].w) * s / 20.0;\n" \
-"      let gy = (transform[0].xy * gm[1].z + transform[1].xy * gm[1].w) * s / 20.0;\n" \
-"      let gt = select(floor(gm[3].zw * 12.75) * 0.078125, gm[3].zw, spread_mode == 0u);\n" \
+"      let gx = (transform[0].xy * gm[0].z + transform[1].xy * gm[0].w) * s * 0.05;\n" \
+"      let gy = (transform[0].xy * gm[1].z + transform[1].xy * gm[1].w) * s * 0.05;\n" \
+"      let gt = round(round(gm[3].zw) * select(12.75, 12.8, spread_mode == 0u)) * 0.078125;\n" \
 "      let oo = transform[3].xy * s / 20.0 + o;\n" \
 "      let t = (transform[0].xy * gt.x + transform[1].xy * gt.y + transform[3].xy) * s / 20.0 + o" GRAD_WALK_SNAP ";\n" \
 "      let gd = gx.x * gy.y - gx.y * gy.x;\n" \
@@ -664,7 +664,7 @@ BITMAP_OBJ_FNS \
 "        let it = -(ia * t.x + ic * t.y);\n" \
 "        if (abs(it) + (abs(ia) * gw_wh.x + abs(ic) * gw_wh.y) * 2.0 < 60000.0) {\n" \
 "          let x0 = i32(floor((out.position.x / out.position.w * 0.5 + 0.5) * gw_wh.x + 0.5));\n" \
-"          out.v_mip_step = vec4i(bitcast<i32>(ia * 32768.0), bitcast<i32>(ic * 32768.0), x0, i32(round(it * 32768.0)) + 4194304);\n" \
+"          out.v_mip_step = vec4i(bitcast<i32>(round(ia * 8388608.0) / 256.0), bitcast<i32>(round(ic * 8388608.0) / 256.0), x0, i32(round(it * 32768.0)) + 4194304);\n" \
 "          out.v_mip_size = vec2u(0u, 1u);\n" \
 "        }\n" \
 "      }\n" \
@@ -680,7 +680,7 @@ BITMAP_OBJ_FNS \
 "  let r = i32(ai) * x0 + i32(ci) * px.y + i32(floor(f));\n" \
 "  let q = fract(f);\n" \
 "  let up = q > 0.5 || (q == 0.5 && r >= 0);\n" \
-"  let u = r + select(0, 1, up) + w.w + i32(floor(a + 1e-6)) * (k & 255);\n" \
+"  let u = r + select(0, 1, up) + w.w + i32(ai) * (k & 255);\n" \
 "  return spread_index(f32(u >> 15u), mode);\n" \
 "}\n"
 
