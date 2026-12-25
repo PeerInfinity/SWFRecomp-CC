@@ -1,0 +1,8 @@
+num_ticks = 33
+
+# GOLDEN: Flash Player 32 (LNX) direct-mode trace, cut after `33 end`
+# (SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-interim-3/unload.lnx.txt),
+# with the `a timer` / `b timer` lines moved to where our fixed clock runs a
+# 40 ms interval at 24 fps. Flash's interval follows the wall clock, and in
+# this one capture some timer lines fall one or two places from ours. All other
+# lines are the capture's, in its order: `grep -v timer` of both files is the same text.

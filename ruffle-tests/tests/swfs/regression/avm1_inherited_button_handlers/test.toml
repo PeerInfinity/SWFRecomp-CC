@@ -1,0 +1,6 @@
+num_frames = 58
+
+# GOLDEN: Flash Player 32 (LNX) trace with the mouse replayed
+# (SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/w3-avm1-children/inherited.lnx.txt).
+# The replay takes 250 ms per step, so the handler on MovieClip.prototype comes
+# (frame 22) during the first click; input.json waits there to match.

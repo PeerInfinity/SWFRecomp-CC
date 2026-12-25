@@ -25455,7 +25455,9 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 		DisplayObject* dobj = (DisplayObject*)mc->display_obj;
 		if (dobj->sprite_display_list) {
 			cur_sprite_dl = dobj->sprite_display_list;
-			cur_sprite_max = dobj->sprite_max_depth;
+			// While the clip's own frame runs its list is the active one, and the
+			// stored depth is behind (0 in the first frame of a loaded movie).
+			cur_sprite_max = (cur_sprite_dl == display_list) ? max_depth : dobj->sprite_max_depth;
 		}
 	} else {
 		SLASH_PATH_SHELL_DESCEND(mc);
@@ -29548,9 +29550,18 @@ static int g_level_advance_count = 0;
 // its playhead instead of the parent's `is_playing`.
 static MovieClip* g_child_movie_advance_mc = NULL;
 
+#ifdef SWF_AVM2
+static LevelAdvanceEntry* avm1UnderAvm2Cursor(MovieClip* mc);
+static int avm1UnderAvm2GotoScriptDue(MovieClip* mc);
+static MovieClip* g_avm1u2_running;
+#endif
+
 static LevelAdvanceEntry* childMovieEntryFor(MovieClip* mc)
 {
 	if (mc == NULL) return NULL;
+#ifdef SWF_AVM2
+	{ LevelAdvanceEntry* a = avm1UnderAvm2Cursor(mc); if (a != NULL) return a; }
+#endif
 	for (int i = 0; i < g_level_advance_count; i++) {
 		if (g_level_advance[i].mc == mc && g_level_advance[i].entry != NULL)
 			return &g_level_advance[i];
@@ -29565,14 +29576,12 @@ static LevelAdvanceEntry* childMovieEntryFor(MovieClip* mc)
 // actionStop/actionPlay reach it: a loaded movie's root timeline has no
 // DisplayObject and no sprite, so those functions would otherwise treat its
 // stop() as the ROOT's.
-#ifdef SWF_AVM2
-static int avm1UnderAvm2SetPlaying(MovieClip* mc, int playing);
-#endif
 int actionChildMovieSetPlaying(MovieClip* mc, int playing)
 {
 	if (mc == NULL) mc = g_child_movie_advance_mc;
 #ifdef SWF_AVM2
-	if (avm1UnderAvm2SetPlaying(mc, playing)) return 1;
+	// A timer or mouse handler of a movie inside an AVM2 Loader, on its own root.
+	if (mc == NULL && avm1UnderAvm2Cursor(g_current_context) != NULL) mc = g_current_context;
 #endif
 	LevelAdvanceEntry* e = childMovieEntryFor(mc);
 	if (e == NULL) return 0;
@@ -30037,18 +30046,43 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 	int _scm = catch_up_mode, _scb = catch_up_backward;
 
 	size_t from = shown + 1;
+	// The root of an AVM1 movie under an AVM2 Loader keeps the rules of a main
+	// timeline: a clip that the replay places again survives the rewind, and the
+	// target's script joins the queue of the running tick (FP32,
+	// regression/avm2_avm1_child_goto).
+	int _root_rules = 0;
+	extern size_t current_frame;
+	size_t _saved_current = current_frame;
+#ifdef SWF_AVM2
+	_root_rules = avm1UnderAvm2Cursor(mc) != NULL;
+#endif
+	extern size_t catch_up_target;
+	extern void ng_display_clear_after(SWFAppContext*, size_t);
+	extern void ng_display_cleanup_unplaced_after(SWFAppContext*, size_t);
 	if (frame0 < shown) {
-		actionClearChildMoviePlacements(app_context, mc);
+		if (_root_rules) {
+			ng_display_clear_after(app_context, frame0);
+			catch_up_target = frame0;
+		} else {
+			actionClearChildMoviePlacements(app_context, mc);
+		}
 		from = 0;
 	}
 	catch_up_mode = 1;
 	catch_up_backward = (frame0 < shown) ? 1 : 0;
+	// The scripts already queued wait for the end of the handler that jumps: no
+	// placement of the replay may drain them here.
+	extern int g_aq_hold_scripts;
+	int _saved_hold = g_aq_hold_scripts;
+	if (_root_rules) { actionDrainSuppressEnter(); g_aq_hold_scripts = 1; }
 	for (size_t f = from; f <= frame0; f++) {
 		frame_func fn = entry->frame_funcs[f];
 		if (fn == NULL) continue;
 		quit_swf = 0;
+		if (_root_rules) current_frame = f;
 		fn(app_context);
 	}
+	if (_root_rules && frame0 < shown) ng_display_cleanup_unplaced_after(app_context, frame0);
 	// s26 w2 phase 4 bullet 2: the target frame's DoAction. Flash queues it
 	// behind the running action list. Done only when the goto came from the
 	// movie's OWN code (the driver / loader frame drain that is running it is
@@ -30057,8 +30091,12 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 	// A goto issued from the parent (holder.gotoAndStop in a parent frame) keeps
 	// the phase-1 HOLD: draining it here would run unrelated queued parent
 	// scripts under the child's context.
-	if (_saved_child_mc == mc && entry->frame_funcs[frame0] != NULL
-	    && !childDeferredScriptPush(mc, entry, frame0)) {
+	int _own = _saved_child_mc == mc;
+#ifdef SWF_AVM2
+	if (_root_rules) _own = avm1UnderAvm2GotoScriptDue(mc);
+#endif
+	if (_own && entry->frame_funcs[frame0] != NULL
+	    && (_root_rules || !childDeferredScriptPush(mc, entry, frame0))) {
 		extern int g_tag_skip_mode;
 		int _sts = g_tag_skip_mode;
 		catch_up_mode = 0;
@@ -30070,6 +30108,8 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 		actionDrainSuppressLeave();
 		g_tag_skip_mode = _sts;
 	}
+	if (_root_rules) { g_aq_hold_scripts = _saved_hold; actionDrainSuppressLeave(); }
+	current_frame = _saved_current;
 	catch_up_mode = _scm; catch_up_backward = _scb;
 	quit_swf = _sq; is_playing = _sp; next_frame = _sn; manual_next_frame = _sm;
 	g_child_movie_advance_mc = _saved_child_mc;
@@ -30099,6 +30139,9 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 int actionChildMovieBareGoto(SWFAppContext* app_context, long frame0, int rel, int play)
 {
 	MovieClip* mc = g_child_movie_advance_mc;
+#ifdef SWF_AVM2
+	if (mc == NULL && avm1UnderAvm2Cursor(g_current_context) != NULL) mc = g_current_context;
+#endif
 	if (mc == NULL || g_current_context != mc) return 0;
 	LevelAdvanceEntry* e = childMovieEntryFor(mc);
 	if (rel != 0) {
@@ -30455,25 +30498,64 @@ static void avm1UnderAvm2Substrate(SWFAppContext* app_context)
 	actionSetCurrentContext(&root_movieclip);
 }
 
-// Booted AVM1 children. A LOOPING playhead, unlike g_level_advance's one-shot
-// run: an AVM1 movie under a Loader keeps playing (mixed_avm/
-// avm2_loads_avm1_doabc grades frames 1,2,1 across its four ticks).
-#define MAX_AVM1_UNDER_AVM2 8
+// Booted AVM1 children, oldest load() first. `adv` is the movie's own playhead, the same
+// cursor a movie loaded into a clip has (childMovieEntryFor), so stop(), play() and
+// the gotos on the child's root reach it. A movie under a Loader loops
+// (mixed_avm/avm2_loads_avm1_doabc: frames 1,2,1 across its ticks).
 struct AQStash;
 extern struct AQStash* actionQueueStash(size_t from);
 extern void actionQueueUnstash(struct AQStash* s);
 typedef struct {
-	MovieClip* mc;
+	MovieClip* mc;       // NULL once the movie is gone; compacted at the next tick
 	MovieEntry* entry;
-	size_t next_frame;   // 0-indexed frame to run on the NEXT tick
-	int done;            // single-frame child: its one frame already ran
+	LevelAdvanceEntry adv;  // current_frame: 1-based number of the frame that shows
+	int script_due;      // a goto outside the tick (timer, mouse) queued a frame script
 	int placed;          // frame 1's tags ran at the load; its scripts still have to run
 	struct AQStash* held;  // ...and wait here
-	int stopped;         // the movie's own stop() parked the playhead
-	int dropped;         // unloaded: runs what is still queued from frame 1, then nothing
+	uint32_t load_seq;   // order of the load() calls
+	int dropped;         // unloaded: the scripts that are due still run, then nothing
 } Avm1UnderAvm2Child;
-static Avm1UnderAvm2Child g_avm1u2[MAX_AVM1_UNDER_AVM2];
+static Avm1UnderAvm2Child** g_avm1u2 = NULL;
 static int g_avm1u2_count = 0;
+static int g_avm1u2_cap = 0;
+// The movie of the last child that went away: its timers still run under it.
+static MovieEntry* g_avm1u2_last_entry = NULL;
+// Set by the AVM2 tick from its start until the children's frames ran: an unload
+// in that span (an enterFrame handler) leaves the child the scripts of this tick.
+int g_avm1_child_frame_due = 0;
+// The child whose frame, enterFrame pass or sprite advance is running, else NULL.
+static MovieClip* g_avm1u2_running;   // the child whose tick is running
+
+static Avm1UnderAvm2Child* avm1UnderAvm2Find(MovieClip* mc)
+{
+	if (mc == NULL) return NULL;
+	for (int i = 0; i < g_avm1u2_count; i++)
+		if (g_avm1u2[i]->mc == mc) return g_avm1u2[i];
+	return NULL;
+}
+
+static LevelAdvanceEntry* avm1UnderAvm2Cursor(MovieClip* mc)
+{
+	Avm1UnderAvm2Child* c = avm1UnderAvm2Find(mc);
+	return c != NULL ? &c->adv : NULL;
+}
+
+// A goto on the child's own root is about to queue the target frame's script. In the
+// child's tick that tick runs it; after a timer or a mouse event
+// avm1UnderAvm2RunDueScripts does, when the handler is done.
+static int avm1UnderAvm2GotoScriptDue(MovieClip* mc)
+{
+	Avm1UnderAvm2Child* c = avm1UnderAvm2Find(mc);
+	if (c == NULL) return 0;
+	if (g_avm1u2_running == NULL) c->script_due = 1;
+	return 1;
+}
+
+static MovieClip* avm1TopClip(MovieClip* mc)
+{
+	while (mc != NULL && mc->parent != NULL) mc = mc->parent;
+	return mc;
+}
 
 // Run one frame of a booted child with the child's SWF version, globals,
 // movie id, display list and transform table swapped in. Structurally the same
@@ -30484,17 +30566,18 @@ static int g_avm1u2_count = 0;
 // tags at the load and leaves the scripts queued (the AVM2 side can measure the
 // content in `init`/`complete`), SCRIPTS runs what is queued in the next tick.
 // from_shumway/avm1movie, mixed_avm/avm2_loads_avm1_events.
-#define AVM1U2_WHOLE   0
+#define AVM1U2_TICK    0
 #define AVM1U2_PLACE   1
 #define AVM1U2_SCRIPTS 2
 //
-// Returns 1 when the frame stopped its own movie.
-static int avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
-                                 MovieEntry* entry, size_t frame_idx, int part)
+// TICK is every later tick: the sprites advance, the enterFrame handlers of the
+// child's clips run, then the next frame of its timeline (none when it is parked).
+static void avm1UnderAvm2Tick(SWFAppContext* app_context, Avm1UnderAvm2Child* c);
+static void avm1UnderAvm2RunFrame(SWFAppContext* app_context, Avm1UnderAvm2Child* c, int part)
 {
-	if (entry->frame_funcs == NULL || frame_idx >= entry->frame_count) return 0;
-	frame_func fn = entry->frame_funcs[frame_idx];
-	if (fn == NULL) return 0;
+	MovieClip* mc = c->mc;
+	MovieEntry* entry = c->entry;
+	if (entry->frame_funcs == NULL || entry->frame_count == 0) return;
 
 	int _saved_ver = g_swf_version;
 	ASObject* _saved_global = global_object;
@@ -30508,6 +30591,10 @@ static int avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
 	if (versionGroup(g_swf_version) == 0 && g_global_legacy) global_object = g_global_legacy;
 	else if (versionGroup(g_swf_version) == 1 && g_global_modern) global_object = g_global_modern;
 	actionSetCurrentContext(mc);
+	MovieClip* _saved_running = g_avm1u2_running;
+	MovieClip* _saved_child_mc = g_child_movie_advance_mc;
+	g_avm1u2_running = mc;
+	g_child_movie_advance_mc = mc;
 
 	extern DisplayObject* display_list;
 	extern size_t max_depth;
@@ -30535,25 +30622,32 @@ static int avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
 	}
 	extern int quit_swf;
 	extern int is_playing;
+	extern size_t next_frame;
+	extern int manual_next_frame;
 	int _saved_quit = quit_swf;
 	int _saved_is_playing = is_playing;
+	size_t _saved_next_frame = next_frame;
+	int _saved_manual_next = manual_next_frame;
 	quit_swf = 0;
 	is_playing = 1;
 	if (part == AVM1U2_PLACE) {
 		extern int g_aq_hold_scripts;
 		actionDrainSuppressEnter();
 		g_aq_hold_scripts = 1;
-		fn(app_context);
+		if (entry->frame_funcs[0] != NULL) entry->frame_funcs[0](app_context);
 		g_aq_hold_scripts = 0;
 		actionDrainSuppressLeave();
 	} else if (part == AVM1U2_SCRIPTS) {
 		actionDrainAllInPriorityOrder(app_context);
 	} else {
-		fn(app_context);
+		avm1UnderAvm2Tick(app_context, c);
 	}
-	int stopped = !is_playing;
 	quit_swf = _saved_quit;
 	is_playing = _saved_is_playing;
+	next_frame = _saved_next_frame;
+	manual_next_frame = _saved_manual_next;
+	g_avm1u2_running = _saved_running;
+	g_child_movie_advance_mc = _saved_child_mc;
 
 	if (_did_swap) {
 		if (dobj != NULL) {
@@ -30574,7 +30668,92 @@ static int avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
 	global_object = _saved_global;
 	g_child_swf_init = _saved_child_init;
 	g_current_movie_id = _saved_movie_id;
-	return stopped;
+}
+
+// One tick of a child whose frame-1 scripts have run, in its own context: the order
+// of swf_core.c's loop body (FP32, regression/avm2_avm1_child_unload: `a tick`, `a2`).
+static void avm1UnderAvm2Tick(SWFAppContext* app_context, Avm1UnderAvm2Child* c)
+{
+	extern void advance_nested_sprite_frames(SWFAppContext*);
+	extern void advance_sprite_frames(SWFAppContext*);
+	extern void ng_advance_attached_clip_playheads(SWFAppContext*);
+	extern void ng_apply_pending_sprite_self_gotos(SWFAppContext*);
+	extern void ng_fire_pending_attach_inits(SWFAppContext*);
+	extern void tagFlushPendingEnterFrame(SWFAppContext*);
+	extern int g_advance_defer_nested;
+	extern int g_enterframe_flush_pending;
+	extern void ng_display_clear_after(SWFAppContext*, size_t);
+	extern void ng_display_cleanup_unplaced_after(SWFAppContext*, size_t);
+	extern int catch_up_backward, g_natural_wrap_cleanup_pending;
+	extern size_t catch_up_target, current_frame;
+	MovieClip* mc = c->mc;
+	MovieEntry* entry = c->entry;
+
+	ActionQueueOrderMark mark;
+	actionAQOrderMark(&mark);
+	advance_nested_sprite_frames(app_context);
+	g_advance_defer_nested = 1;
+	advance_sprite_frames(app_context);
+	g_advance_defer_nested = 0;
+	ng_advance_attached_clip_playheads(app_context);
+	actionAQOrderSortSince(&mark);
+
+	g_enterframe_flush_pending = 1;
+	if (c->adv.playing && entry->frame_count > 1) {
+		size_t f = c->adv.current_frame;
+		// The loop back to frame 1 is a rewind: the clips that frame 1 places
+		// survive it, the ones of later frames go.
+		int wrap = f >= entry->frame_count;
+		int saved_backward = catch_up_backward;
+		if (wrap) {
+			f = 0;
+			ng_display_clear_after(app_context, 0);
+			catch_up_backward = 1;
+			catch_up_target = 0;
+			g_natural_wrap_cleanup_pending = 1;
+		}
+		c->adv.current_frame = f + 1;
+		mc->currentframe = (int) f + 1;
+		size_t saved_current = current_frame;
+		current_frame = f;
+		if (entry->frame_funcs[f] != NULL) entry->frame_funcs[f](app_context);
+		current_frame = saved_current;
+		if (wrap) {
+			catch_up_backward = saved_backward;
+			g_natural_wrap_cleanup_pending = 0;
+			// A goto in the frame's scripts has done its own.
+			if (c->adv.current_frame == 1) ng_display_cleanup_unplaced_after(app_context, 0);
+		}
+	}
+	if (g_enterframe_flush_pending) tagFlushPendingEnterFrame(app_context);
+	actionDrainActionQueueByKind(app_context, AQ_KIND_SCRIPT);
+	// The root's enterFrame runs at the end of that drain when no script of its own
+	// was due; what a goto in it queued runs now.
+	actionDrainActionQueueByKind(app_context, AQ_KIND_SCRIPT);
+	ng_fire_pending_attach_inits(app_context);
+	ng_apply_pending_sprite_self_gotos(app_context);
+}
+
+// The movie is gone: its clips take no part in anything any more. Its level is free
+// for the next child; the clip itself stays, since its timers still use it.
+static void avm1UnderAvm2Kill(Avm1UnderAvm2Child* c)
+{
+	if (c->mc == NULL) return;
+	g_avm1u2_last_entry = c->entry;
+	c->mc->unloaded = 1;
+	levelForget(c->mc);
+	c->mc = NULL;
+}
+
+// Never while a loop over the table runs.
+static void avm1UnderAvm2Compact(void)
+{
+	int w = 0;
+	for (int i = 0; i < g_avm1u2_count; i++) {
+		if (g_avm1u2[i]->mc == NULL) free(g_avm1u2[i]);
+		else g_avm1u2[w++] = g_avm1u2[i];
+	}
+	g_avm1u2_count = w;
 }
 
 // Boot one AVM1 child. `level` is the synthetic _levelN slot the child's root
@@ -30585,15 +30764,30 @@ static int avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
 //
 // Returns the container MovieClip, or NULL if the entry is not a real SWF.
 MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
-                                        MovieEntry* entry, int level)
+                                        MovieEntry* entry, uint32_t load_seq,
+                                        int* out_level)
 {
 	if (entry == NULL || entry->frame_funcs == NULL || entry->swf_version == 0)
 		return NULL;
-	if (g_avm1u2_count >= MAX_AVM1_UNDER_AVM2) return NULL;
 	avm1UnderAvm2Substrate(app_context);
+	avm1UnderAvm2Compact();
+	if (g_avm1u2_count >= g_avm1u2_cap) {
+		int cap = g_avm1u2_cap != 0 ? g_avm1u2_cap * 2 : 8;
+		Avm1UnderAvm2Child** t = (Avm1UnderAvm2Child**) realloc(g_avm1u2, (size_t) cap * sizeof(*t));
+		if (t == NULL) return NULL;
+		g_avm1u2 = t;
+		g_avm1u2_cap = cap;
+	}
+	// The lowest level nothing holds; an unloaded child gives its level back.
+	int level = 1;
+	while (level < MAX_LEVELS && g_levels[level] != NULL) level++;
+	if (level >= MAX_LEVELS) return NULL;
+	Avm1UnderAvm2Child* c = (Avm1UnderAvm2Child*) calloc(1, sizeof(*c));
+	if (c == NULL) return NULL;
 
 	MovieClip* mc = getOrCreateLevel(app_context, level);
-	if (mc == NULL) return NULL;
+	if (mc == NULL) { free(c); return NULL; }
+	*out_level = level;
 	// Ruffle loader.rs:61 LOADER_INSERTED_AVM1_DEPTH = -0xF000 (-61440): an AVM1
 	// movie inserted by an AVM2 Loader is stamped at that *internal* depth, and
 	// AVM1's getDepth subtracts AVM_DEPTH_BIAS (16384, avm1/globals.rs:864), so
@@ -30652,52 +30846,51 @@ MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
 	// first frame executes on the tick AFTER the load resolves.
 	// mixed_avm/avm2_loads_avm1_doabc pins it exactly: a 2-frame child over 4
 	// ticks traces frames 1,2,1 — catching up inline here yields 1,2,1,2.
-	Avm1UnderAvm2Child* c = &g_avm1u2[g_avm1u2_count++];
 	c->mc = mc;
 	c->entry = entry;
-	c->next_frame = 0;
-	c->done = 0;
-	c->stopped = 0;
-	c->dropped = 0;
+	c->adv.mc = mc;
+	c->adv.entry = entry;
+	c->adv.current_frame = 1;
+	c->adv.playing = 1;
+	c->adv.armed = 1;
+	c->load_seq = load_seq;
+	{
+		// Movies that finish in one tick are booted newest first.
+		int at = g_avm1u2_count++;
+		for (; at > 0 && g_avm1u2[at - 1]->load_seq > load_seq; at--) g_avm1u2[at] = g_avm1u2[at - 1];
+		g_avm1u2[at] = c;
+	}
 	size_t queued = actionActionQueuePending();
-	(void) avm1UnderAvm2RunFrame(app_context, mc, entry, 0, AVM1U2_PLACE);
+	avm1UnderAvm2RunFrame(app_context, c, AVM1U2_PLACE);
 	c->held = actionQueueStash(queued);
 	c->placed = 1;
 	return mc;
 }
 
-// The Loader dropped the movie on `level` (unload(), or the next load()). Its
-// playhead stops. Frame-1 scripts that are already due still run once: Flash
-// traces `child` after the unload (mixed_avm/avm2_loads_avm1_events).
-void actionUnloadAvm1ChildUnderAvm2(int level)
+// The Loader dropped the movie on `level`: unload(), unloadAndStop() or the next
+// load(). What is due still runs (FP32: `13 a.unload()`, then `a tick`, `a4`; frame-1
+// scripts likewise, mixed_avm/avm2_loads_avm1_events), then the timeline and the
+// enterFrame handlers end. The movie's intervals go on, unless `stop` is set.
+// regression/avm2_avm1_child_unload.
+void actionUnloadAvm1ChildUnderAvm2(int level, int stop)
 {
-	if (level <= 0 || level >= MAX_LEVELS || g_levels[level] == NULL) return;
-	for (int i = 0; i < g_avm1u2_count; i++) {
-		Avm1UnderAvm2Child* c = &g_avm1u2[i];
-		if (c->mc != g_levels[level]) continue;
-		c->dropped = 1;
-		if (!c->placed) { c->mc->unloaded = 1; c->mc = NULL; }
+	if (level <= 0 || level >= MAX_LEVELS) return;
+	Avm1UnderAvm2Child* c = avm1UnderAvm2Find(g_levels[level]);
+	if (c == NULL) return;
+	if (stop) {
+		extern void actionTimerDropOwnedBy(void* top_clip);
+		actionTimerDropOwnedBy(c->mc);
 	}
+	if (c->placed || g_avm1_child_frame_due) c->dropped = 1;
+	else avm1UnderAvm2Kill(c);
 }
 
-// `_root.stop()` / `_root.play()` on a loaded child's own root.
-static int avm1UnderAvm2SetPlaying(MovieClip* mc, int playing)
-{
-	if (mc == NULL) return 0;
-	for (int i = 0; i < g_avm1u2_count; i++) {
-		if (g_avm1u2[i].mc != mc) continue;
-		g_avm1u2[i].stopped = !playing;
-		return 1;
-	}
-	return 0;
-}
-
-// The first child that is still loaded, else the first one.
+// The first child that is still loaded, or NULL.
 static Avm1UnderAvm2Child* avm1UnderAvm2LiveChild(void)
 {
 	for (int i = 0; i < g_avm1u2_count; i++)
-		if (g_avm1u2[i].mc != NULL) return &g_avm1u2[i];
-	return &g_avm1u2[0];
+		if (g_avm1u2[i]->mc != NULL) return g_avm1u2[i];
+	return NULL;
 }
 
 // The content box of the AVM1 child on level `level`, in its root's own twips
@@ -30724,7 +30917,7 @@ int actionAvm1UnderAvm2IsRootTarget(MovieClip* mc)
 	if (!g_avm1_under_avm2_ready || mc == NULL) return 0;
 	if (mc == &root_movieclip) return 1;
 	for (int i = 0; i < g_avm1u2_count; i++)
-		if (g_avm1u2[i].mc == mc) return 1;
+		if (g_avm1u2[i]->mc == mc) return 1;
 	return 0;
 }
 
@@ -30757,16 +30950,16 @@ static void avm1UnderAvm2EnterChild(SWFAppContext* app_context, Avm1ChildSwap* s
 	saved->movie_id = g_current_movie_id;
 	saved->quit = quit_swf;
 	quit_swf = 0;
-	if (g_avm1u2_count == 0) return;
 	Avm1UnderAvm2Child* child = avm1UnderAvm2LiveChild();
-	if (child->entry != NULL) {
-		g_swf_version = child->entry->swf_version;
-		g_current_movie_id = child->entry->movie_id;
-		ensureSecondaryGlobalInit(app_context, child->entry->swf_version);
+	MovieEntry* entry = child != NULL ? child->entry : g_avm1u2_last_entry;
+	if (entry != NULL) {
+		g_swf_version = entry->swf_version;
+		g_current_movie_id = entry->movie_id;
+		ensureSecondaryGlobalInit(app_context, entry->swf_version);
 		if (versionGroup(g_swf_version) == 0 && g_global_legacy) global_object = g_global_legacy;
 		else if (versionGroup(g_swf_version) == 1 && g_global_modern) global_object = g_global_modern;
 	}
-	if (child->mc != NULL) actionSetCurrentContext(child->mc);
+	if (child != NULL) actionSetCurrentContext(child->mc);
 }
 
 static void avm1UnderAvm2LeaveChild(Avm1ChildSwap* saved)
@@ -30781,49 +30974,51 @@ static void avm1UnderAvm2LeaveChild(Avm1ChildSwap* saved)
 
 // One AVM1 tick, driven from the AVM2 frame loop. No-op until a child boots,
 // so an AVM2 movie with no AVM1 content pays a single global test per frame.
-//
-// `frame_duration_ms` is the AVM2 frame loop's own frame budget
-// (1000 / stage frame rate — the same value avm2_display.c::run_due_timers
-// advances the AVM2 Timer clock by). Session 15 left AVM1 timers out of this
-// tick for want of "an honest value" for that budget; the AVM2 loop has had
-// one all along, so the two VMs' timer clocks now advance together.
-void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context,
-                                     double frame_duration_ms)
+void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context)
 {
 	if (!g_avm1_under_avm2_ready) return;
 	// Tick start: the previous tick's next-tick loadClips become due in THIS
 	// tick's MCL drain below (the AVM1 loops do this in their tick prologue).
 	{ extern void actionPromotePendingMCLLoadsUnderAvm2(void); actionPromotePendingMCLLoadsUnderAvm2(); }
-	MovieClip* saved_ctx = g_current_context;
-	for (int i = 0; i < g_avm1u2_count; i++) {
-		Avm1UnderAvm2Child* c = &g_avm1u2[i];
-		if (c->mc == NULL || c->entry == NULL || c->done) continue;
-		if (c->mc->depth == INT_MIN || c->mc->unloaded) continue;
-		if (c->stopped) continue;
-		actionQueueUnstash(c->held);
-		c->held = NULL;
-		if (avm1UnderAvm2RunFrame(app_context, c->mc, c->entry, c->next_frame,
-		                          c->placed ? AVM1U2_SCRIPTS : AVM1U2_WHOLE))
-			c->stopped = 1;
-		c->placed = 0;
-		if (c->dropped) { c->mc->unloaded = 1; c->mc = NULL; continue; }
-		c->next_frame++;
-		if (c->next_frame >= c->entry->frame_count)
-		{
-			// A multi-frame movie loops (the child in avm2_loads_avm1_doabc
-			// re-traces frame 1); a single-frame movie's DoAction runs once.
-			if (c->entry->frame_count > 1) c->next_frame = 0;
-			else c->done = 1;
-		}
-		c->mc->currentframe = (int) c->next_frame + 1;
+	{ extern size_t g_tick_count; g_tick_count++; }
+	{
+		extern void timerRunLatePass(SWFAppContext*);
+		Avm1ChildSwap swap;
+		avm1UnderAvm2EnterChild(app_context, &swap);
+		timerRunLatePass(app_context);
+		avm1UnderAvm2LeaveChild(&swap);
 	}
+	avm1UnderAvm2Compact();
+	MovieClip* saved_ctx = g_current_context;
+	// Newest load first (FP32: `c1 b1 a1`; a child loaded again runs ahead of the others).
+	for (int i = g_avm1u2_count - 1; i >= 0; i--) {
+		Avm1UnderAvm2Child* c = g_avm1u2[i];
+		if (c->mc == NULL || c->entry == NULL) continue;
+		if (c->mc->depth == INT_MIN || c->mc->unloaded) continue;
+		if (c->placed) {
+			c->placed = 0;
+			actionQueueUnstash(c->held);
+			c->held = NULL;
+			avm1UnderAvm2RunFrame(app_context, c, AVM1U2_SCRIPTS);
+		} else {
+			avm1UnderAvm2RunFrame(app_context, c, AVM1U2_TICK);
+		}
+		if (c->dropped) avm1UnderAvm2Kill(c);
+	}
+	g_avm1_child_frame_due = 0;
+	{ extern void ng_promote_attached_playheads(void); ng_promote_attached_playheads(); }
+	actionMarkDynamicMCsEnterFrameEligible();
 	// A child's own loadMovie/loadMovieNum and its deferred unloads drain
 	// here — the AVM1 half of the tick the parent's loop otherwise never runs.
 	extern int quit_swf;
 	int saved_quit = quit_swf;
 	quit_swf = 0;
 	// No end-of-tick epoch pass on this path: keep its same-drain delivery.
-	actionFirePendingDirectLoadsImpl(app_context, 1);
+	// A loadClip of the last tick is older than a loadMovie of this one, so its movie
+	// comes first (FP32, avm2/avm1_root): the direct loads then wait for the MCL drain.
+	extern int g_pending_mcl_load_count_this_tick;
+	int mcl_first = g_pending_mcl_load_count_this_tick > 0;
+	if (!mcl_first) actionFirePendingDirectLoadsImpl(app_context, 1);
 	// The MCL Phase-3 slot, same as swf_core.c / swf.c: the previous AVM2
 	// tick's drain parked onLoadInit, and it fires here, just before the
 	// loaded movie's own advance.
@@ -30834,12 +31029,9 @@ void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context,
 	actionSetCurrentContext(saved_ctx);
 	// The end-of-frame AVM1 phases an AVM1 child under an AVM2 Loader has no
 	// other hook for. All of them run AVM1 code, so they run in the child's
-	// context (hence the swap), and in swf_core.c's order: pending onLoads,
-	// timers, the LocalConnection queue, then the MovieClipLoader drain.
+	// context (hence the swap): pending onLoads, the LocalConnection queue, then the
+	// MovieClipLoader drain. The timers come later (actionTimersAvm1ChildrenUnderAvm2).
 	//
-	// * Timers — a child's setInterval/setTimeout callback (avm2/
-	//   mouse_pick_avm1_root arms `clip.onRelease` from a setInterval poll and
-	//   from nowhere else). See the frame-budget note on this function.
 	// * LocalConnection — a send() it issued (to another AVM1 movie or,
 	//   through the bridge below, to an AVM2 listener) would otherwise sit in
 	//   the queue forever.
@@ -30852,10 +31044,8 @@ void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context,
 		Avm1ChildSwap swap;
 		avm1UnderAvm2EnterChild(app_context, &swap);
 		actionFlushPendingOnLoads(app_context);
-		processTimers(app_context, frame_duration_ms);
 		processLocalConnectionMessages(app_context);
 		{
-			extern int g_pending_mcl_load_count_this_tick;
 			int mcl_guard = 0;
 			while (g_pending_mcl_load_count_this_tick > 0 && mcl_guard++ < 32)
 				actionFirePendingLoadInits(app_context);
@@ -30863,6 +31053,38 @@ void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context,
 		actionFlushPendingOnLoads(app_context);
 		avm1UnderAvm2LeaveChild(&swap);
 	}
+	if (mcl_first) {
+		saved_quit = quit_swf;
+		quit_swf = 0;
+		actionFirePendingDirectLoadsImpl(app_context, 1);
+		quit_swf = saved_quit;
+		actionSetCurrentContext(saved_ctx);
+	}
+}
+
+// Run the frame scripts that a goto in a timer or in a mouse handler queued.
+static void avm1UnderAvm2RunDueScripts(SWFAppContext* app_context)
+{
+	for (int i = g_avm1u2_count - 1; i >= 0; i--) {
+		Avm1UnderAvm2Child* c = g_avm1u2[i];
+		if (!c->script_due) continue;
+		c->script_due = 0;
+		if (c->mc != NULL) avm1UnderAvm2RunFrame(app_context, c, AVM1U2_SCRIPTS);
+	}
+}
+
+// The AVM1 timers of the tick: after the frame, before the movies that finished
+// loading appear (FP32: `b4`, `b timer`, `a timer`, `17 a complete`). They run on when
+// the movie that set them is gone. `frame_duration_ms` is the AVM2 loop's own frame
+// budget, so the timer clocks of the two VMs advance together.
+void actionTimersAvm1ChildrenUnderAvm2(SWFAppContext* app_context, double frame_duration_ms)
+{
+	if (!g_avm1_under_avm2_ready) return;
+	Avm1ChildSwap swap;
+	avm1UnderAvm2EnterChild(app_context, &swap);
+	processTimers(app_context, frame_duration_ms);
+	avm1UnderAvm2LeaveChild(&swap);
+	avm1UnderAvm2RunDueScripts(app_context);
 }
 
 // Cross-VM pick outcomes, mirrored (same values) next to avm2_display.c's
@@ -30908,7 +31130,7 @@ static int mc_mouse_inside_box_ng(MovieClip* mc, float mx, float my);
 static int avm1UnderAvm2IsTimelineClip(MovieClip* mc)
 {
 	for (int j = 0; j < g_avm1u2_count; j++)
-		if (g_avm1u2[j].mc == mc) return 1;
+		if (g_avm1u2[j]->mc == mc) return 1;
 	DisplayObject* d = (DisplayObject*) mc->display_obj;
 	return d != NULL && d->sprite_display_list != NULL;
 }
@@ -30935,7 +31157,7 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 		int owned = 0;
 		for (MovieClip* p = mc; p != NULL && !owned; p = p->parent)
 			for (int j = 0; j < g_avm1u2_count; j++)
-				if (g_avm1u2[j].mc == p) { owned = 1; break; }
+				if (g_avm1u2[j]->mc == p) { owned = 1; break; }
 		if (!owned) continue;
 		if (!mc_mouse_inside_box_ng(mc, x, y)) continue;
 		// Text fields take focus rather than onPress/onRelease, exactly as in
@@ -30951,7 +31173,7 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 	}
 	// Timeline DefineButtons (never in child_mc_cache as button-mode clips).
 	for (int j = 0; j < g_avm1u2_count; j++) {
-		MovieClip* r = g_avm1u2[j].mc;
+		MovieClip* r = g_avm1u2[j]->mc;
 		if (r == NULL || r->depth == INT_MIN || r->unloaded || !r->visible) continue;
 		DisplayObject* d = (DisplayObject*) r->display_obj;
 		if (d == NULL || d->sprite_display_list == NULL) continue;
@@ -30963,7 +31185,7 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 	// Timeline content (shapes/sprites placed by the child's own tags): the
 	// level roots' display lists, shape-exact.
 	for (int j = 0; j < g_avm1u2_count; j++) {
-		MovieClip* r = g_avm1u2[j].mc;
+		MovieClip* r = g_avm1u2[j]->mc;
 		if (r == NULL || r->depth == INT_MIN || r->unloaded || !r->visible) continue;
 		DisplayObject* d = (DisplayObject*) r->display_obj;
 		if (d == NULL || d->sprite_display_list == NULL) continue;
@@ -31018,7 +31240,7 @@ static void avm1UnderAvm2RunButtons(SWFAppContext* app_context, int avm2_pick_is
 	float sx = ms->stage_x, sy = ms->stage_y;
 	if (!avm2_pick_is_avm1) { ms->stage_x = -1e7f; ms->stage_y = -1e7f; }
 	for (int j = 0; j < g_avm1u2_count; j++) {
-		MovieClip* r = g_avm1u2[j].mc;
+		MovieClip* r = g_avm1u2[j]->mc;
 		if (r == NULL || r->depth == INT_MIN || r->unloaded) continue;
 		DisplayObject* d = (DisplayObject*) r->display_obj;
 		if (d == NULL || d->sprite_display_list == NULL) continue;
@@ -31032,8 +31254,8 @@ static void avm1UnderAvm2RunButtons(SWFAppContext* app_context, int avm2_pick_is
 		display_list = d->sprite_display_list;
 		max_depth = d->sprite_max_depth;
 		display_list_capacity = d->sprite_dl_capacity;
-		float (*td)[16] = g_avm1u2[j].entry != NULL
-			? g_avm1u2[j].entry->transform_data_ptr : NULL;
+		float (*td)[16] = g_avm1u2[j]->entry != NULL
+			? g_avm1u2[j]->entry->transform_data_ptr : NULL;
 		if (td != NULL) g_active_transform_data = td;
 		ng_update_button_states_in_level(app_context, display_list, max_depth, r);
 		g_active_transform_data = std;
@@ -31051,7 +31273,7 @@ static void avm1UnderAvm2RunButtons(SWFAppContext* app_context, int avm2_pick_is
 void actionMouseAvm1ChildrenUnderAvm2(SWFAppContext* app_context, int kind,
                                       float x, float y, int avm2_pick_is_avm1)
 {
-	if (!g_avm1_under_avm2_ready || g_avm1u2_count == 0) return;
+	if (!g_avm1_under_avm2_ready) return;
 	extern void actionDispatchMCMouseDown(SWFAppContext*);
 	extern void actionDispatchMCMouseUp(SWFAppContext*);
 	extern void actionDispatchMCMouseMove(SWFAppContext*);
@@ -31094,6 +31316,7 @@ void actionMouseAvm1ChildrenUnderAvm2(SWFAppContext* app_context, int kind,
 	}
 	avm1UnderAvm2RunButtons(app_context, avm2_pick_is_avm1);
 	avm1UnderAvm2LeaveChild(&swap);
+	avm1UnderAvm2RunDueScripts(app_context);
 }
 
 // Mirror an AVM1Movie's position onto the AVM1 root it wraps. In Ruffle the two
@@ -31107,11 +31330,11 @@ void actionMouseAvm1ChildrenUnderAvm2(SWFAppContext* app_context, int kind,
 //
 // Position only. Scale/rotation/alpha would need the same mirror, but nothing in
 // the corpus writes them on an AVM1Movie, and each is a separate AVM2 setter.
-void actionAvm1ChildSetRootPosition(float x, float y)
+void actionAvm1ChildSetRootPosition(int level, float x, float y)
 {
-	if (!g_avm1_under_avm2_ready || g_avm1u2_count == 0) return;
-	MovieClip* mc = g_avm1u2[0].mc;
-	if (mc == NULL) return;
+	if (!g_avm1_under_avm2_ready || level <= 0 || level >= MAX_LEVELS) return;
+	MovieClip* mc = g_levels[level];
+	if (avm1UnderAvm2Find(mc) == NULL) return;
 	mc->x = x;
 	mc->y = y;
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
@@ -47691,6 +47914,18 @@ static int g_root_ef_pending = 0;   // bit0 dynamic_props arm, bit1 var_map arm
 // Flag to indicate we're inside enterFrame dispatch — gotos should be deferred
 int g_inside_enterframe_dispatch = 0;
 
+// 1 for a clip outside the AVM1 movie whose tick is running (several AVM1 movies
+// inside AVM2 Loaders each take their own pass); always 0 in an AVM1 movie.
+int actionClipOfOtherAvm1Child(MovieClip* mc)
+{
+#ifdef SWF_AVM2
+	return g_avm1u2_running != NULL && avm1TopClip(mc) != g_avm1u2_running;
+#else
+	(void) mc;
+	return 0;
+#endif
+}
+
 static void dispatch_root_dprops_enterframe(SWFAppContext* app_context)
 {
 	// s27 w1-exec-order: _root's onEnterFrame at most once per tick (see
@@ -47967,6 +48202,7 @@ void actionDispatchEnterFrameHandlers(SWFAppContext* app_context)
 		if (i >= child_mc_count) continue;
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL) continue;
+		if (actionClipOfOtherAvm1Child(mc)) continue;
 		// s28 w2-test12-land: fire the clip-event ENTER_FRAME entries placed
 		// at or after this clip before its own onEnterFrame (one exec-list walk).
 		if (g_ef_clip_interleave && mc->display_obj != NULL && !actionIsLoadedLevelRootMC(mc))
@@ -48031,6 +48267,10 @@ void actionDispatchEnterFrameHandlers(SWFAppContext* app_context)
 
 		ASFunction* func = (ASFunction*) ef_prop->data.numeric_value;
 		if (func == NULL) continue;
+#ifdef SWF_AVM2
+		// The root of an AVM1 child is last in its movie, as _root below.
+		if (g_defer_root_enterframe && mc == g_avm1u2_running) { g_root_ef_pending |= 8; continue; }
+#endif
 		// s27 w1-exec-order: one onEnterFrame per clip per tick. The goto
 		// catch-up's Phase F (ng_executeGotoCatchUp) re-runs this dispatcher
 		// twice through ng_run_deferred_sprite_init_impl; display-list
@@ -48218,6 +48458,19 @@ void actionFireDeferredRootEnterFrame(SWFAppContext* app_context)
 	}
 	if (pending & 2)
 		actionDispatchRootVarMapEnterFrame(app_context);
+#ifdef SWF_AVM2
+	if ((pending & 8) && g_avm1u2_running != NULL && g_avm1u2_running->dynamic_props != NULL) {
+		// Read again: a clip's script may have replaced or deleted the handler.
+		MovieClip* mc = g_avm1u2_running;
+		ActionVar* ef = getPropertyWithPrototype((ASObject*) mc->dynamic_props, "onEnterFrame", 12);
+		if (ef != NULL && ef->type == ACTION_STACK_VALUE_FUNCTION && ef->data.numeric_value != 0) {
+			int saved_inside = g_inside_enterframe_dispatch;
+			g_inside_enterframe_dispatch = 1;
+			ef_invoke_handler(app_context, mc, (ASFunction*) ef->data.numeric_value);
+			g_inside_enterframe_dispatch = saved_inside;
+		}
+	}
+#endif
 	if (pending & 4)
 		ng_update_drag_droptarget();
 }
@@ -91940,6 +92193,14 @@ static int ng_hit_order_cmp(const void* a, const void* b)
 	return (ia < ib) ? 1 : ((ia > ib) ? -1 : 0);
 }
 
+// No property of its own and no handler on MovieClip.prototype: no mouse handler
+// can run on the clip.
+int actionMCHasButtonHandlers(MovieClip* mc);
+static int mc_no_mouse_handlers_ng(MovieClip* mc)
+{
+	return mc->dynamic_props == NULL && (mc->is_button_mc || !actionMCHasButtonHandlers(mc));
+}
+
 // Begin one mouse pick: resolve every button-mode clip's hitArea, topmost
 // first. Must run before any mc_hit_covers_ng consumer in that pick.
 static void mc_hit_area_pick_begin(SWFAppContext* app_context)
@@ -91959,7 +92220,7 @@ static void mc_hit_area_pick_begin(SWFAppContext* app_context)
 	int n_cand = 0;
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc->dynamic_props == NULL) continue;
+		if (mc == NULL || mc_no_mouse_handlers_ng(mc)) continue;
 		if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) continue;
 		if (mc_is_avm1_gone_ng(mc)) continue;
 		if (!ng_mc_pick_visible(mc)) continue;   // invisible owner: no pick, no getter
@@ -92034,7 +92295,7 @@ void actionDispatchMCPress(SWFAppContext* app_context)
 
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc->dynamic_props == NULL) continue;
+		if (mc == NULL || mc_no_mouse_handlers_ng(mc)) continue;
 		// s27 item 1: sprite clips take part in the single pick; a DefineButton
 		// instance's own AS handlers (is_button_mc wrapper) ride on tag.c's
 		// button pick and keep their own path.
@@ -92124,20 +92385,56 @@ void actionFireButtonAS2Event(SWFAppContext* app_context, MovieClip* mc, u16 tra
 // onDragOut, onDragOver. Used by ng_update_button_states to detect when a
 // sprite should "catch" mouse events as a button-mode interactive object,
 // preventing inner buttons from firing SWFBUTTON_*.
-int actionMCHasButtonHandlers(MovieClip* mc)
+static int propsHaveButtonHandler(ASObject* props)
 {
-	if (mc == NULL || mc->dynamic_props == NULL) return 0;
-	static const char* handlers[] = {
+	static const char* const handlers[] = {
 		"onPress", "onRelease", "onReleaseOutside",
 		"onRollOut", "onRollOver", "onDragOut", "onDragOver", NULL
 	};
 	static const int lens[] = {7, 9, 16, 9, 10, 9, 10};
-	for (int i = 0; handlers[i]; i++) {
-		ActionVar* h = getProperty((ASObject*)mc->dynamic_props,
-			handlers[i], lens[i]);
-		if (h != NULL) return 1;
-	}
+	for (int i = 0; handlers[i]; i++)
+		if (getPropertyWithPrototype(props, handlers[i], lens[i]) != NULL) return 1;
 	return 0;
+}
+
+int actionMCHasButtonHandlers(MovieClip* mc)
+{
+	// The root of a movie is no target (Ruffle is_button_mode).
+	if (mc == NULL || mc->parent == NULL) return 0;
+	if (mc->dynamic_props != NULL && propsHaveButtonHandler((ASObject*) mc->dynamic_props)) return 1;
+	// A clip that no registered class owns has no __proto__ link of its own
+	// (mc_call_as2_handler_ng has the same fall-back).
+	ASObject* proto = getMovieClipPrototype(mc->swf_version ? mc->swf_version : g_swf_version);
+	return proto != NULL && propsHaveButtonHandler(proto);
+}
+
+// tag.c's button pick at a sprite with button handlers: 1 = the sprite takes the
+// mouse, 0 = it does not, look inside, -1 = neither it nor anything inside it.
+// A hitArea replaces the clip's own shape, and a button inside such a clip stays
+// silent even where the hit area is not (FP32, regression/avm1_hitarea_claim).
+// Runs no getter: a `hitArea` accessor answers with what the last pick resolved.
+int actionMCButtonClaim(MovieClip* mc, float mx, float my)
+{
+	MovieClip* area = NULL;
+	int blocked = 0;
+	ASProperty* prop = mc->dynamic_props == NULL ? NULL
+		: findPropertyStructWithPrototype((ASObject*) mc->dynamic_props, "hitArea", 7);
+	if (prop != NULL && prop->getter == NULL) {
+		if (prop->value.type == ACTION_STACK_VALUE_MOVIECLIP) {
+			area = (MovieClip*)(uintptr_t) prop->value.data.numeric_value;
+			if (area != NULL && !MC_IS_TEXTFIELD(area)) blocked = actionAvm1IsLiveMasker(area);
+		}
+	} else {
+		for (int i = 0; i < s_hit_area_tbl_count; i++)
+			if (s_hit_area_tbl[i].owner == mc) {
+				area = s_hit_area_tbl[i].area;
+				blocked = s_hit_area_tbl[i].blocked;
+				break;
+			}
+	}
+	if (area == NULL || area == mc || mc_is_avm1_gone_ng(area))
+		return mc_pick_covers_ng(mc, mx, my, PICK_SKIP_INVISIBLE);
+	return !blocked && mc_pick_covers_ng(area, mx, my, 0) ? 1 : -1;
 }
 
 // Whether the mouse (in pixel coords) is on the clip's art.
@@ -92181,7 +92478,7 @@ static int mc_has_button_mode_ancestor_with_mouse(MovieClip* mc, float mx, float
 static int ng_roll_pick_candidate(MovieClip* mc)
 {
 	extern int actionMCHasButtonHandlers(MovieClip* mc);
-	if (mc == NULL || mc->dynamic_props == NULL || mc->is_button_mc) return 0;
+	if (mc == NULL || mc->is_button_mc) return 0;
 	if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) return 0;
 	return actionMCHasButtonHandlers(mc);
 }
@@ -92248,7 +92545,7 @@ void actionDispatchMCMouseMove(SWFAppContext* app_context)
 
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc->dynamic_props == NULL) continue;
+		if (mc == NULL || mc_no_mouse_handlers_ng(mc)) continue;
 		// Text fields don't receive roll events (onRollOver/onRollOut/onDragOver/onDragOut)
 		if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) continue;
 		// Removed mid-pick by another clip's hitArea getter — no events for it.
@@ -94031,7 +94328,8 @@ int actionAvm1UnderAvm2TabCollect(SWFAppContext* app_context, void** out, float*
                                   int* tab_index, int max)
 {
 	if (!g_avm1_under_avm2_ready || g_avm1u2_count == 0 || max <= 0) return 0;
-	MovieClip* r = g_avm1u2[0].mc;
+	Avm1UnderAvm2Child* live = avm1UnderAvm2LiveChild();
+	MovieClip* r = live != NULL ? live->mc : NULL;
 	if (r == NULL || r->depth == INT_MIN || r->unloaded) return 0;
 	if (!mc_get_tab_children(r)) return 0;
 	DisplayObject* d = (DisplayObject*) r->display_obj;

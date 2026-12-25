@@ -4293,6 +4293,7 @@ static void loader_run_offstage_scripts(Avm2Context* ctx);
 // down with the loader, next to the boot that registers them; a no-op —
 // literally a single global test — until an AVM1 child actually loads.
 static void avm1_child_tick(Avm2Context* ctx);
+static void avm1_child_timers(Avm2Context* ctx);
 
 // Committed-scrollRect latch (Ruffle DisplayObject::pre_render); defined with
 // the local<->global matrix helpers further down.
@@ -4306,6 +4307,12 @@ void avm2_display_run_tick(Avm2Context* ctx)
 	// loaders' exit-frame events (see below). Latched once per tick, so a child
 	// booted by THIS tick does not switch the order mid-tick.
 	int mixed_avm1 = g_avm1_child_levels != 0;
+	if (mixed_avm1)
+	{
+		// action.c: an unload before the children's frames leaves them this tick's.
+		extern int g_avm1_child_frame_due;
+		g_avm1_child_frame_due = 1;
+	}
 	g_avm2_gettimer_calls = 0;  // per-tick busy-loop counter (utils_get_timer)
 
 	ctx->frame_phase = PHASE_ENTER;
@@ -4432,6 +4439,9 @@ void avm2_display_run_tick(Avm2Context* ctx)
 		g_stage_invalidated_flag = 0;
 		broadcast_named(ctx, "render");
 	}
+	// The AVM1 timers come before the children that finished loading
+	// (FP32, regression/avm2_avm1_child_unload).
+	avm1_child_timers(ctx);
 	// An AVM1 child appears, and its init/complete fire, after `render`.
 	loader_finish_avm1_children(ctx);
 	// The render pass applies pending autosize bounds on every VISIBLE
@@ -6045,6 +6055,7 @@ typedef struct Avm2LoaderInfoExt
 	// An AVM1 child whose bytes arrived in this tick's poll; it appears after the
 	// tick's `render` (loader_finish_avm1_children).
 	MovieEntry* pending_avm1;
+	uint32_t avm1_load_seq;    // Avm2PendingLoad.seq of that load
 	// Extra active-list flushes to sit out before init/complete. Ruffle delays
 	// a from_bytes IMAGE by TWO post_frame_callbacks -- "flash player seems to
 	// delay this for *two* frames for some reason" (loader.rs:1884) -- and our
@@ -6926,7 +6937,7 @@ static void loader_name_content(Avm2Context* ctx, Avm2LoaderExt* le, Avm2Object*
 // the content from the display list as well as clearing the stream, and every
 // load() / loadBytes() begins with an implicit unload.
 static void loader_drop_content(Avm2Context* ctx, Avm2Object* self,
-                                Avm2LoaderExt* ext)
+                                Avm2LoaderExt* ext, int stop)
 {
 	if (ext == NULL) return;
 	Avm2DisplayObjectExt* pext = avm2_display_ext_of(ctx, self);
@@ -6952,11 +6963,14 @@ static void loader_drop_content(Avm2Context* ctx, Avm2Object* self,
 	{
 		// The AVM1 movie behind an AVM1Movie ends with it, even when a script had
 		// moved the wrapper out of the Loader.
-		extern void actionUnloadAvm1ChildUnderAvm2(int level);
+		extern void actionUnloadAvm1ChildUnderAvm2(int level, int stop);
 		Avm2DisplayObjectExt* cext = ext->content != NULL
 			? avm2_display_ext_of(ctx, ext->content) : NULL;
 		if (cext != NULL && cext->avm1_level != 0)
-			actionUnloadAvm1ChildUnderAvm2(cext->avm1_level);
+		{
+			actionUnloadAvm1ChildUnderAvm2(cext->avm1_level, stop);
+			cext->avm1_level = 0;   // another child may take the level
+		}
 	}
 	ext->content = NULL;
 	loaderinfo_reset_stream(loaderinfo_ext_of(ctx, ext->content_loader_info));
@@ -7445,29 +7459,35 @@ static void loader_boot_child_swf(Avm2Context* ctx, Avm2Object* li,
 // AVM2 script holds is the handle to it.
 typedef struct MovieClip MovieClip;
 extern MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
-                                               MovieEntry* entry, int level);
-extern void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context,
-                                            double frame_duration_ms);
+                                               MovieEntry* entry, uint32_t load_seq, int* out_level);
+extern void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context);
+extern void actionTimersAvm1ChildrenUnderAvm2(SWFAppContext* app_context,
+                                              double frame_duration_ms);
 
-static int g_avm1_child_levels = 0;
+static int g_avm1_child_levels = 0;   // AVM1 children booted so far, unloaded ones included
 
 // Attach the AVM1 root the wrapper stands for, if the load really carried one.
 // Safe to call with a NULL wrapper or a NULL entry.
 static void avm1_child_boot(Avm2Context* ctx, Avm2Object* wrapper,
-                            MovieEntry* entry)
+                            MovieEntry* entry, uint32_t load_seq)
 {
 	if (entry == NULL || ctx == NULL || ctx->app == NULL) return;
-	if (g_avm1_child_levels >= 8) return;
-	MovieClip* mc = actionBootAvm1ChildUnderAvm2(ctx->app, entry,
-	                                             ++g_avm1_child_levels);
-	if (mc == NULL) { g_avm1_child_levels--; return; }
+	int level = 0;
+	if (actionBootAvm1ChildUnderAvm2(ctx->app, entry, load_seq, &level) == NULL) return;
+	g_avm1_child_levels++;
 	Avm2DisplayObjectExt* wext = wrapper != NULL ? avm2_display_ext_of(ctx, wrapper) : NULL;
-	if (wext != NULL) wext->avm1_level = (uint8_t) g_avm1_child_levels;
+	if (wext != NULL) wext->avm1_level = (uint8_t) level;
 }
 
 // One AVM1 tick per AVM2 tick, at the top of the frame (before the loader
 // drain, so a child booted by THIS tick's drain does not also advance in it).
 static void avm1_child_tick(Avm2Context* ctx)
+{
+	if (g_avm1_child_levels == 0 || ctx == NULL || ctx->app == NULL) return;
+	actionTickAvm1ChildrenUnderAvm2(ctx->app);
+}
+
+static void avm1_child_timers(Avm2Context* ctx)
 {
 	if (g_avm1_child_levels == 0 || ctx == NULL || ctx->app == NULL) return;
 	// The AVM1 half of the tick gets THIS loop's frame budget, so AVM1
@@ -7477,7 +7497,7 @@ static void avm1_child_tick(Avm2Context* ctx)
 	// (NO_GRAPHICS, OFFSCREEN_RENDER, wasm) sees the same number.
 	double fps = (double) (int16_t) avm2_generated_frame_rate / 256.0;
 	if (fps <= 0) fps = 24.0;
-	actionTickAvm1ChildrenUnderAvm2(ctx->app, 1000.0 / fps);
+	actionTimersAvm1ChildrenUnderAvm2(ctx->app, 1000.0 / fps);
 }
 
 // Forward a stage mouse event into the AVM1 substrate, so that an AVM1 child
@@ -7509,8 +7529,8 @@ static void avm1movie_sync_position(Avm2Object* obj, Avm2DisplayObjectExt* ext)
 	if (g_avm1_child_levels == 0 || obj == NULL || obj->cls == NULL
 	    || g_avm1movie_class == NULL || ext == NULL) return;
 	if (!class_is_a(obj->cls, g_avm1movie_class)) return;
-	extern void actionAvm1ChildSetRootPosition(float x, float y);
-	actionAvm1ChildSetRootPosition((float) twips_to_pixels(ext->mtx_tx),
+	extern void actionAvm1ChildSetRootPosition(int level, float x, float y);
+	actionAvm1ChildSetRootPosition(ext->avm1_level, (float) twips_to_pixels(ext->mtx_tx),
 	                               (float) twips_to_pixels(ext->mtx_ty));
 }
 
@@ -7646,6 +7666,7 @@ static void loader_deliver(Avm2Context* ctx, Avm2Object* li,
 	else if (pl->content_type == LI_CT_SWF && pl->avm1_child)
 	{
 		lx->pending_avm1 = pl->avm1_entry;
+		lx->avm1_load_seq = pl->seq;
 	}
 	// Third `bytes` state: the real source bytes, now that content is loaded.
 	// Only bundled assets are kept — their storage is generated-static and
@@ -7798,8 +7819,8 @@ static void avm2_loader_run_exit_frame(Avm2Context* ctx)
 static uint8_t g_loader_finishing_avm1;
 int avm2_loader_is_finishing_avm1(void) { return g_loader_finishing_avm1; }
 
-// After `render`: the AVM1 children of this tick's poll appear and complete, in
-// load() order. Frame 1's tags have run by then, its scripts run in the next tick
+// After `render`: the AVM1 children of this tick's poll appear and complete, newest
+// load first (FP32, regression/avm2_avm1_child_unload). Frame 1's tags have run by then, its scripts run in the next tick
 // (mixed_avm/avm2_loads_avm1_events, from_shumway/avm1movie). The AVM2 side sees
 // an AVM1Movie wrapper as `content` and as the Loader's child 0.
 static void loader_finish_avm1_children(Avm2Context* ctx)
@@ -7808,7 +7829,7 @@ static void loader_finish_avm1_children(Avm2Context* ctx)
 	uint32_t n = g_active_loader_info_count;
 	memcpy(batch, g_active_loader_infos, n * sizeof(Avm2Object*));
 	g_loader_finishing_avm1 = 1;
-	for (uint32_t i = 0; i < n; i++)
+	for (uint32_t i = n; i-- > 0;)
 	{
 		Avm2LoaderInfoExt* lx = loaderinfo_ext_of(ctx, batch[i]);
 		if (lx == NULL || lx->pending_avm1 == NULL) continue;
@@ -7831,7 +7852,7 @@ static void loader_finish_avm1_children(Avm2Context* ctx)
 				insert_at_index(ctx, lx->loader, mov, 0);
 			}
 		}
-		avm1_child_boot(ctx, mov, entry);
+		avm1_child_boot(ctx, mov, entry, lx->avm1_load_seq);
 		loaderinfo_fire_init_and_complete(ctx, batch[i]);
 	}
 	g_loader_finishing_avm1 = 0;
@@ -8104,7 +8125,7 @@ static Avm2Value loader_load(Avm2Activation* act)
 	}
 
 	// Starting a load unloads whatever was there (Ruffle Loader.load).
-	loader_drop_content(ctx, self, ext);
+	loader_drop_content(ctx, self, ext, 0);
 	Avm2LoaderInfoExt* lx = loaderinfo_ext_of(ctx, cli);
 
 	// The request is logged whether or not the URL resolves to a bundled
@@ -8201,7 +8222,7 @@ static Avm2Value loader_load_bytes(Avm2Activation* act)
 	Avm2Object* cli = loader_ensure_cli(ctx, ext, self);
 	if (cli == NULL) return avm2_undefined();
 
-	loader_drop_content(ctx, self, ext);
+	loader_drop_content(ctx, self, ext, 0);
 	Avm2LoaderInfoExt* lx = loaderinfo_ext_of(ctx, cli);
 
 	Avm2ByteArrayExt* ba = act->argc > 0 ? avm2_bytearray_ext_of(act->args[0])
@@ -8259,7 +8280,16 @@ static Avm2Value loader_unload(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	Avm2Object* self = this_obj(act);
-	loader_drop_content(ctx, self, loader_ext_of(ctx, self));
+	loader_drop_content(ctx, self, loader_ext_of(ctx, self), 0);
+	return avm2_undefined();
+}
+
+// unloadAndStop() also ends the timers of an AVM1 movie (actionUnloadAvm1ChildUnderAvm2).
+static Avm2Value loader_unload_and_stop(Avm2Activation* act)
+{
+	Avm2Context* ctx = act->ctx;
+	Avm2Object* self = this_obj(act);
+	loader_drop_content(ctx, self, loader_ext_of(ctx, self), 1);
 	return avm2_undefined();
 }
 
@@ -20142,7 +20172,7 @@ void avm2_register_display(Avm2Context* ctx)
 	avm2_builtin_add_method(ctx, loader, "loadBytes", loader_load_bytes);
 	avm2_builtin_add_method(ctx, loader, "close", loader_noop);
 	avm2_builtin_add_method(ctx, loader, "unload", loader_unload);
-	avm2_builtin_add_method(ctx, loader, "unloadAndStop", loader_unload);
+	avm2_builtin_add_method(ctx, loader, "unloadAndStop", loader_unload_and_stop);
 
 	// flash.display.AVLoader (SWF 20+) is a Loader subclass whose only own
 	// member is an `load` override. Everything else is inherited, so the

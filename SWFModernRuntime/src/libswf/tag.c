@@ -657,6 +657,17 @@ static MovieClip* ng_mc_for_sprite_obj(DisplayObject* obj)
 			    && strcmp(c->name, obj->instance_name) == 0)
 				return c;
 		}
+		// Nothing is bound to this entry yet (its first frame): the same-named
+		// clip of the running timeline that has no entry either is obj's own.
+		// Taking the hit would give another clip's object to this entry (one
+		// movie loaded into two clips: both hold a clip named `s`).
+		for (int i = 0; i < child_mc_count; i++) {
+			MovieClip* c = child_mc_cache[i];
+			if (c != NULL && c != mc && c->display_obj == NULL && c->depth != INT_MIN
+			    && c->parent == g_current_context && !c->pending_removal
+			    && strcmp(c->name, obj->instance_name) == 0)
+				return c;
+		}
 	}
 	return mc;
 }
@@ -2611,6 +2622,7 @@ static void ng_advance_child_movie_shells(SWFAppContext* app_context)
 	}
 }
 
+extern int actionClipOfOtherAvm1Child(MovieClip* mc);   // action.c
 void ng_advance_attached_clip_playheads(SWFAppContext* app_context)
 {
 	if (catch_up_mode) return;
@@ -2636,7 +2648,7 @@ void ng_advance_attached_clip_playheads(SWFAppContext* app_context)
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL) continue;
 		if (mc->attached_playable != 2) continue;        // only promoted (post-attach-tick) clips
-		if (mc->avm1_removed) continue;
+		if (mc->avm1_removed || actionClipOfOtherAvm1Child(mc)) continue;
 		DisplayObject* obj = (DisplayObject*)mc->display_obj;
 		if (obj == NULL) continue;
 		if (obj->sprite_manual_next_frame) continue;     // a pending goto handles its own nav
@@ -6996,6 +7008,15 @@ static void btn_pick_offer(DisplayObject* obj, MovieClip* sprite_mc, size_t idx)
 	g_btn_pick_sprite = sprite_mc;
 }
 
+// The placement matrix of an entry: from the table of the movie whose tag placed
+// it when that is not the main one, else from the live table.
+static const float* btn_place_xf(SWFAppContext* app_context, const DisplayObject* obj)
+{
+	float (*td)[16] = ng_entryChildTransformData(obj);
+	return td != NULL ? td[obj->transform_id]
+	                  : (const float*)(app_context->transform_data) + obj->transform_id * 16;
+}
+
 static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 	DisplayObject* dl, size_t dl_max,
 	const float* parent_xf, MovieClip* parent_mc,
@@ -7023,7 +7044,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 			if (obj->attach_registration) continue;
 			if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0)
 			{
-				const float* place_xf = (const float*)(app_context->transform_data) + obj->transform_id * 16;
+				const float* place_xf = btn_place_xf(app_context, obj);
 				float child_parent_xf[16];
 				hit_test_mat4_multiply(child_parent_xf, parent_xf, place_xf);
 
@@ -7056,7 +7077,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				// the parent sprite are dispatched separately by
 				// actionDispatchMCMouseMove.
 				extern int actionMCHasButtonHandlers(MovieClip* mc);
-				extern int actionMCMouseInsidePick(MovieClip* mc, float mx, float my);
+				extern int actionMCButtonClaim(MovieClip* mc, float mx, float my);
 				// Also treat sprites with mouse-related CLIP_EVENT clip-actions
 				// (press/release/rollOver/rollOut/dragOver/dragOut) as button-mode
 				// for hover/cursor purposes — Doodle Jump's menu buttons attach
@@ -7085,7 +7106,9 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				{
 					float mx_px = app_context->mouse.stage_x / 20.0f;
 					float my_px = app_context->mouse.stage_y / 20.0f;
-					if (actionMCMouseInsidePick(sprite_mc, mx_px, my_px))
+					const int claim = actionMCButtonClaim(sprite_mc, mx_px, my_px);
+					if (claim < 0) continue;
+					if (claim)
 					{
 						*found_hover = 1;
 						if (g_btn_phase == BTN_PHASE_PICK)
@@ -7120,7 +7143,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 		if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0)
 		{
 			// Compose placement transform for recursion
-			const float* place_xf = (const float*)(app_context->transform_data) + obj->transform_id * 16;
+			const float* place_xf = btn_place_xf(app_context, obj);
 			float child_parent_xf[16];
 			hit_test_mat4_multiply(child_parent_xf, parent_xf, place_xf);
 
@@ -7170,7 +7193,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 		{
 			if (button_has_hit_area(obj->char_id, 0))
 			{
-				const float* place_xf = (const float*)(app_context->transform_data) + obj->transform_id * 16;
+				const float* place_xf = btn_place_xf(app_context, obj);
 				float xf[16];
 				hit_test_mat4_multiply(xf, parent_xf, place_xf);
 				int hit = button_hit_area_covers(obj->char_id, xf,
@@ -7762,6 +7785,7 @@ void upgrade_sprite_initialized(DisplayObject* dl, size_t dl_max)
 // root clip-event pass gathers attached clips through it too).
 static DisplayObject* g_att_sa_d[ATTACHED_STANDALONE_CAP];
 static MovieClip* g_att_sa_mc[ATTACHED_STANDALONE_CAP];
+extern int actionClipOfOtherAvm1Child(MovieClip* mc);   // action.c
 static size_t collect_attached_standalone(DisplayObject** out_d, MovieClip** out_mc)
 {
 	size_t n = 0;
@@ -7771,7 +7795,7 @@ static size_t collect_attached_standalone(DisplayObject** out_d, MovieClip** out
 	{
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
-		if (mc->avm1_removed) continue;
+		if (mc->avm1_removed || actionClipOfOtherAvm1Child(mc)) continue;
 		// s26 w2 phase 2: a dynamic clip-target holder's loaded movie lives in
 		// the holder's shell (MovieClip.loaded_dl_shell, phase 1), which no
 		// root walk reaches. Yield (shell, holder) so clip-event enterFrame, the
@@ -11787,14 +11811,24 @@ static void btn_path_set_mc_chain(MovieClip* mc)
 	for (int k = len - 1; k >= 0; k--) btn_path_push(chain[k]);
 }
 
+// The entry that owns a clip's child list: its own, or for a clip without one the
+// shell of the movie loaded into it.
+static DisplayObject* btn_content_dobj(const MovieClip* mc)
+{
+	return (DisplayObject*)(mc->display_obj != NULL ? mc->display_obj : mc->loaded_dl_shell);
+}
+
 static void ng_update_button_states_attached(SWFAppContext* app_context, int* found_hover)
 {
 	extern MovieClip* child_mc_cache[];
 	extern int child_mc_count;
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc->display_obj == NULL || !mc->visible) continue;
-		DisplayObject* d = (DisplayObject*)mc->display_obj;
+		if (mc == NULL || mc->unloaded || !mc->visible) continue;
+		// A movie loaded into a createEmptyMovieClip clip lives in the holder's
+		// shell, so its buttons are reached there.
+		DisplayObject* d = btn_content_dobj(mc);
+		if (d == NULL) continue;
 		if (d->sprite_display_list == NULL || d->sprite_max_depth == 0) continue;
 		uintptr_t dobj = (uintptr_t)d;
 		// Skip root-timeline-placed clips (covered by the root walk).
@@ -11804,7 +11838,7 @@ static void ng_update_button_states_attached(SWFAppContext* app_context, int* fo
 		// Skip timeline-NESTED clips (already reached via an ancestor's recursion).
 		int nested = 0;
 		for (MovieClip* anc = mc->parent; anc != NULL && anc != &root_movieclip; anc = anc->parent) {
-			DisplayObject* ad = (DisplayObject*)anc->display_obj;
+			DisplayObject* ad = btn_content_dobj(anc);
 			if (ad == NULL || ad->sprite_display_list == NULL) continue;
 			uintptr_t alo = (uintptr_t)ad->sprite_display_list;
 			uintptr_t ahi = alo + (uintptr_t)ad->sprite_dl_capacity * sizeof(DisplayObject);
@@ -12079,8 +12113,10 @@ void tagShowFrame(SWFAppContext* app_context)
 	// --- Button hit testing + state machine + action dispatch ---
 	// In NO_GRAPHICS mode, button states are updated per-tick from swf_core.c frame loop
 	// (after event delivery), and per-mouse-event from input_events_deliver().
+	// Not at the end of a loaded movie's frame: its own list is the active one
+	// then, and a walk of it as the root's would name its clips /s, not /t/s.
 #ifndef NO_GRAPHICS
-	{
+	if (!(g_rootdl_stash_on && display_list != g_rootdl_stash)) {
 #ifndef OFFSCREEN_RENDER
 		// A press AND its release inside one tick (s27 browser-parked-frame,
 		// goal 3): the state machine below samples mouse.button_down, which

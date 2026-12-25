@@ -49,6 +49,7 @@ typedef struct {
 	// Extra arguments passed to callback
 	ActionVar extra_args[8];   // inline array of extra args (max 8)
 	int extra_arg_count;
+	void* owner;               // topmost clip of the code that created it (Loader.unloadAndStop)
 } TimerEntry;
 
 // s27 w1-timers-robustness (landed w2-timers-land): growable (was a fixed 64: the 65th
@@ -219,6 +220,21 @@ static int timerIsObject(ActionVar* v)
 // setInterval / setTimeout registration
 // ==================================================================
 
+static void* timerTopClip(void)
+{
+	MovieClip* mc = g_current_context;
+	while (mc != NULL && mc->parent != NULL) mc = mc->parent;
+	return mc;
+}
+
+// Loader.unloadAndStop() on an AVM1 movie: its timers end with it (FP32,
+// regression/avm2_avm1_child_unload).
+void actionTimerDropOwnedBy(void* top_clip)
+{
+	for (int i = 0; i < g_timers_cap; i++)
+		if (g_timers[i].active && g_timers[i].owner == top_clip) g_timers[i].active = 0;
+}
+
 // Called from actionCallFunction dispatch. args[] are the function arguments.
 // is_interval: 1 = setInterval (repeating), 0 = setTimeout (one-shot)
 void actionTimerSetInterval(SWFAppContext* app_context, ActionVar* args, u32 num_args, int is_interval)
@@ -314,6 +330,7 @@ void actionTimerSetInterval(SWFAppContext* app_context, ActionVar* args, u32 num
 		TimerEntry* t = &g_timers[slot];
 		memset(t, 0, sizeof(TimerEntry));
 		t->active = 1;
+		t->owner = timerTopClip();
 		t->id = g_next_timer_id++;
 		t->is_interval = is_interval;
 		t->interval_us = timerIntervalUs(delay);
@@ -369,6 +386,7 @@ void actionTimerSetInterval(SWFAppContext* app_context, ActionVar* args, u32 num
 		TimerEntry* t = &g_timers[slot];
 		memset(t, 0, sizeof(TimerEntry));
 		t->active = 1;
+		t->owner = timerTopClip();
 		t->id = g_next_timer_id++;
 		t->is_interval = is_interval;
 		t->interval_us = timerIntervalUs(delay);

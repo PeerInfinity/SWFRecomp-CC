@@ -1,0 +1,79 @@
+sprite 1
+frame 1
+sprite 2
+tick 1 in 2
+frame 2
+sprite 1
+tick 2 in 3
+frame 3
+sprite 2
+tick 3 in 4
+-> gotoAndPlay 3
+now 3
+frame 4
+frame 3
+sprite 1
+tick 4 in 4
+frame 4
+sprite 2
+tick 5 in 1
+frame 1
+sprite 1
+tick 6 in 2
+-> gotoAndStop 1
+now 1
+frame 2
+frame 1
+sprite 2
+tick 7 in 1
+sprite 1
+tick 8 in 1
+-> gotoAndStop 1
+now 1
+sprite 2
+tick 9 in 1
+sprite 1
+tick 10 in 1
+-> play 
+now 1
+sprite 2
+tick 11 in 2
+frame 2
+sprite 1
+tick 12 in 3
+-> gotoAndStop 4
+now 4
+frame 3
+frame 4
+sprite 2
+tick 13 in 4
+sprite 1
+tick 14 in 4
+-> gotoAndStop 4
+now 4
+sprite 2
+tick 15 in 4
+sprite 1
+tick 16 in 4
+-> gotoAndStop 2
+now 2
+-> nextFrame 
+now 3
+frame 2
+frame 3
+sprite 2
+tick 17 in 3
+sprite 1
+tick 18 in 3
+sprite 2
+tick 19 in 3
+sprite 1
+tick 20 in 3
+sprite 2
+tick 21 in 3
+sprite 1
+tick 22 in 3
+sprite 2
+tick 23 in 3
+sprite 1
+tick 24 in 3
