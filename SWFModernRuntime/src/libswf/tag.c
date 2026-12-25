@@ -2480,6 +2480,20 @@ void ng_promote_attached_playheads(void)
 	}
 }
 
+// The clips that a loaded movie's frame attached: it runs after the promotion above, and
+// they too play on from the next tick. A clip whose frame 1 still waits is left alone.
+void ng_promote_loaded_movie_attached(void)
+{
+	extern MovieClip* child_mc_cache[];
+	extern int child_mc_count;
+	extern int ng_attachInitPending(const MovieClip* mc);
+	for (int i = 0; i < child_mc_count; i++) {
+		MovieClip* mc = child_mc_cache[i];
+		if (mc != NULL && mc->attached_playable == 1 && mc->depth != INT_MIN && !ng_attachInitPending(mc))
+			mc->attached_playable = 2;
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Attached-clip NATURAL timeline (s23 w2-attached-timeline; diagnosis
 // w1-trace-tail §2). The counter pump below used to bump only the playhead of
@@ -8544,8 +8558,15 @@ static void dispatch_enterframe_clip_actions_impl(SWFAppContext* app_context,
 			// shell gets its clip enterFrame in its own slot, AFTER the root's
 			// frame script (ng_dispatch_loaded_shell_enterframe; Flash Player
 			// 32, s26 avm1_loaded_shell_consumers: `t3 ... cx` every tick).
+			// But not when one of its clips has a frame script waiting: then each
+			// clip's enterFrame runs right before that clip's script, in this pass.
 			if (g_att_sa_mc[k]->display_obj == NULL
-			    && g_att_sa_mc[k]->loaded_dl_shell == (void*)g_att_sa_d[k]) continue;
+			    && g_att_sa_mc[k]->loaded_dl_shell == (void*)g_att_sa_d[k]) {
+				if (!actionAQExecPendingInside(g_att_sa_mc[k])) continue;
+				g_att_sa_mc[k]->shell_ef_tick = g_tick_count;
+				gathered = gather_clone_ef_entries(g_att_sa_mc[k], entries, &n, CLIP_EF_FLAT_CAP);
+				if (!gathered) break;
+			}
 			gathered = gather_clip_ef_entries(app_context,
 				g_att_sa_d[k]->sprite_display_list, g_att_sa_d[k]->sprite_max_depth,
 				g_att_sa_mc[k], entries, &n, CLIP_EF_FLAT_CAP);
@@ -8655,7 +8676,7 @@ void ng_dispatch_loaded_shell_enterframe(SWFAppContext* app_context)
 	for (size_t k = ns; k-- > 0;) {
 		MovieClip* mc = sm[k];
 		if (mc->depth == INT_MIN || mc->unloaded || mc->avm1_removed) continue;
-		if (actionLoadedMovieDeliveredThisTick(mc)) continue;
+		if (actionLoadedMovieDeliveredThisTick(mc) || mc->shell_ef_tick == g_tick_count) continue;
 		if (mc->loaded_dl_shell != (void*)sd[k] || sd[k]->sprite_display_list == NULL) continue;
 		dispatch_enterframe_clip_actions_impl(app_context, sd[k]->sprite_display_list,
 			sd[k]->sprite_max_depth, mc, 0);

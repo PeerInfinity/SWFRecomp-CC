@@ -546,6 +546,7 @@ MovieClip* ng_cloneSprite(SWFAppContext* app_context, const char* source_name, c
 // no such clip. Made as attachMovie makes one, with the source's clip events.
 MovieClip* ng_cloneLibrarySprite(SWFAppContext* app_context, MovieClip* src, const char* name, int as_depth);
 int ng_cloneQueueUnload(MovieClip* mc);
+int actionParkForUnload(SWFAppContext* app_context, MovieClip* mc);   // action.c
 int ng_clipInActiveList(MovieClip* mc);
 // Clone a script-created MovieClip (not in ng_display) to target_name at AS depth.
 // The clone is parented under src_mc->parent (AVM1 sibling clone semantics).

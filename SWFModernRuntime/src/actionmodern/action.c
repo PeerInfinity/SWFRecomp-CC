@@ -29808,8 +29808,19 @@ void actionFinalizePendingRemovals(SWFAppContext* app_context)
 					if (_fpr_pv != NULL
 					    && _fpr_pv->type == ACTION_STACK_VALUE_MOVIECLIP
 					    && (MovieClip*)(uintptr_t)_fpr_pv->data.numeric_value == _fpr_mc) {
-						deleteProperty(app_context, (ASObject*)_fpr_parent->dynamic_props,
-						               _fpr_mc->name, strlen(_fpr_mc->name));
+						// The name passes to the clip that took its place, if any.
+						MovieClip* _fpr_next = NULL;
+						for (int k = clipNamedChildNext(_fpr_mc->name, _fpr_parent, -1); k >= 0 && _fpr_next == NULL;
+						     k = clipNamedChildNext(_fpr_mc->name, _fpr_parent, k)) {
+							MovieClip* c = child_mc_cache[k];
+							if (c != NULL && c->parent == _fpr_parent && c->depth != INT_MIN && !c->pending_removal
+							    && c->as_created && swf_name_match(c->name, _fpr_mc->name)) _fpr_next = c;
+						}
+						if (_fpr_next != NULL)
+							_fpr_pv->data.numeric_value = (u64)(uintptr_t)_fpr_next;
+						else
+							deleteProperty(app_context, (ASObject*)_fpr_parent->dynamic_props,
+							               _fpr_mc->name, strlen(_fpr_mc->name));
 					}
 				}
 				// A same-named var_map entry is a USER variable (creation no
@@ -30544,6 +30555,7 @@ static int g_level_advance_count = 0;
 // actionStop/actionPlay so a stop() on the movie's OWN root timeline lands on
 // its playhead instead of the parent's `is_playing`.
 static MovieClip* g_child_movie_advance_mc = NULL;
+MovieClip* actionChildMovieAdvancing(void) { return g_child_movie_advance_mc; }
 
 #ifdef SWF_AVM2
 static LevelAdvanceEntry* avm1UnderAvm2Cursor(MovieClip* mc);
@@ -31175,13 +31187,35 @@ int actionChildMovieBareGoto(SWFAppContext* app_context, long frame0, int rel, i
 	return 1;
 }
 
+// 1 when the entry's movie runs a frame in actionAdvancePlayingLevels.
+static int levelEntryRuns(const LevelAdvanceEntry* e)
+{
+	return e->mc != NULL && e->entry != NULL && e->armed && e->playing
+	       && e->mc->depth != INT_MIN && !e->mc->unloaded && !e->mc->avm1_removed;
+}
+
+// 1 when `mc` is in (or is) a loaded movie and the frame of a loaded movie still runs
+// in this tick's actionAdvancePlayingLevels.
+static int g_level_run_left = -1;   // frames still to run while that walks, else -1
+int actionLoadedFramePending(MovieClip* mc)
+{
+	extern int g_level_advance_ran_this_tick;
+	if (g_level_run_left >= 0) return g_level_run_left > 0;
+	if (g_level_advance_count == 0 || g_level_advance_ran_this_tick) return 0;
+	for (; mc != NULL && childMovieEntryFor(mc) == NULL; mc = mc->parent) {}
+	if (mc == NULL) return 0;
+	for (int i = 0; i < g_level_advance_count; i++)
+		if (levelEntryRuns(&g_level_advance[i])) return 1;
+	return 0;
+}
+
 extern void ng_dispatch_loaded_shell_enterframe(SWFAppContext* app_context);
 int g_level_advance_ran_this_tick = 0;
 void actionAdvancePlayingLevels(SWFAppContext* app_context)
 {
 	g_level_advance_ran_this_tick = 1;
 	ng_dispatch_loaded_shell_enterframe(app_context);
-	if (g_level_advance_count == 0) { childDeferredScriptsPrune(); return; }
+	if (g_level_advance_count == 0) { actionAQReleaseHeld(); childDeferredScriptsPrune(); return; }
 	// s28 w2-loaded-shell-land: Flash runs loaded movies'
 	// frames NEWEST load first (avm1_loaded_order_create_vs_load: by LOAD, not
 	// by holder creation -- `a1 b2` with h1 created first, loaded last) (avm1_child_timeline_loop: `d1 c1`, `d2 c2` every
@@ -31197,6 +31231,8 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 	for (int read = 0; read < g_level_advance_count; read++) {
 		if (read == _orig_n) _orig_w = write;
 		LevelAdvanceEntry e = g_level_advance[read];
+		g_level_run_left = 0;
+		for (int i = read + 1; i < g_level_advance_count; i++) g_level_run_left += levelEntryRuns(&g_level_advance[i]);
 		if (e.mc == NULL || e.entry == NULL) continue;
 		// Drop entries whose MC has been unloaded or destroyed. `avm1_removed`
 		// covers removeMovieClip on the holder: script execution halts for that
@@ -31362,7 +31398,9 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 				LevelAdvanceEntry* _lv = childMovieEntryFor(e.mc);
 				if (_lv != NULL) _lv->current_frame = e.current_frame + 1;
 			}
+			if (g_level_run_left == 0) actionAQReleaseHeldAtDrain(1);
 			fn(app_context);
+			actionAQReleaseHeldAtDrain(0);
 			g_child_movie_advance_mc = _saved_child_mc;
 			// A stop() inside the frame just run wrote the LIVE table slot, but
 			// this loop works on a copy and writes it back below -- without this
@@ -31458,6 +31496,8 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 		g_level_advance[j] = t;
 	}
 	g_level_advance_count = write;
+	g_level_run_left = -1;
+	if (actionAQReleaseHeld()) actionDrainAllInPriorityOrder(app_context);
 	childDeferredScriptsPrune();
 }
 
@@ -33045,6 +33085,27 @@ static MovieClip* mcRemovedParentKeptChild(MovieClip* mc, const char* name)
 // MovieClip.as ul4 section (lines 755-805): hul7 (depth 3) has onUnload, so
 // hul5/hul6 (depths 1/2) lose their `ul4.hulN` binding and their `.a` property,
 // while hul7/hul8/hul9 (depths >= 3) keep both.
+static void stripNonSurvivingDeferredChildren(SWFAppContext* app_context, MovieClip* mc);
+// A clip whose depth another one takes: queues the unloads of it and of what is in it.
+// Returns 1 when it has any; it then stays until the next tick, below every other depth.
+int actionParkForUnload(SWFAppContext* app_context, MovieClip* mc)
+{
+	const int own = actionMcHasOwnOnUnload(mc);
+	const int any = mcOrDescendantHasOnUnload(mc);
+	queueSubtreeOnUnloadsPostOrder(mc, 0);
+	queueOwnOnUnload(mc);
+	const int event = ng_cloneQueueUnload(mc);
+	if (!any && !own && !event) return 0;
+	extern int g_vacated_removals;
+	mc->avm1_removed = 1;
+	mc->pending_removal = 1;
+	mcSetDepth(mc, -(mc->depth + 16384) - 1 - 16384);
+	mcSetDisplayObj(mc, NULL);
+	if (!own && !event) stripNonSurvivingDeferredChildren(app_context, mc);
+	g_vacated_removals++;
+	return 1;
+}
+
 static void stripNonSurvivingDeferredChildren(SWFAppContext* app_context, MovieClip* mc)
 {
 	if (mc == NULL) return;
@@ -76029,7 +76090,8 @@ void actionCloneSprite(SWFAppContext* app_context)
 		// clip script), the clone must also be registered on the caller's
 		// own dynamic_props so `typeof(dupName)` resolves from inside mc1.
 		// For root callers the var_map registration alone already works.
-		if (clone_mc != NULL && caller_ctx != &root_movieclip) {
+		// (An instance is registered already, unless its name still means the clip it replaced.)
+		if (clone_mc != NULL && !clone_is_instance && caller_ctx != &root_movieclip) {
 			if (caller_ctx->dynamic_props == NULL) {
 				caller_ctx->dynamic_props = (void*) allocDynamicProps(app_context, 32);
 			}

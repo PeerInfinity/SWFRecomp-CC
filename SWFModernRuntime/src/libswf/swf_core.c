@@ -1648,6 +1648,8 @@ void swfStart(SWFAppContext* app_context)
 			actionDrainPendingLoadInits(app_context);
 			extern void actionAdvancePlayingLevels(SWFAppContext*);
 			actionAdvancePlayingLevels(app_context);
+			extern void ng_promote_loaded_movie_attached(void);
+			ng_promote_loaded_movie_attached();
 		}
 
 		// Flush pending onLoads queued during frame scripts (before timers)

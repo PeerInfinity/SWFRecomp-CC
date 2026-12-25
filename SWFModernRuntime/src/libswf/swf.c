@@ -1562,6 +1562,8 @@ void tagMain(SWFAppContext* app_context)
 			actionDrainPendingLoadInits(app_context);
 			extern void actionAdvancePlayingLevels(SWFAppContext*);
 			actionAdvancePlayingLevels(app_context);
+			extern void ng_promote_loaded_movie_attached(void);
+			ng_promote_loaded_movie_attached();
 		}
 
 		// Mirror swf_headless.c (line ~1208) / swf_core.c (line ~1309): fire

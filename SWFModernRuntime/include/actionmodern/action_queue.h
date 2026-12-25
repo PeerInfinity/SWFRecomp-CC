@@ -120,6 +120,11 @@ void actionAQMoveMatchingToBack(void (*fn)(SWFAppContext*, void*),
                                 int (*match)(void* user, void* ud), void* ud);
 int actionAQExecHasPending(void);
 void actionAQRunExecNewer(SWFAppContext* app_context, size_t bound);
+int actionAQExecPendingInside(const MovieClip* holder);
+
+// What a clip of a loaded movie queues waits for the loaded movies' own frames (see action_queue.c).
+int actionAQReleaseHeld(void);
+void actionAQReleaseHeldAtDrain(int on);
 
 // Drain ONLOAD + SCRIPT entries whose queue index is >= `floor`. Used by
 // actionCall to isolate a called frame's drain from the outer drain's

@@ -23,10 +23,24 @@ typedef struct {
 	size_t exec_key;        // s30 w1-exec-order: order_key kept after the block sort (0 = none)
 	int late;               // s31 w1-exec-order: runs after every script the tick queued
 	int held;               // no drain sees it while > 0 (actionQueueHoldPending)
+	int wait_load;          // waits until the loaded movies' frames have queued their scripts
 } ActionQueueEntry;
 
 // Read from libswf — global goto-catchup flag set during ng_executeGotoCatchUp.
 extern int catch_up_mode;
+
+// A clip of a loaded movie runs its frame script in the sprite pass, and the loaded
+// movies run their frames one after the other; Flash queues all those scripts, then runs
+// them. So what such a script queues (unloads, frame 1 of what it attaches) is held until
+// the last loaded movie's frame has queued its script (FP32, regression/
+// avm1_loaded_movie_spawn_deep: `t.in change`, `t change`, `t.in.c1 unload`; two movies:
+// avm1_clone_clip_events `h again`, `t again`, `h.c1 unload`).
+static MovieClip* g_aq_script_clip = NULL;   // the clip whose queued script is running
+int g_aq_attach_live = 0;                    // the browser runs an attach's frame 1 live
+static int g_aq_release_due = 0;             // release at the next drain
+static size_t g_aq_wait_load_n = 0;
+extern int actionLoadedFramePending(MovieClip* mc);
+extern MovieClip* actionChildMovieAdvancing(void);
 
 int g_aq_catchup_constructs = 0;
 static ActionQueueEntry* g_aq = NULL;
@@ -221,7 +235,7 @@ static int aq_next_onload_or_script(size_t floor)
 	int best_pri = -1;
 	for (size_t i = first > floor ? first : floor; i < g_aq_count && best_pri < top; i++) {
 		const ActionQueueEntry* e = aq_at(i);
-		if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late || e->held) continue;
+		if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late || e->held || e->wait_load) continue;
 		if ((int)e->priority > best_pri) {
 			best_pri = (int)e->priority;
 			best = (int)i;
@@ -269,6 +283,12 @@ void actionQueueCallbackEx(SWFAppContext* app_context,
 	e->exec_key = 0;
 	e->late = 0;
 	e->held = 0;
+	e->wait_load = 0;
+	if (g_aq_script_clip != NULL
+	    && (is_unload || kind == AQ_KIND_ATTACH_INIT || (g_aq_attach_live && kind == AQ_KIND_SCRIPT))) {
+		e->wait_load = actionLoadedFramePending(g_aq_script_clip);
+		g_aq_wait_load_n += (size_t)e->wait_load;
+	}
 	aq_count_entry(e, 1);
 	if (kind == AQ_KIND_CLIP_CONSTRUCT && catch_up_mode) g_aq_catchup_constructs = 1;
 }
@@ -336,6 +356,52 @@ void actionQueueCallback(SWFAppContext* app_context,
 	                      is_unload, AQ_KIND_ONLOAD);
 }
 
+// Puts the held entries at the back, in order; 1 when there were any. An attach init then
+// keeps its place among the unloads and scripts.
+int actionAQReleaseHeld(void)
+{
+	if (g_aq_wait_load_n == 0) return 0;
+	size_t n = g_aq_count;
+	aq_begin_reorder();
+	for (size_t i = 0, seen = 0; seen < n; seen++) {
+		if (!g_aq[i].wait_load) { i++; continue; }
+		ActionQueueEntry t = g_aq[i];
+		memmove(&g_aq[i], &g_aq[i + 1], (n - i - 1) * sizeof(*g_aq));
+		aq_count_entry(&t, 0);
+		t.wait_load = 0;
+		if (t.kind == AQ_KIND_ATTACH_INIT) t.kind = AQ_KIND_SCRIPT;
+		aq_count_entry(&t, 1);
+		g_aq[n - 1] = t;
+	}
+	g_aq_wait_load_n = 0;
+	return 1;
+}
+
+// Release at the next drain: the last frame function is about to run, and drains once
+// the frame's script is queued.
+void actionAQReleaseHeldAtDrain(int on) { g_aq_release_due = on; }
+
+static void aq_release_due(void)
+{
+	if (!g_aq_release_due) return;
+	g_aq_release_due = 0;
+	actionAQReleaseHeld();
+}
+
+// 1 when a script of the sorted exec block waits for a clip inside `holder`.
+static void aq_dispatch_sprite_script(SWFAppContext* app_context, void* user);
+static MovieClip* aq_sprite_script_clip(const void* user);
+int actionAQExecPendingInside(const MovieClip* holder)
+{
+	for (size_t i = 0; i < g_aq_count; i++) {
+		const ActionQueueEntry* e = aq_at(i);
+		if (e->exec_key == 0 || e->fn != aq_dispatch_sprite_script) continue;
+		for (MovieClip* m = aq_sprite_script_clip(e->user); m != NULL; m = m->parent)
+			if (m->parent == holder) return 1;
+	}
+	return 0;
+}
+
 // Drain predicate. kind_filter == -1 means "any kind"; is_unload_filter == -1
 // means "any is_unload value".
 typedef struct {
@@ -361,7 +427,7 @@ static int aq_pop_index(int* out_index, const DrainFilter* f)
 	int best_pri = -1;
 	for (size_t i = f->kind_filter >= 0 ? aq_first_of_kind(f->kind_filter) : 0;
 	     i < g_aq_count && best_pri < top; i++) {
-		if (!aq_entry_matches(aq_at(i), f)) continue;
+		if (!aq_entry_matches(aq_at(i), f) || aq_at(i)->held || aq_at(i)->wait_load) continue;
 		int pri = (int)aq_at(i)->priority;
 		if (pri > best_pri) {
 			best_pri = pri;
@@ -479,6 +545,7 @@ static int aq_drain_one_onload_or_script(SWFAppContext* app_context);
 void actionDrainAllInPriorityOrder(SWFAppContext* app_context)
 {
 	if (g_drain_suppress_depth > 0) return;
+	aq_release_due();
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
 	// Browser-WASM: construct just-placed registerClass timeline sprites (e.g.
 	// Minesweeper's FRadioButton components) before this frame's queued root
@@ -911,7 +978,10 @@ typedef struct {
 static void aq_dispatch_script(SWFAppContext* app_context, void* user)
 {
 	PendingScript* p = (PendingScript*)user;
+	MovieClip* saved_script_clip = g_aq_script_clip;
+	g_aq_script_clip = actionChildMovieAdvancing();
 	if (p && p->fn) p->fn(app_context);
+	g_aq_script_clip = saved_script_clip;
 	free(p);
 }
 
@@ -1014,6 +1084,11 @@ static int aq_removed_but_self_kept_alive(MovieClip* mc)
 	return 1;
 }
 
+static MovieClip* aq_sprite_script_clip(const void* user)
+{
+	return user != NULL ? ((const PendingSpriteScript*)user)->ctx_mc : NULL;
+}
+
 static void aq_dispatch_sprite_script(SWFAppContext* app_context, void* user)
 {
 	PendingSpriteScript* p = (PendingSpriteScript*)user;
@@ -1059,7 +1134,10 @@ static void aq_dispatch_sprite_script(SWFAppContext* app_context, void* user)
 	// hero kept cycling through its 4-frame timeline.
 	g_current_sprite_obj = p->ctx_sprite_obj;
 	ng_bumpSpriteInitDepth();
+	MovieClip* saved_script_clip = g_aq_script_clip;
+	g_aq_script_clip = p->ctx_mc;
 	if (p->fn) p->fn(app_context);
+	g_aq_script_clip = saved_script_clip;
 	ng_unbumpSpriteInitDepth();
 	actionSetCurrentContext(saved_ctx);
 	actionSetBaseClip(saved_base);

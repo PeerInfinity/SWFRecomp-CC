@@ -194,6 +194,8 @@ struct MovieClip {
 	// s27 w1-exec-order: g_tick_count of this clip's last onEnterFrame
 	// dispatch (Flash/Ruffle run exactly one per clip per frame).
 	size_t ef_fired_tick;
+	// The tick whose root pass ran the clip enterFrames of this holder's shell.
+	size_t shell_ef_tick;
 	// FP32 stale-matrix shape hitTest (2026-11-29; supersedes the s28 stale-bounds
 	// model, SWFRecompDocs/upstream-comparison/2026-11-hittest-shapeflag.md §3):
 	// in the frame a clip's (or an ancestor's) matrix changes, `hitTest(x, y,
