@@ -22896,14 +22896,20 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 			                   1.0f, 1.0f, 1.0f, 1.0f, xid, 0);
 			renderer_end_clip_mask(context);
 		}
+		// HIGH: the selection boxes and the field's letters are one shape.
+		// Not in a translucent field: there Flash blends letter over box in each
+		// sub-pixel, which the scan cannot do, so box and letters stay triangles.
+		const int split = sn > 0 && (alpha < 1.0 || g_avm2_cur_cx.mult[3] < 1.0f);
+		const int one_shape = !avm2_text_is_device_font(ext->edittext) && !split;
+		if (one_shape) renderer_hq_group(context, 1);
 		for (uint32_t i = 0; i < sn; i++)
-			renderer_draw_rect(context,
+			renderer_draw_selection_box(context,
 			                   (float) sel[i * 4], (float) sel[i * 4 + 1],
 			                   (float) sel[i * 4 + 2], (float) sel[i * 4 + 3],
 			                   (float) ((sel_color >> 16) & 0xFF) / 255.0f,
 			                   (float) ((sel_color >> 8) & 0xFF) / 255.0f,
 			                   (float) (sel_color & 0xFF) / 255.0f,
-			                   1.0f, xid, cxid);
+			                   xid, cxid);
 		// Device text: glyphs (and their underlines) live in layout space,
 		// which carries scale(d/a, 1) about the layout x origin; the box, the
 		// clip and the selection rects stay in local space.
@@ -22922,7 +22928,11 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 			avm2_text_slots(&gworld, alpha, &gxid, &gcx);
 		}
 #ifdef LOWQ_RAW_PATH
+#if MSAA_SAMPLES > 1
+		g_avm2_glyph_low = one_shape;
+#else
 		g_avm2_glyph_low = !avm2_text_is_device_font(ext->edittext);
+#endif
 		g_avm2_glyph_adv = avm2_text_advanced(ext->edittext);
 		g_avm2_glyph_field = 1;
 #endif
@@ -22930,6 +22940,7 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 		                      && avm2_render_device_ft(gl, n, &gworld, cxid);
 		if (!clip_empty && !device_ft)
 			avm2_render_glyphs(ctx, gl, n, gxid, cxid);
+		if (one_shape) renderer_hq_group(context, 0);
 #ifdef LOWQ_RAW_PATH
 		g_avm2_glyph_low = 0;
 		g_avm2_glyph_adv = 0;
@@ -22994,7 +23005,9 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 	g_avm2_glyph_low = 1;
 	g_avm2_glyph_adv = (int) st->aa_advanced;
 #endif
+	renderer_hq_group(context, 1);
 	avm2_render_glyphs(ctx, gl, n, xid, cxid);
+	renderer_hq_group(context, 0);
 #ifdef LOWQ_RAW_PATH
 	g_avm2_glyph_origin = NULL;
 	g_avm2_glyph_low = 0;

@@ -464,6 +464,10 @@ struct StrokeSnapSrc;
 // codes) | 0x40 (AVM1: square 2-px corners) | miter limit * 256 << 16. No-ops at other qualities.
 void render_webgpu_lowq_fill_path(WebGPURenderContext* context, const float (*path)[3], u32 n, int nonzero, u32 vertex_count);
 void render_webgpu_hq_group(WebGPURenderContext* context, int open);
+// The box behind selected text. HIGH: inside a text object's group it is part of
+// the letters' shape, so where they share a pixel their sub-pixels add up.
+void render_webgpu_draw_selection_box(WebGPURenderContext* context, float x, float y, float w, float h,
+                                      float r, float g, float b, u32 transform_id, u32 cxform_id);
 // 1 = quality HIGH, and the next draw may be scanned (hqs_*).
 int render_webgpu_high_scan(const WebGPURenderContext* context);
 void render_webgpu_high_text_clip(const WebGPURenderContext* context, double scale, double t, float* v, float* size);

@@ -44,6 +44,7 @@ typedef WebGPURenderContext RenderContext;
 #define renderer_lowq_stroke_path(ctx, p, n, w, f, st, vc) render_webgpu_lowq_stroke_path(ctx, p, n, w, f, st, vc)
 // HIGH: the paths drawn between (ctx, 1) and (ctx, 0) are one object (hqs_*).
 #define renderer_hq_group(ctx, open)               render_webgpu_hq_group(ctx, open)
+#define renderer_draw_selection_box(ctx, x, y, w, h, r, g, b, tid, cid) render_webgpu_draw_selection_box(ctx, x, y, w, h, r, g, b, tid, cid)
 #define renderer_high_scan(ctx)                     render_webgpu_high_scan(ctx)
 #define renderer_high_text_clip(ctx, k, t, v, size) render_webgpu_high_text_clip(ctx, k, t, v, size)
 #define renderer_hq_cached(add)                    render_webgpu_hq_cached(add)
@@ -147,6 +148,7 @@ typedef FlashbangContext RenderContext;
 #define renderer_stroke_snap(ctx, src, t, n) ((void) (n), (const float*) 0)
 #define renderer_lowq_fill_path(ctx, p, n, nz, vc) ((void)0)
 #define renderer_hq_group(ctx, open) ((void)0)
+#define renderer_draw_selection_box(ctx, x, y, w, h, r, g, b, tid, cid) renderer_draw_rect(ctx, x, y, w, h, r, g, b, 1.0f, tid, cid)
 #define renderer_high_scan(ctx) 0
 #define renderer_high_text_clip(ctx, k, t, v, size) ((void)0)
 #define renderer_hq_cached(add) ((void)0)

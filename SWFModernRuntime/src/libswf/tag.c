@@ -10413,6 +10413,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	// edittext_selection [output.02] is a select-all after Selection.setFocus).
 	// s21 w2-px-c.
 	int sel_invert_lo = -1, sel_invert_hi = -1;
+	if (!info->device_font) renderer_hq_group(context, 1);   // HIGH: the box and the letters are one shape
 	if (info->sel_begin >= 0 && info->sel_end >= 0 && info->sel_begin != info->sel_end) {
 		int sel_lo = info->sel_begin < info->sel_end ? info->sel_begin : info->sel_end;
 		int sel_hi = info->sel_begin > info->sel_end ? info->sel_begin : info->sel_end;
@@ -10451,8 +10452,8 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 				float sel_top = y_pos - (float)(s32)((float)ascent * sb_scale);
 				float sel_h = (float)(ascent + descent) * sb_scale;
 				tf_cov_flush();   // s29: coverage runs drawn so far stay under the box
-				renderer_draw_rect(context, x_lo - tf_rdx, sel_top - tf_rdy, x_hi - x_lo, sel_h,
-					0.0f, 0.0f, 0.0f, 1.0f, TF_RECT_SLOT(), 0);
+				renderer_draw_selection_box(context, x_lo - tf_rdx, sel_top - tf_rdy, x_hi - x_lo, sel_h,
+					0.0f, 0.0f, 0.0f, TF_RECT_SLOT(), 0);
 				sel_invert_lo = sel_lo;
 				sel_invert_hi = sel_hi;
 			}
@@ -10461,7 +10462,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 
 	size_t pos = 0;
 	int run_idx = 0;
-	renderer_hq_group(context, 1);   // HIGH: the field's glyphs are one shape
+	renderer_hq_group(context, 1);
 
 	// Caret tracking: when this field is focused (info->caret_char >= 0), record
 	// the pen position at the caret's character index so we can draw a caret bar

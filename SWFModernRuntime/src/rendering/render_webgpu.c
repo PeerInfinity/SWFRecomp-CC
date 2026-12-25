@@ -8483,13 +8483,14 @@ static void hqs_flush(WebGPURenderContext* ctx)
 // Text at HIGH. A run of glyphs comes in lowq_scan_glyphs' format; the runs of one
 // text object wait like the paths of a drawing (render_webgpu_hq_group), because
 // Flash paints them as one shape: where two letters meet in a pixel their
-// sub-pixels add up. The rule is that of LOW on the 4 x 4 grid: the text object's
+// sub-pixels add up, whatever their colours (visual/edittext/edittext_selection_color:
+// selected letters beside plain ones). The rule is that of LOW on the 4 x 4 grid: the text object's
 // translation T, the pen relative to T and the outline relative to the pen each
 // round to 1/4 px, ties to even. {11, a, b}, {12, c, d} in front of a glyph: its
 // outline is in font units, which this matrix takes to path space.
 // Curves: lqs_high. Flash Player 32, regression/avm2_text_high.
 #if HIGH_SCAN
-typedef struct { size_t at; u32 n; double kd[7]; int frame[2]; } HqsTextRun;
+typedef struct { size_t at; u32 n; double kd[7]; int frame[2]; u32 sx, sy; } HqsTextRun;
 static struct { size_t runs, points; u32 transform_id, cxform_id, sx, sy; uint64_t h[2]; } g_hqt;
 static HqsTextRun* hqt_runs = NULL;
 static size_t hqt_run_cap = 0;
@@ -8608,28 +8609,40 @@ static int hqs_text_flush(WebGPURenderContext* ctx)
 	hqs_vn = 0;
 	lqs_span_n = 0;
 	hqs_set_inverse(hqt_runs[0].kd);
-	for (size_t r = 0; r < runs; r++)
+	HqsItem* q = (HqsItem*) hqs_grow(hqs_items, &hqs_item_cap, runs, sizeof(HqsItem));
+	if (q != NULL) hqs_items = q; else ok = 0;
+	u32 m = 0;   // items: neighbouring runs of one colour are one
+	size_t a = 0;
+	for (size_t r = 0; ok && r < runs; r++)
 	{
 		const size_t from = lqs_span_n;
 		HqsTextRun* t = &hqt_runs[r];
 		t->kd[2] += t->frame[0] - hqs_frame[0];
 		t->kd[5] += t->frame[1] - hqs_frame[1];
-		if (hqs_glyph_run(ctx, (const float (*)[3]) hqt_points + t->at, t->n, t->kd, g_hqt.sx, g_hqt.sy)) continue;
-		lqs_span_n = from;
-		if (runs == 1) ok = 0;
+		if (!hqs_glyph_run(ctx, (const float (*)[3]) hqt_points + t->at, t->n, t->kd, t->sx, t->sy))
+		{
+			lqs_span_n = from;
+			if (runs == 1) ok = 0;
+		}
+		if (r + 1 < runs && t[1].sx == t->sx && t[1].sy == t->sy) continue;
+		if (lqs_span_n > a + 1) qsort(lqs_span + a, lqs_span_n - a, sizeof(LowqSpan), hqt_span_cmp);   // hqs_compose wants rows
+		hqs_items[m++] = hqs_item(ctx, a, lqs_span_n, t->sx, t->sy, cxform_id, 0);
+		a = lqs_span_n;
 	}
-	if (ok)
-	{
-		if (lqs_span_n > 1) qsort(lqs_span, lqs_span_n, sizeof(LowqSpan), hqt_span_cmp);   // hqs_compose wants rows
-		HqsItem it = hqs_item(ctx, 0, lqs_span_n, g_hqt.sx, g_hqt.sy, cxform_id, 0);
 #if HQM
-		if (hqm_now != NULL) ok = hqm_clip(&it, 1);
+	if (ok && hqm_now != NULL) ok = hqm_clip(hqs_items, m);
 #endif
-		ok = ok && hqs_compose(ctx, &it, 1);
+	for (u32 i = 0, e; ok && i < m; i = e)
+	{
+		// Opaque colours are composed together, a translucent one alone.
+		const int clear = hqs_items[i].A < 0.999f;
+		for (e = i + 1; !clear && e < m && hqs_items[e].A >= 0.999f; e++) {}
+		const size_t v0 = hqs_vn;
+		ok = hqs_compose(ctx, hqs_items + i, e - i);
 		// A translucent letter: also its full pixels take the shader's whole-level
 		// alpha (alpha .5 is 127, not 127.5).
-		for (size_t q = 0; ok && it.A < 0.999f && q < hqs_vn; q++)
-			if ((hqs_v[4 * q + 2] >> 20 & 0x7FFu) == 0) hqs_v[4 * q + 2] |= 1024u << 20;
+		for (size_t v = v0; ok && clear && v < hqs_vn; v++)
+			if ((hqs_v[4 * v + 2] >> 20 & 0x7FFu) == 0) hqs_v[4 * v + 2] |= 1024u << 20;
 	}
 	lqs_span_n = 0;
 	memcpy(hqs_frame, frame, sizeof(hqs_frame));
@@ -8652,13 +8665,14 @@ static int hqs_glyphs(WebGPURenderContext* ctx, size_t offset, size_t num_verts,
 	const u32* from = offset < ctx->dynamic_vertex_base ? (const u32*) ctx->shape_data + offset * 4
 	                : ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4 : NULL;
 	if (from == NULL) return 0;
-	const u32 sx = from[2] & ~0x10000u, sy = from[3];
-	// A drawn letter brings its colour in a slot of its own.
+	u32 sx = from[2] & ~0x10000u, sy = from[3];
+	// A drawn letter brings its colour in a slot of its own: the same colour keeps the first one.
 	const float* c = (sx & 0xFFu) == 0 ? hqs_color(ctx, sy & 0xFFFFu) : NULL;
 	const float* c0 = g_hqt.runs != 0 && (g_hqt.sx & 0xFFu) == 0 ? hqs_color(ctx, g_hqt.sy & 0xFFFFu) : NULL;
 	const int same = sx == g_hqt.sx && (sy == g_hqt.sy || (c != NULL && c0 != NULL && memcmp(c, c0, 4 * sizeof(float)) == 0));
-	if (g_hqs.m != 0 || (g_hqt.runs != 0 && (cxform_id != g_hqt.cxform_id || !same))) hqs_flush(ctx);
-	HqsTextRun run = { g_hqt.points, n, { 0 }, { 0, 0 } };
+	if (g_hqs.m != 0 || (g_hqt.runs != 0 && (cxform_id != g_hqt.cxform_id || (!same && (c == NULL || c0 == NULL))))) hqs_flush(ctx);
+	if (g_hqt.runs != 0 && same) { sx = g_hqt.sx; sy = g_hqt.sy; }
+	HqsTextRun run = { g_hqt.points, n, { 0 }, { 0, 0 }, sx, sy };
 	double k[7], ko[7], scale = 0.0;
 	if (!hqs_affine(ctx, transform_id, run.kd, k, &scale)) return 0;
 	memcpy(run.frame, hqs_frame, sizeof(run.frame));
@@ -8672,11 +8686,15 @@ static int hqs_glyphs(WebGPURenderContext* ctx, size_t offset, size_t num_verts,
 	{
 		g_hqt.transform_id = transform_id;
 		g_hqt.cxform_id = cxform_id;
-		g_hqt.sx = sx;
-		g_hqt.sy = sy;
 		g_hqt.h[0] = 7; g_hqt.h[1] = 8;
+	}
+	if (g_hqt.runs == 0 || !same)
+	{
+		g_hqt.sx = sx;   // the last run's
+		g_hqt.sy = sy;
 		hqs_hash(g_hqt.h, &sx, sizeof(sx));
 		hqs_hash(g_hqt.h, &sy, sizeof(sy));
+		if (c != NULL) hqs_hash(g_hqt.h, c, 4 * sizeof(float));   // mixed pixels hold the colour itself
 	}
 	memcpy(hqt_points + g_hqt.points, path, (size_t) n * sizeof(*path));
 	hqt_runs[g_hqt.runs++] = run;
@@ -9970,6 +9988,18 @@ void render_webgpu_draw_rect(WebGPURenderContext* ctx,
 	u32 transform_id, u32 cxform_id)
 {
 	render_webgpu_draw_rect_ex(ctx, x, y, w, h, r, g, b, a, transform_id, cxform_id, 0u);
+}
+
+void render_webgpu_draw_selection_box(WebGPURenderContext* ctx, float x, float y, float w, float h,
+	float r, float g, float b, u32 transform_id, u32 cxform_id)
+{
+#if HIGH_SCAN && MSAA_SAMPLES != 1
+	// A run like the letters', its corners rounded as their pens are.
+	const float path[6][3] = { { 7, 0, 0 }, { 5, x, y }, { 2, x + w, y }, { 2, x + w, y + h }, { 2, x, y + h }, { 2, x, y } };
+	if (g_hqs.open && hqs_on() && ctx->mask_capture_depth == 0) render_webgpu_lowq_fill_path(ctx, path, 6, 1, 6);
+#endif
+	render_webgpu_draw_rect(ctx, x, y, w, h, r, g, b, 1.0f, transform_id, cxform_id);
+	g_lowq_next.path = NULL;
 }
 
 void render_webgpu_draw_rect_ex(WebGPURenderContext* ctx,
