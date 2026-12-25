@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T00:48:09.975235+00:00",
-    "git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
-    "duration_seconds": 48.52,
+    "timestamp": "2026-12-25T03:00:43.229314+00:00",
+    "git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "duration_seconds": 52.06,
     "total_available": 3,
     "shards": 30,
     "expected_shards": 30
@@ -19,8 +19,8 @@
     {
       "test": "avm1_imports_avm1",
       "phases": {
-        "recomp": 0.011,
-        "compile": 1.959,
+        "recomp": 0.009,
+        "compile": 1.45,
         "run": 0.003
       },
       "num_frames": 1,
@@ -29,14 +29,14 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 1.98,
+      "duration": 1.47,
       "status": "pass"
     },
     {
       "test": "avm1_non_swf_import",
       "phases": {
-        "recomp": 0.007,
-        "compile": 23.712,
+        "recomp": 0.006,
+        "compile": 28.609,
         "run": 0.003
       },
       "num_frames": 4,
@@ -45,15 +45,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 23.73,
+      "duration": 28.62,
       "status": "pass"
     },
     {
       "test": "empty_url",
       "phases": {
-        "recomp": 0.006,
-        "compile": 22.693,
-        "run": 0.002
+        "recomp": 0.003,
+        "compile": 21.86,
+        "run": 0.001
       },
       "num_frames": 2,
       "lines": {
@@ -61,7 +61,7 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 22.71,
+      "duration": 21.87,
       "status": "pass"
     }
   ]

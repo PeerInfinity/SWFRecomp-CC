@@ -1,129 +1,65 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T23:14:15.256515+00:00",
-    "old_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
-    "new_timestamp": "2026-12-25T00:48:09.884835+00:00",
-    "new_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "old_timestamp": "2026-12-25T00:48:09.884835+00:00",
+    "old_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "new_timestamp": "2026-12-25T03:00:43.167285+00:00",
+    "new_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 874,
-    "old_ruffle_matched": 4,
-    "old_effective_pass": 878,
+    "old_pass": 876,
+    "old_ruffle_matched": 3,
+    "old_effective_pass": 879,
     "old_total": 882,
-    "old_pass_rate": 99.1,
-    "new_pass": 876,
-    "new_ruffle_matched": 3,
+    "old_pass_rate": 99.3,
+    "new_pass": 877,
+    "new_ruffle_matched": 2,
     "new_effective_pass": 879,
     "new_total": 882,
-    "new_pass_rate": 99.3,
-    "old_mismatched_lines": 4181,
-    "new_mismatched_lines": 3841,
-    "increased_mismatches": 28,
-    "decreased_mismatches": 368,
-    "newly_passing": 2,
-    "newly_failing": 1,
-    "status_changed": 4,
-    "unchanged": 876,
+    "new_pass_rate": 99.4,
+    "old_mismatched_lines": 3841,
+    "new_mismatched_lines": 3161,
+    "increased_mismatches": 0,
+    "decreased_mismatches": 680,
+    "newly_passing": 0,
+    "newly_failing": 0,
+    "status_changed": 1,
+    "unchanged": 880,
     "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "asnative_instrument",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 42,
-        "expected_lines": 173,
-        "matching_lines": 1
-      },
-      "new_lines": {
-        "actual_lines": 173,
-        "expected_lines": 173,
-        "matching_lines": 173
-      }
-    },
-    {
-      "test": "external_interface_monkeypatch",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 65,
-        "expected_lines": 139,
-        "matching_lines": 4
-      },
-      "new_lines": {
-        "actual_lines": 139,
-        "expected_lines": 139,
-        "matching_lines": 139
-      }
-    },
-    {
       "test": "get_variable_in_scope",
       "change_type": "changed",
-      "old_status": "pass",
+      "old_status": "output_mismatch",
       "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 29,
-        "expected_lines": 29,
-        "matching_lines": 29
-      },
-      "new_lines": {
         "actual_lines": 30,
         "expected_lines": 29,
         "matching_lines": 1
+      },
+      "new_lines": {
+        "actual_lines": 31,
+        "expected_lines": 29,
+        "matching_lines": 3
       }
     },
     {
       "test": "global_instance_decls",
       "change_type": "changed",
       "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
+      "new_status": "pass",
       "old_lines": {
-        "actual_lines": 756,
-        "expected_lines": 758,
-        "matching_lines": 25
-      },
-      "new_lines": {
         "actual_lines": 757,
         "expected_lines": 758,
         "matching_lines": 80
-      }
-    },
-    {
-      "test": "globals_monkeypatch",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 222,
-        "expected_lines": 306,
-        "matching_lines": 49
       },
       "new_lines": {
-        "actual_lines": 264,
-        "expected_lines": 306,
-        "matching_lines": 53
-      }
-    },
-    {
-      "test": "netconnection_deserialize_amf0/array_constructor_unavailable",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 22,
-        "expected_lines": 22,
-        "matching_lines": 20
-      },
-      "new_lines": {
-        "actual_lines": 22,
-        "expected_lines": 22,
-        "matching_lines": 22
+        "actual_lines": 758,
+        "expected_lines": 758,
+        "matching_lines": 758
       }
     }
   ]
