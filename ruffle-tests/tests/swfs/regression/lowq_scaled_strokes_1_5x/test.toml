@@ -1,0 +1,11 @@
+num_ticks = 1
+
+# Golden = Flash Player 32 at quality LOW (regression/README.md). The budget is what
+# is left: single pixels of round corners, which are off at native scale too.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 414
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }
+viewport_dimensions = { width = 960, height = 360, scale_factor = 1.0 }

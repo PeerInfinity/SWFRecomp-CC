@@ -1084,3 +1084,7 @@ visual/blend_modes/darken                           # exact                     
 visual/blend_modes/screen                           # one channel off              1 cmp
 visual/blend_modes/hardlight                        # both halves of hard_mix      1 cmp
 visual/blend_modes/overlay                          # the same, sides swapped      1 cmp
+# s33 w3-scaled-window: outline width and bitmap edges in a scaled window (render_webgpu.c stroke_scaled_px, g_lowq_box).
+# tier=1
+regression/lowq_scaled_strokes                      # 2x, plain, cached, blurred   1 cmp
+regression/lowq_scaled_strokes_1_5x                 # 1.5x, half-px bounds         1 cmp

@@ -23532,6 +23532,22 @@ static void avm2_filter_layer_in_place(Avm2Context* ctx,
 	}
 }
 
+// The bitmap a cached or filtered object is painted into (LOW; render_webgpu.c
+// g_lowq_box). None for a turned object.
+static LowqBox avm2_bitmap_box(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext,
+                               const Mat* parent_world)
+{
+	const LowqBox none = { 0, 0, 0, 0, 0 };
+	if (MSAA_SAMPLES != 1 || ext->is_3d) return none;
+	const Mat own = avm2_drawn_matrix(obj, ext);
+	const Mat w = mat_mul(parent_world, &own);
+	Rect r = { 0, 0, 0, 0, 0 };
+	bounds_with_transform(ctx, obj, &w, &r);
+	if (!r.valid) return none;
+	const double b[4] = { r.xmin, r.xmax, r.ymin, r.ymax };
+	return renderer_lowq_box_world(context, b);
+}
+
 // s27 w2b: the transparency-group split (defined with the LAYER arm below).
 static Avm2Object* g_avm2_lga_strip;
 static int avm2_lga_split(const Avm2Cx* parent_cx, const Avm2DisplayObjectExt* ext,
@@ -23548,7 +23564,10 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 	// Sets its own surface once it has snapped the object.
 	const FilterSurface none = { 0, 0, 0 };
 	const FilterSurface outer = renderer_filter_surface(none);
+	const LowqBox no_box = { 0, 0, 0, 0, 0 };
+	const LowqBox outer_box = renderer_lowq_box(no_box);
 	avm2_render_filtered_in_surface(ctx, obj, ext, parent_world, parent_alpha, parent_cx);
+	renderer_lowq_box(outer_box);
 	renderer_filter_surface(outer);
 }
 
@@ -23587,6 +23606,7 @@ static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
 		snapped_world.tx += X * q - w.tx;
 		snapped_world.ty += Y * q - w.ty;
 		renderer_filter_surface(renderer_filter_surface_at(X, Y));
+		renderer_lowq_box(avm2_bitmap_box(ctx, obj, ext, parent_world));   // before the snap
 	}
 #else
 	{
@@ -24647,9 +24667,18 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 {
 	const Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
 	const int cached = ext != NULL && ext->filter_count == 0 && avm2_is_bitmap_cached(obj, ext);
-	if (cached) renderer_hq_cached(1);
+	LowqBox outer;
+	if (cached)
+	{
+		renderer_hq_cached(1);
+		outer = renderer_lowq_box(avm2_bitmap_box(ctx, obj, ext, parent_world));
+	}
 	avm2_render_node_in(ctx, obj, parent_world, parent_alpha, parent_cx);
-	if (cached) renderer_hq_cached(-1);
+	if (cached)
+	{
+		renderer_lowq_box(outer);
+		renderer_hq_cached(-1);
+	}
 }
 #else
 #define avm2_render_node_in avm2_render_node

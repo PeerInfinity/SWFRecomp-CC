@@ -531,6 +531,13 @@ typedef struct FilterSurface { int on, x, y; } FilterSurface;
 FilterSurface render_webgpu_filter_surface_at(double x, double y);
 FilterSurface render_webgpu_filter_surface_slot(const WebGPURenderContext* context, u32 transform_id);
 FilterSurface render_webgpu_filter_surface(FilterSurface s);
+// quality=LOW: the edges of the bitmap a cached or filtered object is painted
+// into (render_webgpu.c, g_lowq_box), which cut its strokes. b = its bounds
+// {xmin, xmax, ymin, ymax} on the stage, in twips, before any snap. The setter
+// returns the one it replaces. No-ops at other qualities.
+typedef struct LowqBox { int on, x0, y0, x1, y1; } LowqBox;
+LowqBox render_webgpu_lowq_box_world(const WebGPURenderContext* context, const double b[4]);
+LowqBox render_webgpu_lowq_box(LowqBox b);
 // Request a padded layer for the NEXT (outermost) filter capture. growth_px is
 // the filter list's reach past the object bounds in device px; the pad P is
 // derived from it (bucketed, capped; render_webgpu.c). <= 0: no pad.

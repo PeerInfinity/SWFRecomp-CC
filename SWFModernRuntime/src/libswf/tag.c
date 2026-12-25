@@ -4244,6 +4244,73 @@ static int cab_bg_unsnap(SWFAppContext* app_context, DisplayObject* obj, float b
 }
 #endif
 
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// Can the bounds of `obj` be read from its display list? Not with a script's
+// drawing or clips in it, a script's matrix on a part of it, a mask or a morph.
+// `root`: its own matrix does not matter.
+static int bounds_from_list(DisplayObject* obj, int root)
+{
+	if (obj->ng_under != NULL) return 0;
+	const Character* ch = &dictionary[obj->char_id];
+	if (ch->type == CHAR_TYPE_SHAPE) return !ng_isVideoChar(obj->char_id) && ng_getCharBounds(obj->char_id, NULL, NULL, NULL, NULL);
+	if (ch->type != CHAR_TYPE_SPRITE || obj->sprite_display_list == NULL) return 0;
+	extern void* actionFindMCForDisplayObj(const void* obj);
+	const MovieClip* mc = (const MovieClip*) actionFindMCForDisplayObj(obj);
+	if (mc != NULL)
+	{
+		extern MovieClip* child_mc_cache[];
+		if (mc->drawing_state != NULL || (!root && mc->as_set_flags != 0)) return 0;
+		for (int i = clipChildNext(mc, -1); i >= 0; i = clipChildNext(mc, i))
+		{
+			const MovieClip* c = child_mc_cache[i];
+			if (c == NULL || c->display_obj == NULL || c->drawing_state != NULL || c->as_set_flags != 0) return 0;
+		}
+	}
+	for (size_t i = 0; i <= obj->sprite_max_depth; i++)
+	{
+		DisplayObject* c = &obj->sprite_display_list[i];
+		if (c->char_id != 0 && (c->clip_depth > 0 || !bounds_from_list(c, 0))) return 0;
+	}
+	return 1;
+}
+
+// The bitmap a cached or filtered entry is painted into (render_webgpu.c
+// g_lowq_box), noted where the entry is snapped: that is where its matrix before
+// the snap is known. No note, or bounds that are not certain = no box.
+#define CAB_BOX_NOTES 64
+static struct { const DisplayObject* obj; int known; double b[4]; } g_cab_box[CAB_BOX_NOTES];
+static int g_cab_box_next;
+static void cab_box_note(DisplayObject* obj, const float w[16])
+{
+	int k = 0;
+	while (k < CAB_BOX_NOTES && g_cab_box[k].obj != obj) k++;
+	if (k == CAB_BOX_NOTES) { k = g_cab_box_next; g_cab_box_next = (k + 1) % CAB_BOX_NOTES; }
+	g_cab_box[k].obj = obj;
+	float b[4];
+	g_cab_box[k].known = bounds_from_list(obj, 1) && opaque_bg_local_bounds(obj, b);
+	if (!g_cab_box[k].known) return;
+	double* o = g_cab_box[k].b;
+	for (int c = 0; c < 4; c++)
+	{
+		const double X = b[c & 1], Y = b[2 + (c >> 1)];
+		const double x = w[0] * X + w[4] * Y + w[12], y = w[1] * X + w[5] * Y + w[13];
+		if (c == 0) { o[0] = o[1] = x; o[2] = o[3] = y; continue; }
+		o[0] = fmin(o[0], x); o[1] = fmax(o[1], x); o[2] = fmin(o[2], y); o[3] = fmax(o[3], y);
+	}
+}
+static int g_clip_mask_capture;
+static LowqBox lowq_bitmap_box(const DisplayObject* obj)
+{
+	const LowqBox none = { 0, 0, 0, 0, 0 };
+	if (context == NULL || g_clip_mask_capture) return none;
+	for (int k = 0; k < CAB_BOX_NOTES; k++)
+		if (g_cab_box[k].obj == obj) return g_cab_box[k].known ? renderer_lowq_box_world(context, g_cab_box[k].b) : none;
+	return none;
+}
+#else
+#define lowq_bitmap_box(obj) ((LowqBox) { 0, 0, 0, 0, 0 })
+#endif
+
 // Snap translation (twips) for a bitmap-cached entry; 0 when nothing moves.
 static int cab_snap_delta(DisplayObject* obj, const float world[16],
                           float* dx, float* dy)
@@ -4265,6 +4332,9 @@ static int cab_snap_delta(DisplayObject* obj, const float world[16],
 	// visual/filters/blur_scales_with_screen 30440 -> 0 and
 	// drop_shadow_scales_with_screen 400 -> 0.
 	if (obj == NULL || !cab_snaps(obj)) return 0;
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	cab_box_note(obj, world);
+#endif
 #if !defined(MSAA_SAMPLES) || MSAA_SAMPLES > 1
 	// s29 w2-pixel-gaps-land (w1-pixel-flash-gaps prototype C): Flash 32 at
 	// quality HIGH composites an UNFILTERED cacheAsBitmap shape at its
@@ -5607,8 +5677,12 @@ static void render_single_object_in(SWFAppContext* app_context, DisplayObject* o
 static void render_single_object(SWFAppContext* app_context, DisplayObject* obj)
 {
 	const int own_bitmap = obj->cache_as_bitmap || obj->opaque_bg_set;
+	const int boxed = obj->cache_as_bitmap && !obj_filter_routed(obj);   // a filter sets its own
+	LowqBox outer;
 	if (own_bitmap) renderer_hq_cached(1);
+	if (boxed) outer = renderer_lowq_box(lowq_bitmap_box(obj));
 	render_single_object_in(app_context, obj);
+	if (boxed) renderer_lowq_box(outer);
 	if (own_bitmap) renderer_hq_cached(-1);
 }
 #else
@@ -6190,7 +6264,10 @@ static void render_filtered_core(SWFAppContext* app_context, DisplayObject* obj,
 	if (src == NULL && obj->filter_type != 0)
 		surface = renderer_filter_surface_slot(context, obj->transform_id);
 	const FilterSurface outer = renderer_filter_surface(surface);
+	const LowqBox no_box = { 0, 0, 0, 0, 0 };
+	const LowqBox outer_box = renderer_lowq_box(surface.on ? lowq_bitmap_box(obj) : no_box);
 	render_filtered_core_in_surface(app_context, obj, src);
+	renderer_lowq_box(outer_box);
 	renderer_filter_surface(outer);
 }
 

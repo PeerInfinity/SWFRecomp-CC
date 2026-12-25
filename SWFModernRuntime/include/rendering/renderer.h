@@ -84,6 +84,8 @@ typedef WebGPURenderContext RenderContext;
 #define renderer_filter_surface_at(x, y)              render_webgpu_filter_surface_at(x, y)
 #define renderer_filter_surface_slot(ctx, id)         render_webgpu_filter_surface_slot(ctx, id)
 #define renderer_filter_surface(state)                render_webgpu_filter_surface(state)
+#define renderer_lowq_box_world(ctx, b)               render_webgpu_lowq_box_world(ctx, b)
+#define renderer_lowq_box(box)                        render_webgpu_lowq_box(box)
 #define renderer_set_filter_pad(ctx, p)               render_webgpu_set_filter_pad(ctx, p)
 #define renderer_composite_filtered(ctx, ox, oy, tr, tg, tb, ta) render_webgpu_composite_filtered(ctx, ox, oy, tr, tg, tb, ta)
 #define renderer_composite_filtered_alpha(ctx, ga)   render_webgpu_composite_filtered_alpha(ctx, ga)
@@ -187,6 +189,9 @@ typedef struct FilterSurface { int on, x, y; } FilterSurface;
 static inline FilterSurface renderer_filter_surface(FilterSurface s) { return s; }
 #define renderer_filter_surface_at(x, y)              ((FilterSurface) { 0, 0, 0 })
 #define renderer_filter_surface_slot(ctx, id)         ((FilterSurface) { 0, 0, 0 })
+typedef struct LowqBox { int on, x0, y0, x1, y1; } LowqBox;
+static inline LowqBox renderer_lowq_box(LowqBox b) { return b; }
+#define renderer_lowq_box_world(ctx, b)               ((LowqBox) { 0, 0, 0, 0, 0 })
 #define renderer_set_filter_pad(ctx, p)               ((void)0)
 #define renderer_composite_filtered(ctx, ox, oy, tr, tg, tb, ta) ((void)0)
 #define renderer_composite_filtered_alpha(ctx, ga)   ((void)0)

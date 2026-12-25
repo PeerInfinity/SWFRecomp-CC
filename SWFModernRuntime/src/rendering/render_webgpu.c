@@ -7225,7 +7225,69 @@ static void lowq_cab_unsnap(const WebGPURenderContext* ctx, u32 transform_id, do
 // visual/filters/drop_shadow_angles 1,168 and 245, bevel 4,541 and 2,380,
 // from_shumway/acid/acid-filter 8 and 0.
 static FilterSurface g_filter_surface;   // on = 0: the stage's own frame
+
+// The bitmap of a cached or filtered object is as large as the object's bounds
+// under its matrix, both ends rounded to whole px and included, a tie outward.
+// An outline that Flash widens past them is cut there: 20 px under 0.7 x 0.3
+// is 10 px wide in x and in y, but the bounds reach only 3 px out in y
+// (regression/lowq_scaled_strokes, Flash Player 32, cached and blurred, three
+// window sizes). The matrix is the one BEFORE the blit snap: the red outline of
+// visual/filters/blur_scales_with_screen, at 69.5 px, starts at round(61.27), not
+// at round(61.77). Whole device px, x1 / y1 excluded.
+static LowqBox g_lowq_box;   // on = 0: not in such a bitmap
+
+static LowqBox lowq_box_px(double x0, double y0, double x1, double y1)
+{
+	LowqBox b = { 0, 0, 0, 0, 0 };
+	const double e = 0.5 + 1.0 / 1024.0;   // float matrices blur a tie
+	if (!(fabs(x0) < 1.0e6 && fabs(y0) < 1.0e6 && fabs(x1) < 1.0e6 && fabs(y1) < 1.0e6)) return b;
+	b.on = 1;
+	b.x0 = (int) ceil((x0 < x1 ? x0 : x1) - e); b.x1 = (int) floor((x0 < x1 ? x1 : x0) + e) + 1;
+	b.y0 = (int) ceil((y0 < y1 ? y0 : y1) - e); b.y1 = (int) floor((y0 < y1 ? y1 : y0) + e) + 1;
+	return b;
+}
+
+// Cuts the clip of the stroke about to be scanned (after lowq_scan_begin).
+static void lowq_box_clip(void)
+{
+	if (!g_lowq_box.on) return;
+	const int ox = g_filter_surface.on ? g_filter_surface.x : 0, oy = g_filter_surface.on ? g_filter_surface.y : 0;
+	if (lqs_x0 < g_lowq_box.x0 - ox) lqs_x0 = g_lowq_box.x0 - ox;
+	if (lqs_x1 > g_lowq_box.x1 - ox) lqs_x1 = g_lowq_box.x1 - ox;
+	if (lqs_y0 < g_lowq_box.y0 - oy) lqs_y0 = g_lowq_box.y0 - oy;
+	if (lqs_y1 > g_lowq_box.y1 - oy) lqs_y1 = g_lowq_box.y1 - oy;
+	if (lqs_x1 < lqs_x0) lqs_x1 = lqs_x0;
+	if (lqs_y1 < lqs_y0) lqs_y1 = lqs_y0;
+}
 #endif
+
+LowqBox render_webgpu_lowq_box(LowqBox b)
+{
+#if MSAA_SAMPLES == 1
+	const LowqBox old = g_lowq_box;
+	g_lowq_box = b;
+	return old;
+#else
+	return b;
+#endif
+}
+
+LowqBox render_webgpu_lowq_box_world(const WebGPURenderContext* ctx, const double b[4])
+{
+#if MSAA_SAMPLES == 1
+	if (ctx != NULL && ctx->renderer_ok)
+	{
+		const float* p = hairline_stage;
+		const double W = 0.5 * (double) ctx->width, H = 0.5 * (double) ctx->height;
+		return lowq_box_px(W * (p[0] * b[0] + p[12] + 1.0), H * (1.0 - (p[5] * b[2] + p[13])),
+		                   W * (p[0] * b[1] + p[12] + 1.0), H * (1.0 - (p[5] * b[3] + p[13])));
+	}
+#else
+	(void) ctx; (void) b;
+#endif
+	const LowqBox none = { 0, 0, 0, 0, 0 };
+	return none;
+}
 
 FilterSurface render_webgpu_filter_surface(FilterSurface s)
 {
@@ -7353,12 +7415,17 @@ static int lowq_scan_on(void)
 // that over sqrt(2), each rounded. 8 px turned by diag(1,2) * 45 degrees is 17.75
 // px, not 17.889; 3 px turned by 30 degrees is 2.75 px (Flash Player 32,
 // regression/avm1_turned_widths_high). A uniform upright scale is not changed.
-static double stroke_scaled_px(double decl_twips, const double k[7])
+// At LOW the unit is the whole px (grid 1, else 4): 20 px under 0.8234 x 1.1114
+// is 16 and 22, so 27, so 19 px, drawn 18 wide, where 19.56 uniform is drawn 20
+// (regression/lowq_scaled_strokes, three window sizes).
+static double stroke_scaled_px(double decl_twips, const double k[7], int grid)
 {
-	const double x = floor(fabs(4.0 * decl_twips * (k[0] + k[1])) + 0.5);
-	const double y = floor(fabs(4.0 * decl_twips * (k[3] + k[4])) + 0.5);
-	return 0.25 * floor(floor(sqrt(x * x + y * y) + 0.5) * sqrt(0.5) + 0.5);
+	const double half = grid == 1 ? 0.5 + 1.0 / 1024.0 : 0.5;   // 5.5 px is 6, also as 5.4999999
+	const double x = floor(fabs(grid * decl_twips * (k[0] + k[1])) + half);
+	const double y = floor(fabs(grid * decl_twips * (k[3] + k[4])) + half);
+	return floor(floor(sqrt(x * x + y * y) + 0.5) * sqrt(0.5) + 0.5) / grid;
 }
+#define STROKE_PX_GRID (MSAA_SAMPLES == 1 ? 1 : 4)   // of the stage's own scan
 
 // Device width of timeline stroke run r in px (as hairline_restage).
 static double lowq_scan_run_width(u32 r, const double k[7], double scale)
@@ -7366,7 +7433,7 @@ static double lowq_scan_run_width(u32 r, const double k[7], double scale)
 	const u32 rf = hairline_run_flags ? hairline_run_flags[r] : 0;
 	const int no_scale = (rf & 6u) == 6u;
 	double s = no_scale ? k[6] : scale;
-	if (hairline_flash_width && (rf & 6u) == 0) return stroke_scaled_px((double) hairline_runs[r][3], k);
+	if (hairline_flash_width && (rf & 6u) == 0) return stroke_scaled_px((double) hairline_runs[r][3], k, STROKE_PX_GRID);
 	if (hairline_flash_width && !no_scale)
 	{
 		if (rf & 4u) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
@@ -7457,6 +7524,7 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 			union { float f; u32 u; } x, y;
 			x.u = d[2]; y.u = d[3];
 			lowq_scan_begin(ctx);
+			lowq_box_clip();
 			ok = lqs_stroke(scan_paths + d[0], d[1], x.f, y.f, W, d[4], k) && lqs_fill(1);
 			s++;
 		}
@@ -7760,10 +7828,11 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 		if (f == 6u) s = k[6];
 		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
 		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
-		const double w_px = f == 0 ? stroke_scaled_px(g_lowq_next.decl, k) : g_lowq_next.decl * s / 20.0;
+		const double w_px = f == 0 ? stroke_scaled_px(g_lowq_next.decl, k, STROKE_PX_GRID) : g_lowq_next.decl * s / 20.0;
 		int W = ((int) floor(4.0 * w_px + 0.5) + 2) / 4;
 		if (W < 1) W = 1;
 		lowq_scan_begin(ctx);
+		lowq_box_clip();
 		if (!lqs_stroke(path, g_lowq_next.n, path[0][1], path[0][2], W, g_lowq_next.style, k) || !lqs_fill(1)) return;
 	}
 	const size_t o = 6 * lqs_span_n;
@@ -7876,7 +7945,7 @@ int render_webgpu_draw_scan_path(const float (*path)[3], u32 n, int nonzero, dou
 		if (f == 6u) s = k[6];
 		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
 		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
-		const double w_px = f == 0 ? stroke_scaled_px(decl_twips, k) : decl_twips * s / 20.0;
+		const double w_px = f == 0 ? stroke_scaled_px(decl_twips, k, high ? 4 : 1) : decl_twips * s / 20.0;
 		if (high) high_draw_grid(k);
 		ok = lowq_scan_stroke_on()
 		     && draw_scan_stroke(path, n, path[0][1], path[0][2], w_px,
@@ -9315,7 +9384,7 @@ static int hqs_dynamic(WebGPURenderContext* ctx, size_t offset, size_t num_verts
 		if (f == 6u) s = kd[6];
 		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (kd[0] + kd[1]));
 		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (kd[3] + kd[4]));
-		p.w_px = f == 0 ? stroke_scaled_px(g_lowq_next.decl, kd) : g_lowq_next.decl * s / 20.0;
+		p.w_px = f == 0 ? stroke_scaled_px(g_lowq_next.decl, kd, STROKE_PX_GRID) : g_lowq_next.decl * s / 20.0;
 	}
 	else p.style = p.hinted = 0;
 	const u32 m = g_hqs.m;
@@ -15415,6 +15484,7 @@ static struct
 	int mask_capture_depth;
 	int filters, offscreen_depth, child_layer_open, nested_level, filter_pad;
 	FilterSurface surface;
+	LowqBox box;
 } g_turned;
 
 static void turned_layers_new_frame(void)
@@ -15826,6 +15896,8 @@ int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u
 	// Painted in the bitmap's own frame, not in that of a filtered parent.
 	g_turned.surface = g_filter_surface;
 	g_filter_surface.on = 0;
+	g_turned.box = g_lowq_box;
+	g_lowq_box.on = 0;
 #endif
 	g_turned.filters = filters;
 	g_turned.offscreen_depth = ctx->offscreen_depth;
@@ -15922,6 +15994,7 @@ void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world
 	g_turned.open = NULL;
 #if MSAA_SAMPLES == 1
 	g_filter_surface = g_turned.surface;
+	g_lowq_box = g_turned.box;
 #endif
 	render_webgpu_suspend_pass(ctx);
 	ctx->width = g_turned.width;
