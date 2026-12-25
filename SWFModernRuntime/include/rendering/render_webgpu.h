@@ -524,6 +524,7 @@ void render_webgpu_run_blur(WebGPURenderContext* context, float blur_x, float bl
 // from the source layer (whose content ends on-stage) rather than from the
 // blurred layer (whose tail past the stage edge was never stored).
 void render_webgpu_set_blur_shift(WebGPURenderContext* context, int sx, int sy);
+// on = 0, or 1 + how far (px) the composite reads the inverted layer sideways.
 void render_webgpu_set_blur_invert(WebGPURenderContext* context, int on);
 // Where a bevel samples the blurred layer, in device px.
 void render_webgpu_bevel_offset(double angle_rad, double dist_px, float out[2]);

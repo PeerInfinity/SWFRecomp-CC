@@ -23218,6 +23218,14 @@ static void avm2_cm_set_cache_rect(Avm2Context* ctx, Avm2Object* obj,
 		(int) floor(acc.ymax / 20.0 * vs + grow + 1e-6));
 }
 
+// render_webgpu_set_blur_invert's argument for an inner glow or shadow.
+static int avm2_filter_inner_reach(const Avm2FilterVal* f)
+{
+	const double vs = context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0;
+	const double d = f->kind == AVM2_FILTER_DROP_SHADOW ? fabs((double) avm2_filter_fixed16(f->distance)) * vs : 0.0;
+	return 2 + (int) ceil(fmin(d, 4096.0));
+}
+
 // Run ONE filter IN PLACE on the layer already in filter_tex_a, leaving the
 // filtered result there (no framebuffer composite). A composed filter (glow /
 // drop shadow / bevel) snapshots its input as its composite source, blurs,
@@ -23244,7 +23252,7 @@ static void avm2_filter_one_in_place(Avm2Context* ctx, const Avm2FilterVal* f)
 	float cg = (float) ((f->color >> 8) & 0xFF) / 255.0f;
 	float cb = (float) (f->color & 0xFF) / 255.0f;
 	float ca = (float) f->alpha / 255.0f;
-	renderer_set_blur_invert(context, (is_shadow || is_glow) && f->inner);
+	renderer_set_blur_invert(context, (is_shadow || is_glow) && f->inner ? avm2_filter_inner_reach(f) : 0);
 	renderer_run_blur(context,
 		avm2_filter_fixed16(f->blur_x), avm2_filter_fixed16(f->blur_y),
 		f->quality, 1.0f, cr, cg, cb, ca, 0);
@@ -23580,7 +23588,7 @@ static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
 		// (Non-final composed filters never reach here: they took the
 		// in-place arm above.)
 		renderer_set_blur_invert(context, (f->kind == AVM2_FILTER_DROP_SHADOW
-			|| f->kind == AVM2_FILTER_GLOW) && f->inner);
+			|| f->kind == AVM2_FILTER_GLOW) && f->inner ? avm2_filter_inner_reach(f) : 0);
 		renderer_run_blur(context,
 			avm2_filter_fixed16(f->blur_x), avm2_filter_fixed16(f->blur_y),
 			f->quality, 1.0f,

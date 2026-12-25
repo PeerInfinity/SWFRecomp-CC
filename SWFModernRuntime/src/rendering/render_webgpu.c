@@ -6689,6 +6689,157 @@ void render_webgpu_lowq_stroke_path(WebGPURenderContext* ctx, const float (*path
 }
 
 // ---------------------------------------------------------------------------
+// The part of the filter layer that holds something (g_ext), in layer px. The
+// layer is as large as the stage; every filter pass, copy and composite is
+// limited to this rect, and each pass widens it by its own reach.
+//
+// It is measured from the triangles the capture draws, not from the object's
+// bounds, so text outside its field, strokes and nested children are in it: all
+// coloured geometry goes through render_webgpu_draw_shape. Anything else that
+// paints into an open capture (a blend group, a nested filter, a turned layer), a
+// perspective matrix, or a vertex without a CPU copy sets `full`: no limit.
+// Outside the rect a layer is transparent: each pass clears its whole target.
+// SWF_FILTER_BOUNDS=0 turns the limit off.
+// ---------------------------------------------------------------------------
+static struct { int on, full, empty; double x0, y0, x1, y1; } g_ext = { 0, 1, 1, 0.0, 0.0, 0.0, 0.0 };
+static int g_ext_blind;         // a static vertex was rewritten on the GPU only
+#define FILTER_EXT_MARGIN 3.0   // the vertex stage moves an edge by less than 2 px
+
+static int filter_bounds_on(void)
+{
+	static int on = -1;
+	if (on < 0)
+	{
+		const char* e = getenv("SWF_FILTER_BOUNDS");
+		on = !(e != NULL && e[0] == '0');
+	}
+	return on;
+}
+
+static void filter_ext_add(double x0, double y0, double x1, double y1)
+{
+	if (g_ext.full) return;
+	if (!(x0 > -1.0e6 && y0 > -1.0e6 && x1 < 1.0e6 && y1 < 1.0e6)) { g_ext.full = 1; return; }
+	if (g_ext.empty || x0 < g_ext.x0) g_ext.x0 = x0;
+	if (g_ext.empty || y0 < g_ext.y0) g_ext.y0 = y0;
+	if (g_ext.empty || x1 > g_ext.x1) g_ext.x1 = x1;
+	if (g_ext.empty || y1 > g_ext.y1) g_ext.y1 = y1;
+	g_ext.empty = 0;
+}
+
+static void filter_ext_grow(double dx, double dy)
+{
+	if (g_ext.full || g_ext.empty) return;
+	g_ext.x0 -= dx; g_ext.x1 += dx;
+	g_ext.y0 -= dy; g_ext.y1 += dy;
+}
+
+// The rect grown by (gx, gy), in whole px of the layer: x, y, w, h (w or h can be 0).
+static void filter_ext_rect(const WebGPURenderContext* ctx, double gx, double gy, u32 r[4])
+{
+	const double w = (double) (ctx->width + 2 * ctx->filter_pad), h = (double) (ctx->height + 2 * ctx->filter_pad);
+	double x0 = 0.0, y0 = 0.0, x1 = w, y1 = h;
+	if (!g_ext.full)
+	{
+		x0 = g_ext.empty ? 0.0 : fmin(fmax(floor(g_ext.x0 - gx), 0.0), w);
+		y0 = g_ext.empty ? 0.0 : fmin(fmax(floor(g_ext.y0 - gy), 0.0), h);
+		x1 = g_ext.empty ? 0.0 : fmin(fmax(ceil(g_ext.x1 + gx), x0), w);
+		y1 = g_ext.empty ? 0.0 : fmin(fmax(ceil(g_ext.y1 + gy), y0), h);
+	}
+	r[0] = (u32) x0; r[1] = (u32) y0; r[2] = (u32) (x1 - x0); r[3] = (u32) (y1 - y0);
+}
+
+// Limits the next draw of `pass` to the rect. Returns 1 if it set a scissor.
+static int filter_ext_scissor(const WebGPURenderContext* ctx, WGPURenderPassEncoder pass, double gx, double gy)
+{
+	if (g_ext.full) return 0;
+	u32 r[4];
+	filter_ext_rect(ctx, gx, gy, r);
+	wgpuRenderPassEncoderSetScissorRect(pass, r[0], r[1], r[2], r[3]);
+	return 1;
+}
+
+// Back to the whole target after a scissored composite on the open pass.
+static void filter_ext_unscissor(const WebGPURenderContext* ctx)
+{
+	wgpuRenderPassEncoderSetScissorRect(ctx->render_pass, 0, 0, (u32) (ctx->width + 2 * ctx->filter_pad),
+	                                    (u32) (ctx->height + 2 * ctx->filter_pad));
+}
+
+// Copies the rect (grown) from one layer texture to another of the same size.
+static void filter_ext_copy(WebGPURenderContext* ctx, WGPUTexture from, WGPUTexture to, double gx, double gy)
+{
+	u32 r[4];
+	filter_ext_rect(ctx, gx, gy, r);
+	if (r[2] == 0 || r[3] == 0) return;
+	WGPUTexelCopyTextureInfo src = {0}, dst = {0};
+	src.texture = from;
+	src.aspect = WGPUTextureAspect_All;
+	src.origin = (WGPUOrigin3D){r[0], r[1], 0};
+	dst.texture = to;
+	dst.aspect = WGPUTextureAspect_All;
+	dst.origin = src.origin;
+	WGPUExtent3D extent = {r[2], r[3], 1};
+	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+}
+
+// Something other than draw_shape paints into the open capture.
+static void filter_ext_spoil(void)
+{
+	if (g_ext.on) g_ext.full = 1;
+}
+
+// One draw of the capture: the box of its vertices under its matrix.
+static void filter_ext_note_draw(const WebGPURenderContext* ctx, size_t offset, size_t n, u32 transform_id)
+{
+	static struct { const void* data; size_t offset, n; float b[4]; } memo[256];   // static vertices only
+	if (!g_ext.on || g_ext.full || n == 0) return;
+	const u32* v;
+	const int is_static = offset < ctx->dynamic_vertex_base;
+	if (is_static) v = ctx->shape_data != NULL ? (const u32*) ctx->shape_data + offset * 4 : NULL;
+	else v = ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4 : NULL;
+	double k[7];
+	if (v == NULL || !stroke_device_affine(ctx, transform_id, k, NULL)
+	    || hairline_xform[(size_t) transform_id * 16 + 15] != 1.0f)
+	{
+		g_ext.full = 1;
+		return;
+	}
+	const size_t slot = (offset * 31 + n) % (sizeof(memo) / sizeof(memo[0]));
+	float b[4];
+	if (is_static && memo[slot].data == ctx->shape_data && memo[slot].offset == offset && memo[slot].n == n)
+		memcpy(b, memo[slot].b, sizeof(b));
+	else
+	{
+		for (size_t i = 0; i < n; i++)
+		{
+			float p[2];
+			memcpy(p, v + i * 4, sizeof(p));
+			if (!isfinite(p[0]) || !isfinite(p[1])) { g_ext.full = 1; return; }
+			if (i == 0) { b[0] = b[2] = p[0]; b[1] = b[3] = p[1]; continue; }
+			if (p[0] < b[0]) b[0] = p[0];
+			if (p[0] > b[2]) b[2] = p[0];
+			if (p[1] < b[1]) b[1] = p[1];
+			if (p[1] > b[3]) b[3] = p[1];
+		}
+		if (is_static)
+		{
+			memo[slot].data = ctx->shape_data;
+			memo[slot].offset = offset;
+			memo[slot].n = n;
+			memcpy(memo[slot].b, b, sizeof(b));
+		}
+	}
+	const double P = (double) ctx->filter_pad, m = FILTER_EXT_MARGIN;
+	for (int c = 0; c < 4; c++)
+	{
+		const double X = b[(c & 1) ? 2 : 0], Y = b[(c & 2) ? 3 : 1];
+		const double x = k[0] * X + k[1] * Y + k[2] + P, y = k[3] * X + k[4] * Y + k[5] + P;
+		filter_ext_add(x - m, y - m, x + m, y + m);
+	}
+}
+
+// ---------------------------------------------------------------------------
 // render_webgpu_draw_shape
 // ---------------------------------------------------------------------------
 void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
@@ -6712,6 +6863,7 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 #else
 	offset = hairline_restage(ctx, offset, num_verts, transform_id);
 #endif
+	filter_ext_note_draw(ctx, offset, num_verts, transform_id);
 	// Set vertex buffer with byte offset
 	uint64_t byte_offset = offset * 4 * sizeof(u32);
 	uint64_t byte_size = num_verts * 4 * sizeof(u32);
@@ -8263,6 +8415,7 @@ void render_webgpu_update_vertices(WebGPURenderContext* ctx,
 	size_t byte_offset, const void* data, size_t byte_size)
 {
 	if (!ctx->renderer_ok) return;
+	g_ext_blind = 1;
 	wgpuQueueWriteBuffer(ctx->queue, ctx->vertex_buffer, byte_offset, data, byte_size);
 }
 
@@ -8654,7 +8807,7 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 	ctx->filter_tex_b = wgpuDeviceCreateTexture(ctx->device, &ftex_desc);
 	// The unblurred source the composition shader needs as `dest`.
 	ftex_desc.label = WGPU_LABEL("filter_src");
-	ftex_desc.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
+	ftex_desc.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
 	ctx->filter_src_tex = wgpuDeviceCreateTexture(ctx->device, &ftex_desc);
 
 	WGPUTextureViewDescriptor fview_desc = {0};
@@ -9901,7 +10054,8 @@ static int turned_layer_open(void);
 
 #if MSAA_SAMPLES == 1
 static int g_lowq_stage_copied = 0;   // filter_tex_b holds the stage as it is now
-static void lowq_copy_stage(WebGPURenderContext* ctx);
+#define LOWQ_COPY_GROW 32.0
+static void lowq_copy_stage(WebGPURenderContext* ctx, double grow);
 #endif
 
 void render_webgpu_suspend_pass(WebGPURenderContext* ctx)
@@ -9977,7 +10131,7 @@ void render_webgpu_resume_pass_filtered(WebGPURenderContext* ctx)
 	{
 		pad_finish(ctx);
 		render_webgpu_ensure_filter_resources(ctx);
-		lowq_copy_stage(ctx);
+		lowq_copy_stage(ctx, LOWQ_COPY_GROW);
 	}
 #endif
 	render_webgpu_resume_pass(ctx);
@@ -10061,7 +10215,7 @@ static void pad_set_textures(WebGPURenderContext* ctx, FilterPadSet* ps, int pw_
 	ps->tex_b = wgpuDeviceCreateTexture(ctx->device, &ftex_desc);
 	// The padded source snapshot is also copied OUT of (stage window).
 	ftex_desc.label = WGPU_LABEL("pad_src");
-	ftex_desc.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst
+	ftex_desc.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst
 	                | WGPUTextureUsage_CopySrc;
 	ps->src_tex = wgpuDeviceCreateTexture(ctx->device, &ftex_desc);
 	WGPUTextureViewDescriptor fview_desc = {0};
@@ -10172,6 +10326,8 @@ static void pad_finish(WebGPURenderContext* ctx)
 	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
 	pad_swap(ctx, ps);
 	ctx->filter_pad = 0;
+	g_ext.x0 -= P; g_ext.x1 -= P;
+	g_ext.y0 -= P; g_ext.y1 -= P;
 }
 
 void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
@@ -10209,6 +10365,11 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 			}
 		}
 	}
+	// A capture opened inside another one, and what is left of the outer one, keep
+	// the whole layer.
+	g_ext.full = ctx->offscreen_depth != 0 || g_ext_blind || !filter_bounds_on();
+	g_ext.empty = 1;
+	g_ext.on = 1;
 	ctx->offscreen_depth++;
 
 	// The offscreen pass has its OWN depth-stencil, which it CLEARS below — the
@@ -10278,6 +10439,7 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 void render_webgpu_end_offscreen_pass(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok) return;
+	g_ext.on = 0;
 	if (ctx->offscreen_depth > 0) ctx->offscreen_depth--;
 	// Un-park the main pass's clip state (see begin_offscreen_pass).
 	if (ctx->mask_save_sp > 0)
@@ -10363,8 +10525,14 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 	// Flash runs every X pass before the first Y pass (avm2_bitmap.c
 	// fb_blur_window_ex); each pass floors, so the order shows.
 	const int passes = 2 * (int) quality;
+	// How far each pass reaches. An inverted layer is 1 outside the object, so all
+	// its passes need the final rect, and it must be right as far as the composite reads.
+	const double reach_x = kx[0] > 1.0f ? (double) kx[1] + 1.0 : 0.0, reach_y = ky[0] > 1.0f ? (double) ky[1] + 1.0 : 0.0;
+	if (passes > 0) filter_ext_grow(fabs((double) shift_x) + 1.0, fabs((double) shift_y) + 1.0);
+	if (invert) filter_ext_grow(quality * reach_x + invert, quality * reach_y + invert);
 	for (int i = 0; i < passes; i++)
 	{
+		if (!invert) filter_ext_grow(i < (int) quality ? reach_x : 0.0, i < (int) quality ? 0.0 : reach_y);
 		const int horizontal = i < (int) quality, first = (i == 0 || i == (int) quality), last = (i == passes - 1);
 		const float* k = horizontal ? kx : ky;
 		// 80 bytes, see blur_wgsl's Params.
@@ -10413,6 +10581,7 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 		WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
 		wgpuRenderPassEncoderSetPipeline(pass, plain ? ctx->blur_plain_pipeline : ctx->blur_pipeline);
 		wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, NULL);
+		filter_ext_scissor(ctx, pass, 0.0, 0.0);
 		wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 		wgpuRenderPassEncoderEnd(pass);
 		wgpuRenderPassEncoderRelease(pass);
@@ -10420,10 +10589,11 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 	}
 }
 
+// on = 0, or 1 + how far (px) the composite reads the blurred layer sideways.
 void render_webgpu_set_blur_invert(WebGPURenderContext* ctx, int on)
 {
 	(void)ctx;
-	g_blur_invert_once = on ? 1 : 0;
+	g_blur_invert_once = on;
 }
 
 // Bevel sample offset in px, on Flash's 1/256 grid: avm2_bitmap.c
@@ -10506,27 +10676,23 @@ static int lowq_can_composite(const WebGPURenderContext* ctx)
 	    && ctx->lowq_composite_pipeline != NULL;
 }
 
-// The stage as it is now, into filter_tex_b. The main pass must be closed.
-static void lowq_copy_stage(WebGPURenderContext* ctx)
+// The stage as it is now, into filter_tex_b. The main pass must be closed. Only
+// the layer's rect, and LOWQ_COPY_GROW px around it for the composite's offset.
+static void lowq_copy_stage(WebGPURenderContext* ctx, double grow)
 {
-	WGPUTexelCopyTextureInfo src = {0}, dst = {0};
-	src.texture = ctx->main_color_texture;
-	src.aspect = WGPUTextureAspect_All;
-	dst.texture = ctx->filter_tex_b;
-	dst.aspect = WGPUTextureAspect_All;
-	WGPUExtent3D extent = {(u32) ctx->width, (u32) ctx->height, 1};
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	filter_ext_copy(ctx, ctx->main_color_texture, ctx->filter_tex_b, grow, grow);
 	g_lowq_stage_copied = 1;
 }
 
 // Draws `pipeline` over the stage with compose_wgsl's bindings and the copy.
+// gx, gy: how far past the layer's rect the filter paints.
 static void lowq_stage_draw(WebGPURenderContext* ctx, WGPURenderPipeline pipeline,
-                            const float params[20])
+                            const float params[20], double gx, double gy)
 {
-	if (!g_lowq_stage_copied)
+	if (!g_lowq_stage_copied || gx > LOWQ_COPY_GROW || gy > LOWQ_COPY_GROW)
 	{
 		render_webgpu_suspend_pass(ctx);
-		lowq_copy_stage(ctx);
+		lowq_copy_stage(ctx, fmax(gx, gy));
 		render_webgpu_resume_pass(ctx);
 	}
 	g_lowq_stage_copied = 0;
@@ -10551,7 +10717,9 @@ static void lowq_stage_draw(WebGPURenderContext* ctx, WGPURenderPipeline pipelin
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
+	const int cut = filter_ext_scissor(ctx, ctx->render_pass, gx, gy);
 	wgpuRenderPassEncoderDraw(ctx->render_pass, pipeline == ctx->lowq_composite_pipeline ? 3 : 6, 1, 0, 0);
+	if (cut) filter_ext_unscissor(ctx);
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
@@ -10562,13 +10730,15 @@ static void lowq_stage_draw(WebGPURenderContext* ctx, WGPURenderPipeline pipelin
 
 static void composite_filtered_params(WebGPURenderContext* ctx, const float params[8])
 {
+	filter_ext_spoil();
+	if (params[0] != 0.0f || params[1] != 0.0f) g_ext.full = 1;   // no caller moves the layer
 #if MSAA_SAMPLES == 1
 	// Every caller passes no offset and no tint (z == 1).
 	if (params[0] == 0.0f && params[1] == 0.0f && params[2] != 1.0f && lowq_can_composite(ctx))
 	{
 		float p20[20] = {0};
 		memcpy(p20, params, 8 * sizeof(float));
-		lowq_stage_draw(ctx, ctx->lowq_composite_pipeline, p20);
+		lowq_stage_draw(ctx, ctx->lowq_composite_pipeline, p20, 0.0, 0.0);
 		return;
 	}
 #endif
@@ -10597,7 +10767,9 @@ static void composite_filtered_params(WebGPURenderContext* ctx, const float para
 	// filtered object OUTSIDE any enclosing mask. Use the active clip's
 	// reference; it is 0 when no clip is open, i.e. unchanged in the common case.
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
+	const int cut = filter_ext_scissor(ctx, ctx->render_pass, 1.0, 1.0);
 	wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
+	if (cut) filter_ext_unscissor(ctx);
 
 	// Restore normal pipeline (and the active clip with it)
 	restore_draw_pipeline(ctx);
@@ -10615,21 +10787,23 @@ void render_webgpu_snapshot_filter_source(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok) return;
 	render_webgpu_ensure_filter_resources(ctx);
-
-	WGPUTexelCopyTextureInfo src = {0};
-	src.texture = ctx->filter_tex_a;
-	src.mipLevel = 0;
-	src.origin = (WGPUOrigin3D){0, 0, 0};
-	src.aspect = WGPUTextureAspect_All;
-
-	WGPUTexelCopyTextureInfo dst = {0};
-	dst.texture = ctx->filter_src_tex;
-	dst.mipLevel = 0;
-	dst.origin = (WGPUOrigin3D){0, 0, 0};
-	dst.aspect = WGPUTextureAspect_All;
-
-	WGPUExtent3D extent = {filter_tex_w(ctx), filter_tex_h(ctx), 1};
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	if (!g_ext.full)
+	{
+		// Only the rect is copied: the rest must not keep an older source.
+		WGPURenderPassColorAttachment color_att = {0};
+		color_att.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
+		color_att.view = ctx->filter_src_view;
+		color_att.loadOp = WGPULoadOp_Clear;
+		color_att.storeOp = WGPUStoreOp_Store;
+		WGPURenderPassDescriptor rp_desc = {0};
+		rp_desc.label = WGPU_LABEL("filter_src_clear");
+		rp_desc.colorAttachmentCount = 1;
+		rp_desc.colorAttachments = &color_att;
+		WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
+		wgpuRenderPassEncoderEnd(pass);
+		wgpuRenderPassEncoderRelease(pass);
+	}
+	filter_ext_copy(ctx, ctx->filter_tex_a, ctx->filter_src_tex, 0.0, 0.0);
 }
 
 // Compose the blurred filter against the snapshotted source; see compose_wgsl.
@@ -10640,6 +10814,8 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	float strength, int variant, int knockout, int composite_source)
 {
 	if (!ctx->renderer_ok) return;
+	filter_ext_spoil();
+	const double gx = ceil(fabs((double) blur_off_x) * ctx->width) + 1.0, gy = ceil(fabs((double) blur_off_y) * ctx->height) + 1.0;
 	// 80 bytes: color1, color2, blur_off, mode, misc — five vec4f.
 	float params[20] = {0};
 	params[0] = c1r; params[1] = c1g; params[2] = c1b; params[3] = c1a;
@@ -10654,7 +10830,7 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	if (lowq_can_composite(ctx))
 	{
 		lowq_stage_draw(ctx, variant == 1 && !knockout && composite_source
-			? ctx->lowq_compose_atop_pipeline : ctx->lowq_compose_pipeline, params);
+			? ctx->lowq_compose_atop_pipeline : ctx->lowq_compose_pipeline, params, gx, gy);
 		return;
 	}
 #endif
@@ -10684,7 +10860,9 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	// Same stencil-reference rule as render_webgpu_composite_filtered: honour
 	// the enclosing clip mask instead of a hard-coded 0.
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
+	const int cut = filter_ext_scissor(ctx, ctx->render_pass, gx, gy);
 	wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
+	if (cut) filter_ext_unscissor(ctx);
 
 	restore_draw_pipeline(ctx);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
@@ -10708,6 +10886,8 @@ void render_webgpu_compose_filter_to_layer(WebGPURenderContext* ctx, int kind,
 		blur_off_x *= (float) ctx->width / (float) filter_tex_w(ctx);
 		blur_off_y *= (float) ctx->height / (float) filter_tex_h(ctx);
 	}
+
+	filter_ext_grow(ceil(fabs((double) blur_off_x) * filter_tex_w(ctx)) + 1.0, ceil(fabs((double) blur_off_y) * filter_tex_h(ctx)) + 1.0);
 
 	float params[20] = {0};
 	params[0] = c1r; params[1] = c1g; params[2] = c1b; params[3] = c1a;
@@ -10752,19 +10932,13 @@ void render_webgpu_compose_filter_to_layer(WebGPURenderContext* ctx, int kind,
 	wgpuRenderPassEncoderSetPipeline(pass,
 		variant == 1 && !knockout && composite_source ? ctx->compose_atop_layer_pipeline : ctx->compose_layer_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, NULL);
+	filter_ext_scissor(ctx, pass, 0.0, 0.0);
 	wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 	wgpuRenderPassEncoderEnd(pass);
 	wgpuRenderPassEncoderRelease(pass);
 	wgpuBindGroupRelease(bg);
 
-	WGPUTexelCopyTextureInfo src = {0};
-	src.texture = ctx->filter_tex_b;
-	src.aspect = WGPUTextureAspect_All;
-	WGPUTexelCopyTextureInfo dst = {0};
-	dst.texture = ctx->filter_tex_a;
-	dst.aspect = WGPUTextureAspect_All;
-	WGPUExtent3D extent = {filter_tex_w(ctx), filter_tex_h(ctx), 1};
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	filter_ext_copy(ctx, ctx->filter_tex_b, ctx->filter_tex_a, 0.0, 0.0);
 }
 
 // Composite an ALPHA MASK (s17 P3): filter_tex_a holds the maskee layer and
@@ -11132,6 +11306,10 @@ void render_webgpu_run_displacement(WebGPURenderContext* ctx,
 		}
 	}
 	u32 params_offset = filter_uniform_push(ctx, params, 96);
+	// A pixel reads at most half the scale away; "wrap" and "clamp" can fill all of
+	// the object's rect, "color" a band around it too.
+	filter_ext_add(params[8], params[9], params[8] + params[10], params[9] + params[11]);
+	filter_ext_grow(ceil(0.5 * fabs((double) scale_x * viewscale)) + 2.0, ceil(0.5 * fabs((double) scale_y * viewscale)) + 2.0);
 
 	WGPUBindGroupEntry bg_entries[3] = {0};
 	bg_entries[0].binding = 0;
@@ -11164,6 +11342,7 @@ void render_webgpu_run_displacement(WebGPURenderContext* ctx,
 	WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
 	wgpuRenderPassEncoderSetPipeline(pass, ctx->displace_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, NULL);
+	filter_ext_scissor(ctx, pass, 0.0, 0.0);
 	wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 	wgpuRenderPassEncoderEnd(pass);
 	wgpuRenderPassEncoderRelease(pass);
@@ -11173,18 +11352,7 @@ void render_webgpu_run_displacement(WebGPURenderContext* ctx,
 	// (see render_webgpu_ensure_filter_resources), and this runs with the main
 	// pass suspended, so the copy is legal here for the same reason
 	// render_webgpu_snapshot_filter_source's is.
-	WGPUTexelCopyTextureInfo src = {0};
-	src.texture = ctx->filter_tex_b;
-	src.mipLevel = 0;
-	src.origin = (WGPUOrigin3D){0, 0, 0};
-	src.aspect = WGPUTextureAspect_All;
-	WGPUTexelCopyTextureInfo dst = {0};
-	dst.texture = ctx->filter_tex_a;
-	dst.mipLevel = 0;
-	dst.origin = (WGPUOrigin3D){0, 0, 0};
-	dst.aspect = WGPUTextureAspect_All;
-	WGPUExtent3D extent = {filter_tex_w(ctx), filter_tex_h(ctx), 1};
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	filter_ext_copy(ctx, ctx->filter_tex_b, ctx->filter_tex_a, 0.0, 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -11355,6 +11523,11 @@ void render_webgpu_run_color_matrix(WebGPURenderContext* ctx, const float* m20)
 	g_cm_keep_empty = 0;
 	int bias_rect = g_cm_bias_rect_on;
 	g_cm_bias_rect_on = 0;
+	// An alpha offset paints the empty texels: all of them, or the object's rect.
+	if (m20 != NULL && m20[19] > 0.0f && !keep_empty) g_ext.full = 1;
+	if (bias_rect)
+		filter_ext_add((double) g_cm_bias_rect[0] + ctx->filter_pad, (double) g_cm_bias_rect[1] + ctx->filter_pad,
+		               (double) g_cm_bias_rect[2] + ctx->filter_pad + 1.0, (double) g_cm_bias_rect[3] + ctx->filter_pad + 1.0);
 	if (!ctx->renderer_ok || m20 == NULL) return;
 	render_webgpu_ensure_filter_resources(ctx);
 	ensure_color_matrix_resources(ctx);
@@ -11402,6 +11575,7 @@ void render_webgpu_run_color_matrix(WebGPURenderContext* ctx, const float* m20)
 	WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
 	wgpuRenderPassEncoderSetPipeline(pass, g_cm_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, NULL);
+	filter_ext_scissor(ctx, pass, 0.0, 0.0);
 	wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 	wgpuRenderPassEncoderEnd(pass);
 	wgpuRenderPassEncoderRelease(pass);
@@ -11437,14 +11611,7 @@ void render_webgpu_run_color_matrix(WebGPURenderContext* ctx, const float* m20)
 	}
 
 	// Back into filter_tex_a (same legality argument as the displacement pass).
-	WGPUTexelCopyTextureInfo src = {0};
-	src.texture = ctx->filter_tex_b;
-	src.aspect = WGPUTextureAspect_All;
-	WGPUTexelCopyTextureInfo dst = {0};
-	dst.texture = ctx->filter_tex_a;
-	dst.aspect = WGPUTextureAspect_All;
-	WGPUExtent3D extent = {filter_tex_w(ctx), filter_tex_h(ctx), 1};
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	filter_ext_copy(ctx, ctx->filter_tex_b, ctx->filter_tex_a, 0.0, 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -11972,6 +12139,7 @@ void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world
 	ctx->mask_capture_depth = g_turned.mask_capture_depth;
 	ctx->offscreen_depth = g_turned.offscreen_depth;
 	hairline_note_stage(g_turned.stage_copy);
+	g_ext.full = 1;   // a capture inside the bitmap has replaced the rect
 	if (g_turned.view != NULL)
 		begin_group_pass_on(ctx, g_turned.view, g_turned.msaa, g_turned.ds);
 	else

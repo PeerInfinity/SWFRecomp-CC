@@ -4292,9 +4292,14 @@ static void cab_snap_root_leaf(SWFAppContext* app_context, DisplayObject* obj)
 // HIGH: SWF_HIGH_QGRID=0 (shared with render_webgpu.c, LOWQ_VS_POSITION HIGH arm).
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 #define TSNAP_GRID 1.0             // snaps per device px
+// The noise filter is 1/64 twip, not a whole twip: FP32 visual/filters/bevel, a
+// tile 11,000 twips down a 0.55545 parent is at 305.4977 px and starts at row
+// 305. As a whole twip that is 305.5, a tie, which went to 306.
+#define TSNAP_FINE 1280.0
 #define TSNAP_ENV "SWF_LOWQ_TSNAP"
 #else
 #define TSNAP_GRID 4.0
+#define TSNAP_FINE 20.0
 #define TSNAP_ENV "SWF_HIGH_QGRID"
 #endif
 int lowq_tsnap_on(void)
@@ -4308,8 +4313,8 @@ int lowq_tsnap_on(void)
 	return on;
 }
 
-// Round a device-px translation to whole px, ties to EVEN, on the twip grid
-// (the twip quantise removes float noise, so an exact x.5 is a real tie).
+// Round a device-px translation to whole px, ties to EVEN, on the TSNAP_FINE grid
+// (the quantise removes float noise, so an exact x.5 is a real tie).
 // Every .5 placement in the probe sits at an even integer + .5 (so it cannot
 // tell half-even from half-down); the half-even arm is what fits the .5-on-
 // ODD cases: visual/drawing_api/drawing_order's outer sprite at (253.5,
@@ -4323,7 +4328,7 @@ double lowq_tsnap_round(double t)
 		const char* e = getenv("SWF_LOWQ_TSNAP");
 		half_down = (e != NULL && e[0] == 'd');
 	}
-	double q = nearbyint(t * 20.0) / 20.0;
+	double q = nearbyint(t * TSNAP_FINE) / TSNAP_FINE;
 	return (half_down ? ceil(q * TSNAP_GRID - 0.5) : nearbyint(q * TSNAP_GRID)) / TSNAP_GRID;
 }
 
@@ -4345,6 +4350,7 @@ int lowq_tsnap_local_on(void)
 }
 static float g_tsnap_origin[2];   // parent composed translation (twips), per call
 static int g_tsnap_have_origin;
+static double g_tsnap_raw[2];     // composed translation before its twip rounding, with the origin
 // Shared with avm2_display.c: delta (px) that snaps device translation t whose
 // parent origin is o (px); falls back to the world rule when o is fractional.
 double lowq_tsnap_delta_px(double t, double o, int have_o)
@@ -4370,13 +4376,22 @@ static int lowq_tsnap_delta(const DisplayObject* obj, const float world[16],
 	if (dictionary[obj->char_id].type == CHAR_TYPE_TEXT) return 0;
 	double vs = (context != NULL && context->stage_scale > 0.0f)
 	          ? (double) context->stage_scale : 1.0;
-	double tx = (double) world[12] / 20.0 * vs;
-	double ty = (double) world[13] / 20.0 * vs;
+	// world is rounded to twips; at LOW the snap is decided before that (TSNAP_FINE).
+	double rx = 0.0, ry = 0.0;
+	if (TSNAP_GRID == 1.0 && g_tsnap_have_origin)
+	{
+		rx = g_tsnap_raw[0] - (double) world[12];
+		ry = g_tsnap_raw[1] - (double) world[13];
+		if (!(fabs(rx) <= 0.5)) rx = 0.0;
+		if (!(fabs(ry) <= 0.5)) ry = 0.0;
+	}
+	double tx = ((double) world[12] + rx) / 20.0 * vs;
+	double ty = ((double) world[13] + ry) / 20.0 * vs;
 	if (!isfinite(tx) || !isfinite(ty) || fabs(tx) > 1e8 || fabs(ty) > 1e8) return 0;
 	double ox = (double) g_tsnap_origin[0] / 20.0 * vs;
 	double oy = (double) g_tsnap_origin[1] / 20.0 * vs;
-	*dx = (float) (lowq_tsnap_delta_px(tx, ox, g_tsnap_have_origin) * 20.0 / vs);
-	*dy = (float) (lowq_tsnap_delta_px(ty, oy, g_tsnap_have_origin) * 20.0 / vs);
+	*dx = (float) (lowq_tsnap_delta_px(tx, ox, g_tsnap_have_origin) * 20.0 / vs + rx);
+	*dy = (float) (lowq_tsnap_delta_px(ty, oy, g_tsnap_have_origin) * 20.0 / vs + ry);
 	return (*dx != 0.0f) || (*dy != 0.0f);
 }
 
@@ -4798,6 +4813,8 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 		// the scrollRect translate: the crop and the content both ride it).
 		g_tsnap_origin[0] = parent_composed[12];
 		g_tsnap_origin[1] = parent_composed[13];
+		g_tsnap_raw[0] = (double) (parent_composed[0] * local_xform[12] + parent_composed[4] * local_xform[13]) + parent_composed[12];
+		g_tsnap_raw[1] = (double) (parent_composed[1] * local_xform[12] + parent_composed[5] * local_xform[13]) + parent_composed[13];
 		g_tsnap_have_origin = 1;
 		LOWQ_TSNAP_IN_PLACE(obj, composed);
 		g_tsnap_have_origin = 0;
@@ -6253,7 +6270,9 @@ static void render_filtered_core_in_surface(SWFAppContext* app_context, DisplayO
 		if (have_obj_cx) cxform_apply_rgba(obj_cx, &fr, &fg, &fb, &fa);
 		// An inner glow / shadow blurs the INVERTED alpha (avm2_bitmap.c
 		// fb_blur_window_ex).
-		renderer_set_blur_invert(context, (f->type == 2 || f->type == 3) && ((f->flags >> 2) & 1));
+		const double inv_vs = context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0;
+		renderer_set_blur_invert(context, !((f->type == 2 || f->type == 3) && ((f->flags >> 2) & 1)) ? 0
+			: 2 + (f->type == 2 ? (int) ceil(fmin(fabs((double) f->distance) * inv_vs, 4096.0)) : 0));
 		renderer_run_blur(context,
 			f->blur_x, f->blur_y,
 			f->quality,
