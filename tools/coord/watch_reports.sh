@@ -3,7 +3,7 @@
 # (From the s25-s30 coordinators; promoted to tools/coord/ by repo-cleanup S1.)
 #   SP=<scratch dir holding slugs + delivered>  REPORT_DIR=SWFRecompDocs/plans/sessionN-fanout-reports \
 #     tools/coord/watch_reports.sh          # launch with run_in_background, re-launch after each delivery
-# A report counts as final when <REPORT_DIR>/<slug>-report.md exists on the branch, its first 3 lines don't say
+# A report counts as final when <REPORT_DIR>/<slug>-report.md exists on the branch, its first 12 lines don't say
 # "interim", it holds no __PLACEHOLDER__ tokens, and (w2*/w3* slots) <REPORT_DIR>/<slug>.patch exists too.
 # REPORT_DIR is the path INSIDE the worker's branch; it mirrors the history-repo path the report is archived at.
 case "${1:-}" in -h|--help) sed -n '2,8p' "$0"; exit 0;; esac
@@ -16,7 +16,7 @@ while true; do
     git ls-remote --exit-code origin refs/heads/fanout/$s >/dev/null 2>&1 || continue
     git fetch -q origin fanout/$s:refs/remotes/origin/fanout/$s 2>/dev/null
     R=origin/fanout/$s:$RD/$s-report.md
-    git show $R 2>/dev/null | head -3 | sed "s/interim2//g; s/interim #[0-9]//g" | grep -qi "interim" && continue
+    git show $R 2>/dev/null | head -12 | sed "s/interim2//g; s/interim #[0-9]//g" | grep -qiE "status:?[* ]*interim|interim (state|report)|\(interim\)" && continue
     git cat-file -e $R 2>/dev/null || continue
     git show $R | grep -qE "__[A-Z_]{4,}__|_PLACEHOLDER" && continue
     case $s in w2*|w3*) git cat-file -e origin/fanout/$s:$RD/$s.patch 2>/dev/null || continue;; esac
