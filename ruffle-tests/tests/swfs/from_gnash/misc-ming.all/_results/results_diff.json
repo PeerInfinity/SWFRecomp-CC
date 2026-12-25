@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T00:48:10.042041+00:00",
-    "old_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
-    "new_timestamp": "2026-12-25T03:00:43.273624+00:00",
-    "new_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "old_timestamp": "2026-12-25T03:00:43.273624+00:00",
+    "old_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "new_timestamp": "2026-12-25T04:56:28.085082+00:00",
+    "new_git_sha": "c7f7391740a8a54a28dc86503ce94ffa42acbe20",
     "partial": false,
     "same_commit": false
   },
@@ -13,37 +13,69 @@
     "old_effective_pass": 115,
     "old_total": 120,
     "old_pass_rate": 88.3,
-    "new_pass": 106,
-    "new_ruffle_matched": 9,
-    "new_effective_pass": 115,
+    "new_pass": 109,
+    "new_ruffle_matched": 7,
+    "new_effective_pass": 116,
     "new_total": 120,
-    "new_pass_rate": 88.3,
-    "old_mismatched_lines": 111,
-    "new_mismatched_lines": 110,
+    "new_pass_rate": 90.8,
+    "old_mismatched_lines": 110,
+    "new_mismatched_lines": 96,
     "increased_mismatches": 0,
-    "decreased_mismatches": 1,
-    "newly_passing": 0,
+    "decreased_mismatches": 14,
+    "newly_passing": 1,
     "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 119,
+    "status_changed": 3,
+    "unchanged": 117,
     "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "DefineTextTest",
+      "test": "ButtonEventsTest",
       "change_type": "changed",
       "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
+      "new_status": "pass",
       "old_lines": {
-        "actual_lines": 16,
-        "expected_lines": 16,
-        "matching_lines": 12
+        "actual_lines": 679,
+        "expected_lines": 679,
+        "matching_lines": 676
       },
       "new_lines": {
-        "actual_lines": 16,
-        "expected_lines": 16,
-        "matching_lines": 13
+        "actual_lines": 679,
+        "expected_lines": 679,
+        "matching_lines": 679
+      }
+    },
+    {
+      "test": "GradientFillTest",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 278,
+        "expected_lines": 278,
+        "matching_lines": 276
+      },
+      "new_lines": {
+        "actual_lines": 278,
+        "expected_lines": 278,
+        "matching_lines": 278
+      }
+    },
+    {
+      "test": "loading/loadMovieTest",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 80,
+        "expected_lines": 80,
+        "matching_lines": 71
+      },
+      "new_lines": {
+        "actual_lines": 80,
+        "expected_lines": 80,
+        "matching_lines": 80
       }
     }
   ]

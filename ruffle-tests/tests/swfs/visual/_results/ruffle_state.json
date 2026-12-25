@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-25T03:00:55.509513+00:00",
+"generated": "2026-12-25T05:15:49.845921+00:00",
 "suite": "visual",
 "ruffle_commit": "8ac301c9348f11229d988b301eec4727d758e2fe",
 "tests": 157
@@ -14,7 +14,10 @@
 "avm2_button_scroll_rect": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "avm2_fill_u32max": {
 "toml": true,
@@ -550,22 +553,34 @@
 "filters/bevel": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/bevel_full": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/bevel_inner": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/bevel_outer": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/blur_fractional": {
 "toml": true,
@@ -575,7 +590,10 @@
 "filters/blur_pass_scaling": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/blur_quality": {
 "toml": true,
@@ -593,7 +611,10 @@
 "filters/blur_size_grows": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/color_matrix": {
 "toml": true,
@@ -614,7 +635,10 @@
 "filters/displacement_map": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/displacement_map_scales_with_screen": {
 "toml": true,
@@ -629,17 +653,26 @@
 "filters/displacement_map_through_filters": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/drop_shadow": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/drop_shadow_angles": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/drop_shadow_scales_with_screen": {
 "toml": true,
@@ -654,22 +687,34 @@
 "filters/glow": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/glow_pass_scaling": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/glow_with_alpha_strength": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/glow_without_composite_source": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "focus_highlight/focus_highlight_avm1_button": {
 "toml": true,
@@ -823,7 +868,10 @@
 "simple_shapes/gradients/radial": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "simple_shapes/gradients/reflect": {
 "toml": true,
@@ -884,7 +932,10 @@
 "simple_shapes/scroll_rect_mask": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "simple_shapes/strokes/scale": {
 "toml": true,
