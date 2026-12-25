@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <limits.h>
 #include <math.h>
 
 #include <common.h>
@@ -5570,7 +5571,7 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 // span, taken back to local space with the run's own style words, so paint,
 // masks and blend layers work as before. Style bit 0x1000 keeps the vertex
 // shader from moving the rects again.
-// A fill the scan cannot take (open outline, far-off or singular placement,
+// A fill the scan cannot take (an open outline with the non-zero rule, far-off or singular placement,
 // dynamic region full) keeps its triangles. Kill switch SWF_LOWQ_SCAN=0.
 // ---------------------------------------------------------------------------
 #define LQS_PI 3.14159265358979323846
@@ -5583,6 +5584,7 @@ static size_t lqs_span_n = 0, lqs_span_cap = 0;
 static int lqs_y0, lqs_y1, lqs_x0, lqs_x1;   // clip, device px
 static int lqs_fail;
 static int lqs_strip;   // height of one of Flash's 16 strips, see lqs_bent
+static int lqs_high;    // 1 = the rows are the quarter rows of HIGH, see lqs_bent
 
 static int lowq_scan_opt(const char* name, int dflt)
 {
@@ -5679,8 +5681,28 @@ static double lqs_bend(double ax, double ay)
 // No constant is fitted. Flash Player 32, LOW: every row of
 // regression/lowq_flat_probe, lowq_curve_probe and lowq_turnback_probe, and every
 // pixel of visual/simple_shapes/heavy_tesselation.
+// At HIGH (rows = quarter px) Flash draws no chord: every row takes the x of the
+// first step at or below it, as it is, and the strips do not show. The same steps
+// otherwise. from_shumway/acid/acid-shapes, a Flash golden, 112 curved fills that
+// touch no other: 2,700 wrong px with the chord, 0 without. Held out: the thick
+// circles and curves of visual/simple_shapes/strokes/scale and
+// regression/avm2_tight_quadratics.
+// A curve that spans more than 256 px (at HIGH: quarter px) in x or in y is first
+// halved, every new point rounded DOWN, until no piece does. Fitted on the 16
+// strokes of regression/avm2_stroke_curve_scale_s1s4 (HIGH; 256 is not halved, 264
+// is), all exact with it. Held out: avm2_stroke_curve_scale_s16_* and
+// visual/simple_shapes/strokes/scale.
 static void lqs_bent(double x0, double y0, double cx, double cy, double ex, double ey, int w)
 {
+	if (fabs(ex - x0) > 256.0 || ey - y0 > 256.0)
+	{
+		const double lx = floor(0.5 * (x0 + cx)), ly = floor(0.5 * (y0 + cy));
+		const double rx = floor(0.5 * (cx + ex)), ry = floor(0.5 * (cy + ey));
+		const double mx = floor(0.5 * (lx + rx)), my = floor(0.5 * (ly + ry));
+		lqs_bent(x0, y0, lx, ly, mx, my, w);
+		lqs_bent(mx, my, rx, ry, ex, ey, w);
+		return;
+	}
 	const int end = (int) ceil(ey < lqs_y1 ? ey : (double) lqs_y1);
 	const float X0 = (float) x0, Y0 = (float) y0;
 	const float ax = (float) (cx - x0), ay = (float) (cy - y0);
@@ -5706,7 +5728,7 @@ static void lqs_bent(double x0, double y0, double cx, double cy, double ex, doub
 		}
 		if (r < lqs_y0) continue;
 		const int entry = y > Y0 && lqs_strip > 0 && r >= 0 && r < 16 * lqs_strip && r % lqs_strip == 0;
-		const float x = entry && yb > Y0 ? X0 + (xb - X0) * ((y - Y0) / (yb - Y0)) : xa + sl * (y - ya);
+		const float x = lqs_high ? xb : entry && yb > Y0 ? X0 + (xb - X0) * ((y - Y0) / (yb - Y0)) : xa + sl * (y - ya);
 		lqs_add(r, x, w);
 	}
 }
@@ -5800,6 +5822,13 @@ static int lqs_sort(void)
 	return 1;
 }
 
+// Flash does not close the contour of a timeline fill: a row that an open one
+// crosses an odd number of times is filled up to the right end of the region being
+// redrawn (from_gnash/misc-ming.all/shape_test, Flash Player 32, LOW). That region is
+// not known here; it holds at least the shape's own box, whose right side this is
+// (lqs_path). INT_MIN = refuse an open contour.
+static int lqs_open_x = INT_MIN;
+
 // Crossings -> rects, appended to lqs_span; a span equal to one of the row
 // above extends that rect. 0 = the outline is open (or out of memory).
 static int lqs_fill(int nonzero)
@@ -5845,6 +5874,13 @@ static int lqs_fill(int nonzero)
 				if (!got) continue;
 				if (have && h1 == s0) { h1 = s1; continue; }   // abutting spans are one
 			}
+			else if (!nonzero && lqs_open_x != INT_MIN)
+			{
+				// Still inside: the row is filled up to the end of the picture.
+				if (in && lqs_open_x > x0) { s0 = x0; s1 = lqs_open_x; got = 1; }
+				in = wind = 0;
+				if (got && have && h1 == s0) { h1 = s1; continue; }
+			}
 			if (have)
 			{
 				while (p < np && lqs_span[prev[p]].x0 < h0) p++;
@@ -5861,7 +5897,7 @@ static int lqs_fill(int nonzero)
 				}
 			}
 			have = got; h0 = s0; h1 = s1;
-			if (!more) break;
+			if (!more && !got) break;
 		}
 		if (wind != 0 || in) ok = 0;
 		u32* t = prev; prev = cur; cur = t;
@@ -5971,6 +6007,7 @@ static int lqs_edges(const float (*path)[3], u32 from, u32 to, double px, double
 // the device affine k. 0 = out of the scan's range.
 static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const double k[6])
 {
+	lqs_open_x = INT_MIN;
 	if (layer < 0)
 		return n == 0 || path[0][0] != 5.0f ? 0 : lqs_edges(path, 1, n, path[0][1], path[0][2], 1, 1, k);
 	if (!lqs_index(path, n)) return 0;
@@ -5985,6 +6022,14 @@ static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const doub
 	for (; lo < lqs_part_n && lqs_part[lo].key == key; lo++)
 		if (!lqs_edges(path, lqs_part[lo].from, lqs_part[lo].to, lqs_part[lo].x, lqs_part[lo].y,
 		               lqs_part[lo].w, 0, k)) return 0;
+	if (!lqs_high)
+	{
+		double right = -1.0e6;
+		for (u32 i = 0; i < n; i++)
+			if (path[i][0] == 2.0f || path[i][0] == 4.0f || path[i][0] == 5.0f)
+				right = fmax(right, k[0] * path[i][1] + k[1] * path[i][2] + k[2]);
+		if (right < 1.0e6) lqs_open_x = (int) lqs_pt(right, k[2], lqs_stage_o[0]);
+	}
 	return 1;
 }
 
@@ -6007,7 +6052,7 @@ static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const doub
 //     its direction is (dx >> 1, dy >> 1): (26, 11) runs along (13, 5), and
 //     (-26, -11) along (-13, -6);
 //   - the side offset T is h times the normal of that direction, rounded;
-//   - a curve is halved while it bends more than its chord is long (lqs_thick_halve),
+//   - a curve that bends enough is halved (lqs_thick_halve),
 //     then each side is ONE quadratic between the moved end points (lqs_offset_ctl);
 //   - a round cap is four arcs from T to -T, a round join ceil(sweep / 45 degrees)
 //     equal arcs between the T of its two legs. The control points of arcs of
@@ -6055,19 +6100,19 @@ static void lqs_arc_pt(double cx, double cy, double h, double a, double out[2])
 	out[1] = lqs_rhe(cy + h * sin(a));
 }
 
-// Fan of n arcs around (cx, cy), from offset A to offset B over sweep (signed).
-// An arc is walked like any other curve, also one that turns back in y.
-static void lqs_fan(double cx, double cy, double h, const double A[2], const double B[2], double sweep, int n)
+// n arcs around (cx, cy), from offset A to offset B over sweep (signed), as a part of
+// the stroke's outline. An arc is walked like any other curve, also one that turns
+// back in y.
+static void lqs_fan(double cx, double cy, double h, const double A[2], const double p0[2], const double p1[2], double sweep, int n)
 {
 	const int w = sweep > 0.0 ? 1 : -1;
 	const double a0 = atan2(A[1], A[0]);
 	const double R = lqs_rhe(h / cos(0.5 * sweep / n));
-	double p[2] = { cx + A[0], cy + A[1] }, c[2], d[2] = { 0.0, 0.0 }, q[2];
-	lqs_line(cx, cy, p[0], p[1], w);
+	double p[2] = { p0[0], p0[1] }, c[2], d[2] = { 0.0, 0.0 }, q[2];
 	lqs_arc_pt(cx, cy, R, a0 + sweep * 0.5 / n, c);
 	for (int i = 1; i <= n; i++)
 	{
-		q[0] = cx + B[0]; q[1] = cy + B[1];
+		q[0] = p1[0]; q[1] = p1[1];
 		if (i < n)
 		{
 			lqs_arc_pt(cx, cy, R, a0 + sweep * (i + 0.5) / n, d);
@@ -6077,7 +6122,6 @@ static void lqs_fan(double cx, double cy, double h, const double A[2], const dou
 		p[0] = q[0]; p[1] = q[1];
 		c[0] = d[0]; c[1] = d[1];
 	}
-	lqs_line(p[0], p[1], cx, cy, w);
 }
 
 typedef struct { double x0, y0, cx, cy, x1, y1; int curve; } LqsSeg;
@@ -6116,8 +6160,8 @@ static void lqs_piece(const LqsSeg* g, const double a[2][2], const double b[2][2
 {
 	const double l0[2] = { g->x0 + a[0][0], g->y0 + a[0][1] }, l1[2] = { g->x1 + a[1][0], g->y1 + a[1][1] };
 	const double r0[2] = { g->x0 + b[0][0], g->y0 + b[0][1] }, r1[2] = { g->x1 + b[1][0], g->y1 + b[1][1] };
-	if (first) lqs_line(r0[0], r0[1], l0[0], l0[1], 1);
-	else
+	if (first == 1) lqs_line(r0[0], r0[1], l0[0], l0[1], 1);
+	else if (first == 0)
 	{
 		lqs_line(e[0], e[1], l0[0], l0[1], 1);
 		lqs_line(r0[0], r0[1], e[2], e[3], 1);
@@ -6185,29 +6229,32 @@ static void lqs_offset_ctl(const LqsSeg* s, const double T0[2], const double T1[
 	}
 }
 
-// Does a thick curve get halved before it is offset? It does when its second
-// difference p0 - 2c + p1 is longer than its chord, both by lqs_quick_len: near a
-// turn of 90 degrees, but one of 88 is halved and one of 98 is not. The same rule
-// holds for the halves. Fits every halving that the pictures of
-// regression/lowq_limits_probe and lowq_thick_curves_probe decide (181 different
-// curves, no exception; widths 4 to 12 agree). Small curves stay whole: 10 px is
-// not halved, 14 px is; 12 is a choice.
+// Does a thick curve get halved before it is offset? It does when its control point
+// is more than half a chord away from the middle of the chord (rounded DOWN to whole
+// units), and more than 6 units: near a turn of 90 degrees. The distance is the longer
+// side plus half the shorter one, rounded up; the chord is an lqs_quick_len. The same
+// rule holds for the halves. Fits every halving that Flash Player 32's pictures decide,
+// without exception: 181 curves of regression/lowq_limits_probe and
+// lowq_thick_curves_probe and 232 small ones at LOW, the S of regression/avm2_cubic_split
+// and right angles turned by 0 to 30 degrees at HIGH.
 static int lqs_thick_halve(const LqsSeg* s)
 {
-	const double bend = lqs_quick_len(s->x0 - 2.0 * s->cx + s->x1, s->y0 - 2.0 * s->cy + s->y1);
-	return bend > 12.0 && bend > lqs_quick_len(s->x1 - s->x0, s->y1 - s->y0);
+	const double ax = fabs(floor((s->x0 + s->x1) * 0.5) - s->cx), ay = fabs(floor((s->y0 + s->y1) * 0.5) - s->cy);
+	const double bend = ax > ay ? ax + ceil(0.5 * ay) : ay + ceil(0.5 * ax);
+	return bend > 6.0 && 2.0 * bend > lqs_quick_len(s->x1 - s->x0, s->y1 - s->y0);
 }
 
-static void lqs_seg_thick(const LqsSeg* s, double h, int depth, double e[4], int first, int last)
+static void lqs_seg_thick(const LqsSeg* s, double h, int depth, double e[4], double d0[4], double d1[4], int first)
 {
-	double d0[4], d1[4], a[2][2], b[2][2], ca[2] = { 0.0, 0.0 }, cb[2] = { 0.0, 0.0 };
+	double a[2][2], b[2][2], ca[2] = { 0.0, 0.0 }, cb[2] = { 0.0, 0.0 };
 	lqs_dirs(s, d0, d1);
 	if (s->curve && depth < 6 && lqs_thick_halve(s))
 	{
 		LqsSeg p, q;
+		double m0[4], m1[4];
 		lqs_halves(s, &p, &q);
-		lqs_seg_thick(&p, h, depth + 1, e, first, 0);
-		lqs_seg_thick(&q, h, depth + 1, e, 0, last);
+		lqs_seg_thick(&p, h, depth + 1, e, d0, m1, first);
+		lqs_seg_thick(&q, h, depth + 1, e, m0, d1, 0);
 		return;
 	}
 	lqs_side(d0, h, a[0]);
@@ -6218,7 +6265,7 @@ static void lqs_seg_thick(const LqsSeg* s, double h, int depth, double e[4], int
 		lqs_offset_ctl(s, a[0], a[1], ca);
 		lqs_offset_ctl(s, b[0], b[1], cb);
 	}
-	lqs_piece(s, (const double (*)[2]) a, (const double (*)[2]) b, ca, cb, e, first, last);
+	lqs_piece(s, (const double (*)[2]) a, (const double (*)[2]) b, ca, cb, e, first, 0);
 }
 
 // --- Curves of a thin stroke. Flash halves the curve, every new point rounded
@@ -6277,7 +6324,11 @@ static void lqs_seg_thin(const LqsSeg* s, int W)
 	}
 }
 
-static void lqs_join(double x, double y, const double din[4], const double dout[4], int W, int h, int join, double miter, int full)
+// The join at one corner. The leg that comes in ends at (x, y) and the one that leaves
+// starts at (x2, y2): the same point unless the legs were snapped (lqs_snap). An arc is
+// then centred on (x, y), and its sweep ends where the second leg's side is seen from
+// there (672 snapped strokes of 1 and 2 px, Flash Player 32, HIGH).
+static void lqs_join(double x, double y, double x2, double y2, const double din[4], const double dout[4], int W, int h, int join, double miter, int full)
 {
 	if (W <= 3)
 	{
@@ -6301,42 +6352,45 @@ static void lqs_join(double x, double y, const double din[4], const double dout[
 	double turn = a1 - a0;
 	while (turn > LQS_PI) turn -= 2.0 * LQS_PI;
 	while (turn < -LQS_PI) turn += 2.0 * LQS_PI;
-	if (fabs(turn) < 1e-9) return;
 	const double o = turn > 0.0 ? 1.0 : -1.0;   // outer side = left of a turn to the right
 	double A[2], B[2];
 	lqs_side(din, h, A);
 	lqs_side(dout, h, B);
 	A[0] *= o; A[1] *= o; B[0] *= o; B[1] *= o;
-	double sweep = o * (atan2(B[1], B[0]) - atan2(A[1], A[0]));
+	// The inner side of the outline runs straight from the one leg to the other.
+	const int w = o > 0.0 ? 1 : -1;
+	lqs_line(x - A[0], y - A[1], x2 - B[0], y2 - B[1], -w);
+	if (fabs(turn) < 1e-9)
+	{
+		lqs_line(x + A[0], y + A[1], x2 + B[0], y2 + B[1], w);
+		return;
+	}
+	double sweep = o * (atan2(y2 + B[1] - y, x2 + B[0] - x) - atan2(A[1], A[0]));
 	while (sweep < -1e-9) sweep += 2.0 * LQS_PI;
-	const double gx = A[0] - B[0], gy = A[1] - B[1];
+	const double gx = x + A[0] - x2 - B[0], gy = y + A[1] - y2 - B[1];
 	if (join == 0 && gx * gx + gy * gy > 16.0 && sweep > 1e-9 && sweep < 1.5 * LQS_PI)
 	{
 		const int m = (int) ceil(sweep / (LQS_PI / 4.0) - 1e-6);
-		lqs_fan(x, y, h, A, B, o * sweep, m < 1 ? 1 : m);
+		const double p0[2] = { x + A[0], y + A[1] }, p1[2] = { x2 + B[0], y2 + B[1] };
+		lqs_fan(x, y, h, A, p0, p1, o * sweep, m < 1 ? 1 : m);
 		return;
 	}
-	double P[4][2];
-	int n = 0;
-	P[n][0] = x; P[n][1] = y; n++;
-	P[n][0] = x + A[0]; P[n][1] = y + A[1]; n++;
+	double tx = x + A[0], ty = y + A[1];
 	const double ch = cos(0.5 * turn);
 	if (join == 2 && ch > 1e-6 && 1.0 / ch <= miter && fabs(turn) > 1e-6)
 	{
 		// The tip: where the two moved legs meet, half up.
 		const double det = din[0] * dout[1] - din[1] * dout[0];
 		const double t = ((B[0] - A[0]) * dout[1] - (B[1] - A[1]) * dout[0]) / det;
-		P[n][0] = x + lqs_rhu(A[0] + t * din[0]);
-		P[n][1] = y + lqs_rhu(A[1] + t * din[1]);
-		n++;
+		const double mx = x + lqs_rhu(A[0] + t * din[0]), my = y + lqs_rhu(A[1] + t * din[1]);
+		lqs_line(tx, ty, mx, my, w);
+		tx = mx; ty = my;
 	}
-	P[n][0] = x + B[0]; P[n][1] = y + B[1]; n++;
-	lqs_poly((const double (*)[2]) P, n);
+	lqs_line(tx, ty, x2 + B[0], y2 + B[1], w);
 }
 
 static void lqs_cap(double x, double y, const double d[4], int h, int cap, int start)
 {
-	if (cap == 1) return;
 	double A[2], B[2];
 	lqs_side(d, h, A);
 	if (start) { A[0] = -A[0]; A[1] = -A[1]; }
@@ -6346,11 +6400,28 @@ static void lqs_cap(double x, double y, const double d[4], int h, int cap, int s
 		// Out by T turned a quarter: a square of whole-px corners.
 		const double P[4][2] = { { x + A[0], y + A[1] }, { x + A[0] - A[1], y + A[1] + A[0] },
 		                         { x + B[0] - A[1], y + B[1] + A[0] }, { x + B[0], y + B[1] } };
-		lqs_poly(P, 4);
+		for (int i = 0; i < 3; i++) lqs_line(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], 1);
 		return;
 	}
-	if (A[0] * A[0] + A[1] * A[1] <= 4.0) return;   // ends at most 4 px apart: flat
-	lqs_fan(x, y, h, A, B, LQS_PI, 4);
+	if (cap == 1 || A[0] * A[0] + A[1] * A[1] <= 4.0)   // ends at most 4 px apart: flat
+	{
+		lqs_line(x + A[0], y + A[1], x + B[0], y + B[1], 1);
+		return;
+	}
+	const double p0[2] = { x + A[0], y + A[1] }, p1[2] = { x + B[0], y + B[1] };
+	lqs_fan(x, y, h, A, p0, p1, LQS_PI, 4);
+}
+
+// Flash's snapped strokes at HIGH (see stroke_snap_centre), in quarter px: a leg
+// that is exactly horizontal or vertical once its ends are rounded moves sideways
+// until its band covers whole px, and the join or the caps close the gap this
+// leaves. pixelHinting moves every point of the path instead, along both axes and
+// under any matrix.
+static int lqs_snap = 0;       // W, 0 = no snap
+static int lqs_snap_pts = 0;   // pixelHinting
+static double lqs_band(double e)
+{
+	return 4.0 * floor((e - 2.0 * lqs_snap + 2.0) / 4.0) + 2.0 * lqs_snap;
 }
 
 // The stroke of one path (edges in path_data commands, start point x0 / y0 in
@@ -6362,11 +6433,14 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 	#define LQS_ST(px, py, X, Y) do { \
 		X = k[0] * (px) + k[1] * (py) + k[2]; Y = k[3] * (px) + k[4] * (py) + k[5]; \
 		if (!(fabs(X) < 1.0e6) || !(fabs(Y) < 1.0e6)) return 0; \
-		X = lqs_pt(X, k[2], lqs_stage_o[0]); Y = lqs_pt(Y, k[5], lqs_stage_o[1]); } while (0)
+		X = lqs_pt(X, k[2], lqs_stage_o[0]); Y = lqs_pt(Y, k[5], lqs_stage_o[1]); \
+		if (lqs_snap_pts) { X = lqs_band(X); Y = lqs_band(Y); } } while (0)
+	#define LQS_JN(X, Y, a, b, ...) lqs_join(X + a[0], Y + a[1], X + b[0], Y + b[1], __VA_ARGS__)
 	const int h = W / 2, join = (int) ((style >> 4) & 3u);
 	const double miter = (double) (style >> 16) / 256.0;
 	double x, y, cx = 0.0, cy = 0.0, first[4] = { 0 }, prev[4] = { 0 }, sx, sy;
 	double lx = x0, ly = y0;
+	double o0[2] = { 0.0, 0.0 }, of[2] = { 0.0, 0.0 };   // where the snap moved the last leg and the first one
 	int have = 0, any = 0;
 	// The range of a timeline stroke also holds the style records that follow it:
 	// a new style table (6) and its first styles (1, 1.5) and move
@@ -6387,11 +6461,11 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		if (cmd == 5.0f)
 		{
 			// The contour ends.
-			if (have && lx == x0 && ly == y0) lqs_join(sx, sy, prev, first, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
+			if (have && lx == x0 && ly == y0 && o0[0] == of[0] && o0[1] == of[1]) LQS_JN(sx, sy, o0, of, prev, first, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
 			else if (have && W >= 4)
 			{
-				lqs_cap(sx, sy, first, h, style & 3u, 1);
-				lqs_cap(x, y, prev, h, (style >> 2) & 3u, 0);
+				lqs_cap(sx + of[0], sy + of[1], first, h, style & 3u, 1);
+				lqs_cap(x + o0[0], y + o0[1], prev, h, (style >> 2) & 3u, 0);
 			}
 			have = 0;
 			if (i == n) break;
@@ -6404,27 +6478,36 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		double nx, ny;
 		LQS_ST(path[i][1], path[i][2], nx, ny);
 		if (cmd == 3.0f) { cx = nx; cy = ny; continue; }
+		double o1[2] = { 0.0, 0.0 };
+		if (lqs_snap && cmd == 2.0f && (x == nx) != (y == ny))
+		{
+			// Exactly horizontal or vertical: the band goes to whole px.
+			if (x == nx) o1[0] = lqs_band(x) - x;
+			else if (y == ny) o1[1] = lqs_band(y) - y;
+		}
 		lx = path[i][1]; ly = path[i][2];
-		LqsSeg s = { x, y, cx, cy, nx, ny, cmd == 4.0f };
+		LqsSeg s = { x + o1[0], y + o1[1], cx, cy, nx + o1[0], ny + o1[1], cmd == 4.0f };
 		if (s.curve && ((cx == x && cy == y) || (cx == nx && cy == ny))) s.curve = 0;
 		if (x == nx && y == ny && !s.curve) continue;
 		double d0[4], d1[4];
 		lqs_dirs(&s, d0, d1);
-		if (have)
-		{
-			if (W != 1 || join != 2) lqs_join(x, y, prev, d0, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
-		}
-		else memcpy(first, d0, sizeof(first));
-		if (W <= 3) lqs_seg_thin(&s, W);
-		else
+		if (W >= 4)
 		{
 			double e[4] = { 0.0, 0.0, 0.0, 0.0 };
-			lqs_seg_thick(&s, h, 0, e, 1, 1);
+			lqs_seg_thick(&s, h, 0, e, d0, d1, -1);
 		}
+		if (have)
+		{
+			if (W != 1 || join != 2) LQS_JN(x, y, o0, o1, prev, d0, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
+		}
+		else { memcpy(first, d0, sizeof(first)); memcpy(of, o1, sizeof(of)); }
+		if (W <= 3) lqs_seg_thin(&s, W);
 		memcpy(prev, d1, sizeof(prev));
+		memcpy(o0, o1, sizeof(o0));
 		have = any = 1;
 		x = nx; y = ny;
 	}
+	#undef LQS_JN
 	#undef LQS_ST
 	return any;
 }
@@ -6549,6 +6632,7 @@ static void lowq_scan_begin(const WebGPURenderContext* ctx)
 	// A blend / filter layer may show parts outside the stage: keep a margin.
 	lqs_x0 = -(int) ctx->width; lqs_x1 = 2 * (int) ctx->width;
 	lqs_y0 = -(int) ctx->height; lqs_y1 = 2 * (int) ctx->height;
+	lqs_high = 0;
 	lqs_strip = lqs_one_band ? 0 : (int) ctx->height / 16;
 	if (g_filter_surface.on)
 	{
@@ -7027,6 +7111,7 @@ static void lowq_draw_begin(const double w[6], int W, int H, double k[7], double
 	lqs_fail = 0;
 	lqs_x0 = 0; lqs_x1 = W;
 	lqs_y0 = 0; lqs_y1 = H;
+	lqs_high = 0;
 	lqs_strip = 0;   // no strips: with 16 of them, 6 px of avm2/blend_scroll are wrong
 	lqs_stage_o[0] = lqs_stage_o[1] = 0.0;
 }
@@ -7136,23 +7221,16 @@ int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, 
 // Separate objects are blended by coverage, as everything else on the GPU is.
 // Bitmap quads, text and cached surfaces keep their own sampling.
 //
-// A stroke that Flash snaps to whole pixels (W != 0, see stroke_snap_centre)
-// and that has a horizontal or vertical segment keeps its triangles: those are
-// whole pixels already. So does everything lowq_scan refuses.
+// Everything lowq_scan refuses keeps its triangles.
 //
 // HIGH_SCAN (stroke_snap.h) builds it in and gives the default: 1 where pictures
 // are graded (OFFSCREEN_RENDER), 0 in real-time builds. The environment variable
 // SWF_HIGH_SCAN then picks 0 = off, 1 = on, 2 = on, for speed.
 // The vertices of a shape are kept while nothing about it changes (hqs_kept).
 // At 2 a shape is scanned in a frame of its own, a whole number of px from the
-// stage's, so its vertices also survive a move by whole px. That loses two
-// details of lqs_bent: the 16 strips, and the float ties at absolute positions.
+// stage's, so its vertices also survive a move by whole px. That loses one
+// detail of lqs_bent: the float ties at absolute positions.
 // ---------------------------------------------------------------------------
-// Stroke style bit (renderer_lowq_stroke_path): Flash leaves a hole where this
-// thick stroke folds over. The scan's joins would close it (Flash Player 32,
-// regression/avm2_thick_curve_paint), so stroke_outline.h's triangles stay.
-#define HQS_HOLED 0x80u
-
 typedef struct { size_t a, b; u32 sx, sy; float A; u8 solid, breaks; } HqsItem;   // spans [a, b)
 typedef struct { int x0, y0, x1, y1; u32 item; } HqsSpan;       // y in sub-rows
 typedef struct { int x0, x1, y0; uint64_t pat[4]; } HqsRun;     // px
@@ -7502,11 +7580,11 @@ static void hqs_begin(const WebGPURenderContext* ctx)
 	lqs_fail = 0;
 	lqs_x0 = -4 * (int) ctx->width; lqs_x1 = 8 * (int) ctx->width;
 	lqs_y0 = -4 * (int) ctx->height; lqs_y1 = 8 * (int) ctx->height;
-	lqs_strip = 4 * (int) ctx->height / 16;
+	lqs_high = 1;
+	lqs_strip = 0;
 	if (hqs_on() == 2)
 	{
 		lqs_x0 = lqs_y0 = -16384; lqs_x1 = lqs_y1 = 16384;
-		lqs_strip = 0;
 	}
 }
 
@@ -7574,43 +7652,24 @@ static void hqs_keep(const uint64_t h[2], const u32* v, size_t n, int bad)
 	hqs_kept_bytes += bytes;
 }
 
-// Has the path a segment that is horizontal or vertical on the screen? (The
-// matrix keeps the axes; see the snap rule in stroke_snap_centre.)
-static int hqs_axis_segment(const float (*path)[3], u32 n, float x, float y)
-{
-	for (u32 i = 0; i < n; i++)
-	{
-		const float c = path[i][0];
-		if (c == 3.0f) continue;
-		if (c != 2.0f && c != 4.0f && c != 5.0f) break;
-		if (c == 2.0f && (path[i][1] == x) != (path[i][2] == y)) return 1;
-		x = path[i][1]; y = path[i][2];
-	}
-	return 0;
-}
-
 // Scans a stroke of w_px device px into lqs_span; 0 = keep the triangles.
 static int hqs_stroke(const WebGPURenderContext* ctx, const float (*path)[3], u32 n, double x0, double y0,
                       double w_px, int hinted, u32 style, const double k[7])
 {
-	if (style & HQS_HOLED) return 0;
 	const int u = (int) floor(4.0 * w_px + 0.5);
 	int W = 0;
 	if (hinted) W = u / 4 < 1 ? 1 : u / 4;
 	else if (u <= 4) W = 1;
 	else if (u == 8) W = 2;
 	else if (u == 12) W = 3;
-	if (W != 0)
-	{
-		const double ax = fabs(k[0]) + fabs(k[1]), ay = fabs(k[3]) + fabs(k[4]);
-		const int axis = (fabs(k[1]) <= 1e-6 * ax && fabs(k[3]) <= 1e-6 * ay)
-		              || (fabs(k[0]) <= 1e-6 * ax && fabs(k[4]) <= 1e-6 * ay);
-		if (axis && hqs_axis_segment(path, n, (float) x0, (float) y0)) return 0;
-	}
 	int pen = W ? 4 * W : 2 * (u / 2);
 	if (pen < 4) pen = 4;
 	hqs_begin(ctx);
-	return lqs_stroke(path, n, x0, y0, pen, style & ~LQS_FULL_JOIN, k) && lqs_fill(1);
+	lqs_snap = W;
+	lqs_snap_pts = hinted;
+	const int ok = lqs_stroke(path, n, x0, y0, pen, style & ~LQS_FULL_JOIN, k) && lqs_fill(1);
+	lqs_snap = lqs_snap_pts = 0;
+	return ok;
 }
 
 // Stages n vertices; 0 = no room.

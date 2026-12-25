@@ -10703,9 +10703,9 @@ static void render_drawing_path(const DrawingRenderInfo* info)
 			u32 sn = 0;
 			const float* sv = renderer_stroke_snap(context, &src, info->transform_id, &sn);
 			if (sv != NULL && sn > 0) { lv = sv; ln = sn; }
-			// LOW scans a holed outline (stroke_outline.h) from its path too.
+			// The scan makes a holed outline (stroke_outline.h) from its path too.
 			renderer_lowq_stroke_path(context, info->raw, info->raw_n, info->line_decl_twips,
-				info->line_snap_flags, info->raw_style | 0x40u | (info->line_hole != NULL ? 0x80u : 0u), ln);
+				info->line_snap_flags, info->raw_style | 0x40u, ln);
 		}
 		if (info->has_line_gradient && info->line_gradient_ramp && info->line_gradient_matrix) {
 			renderer_draw_gradient_tris(context, lv, ln,

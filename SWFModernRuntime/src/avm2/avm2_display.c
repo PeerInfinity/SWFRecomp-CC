@@ -21970,10 +21970,10 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 				uint32_t sn = 0;
 				const float* sv = renderer_stroke_snap(context, &src, xid, &sn);
 				if (sv != NULL && sn > 0) { lv = sv; ln = sn; }
-				// LOW scans a holed outline (stroke_outline.h) from its path too.
+				// The scan makes a holed outline (stroke_outline.h) from its path too.
 				renderer_lowq_stroke_path(context, (const float (*)[3]) p->raw.v, p->raw.n,
 				                          p->ldecl_twips, p->lflags,
-				                          gfx_lowq_stroke_style(p) | (p->outline.hole ? 0x80u : 0u),
+				                          gfx_lowq_stroke_style(p),
 				                          ln);
 			}
 			// The stroke's own fill style (lineGradientStyle / lineBitmapStyle

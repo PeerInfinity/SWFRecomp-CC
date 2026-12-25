@@ -5,6 +5,8 @@
 # the residual is the general width model under shears / non-uniform scale.
 num_frames = 1
 
+# s33 w1-high-curves: budgets re-pinned to our outliers; the strokes are scanned as Flash
+# scans them (render_webgpu.c lqs_*), so what is left is named in that report.
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 47000
+max_outliers = 4299

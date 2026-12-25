@@ -1031,6 +1031,10 @@ regression/avm1_child_shapes_high                   # equal halves              
 regression/avm1_child_shapes_low                    # equal halves                  1 cmp
 regression/avm2_child_shapes_high                   # equal halves                  1 cmp
 regression/avm2_child_shapes_low                    # equal halves                  1 cmp
+regression/lowq_wide_joins_probe                    # wide round joins, LOW         1 cmp
+regression/avm1_stroke_turned_curves                # turned right angles, HIGH     1 cmp
+regression/avm1_stroke_turned_hinting               # hinted turned strokes         1 cmp
+regression/avm1_stroke_join_cap_snap                # snapped strokes, HIGH         1 cmp
 
 # s33 w1-translucent: translucent paint in Flash's integers (render_webgpu.c over_*, color_matrix_wgsl).
 # tier=1

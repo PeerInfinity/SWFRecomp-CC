@@ -5,4 +5,4 @@ num_frames = 6
 # 34000, which is what this comparison is for; a child that is not scanned costs 914.
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 800
+max_outliers = 0

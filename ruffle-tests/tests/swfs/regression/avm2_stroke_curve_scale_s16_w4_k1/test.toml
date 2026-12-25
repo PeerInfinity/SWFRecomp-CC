@@ -4,21 +4,23 @@
 # (0.1 px) exceeds every check. See regression/README.md.
 num_ticks = 1
 
+# s33 w1-high-curves: budgets re-pinned to our outliers; the strokes are scanned as Flash
+# scans them (render_webgpu.c lqs_*), so what is left is named in that report.
 [[image_comparisons.output.checks]]
 tolerance = 0
-max_outliers = 5629
+max_outliers = 0
 
 [[image_comparisons.output.checks]]
 tolerance = 16
-max_outliers = 4448
+max_outliers = 0
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 1925
+max_outliers = 0
 
 [[image_comparisons.output.checks]]
 tolerance = 128
-max_outliers = 738
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

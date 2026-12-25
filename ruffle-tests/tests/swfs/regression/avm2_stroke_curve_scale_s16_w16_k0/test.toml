@@ -5,21 +5,23 @@
 # Re-pinned in s31 w3-high-residues for the finer round caps / joins (gfx_arc_segments).
 num_ticks = 1
 
+# s33 w1-high-curves: budgets re-pinned to our outliers; the strokes are scanned as Flash
+# scans them (render_webgpu.c lqs_*), so what is left is named in that report.
 [[image_comparisons.output.checks]]
 tolerance = 0
-max_outliers = 25870
+max_outliers = 0
 
 [[image_comparisons.output.checks]]
 tolerance = 16
-max_outliers = 24854
+max_outliers = 0
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 19672
+max_outliers = 0
 
 [[image_comparisons.output.checks]]
 tolerance = 128
-max_outliers = 11948
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }
