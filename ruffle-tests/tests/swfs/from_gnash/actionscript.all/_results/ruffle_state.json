@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-24T23:14:34.755846+00:00",
+"generated": "2026-12-25T00:34:07.395639+00:00",
 "suite": "from_gnash/actionscript.all",
 "ruffle_commit": "8ac301c9348f11229d988b301eec4727d758e2fe",
 "tests": 243
@@ -1226,7 +1226,11 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"output.fp32.txt",
+"test.toml"
+]
 },
 "Stage-v7": {
 "toml": true,
@@ -1247,7 +1251,11 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"output.fp32.txt",
+"test.toml"
+]
 },
 "Stage-v8": {
 "toml": true,
@@ -1268,7 +1276,11 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"output.fp32.txt",
+"test.toml"
+]
 },
 "String-v5": {
 "toml": true,
@@ -2050,7 +2062,10 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"output.fp10.txt"
+]
 },
 "getvariable-v7": {
 "toml": true,
@@ -2066,7 +2081,10 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"output.fp10.txt"
+]
 },
 "getvariable-v8": {
 "toml": true,
@@ -2082,7 +2100,10 @@
 "version": 10,
 "known_failure": null
 }
-}
+},
+"flash_fixed": [
+"output.fp10.txt"
+]
 },
 "ops-v5": {
 "toml": true,

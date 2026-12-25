@@ -6,19 +6,19 @@
     "total_available": 1391,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 16,
+    "ignored_count": 17,
     "filtered": true
   },
-  "total": 1375,
+  "total": 1374,
   "pass": 1372,
-  "ruffle_matched": 2,
+  "ruffle_matched": 1,
   "fail": 1,
-  "pass_rate": 99.8,
-  "effective_pass": 1374,
+  "pass_rate": 99.9,
+  "effective_pass": 1373,
   "effective_pass_rate": 99.9,
   "breakdown": {
     "output_mismatch": 1,
-    "ruffle_matched": 2
+    "ruffle_matched": 1
   },
   "tests": [
     {
@@ -6032,25 +6032,6 @@
       },
       "duration": 28.13,
       "status": "pass"
-    },
-    {
-      "test": "displayobjectcontainer_stopallmovieclips_nonconstructed",
-      "phases": {
-        "recomp": 0.008,
-        "compile": 27.965,
-        "run": 0.006
-      },
-      "num_frames": 5,
-      "lines": {
-        "actual_lines": 34,
-        "expected_lines": 19,
-        "matching_lines": 19
-      },
-      "duration": 27.99,
-      "ruffle_diff_count": 15,
-      "ours_diff_count": 15,
-      "status": "ruffle_matched",
-      "detail": "diffs 15 \u2286 ruffle 15"
     },
     {
       "test": "displayobjectcontainer_swapchildren",

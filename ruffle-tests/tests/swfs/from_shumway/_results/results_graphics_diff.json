@@ -1,98 +1,33 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T21:56:57.042455+00:00",
-    "old_git_sha": "6d130077c6ca23e93bd1b375618c1337daa58167",
-    "new_timestamp": "2026-12-24T22:59:20.307410+00:00",
-    "new_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
+    "old_timestamp": "2026-12-24T22:59:20.307410+00:00",
+    "old_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
+    "new_timestamp": "2026-12-25T00:32:52.816305+00:00",
+    "new_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 221,
-    "old_ruffle_matched": 7,
+    "old_pass": 225,
+    "old_ruffle_matched": 3,
     "old_effective_pass": 228,
     "old_total": 229,
-    "old_pass_rate": 96.5,
+    "old_pass_rate": 98.3,
     "new_pass": 225,
     "new_ruffle_matched": 3,
     "new_effective_pass": 228,
     "new_total": 229,
     "new_pass_rate": 98.3,
-    "old_mismatched_lines": 47,
+    "old_mismatched_lines": 23,
     "new_mismatched_lines": 23,
     "increased_mismatches": 0,
-    "decreased_mismatches": 24,
+    "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 4,
-    "unchanged": 225,
+    "status_changed": 0,
+    "unchanged": 229,
     "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "acid/acid-text-x",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 0
-      },
-      "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
-      }
-    },
-    {
-      "test": "as3-loader/LoaderTest",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 7
-      },
-      "new_lines": {
-        "actual_lines": 9,
-        "expected_lines": 9,
-        "matching_lines": 9
-      }
-    },
-    {
-      "test": "as3-loader/events/loader-events",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 36,
-        "expected_lines": 36,
-        "matching_lines": 16
-      },
-      "new_lines": {
-        "actual_lines": 36,
-        "expected_lines": 36,
-        "matching_lines": 36
-      }
-    },
-    {
-      "test": "flash_net_SharedObject",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 4,
-        "expected_lines": 4,
-        "matching_lines": 3
-      },
-      "new_lines": {
-        "actual_lines": 4,
-        "expected_lines": 4,
-        "matching_lines": 4
-      }
-    }
-  ]
+  "changes": []
 }
