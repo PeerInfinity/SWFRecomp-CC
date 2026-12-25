@@ -1,14 +1,12 @@
 # Graphics vs Trace Mode Differences
 
-Trace: 1384/1392 passing | Graphics: 1384/1392 passing
+Trace: 1383/1392 passing | Graphics: 1384/1392 passing
 
-## Graphics Regressions (1 tests)
+## Graphics Regressions (0 tests)
 
 Tests that **pass** in trace mode but **fail** in graphics mode.
 
-| # | Test | Graphics Status | Detail |
-|---|------|-----------------|--------|
-| 1 | `mouse_pick_loader_avm1` | Output Mismatch | 39/42 lines match |
+No regressions.
 
 ## Graphics Improvements (1 tests)
 
