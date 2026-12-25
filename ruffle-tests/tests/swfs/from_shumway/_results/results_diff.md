@@ -1,20 +1,20 @@
 # Ruffle Test Results Diff
 
-**Previous:** `8db0a63b1414` (2026-12-25T19:08:45.274918+00:00)
-**Current:** `7273812f6cf1` (2026-12-25T20:51:49.739404+00:00)
+**Previous:** `7273812f6cf1` (2026-12-25T20:51:49.739404+00:00)
+**Current:** `0d31a7b9474e` (2026-12-25T22:30:26.453002+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 228 | 227 | -1 |
+| Passing | 227 | 228 | +1 |
 | Total | 229 | 229 | 0 |
-| Pass rate | 99.6% | 99.1% | -0.5% |
-| Mismatched lines | 1 | 4 | +3 |
-|   Increased | | | +3 |
+| Pass rate | 99.1% | 99.6% | +0.5% |
+| Mismatched lines | 4 | 1 | -3 |
+|   Decreased | | | -3 |
 
-## Newly Failing (1)
+## Newly Passing (1)
 
-| Test | New Status | Lines (prev) | Lines (now) |
-|------|-----------|--------------|-------------|
-| `avm1movie` | ruffle_matched | 13/13 | 10/13 |
+| Test | Previous Status | Lines (prev) | Lines (now) |
+|------|----------------|--------------|-------------|
+| `avm1movie` | ruffle_matched | 10/13 | 13/13 |

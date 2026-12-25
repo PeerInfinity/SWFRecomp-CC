@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-25 20:46 UTC
+**Date**: 2026-12-25 22:24 UTC
 
-**Git SHA**: `7273812f6c`
+**Git SHA**: `0d31a7b947`
 
-**Run Duration**: 1m 59s
+**Run Duration**: 2m 1s
 
 **Filtered**: 0 tests ignored out of 47 available
 
@@ -26,52 +26,52 @@
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
 | 1 | `array` | 7 | 2.3s |  |
-| 2 | `bitmapdata/getPixel` | 2 | 2.2s |  |
-| 3 | `bitmapdata/loadBitmap` | 3 | 2.6s |  |
-| 4 | `callee` | 2 | 2.5s |  |
+| 2 | `bitmapdata/getPixel` | 2 | 2.1s |  |
+| 3 | `bitmapdata/loadBitmap` | 3 | 2.1s |  |
+| 4 | `callee` | 2 | 1.9s |  |
 | 5 | `depth` | 6 | 2.3s |  |
 | 6 | `doactionorder/doactionorder` | 7 | 2.4s |  |
-| 7 | `doactionorder/symbolclass` | 4 | 2.9s |  |
-| 8 | `duplicateMovieClip/dontremove` | 6 | 2.8s |  |
+| 7 | `doactionorder/symbolclass` | 4 | 2.4s |  |
+| 8 | `duplicateMovieClip/dontremove` | 6 | 2.3s |  |
 | 9 | `duplicateMovieClip/duplicateMovieClip` | 4 | 2.3s |  |
 | 10 | `duplicateMovieClip/name-coercion` | 3 | 2.0s |  |
-| 11 | `duplicateMovieClip/samedepth` | 6 | 2.5s |  |
+| 11 | `duplicateMovieClip/samedepth` | 6 | 2.4s |  |
 | 12 | `externalinterface` | 4 | 2.2s |  |
-| 13 | `filters` | 149 | 3.4s |  |
-| 14 | `haxe/flocons1` | 2 | 2.5s |  |
-| 15 | `haxe/flocons2` | 3 | 2.6s |  |
-| 16 | `hitarea` | 4 | 2.8s |  |
-| 17 | `label` | 4 | 2.6s |  |
-| 18 | `levels` | 9 | 2.4s |  |
-| 19 | `loadevent` | 9 | 3.0s |  |
-| 20 | `loadvariables/loadvariables` | 7 | 2.7s |  |
-| 21 | `loadvariables/loadvars` | 2 | 2.0s |  |
-| 22 | `lookup` | 3 | 2.0s |  |
-| 23 | `mouse-transparency` | 1 | 2.4s |  |
-| 24 | `moviecliploader` | 7 | 2.5s |  |
-| 25 | `nativeinheritance` | 6 | 2.4s |  |
-| 26 | `nested-button` | 1 | 2.3s |  |
-| 27 | `operations` | 13 | 2.3s |  |
-| 28 | `property-paths/property-paths-6` | 6 | 2.2s |  |
-| 29 | `property-paths/property-paths-7` | 7 | 2.0s |  |
-| 30 | `propertycase/propertycase` | 7 | 1.9s |  |
-| 31 | `propertycase/propertycase-preserving-6` | 2 | 2.5s |  |
-| 32 | `propertycase/propertycase-preserving-7` | 5 | 2.3s |  |
+| 13 | `filters` | 149 | 3.0s |  |
+| 14 | `haxe/flocons1` | 2 | 2.2s |  |
+| 15 | `haxe/flocons2` | 3 | 3.0s |  |
+| 16 | `hitarea` | 4 | 3.2s |  |
+| 17 | `label` | 4 | 3.5s |  |
+| 18 | `levels` | 9 | 3.1s |  |
+| 19 | `loadevent` | 9 | 2.4s |  |
+| 20 | `loadvariables/loadvariables` | 7 | 2.2s |  |
+| 21 | `loadvariables/loadvars` | 2 | 3.3s |  |
+| 22 | `lookup` | 3 | 3.3s |  |
+| 23 | `mouse-transparency` | 1 | 2.3s |  |
+| 24 | `moviecliploader` | 7 | 2.3s |  |
+| 25 | `nativeinheritance` | 6 | 3.1s |  |
+| 26 | `nested-button` | 1 | 3.0s |  |
+| 27 | `operations` | 13 | 3.1s |  |
+| 28 | `property-paths/property-paths-6` | 6 | 2.8s |  |
+| 29 | `property-paths/property-paths-7` | 7 | 2.2s |  |
+| 30 | `propertycase/propertycase` | 7 | 2.1s |  |
+| 31 | `propertycase/propertycase-preserving-6` | 2 | 2.4s |  |
+| 32 | `propertycase/propertycase-preserving-7` | 5 | 2.2s |  |
 | 33 | `rollover` | 4 | 2.4s |  |
-| 34 | `scope` | 14 | 2.2s |  |
-| 35 | `setinterval` | 20 | 2.2s |  |
-| 36 | `settimeout` | 17 | 2.3s |  |
-| 37 | `super` | 11 | 3.1s |  |
-| 38 | `target` | 18 | 3.0s |  |
-| 39 | `text-bind` | 0 | 3.7s |  |
-| 40 | `textfield/textfield-html` | 4 | 2.7s |  |
-| 41 | `textfield/textfield-text-setters` | 8 | 3.3s |  |
-| 42 | `undefined/undefined-swf6` | 39 | 2.7s |  |
+| 34 | `scope` | 14 | 2.3s |  |
+| 35 | `setinterval` | 20 | 2.9s |  |
+| 36 | `settimeout` | 17 | 2.6s |  |
+| 37 | `super` | 11 | 2.2s |  |
+| 38 | `target` | 18 | 2.3s |  |
+| 39 | `text-bind` | 0 | 3.4s |  |
+| 40 | `textfield/textfield-html` | 4 | 2.8s |  |
+| 41 | `textfield/textfield-text-setters` | 8 | 2.8s |  |
+| 42 | `undefined/undefined-swf6` | 39 | 2.2s |  |
 | 43 | `undefined/undefined-swf7` | 39 | 2.3s |  |
-| 44 | `watch` | 2 | 2.6s |  |
-| 45 | `xml/xmlbuild` | 1 | 2.1s |  |
-| 46 | `xml/xmlload` | 4 | 2.3s |  |
-| 47 | `xml/xmlstring` | 9 | 3.0s |  |
+| 44 | `watch` | 2 | 2.0s |  |
+| 45 | `xml/xmlbuild` | 1 | 2.2s |  |
+| 46 | `xml/xmlload` | 4 | 3.4s |  |
+| 47 | `xml/xmlstring` | 9 | 2.3s |  |
 
 ## Near-Passing Tests
 
