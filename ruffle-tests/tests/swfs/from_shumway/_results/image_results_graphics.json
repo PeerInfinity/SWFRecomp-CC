@@ -1,25 +1,25 @@
 {
   "metadata": {
-    "timestamp": "2026-12-24T22:59:24.209539+00:00",
+    "timestamp": "2026-12-25T00:32:55.077584+00:00",
     "suite": "from_shumway",
     "stem": "results_graphics",
-    "git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
+    "git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51676468519",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51676468519",
+    "run_id": "51687788704",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51687788704",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 71,
   "comparisons": 123,
   "ignored": 0,
-  "pass": 97,
-  "fail": 26,
+  "pass": 98,
+  "fail": 25,
   "skip": 0,
   "no_render": 0,
-  "fail_known_failure": 14,
+  "fail_known_failure": 13,
   "ruffle_matched_fail": 4,
-  "pass_rate": 78.9,
+  "pass_rate": 79.7,
   "results": [
     {
       "suite": "from_shumway",
@@ -34,8 +34,8 @@
       "width": 465,
       "height": 232,
       "total_channels": 431520,
-      "diff_channels": 105686,
-      "mean_diff": 0.5016,
+      "diff_channels": 74653,
+      "mean_diff": 0.3942,
       "checks": [
         {
           "tolerance": 128,
@@ -46,7 +46,7 @@
         {
           "tolerance": 32,
           "max_outliers": 2500,
-          "outliers": 518,
+          "outliers": 520,
           "passed": true
         }
       ],
@@ -1478,8 +1478,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 6244,
-      "mean_diff": 0.0717,
+      "diff_channels": 4374,
+      "mean_diff": 0.0696,
       "checks": [
         {
           "tolerance": 150,
@@ -1496,7 +1496,7 @@
         {
           "tolerance": 0,
           "max_outliers": 7000,
-          "outliers": 6244,
+          "outliers": 4374,
           "passed": true
         }
       ],
@@ -1718,29 +1718,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 22124 outliers exceed limit of 3, max difference 255",
+      "message": "Image comparison failed: 22160 outliers exceed limit of 3, max difference 255",
       "reason": "pixel_mismatch",
       "max_diff": 255,
       "expected_source": "repo",
       "width": 1024,
       "height": 1024,
       "total_channels": 4194304,
-      "diff_channels": 240939,
+      "diff_channels": 240949,
       "mean_diff": 0.1336,
       "checks": [
         {
           "tolerance": 3,
           "max_outliers": 3,
-          "outliers": 22124,
+          "outliers": 22160,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 22124,
+      "outliers": 22160,
       "max_outliers": 3,
       "tolerance": 3,
-      "excess_outliers": 22121
+      "excess_outliers": 22157
     },
     {
       "suite": "from_shumway",
@@ -1912,29 +1912,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 76608 outliers exceed limit of 0, max difference 202",
+      "message": "Image comparison failed: 75573 outliers exceed limit of 0, max difference 172",
       "reason": "pixel_mismatch",
-      "max_diff": 202,
+      "max_diff": 172,
       "expected_source": "repo",
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 103878,
-      "mean_diff": 0.333,
+      "diff_channels": 104352,
+      "mean_diff": 0.3217,
       "checks": [
         {
           "tolerance": 1,
           "max_outliers": 0,
-          "outliers": 76608,
+          "outliers": 75573,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 76608,
+      "outliers": 75573,
       "max_outliers": 0,
       "tolerance": 1,
-      "excess_outliers": 76608
+      "excess_outliers": 75573
     },
     {
       "suite": "from_shumway",
@@ -1943,29 +1943,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 69214 outliers exceed limit of 0, max difference 11",
+      "message": "Image comparison failed: 69205 outliers exceed limit of 0, max difference 11",
       "reason": "pixel_mismatch",
       "max_diff": 11,
       "expected_source": "repo",
       "width": 1024,
       "height": 1024,
       "total_channels": 4194304,
-      "diff_channels": 109413,
-      "mean_diff": 0.0684,
+      "diff_channels": 109430,
+      "mean_diff": 0.0685,
       "checks": [
         {
           "tolerance": 1,
           "max_outliers": 0,
-          "outliers": 69214,
+          "outliers": 69205,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 69214,
+      "outliers": 69205,
       "max_outliers": 0,
       "tolerance": 1,
-      "excess_outliers": 69214
+      "excess_outliers": 69205
     },
     {
       "suite": "from_shumway",
@@ -1980,8 +1980,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 1536,
-      "mean_diff": 0.0017,
+      "diff_channels": 768,
+      "mean_diff": 0.0009,
       "checks": [
         {
           "tolerance": 1,
@@ -2193,31 +2193,31 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 179 outliers (limit 2600), max difference 113 (2 checks)",
+      "message": "Image check passed: 176 outliers (limit 2600), max difference 113 (2 checks)",
       "max_diff": 113,
       "expected_source": "repo",
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 43784,
-      "mean_diff": 0.2351,
+      "diff_channels": 2869,
+      "mean_diff": 0.0817,
       "checks": [
         {
           "tolerance": 10,
           "max_outliers": 5600,
-          "outliers": 3130,
+          "outliers": 1990,
           "passed": true
         },
         {
           "tolerance": 64,
           "max_outliers": 2600,
-          "outliers": 179,
+          "outliers": 176,
           "passed": true
         }
       ],
       "applicable_checks": 2,
       "failed_checks": 0,
-      "outliers": 179,
+      "outliers": 176,
       "max_outliers": 2600,
       "tolerance": 64,
       "excess_outliers": 0
@@ -2435,32 +2435,29 @@
       "comparison": "output",
       "trace_status": "pass",
       "known_failure": true,
-      "status": "fail",
-      "message": "Image comparison failed: 441 outliers exceed limit of 0, max difference 255",
-      "reason": "pixel_mismatch",
-      "max_diff": 255,
-      "ruffle_match": false,
-      "ruffle_max_diff": 255,
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 1024,
       "height": 512,
       "total_channels": 2097152,
-      "diff_channels": 441,
-      "mean_diff": 0.0536,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 0,
-          "outliers": 441,
-          "passed": false
+          "outliers": 0,
+          "passed": true
         }
       ],
       "applicable_checks": 1,
-      "failed_checks": 1,
-      "outliers": 441,
+      "failed_checks": 0,
+      "outliers": 0,
       "max_outliers": 0,
       "tolerance": 0,
-      "excess_outliers": 441
+      "excess_outliers": 0
     },
     {
       "suite": "from_shumway",
@@ -3570,29 +3567,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 15873 outliers exceed limit of 0, max difference 9",
+      "message": "Image comparison failed: 15897 outliers exceed limit of 0, max difference 9",
       "reason": "pixel_mismatch",
       "max_diff": 9,
       "expected_source": "repo",
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 103201,
-      "mean_diff": 0.218,
+      "diff_channels": 103319,
+      "mean_diff": 0.2181,
       "checks": [
         {
           "tolerance": 3,
           "max_outliers": 0,
-          "outliers": 15873,
+          "outliers": 15897,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 15873,
+      "outliers": 15897,
       "max_outliers": 0,
       "tolerance": 3,
-      "excess_outliers": 15873
+      "excess_outliers": 15897
     },
     {
       "suite": "from_shumway",

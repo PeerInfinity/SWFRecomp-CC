@@ -1,8 +1,8 @@
 # SWFRecomp vs Ruffle vs Flash Player 32
 
-**Generated:** 2026-12-24 23:14 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
+**Generated:** 2026-12-25 00:48 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
 
-**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51676479877
+**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51687791066
 
 Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, `mode=graphics`), **Ruffle's own state** (the `known_failure` / `ignore` flags in the upstream `test.toml`), and **the golden's FP32 status** where a real Flash Player 32 capture exists. The project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image comparisons are a separate track and are not graded here.
 
@@ -24,12 +24,12 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 | Suite | Tests | Both pass | We pass, Ruffle KF | rm | Both fail | Ruffle passes, we fail | Ruffle doesn't run, we pass | Ruffle doesn't run, we fail | Ruffle state unknown |
 |---|---|---|---|---|---|---|---|---|---|
 | audio | 5 | 5 | · | · | · | · | · | · | · |
-| avm1 | 882 | 830 | 44 | 4 | 2 | 2 | · | · | · |
+| avm1 | 882 | 830 | 46 | 3 | 1 | 2 | · | · | · |
 | avm2 | 1,391 | 1,285 | 92 | 6 | 1 | 2 | 5 | · | · |
 | fonts | 11 | 9 | 2 | · | · | · | · | · | · |
 | from_avmplus | 1,574 | 1,511 | 56 | · | 2 | · | 5 | · | · |
-| from_gnash/actionscript.all | 371 | 102 | 137 | 70 | 62 | · | · | · | · |
-| from_gnash/misc-ming.all | 120 | 67 | 38 | 9 | 4 | 2 | · | · | · |
+| from_gnash/actionscript.all | 371 | 102 | 140 | 67 | 62 | · | · | · | · |
+| from_gnash/misc-ming.all | 120 | 67 | 39 | 9 | 3 | 2 | · | · | · |
 | from_gnash/misc-mtasc.all | 9 | 6 | 2 | 1 | · | · | · | · | · |
 | from_gnash/misc-swfc.all | 24 | 10 | 11 | 2 | 1 | · | · | · | · |
 | from_gnash/misc-swfmill.all | 22 | 17 | 3 | 1 | · | 1 | · | · | · |
@@ -41,52 +41,52 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 | text | 12 | 12 | · | · | · | · | · | · | · |
 | timeline | 21 | 17 | 4 | · | · | · | · | · | · |
 | visual | 157 | 155 | 2 | · | · | · | · | · | · |
-| **Upstream corpus** | **4,861** | **4,246** | **426** | **97** | **72** | **9** | **11** | **0** | **0** |
+| **Upstream corpus** | **4,861** | **4,246** | **432** | **93** | **70** | **9** | **11** | **0** | **0** |
 
-- **We pass 4,683 of 4,861 (96.3%)** in CI, against the goldens as graded (Ruffle's, with the `flash_fixes` FP32 corrections applied).
+- **We pass 4,689 of 4,861 (96.5%)** in CI, against the goldens as graded (Ruffle's, with the `flash_fixes` FP32 corrections applied).
 - **Ruffle's flags: 4,255 rows** carry no `known_failure` or `ignore` in their `test.toml`. This is not a run of Ruffle and not a pass rate to compare with ours (see the note at the top); the per-test cross-tab below is the useful part.
-- We pass **426** tests that Ruffle marks known_failure, and fail **9** that Ruffle passes. **52** of those 426 are graded against a `flash_fixes` golden (Ruffle's trace golden or `test.toml` corrected from an FP32 capture); the rest pass Ruffle's own golden.
-- **164 rows are per-variant rows** `<test>__<variant>`: every further variant of a test whose `[subtests]` differ only by `player_options.version` or `allow_networking` is graded against its own golden, and the bare `<test>` row is the canonical variant (highest version; `SWFRecompDocs/plans/variant-grading.md`). Ruffle's test-level `known_failure` covers every variant row (a subtest's own flag applies to its row). The runtime has no player-version knob yet, so lower-version rows measure real gaps. 30 pass; 11 are in "We pass, Ruffle KF", 63 both fail, 68 `rm`, 3 Ruffle passes and we fail.
+- We pass **432** tests that Ruffle marks known_failure, and fail **9** that Ruffle passes. **59** of those 432 are graded against a `flash_fixes` golden (Ruffle's trace golden or `test.toml` corrected from an FP32 capture); the rest pass Ruffle's own golden.
+- **164 rows are per-variant rows** `<test>__<variant>`: every further variant of a test whose `[subtests]` differ only by `player_options.version` or `allow_networking` is graded against its own golden, and the bare `<test>` row is the canonical variant (highest version; `SWFRecompDocs/plans/variant-grading.md`). Ruffle's test-level `known_failure` covers every variant row (a subtest's own flag applies to its row). The runtime has no player-version knob yet, so lower-version rows measure real gaps. 31 pass; 12 are in "We pass, Ruffle KF", 62 both fail, 68 `rm`, 3 Ruffle passes and we fail.
 - **15 rows are graded on one variant of several.** These tests have two or more `[subtests]` that are not player-version or allow_networking sets (device-font renderer, platform filter or shared-object splits). Ruffle runs every variant, and its test-level `known_failure` covers all of them; our trace side grades only one golden (`output.txt` if present, else the first variant: `verify_output.py` `resolve_expected_filename`). So for these rows our verdict and Ruffle's flag are not the same measurement. They are marked *graded on one variant of N* in the rows below. 6 of them are in "We pass, Ruffle KF", 8 both pass, 1 `rm`, 0 both fail, 0 Ruffle passes and we fail.
-- **Single-variant tests only (4,600 rows; no `[subtests]` set, or one subtest):** we pass 4,565 (99.2%); 4,208 carry no Ruffle `known_failure` flag; we pass **352** that Ruffle marks known_failure and fail **6** that Ruffle passes.
+- **Single-variant tests only (4,600 rows; no `[subtests]` set, or one subtest):** we pass 4,567 (99.3%); 4,208 carry no Ruffle `known_failure` flag; we pass **354** that Ruffle marks known_failure and fail **6** that Ruffle passes.
 
 | Suite | Ruffle commit | Snapshot |
 |---|---|---|
-| audio | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| avm1 | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| avm2 | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| fonts | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| from_avmplus | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| from_gnash/actionscript.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| from_gnash/misc-ming.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| from_gnash/misc-mtasc.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| from_gnash/misc-swfc.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| from_gnash/misc-swfmill.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| from_shumway | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| import_assets | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| mixed_avm | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| stage3d | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| swf | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| text | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| timeline | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
-| visual | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-24 |
+| audio | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| avm1 | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| avm2 | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| fonts | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| from_avmplus | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| from_gnash/actionscript.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| from_gnash/misc-ming.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| from_gnash/misc-mtasc.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| from_gnash/misc-swfc.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| from_gnash/misc-swfmill.all | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| from_shumway | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| import_assets | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| mixed_avm | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| stage3d | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| swf | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| text | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| timeline | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
+| visual | [`8ac301c934`](https://github.com/ruffle-rs/ruffle/tree/8ac301c9348f11229d988b301eec4727d758e2fe) | 2026-12-25 |
 
 ## FP32 status of the graded golden × our verdict (upstream corpus)
 
 | FP32 | pass | rm | fail | Total |
 |---|---|---|---|---|
-| golden fixed to FP32 | 64 | 5 | 2 | 71 |
-| = FP32 | 183 | 12 | 6 | 201 |
-| = FP32 (Win) | 9 | 3 | 1 | 13 |
+| golden fixed to FP32 | 71 | 11 | 2 | 84 |
+| = FP32 | 181 | 12 | 5 | 198 |
+| = FP32 (Win) | 9 | 2 | 1 | 12 |
 | ≠ FP32 | 2 | 0 | 0 | 2 |
-| untestable | 25 | 13 | 6 | 44 |
-| not checked | 4,400 | 64 | 66 | 4,530 |
+| untestable | 25 | 10 | 6 | 41 |
+| not checked | 4,401 | 58 | 65 | 4,524 |
 
-20 `rm` rows are graded against a golden FP32 is known to print, so they fail against Flash. The sweep checked only the non-passing rows of 2026-11-25 plus a sample of passes, so a blank FP32 cell is "not checked", not "not Flash".
+25 `rm` rows are graded against a golden FP32 is known to print, so they fail against Flash. The sweep checked only the non-passing rows of 2026-11-25 plus a sample of passes, so a blank FP32 cell is "not checked", not "not Flash".
 
 ## This project's own suite
 
-`regression`: 465 of 465 pass. These fixtures are not in Ruffle's corpus, so they have no Ruffle column.
+`regression`: 484 of 484 pass. These fixtures are not in Ruffle's corpus, so they have no Ruffle column.
 
 ## Rows
 
@@ -115,6 +115,7 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `allow_networking__internal` | pass | KF (subtest internal) |  | We pass, Ruffle KF |
 | `allow_networking__none` | pass | KF (subtest none) |  | We pass, Ruffle KF |
 | `as_setup_error` | pass | KF |  | We pass, Ruffle KF |
+| `asnative_instrument` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
 | `asnative_sweep` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `attach_movie_export_not_yet_run` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `bitmap_data_thorough/copyPixels` | pass | KF | = FP32 | We pass, Ruffle KF |
@@ -126,6 +127,7 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `edittext_html_duplicate_attributes` | pass | KF |  | We pass, Ruffle KF |
 | `edittext_onscroller` | pass | KF | untestable | We pass, Ruffle KF |
 | `edittext_set_text_same_after_edits` | pass | KF |  | We pass, Ruffle KF |
+| `external_interface_monkeypatch` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `form_loader_encoding_4` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `global_proto_decls` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `globals_swf5` | pass | KF | = FP32 | We pass, Ruffle KF |
@@ -155,14 +157,12 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `watch_recursion_double_swf6` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
 | `watch_recursion_swf6` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
 | `watch_virtual_property` | pass | KF |  | We pass, Ruffle KF |
-| `asnative_instrument` | rm | KF | = FP32 (Win) | rm |
 | `global_instance_decls` | rm | KF | golden fixed to FP32 | rm |
 | `global_proto_decls_delete` | rm | KF | = FP32 | rm |
 | `movieclip_library_state_values` | rm | KF | untestable | rm |
-| `external_interface_monkeypatch` | fail (output_mismatch) | KF | = FP32 | Both fail |
 | `globals_monkeypatch` | fail (output_mismatch) | KF | untestable | Both fail |
+| `get_variable_in_scope` | fail (output_mismatch) | passes |  | Ruffle passes, we fail |
 | `movieclip_hittest_shapeflag` | fail (output_mismatch) | passes | golden fixed to FP32 | Ruffle passes, we fail |
-| `netconnection_deserialize_amf0/array_constructor_unavailable` | fail (output_mismatch) | passes |  | Ruffle passes, we fail |
 
 </details>
 
@@ -446,6 +446,9 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `Sound-v7` | pass | KF | = FP32 (Win) | We pass, Ruffle KF |
 | `Sound-v8` | pass | KF | = FP32 (Win) | We pass, Ruffle KF |
 | `Stage-v5` | pass | KF |  | We pass, Ruffle KF |
+| `Stage-v6` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
+| `Stage-v7` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
+| `Stage-v8` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
 | `String-v5` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `String-v6` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `String-v7` | pass | KF | = FP32 | We pass, Ruffle KF |
@@ -490,9 +493,9 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `flash-v7` | pass | KF |  | We pass, Ruffle KF |
 | `flash-v8` | pass | KF |  | We pass, Ruffle KF |
 | `getvariable-v5` | pass | KF |  | We pass, Ruffle KF |
-| `getvariable-v6` | pass | KF | = FP32 | We pass, Ruffle KF |
-| `getvariable-v7` | pass | KF | = FP32 | We pass, Ruffle KF |
-| `getvariable-v8` | pass | KF | = FP32 | We pass, Ruffle KF |
+| `getvariable-v6` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
+| `getvariable-v7` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
+| `getvariable-v8` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
 | `ops-v5` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `ops-v6` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `ops-v7` | pass | KF | = FP32 | We pass, Ruffle KF |
@@ -542,15 +545,12 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `Object-v7__fp9` | rm | KF |  | rm |
 | `Object-v8__fp19` | rm | KF |  | rm |
 | `Object-v8__fp9` | rm | KF |  | rm |
-| `Stage-v6` | rm | KF | untestable | rm |
-| `Stage-v6__fp10` | rm | KF |  | rm |
-| `Stage-v6__fp9` | rm | KF |  | rm |
-| `Stage-v7` | rm | KF | untestable | rm |
-| `Stage-v7__fp10` | rm | KF |  | rm |
-| `Stage-v7__fp9` | rm | KF |  | rm |
-| `Stage-v8` | rm | KF | untestable | rm |
-| `Stage-v8__fp10` | rm | KF |  | rm |
-| `Stage-v8__fp9` | rm | KF |  | rm |
+| `Stage-v6__fp10` | rm | KF | golden fixed to FP32 | rm |
+| `Stage-v6__fp9` | rm | KF | golden fixed to FP32 | rm |
+| `Stage-v7__fp10` | rm | KF | golden fixed to FP32 | rm |
+| `Stage-v7__fp9` | rm | KF | golden fixed to FP32 | rm |
+| `Stage-v8__fp10` | rm | KF | golden fixed to FP32 | rm |
+| `Stage-v8__fp9` | rm | KF | golden fixed to FP32 | rm |
 | `TextField-v6__fp14` | rm | KF |  | rm |
 | `TextField-v6__fp16` | rm | KF |  | rm |
 | `TextField-v6__fp9` | rm | KF |  | rm |
@@ -655,6 +655,7 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `DragDropTest` | pass | KF | untestable | We pass, Ruffle KF |
 | `DrawingApiTest` | pass | KF | = FP32 | We pass, Ruffle KF |
 | `EmbeddedFontTest` | pass | KF | = FP32 | We pass, Ruffle KF |
+| `GradientFillTest__fp9` | pass | KF |  | We pass, Ruffle KF |
 | `NetStream-SquareTest` | pass | KF | golden fixed to FP32 | We pass, Ruffle KF |
 | `PrototypeEventListeners` | pass | KF (subtest fp11) | untestable | We pass, Ruffle KF |
 | `TextSnapshotTest` | pass | KF | = FP32 | We pass, Ruffle KF |
@@ -699,7 +700,6 @@ Every row except the plain "both pass" ones (we pass, Ruffle has no flag, FP32 n
 | `action_order/action_execution_order_extend_test__fp9` | rm | KF |  | rm |
 | `loading/loadMovieTest` | rm | KF | untestable | rm |
 | `GradientFillTest` | fail (output_mismatch) | KF | untestable | Both fail |
-| `GradientFillTest__fp9` | fail (output_mismatch) | KF |  | Both fail |
 | `action_order/PlaceAndRemove__fp9` | fail (output_mismatch) | KF (Ruffle panics) | golden fixed to FP32 | Both fail |
 | `loading/LoadBitmapTest__fp9` | fail (output_mismatch) | KF |  | Both fail |
 | `PrototypeEventListeners__fp10` | fail (output_mismatch) | passes |  | Ruffle passes, we fail |

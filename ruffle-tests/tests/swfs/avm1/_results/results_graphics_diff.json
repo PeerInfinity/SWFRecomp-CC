@@ -1,65 +1,81 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T21:56:56.861833+00:00",
-    "old_git_sha": "6d130077c6ca23e93bd1b375618c1337daa58167",
-    "new_timestamp": "2026-12-24T22:59:20.172084+00:00",
-    "new_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
+    "old_timestamp": "2026-12-24T22:59:20.172084+00:00",
+    "old_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
+    "new_timestamp": "2026-12-25T00:32:52.704552+00:00",
+    "new_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 869,
-    "old_ruffle_matched": 6,
-    "old_effective_pass": 875,
+    "old_pass": 874,
+    "old_ruffle_matched": 4,
+    "old_effective_pass": 878,
     "old_total": 882,
-    "old_pass_rate": 98.5,
-    "new_pass": 874,
-    "new_ruffle_matched": 4,
-    "new_effective_pass": 878,
+    "old_pass_rate": 99.1,
+    "new_pass": 876,
+    "new_ruffle_matched": 3,
+    "new_effective_pass": 879,
     "new_total": 882,
-    "new_pass_rate": 99.1,
-    "old_mismatched_lines": 10512,
-    "new_mismatched_lines": 4181,
-    "increased_mismatches": 14,
-    "decreased_mismatches": 6345,
-    "newly_passing": 4,
+    "new_pass_rate": 99.3,
+    "old_mismatched_lines": 4181,
+    "new_mismatched_lines": 3841,
+    "increased_mismatches": 28,
+    "decreased_mismatches": 368,
+    "newly_passing": 2,
     "newly_failing": 1,
-    "status_changed": 8,
-    "unchanged": 873,
+    "status_changed": 4,
+    "unchanged": 876,
     "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "date",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 6335,
-        "expected_lines": 6335,
-        "matching_lines": 6289
-      },
-      "new_lines": {
-        "actual_lines": 6335,
-        "expected_lines": 6335,
-        "matching_lines": 6335
-      }
-    },
-    {
-      "test": "edittext_onscroller",
+      "test": "asnative_instrument",
       "change_type": "changed",
       "old_status": "ruffle_matched",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 12,
-        "expected_lines": 14,
-        "matching_lines": 6
+        "actual_lines": 42,
+        "expected_lines": 173,
+        "matching_lines": 1
       },
       "new_lines": {
-        "actual_lines": 14,
-        "expected_lines": 14,
-        "matching_lines": 14
+        "actual_lines": 173,
+        "expected_lines": 173,
+        "matching_lines": 173
+      }
+    },
+    {
+      "test": "external_interface_monkeypatch",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 65,
+        "expected_lines": 139,
+        "matching_lines": 4
+      },
+      "new_lines": {
+        "actual_lines": 139,
+        "expected_lines": 139,
+        "matching_lines": 139
+      }
+    },
+    {
+      "test": "get_variable_in_scope",
+      "change_type": "changed",
+      "old_status": "pass",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 29,
+        "expected_lines": 29,
+        "matching_lines": 29
+      },
+      "new_lines": {
+        "actual_lines": 30,
+        "expected_lines": 29,
+        "matching_lines": 1
       }
     },
     {
@@ -68,110 +84,46 @@
       "old_status": "ruffle_matched",
       "new_status": "ruffle_matched",
       "old_lines": {
-        "actual_lines": 773,
-        "expected_lines": 758,
-        "matching_lines": 37
-      },
-      "new_lines": {
         "actual_lines": 756,
         "expected_lines": 758,
         "matching_lines": 25
+      },
+      "new_lines": {
+        "actual_lines": 757,
+        "expected_lines": 758,
+        "matching_lines": 80
       }
     },
     {
-      "test": "global_proto_decls",
+      "test": "globals_monkeypatch",
       "change_type": "changed",
       "old_status": "output_mismatch",
-      "new_status": "pass",
+      "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 4511,
-        "expected_lines": 4562,
-        "matching_lines": 1610
+        "actual_lines": 222,
+        "expected_lines": 306,
+        "matching_lines": 49
       },
       "new_lines": {
-        "actual_lines": 4562,
-        "expected_lines": 4562,
-        "matching_lines": 4562
-      }
-    },
-    {
-      "test": "global_proto_decls_delete",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 4106,
-        "expected_lines": 4158,
-        "matching_lines": 476
-      },
-      "new_lines": {
-        "actual_lines": 4156,
-        "expected_lines": 4158,
-        "matching_lines": 1282
+        "actual_lines": 264,
+        "expected_lines": 306,
+        "matching_lines": 53
       }
     },
     {
       "test": "netconnection_deserialize_amf0/array_constructor_unavailable",
       "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 22,
-        "expected_lines": 22,
-        "matching_lines": 22
-      },
-      "new_lines": {
-        "actual_lines": 22,
-        "expected_lines": 22,
-        "matching_lines": 20
-      }
-    },
-    {
-      "test": "set_property_values/swf4",
-      "change_type": "changed",
       "old_status": "output_mismatch",
       "new_status": "pass",
       "old_lines": {
-        "actual_lines": 1743,
-        "expected_lines": 1571,
-        "matching_lines": 346
+        "actual_lines": 22,
+        "expected_lines": 22,
+        "matching_lines": 20
       },
       "new_lines": {
-        "actual_lines": 1571,
-        "expected_lines": 1571,
-        "matching_lines": 1571
-      }
-    },
-    {
-      "test": "target_paths/swf5",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 818,
-        "expected_lines": 854,
-        "matching_lines": 200
-      },
-      "new_lines": {
-        "actual_lines": 854,
-        "expected_lines": 854,
-        "matching_lines": 854
-      }
-    },
-    {
-      "test": "target_paths/swf6",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 818,
-        "expected_lines": 854,
-        "matching_lines": 200
-      },
-      "new_lines": {
-        "actual_lines": 854,
-        "expected_lines": 854,
-        "matching_lines": 854
+        "actual_lines": 22,
+        "expected_lines": 22,
+        "matching_lines": 22
       }
     }
   ]
