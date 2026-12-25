@@ -1,0 +1,8 @@
+# Flash Player 32 (Linux). See regression/README.md.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

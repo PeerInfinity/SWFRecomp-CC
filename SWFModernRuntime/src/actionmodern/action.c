@@ -12247,6 +12247,23 @@ static DisplayObject* resolveMCDisplayEntry(MovieClip* mc)
 	return found_entry;
 }
 
+// A script's cacheAsBitmap, where the renderer reads it: the display-list entry, and the
+// clip itself for what has none (drawings, a clip attached inside this one).
+static void mcMirrorCacheAsBitmap(MovieClip* mc, int on)
+{
+	mc->cached_bitmap = on ? 1 : 0;
+	DisplayObject* e = (DisplayObject*) mc->display_obj;
+	if (e == NULL) e = resolveMCDisplayEntry(mc);
+	if (e != NULL) e->cache_as_bitmap = on ? 1 : 0;
+}
+
+int actionMCScriptCached(const MovieClip* mc)
+{
+	for (; mc != NULL; mc = mc->parent)
+		if (mc->cached_bitmap) return 1;
+	return 0;
+}
+
 // Resolve a MovieClip to the display list of its CHILDREN (for content-bounds
 // queries). Extracted verbatim from the getBounds path (the validated bounds
 // resolver): MC's own display_obj first, then root, then a strcmp name-walk to
@@ -17094,8 +17111,8 @@ static uint32_t bd1_argb(const double c[4], const DrawColorTransform* cx)
 	const double o[3] = { cx ? cx->ro : 0.0, cx ? cx->go : 0.0, cx ? cx->bo : 0.0 };
 	uint32_t out = bd1_opaque_src_alpha(c[3], cx) << 24;
 	for (int k = 0; k < 3; k++) {
-		const double v = c[k] * 255.0 * m[k] + o[k];
-		out |= (uint32_t) (v < 0 ? 0 : v > 255 ? 255 : v + 0.5) << (16 - 8 * k);
+		const double v = c[k] * 255.0 * m[k] + o[k];   // cut (bd1_read_tint)
+		out |= (uint32_t) (v < 0 ? 0 : v > 255 ? 255 : v + (cx ? 1e-3 : 0.5)) << (16 - 8 * k);
 	}
 	return out;
 }
@@ -17681,9 +17698,9 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
                     if (fg_d < 0) fg_d = 0; if (fg_d > 255) fg_d = 255;
                     if (fb_d < 0) fb_d = 0; if (fb_d > 255) fb_d = 255;
                     if (fa_d < 0) fa_d = 0; if (fa_d > 255) fa_d = 255;
-                    uint32_t fr = (uint32_t)(fr_d + 0.5);
-                    uint32_t fg = (uint32_t)(fg_d + 0.5);
-                    uint32_t fb = (uint32_t)(fb_d + 0.5);
+                    uint32_t fr = (uint32_t)(fr_d + (cx ? 1e-3 : 0.5));
+                    uint32_t fg = (uint32_t)(fg_d + (cx ? 1e-3 : 0.5));
+                    uint32_t fb = (uint32_t)(fb_d + (cx ? 1e-3 : 0.5));
                     uint32_t fa8 = dest->transparent ? (uint32_t)(fa_d + 0.5) : 0xFF;
                     uint32_t color = (fa8 << 24) | (fr << 16) | (fg << 8) | fb;
                     tri_over_a = bd1_opaque_src_alpha(path->fill_a, cx);
@@ -17721,9 +17738,9 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
                 if (lg_d < 0) lg_d = 0; if (lg_d > 255) lg_d = 255;
                 if (lb_d < 0) lb_d = 0; if (lb_d > 255) lb_d = 255;
                 if (la_d < 0) la_d = 0; if (la_d > 255) la_d = 255;
-                uint32_t lr = (uint32_t)(lr_d + 0.5);
-                uint32_t lg = (uint32_t)(lg_d + 0.5);
-                uint32_t lb = (uint32_t)(lb_d + 0.5);
+                uint32_t lr = (uint32_t)(lr_d + (cx ? 1e-3 : 0.5));
+                uint32_t lg = (uint32_t)(lg_d + (cx ? 1e-3 : 0.5));
+                uint32_t lb = (uint32_t)(lb_d + (cx ? 1e-3 : 0.5));
                 uint32_t la8 = dest->transparent ? (uint32_t)(la_d + 0.5) : 0xFF;
                 uint32_t color = (la8 << 24) | (lr << 16) | (lg << 8) | lb;
                 tri_over_a = bd1_opaque_src_alpha(path->line_a, cx);
@@ -17821,6 +17838,49 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
     if (cropped) avm2_cpu_raster_crop_end(&crop, dest->pixels, w, h);
 }
 
+// A colorTransform for a bitmap source, in Flash's integers (Flash Player 32,
+// regression/avm1_draw_colortransform). The multipliers are cut to 1/256. An alpha
+// multiplier alone scales the stored levels; anything else goes through the plain colour.
+// All of it cuts. 0 = none, or one that changes nothing.
+static int bd1_read_tint(const ActionVar* v, int16_t ct[8])
+{
+    static const struct { const char* name; u32 n; } field[8] = {
+        { "redMultiplier", 13 }, { "greenMultiplier", 15 }, { "blueMultiplier", 14 }, { "alphaMultiplier", 15 },
+        { "redOffset", 9 }, { "greenOffset", 11 }, { "blueOffset", 10 }, { "alphaOffset", 11 } };
+    if (v->type != ACTION_STACK_VALUE_OBJECT || v->data.numeric_value == 0) return 0;
+    int changes = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        ActionVar* f = getProperty((ASObject*) v->data.numeric_value, field[i].name, field[i].n);
+        double d = f != NULL ? varToDoubleSimple(f) : i < 4 ? 1.0 : 0.0;
+        if (i < 4) d *= 256.0;
+        ct[i] = isnan(d) ? 0 : d > 32767.0 ? 32767 : d < -32768.0 ? -32768 : (int16_t) d;
+        if (ct[i] != (i < 4 ? 256 : 0)) changes = 1;
+    }
+    return changes;
+}
+
+// The premultiplied `px` with that transform applied. A clear pixel stays clear.
+static uint32_t bd1_tint(const int16_t ct[8], uint32_t px)
+{
+    const int a = (int) (px >> 24);
+    if (a == 0) return 0;
+    const int scale = ct[0] == 256 && ct[1] == 256 && ct[2] == 256 && !ct[4] && !ct[5] && !ct[6] && !ct[7]
+                      && ct[3] >= 0 && ct[3] <= 256;
+    int to = ((a * ct[3]) >> 8) + ct[7];
+    to = to < 0 ? 0 : to > 255 ? 255 : to;
+    uint32_t out = (uint32_t) to << 24;
+    for (int i = 0; i < 3; i++)
+    {
+        const int shift = 16 - 8 * i, p = (int) (px >> shift & 0xFF);
+        int v = p * 255 / a;
+        v = (((v > 255 ? 255 : v) * ct[i]) >> 8) + ct[4 + i];
+        v = v < 0 ? 0 : v > 255 ? 255 : v;
+        out |= (uint32_t) (scale ? (p * ct[3]) >> 8 : (v * (to + 1)) >> 8) << shift;
+    }
+    return out;
+}
+
 // The blendMode argument of draw() as a SWF blend id: a name or a number, as
 // MovieClip.blendMode takes them; 0 (normal) for anything else.
 static int bd1_draw_mode(ActionVar* args, u32 arg_count)
@@ -17903,16 +17963,9 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
         DrawColorTransform _cxdc = {1,1,1,1, 0,0,0,0};
         DrawColorTransform* cx_ptr = NULL;
         if (arg_count >= 3 && args[2].type == ACTION_STACK_VALUE_OBJECT && args[2].data.numeric_value != 0) {
-            ASObject* ct = (ASObject*) args[2].data.numeric_value;
-            ActionVar* av;
-            av = getProperty(ct, "redMultiplier", 13);     if (av) _cxdc.rm = varToDoubleSimple(av);
-            av = getProperty(ct, "greenMultiplier", 15);   if (av) _cxdc.gm = varToDoubleSimple(av);
-            av = getProperty(ct, "blueMultiplier", 14);    if (av) _cxdc.bm = varToDoubleSimple(av);
-            av = getProperty(ct, "alphaMultiplier", 15);   if (av) _cxdc.am = varToDoubleSimple(av);
-            av = getProperty(ct, "redOffset", 9);          if (av) _cxdc.ro = varToDoubleSimple(av);
-            av = getProperty(ct, "greenOffset", 11);       if (av) _cxdc.go = varToDoubleSimple(av);
-            av = getProperty(ct, "blueOffset", 10);        if (av) _cxdc.bo = varToDoubleSimple(av);
-            av = getProperty(ct, "alphaOffset", 11);       if (av) _cxdc.ao = varToDoubleSimple(av);
+            int16_t ct[8];
+            (void) bd1_read_tint(&args[2], ct);
+            _cxdc = (DrawColorTransform) { ct[0] / 256.0, ct[1] / 256.0, ct[2] / 256.0, ct[3] / 256.0, ct[4], ct[5], ct[6], ct[7] };
             cx_ptr = &_cxdc;
         }
         // clipRect (arg4) restricts dest pixels written.
@@ -18045,6 +18098,8 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
     const int mode = bd1_draw_mode(args, arg_count);
     if (mode == 11 || mode == 12) return r;   // ALPHA and ERASE of a bitmap paint nothing, as in AVM2
     const uint32_t solid = dest_bmp->transparent ? 0 : 0xFF000000u;
+    int16_t ct[8];   // colorTransform (arg2)
+    const int tinted = arg_count >= 3 && bd1_read_tint(&args[2], ct);
 
     // Iterate destination pixels and sample from source via inverse matrix
     for (int dy = dy0; dy < dy1; dy++) {
@@ -18057,7 +18112,8 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
             if (sx < 0 || sx >= src_bmp->width || sy < 0 || sy >= src_bmp->height) continue;
             uint32_t src_px = src_bmp->pixels[sy * src_bmp->width + sx];
             uint32_t* out = &dest_bmp->pixels[dy * dest_bmp->width + dx];
-            if (src_bmp->transparent || bd1_mode_blends(mode)) src_px = avm1_draw_blend(mode, *out, src_px);
+            if (tinted) src_px = bd1_tint(ct, src_px);
+            if (tinted || src_bmp->transparent || bd1_mode_blends(mode)) src_px = avm1_draw_blend(mode, *out, src_px);
             *out = src_px | solid;
         }
     }
@@ -40688,6 +40744,7 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 		DrawingRenderInfo* info = &out[count++];
 		if (count > 1) info[-1].last_path = 0;
 		info->last_path = 1;
+		info->cached = actionMCScriptCached(mc);
 		info->fill_verts = path->fill_verts;
 		info->raw = path->raw.n ? (const float (*)[3]) path->raw.v : NULL;
 		info->raw_n = path->raw.n;
@@ -68355,8 +68412,7 @@ void actionSetMember(SWFAppContext* app_context)
 				ActionVar _sv = {0};
 				_sv.type = ACTION_STACK_VALUE_ARRAY;
 				_sv.data.numeric_value = (u64)(uintptr_t) _snap;
-				setPropertyWithFlags(app_context, (ASObject*)mc->dynamic_props, "filters", 7, &_sv,
-				                     mc->is_button_mc ? PROPERTY_FLAGS_DONTENUM : PROPERTY_FLAGS_DEFAULT);
+				setPropertyWithFlags(app_context, (ASObject*)mc->dynamic_props, "filters", 7, &_sv, PROPERTY_FLAGS_DONTENUM);
 				avm1SetRuntimeFilters(mc, _snap);
 				return;
 			}
@@ -69366,12 +69422,10 @@ void actionSetMember(SWFAppContext* app_context)
 			}
 			// cacheAsBitmap is a boolean accessor (FP32 observers.v8/v9/v10: "W" reads back true).
 			if (!_v8_hidden && !MC_IS_TEXTFIELD(mc) && prop_name_len == 13 &&
-			    strncmp(prop_name, "cacheAsBitmap", 13) == 0 && value_var.type != ACTION_STACK_VALUE_BOOLEAN)
+			    strncmp(prop_name, "cacheAsBitmap", 13) == 0)
 			{
-				const u64 _cab = isVarTruthy(&value_var) ? 1 : 0;
-				memset(&value_var, 0, sizeof(value_var));
-				value_var.type = ACTION_STACK_VALUE_BOOLEAN;
-				value_var.data.numeric_value = _cab;
+				mcMirrorCacheAsBitmap(mc, isVarTruthy(&value_var) ? 1 : 0);
+				return;   // no property of its own (regression/avm1_script_cached_low)
 			}
 			// transform property: copy transform state from src MC to this MC
 			if (!_v8_hidden && prop_name_len == 9 && strncmp(prop_name, "transform", 9) == 0)
@@ -72834,7 +72888,10 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 		}
 		if (mc != NULL && !_v8_hidden_get && prop_name_len == 13 && strncmp(prop_name, "cacheAsBitmap", 13) == 0)
 		{
-			PUSH(ACTION_STACK_VALUE_BOOLEAN, 0ULL);
+			// A filter makes it true, whatever was set (FP32, regression/avm1_script_cached_low).
+			ActionVar* _f = mc->dynamic_props != NULL ? getProperty((ASObject*) mc->dynamic_props, "filters", 7) : NULL;
+			const int _filtered = _f != NULL && _f->type == ACTION_STACK_VALUE_ARRAY && ((ASArray*) _f->data.numeric_value)->length > 0;
+			PUSH(ACTION_STACK_VALUE_BOOLEAN, (u64) (mc->cached_bitmap || _filtered));
 			return;
 		}
 		// opaqueBackground: 0xRRGGBB once set, otherwise fall through to the

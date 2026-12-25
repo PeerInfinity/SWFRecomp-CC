@@ -2330,5 +2330,16 @@
   "reason": "The upstream golden is Ruffle's: 63,106 channels differ from Flash. Recorded on Linux only (ruling of the maintainer, 2026-12-25, for exactly this row).",
   "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s33 Three pictures recorded on Linux only",
   "added": "2026-12-25"
+ },
+ {
+  "test": "visual/cache_as_bitmap/color_transform",
+  "file": "output.expected.png",
+  "upstream_sha256": "b69212f6ec7b2156997cb95e8e23bbf942959ae3b9d7c5a5299caebbf39b2b03",
+  "fix": "visual/cache_as_bitmap/color_transform/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures (Linux and Windows, identical; run_image.py, quality=low) SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-4-captures/cached_low/visual_color_transform.{lnx,win}.png",
+  "reason": "In 364,500 channels the upstream golden is one level below Flash (179 where Flash has 180, 217 where it has 218).",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s33 A cached clip under a colour transform, one level",
+  "added": "2026-12-25"
  }
 ]

@@ -2656,3 +2656,10 @@ Flash keeps a bitmap's colours multiplied by alpha. `DefineBitsLossless2` can ho
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-4-captures/enlarged_bitmap/`: `avm1_lossless2_rgb15.lnx.txt`, `avm2_lossless2_rgb15.lnx.txt` and `.png`, `avm1_enlarged_bitmap_high.png`.
 - **Unverified:** the levels 1 to 3 are not in the fixture. On the stage Flash shows some greens up to 3 levels lower than `getPixel32` reads them; ours shows what it reads.
 - **Decision:** match Flash.
+
+## s33 A cached clip under a colour transform, one level (2026-12-25)
+
+`visual/cache_as_bitmap/color_transform`, quality LOW: in 364,500 channels Ruffle's golden is one level below Flash Player 32 (179 for 180, 217 for 218). Linux and Windows Flash give the same picture, and ours has 0 channels off it.
+Who rendered the upstream golden is not known. How Flash computes these levels (the result of the transform is cut to a whole level, and the cached bitmap is laid over the stage once) is pinned by `regression/cached_groups_{low,high}`.
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-4-captures/cached_low/`. Code: `CXFORM_OUT` in `render_webgpu.c`, graded builds only.
+**Decision:** match Flash; the golden is replaced (`flash_fixes`).

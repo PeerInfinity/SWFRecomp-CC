@@ -796,6 +796,7 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 #define HQM_MIX(v) "mix(dst, " v ", hqm_uv(uv))"
 #define HQM_LAYOUTS 2   // groups of a compositing pipeline: its own, the mask
 #define HQM_BIND_NONE(ctx) hqm_bind_none(ctx)
+#define HQM_TAKE(ctx, offset, n, xf, cx) hqm_take(ctx, offset, n, xf, cx)
 #define HQM_BIND(pass, group, bg) wgpuRenderPassEncoderSetBindGroup(pass, group, bg, 0, NULL)
 #else
 #define HQM 0
@@ -807,6 +808,7 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 #define HQM_LAYOUTS 1
 #define hqm_bgl NULL
 #define HQM_BIND_NONE(ctx) ((void) 0)
+#define HQM_TAKE(ctx, offset, n, xf, cx) 0
 #define HQM_BIND(pass, group, bg) ((void) 0)
 #endif
 #if HQM
@@ -1350,6 +1352,13 @@ HQS_VS_BAND
 "  return spread_index(round(sse_rcp(sse_rsqrt(r2))), 0.0);\n" \
 "}\n"
 
+// Flash cuts what a colour transform gives to whole levels: 255 at 50 % is 127 (Flash
+// Player 32, regression/cached_groups_{low,high}).
+#if EXACT_BLEND
+#define CXFORM_OUT(v) "  if (cxform_id == 0u) { return " v "; }\n  return floor(" v " * 255.0 + 0.01) / 255.0;\n"
+#else
+#define CXFORM_OUT(v) "  return " v ";\n"
+#endif
 // A level above its alpha (DefineBitsLossless2 can hold one) adds its excess to the
 // ground (Flash Player 32: regression/avm*_translucent_bitmap_*). Straight colours cannot
 // say that to the blend unit, so a drawing with such a bitmap is blended premultiplied.
@@ -1445,7 +1454,7 @@ HQS_RUN_FN
 "  let ci = cxform_id * 5u;\n"
 "  let mult = mat4x4f(cxforms[ci], cxforms[ci+1u], cxforms[ci+2u], cxforms[ci+3u]);\n"
 "  let add = cxforms[ci+4u];\n"
-"  return clamp(mult * color + add, vec4f(0.0), max(color, vec4f(1.0)));\n"   // see fill_level
+CXFORM_OUT("clamp(mult * color + add, vec4f(0.0), max(color, vec4f(1.0)))")   // see fill_level
 "}\n"
 // The level of a texel stored at alpha 0: no offset, only the factors, that of alpha too.
 "fn cxform_level(c: vec3f, cxform_id: u32) -> vec3f {\n"
@@ -1719,10 +1728,11 @@ static const char* over_wgsl =
 "}\n"
 // In a layer, which starts transparent, solid paint is stored as a ramp entry is (Flash
 // Player 32, regression/blend_levels: exact in all ten modes; on the stage it is rounded).
+// Its alpha is cut (regression/group_alpha_cab: 255 at 50 % is 127).
 "@fragment\n"
 "fn fs_over_layer(in: FragmentInput) -> @location(0) vec4f {\n"
 "  let c = shade_main(in);\n"
-"  let a = u32(round(c.a * 255.0));\n"
+"  let a = u32(floor(c.a * 255.0 + 0.01));\n"
 "  let k = vec3u(round(c.rgb * 255.0));\n"
 "  if ((in.v_style_type & 0xF0u) == 0x40u) { return flash_over(fill_level(c, k, a), a, in.position); }\n"
 "  return flash_over((k * (a + 1u)) >> vec3u(8u), a, in.position);\n"
@@ -1731,7 +1741,7 @@ static const char* over_wgsl =
 "@fragment\n"
 "fn fs_layer_paint(in: FragmentInput) -> @location(0) vec4f {\n"
 "  let c = shade_main(in);\n"
-"  let a = u32(round(c.a * 255.0));\n"
+"  let a = u32(floor(c.a * 255.0 + 0.01));\n"
 "  let k = vec3u(round(c.rgb * 255.0));\n"
 "  if ((in.v_style_type & 0xF0u) == 0x40u) { return vec4f(c.rgb * c.a, c.a); }\n"
 "  return vec4f(vec4u((k * (a + 1u)) >> vec3u(8u), a)) / 255.0;\n"
@@ -5430,8 +5440,8 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 // after (SWFRecomp/src/swf.cpp; stroke vertices are the only ones whose style
 // word sets bit 31, 0x80000000), so the LEADING run of non-stroke vertices in a
 // character's static vertex range is exactly ruffle's num_mask_indices. A
-// stroke-ONLY masker keeps all of its vertices, matching ruffle's
-// `unwrap_or(len)` fallback — otherwise it would mask away everything.
+// stroke-ONLY masker does mask away everything in Flash: mask_is_stroke
+// drops it before this is asked.
 //
 // Only STATIC geometry is trimmed: dynamic (drawing-API) vertices live past
 // shape_data_size and already have their own fill-only helper
@@ -10340,11 +10350,12 @@ static void hqm_begin(WebGPURenderContext* ctx)
 	lqs_span_n = 0;
 }
 
+#endif
+
 // Is this draw of the masker only a stroke? Flash masks with fills alone: a mask that is
-// a stroke hides everything (FP32, regression/avm2_mask_edges_high, cell 14).
-static int hqm_is_stroke(const WebGPURenderContext* ctx, size_t offset, size_t n)
+// a stroke hides everything (FP32, regression/avm2_mask_edges_{high,low}, cell 14).
+static int mask_is_stroke(const WebGPURenderContext* ctx, size_t offset, size_t n)
 {
-	if (!hqm_on()) return 0;
 	if (offset >= ctx->dynamic_vertex_base)
 		return g_lowq_next.path != NULL && g_lowq_next.stroke && g_lowq_next.vertex_count == n;
 	if (ctx->shape_data == NULL || n == 0) return 0;
@@ -10354,6 +10365,7 @@ static int hqm_is_stroke(const WebGPURenderContext* ctx, size_t offset, size_t n
 	return 1;
 }
 
+#if HQM
 // Takes one draw of the masker; 0 = the caller draws it into the stencil.
 static int hqm_take(WebGPURenderContext* ctx, size_t offset, size_t n, u32 transform_id, u32 cxform_id)
 {
@@ -11038,7 +11050,8 @@ static ScnPaint scn_paint(const WebGPURenderContext* ctx, u32 sx, u32 sy, u32 cx
 	r.solid = 1;
 	r.a = (u32) (o[3] * 255.0f + 0.01f);
 	r.p = r.a << 24;
-	for (int i = 0; i < 3; i++) r.p |= ((u32) (o[i] * 255.0f + 0.5f) * (r.a + 1) >> 8) << (8 * i);
+	const float cut = cxform_id != 0 ? 0.01f : 0.5f;   // CXFORM_OUT
+	for (int i = 0; i < 3; i++) r.p |= ((u32) (o[i] * 255.0f + cut) * (r.a + 1) >> 8) << (8 * i);
 	return r;
 }
 
@@ -12049,14 +12062,12 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
                               size_t num_verts, u32 transform_id, u32 cxform_id)
 {
 	if (!ctx->renderer_ok) return;
-#if HQM
 	if (ctx->mask_capture_depth > 0
-	    && (hqm_is_stroke(ctx, offset, num_verts) || hqm_take(ctx, offset, num_verts, transform_id, cxform_id)))
+	    && (mask_is_stroke(ctx, offset, num_verts) || HQM_TAKE(ctx, offset, num_verts, transform_id, cxform_id)))
 	{
 		g_lowq_next.path = NULL;
 		return;
 	}
-#endif
 #if MSAA_SAMPLES != 1
 	const int defer = g_hqs.defer && g_hqs.open;
 	g_hqs.defer = 0;

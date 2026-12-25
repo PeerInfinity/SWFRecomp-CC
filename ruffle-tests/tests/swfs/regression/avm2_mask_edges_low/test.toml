@@ -1,0 +1,9 @@
+# Flash Player 32 (Linux) at quality low, the SWF of avm2_mask_edges_high. Left over: a few px on the circles. See regression/README.md.
+num_ticks = 2
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 21
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

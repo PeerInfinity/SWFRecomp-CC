@@ -23196,7 +23196,10 @@ static int avm2_render_cff_line(const Avm2GlyphPlacement* gl, uint32_t n, const 
 		if (!layer && rgb != 0 && colors < 2560)
 		{
 			const Avm2Cx cur = g_avm2_cur_cx;
-			g_avm2_cur_cx = (Avm2Cx) { { (float) of[0] / 256.0f, (float) of[1] / 256.0f, (float) of[2] / 256.0f, 1.0f }, { 0 } };
+			// The level itself, for the shader cuts what a transform gives (CXFORM_OUT).
+			float level_of[3];
+			for (int k = 0; k < 3; k++) level_of[k] = (float) ((of[k] * 255 + 128) >> 8) / 255.0f;
+			g_avm2_cur_cx = (Avm2Cx) { { level_of[0], level_of[1], level_of[2], 1.0f }, { 0 } };
 			tint = avm2_alloc_cx_slot();   // 0 = no slot left: the line's own colours
 			g_avm2_cur_cx = cur;
 		}
@@ -24846,6 +24849,32 @@ static float avm2_render_layer_group(Avm2Context* ctx, Avm2Object* obj,
 	return 1.0f;
 }
 
+// A cached node goes through a group (tag.c
+// cab_group_note, the AVM1 twin: the rule and the capture).
+static Avm2Object* g_avm2_cab_grouped;   // the node whose group is open
+
+// Nothing below `ext` needs a layer or a stencil of its own.
+static int avm2_cab_plain(Avm2Context* ctx, const Avm2DisplayObjectExt* ext)
+{
+	for (uint32_t i = 0; i < ext->render_len; i++)
+	{
+		const Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, ext->render_list[i]);
+		if (e == NULL || !e->visible) continue;
+		if (e->is_3d || e->blend_mode_id > 1 || e->blend_shader_on || e->filter_count > 0 || e->mask != NULL
+		    || !avm2_cab_plain(ctx, e)) return 0;
+	}
+	return 1;
+}
+
+static int avm2_cab_group(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext)
+{
+	if (g_avm2_cab_grouped != NULL || ext->render_len == 0 || ext->blend_mode_id > 2 || ext->blend_shader_on
+	    || ext->filter_count > 0 || ext->is_3d || ext->mask != NULL || ext->maskee != NULL || ext->sr_committed
+	    || g_avm2_mask_capture > 0 || g_avm2_filter_active || g_avm2_w3.on || g_avm2_flat_root != NULL) return 0;
+	return avm2_is_bitmap_cached(obj, ext) && avm2_cab_plain(ctx, ext)
+	    && renderer_blend_mode_is_layered(context, 2);
+}
+
 // s29 w2-lowq-tsnap: the AVM2 twin of tag.c lowq_tsnap_delta (Flash LOW
 // per-level translation snap to whole device px, ties to even
 // (lowq_tsnap_round); the children compose under the snapped world).
@@ -24976,7 +25005,21 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 		if (avm2_render_blend_shader(ctx, obj, ext, parent_world, parent_alpha))
 			return;
 	}
-	if (ext->blend_mode_id > 1 && obj != g_avm2_blend_wrapped
+	if (EXACT_BLEND && avm2_cab_group(ctx, obj, ext))
+	{
+		// Its bitmap, laid over the stage once; the alpha stays with the children.
+		renderer_suspend_pass(context);
+		renderer_capture_backdrop(context, 2);
+		renderer_begin_offscreen_pass(context);
+		g_avm2_cab_grouped = obj;
+		avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
+		g_avm2_cab_grouped = NULL;
+		renderer_end_offscreen_pass(context);
+		renderer_resume_pass(context);
+		renderer_composite_blend(context, 2, renderer_clip_ref(context) > 0 ? 1 : 0);
+		return;
+	}
+	if (ext->blend_mode_id > 1 && obj != g_avm2_blend_wrapped && obj != g_avm2_cab_grouped
 	    && g_avm2_mask_capture == 0)
 	{
 		uint8_t bm = ext->blend_mode_id;
