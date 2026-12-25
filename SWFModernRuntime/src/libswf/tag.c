@@ -9244,6 +9244,8 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 	// straddled rows 37/38 at half coverage). The snapped box is a stage-
 	// twip box, so it continues below as an identity-matrix field.
 	TextFieldRenderInfo tf_snapped;
+	int whole = 0;   // the box starts on a whole pixel by itself
+	(void) whole;
 	if (info->has_matrix && !info->device_font
 	    && info->m_b == 0.0f && info->m_c == 0.0f
 	    && info->m_a > 0.0f && info->m_d > 0.0f) {
@@ -9257,6 +9259,7 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 		int unit = (info->m_a == 1.0f && info->m_d == 1.0f);
 		float stx = info->m_tx + rintf(info->m_a * info->x * 20.0f);
 		float sty = info->m_ty + rintf(info->m_d * info->y * 20.0f);
+		whole = fabsf(stx / 20.0f - rintf(stx / 20.0f)) < 0.06f && fabsf(sty / 20.0f - rintf(sty / 20.0f)) < 0.06f;
 		stx = truncf((stx + 2.0f) / 20.0f) * 20.0f;
 		sty = truncf((sty + 2.0f) / 20.0f) * 20.0f;
 		tf_snapped = *info;
@@ -9390,6 +9393,14 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 		// The background is exactly the field's bounds — Ruffle's
 		// `draw_rect(bg, create_box(width, height, x_min, y_min))`. The extra
 		// edge pixel belongs to the BORDER polyline only.
+		// A slanted border is laid over it by whole pixels (tf_border_skewed_line_rect):
+		// there it stays a pair of triangles, whose edges that rule was fitted to.
+		if (info->has_border && xform_slot != 0 && renderer_high_scene(context)
+		    && !(info->m_b == 0.0f && info->m_c == 0.0f)
+		    && !(info->m_a == 0.0f && info->m_d == 0.0f)) {
+			const float v[12] = { x, y, x + w, y, x, y + h, x + w, y, x + w, y + h, x, y + h };
+			renderer_draw_tris(context, v, 6, r, g, b, 1.0f, xform_slot, 0);
+		} else
 		renderer_draw_rect(context, x, y, w, h, r, g, b, 1.0f, xform_slot, 0);
 	}
 
@@ -9490,6 +9501,14 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 #if MSAA_SAMPLES > 1
 			bot_w = w - bl * 0.5f;
 			rgt_h = h - 2*bt + bt * 0.5f;
+			// Flash inks 3 x 3 of the corner's 4 x 4 sub-pixels (111 of 255: Flash Player 32,
+			// avm2/edittext_autosize_align), which the scan can show. More of them for a
+			// field between two pixels: 10 to 16 (regression/avm1_edittext_border_subpixel).
+			if (whole && renderer_high_scene(context)) {
+				bot_w = w - bl;
+				rgt_h = h - 2*bt;
+				renderer_draw_rect(context, x + w - bl, y + h - bt, bl * 0.75f, bt * 0.75f, r, g, b, 1.0f, xform_slot, 0);
+			}
 #endif
 			renderer_draw_rect(context, x, y, w, bt, r, g, b, 1.0f, xform_slot, 0);            // top
 			renderer_draw_rect(context, x, y + h - bt, bot_w, bt, r, g, b, 1.0f, xform_slot, 0);   // bottom

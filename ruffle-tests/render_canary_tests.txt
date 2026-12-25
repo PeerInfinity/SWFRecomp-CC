@@ -1100,6 +1100,13 @@ regression/lowq_scaled_strokes_1_5x                 # 1.5x, half-px bounds      
 # tier=1
 regression/avm1_morph_ties_high                     # interpolated edges, HIGH     1 cmp
 visual/cache_as_bitmap/morph                        # interpolated colour, LOW     1 cmp
+# s33 w4-scene-subpixels: the scene's sub-pixels at HIGH (render_webgpu.c scn_*); acid-mask and acid-shapes are members above.
+# tier=1
+from_shumway/acid/acid-child                        # opaque edges that meet       2 cmp
+regression/text_curved_mask_high                    # translucent text, a mask     1 cmp
+regression/avm2_layer_group_alpha_high              # layers over known ground     1 cmp
+regression/avm2_group_alpha_cab                     # a cached object, averaged    1 cmp
+avm2/edittext_autosize_align                        # the border's far corner      1 cmp
 # s33 w3-morph-scan, second delivery: both ends of a morph round to device units before they are interpolated (morph_paths.h MorphGrid).
 # tier=1
 regression/avm1_morph_ties_low                      # exact, LOW                    1 cmp

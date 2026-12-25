@@ -92,6 +92,16 @@ typedef struct StrokeSnapSrc {
 #define HIGH_SCAN 0
 #endif
 #endif
+// HIGH_SCENE: whether the objects of a scene share the sub-pixels of HIGH_SCAN
+// (render_webgpu.c, scn_*), as in Flash. CPU work on every painted pixel, so it is off in
+// real-time builds: -DHIGH_SCENE=1 turns it on there. Nothing without HIGH_SCAN.
+#ifndef HIGH_SCENE
+#ifdef OFFSCREEN_RENDER
+#define HIGH_SCENE 1
+#else
+#define HIGH_SCENE 0
+#endif
+#endif
 // EXACT_BLEND: whether LOW blends translucent paint in Flash's integers
 // (render_webgpu.c, over_*). It copies the target before each such draw, so it is
 // off in real-time builds: -DEXACT_BLEND=1 turns it on there.

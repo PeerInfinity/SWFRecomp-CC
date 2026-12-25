@@ -22503,6 +22503,15 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 		// the tolerance-0 rows that depend on it (edittext_border_transform
 		// .01-.03) are untouched.
 		double corner_ext = dtw / 2.0;
+		// Flash inks 3 x 3 of the 4 x 4 sub-pixels (111), which the scan can show; more of
+		// them for a field between two pixels (tag.c textfield_render_cb).
+		const double fx = (world->a * bb[0] + world->c * bb[1] + world->tx - bx) / dtw;
+		const double fy = (world->b * bb[0] + world->d * bb[1] + world->ty - by) / dtw;
+		if (!corner_missing && fabs(fx) < 0.06 && fabs(fy) < 0.06 && bw > 0.0 && renderer_high_scene(context))
+		{
+			avm2_border_rect(bx + bw, by + bh, dtw * 0.75, dtw * 0.75, bc, alpha);
+			corner_missing = 1;
+		}
 #endif
 		if (bw == 0.0 && bh > 0.0)
 		{
@@ -22961,9 +22970,11 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 		}
 		// HIGH: the selection boxes and the field's letters are one shape.
 		// Not in a translucent field: there Flash blends letter over box in each
-		// sub-pixel, which the scan cannot do, so box and letters stay triangles.
+		// sub-pixel. The scene does that for two shapes (HIGH_SCENE); without it
+		// box and letters stay triangles.
 		const int split = sn > 0 && (alpha < 1.0 || g_avm2_cur_cx.mult[3] < 1.0f);
-		const int one_shape = !avm2_text_is_device_font(ext->edittext) && !split;
+		const int one_shape = !avm2_text_is_device_font(ext->edittext)
+		                      && (!split || renderer_high_scene(context));
 		if (one_shape) renderer_hq_group(context, 1);
 		for (uint32_t i = 0; i < sn; i++)
 			renderer_draw_selection_box(context,
@@ -22973,6 +22984,7 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 			                   (float) ((sel_color >> 8) & 0xFF) / 255.0f,
 			                   (float) (sel_color & 0xFF) / 255.0f,
 			                   xid, cxid);
+		if (one_shape && split) { renderer_hq_group(context, 0); renderer_hq_group(context, 1); }
 		// Device text: glyphs (and their underlines) live in layout space,
 		// which carries scale(d/a, 1) about the layout x origin; the box, the
 		// clip and the selection rects stay in local space.
