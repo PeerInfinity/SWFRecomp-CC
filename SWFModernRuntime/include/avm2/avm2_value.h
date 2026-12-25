@@ -97,22 +97,76 @@ typedef struct Avm2Value
 	} u;
 } Avm2Value;
 
-// Constructors
-Avm2Value avm2_undefined(void);
-Avm2Value avm2_null(void);
+// Constructors. Inline: the generated code builds a value on almost every line, and
+// a store or two is smaller than the call it replaces.
+static inline Avm2Value avm2_undefined(void)
+{
+	Avm2Value v = { AVM2_VALUE_UNDEFINED, 0, { 0 } };
+	return v;
+}
+
+static inline Avm2Value avm2_null(void)
+{
+	Avm2Value v = { AVM2_VALUE_NULL, 0, { 0 } };
+	return v;
+}
+
 // Flash types nulls. avm2_null() is an object null: not a primitive, so a
 // toString/valueOf that returns one goes on to the next method, then #1050. The
 // `null` literal, unset variables and native object results are of this kind.
 // A coercion to String makes a String null, which is a primitive ("null", 0) and
 // stays one when it is assigned to an Object or untyped variable (FP32,
 // regression/avm2_typed_nulls).
-Avm2Value avm2_null_string(void);
-Avm2Value avm2_bool(bool b);
-Avm2Value avm2_integer(int32_t i);
-Avm2Value avm2_number(double d);
-Avm2Value avm2_uint_value(uint32_t u);  // Integer if it fits, else Number
-Avm2Value avm2_string(const Avm2String* s);
-Avm2Value avm2_object_value(Avm2Object* obj);
+static inline Avm2Value avm2_null_string(void)
+{
+	Avm2Value v = { AVM2_VALUE_NULL, 1, { 0 } };
+	return v;
+}
+
+static inline Avm2Value avm2_bool(bool b)
+{
+	Avm2Value v = { AVM2_VALUE_BOOL, 0, { 0 } };
+	v.u.b = b;
+	return v;
+}
+
+static inline Avm2Value avm2_integer(int32_t i)
+{
+	Avm2Value v = { AVM2_VALUE_INTEGER, 0, { 0 } };
+	v.u.i = i;
+	return v;
+}
+
+static inline Avm2Value avm2_number(double d)
+{
+	Avm2Value v = { AVM2_VALUE_NUMBER, 0, { 0 } };
+	v.u.d = d;
+	return v;
+}
+
+// Integer if it fits, else Number
+static inline Avm2Value avm2_uint_value(uint32_t u)
+{
+	if (u <= 0x7fffffffu)
+	{
+		return avm2_integer((int32_t) u);
+	}
+	return avm2_number((double) u);
+}
+
+static inline Avm2Value avm2_string(const Avm2String* s)
+{
+	Avm2Value v = { AVM2_VALUE_STRING, 0, { 0 } };
+	v.u.str = s;
+	return v;
+}
+
+static inline Avm2Value avm2_object_value(Avm2Object* obj)
+{
+	Avm2Value v = { AVM2_VALUE_OBJECT, 0, { 0 } };
+	v.u.obj = obj;
+	return v;
+}
 
 // Coercions (port of Ruffle core/src/avm2/value.rs semantics). coerce_to_string returns
 // a heap or interned Avm2String, never NULL. Object arms call toString/

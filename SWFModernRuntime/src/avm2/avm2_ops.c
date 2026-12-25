@@ -1377,8 +1377,10 @@ void avm2_op_setproperty_static(Avm2Activation* act, Avm2Value recv, uint32_t mn
 	setproperty_impl(act, recv, mn_idx, value, 0, NULL);
 }
 
-void avm2_op_setproperty_static_ic(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
-                                   Avm2Value value, Avm2InlineCache* ic)
+// Everything except the slot hit below. Kept out of line so that the hit needs no
+// large stack frame.
+__attribute__((noinline)) static void setproperty_static_ic_rest(
+	Avm2Activation* act, Avm2Value recv, uint32_t mn_idx, Avm2Value value, Avm2InlineCache* ic)
 {
 	recv = unbox_scope_prim(recv);
 	// Fast path: cached receiver vtable (unchanged count) → replay the resolved
@@ -1400,6 +1402,35 @@ void avm2_op_setproperty_static_ic(Avm2Activation* act, Avm2Value recv, uint32_t
 		}
 	}
 	setproperty_impl(act, recv, mn_idx, value, 0, ic);
+}
+
+void avm2_op_setproperty_static_ic(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx,
+                                   Avm2Value value, Avm2InlineCache* ic)
+{
+	// A hit on a writable slot: setproperty_resolved's slot arm, without the name it
+	// needs only for errors. `vt` is computed as avm2_value_vtable does.
+	if (recv.kind == AVM2_VALUE_OBJECT && ic->vt != NULL)
+	{
+		Avm2Object* o = recv.u.obj;
+		const Avm2VTable* vt = o->vtable != NULL ? o->vtable
+		                     : (o->cls != NULL ? &o->cls->ivtable : NULL);
+		if (vt == ic->vt && vt->count == ic->vt_count && !o->is_prim_box)
+		{
+			const Avm2PropEntry* e = &vt->entries[ic->entry_index];
+			if (e->kind == AVM2_PROP_SLOT && !e->is_const)
+			{
+				uint32_t slot = e->slot_index;
+				if (e->type_mn != 0 && e->type_file != NULL)
+				{
+					value = avm2_coerce_to_type_mn(act->ctx, e->type_file, e->type_mn,
+					                               value);
+				}
+				o->slots[slot] = value;
+				return;
+			}
+		}
+	}
+	setproperty_static_ic_rest(act, recv, mn_idx, value, ic);
 }
 
 void avm2_op_initproperty(Avm2Activation* act, Avm2Value recv, uint32_t mn_idx, Avm2Value val)
@@ -4090,6 +4121,12 @@ Avm2Value avm2_op_divide(Avm2Activation* act, Avm2Value a, Avm2Value b)
 
 Avm2Value avm2_op_modulo(Avm2Activation* act, Avm2Value a, Avm2Value b)
 {
+	if (a.kind == AVM2_VALUE_INTEGER && b.kind == AVM2_VALUE_INTEGER
+	    && a.u.i >= 0 && b.u.i > 0)
+	{
+		// No sign and no zero divisor: fmod of two ints is their int remainder.
+		return avm2_number((double) (a.u.i % b.u.i));
+	}
 	double x = avm2_coerce_to_number(act->ctx, a);
 	double y = avm2_coerce_to_number(act->ctx, b);
 	return avm2_number(fmod(x, y));
@@ -4151,22 +4188,22 @@ Avm2Value avm2_op_decrement_i(Avm2Activation* act, Avm2Value a)
 
 Avm2Value avm2_op_bitand(Avm2Activation* act, Avm2Value a, Avm2Value b)
 {
-	int32_t x = avm2_coerce_to_i32(act->ctx, a);
-	int32_t y = avm2_coerce_to_i32(act->ctx, b);
+	int32_t x = avm2_to_i32_fast(act->ctx, a);
+	int32_t y = avm2_to_i32_fast(act->ctx, b);
 	return avm2_integer(x & y);
 }
 
 Avm2Value avm2_op_bitor(Avm2Activation* act, Avm2Value a, Avm2Value b)
 {
-	int32_t x = avm2_coerce_to_i32(act->ctx, a);
-	int32_t y = avm2_coerce_to_i32(act->ctx, b);
+	int32_t x = avm2_to_i32_fast(act->ctx, a);
+	int32_t y = avm2_to_i32_fast(act->ctx, b);
 	return avm2_integer(x | y);
 }
 
 Avm2Value avm2_op_bitxor(Avm2Activation* act, Avm2Value a, Avm2Value b)
 {
-	int32_t x = avm2_coerce_to_i32(act->ctx, a);
-	int32_t y = avm2_coerce_to_i32(act->ctx, b);
+	int32_t x = avm2_to_i32_fast(act->ctx, a);
+	int32_t y = avm2_to_i32_fast(act->ctx, b);
 	return avm2_integer(x ^ y);
 }
 
@@ -4177,22 +4214,22 @@ Avm2Value avm2_op_bitnot(Avm2Activation* act, Avm2Value a)
 
 Avm2Value avm2_op_lshift(Avm2Activation* act, Avm2Value a, Avm2Value b)
 {
-	int32_t x = avm2_coerce_to_i32(act->ctx, a);
-	uint32_t y = avm2_coerce_to_u32(act->ctx, b) & 0x1f;
+	int32_t x = avm2_to_i32_fast(act->ctx, a);
+	uint32_t y = avm2_to_u32_fast(act->ctx, b) & 0x1f;
 	return avm2_integer((int32_t) ((uint32_t) x << y));
 }
 
 Avm2Value avm2_op_rshift(Avm2Activation* act, Avm2Value a, Avm2Value b)
 {
-	int32_t x = avm2_coerce_to_i32(act->ctx, a);
-	uint32_t y = avm2_coerce_to_u32(act->ctx, b) & 0x1f;
+	int32_t x = avm2_to_i32_fast(act->ctx, a);
+	uint32_t y = avm2_to_u32_fast(act->ctx, b) & 0x1f;
 	return avm2_integer(x >> y);
 }
 
 Avm2Value avm2_op_urshift(Avm2Activation* act, Avm2Value a, Avm2Value b)
 {
-	uint32_t x = avm2_coerce_to_u32(act->ctx, a);
-	uint32_t y = avm2_coerce_to_u32(act->ctx, b) & 0x1f;
+	uint32_t x = avm2_to_u32_fast(act->ctx, a);
+	uint32_t y = avm2_to_u32_fast(act->ctx, b) & 0x1f;
 	return avm2_uint_value(x >> y);
 }
 

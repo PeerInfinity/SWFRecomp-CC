@@ -109,7 +109,7 @@ The trace axis is nearly done: 27 bare rows do not pass, and all but four have a
 3. **Pictures at LOW:** the bevel, glow and shadow rows (mostly the host's font and 3 or 4 source pixels per shape); `visual/filters/color_matrix` (one green); AVM1 clips on the root are never cropped by `scrollRect`.
 4. **3D objects:** a filter on the mask of a turned object (`regression/avm2_turned_vary_*`, cell 35).
 5. **Gradients:** ties in turned boxes need one probe, then AVM1 and AVM2 can share a rule; `BitmapData.draw` of translucent gradients is up to 3 levels off.
-6. **Speed:** the frame loop is quadratic in the clip count (`w3-speed-report.md`, history repo); a cheaper HIGH scan would allow it in real-time builds.
+6. **Speed:** the frame loop is linear in the clip count since s33 (1,600 timeline sprites on a real GPU: 71.5 to 4.1 ms per frame; `session33-fanout-reports/gpu-timing-2026-12-25/`, history repo). Left: a movie that places its clips again each frame runs out of memory in the browser after 9 frames at 1,600 clips; a cheaper HIGH scan would allow it in real-time builds.
 7. **Timeline:** `gotoAndStop(1)` from `_root.onEnterFrame` in a main movie (Flash stays on frame 1, capture `child_goto_alone`).
 
 ## 3. Not worth doing (summary; full register in `NO_GO_REGISTER.md`)
@@ -221,7 +221,7 @@ The trace axis is nearly done: 27 bare rows do not pass, and all but four have a
     - It does render RWF/RWIC. July's "renders nothing" was a localhost site-lock in our harness.
   - Later work: the Seedling level-load collide frame got 1.41x from inlining the IC slot hit (`2973513c4`, 2026-09-16), and `s += x` became amortised O(n) (`5367e2b33`, 2026-10-16).
 - **Status:** DONE for the 30 fps objective. Further levers are PARKED.
-- **Next step (optional):** Two levers are counted but not built: `add` Number+int (the int+int arm must stay first) and `coerce Entity`. Each is about 2.2 s of Seedling's remaining ~9.5 s level-load frame (memory `seedling-collide-ic-hit-inline`). Compare→branch fusion is the highest-value item on the upstream-contribution list (`SWFRecompDocs/reference/performance-optimizations-vs-ruffle.md`). No sizes are given.
+- **Next step (optional):** `add` Number+int and `coerce` to a class are built (s33, `w1-avm2-ops`): Seedling 11.8 to 10.3 ms and Robot Wants Kitty 13.3 to 10.5 ms per frame on a real GPU. Compare→branch fusion is the highest-value item on the upstream-contribution list (`SWFRecompDocs/reference/performance-optimizations-vs-ruffle.md`). No sizes are given.
 - **Ruled out:**
   - Nursery/bump allocator + generational GC: the ceiling is under 1.10x (memory `avm2-alloc-arc-ruled-out`, 2026-07-20).
   - Inline slots in one o1heap block: live heap grew 22% because of power-of-2 binning (`avm2-inline-slots-ruled-out-o1heap-binning`, 2026-07-19; the comment is on `avm2_object_alloc`).

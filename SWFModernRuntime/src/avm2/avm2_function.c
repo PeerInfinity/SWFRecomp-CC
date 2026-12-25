@@ -146,7 +146,8 @@ void avm2_setup_locals(Avm2Value* loc, uint32_t num_locals, Avm2Activation* act,
 		{
 			throw_1063(act, md, method_index);
 		}
-		if (md->param_types != NULL && md->param_types[i] != 0)
+		if (md->param_types != NULL && md->param_types[i] != 0
+		    && !avm2_coerce_keeps(act->file, md->param_types[i], v))
 		{
 			// Ruffle coerces the whole signature in init_from_method, which
 			// runs BEFORE the callee's call-stack frame is pushed — so a

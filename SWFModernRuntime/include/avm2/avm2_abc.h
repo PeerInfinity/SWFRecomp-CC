@@ -813,6 +813,32 @@ enum
 	AVM2_SCRIPT_INITIALIZED = 2,
 };
 
+// What a type name coerces to, once its class is known (avm2_coerce_to_type_mn).
+typedef enum Avm2CoerceKind
+{
+	AVM2_COERCE_UNRESOLVED = 0,  // not looked up yet, or the class does not exist yet
+	AVM2_COERCE_ANY,             // `*`
+	AVM2_COERCE_VOID,            // the return type of most methods
+	AVM2_COERCE_OBJECT,
+	AVM2_COERCE_INT,
+	AVM2_COERCE_UINT,
+	AVM2_COERCE_NUMBER,
+	AVM2_COERCE_BOOLEAN,
+	AVM2_COERCE_STRING,
+	AVM2_COERCE_CLASS,           // any other class or interface
+} Avm2CoerceKind;
+
+// One entry per multiname of a file. `kind` and `cls` are final once set (the domain
+// is append-only). `pass` is the class of the last object that passed the test for
+// this name (AVM2_COERCE_CLASS only, else NULL): an object of exactly that class passes
+// again, because a class never changes its superclass or its interfaces.
+typedef struct Avm2CoerceEntry
+{
+	const Avm2Class* pass;
+	Avm2Class* cls;                // NULL for `*`, `void` and an unresolved name
+	uint32_t kind;  // Avm2CoerceKind
+} Avm2CoerceEntry;
+
 struct Avm2AbcFileRt
 {
 	const Avm2AbcFileData* data;
@@ -830,6 +856,8 @@ struct Avm2AbcFileRt
 	// resolutions are cached (a type name is transiently unresolvable during
 	// its own cinit; the domain is append-only so a non-NULL hit is permanent).
 	Avm2Class** coerce_class_memo;
+	// Coercions by type name (never NULL; sized to data->multiname_count, at least 1).
+	Avm2CoerceEntry* coerce_table;
 	// (method_index -> synthetic activation class) for NewActivation. avmplus
 	// mints ONE sealed+final class per method at verify time (Ruffle
 	// verify.rs create_activation_class / Class::for_activation), so the class

@@ -1954,16 +1954,35 @@ Avm2Value avm2_coerce_to_class(Avm2Context* ctx, Avm2Class* cls, Avm2Value v)
 	                 dbg, cq);
 }
 
-Avm2Value avm2_coerce_to_type_mn(Avm2Context* ctx, Avm2AbcFileRt* file,
-                                 uint32_t mn_idx, Avm2Value v)
+// Remember what `mn_idx` names, now that its class is known.
+static void coerce_table_fill(Avm2Context* ctx, Avm2CoerceEntry* t, Avm2Class* cls)
 {
-	if (mn_idx == 0) return v;  // any
+	const Avm2Builtins* b = &ctx->builtins;
+	t->cls = cls;
+	t->kind = cls == b->int_class     ? AVM2_COERCE_INT
+	        : cls == b->uint_class    ? AVM2_COERCE_UINT
+	        : cls == b->number_class  ? AVM2_COERCE_NUMBER
+	        : cls == b->boolean_class ? AVM2_COERCE_BOOLEAN
+	        : cls == b->string_class  ? AVM2_COERCE_STRING
+	        : cls == b->object_class  ? AVM2_COERCE_OBJECT
+	                                  : AVM2_COERCE_CLASS;
+}
+
+// The whole rule. Fills the table entry for the short cuts below.
+static Avm2Value coerce_to_type_mn_full(Avm2Context* ctx, Avm2AbcFileRt* file,
+                                        uint32_t mn_idx, Avm2Value v)
+{
 	const char* tn;
 	uint32_t tn_len;
 	avm2_mn_name(file->data, mn_idx, &tn, &tn_len);
-	if (tn_len == 1 && tn[0] == '*') return v;
+	if (tn_len == 1 && tn[0] == '*')
+	{
+		file->coerce_table[mn_idx].kind = AVM2_COERCE_ANY;
+		return v;
+	}
 	if (tn_len == 4 && memcmp(tn, "void", 4) == 0)
 	{
+		file->coerce_table[mn_idx].kind = AVM2_COERCE_VOID;
 		return (v.kind == AVM2_VALUE_UNDEFINED || v.kind == AVM2_VALUE_NULL)
 		       ? avm2_undefined() : v;
 	}
@@ -1979,8 +1998,63 @@ Avm2Value avm2_coerce_to_type_mn(Avm2Context* ctx, Avm2AbcFileRt* file,
 		}
 		return v;
 	}
+	coerce_table_fill(ctx, &file->coerce_table[mn_idx], cls);
 	return avm2_coerce_to_class(ctx, cls, v);
 }
+
+#ifdef AVM2_COERCE_VERIFY
+Avm2Value avm2_coerce_pass_verify(Avm2Context* ctx, Avm2AbcFileRt* file, uint32_t mn_idx,
+                                  Avm2Value v)
+{
+	Avm2Value full = coerce_to_type_mn_full(ctx, file, mn_idx, v);
+	if (full.kind != v.kind || full.null_is_string != v.null_is_string
+	    || memcmp(&full.u, &v.u, sizeof(v.u)) != 0)
+	{
+		avm2_fatal("[AVM2_COERCE_VERIFY] coerce table: the full rule changes the value "
+		           "(mn=%u kind %u -> %u)", mn_idx, v.kind, full.kind);
+	}
+	return v;
+}
+#define COERCE_KEEP(v) avm2_coerce_pass_verify(ctx, file, mn_idx, (v))
+#else
+#define COERCE_KEEP(v) (v)
+#endif
+
+// `v` as a value of the type `mn_idx`. The arms below decide the common kinds from the
+// table; each is what coerce_to_type_mn_full does for them (build -DAVM2_COERCE_VERIFY
+// to run both). Everything else goes to the full rule.
+Avm2Value avm2_coerce_to_type_mn(Avm2Context* ctx, Avm2AbcFileRt* file,
+                                 uint32_t mn_idx, Avm2Value v)
+{
+	if (mn_idx == 0) return v;  // any
+	if (avm2_coerce_keeps(file, mn_idx, v)) return COERCE_KEEP(v);
+	Avm2CoerceEntry* t = &file->coerce_table[mn_idx];
+	if (t->kind == AVM2_COERCE_CLASS)
+	{
+		if (v.kind == AVM2_VALUE_OBJECT)
+		{
+			const Avm2Class* vc = v.u.obj->cls;
+			const Avm2Class* c = vc;
+			while (c != NULL && c != t->cls) c = c->super_class;
+			if (c == NULL)
+			{
+				v = coerce_to_type_mn_full(ctx, file, mn_idx, v);  // interface, or #1034
+			}
+			// The collector frees a catch scope's class with its object, so its
+			// address may come back as another class.
+			if (vc != NULL && !(vc->flags & AVM2_CLASS_FLAG_SYNTH_CATCH)) t->pass = vc;
+			return COERCE_KEEP(v);
+		}
+		if (v.kind == AVM2_VALUE_NULL || v.kind == AVM2_VALUE_UNDEFINED) return avm2_null();
+	}
+	else if (t->kind == AVM2_COERCE_NUMBER && v.kind == AVM2_VALUE_INTEGER)
+	{
+		return avm2_number((double) v.u.i);
+	}
+	if (t->cls != NULL) return avm2_coerce_to_class(ctx, t->cls, v);
+	return coerce_to_type_mn_full(ctx, file, mn_idx, v);
+}
+#undef COERCE_KEEP
 
 // ---------------------------------------------------------------------------
 // swfmodern.Reflect — namespace-blind trait access for injected code

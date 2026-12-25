@@ -345,6 +345,26 @@ Avm2Value avm2_construct_value(Avm2Context* ctx, Avm2Value ctor,
 // mn_idx 0 = any (no coercion). Throws TypeError 1034 on mismatch.
 Avm2Value avm2_coerce_to_type_mn(Avm2Context* ctx, Avm2AbcFileRt* file,
                                  uint32_t mn_idx, Avm2Value v);
+// True if the file's coercion table already shows that `v` has the type `mn_idx` (not 0)
+// and so stays as it is. False says nothing: ask avm2_coerce_to_type_mn.
+static inline bool avm2_coerce_keeps(const Avm2AbcFileRt* file, uint32_t mn_idx, Avm2Value v)
+{
+	const Avm2CoerceEntry* t = &file->coerce_table[mn_idx];
+	switch (t->kind)
+	{
+		case AVM2_COERCE_CLASS:
+			return v.kind == AVM2_VALUE_OBJECT && t->pass != NULL && v.u.obj->cls == t->pass;
+		case AVM2_COERCE_NUMBER:  return v.kind == AVM2_VALUE_NUMBER;
+		case AVM2_COERCE_INT:     return v.kind == AVM2_VALUE_INTEGER;
+		case AVM2_COERCE_UINT:    return v.kind == AVM2_VALUE_INTEGER && v.u.i >= 0;
+		case AVM2_COERCE_BOOLEAN: return v.kind == AVM2_VALUE_BOOL;
+		case AVM2_COERCE_STRING:  return v.kind == AVM2_VALUE_STRING;
+		case AVM2_COERCE_OBJECT:  return v.kind != AVM2_VALUE_UNDEFINED;
+		case AVM2_COERCE_ANY:     return true;
+		case AVM2_COERCE_VOID:    return v.kind != AVM2_VALUE_NULL;
+		default:                  return false;
+	}
+}
 // Coercion by resolved class (NULL class = no coercion).
 Avm2Value avm2_coerce_to_class(Avm2Context* ctx, Avm2Class* cls, Avm2Value v);
 // Resolve a multiname to a class (via file classes/domain/builtins);

@@ -183,6 +183,9 @@ static Avm2AbcFileRt* avm2_abc_load(Avm2Context* ctx, const Avm2AbcFileData* dat
 		memset(file->method_env_class, 0,
 		       data->method_count * sizeof(Avm2Class*));
 	}
+	uint32_t coerce_n = data->multiname_count > 0 ? data->multiname_count : 1;
+	file->coerce_table = avm2_alloc(ctx, coerce_n * sizeof(Avm2CoerceEntry));
+	memset(file->coerce_table, 0, coerce_n * sizeof(Avm2CoerceEntry));
 #ifndef SWF_NO_CLASS_MEMO
 	file->coerce_class_memo =
 		avm2_alloc(ctx, data->multiname_count * sizeof(Avm2Class*));

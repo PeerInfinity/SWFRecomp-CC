@@ -21,68 +21,6 @@
 
 _Static_assert(sizeof(Avm2Value) == 16, "Avm2Value must be 16 bytes (plan §4.2)");
 
-Avm2Value avm2_undefined(void)
-{
-	Avm2Value v = { AVM2_VALUE_UNDEFINED, 0, { 0 } };
-	return v;
-}
-
-Avm2Value avm2_null(void)
-{
-	Avm2Value v = { AVM2_VALUE_NULL, 0, { 0 } };
-	return v;
-}
-
-Avm2Value avm2_null_string(void)
-{
-	Avm2Value v = { AVM2_VALUE_NULL, 1, { 0 } };
-	return v;
-}
-
-Avm2Value avm2_bool(bool b)
-{
-	Avm2Value v = { AVM2_VALUE_BOOL, 0, { 0 } };
-	v.u.b = b;
-	return v;
-}
-
-Avm2Value avm2_integer(int32_t i)
-{
-	Avm2Value v = { AVM2_VALUE_INTEGER, 0, { 0 } };
-	v.u.i = i;
-	return v;
-}
-
-Avm2Value avm2_number(double d)
-{
-	Avm2Value v = { AVM2_VALUE_NUMBER, 0, { 0 } };
-	v.u.d = d;
-	return v;
-}
-
-Avm2Value avm2_uint_value(uint32_t u)
-{
-	if (u <= 0x7fffffffu)
-	{
-		return avm2_integer((int32_t) u);
-	}
-	return avm2_number((double) u);
-}
-
-Avm2Value avm2_string(const Avm2String* s)
-{
-	Avm2Value v = { AVM2_VALUE_STRING, 0, { 0 } };
-	v.u.str = s;
-	return v;
-}
-
-Avm2Value avm2_object_value(Avm2Object* obj)
-{
-	Avm2Value v = { AVM2_VALUE_OBJECT, 0, { 0 } };
-	v.u.obj = obj;
-	return v;
-}
-
 const Avm2String* avm2_string_new(Avm2Context* ctx, const char* utf8, uint32_t len)
 {
 	Avm2String* s = avm2_alloc(ctx, sizeof(Avm2String) + len + 1);
@@ -294,6 +232,8 @@ bool avm2_string_equals(const Avm2String* a, const Avm2String* b)
 
 uint32_t avm2_f64_to_wrapping_u32(double n)
 {
+	// Below 2^63 the cast truncates exactly, and its low 32 bits are the answer.
+	if (n > -9.2e18 && n < 9.2e18) return (uint32_t) (int64_t) n;
 	if (!isfinite(n)) return 0;
 	double t = trunc(n);
 	double r = fmod(t, 4294967296.0);
@@ -970,9 +910,12 @@ Avm2Value avm2_op_add_values(Avm2Context* ctx, Avm2Value a, Avm2Value b)
 		}
 		return avm2_number((double) sum);
 	}
-	if (a.kind == AVM2_VALUE_NUMBER && b.kind == AVM2_VALUE_NUMBER)
+	if ((a.kind == AVM2_VALUE_NUMBER || a.kind == AVM2_VALUE_INTEGER)
+	    && (b.kind == AVM2_VALUE_NUMBER || b.kind == AVM2_VALUE_INTEGER))
 	{
-		return avm2_number(a.u.d + b.u.d);
+		double x = a.kind == AVM2_VALUE_INTEGER ? (double) a.u.i : a.u.d;
+		double y = b.kind == AVM2_VALUE_INTEGER ? (double) b.u.i : b.u.d;
+		return avm2_number(x + y);
 	}
 	if (avm2_value_is_xmlish(a) && avm2_value_is_xmlish(b))
 	{

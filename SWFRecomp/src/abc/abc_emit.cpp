@@ -1132,6 +1132,8 @@ namespace abc
 		int scope_cut = 0;
 		// CallProperty: early-bound int/uint convert method, SlotSpecResult::int_convert.
 		int int_convert = 0;
+		// Add: an operand is a String as far as the types tell (SlotSpecResult::add_str).
+		bool add_str = false;
 	};
 
 	// The `*_test` inline for a comparison opcode (returns a plain int rather
@@ -1730,15 +1732,18 @@ namespace abc
 			case IrOpcode::irname: \
 				out << "\tsp--; stk[sp - 1] = " helper "(act, stk[sp - 1], stk[sp]);" << endl; \
 				return true;
-			// `add` keeps the generic op — it may concatenate strings or run
-			// valueOf, so there is no unconditionally-equivalent fast arm.
-			BINOP(Add, "avm2_op_add")
+			case IrOpcode::Add:
+				// Same result either way; the inline arms are for numbers, so a string
+				// concatenation is not worth their code.
+				out << "\tsp--; stk[sp - 1] = " << (os.add_str ? "avm2_op_add" : "avm2_op_add_fast")
+				    << "(act, stk[sp - 1], stk[sp]);" << endl;
+				return true;
 			BINOP(Subtract, "avm2_op_subtract_fast")
 			BINOP(Multiply, "avm2_op_multiply_fast")
 			BINOP(Divide, "avm2_op_divide_fast")
 			BINOP(Modulo, "avm2_op_modulo")
-			BINOP(AddI, "avm2_op_add_i")
-			BINOP(SubtractI, "avm2_op_subtract_i")
+			BINOP(AddI, "avm2_op_add_i_fast")
+			BINOP(SubtractI, "avm2_op_subtract_i_fast")
 			BINOP(MultiplyI, "avm2_op_multiply_i")
 			BINOP(BitAnd, "avm2_op_bitand")
 			BINOP(BitOr, "avm2_op_bitor")
@@ -1766,8 +1771,8 @@ namespace abc
 			UNOP(BitNot, "avm2_op_bitnot")
 			UNOP(Increment, "avm2_op_increment_fast")
 			UNOP(Decrement, "avm2_op_decrement_fast")
-			UNOP(IncrementI, "avm2_op_increment_i")
-			UNOP(DecrementI, "avm2_op_decrement_i")
+			UNOP(IncrementI, "avm2_op_increment_i_fast")
+			UNOP(DecrementI, "avm2_op_decrement_i_fast")
 			UNOP(TypeOf, "avm2_op_typeof")
 			UNOP(ConvertS, "avm2_op_convert_s")
 			UNOP(CoerceO, "avm2_op_coerce_o")
@@ -1806,19 +1811,19 @@ namespace abc
 #undef MOPS_STORE
 
 			case IrOpcode::IncLocal:
-				out << "\tloc[" << op.arg1 << "] = avm2_op_increment(act, loc["
+				out << "\tloc[" << op.arg1 << "] = avm2_op_increment_fast(act, loc["
 				    << op.arg1 << "]);" << endl;
 				return true;
 			case IrOpcode::DecLocal:
-				out << "\tloc[" << op.arg1 << "] = avm2_op_decrement(act, loc["
+				out << "\tloc[" << op.arg1 << "] = avm2_op_decrement_fast(act, loc["
 				    << op.arg1 << "]);" << endl;
 				return true;
 			case IrOpcode::IncLocalI:
-				out << "\tloc[" << op.arg1 << "] = avm2_op_increment_i(act, loc["
+				out << "\tloc[" << op.arg1 << "] = avm2_op_increment_i_fast(act, loc["
 				    << op.arg1 << "]);" << endl;
 				return true;
 			case IrOpcode::DecLocalI:
-				out << "\tloc[" << op.arg1 << "] = avm2_op_decrement_i(act, loc["
+				out << "\tloc[" << op.arg1 << "] = avm2_op_decrement_i_fast(act, loc["
 				    << op.arg1 << "]);" << endl;
 				return true;
 
@@ -1829,19 +1834,19 @@ namespace abc
 			case IrOpcode::CoerceB:
 				out << (elideCoerce
 					? "\tstk[sp - 1] = avm2_coerce_verify_b(act, stk[sp - 1]);"
-					: "\tstk[sp - 1] = avm2_bool(avm2_coerce_to_boolean(stk[sp - 1]));")
+					: "\tstk[sp - 1] = avm2_bool(avm2_to_boolean_fast(stk[sp - 1]));")
 				    << endl;
 				return true;
 			case IrOpcode::CoerceD:
 				out << (elideCoerce
 					? "\tstk[sp - 1] = avm2_coerce_verify_d(act, stk[sp - 1]);"
-					: "\tstk[sp - 1] = avm2_number(avm2_coerce_to_number(act->ctx, stk[sp - 1]));")
+					: "\tstk[sp - 1] = avm2_number(avm2_to_number_fast(act->ctx, stk[sp - 1]));")
 				    << endl;
 				return true;
 			case IrOpcode::CoerceI:
 				out << (elideCoerce
 					? "\tstk[sp - 1] = avm2_coerce_verify_i(act, stk[sp - 1]);"
-					: "\tstk[sp - 1] = avm2_integer(avm2_coerce_to_i32(act->ctx, stk[sp - 1]));")
+					: "\tstk[sp - 1] = avm2_integer(avm2_to_i32_fast(act->ctx, stk[sp - 1]));")
 				    << endl;
 				return true;
 			case IrOpcode::CoerceU:
@@ -1861,7 +1866,7 @@ namespace abc
 					out << "\tstk[sp - 1] = avm2_coerce_verify_mn(act, stk[sp - 1], "
 					    << op.arg1 << ");" << endl;
 				else
-					out << "\tstk[sp - 1] = avm2_op_coerce(act, stk[sp - 1], "
+					out << "\tstk[sp - 1] = avm2_op_coerce_fast(act, stk[sp - 1], "
 					    << op.arg1 << ");" << endl;
 				return true;
 			case IrOpcode::IsType:
@@ -2023,6 +2028,10 @@ namespace abc
 		// frames. The runtime value cannot tell (int, uint and Number share a
 		// class there), so the static type is passed on (avm2_op_call_int_convert).
 		std::vector<char> int_convert;
+		// At an Add: an operand has the static type String, or comes from such an Add.
+		// Only a choice between two equal helpers: a String may be null, so this is no
+		// proof of the kind and never feeds a type.
+		std::vector<char> add_str;
 	};
 	// --- Step-0 census for the typed-value levers (temp tool, env-gated:
 	// SWF_CENSUS_TYPEDOPS=<csv path>). Read-only: it reports the static operand
@@ -2222,6 +2231,7 @@ namespace abc
 		R.store_coerce_mn.assign(body.ir.ops.size(), 0);
 		R.find_scope_cut.assign(body.ir.ops.size(), 0);
 		R.int_convert.assign(body.ir.ops.size(), 0);
+		R.add_str.assign(body.ir.ops.size(), 0);
 		std::vector<int>& spec = R.slot;
 		if (!body.verified) return R;
 		// A/B baseline toggles (interleaved before/after measurement):
@@ -2309,7 +2319,7 @@ namespace abc
 		// — reset at branch-target merges below).
 		// `conv`: result of an `int(x)` (1) / `uint(x)` (2) conversion call. Kept
 		// apart from `type` so that it never feeds the coerce elision.
-		struct SV { bool is_this = false; int fp_mn = -1; int cls = -1; TV type; char conv = 0; };
+		struct SV { bool is_this = false; int fp_mn = -1; int cls = -1; TV type; char conv = 0; bool from_str = false; };
 		std::vector<SV> st;
 		auto pop = [&]() -> SV { if (st.empty()) return SV{}; SV v = st.back(); st.pop_back(); return v; };
 		auto push = [&](SV v) { st.push_back(v); };
@@ -2706,7 +2716,11 @@ namespace abc
 			{
 				auto numeric = [](TK k) { return k == TK_INT || k == TK_UINT || k == TK_NUM; };
 				bool both = numeric(peek(0).type.k) && numeric(peek(1).type.k);
-				pop(); pop(); SV r; if (both) r.type = TV{ TK_NUM }; push(r);
+				auto stringish = [](const SV& v) { return v.type.k == TK_STR || v.from_str; };
+				bool str = stringish(peek(0)) || stringish(peek(1));
+				if (str) R.add_str[i] = 1;
+				pop(); pop(); SV r; if (both) r.type = TV{ TK_NUM };
+				r.from_str = str; push(r);
 				continue;
 			}
 			if (op.op == IrOpcode::CallPropVoid && !mnLazyNs(abc, op.arg1)
@@ -2946,7 +2960,10 @@ namespace abc
 		       spec.fused_slot.assign(body.ir.ops.size(), -1);
 		       spec.findstatic_cls.assign(body.ir.ops.size(), -1);
 		       spec.store_slot.assign(body.ir.ops.size(), -1);
-		       spec.store_coerce_mn.assign(body.ir.ops.size(), 0); }
+		       spec.store_coerce_mn.assign(body.ir.ops.size(), 0);
+		       spec.find_scope_cut.assign(body.ir.ops.size(), 0);
+		       spec.int_convert.assign(body.ir.ops.size(), 0);
+		       spec.add_str.assign(body.ir.ops.size(), 0); }
 
 		// Compare→branch fusion (structural — independent of the type
 		// lattice). The ABC verifier splits every compare-and-branch bytecode
@@ -3250,6 +3267,7 @@ namespace abc
 			os.cmp_target = cmp_target[i];
 			os.op_skip = op_skip[i] != 0;
 			os.scope_cut = spec.find_scope_cut[i];
+			os.add_str = spec.add_str[i] != 0;
 			// Class / script initializers run in avmplus's interpreter, which
 			// dispatches on the value and never early-binds to int / uint.
 			os.int_convert = bc.interp_mode ? 0 : spec.int_convert[i];

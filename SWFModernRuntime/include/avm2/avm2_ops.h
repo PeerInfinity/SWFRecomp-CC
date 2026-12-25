@@ -634,8 +634,8 @@ static inline int avm2_op_strictequals_test(Avm2Activation* act, Avm2Value a, Av
 
 // Arithmetic. subtract/multiply/divide/modulo/increment/decrement/negate are
 // to_number-of-both by spec (never string-concatenating, never dispatching),
-// so inlining the numeric widening is equivalent for all inputs. `add` is NOT
-// here: it may concatenate or call valueOf, so it keeps its generic op.
+// so inlining the numeric widening is equivalent for all inputs. `add` and the
+// int operators have their own arms below.
 #define AVM2_DEFINE_ARITH(name, aop)                                          \
 	static inline Avm2Value avm2_op_##name##_fast(Avm2Activation* act,        \
 	                                              Avm2Value a, Avm2Value b)   \
@@ -672,6 +672,80 @@ AVM2_DEFINE_UNARY_ARITH(increment, +)
 AVM2_DEFINE_UNARY_ARITH(decrement, -)
 #undef AVM2_DEFINE_UNARY_ARITH
 
+// add. int + int stays first: it is the most frequent pair, and it is the only one
+// whose result is an INTEGER (a Number when the sum does not fit). The other numeric
+// pairs are a Number: avm2_op_add_values coerces both to a primitive (themselves) and
+// adds them as Numbers. Strings, XML and objects go to the generic op.
+static inline Avm2Value avm2_op_add_fast(Avm2Activation* act, Avm2Value a, Avm2Value b)
+{
+#ifndef AVM2_HOTLOOP_PROF  // the profile counts operand kinds in the generic op
+	if (a.kind == AVM2_VALUE_INTEGER && b.kind == AVM2_VALUE_INTEGER)
+	{
+		int32_t s;
+		Avm2Value r = __builtin_add_overflow(a.u.i, b.u.i, &s)
+			? avm2_number((double) a.u.i + (double) b.u.i) : avm2_integer(s);
+		AVM2_ARITH_CHECK_VAL("add", r, avm2_op_add(act, a, b));
+		return r;
+	}
+	if (avm2_both_numeric(a, b))
+	{
+		double x = a.kind == AVM2_VALUE_INTEGER ? (double) a.u.i : a.u.d;
+		double y = b.kind == AVM2_VALUE_INTEGER ? (double) b.u.i : b.u.d;
+		Avm2Value r = avm2_number(x + y);
+		AVM2_ARITH_CHECK_VAL("add", r, avm2_op_add(act, a, b));
+		return r;
+	}
+#endif
+	return avm2_op_add(act, a, b);
+}
+
+// int operators: the arm for int operands; anything else is coerced by the generic op.
+// Only the counting operators are inline. The bit operators stay calls (with an int arm
+// of their own in avm2_ops.c): inline they add 10 % to the compile time of a large movie.
+static inline int32_t avm2_to_i32_fast(Avm2Context* ctx, Avm2Value v)
+{
+	return v.kind == AVM2_VALUE_INTEGER ? v.u.i : avm2_coerce_to_i32(ctx, v);
+}
+
+static inline uint32_t avm2_to_u32_fast(Avm2Context* ctx, Avm2Value v)
+{
+	return v.kind == AVM2_VALUE_INTEGER ? (uint32_t) v.u.i : avm2_coerce_to_u32(ctx, v);
+}
+
+#define AVM2_DEFINE_INT_BINOP(name, expr)                                     \
+	static inline Avm2Value avm2_op_##name##_fast(Avm2Activation* act,        \
+	                                              Avm2Value a, Avm2Value b)   \
+	{                                                                         \
+		if (a.kind == AVM2_VALUE_INTEGER && b.kind == AVM2_VALUE_INTEGER)     \
+		{                                                                     \
+			uint32_t x = (uint32_t) a.u.i, y = (uint32_t) b.u.i;              \
+			Avm2Value r = expr;                                               \
+			AVM2_ARITH_CHECK_VAL(#name, r, avm2_op_##name(act, a, b));        \
+			return r;                                                         \
+		}                                                                     \
+		return avm2_op_##name(act, a, b);                                     \
+	}
+AVM2_DEFINE_INT_BINOP(add_i, avm2_integer((int32_t) (x + y)))
+AVM2_DEFINE_INT_BINOP(subtract_i, avm2_integer((int32_t) (x - y)))
+#undef AVM2_DEFINE_INT_BINOP
+
+#define AVM2_DEFINE_INT_UNOP(name, expr)                                      \
+	static inline Avm2Value avm2_op_##name##_fast(Avm2Activation* act,        \
+	                                              Avm2Value a)                \
+	{                                                                         \
+		if (a.kind == AVM2_VALUE_INTEGER)                                     \
+		{                                                                     \
+			uint32_t x = (uint32_t) a.u.i;                                    \
+			Avm2Value r = avm2_integer((int32_t) (expr));                     \
+			AVM2_ARITH_CHECK_VAL(#name, r, avm2_op_##name(act, a));           \
+			return r;                                                         \
+		}                                                                     \
+		return avm2_op_##name(act, a);                                        \
+	}
+AVM2_DEFINE_INT_UNOP(increment_i, x + 1u)
+AVM2_DEFINE_INT_UNOP(decrement_i, x - 1u)
+#undef AVM2_DEFINE_INT_UNOP
+
 // Boolean negation (`not`): coerce_to_boolean of the operand, inverted.
 static inline Avm2Value avm2_op_not_fast(Avm2Activation* act, Avm2Value a)
 {
@@ -686,6 +760,29 @@ static inline Avm2Value avm2_op_not_fast(Avm2Activation* act, Avm2Value a)
 
 // Coercions.
 Avm2Value avm2_op_coerce(Avm2Activation* act, Avm2Value v, uint32_t mn_idx);
+// The same, with the hit on the file's coercion table inlined: an object whose class
+// is the one that passed last under this name. It covers the exact class, a subclass
+// at any depth and an interface. Null, a class change and every other type take the
+// call, which decides the common cases from the same table.
+#ifdef AVM2_COERCE_VERIFY
+Avm2Value avm2_coerce_pass_verify(Avm2Context* ctx, Avm2AbcFileRt* file, uint32_t mn_idx,
+                                  Avm2Value v);
+#endif
+static inline Avm2Value avm2_op_coerce_fast(Avm2Activation* act, Avm2Value v, uint32_t mn_idx)
+{
+#ifndef AVM2_HOTLOOP_PROF  // the profile counts coerces in the generic op
+	const Avm2Class* pass = act->file->coerce_table[mn_idx].pass;
+	if (v.kind == AVM2_VALUE_OBJECT && pass != NULL && v.u.obj->cls == pass)
+	{
+#ifdef AVM2_COERCE_VERIFY
+		return avm2_coerce_pass_verify(act->ctx, act->file, mn_idx, v);
+#else
+		return v;
+#endif
+	}
+#endif
+	return avm2_op_coerce(act, v, mn_idx);
+}
 Avm2Value avm2_op_coerce_s(Avm2Activation* act, Avm2Value v);   // null/undef → null
 Avm2Value avm2_op_convert_s(Avm2Activation* act, Avm2Value v);  // always string
 Avm2Value avm2_op_coerce_o(Avm2Activation* act, Avm2Value v);   // undef → null
