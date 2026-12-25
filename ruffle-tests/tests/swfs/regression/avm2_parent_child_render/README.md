@@ -76,10 +76,10 @@ and not the bounding box.
 
 ## Image tolerance
 
-`max_outliers = 400` at `tolerance = 0`. The circles are curve-flattened at
-recompile time, so a few dozen edge channels differ from Ruffle's own
-tessellation + AA (96 on the reference run). That is two orders of magnitude
-below what this comparison exists to catch: a missing child circle costs ~23000.
+The picture is Flash Player 32's (Linux, HIGH), so the row uses `tolerance = 2` and
+`max_outliers = 1000`. About 900 channels are off, most of them on the child's circle: the
+fills of a loaded movie are not scanned as Flash does at HIGH. A missing child circle
+costs far more (about 34000).
 
 ## Regenerate
 
@@ -90,5 +90,4 @@ below what this comparison exists to catch: a missing child circle costs ~23000.
     mkdir -p /tmp/fetch/armorgames.com && cp child.swf /tmp/fetch/armorgames.com/
     RUFFLE_LOCAL_FETCH_DIR=/tmp/fetch ~/CC/ruffle/target/release/exporter \
         test.swf out.png -s -f 6 --trace-log output.txt
-    RUFFLE_LOCAL_FETCH_DIR=/tmp/fetch ~/CC/ruffle/target/release/exporter \
-        test.swf output.expected.png -s -f 1 --skipframes 5
+    # picture: tools/flash-oracle/direct_shot.py (plays the movie in place, so it finds child.swf)

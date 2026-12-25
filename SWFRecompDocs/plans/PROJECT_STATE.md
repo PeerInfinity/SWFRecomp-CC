@@ -82,7 +82,7 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
   bitmap sampler (with CPU-built mips) for fills, AVM2 `Bitmap` objects and AVM1 `attachBitmap`. Earlier: drawing-API and
   timeline HIGH curve flatten 0.01 px, LOW field-local pen, HIGH text coverage, the LOW stroke raster, seams.
 - 104 goldens are FP32-corrected through `ruffle-tests/flash_fixes/fixes.json`.
-- Flash-exact HIGH AA stays MEASURED NO-GO (s29). The residual convex stroke excess is NO-GO (s30).
+- Flash-exact HIGH AA: DONE in s32 for fills and strokes in graded builds (the s29 NO-GO measured 16 samples, not Flash's grid; `NO_GO_REGISTER.md` §1b). The residual convex stroke excess is NO-GO (s30).
 
 ### Trajectory
 
@@ -124,7 +124,7 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
   - FlashType `acid-textfield`;
   - GPU display-filter growth;
   - the device-text rows from an unreproducible Windows host;
-  - Flash-exact HIGH AA as a renderer change (MEASURED s29: 0 flips, −11 passes).
+  - Flash-exact HIGH AA for text, mask edges and real-time builds (fills and strokes: DONE in s32).
 - **Infra/perf:**
   - the AVM2 nursery/generational allocator (ceiling <1.10x), inline slots, quadtree pooling;
   - GC mid-method (use-after-free);
@@ -142,7 +142,7 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
 
 - **State:** The game is playable natively and in the browser. Level completion and death/retry work. Episodes 0–2 (levels 0–4) have routes that are byte-identical across Ruffle exporter, native and browser (s26–s27). Since s28 the work is pixel parity against **Flash 32**: the thin-stroke snap rule (`09b2c9130`), the drawing-API stroke snap (`e81d27317`), and the cap/corner rule for snapped strokes plus signed noScale width (`03527a3f8`, 2026-11-26). N's ep1 pixel diff improves on every tick.
 - **Status:** PARKED at its stroke floor (s29). `n-seam-caps` (`faeaaba4b`, 2026-11-26) landed the seam rule — Flash caps a closed seam only when snapping separates its ends, else joins — and it was N-NEUTRAL on ep1 (the expected gain was phase luck). w3 (`2d40d3799`) made wide un-snappable drawing-API seams joins again.
-- **Next step:** none funded. The remaining N stroke residue is AA granularity; Flash-exact HIGH AA was measured NO-GO in s29 (`NO_GO_REGISTER.md` §1b), so the ladder reopens only on that criterion or a new N-specific measurement.
+- **Next step:** none funded. The remaining N stroke residue is AA granularity; Flash-exact HIGH AA exists since s32, in graded builds only: it costs 14 to 26 ms of CPU per frame for 300 moving shapes (`NO_GO_REGISTER.md` §1b), so the ladder reopens on a cheaper scan or a new N-specific measurement.
 - **Ruled out:**
   - "A closed stroke seam is a join." Flash caps it (arc `polish-sweep-arc.md` §29.2; n-join-disc).
   - Moving the quad ends to place snapped corners. It cracked corners, and the ledger caught it (n-join-disc §3.1).

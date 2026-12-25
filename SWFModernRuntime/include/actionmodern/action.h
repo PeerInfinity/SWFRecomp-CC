@@ -913,6 +913,7 @@ typedef struct {
 	u32 raw_n;
 	u32 raw_style;             // cap / join codes + miter limit, see renderer.h
 	const StrokeOutline* line_hole;  // painted from its outline (actionDrawingHolePost)
+	int last_path;             // the clip's last one (renderer_hq_group)
 } DrawingRenderInfo;
 
 // Non-zero union of a stroke triangle soup (translucent drawing-API strokes);

@@ -9868,7 +9868,7 @@ typedef struct
 	float    grad_focal;
 	uint8_t  grad_ramp[256 * 4];
 	float    grad_fwd16[16];
-	float    grad_inv2d[6];
+	double   grad_inv2d[6];
 	uint32_t* bmp_px;               // owned snapshot, premultiplied 0xAARRGGBB
 	uint32_t bmp_w, bmp_h;
 	float    bmp_matrix[6];
@@ -9889,7 +9889,7 @@ typedef struct
 	float    grad_focal;
 	uint8_t  grad_ramp[256 * 4];    // RGBA8, always sRGB (gradient_ramp.h)
 	float    grad_fwd16[16];        // GPU: col-major, gradient[-16384,16384] -> local twips
-	float    grad_inv2d[6];         // CPU: local twips -> UV[0,1] (normalized inverse)
+	double   grad_inv2d[6];         // CPU: local twips -> UV[0,1] (normalized inverse)
 	// bitmap (fill_kind==3) — s16 P5. Ruffle graphics.rs begin_bitmap_fill
 	// stores FillStyle::Bitmap { matrix: user_matrix * scale(20,20) }, i.e. the
 	// SWF fill matrix maps a 20-twips-per-texel bitmap space to shape twips —
@@ -9950,7 +9950,7 @@ typedef struct Avm2GraphicsExt
 	float    cgf;                   // focal
 	uint8_t  cramp[256 * 4];
 	float    cfwd16[16];
-	float    cinv2d[6];
+	double   cinv2d[6];
 	// current bitmap fill (cur_fill==3), owned snapshot; see Avm2GfxPath
 	uint32_t* cbmp_px;
 	uint32_t cbmp_w, cbmp_h;
@@ -11069,7 +11069,7 @@ static void gfx_gen_ramp(const uint32_t* colors, const float* alphas,
 // [-16384,16384] -> local twips: fill grad_fwd16 (GPU) and grad_inv2d (CPU: the
 // normalized inverse local-twips -> UV[0,1], mirroring render_webgpu.c's dynamic
 // gradient norm_inv).
-static void gfx_set_gradient_matrix(float* fwd16, float* inv2d, float a, float b,
+static void gfx_set_gradient_matrix(float* fwd16, double* inv2d, float a, float b,
                                     float c, float d, float tx, float ty)
 {
 	memset(fwd16, 0, 16 * sizeof(float));
@@ -11086,9 +11086,9 @@ static void gfx_set_gradient_matrix(float* fwd16, float* inv2d, float a, float b
 		ity = ((double) b * tx - (double) a * ty) * inv;
 	}
 	double s = 1.0 / 32768.0;
-	inv2d[0] = (float) (ia * s); inv2d[1] = (float) (ib * s);
-	inv2d[2] = (float) (ic * s); inv2d[3] = (float) (id * s);
-	inv2d[4] = (float) (itx * s + 0.5); inv2d[5] = (float) (ity * s + 0.5);
+	inv2d[0] = ia * s; inv2d[1] = ib * s;
+	inv2d[2] = ic * s; inv2d[3] = id * s;
+	inv2d[4] = itx * s + 0.5; inv2d[5] = ity * s + 0.5;
 }
 
 // Build a CPU-raster fill descriptor from a finalized path's fill style.
@@ -12469,6 +12469,29 @@ static int gfx_culling_mode(const Avm2String* c)
 	return 0;
 }
 
+// The scan's path (LowqRawPath): each triangle a closed contour, all of one
+// orientation, filled non-zero, so overlapping ones do not cancel.
+static void gfx_triangles_raw(Avm2GfxPath* p)
+{
+#if HIGH_SCAN && MSAA_SAMPLES != 1   // LOW: not checked against Flash
+	p->winding = 1;
+	for (uint32_t t = 0; t + 3 <= p->fill_vert_count; t += 3)
+	{
+		const float* v = p->fill_verts + t * 2;
+		// A triangle with a NaN corner is not drawn (the String cases of the golden).
+		if (!isfinite(v[0] + v[1] + v[2] + v[3] + v[4] + v[5])) continue;
+		const double o = ((double) v[2] - v[0]) * ((double) v[5] - v[1]) - ((double) v[3] - v[1]) * ((double) v[4] - v[0]);
+		const int b = o < 0.0 ? 2 : 1, c = 3 - b;
+		lowq_raw_add(&p->raw, 5.0f, v[0], v[1]);
+		lowq_raw_add(&p->raw, 2.0f, v[2 * b], v[2 * b + 1]);
+		lowq_raw_add(&p->raw, 2.0f, v[2 * c], v[2 * c + 1]);
+		lowq_raw_close(&p->raw);
+	}
+#else
+	(void) p;
+#endif
+}
+
 // Every vertex counts towards the bounds, whether a triangle uses it or not,
 // culled or drawn, with no fill and no line too (FP32 capture,
 // regression/avm2_draw_triangles_bounds). The current line strokes each drawn
@@ -12544,6 +12567,7 @@ static void gfx_append_triangles(Avm2DisplayObjectExt* ext,
 		Avm2GfxPath* p = gfx_new_fill_path(g);
 		p->fill_verts = out;
 		p->fill_vert_count = vc;
+		gfx_triangles_raw(p);
 	}
 	else free(out);
 	if (tris != NULL)
@@ -21899,6 +21923,7 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 	(void) alpha;
 	uint32_t cxid = avm2_alloc_cx_slot();
 
+	renderer_hq_group(context, 1);
 	for (uint32_t i = 0; i < g->path_count; i++)
 	{
 		Avm2GfxPath* p = &g->paths[i];
@@ -21948,7 +21973,7 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 				// LOW scans a holed outline (stroke_outline.h) from its path too.
 				renderer_lowq_stroke_path(context, (const float (*)[3]) p->raw.v, p->raw.n,
 				                          p->ldecl_twips, p->lflags,
-				                          gfx_lowq_stroke_style(p),
+				                          gfx_lowq_stroke_style(p) | (p->outline.hole ? 0x80u : 0u),
 				                          ln);
 			}
 			// The stroke's own fill style (lineGradientStyle / lineBitmapStyle
@@ -21972,6 +21997,7 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 				                   p->lr, p->lg, p->lb, p->la, xid, cxid);
 		}
 	}
+	renderer_hq_group(context, 0);
 }
 
 // avm2_text.c: layout-engine glyph collection (field-local twips placements).
@@ -24406,7 +24432,25 @@ static void avm2_lowq_tsnap(Avm2Object* obj, const Avm2DisplayObjectExt* ext,
 	g_avm2_tsnap_acc[1] += dy;
 }
 
+#if HIGH_SCAN
+// The HIGH scan rounds a cacheAsBitmap object as in a layer (render_webgpu.c hqs_cached).
+static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
+                             const Mat* parent_world, double parent_alpha,
+                             const Avm2Cx* parent_cx);
 static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
+                             const Mat* parent_world, double parent_alpha,
+                             const Avm2Cx* parent_cx)
+{
+	const Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
+	const int cached = ext != NULL && ext->filter_count == 0 && avm2_is_bitmap_cached(obj, ext);
+	if (cached) renderer_hq_cached(1);
+	avm2_render_node_in(ctx, obj, parent_world, parent_alpha, parent_cx);
+	if (cached) renderer_hq_cached(-1);
+}
+#else
+#define avm2_render_node_in avm2_render_node
+#endif
+static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
                              const Mat* parent_world, double parent_alpha,
                              const Avm2Cx* parent_cx)
 {

@@ -1722,7 +1722,7 @@ any STALE entry against Flash before re-applying it, and delete any UPSTREAMED e
 | w3 seam join `2d40d3799` (wide seams that cannot snap build a join) | 0 | `movieclip_line_gradient_style` 773 → 614 (FP32 −111) | FP32 LOW LNX + WIN |
 
 **Measured NO-GO:** Flash-exact HIGH AA as a renderer change (w1-aa-sizing): 0 of 10 failing HIGH rows flip, −7
-Flash-golden −4 regression passes; 130/140 failing rows are LOW. Reopen criterion: register §1b.
+Flash-golden −4 regression passes; 130/140 failing rows are LOW. Reopen criterion: register §1b. *(HIGH AA: overturned in s32 for fills and strokes, `NO_GO_REGISTER.md` §1b.)*
 
 ### Flash fixes at closeout (`ruffle-tests/flash_fixes/fixes.json`, 93 entries; +31 in s29)
 
@@ -1806,7 +1806,7 @@ Kept as Ruffle goldens (FP32 WIN ≠ LNX, host-dependent): `visual/filters/bevel
 - LOW: `style_changes_in_html` field-5 y switch; the LOW glyph chord rule (recompiler, M); `acid-scale` tie cost;
   filters LOW (host-dependent goldens: grade vs LNX FP32 only).
 - HIGH: convex stroke excess (NO-GO, measured); Flash-exact HIGH AA (NO-GO s29, register §1b; acid-shapes now
-  passes, so the criterion's example row is gone).
+  passes, so the criterion's example row is gone). *(HIGH AA: overturned in s32 for fills and strokes, `NO_GO_REGISTER.md` §1b.)*
 
 ## 30. Session-31 state of the board (2026-12-24)
 
@@ -1829,7 +1829,7 @@ Trace side and run table: arc §32.
 **Kill switches:** `SWF_BITMAP_MIP=0` (sampler). **Cost to know about:** a `Bitmap` shrunk 2x or more gets its mip levels built on every draw. Measured on a real GPU: about 0.5 ms per draw of a 512 x 512 bitmap (`mip-cost-probe/README.md`, history repo). No game was timed. Caching the levels until the `BitmapData` changes would remove most of it.
 
 **Measured NO-GO** (register §1b): LOW curves at 10 twips; `avm1_color` (needs a surface per cached clip); `bitmapbuttons`; everything that needs 16-sample coverage
-(`graphics_draw_triangles`, `avm2_button`, `acid-mask`, `acid-image`, `acid-scale`).
+(`graphics_draw_triangles`, `avm2_button`, `acid-mask`, `acid-image`, `acid-scale`). *(HIGH AA: overturned in s32 for fills and strokes, `NO_GO_REGISTER.md` §1b.)*
 
 ### Flash fixes at closeout (`ruffle-tests/flash_fixes/fixes.json`, 104 entries)
 

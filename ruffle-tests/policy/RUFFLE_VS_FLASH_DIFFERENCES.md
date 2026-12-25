@@ -2437,3 +2437,25 @@ Flash Player 32 on Linux and on Windows give the same picture for each of these,
 - `text/auto_size/{width,height,return}`, `from_shumway/acid/acid-text-6` (the last frame; `frame5` was not captured), `from_shumway/acid/acid-text-x`: Ruffle's pictures of text at LOW.
 
 Prune criterion for each: the upstream golden equals the capture.
+
+## s32 quality=HIGH: 16 samples on a 4 x 4 grid, not 4 (s32 w4-high-raster, 2026-12-24)
+
+Flash's HIGH draws a shape with its LOW rasteriser on a grid 4 times finer in x and y, averages the colours of the 16 sub-pixels, and cuts the result to a whole level.
+Edge levels are therefore sixteenths, cut: 15, 31, 47 and so on. Ruffle takes 4 samples: 64, 128, 191. **Decision:** match Flash for fills and strokes
+(`hqs_*` in `render_webgpu.c`), in graded builds only. Real-time builds keep 4 samples, because the scan costs 14 to 26 ms of CPU per frame for 300 moving shapes.
+
+- **Evidence:** the Flash golden of `avm2/graphics_draw_triangles` has 0 channels off with this rule, and 19 with exact crossings in x. The report,
+  `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/w4-high-raster-report.md`, lists 87 pictures with a Flash golden: 78 get closer.
+- **Two fills of one shape** share no pixel by blending: every sub-pixel belongs to the topmost one.
+- **Not matched:** text at HIGH (the same grid moved rows away from Flash), the edges of masks, and the fills of loaded movies.
+- **Cached objects** (cacheAsBitmap) go through a transparent surface in Flash, which cuts coverage x colour to a whole level before the composite.
+  We draw them straight to the stage and cut the alpha the same way: `visual/cache_as_bitmap/avm1_color` and `avm2/bitmapdata_draw_cab_quality` are exact.
+- **`regression/avm2_parent_child_render`** had Ruffle's picture as its golden; it has Flash Player 32's now (Linux, `direct_shot.py`, HIGH;
+  `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-4/`).
+
+## s32 `BitmapData.draw` of a linear gradient: exact ties (2026-12-24)
+
+A pixel exactly between two entries of the ramp reads the upper or the lower one by the rounding of Flash's fixed-point walk: 19 bits below one entry, the position of the
+span's first pixel rounded to the nearest, the step per pixel cut. This gives all 1,612 ties of `regression/avm2_gradient_ties` (FP32, Linux and Windows, HIGH and LOW). The spread wraps the entry number, not the position.
+The golden of `regression/avm2_graphics_runtime` (`grad_mid`) was our own old value and is Flash's now. **Open:** AVM1's readback (`bd1_gradient_flush`) uses 18 bits with the start rounded up. That rule misses 17 of 806 ties of
+the probe, but gnash `GradientFillTest` has a turned gradient that only it gets right; no probe has turned boxes yet.

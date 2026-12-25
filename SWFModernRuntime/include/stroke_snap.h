@@ -77,12 +77,22 @@ typedef struct StrokeSnapSrc {
 	void (*post)(float** xy, unsigned* n);
 } StrokeSnapSrc;
 
-// s31 w3-low-residues: at quality=LOW (MSAA_SAMPLES == 1) the renderer scan-
+// s31 w3-low-residues, s32 w4-high-raster: the renderer scan-
 // converts drawing-API fills and strokes from their RAW commands
-// (render_webgpu.c lowq_scan), so each finalized path keeps them: rows of
+// (render_webgpu.c lowq_scan, hqs_*), so each finalized path keeps them: rows of
 // { 5, x, y } moveTo, { 2, x, y } lineTo, { 3, x, y } control + { 4, x, y }
 // anchor, local twips (the path_data commands of a timeline shape).
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// HIGH_SCAN: how HIGH scans (render_webgpu.c, hqs_*): 0 = not at all, 1 = as
+// Flash does, 2 = the same for speed. Off in real-time builds: -DHIGH_SCAN=2
+// (for the generated files too) turns it on there.
+#ifndef HIGH_SCAN
+#ifdef OFFSCREEN_RENDER
+#define HIGH_SCAN 1
+#else
+#define HIGH_SCAN 0
+#endif
+#endif
+#if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN
 #define LOWQ_RAW_PATH 1
 #endif
 typedef struct LowqRawPath {

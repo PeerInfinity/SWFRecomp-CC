@@ -1617,9 +1617,10 @@ namespace SWFRecomp
 						  << "{" << endl
 						  << (current_stroke_centre ? stroke_centre_data.str() : "\t{0}\n")
 						  << "};" << endl;
-		// Raw paths of the fill and stroke runs, for quality=LOW builds only
-		// (see SWF::fill_run_data); weak in the runtime.
-		context.out_draws << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1" << endl
+		// Raw paths of the fill and stroke runs, for builds that scan them:
+		// quality=LOW, and HIGH with HIGH_SCAN (stroke_snap.h; on for
+		// OFFSCREEN_RENDER). See SWF::fill_run_data; weak in the runtime.
+		context.out_draws << "#if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || defined(OFFSCREEN_RENDER) || (HIGH_SCAN + 0)" << endl
 						  << "u32 fill_run_count = " << to_string(current_fill_run) << ";" << endl
 						  << "u32 fill_run_data[" << to_string(current_fill_run ? current_fill_run : 1) << "][6] =" << endl
 						  << "{" << endl

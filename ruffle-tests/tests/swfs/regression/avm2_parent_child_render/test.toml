@@ -1,9 +1,9 @@
 num_frames = 6
 
-# The two circles are curve-flattened, so a handful of edge channels differ
-# from Ruffle's own tessellation + AA. 96 channels moved on the reference run;
-# 400 is ~4x that headroom, and two orders of magnitude below what a MISSING
-# child circle costs (~34000 channels), which is what this comparison is for.
+# Flash Player 32's picture (Linux, HIGH, tools/flash-oracle/direct_shot.py). The child's
+# circle is off by more than 2 levels in about 900 channels: the fills of a loaded movie
+# are not scanned as Flash does at HIGH. A MISSING child circle costs about 34000, which
+# is what this comparison is for.
 [image_comparisons.output]
-tolerance = 0
-max_outliers = 400
+tolerance = 2
+max_outliers = 1000

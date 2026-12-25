@@ -39588,6 +39588,8 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 		if ((path->fill_vert_count == 0 || !path->has_fill) &&
 		    (path->line_vert_count == 0 || !path->has_line)) continue;
 		DrawingRenderInfo* info = &out[count++];
+		if (count > 1) info[-1].last_path = 0;
+		info->last_path = 1;
 		info->fill_verts = path->fill_verts;
 		info->raw = path->raw.n ? (const float (*)[3]) path->raw.v : NULL;
 		info->raw_n = path->raw.n;

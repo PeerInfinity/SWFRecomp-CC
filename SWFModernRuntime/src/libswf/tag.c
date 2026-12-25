@@ -4209,7 +4209,8 @@ static void cab_snap_in_place(DisplayObject* obj, float world[16])
 	// matrix's z column (it multiplies z = 0, so it changes no position; it is
 	// inherited by every child composed from this matrix); vs_main skips the
 	// quality=low vector shift for flagged draws.
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	// The HIGH scan cuts the alpha of such a draw as in a layer (hqs_hash_place).
+#if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN
 	if (obj != NULL && obj->filter_type == 0 && cab_snaps(obj))
 		world[11] = 1.0f;
 #endif
@@ -4238,8 +4239,17 @@ static const float* cab_snap_world(DisplayObject* obj, const float* in,
                                    float out[16])
 {
 	float dx, dy;
+#if HIGH_SCAN && MSAA_SAMPLES != 1   // LOW reads the mark as "skip the shift"
+	// The mark of cab_snap_in_place, for the children composed from `out`.
+	if (obj != NULL && obj->filter_type == 0 && cab_snaps(obj))
+	{
+		memcpy(out, in, 16 * sizeof(float));
+		out[11] = 1.0f;
+		in = out;
+	}
+#endif
 	if (!cab_snap_delta(obj, in, &dx, &dy)) return in;
-	memcpy(out, in, 16 * sizeof(float));
+	if (in != out) memcpy(out, in, 16 * sizeof(float));
 	out[12] += dx;
 	out[13] += dy;
 	cab_tie_exempt(obj, out, dx, dy);
@@ -4265,10 +4275,20 @@ static void cab_snap_root_leaf(SWFAppContext* app_context, DisplayObject* obj)
 	if (obj->transform_id >= baked) return;   // already a dynamic slot
 	const float* src = (const float*)app_context->transform_data + obj->transform_id * 16;
 	float dx, dy;
-	if (!cab_snap_delta(obj, src, &dx, &dy)) return;
+#if HIGH_SCAN && MSAA_SAMPLES != 1
+	const int mark = obj->filter_type == 0;   // as cab_snap_in_place
+#else
+	const int mark = 0;
+#endif
+	if (!cab_snap_delta(obj, src, &dx, &dy))
+	{
+		if (!mark) return;
+		dx = dy = 0.0f;
+	}
 	if (g_next_dynamic_xform_slot >= g_xform_slot_capacity) return;
 	float snapped[16];
 	memcpy(snapped, src, sizeof(snapped));
+	if (mark) snapped[11] = 1.0f;
 	snapped[12] += dx;
 	snapped[13] += dy;
 	cab_tie_exempt(obj, snapped, dx, dy);
@@ -10562,6 +10582,7 @@ static void textfield_glyph_render_cb(const TextFieldGlyphInfo* info, void* user
 // Helper: render a single drawing path (fill + stroke), handling gradients
 static void render_drawing_path(const DrawingRenderInfo* info)
 {
+	renderer_hq_group(context, 1);
 	if (info->fill_count > 0) {
 		renderer_lowq_fill_path(context, info->raw, info->raw_n, 0, info->fill_count);
 		if (info->has_bitmap_fill && info->bitmap_pixels && info->bitmap_matrix) {
@@ -10603,7 +10624,7 @@ static void render_drawing_path(const DrawingRenderInfo* info)
 			if (sv != NULL && sn > 0) { lv = sv; ln = sn; }
 			// LOW scans a holed outline (stroke_outline.h) from its path too.
 			renderer_lowq_stroke_path(context, info->raw, info->raw_n, info->line_decl_twips,
-				info->line_snap_flags, info->raw_style | 0x40u, ln);
+				info->line_snap_flags, info->raw_style | 0x40u | (info->line_hole != NULL ? 0x80u : 0u), ln);
 		}
 		if (info->has_line_gradient && info->line_gradient_ramp && info->line_gradient_matrix) {
 			renderer_draw_gradient_tris(context, lv, ln,
@@ -10616,6 +10637,7 @@ static void render_drawing_path(const DrawingRenderInfo* info)
 				info->transform_id, info->cxform_id);
 		}
 	}
+	if (info->last_path) renderer_hq_group(context, 0);
 }
 
 // Callback for actionIterateDrawings: render Drawing API fills and strokes (unmasked).

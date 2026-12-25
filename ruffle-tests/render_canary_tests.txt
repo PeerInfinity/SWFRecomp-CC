@@ -1013,3 +1013,7 @@ from_shumway/gradientTransform                      # lqs_stroke range          
 regression/lowq_static_text                         # lowq_scan_advanced            1 cmp
 regression/lowq_limits_probe                        # lqs_thick_halve, lqs_fan      1 cmp
 regression/lowq_scrollrect_crop                     # AVM1 scrollRect crop          1 cmp
+
+# s32 w4-high-raster: fills and strokes at HIGH.
+# tier=1
+avm2/graphics_draw_triangles                        # hqs_fill                      1 cmp

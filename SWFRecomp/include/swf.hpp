@@ -302,8 +302,8 @@ namespace SWFRecomp
 		size_t current_stroke_run = 0;
 		// Timeline fill runs {vert_start, vert_count, path_start, path_count,
 		// layer << 16 | fill index, nonzero winding}: which path_data edges
-		// bound each tessellated fill. The LOW runtime scan-converts the raw
-		// path instead of drawing the triangles (render_webgpu.c, lowq_scan).
+		// bound each tessellated fill. The runtime scan-converts the raw
+		// path instead of drawing the triangles (render_webgpu.c, lowq_scan, hqs_*).
 		std::stringstream fill_run_data;
 		size_t current_fill_run = 0;
 		// Per stroke run {path_start, path_count, x, y (float bits of the start

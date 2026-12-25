@@ -4,4 +4,4 @@ triangles=ffff
 grad_start=ff0000
 grad_end=ff00
 stroke=ff
-grad_mid=7c8300
+grad_mid=807f00

@@ -65,7 +65,7 @@ typedef struct
 	unsigned char grad_type, spread, interp;
 	float focal;
 	const unsigned char* ramp;   // 256*4
-	float inv2d[6];              // a,b,c,d,tx,ty
+	double inv2d[6];             // a,b,c,d,tx,ty
 } Avm2GfxFill;
 
 // Rasterize an explicit runtime triangle list (`xy_twips`, shape-local twips,

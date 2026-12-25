@@ -161,18 +161,14 @@ static inline float bits_to_f(uint32_t u)
 // Gradient shading — mirrors render_webgpu.c fs_main / sample_gradient exactly.
 // ---------------------------------------------------------------------------
 
-// apply_spread: 0 = pad (clamp), 1 = reflect (triangle wave), 2 = repeat (fract).
-static inline double grad_spread(double t, uint32_t mode)
+// The entry number under the spread: 0 = pad, 1 = reflect, 2 = repeat. Flash wraps
+// the number, not the position (render_webgpu.c spread_index).
+static inline int grad_wrap(double u, uint32_t mode)
 {
-	if (mode == 1)
-	{
-		double p = t - 2.0 * floor(t / 2.0);
-		return p <= 1.0 ? p : 2.0 - p;
-	}
-	if (mode == 2) return t - floor(t);
-	if (t < 0.0) return 0.0;
-	if (t > 1.0) return 1.0;
-	return t;
+	const int i = (int) (u > -1.0e8 ? u < 1.0e8 ? u : 1.0e8 : -1.0e8);
+	if (mode == 1) { const int k = i & 511; return k < 256 ? k : 511 - k; }
+	if (mode == 2) return i & 255;
+	return i < 0 ? 0 : i > 255 ? 255 : i;
 }
 
 // Flash paints a drawn gradient as it paints the stage's, at every quality: at the
@@ -201,45 +197,52 @@ static double sse_rcp(double x)
 	return ldexp(floor(8192.0 / mid + 0.5), -13 - e);
 }
 
-// The ramp position of t: entry (int) u, the fraction toward the next one left.
-static double ramp_pos(double t, uint32_t style, uint32_t spread)
+// The ramp entry at t. A linear t comes from grad_linear_t.
+static int ramp_entry(double t, uint32_t style, uint32_t spread)
 {
-	if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
 	double u = t * 256.0;
-	if (style == 0x10) u = floor(u + 0.0005);
-	else if (style == 0x12 && spread == 0) u = rint(sse_rcp(sse_rsqrt(u * u < 64.0 ? 64.0 : u * u)));
+	if (style == 0x10) u = floor(u);
+	else if (style == 0x12 && spread == 0)
+	{
+		if (u > 256.0) u = 256.0;
+		u = rint(sse_rcp(sse_rsqrt(u * u < 64.0 ? 64.0 : u * u)));
+	}
 	else u = rint(u);
-	return u < 0.0 ? 0.0 : u > 255.0 ? 255.0 : u;
+	return grad_wrap(u, spread);
 }
 
-// Sample ramp `row` at t in [0,1], matching the shader's hardware-sampler phase
-// (u = t*256 - 0.5, clamp-to-edge, manual lerp along U). Returns straight ARGB.
+static uint32_t ramp_argb(const uint8_t* c)
+{
+	return ((uint32_t) c[3] << 24) | ((uint32_t) c[0] << 16) | ((uint32_t) c[1] << 8) | c[2];
+}
+
+// Flash steps a linear ramp along a span in fixed point, 19 bits below one entry: the
+// position of the span's first pixel rounded to the nearest, the step per pixel cut.
+// That decides exact ties (regression/avm2_gradient_ties: all of Flash's 1612).
+// `t` = the position `k` pixels into the span, `dt` = its step.
+static double grad_linear_t(double t, double dt, double k)
+{
+	const double one = 524288.0 * 256.0;
+	const double start = floor((t - k * dt) * one + 0.5);
+	return (start + k * floor(dt * one + 1e-4)) / one;
+}
+
+// The straight ARGB of ramp `row` at t.
 static uint32_t grad_sample(uint32_t row, double t, uint32_t style, uint32_t spread)
 {
-	double u = ramp_pos(t, style, spread);
-	int u0 = (int) floor(u);
-	int u1 = u0 + 1; if (u1 > 255) u1 = 255;
-	double f = u - (double) u0;
 	const uint8_t (*grad)[4] = cpu_gradient_table();
-	const uint8_t* c0 = grad[row * 256 + u0];
-	const uint8_t* c1 = grad[row * 256 + u1];
-	uint32_t r = (uint32_t) ((c0[0] * (1.0 - f) + c1[0] * f) + 0.5);
-	uint32_t g = (uint32_t) ((c0[1] * (1.0 - f) + c1[1] * f) + 0.5);
-	uint32_t b = (uint32_t) ((c0[2] * (1.0 - f) + c1[2] * f) + 0.5);
-	uint32_t a = (uint32_t) ((c0[3] * (1.0 - f) + c1[3] * f) + 0.5);
-	return (a << 24) | (r << 16) | (g << 8) | b;
+	return ramp_argb(grad[row * 256 + ramp_entry(t, style, spread)]);
 }
 
 // gradient parameter t from normalised UV (gu,gv in [0,1]) per fill type.
-static double grad_t(uint32_t style_type, double gu, double gv,
-                     double focal_z, uint32_t spread)
+static double grad_t(uint32_t style_type, double gu, double gv, double focal_z)
 {
 	if (style_type == 0x10)          // linear
-		return grad_spread(gu, spread);
+		return gu;
 	if (style_type == 0x12)          // radial
 	{
 		double x = gu * 2.0 - 1.0, y = gv * 2.0 - 1.0;
-		return grad_spread(sqrt(x * x + y * y), spread);
+		return sqrt(x * x + y * y);
 	}
 	// focal (0x13) — Ruffle's focal formula (render_webgpu.c focal_radial_t;
 	// Ruffle render/wgpu/shaders/gradient.wgsl find_t).
@@ -251,7 +254,7 @@ static double grad_t(uint32_t style_type, double gu, double gv,
 	dx /= l; dy /= l;
 	double denom = sqrt(fmax(1.0 - fx * fx * dy * dy, 0.0)) + fx * dx;
 	if (fabs(denom) < 0.00001) return 0.0;
-	return grad_spread(l / denom, spread);
+	return l / denom;
 }
 
 // ---------------------------------------------------------------------------
@@ -268,6 +271,7 @@ typedef struct {
 	double focal_z, node_alpha;
 	// inverted 2D affine (shape twips -> UV[0,1])
 	double ia, ib, ic, id, itx, ity;
+	int span_x0;   // where the spans of a gradient start: its left edge (right for boxes)
 	// shape-local vertices (for gradient barycentric interp)
 	double sx0, sy0, sx1, sy1, sx2, sy2;
 	// solid colour (straight ARGB, node-alpha already applied)
@@ -452,20 +456,7 @@ static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 // clamp-to-edge, manual lerp). Straight ARGB.
 static uint32_t grad_sample_ramp(const uint8_t* ramp, double t, uint32_t style, uint32_t spread)
 {
-	double u = ramp_pos(t, style, spread);
-	int u0 = (int) floor(u), u1 = u0 + 1; if (u1 > 255) u1 = 255;
-	double f = u - (double) u0;
-	const uint8_t* c0 = ramp + u0 * 4;
-	const uint8_t* c1 = ramp + u1 * 4;
-	double r = c0[0] * (1.0 - f) + c1[0] * f;
-	double g = c0[1] * (1.0 - f) + c1[1] * f;
-	double b = c0[2] * (1.0 - f) + c1[2] * f;
-	double a = c0[3] * (1.0 - f) + c1[3] * f;
-	uint32_t ri = (uint32_t) (r + 0.5), gi = (uint32_t) (g + 0.5);
-	uint32_t bi = (uint32_t) (b + 0.5), ai = (uint32_t) (a + 0.5);
-	if (ri > 255) ri = 255; if (gi > 255) gi = 255;
-	if (bi > 255) bi = 255; if (ai > 255) ai = 255;
-	return (ai << 24) | (ri << 16) | (gi << 8) | bi;
+	return ramp_argb(ramp + 4 * ramp_entry(t, style, spread));
 }
 
 // ---------------------------------------------------------------------------
@@ -678,7 +669,12 @@ static void raster_tri_aa(RasterCtx* R,
 				double sy = aA * R->sy0 + aB * R->sy1 + aC * R->sy2;
 				double gu = R->ia * sx + R->ic * sy + R->itx;
 				double gv = R->ib * sx + R->id * sy + R->ity;
-				double t = grad_t(R->style_type, gu, gv, R->focal_z, R->spread);
+				double t = grad_t(R->style_type, gu, gv, R->focal_z);
+				// t's step to the right, from the edges' own steps.
+				const double dA = -(cy - by) * sgn * inv_area, dB = -(ay - cy) * sgn * inv_area, dC = -(by - ay) * sgn * inv_area;
+				if (R->style_type == 0x10u && px >= R->span_x0)
+					t = grad_linear_t(t, R->ia * (dA * R->sx0 + dB * R->sx1 + dC * R->sx2)
+					                   + R->ic * (dA * R->sy0 + dB * R->sy1 + dC * R->sy2), px - R->span_x0);
 				uint32_t sampled = R->ramp != NULL
 					? grad_sample_ramp(R->ramp, t, R->style_type, R->spread)
 					: grad_sample(R->style_id, t, R->style_type, R->spread);
@@ -772,7 +768,12 @@ static void raster_tri(RasterCtx* R,
 				double sy = aA * R->sy0 + aB * R->sy1 + aC * R->sy2;
 				double gu = R->ia * sx + R->ic * sy + R->itx;
 				double gv = R->ib * sx + R->id * sy + R->ity;
-				double t = grad_t(R->style_type, gu, gv, R->focal_z, R->spread);
+				double t = grad_t(R->style_type, gu, gv, R->focal_z);
+				// t's step to the right, from the edges' own steps.
+				const double dA = -(cy - by) * sgn * inv_area, dB = -(ay - cy) * sgn * inv_area, dC = -(by - ay) * sgn * inv_area;
+				if (R->style_type == 0x10u && px >= R->span_x0)
+					t = grad_linear_t(t, R->ia * (dA * R->sx0 + dB * R->sx1 + dC * R->sx2)
+					                   + R->ic * (dA * R->sy0 + dB * R->sy1 + dC * R->sy2), px - R->span_x0);
 				uint32_t sampled = R->ramp != NULL
 					? grad_sample_ramp(R->ramp, t, R->style_type, R->spread)
 					: grad_sample(R->style_id, t, R->style_type, R->spread);
@@ -821,6 +822,7 @@ static void cpu_lowq_rects(RasterCtx* R, const int (*rects)[5], int n, const dou
 	const double det = w[0] * w[3] - w[1] * w[2];
 	for (int i = 0; i < n; i++)
 	{
+		R->span_x0 = rects[i][0] > 0 ? rects[i][0] : 0;
 		const double x[4] = { rects[i][0], rects[i][2], rects[i][2], rects[i][0] };
 		const double y[4] = { rects[i][1], rects[i][1], rects[i][3], rects[i][3] };
 		double lx[4], ly[4];
@@ -852,6 +854,8 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 
 	const uint32_t (*sd)[4] = cpu_shape_table();
 	const float (*cd)[4] = cpu_color_table();
+	uint32_t span_style = 0, span_packed = 0;
+	int span_x0 = 0;
 	if (g_cpu_aa)
 	{
 		double bb[4] = { 1e30, 1e30, -1e30, -1e30 };
@@ -976,6 +980,16 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 		R.is_gradient = 1;
 		R.style_type = style_type;
 		R.style_id = id;
+		if (style_index != span_style || style_packed != span_packed)
+		{
+			// The run of triangles with this fill.
+			double x0 = 1e30;
+			for (uint32_t j = i0; j < vert_offset + vert_count && sd[j][2] == style_packed && sd[j][3] == style_index; j++)
+				x0 = fmin(x0, (wa * bits_to_f(sd[j][0]) + wc * bits_to_f(sd[j][1]) + wtx) / 20.0);
+			span_x0 = x0 > 0.0 && x0 < 1e9 ? (int) floor(x0 + 1e-6) : 0;
+			span_style = style_index; span_packed = style_packed;
+		}
+		R.span_x0 = span_x0;
 		R.spread = (style_packed >> 8) & 0x3u;
 		R.focal_z = (style_type == 0x13u)
 		            ? ((double) style_upper - 32768.0) / 16384.0 : 0.0;
@@ -1033,6 +1047,10 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 		R.spread = fill->spread;
 		R.focal_z = (fill->grad_type == 0x13) ? fill->focal : 0.0;
 		R.ramp = fill->ramp;
+		double x0 = 1e30;
+		for (uint32_t j = 0; j < vert_count; j++)
+			x0 = fmin(x0, (wa * xy_twips[j * 2] + wc * xy_twips[j * 2 + 1] + wtx) / 20.0);
+		R.span_x0 = x0 > 0.0 && x0 < 1e9 ? (int) floor(x0 + 1e-6) : 0;
 		R.ia = fill->inv2d[0]; R.ib = fill->inv2d[1];
 		R.ic = fill->inv2d[2]; R.id = fill->inv2d[3];
 		R.itx = fill->inv2d[4]; R.ity = fill->inv2d[5];

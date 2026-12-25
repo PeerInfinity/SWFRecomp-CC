@@ -478,6 +478,8 @@ struct StrokeSnapSrc;
 // `vertex_count` vertices holds; style = cap | cap << 2 | join << 4 (SWF
 // codes) | 0x40 (AVM1: square 2-px corners) | miter limit * 256 << 16. No-ops at other qualities.
 void render_webgpu_lowq_fill_path(WebGPURenderContext* context, const float (*path)[3], u32 n, int nonzero, u32 vertex_count);
+void render_webgpu_hq_group(WebGPURenderContext* context, int open);
+void render_webgpu_hq_cached(int add);
 void render_webgpu_lowq_stroke_path(WebGPURenderContext* context, const float (*path)[3], u32 n, double decl_twips, u32 flags, u32 style, u32 vertex_count);
 const float* render_webgpu_stroke_snap(WebGPURenderContext* context, const struct StrokeSnapSrc* src, u32 transform_id, u32* out_n);
 void render_webgpu_draw_gradient_tris(WebGPURenderContext* context, const float* xy_pairs, u32 vertex_count, u8 gradient_type, u8 spread_mode, u8 interpolation, float focal_ratio, const u8* gradient_ramp, const float* gradient_matrix, u32 transform_id, u32 cxform_id);

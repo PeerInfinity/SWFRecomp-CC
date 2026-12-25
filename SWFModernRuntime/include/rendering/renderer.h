@@ -42,6 +42,9 @@ typedef WebGPURenderContext RenderContext;
 #define renderer_stroke_snap(ctx, src, t, n) render_webgpu_stroke_snap(ctx, src, t, n)
 #define renderer_lowq_fill_path(ctx, p, n, nz, vc) render_webgpu_lowq_fill_path(ctx, p, n, nz, vc)
 #define renderer_lowq_stroke_path(ctx, p, n, w, f, st, vc) render_webgpu_lowq_stroke_path(ctx, p, n, w, f, st, vc)
+// HIGH: the paths drawn between (ctx, 1) and (ctx, 0) are one object (hqs_*).
+#define renderer_hq_group(ctx, open)               render_webgpu_hq_group(ctx, open)
+#define renderer_hq_cached(add)                    render_webgpu_hq_cached(add)
 #define renderer_begin_clip_mask(ctx)              render_webgpu_begin_clip_mask(ctx)
 #define renderer_end_clip_mask(ctx)                render_webgpu_end_clip_mask(ctx)
 #define renderer_end_clip(ctx)                     render_webgpu_end_clip(ctx)
@@ -141,6 +144,8 @@ typedef FlashbangContext RenderContext;
 #define renderer_fit_dynamic_bitmap(ctx, w, h) (0)
 #define renderer_stroke_snap(ctx, src, t, n) ((void) (n), (const float*) 0)
 #define renderer_lowq_fill_path(ctx, p, n, nz, vc) ((void)0)
+#define renderer_hq_group(ctx, open) ((void)0)
+#define renderer_hq_cached(add) ((void)0)
 #define renderer_lowq_stroke_path(ctx, p, n, w, f, st, vc) ((void)0)
 #define renderer_begin_clip_mask(ctx)              ((void)0)
 #define renderer_end_clip_mask(ctx)                ((void)0)
