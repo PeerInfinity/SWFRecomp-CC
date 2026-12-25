@@ -14545,6 +14545,11 @@ int avm2_stage_draws_low(void)
 	return avm2_stage_is_low();
 }
 
+int avm2_stage_draws_medium(void)
+{
+	return g_avm2_stage_quality == AVM2_SQ_MEDIUM;
+}
+
 // transform.rs:121-127, verbatim.
 static double avm2_stage_quality_scale(void)
 {
@@ -22573,6 +22578,7 @@ static int g_avm2_glyph_field;
 // scan, 7 of them on one curve of the "e". Unknown at HIGH.
 static double g_avm2_glyph_cff[2];
 static int g_avm2_glyph_cff_on;
+static int g_avm2_glyph_units = MSAA_SAMPLES > 1;   // the quality of the glyphs is HIGH
 
 static double cff_cut(double v, double px)
 {
@@ -22633,11 +22639,7 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	const uint32_t first = g_avm2_glyph_raw_n == 0;
 	const uint32_t lead = first && g_avm2_glyph_origin != NULL, adv = g_avm2_glyph_adv != 0;
 	const uint32_t rows = g_avm2_glyph_cff_on ? avm2_glyph_cff_rows(fd->glyph_path + a, b - a, 1.0, 0.0, 0.0, NULL) : b - a;
-#if MSAA_SAMPLES > 1
-	const uint32_t units = adv || g_avm2_glyph_cff_on ? 0 : 2;   // HIGH: the outline as it is, and its matrix
-#else
-	const uint32_t units = 0;
-#endif
+	const uint32_t units = !g_avm2_glyph_units || adv || g_avm2_glyph_cff_on ? 0 : 2;   // HIGH: the outline as it is, and its matrix
 	const uint32_t need = g_avm2_glyph_raw_n + adv + lead + units + rows + 1;
 	if (need > g_avm2_glyph_raw_cap)
 	{
@@ -22678,6 +22680,51 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	g_avm2_glyph_raw_n = need;
 }
 #endif
+
+// For BitmapData.draw(): the glyphs from *at that share a colour, as those rows,
+// for the quality `high`; *at becomes the first glyph after them. adv, field and
+// origin as g_avm2_glyph_*; cff = device px per twip of a DefineFont4 line, or
+// NULL. 0 = a glyph has no outline to scan.
+int avm2_draw_glyph_rows(const Avm2GlyphPlacement* gl, uint32_t n, uint32_t* at, int high, int adv, int field,
+                         const float* origin, const double* cff, const float (**rows)[3], uint32_t* rows_n)
+{
+	uint32_t i = *at;
+	const uint32_t color = gl[i].color;
+#ifdef LOWQ_RAW_PATH
+	g_avm2_glyph_raw_n = 0;
+	g_avm2_glyph_raw_ok = 1;
+	g_avm2_glyph_low = 1;
+	g_avm2_glyph_adv = adv;
+	g_avm2_glyph_field = field;
+	g_avm2_glyph_origin = origin;
+	g_avm2_glyph_units = high;
+	g_avm2_glyph_cff_on = cff != NULL;
+	for (int c = 0; c < 2; c++) g_avm2_glyph_cff[c] = cff != NULL ? cff[c] : 0.0;
+	for (; i < n && gl[i].color == color; i++)
+	{
+		avm2_glyph_late(gl, i);
+		const Avm2FontData* fd = gl[i].font;
+		if (fd == NULL || fd->glyph_pts == NULL) continue;
+		if (fd->glyph_pt_start[gl[i].glyph + 1] - fd->glyph_pt_start[gl[i].glyph] < 3) continue;
+		avm2_glyph_raw_add(&gl[i]);
+	}
+	const int ok = g_avm2_glyph_raw_ok;
+	*rows = (const float (*)[3]) g_avm2_glyph_raw;
+	*rows_n = g_avm2_glyph_raw_n;
+	g_avm2_glyph_raw_n = 0;
+	g_avm2_glyph_raw_ok = 1;
+	g_avm2_glyph_low = g_avm2_glyph_adv = g_avm2_glyph_field = g_avm2_glyph_cff_on = 0;
+	g_avm2_glyph_origin = NULL;
+	g_avm2_glyph_units = MSAA_SAMPLES > 1;
+	*at = i;
+	return ok;
+#else
+	(void) high; (void) adv; (void) field; (void) origin; (void) cff; (void) rows; (void) rows_n;
+	while (i < n && gl[i].color == color) i++;
+	*at = i;
+	return 0;
+#endif
+}
 
 static void avm2_flush_glyph_batch(const float* v, uint32_t nfloats,
                                    uint32_t color, uint32_t xid, uint32_t cxid)

@@ -2624,6 +2624,7 @@ The rows are graded against the Linux recordings `SWFRecomp-CC-history:SWFRecomp
 The goldens of gnash `misc-ming.all/KeyEventOrder` and `DefineTextTest` are Flash's, but Ruffle's `input.json` is not what was played for them. In `KeyEventOrder` the first key comes before the movie listens (one `Wait` added);
 `DefineTextTest` has five clicks more than the golden counts (the last ten events removed). With such input Flash Player 32 on Linux prints both goldens exactly
 (`SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-trace-small/`). **Decision:** corrected input files through `flash_fixes` (ruling of the maintainer, 2026-12-25, for exactly these two).
+
 ## s33 Where a morph's points and fills lie between the two ends (2026-12-25)
 
 - **Points:** Flash takes both ends through the object's matrix, without its translation, and rounds them to whole device units (1 px at LOW, 1/4 px at HIGH, ties to even). It interpolates those units and rounds half up. Squares with left edges at 17 to 23 and 77 to 83 twips all lie at 3 px at the ratio 1/2 (LOW).

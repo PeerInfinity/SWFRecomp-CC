@@ -6275,6 +6275,16 @@ static double lqs_glyph_pen[2], lqs_glyph_px[2];
 // 3 x 48/1024 px units of 1/20 twip come out at 52.500004 quarters, not 52.5.
 static const float* lqs_glyph_units = NULL;
 
+// Set around AVM1's draw(): there Flash steps edges in 16.16, cut toward zero, and an
+// exact half goes up. AVM2's draw() and the stage step in float (regression/avm1_draw_text
+// and avm2_draw_text, the same outlines: the 2 rasters differ by 0 to 13 px a cell. On the
+// stage it is wrong: 2424 px of regression/lowq_flat_probe, 27 of gnash's morph_test1).
+int g_draw_scan_fixed = 0;   // render_webgpu_draw_scan_*
+static inline double lqs_fix(double v)
+{
+	return trunc(v * 65536.0) / 65536.0;
+}
+
 static void lqs_add(int r, double x, int w)
 {
 	if (lqs_cross_n == lqs_cross_cap)
@@ -6295,7 +6305,7 @@ static void lqs_add(int r, double x, int w)
 	int q = (int) x;
 	if (x < q) q--;
 	const double d = x - q;
-	if (fabs(d - 0.5) < 1e-7) q += lqs_morph == 2 ? d >= 0.5 : g_swf_version > 5 ? q & 1 : 1;
+	if (fabs(d - 0.5) < 1e-7) q += lqs_morph == 2 ? d >= 0.5 : !g_draw_scan_fixed && g_swf_version > 5 ? q & 1 : 1;
 	else q += d > 0.5;
 	if (q < lqs_x0) q = lqs_x0;
 	if (q > lqs_x1) q = lqs_x1;
@@ -6314,7 +6324,7 @@ static void lqs_line(double x0, double y0, double x1, double y1, int w)
 	const int end = (int) ceil(y1 < lqs_y1 ? y1 : (double) lqs_y1);
 	if (!(y1 > y0) || y0 >= end) return;
 	double sl = y1 - y0 > 1e-9 ? (x1 - x0) / (y1 - y0) : 0.0;
-	if (lqs_morph == 2) sl = trunc(sl * 65536.0) / 65536.0;
+	if (g_draw_scan_fixed || lqs_morph == 2) sl = lqs_fix(sl);
 	int r = (int) ceil(y0);
 	if (r < lqs_y0) r = lqs_y0;
 	for (; r < end; r++) lqs_add(r, x0 + sl * (r - y0), w);
@@ -6328,6 +6338,34 @@ static void lqs_line(double x0, double y0, double x1, double y1, int w)
 static double lqs_bend(double ax, double ay)
 {
 	return fabs(floor(ax * 0.5)) + fabs(floor(ay * 0.5));
+}
+
+// lqs_bent's steps in 16.16. dt is cut first: with the exact one, 57 px of
+// regression/avm1_draw_text's F cells are wrong at HIGH, with this one 3.
+static void lqs_bent_fixed(double x0, double y0, double cx, double cy, double ex, double ey, int w)
+{
+	const int end = (int) ceil(ey < lqs_y1 ? ey : (double) lqs_y1);
+	const double ax = cx - x0, ay = cy - y0, bx = ex - x0, by = ey - y0;
+	const double dt = lqs_fix(1.0 / (2.0 * by));
+	double dx = 2.0 * ax * dt, dy = 2.0 * ay * dt;
+	const double ddx = lqs_fix(2.0 * (bx - 2.0 * ax) * dt * dt), ddy = lqs_fix(2.0 * (by - 2.0 * ay) * dt * dt);
+	double xa = x0, ya = y0, xb = x0, yb = y0, sl = 0.0;
+	int i = 0;
+	const int n = (int) (2.0 * by) + 2;
+	for (int r = (int) ceil(y0); r < end; r++)
+	{
+		if (yb < r)
+		{
+			xa = xb; ya = yb;
+			for (; yb < r && i < n; i++)
+			{
+				xb += dx; yb += dy;
+				dx += ddx; dy += ddy;
+			}
+			sl = yb > ya ? lqs_fix((xb - xa) / (yb - ya)) : 0.0;
+		}
+		if (r >= lqs_y0) lqs_add(r, lqs_high ? xb : xa + sl * (r - ya), w);
+	}
 }
 
 // A bent curve that only goes down, (x0, y0) - c - e, all whole px. Flash steps
@@ -6367,6 +6405,7 @@ static void lqs_bent(double x0, double y0, double cx, double cy, double ex, doub
 		lqs_bent(mx, my, rx, ry, ex, ey, w);
 		return;
 	}
+	if (g_draw_scan_fixed) { lqs_bent_fixed(x0, y0, cx, cy, ex, ey, w); return; }
 	const int end = (int) ceil(ey < lqs_y1 ? ey : (double) lqs_y1);
 	const float X0 = (float) x0, Y0 = (float) y0;
 	const float ax = (float) (cx - x0), ay = (float) (cy - y0);
@@ -7749,7 +7788,7 @@ static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], 
 				in += wind[r * w + c];
 				const double d = sqrt((double) dist[r * w + c]);
 				v = (int) floor(fmin(fmax(level_of[0] + level_of[1] * (in != 0 ? d : -d), 0.0), 254.0) + 0.5);
-				if (ctx->mask_capture_depth != 0) v = v >= 128 ? 255 : 0;   // a stencil has no levels
+				if (ctx != NULL && ctx->mask_capture_depth != 0) v = v >= 128 ? 255 : 0;   // a stencil has no levels
 			}
 			if (v == level) continue;
 			if (level != 0) ok = lqa_span(X0 + from, X0 + (int) c, Y0 + (int) r, level);
@@ -7929,13 +7968,24 @@ static int lowq_draw_pen(double w_px)
 	return W < 1 ? 1 : W;
 }
 
-// k and the clip on the 4 x 4 grid of HIGH.
-static void high_draw_grid(double k[7])
+// k and the clip on the grid of the quality: z = 4 parts of a px at HIGH, 2 at MEDIUM.
+static void high_draw_grid(double k[7], int z)
 {
-	for (int i = 0; i < 6; i++) k[i] *= 4.0;
-	lqs_x1 *= 4;
-	lqs_y1 *= 4;
+	for (int i = 0; i < 6; i++) k[i] *= z;
+	lqs_x1 *= z;
+	lqs_y1 *= z;
 	lqs_high = 1;
+}
+
+// Strokes at MEDIUM are scanned as at HIGH: no capture has any.
+static void draw_grid_out(size_t from, int z)
+{
+	if (z != 2) return;
+	for (size_t i = from; i < lqs_span_n; i++)
+	{
+		LowqSpan* s = &lqs_span[i];
+		s->x0 *= 2; s->y0 *= 2; s->x1 *= 2; s->y1 *= 2;
+	}
 }
 
 // A stroke of w_px px; the pen of HIGH is hqs_stroke's.
@@ -7960,7 +8010,8 @@ static int draw_scan_stroke(const float (*path)[3], u32 n, double x0, double y0,
 _Static_assert(sizeof(LowqSpan) == 5 * sizeof(int), "avm2_cpu_raster.c reads spans as int[5]");
 
 // The rects {x0, y0, x1, y1, 0} of a drawing-API fill (decl_twips < 0) or stroke,
-// arguments as render_webgpu_lowq_{fill,stroke}_path; high: in quarter px.
+// arguments as render_webgpu_lowq_{fill,stroke}_path. high = 0 LOW, 1 HIGH, 2 MEDIUM
+// (a grid of half px): the rects are in quarter px at both.
 // -1 = keep the triangles.
 int render_webgpu_draw_scan_path(const float (*path)[3], u32 n, int nonzero, double decl_twips, u32 flags, u32 style,
                                  const double w[6], int W, int H, int high, const int (**rects)[5])
@@ -7972,8 +8023,9 @@ int render_webgpu_draw_scan_path(const float (*path)[3], u32 n, int nonzero, dou
 	int ok;
 	if (decl_twips < 0.0)
 	{
-		if (high) high_draw_grid(k);
+		if (high) high_draw_grid(k, high == 2 ? 2 : 4);
 		ok = lqs_path(path, n, -1, 0, k) && lqs_fill(nonzero);
+		draw_grid_out(0, high);
 	}
 	else
 	{
@@ -7983,7 +8035,7 @@ int render_webgpu_draw_scan_path(const float (*path)[3], u32 n, int nonzero, dou
 		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
 		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
 		const double w_px = f == 0 ? stroke_scaled_px(decl_twips, k, high ? 4 : 1) : decl_twips * s / 20.0;
-		if (high) high_draw_grid(k);
+		if (high) high_draw_grid(k, 4);
 		ok = lowq_scan_stroke_on()
 		     && draw_scan_stroke(path, n, path[0][1], path[0][2], w_px,
 		                         (flags & STROKE_FLAG_PIXEL_HINTING) != 0, style, k);
@@ -8017,8 +8069,9 @@ int render_webgpu_draw_scan_run(u32 vert, u32* run_n, int* layer, const double w
 		const u32* d = scan_fills[lo];
 		*run_n = d[1];
 		*layer = (int) (d[4] >> 16);
-		if (high) high_draw_grid(k);
+		if (high) high_draw_grid(k, high == 2 ? 2 : 4);
 		ok = lqs_path(scan_paths + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) && lqs_fill((int) d[5]);
+		draw_grid_out(0, high);
 	}
 	else if (lowq_scan_stroke_on() && hairline_run_n != 0 && scan_stroke_paths != NULL)
 	{
@@ -8036,7 +8089,7 @@ int render_webgpu_draw_scan_run(u32 vert, u32* run_n, int* layer, const double w
 		union { float f; u32 u; } x, y;
 		x.u = d[2]; y.u = d[3];
 		const double w_px = lowq_scan_run_width(lo, k, scale);
-		if (high) high_draw_grid(k);
+		if (high) high_draw_grid(k, 4);
 		ok = draw_scan_stroke(scan_paths + d[0], d[1], x.f, y.f, w_px,
 		                      hairline_run_flags != NULL && (hairline_run_flags[lo] & 1u), d[4], k);
 	}
@@ -8047,6 +8100,94 @@ int render_webgpu_draw_scan_run(u32 vert, u32* run_n, int* layer, const double w
 	(void) vert; (void) run_n; (void) layer; (void) w; (void) W; (void) H; (void) high; (void) rects;
 	return -1;
 #endif
+}
+
+// The same for a run of glyphs in lowq_scan_glyphs' format, without its {8} rows.
+// The rule is that function's at LOW and hqs_glyph_run's at HIGH. The rects of
+// "advanced" glyphs are whole px at both qualities, and their last number is
+// -1 - (255 - level); every other rect has 0 there.
+int render_webgpu_draw_scan_glyphs(const float (*path)[3], u32 n, const double w[6], int W, int H, int high,
+                                   const int (**rects)[5])
+{
+	double kd[7], k[7], scale;
+	if (!draw_scan_on(high) || path == NULL || n == 0 || path[0][0] < 7.0f) return -1;
+	lowq_draw_begin(w, W, H, kd, &scale);
+	const double det = kd[0] * kd[4] - kd[1] * kd[3];
+	if (!(fabs(det) > 1e-12)) return -1;
+	const double z = high == 2 ? 2.0 : high ? 4.0 : 1.0;
+	for (int i = 0; i < 7; i++) k[i] = z * kd[i];
+	double T[2] = { kd[2], kd[5] }, o[2] = { 0.0, 0.0 };   // px
+	float pk[4];   // the pen is placed in Flash's single precision: 195 x 0.3 is above 58.5
+	for (int c = 0; c < 4; c++) pk[c] = (float) k[c + (c >> 1)];
+	const float* adv = NULL;
+	int ok = 1;
+	for (u32 i = 0; i < n && ok; )
+	{
+		float unit[4];
+		const float* units = NULL;
+		if (path[i][0] == 10.0f) adv = path[i++];
+		if (i < n && path[i][0] == 9.0f)
+		{
+			o[0] = path[i][1]; o[1] = path[i][2]; i++;
+			T[0] = kd[0] * o[0] + kd[1] * o[1] + kd[2];
+			T[1] = kd[3] * o[0] + kd[4] * o[1] + kd[5];
+		}
+		if (i + 1 < n && path[i][0] == 11.0f)
+		{
+			double g[4];
+			for (int c = 0; c < 4; c++) g[c] = rint(5.0 * k[c + (c >> 1)] * 65536.0) / 65536.0;
+			const float a = path[i][1], b = path[i][2], c = path[i + 1][1], d = path[i + 1][2];
+			unit[0] = (float) (a * g[0] + b * g[1]) * 0.2f; unit[1] = (float) (c * g[0] + d * g[1]) * 0.2f;
+			unit[2] = (float) (a * g[2] + b * g[3]) * 0.2f; unit[3] = (float) (c * g[2] + d * g[3]) * 0.2f;
+			units = unit;
+			i += 2;
+		}
+		if (i >= n || path[i][0] != 7.0f) return -1;
+		u32 j = i + 1;
+		while (j < n && path[j][0] < 7.0f) j++;
+		const float (*outline)[3] = path + i + 1;
+		const u32 m = j - i - 1;
+		const double lx = path[i][1] - o[0], ly = path[i][2] - o[1];
+		const double pen[2] = { kd[0] * path[i][1] + kd[1] * path[i][2] + kd[2], kd[3] * path[i][1] + kd[4] * path[i][2] + kd[5] };
+		if (!(fabs(pen[0]) < 1.0e6) || !(fabs(pen[1]) < 1.0e6)) return -1;
+		i = j;
+		if (m == 0) continue;
+		lqs_cross_n = 0;
+		lqs_fail = 0;
+		if (adv != NULL && adv[2] * sqrt(fabs(det)) <= LQA_MAX_EM)
+		{
+			const int zones = (int) adv[1] >> 2;
+			const size_t first = lqs_span_n;
+			double at[2];
+			lqs_x1 = W; lqs_y1 = H;
+			lqs_high = 0;
+			lqa_place(pen, T, kd, (int) adv[1] & 3, zones, at);
+			// AVM2's draw() leaves out the stage's (1/2, -1/2) (regression/avm2_draw_text's
+			// movie; AVM1's does not).
+			if (!g_draw_scan_fixed) { at[0] -= 0.5; at[1] += 0.5; }
+			ok = lowq_scan_advanced(NULL, outline, m, kd, at[0] - pen[0], at[1] - pen[1], lqa_level[zones & 3]);
+			for (size_t s = first; s < lqs_span_n; s++) lqs_span[s].lost = -1 - lqs_span[s].lost;
+			continue;
+		}
+		lqs_x1 = W * (int) z; lqs_y1 = H * (int) z;
+		lqs_high = high != 0;
+		if (high) lqs_tie = 1e-7;
+		lqs_glyph_pen[0] = z * pen[0];
+		lqs_glyph_pen[1] = z * pen[1];
+		lqs_glyph_px[0] = lqs_rhe((float) (lx * pk[0]) + (float) (ly * pk[1])) + lqs_rhe(z * T[0]);
+		lqs_glyph_px[1] = lqs_rhe((float) (lx * pk[2]) + (float) (ly * pk[3])) + lqs_rhe(z * T[1]);
+		lqs_glyph_on = 1;
+		lqs_glyph_units = units;
+		const size_t first = lqs_span_n;
+		ok = lqs_path(outline, m, -1, 0, k) && lqs_fill(1);
+		draw_grid_out(first, high);
+		lqs_glyph_on = 0;
+		lqs_glyph_units = NULL;
+		lqs_tie = 1.0 / 1024.0;
+	}
+	if (!ok) return -1;
+	*rects = (const int (*)[5]) lqs_span;
+	return (int) lqs_span_n;
 }
 #endif
 

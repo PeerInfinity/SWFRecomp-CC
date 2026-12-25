@@ -1205,6 +1205,15 @@ typedef struct TextFieldGlyphInfo {
 } TextFieldGlyphInfo;
 
 typedef void (*TextFieldGlyphCallback)(const TextFieldGlyphInfo* info, void* user_data);
+// One field alone, in its own space (x, y = its visual offset), with no colour
+// transform, caret or selection, for BitmapData.draw(). Nothing for a device font.
+void actionTextFieldGlyphs(MovieClip* mc, TextFieldGlyphCallback cb, void* user_data);
+// Its glyphs as runs of one colour: rows[at .. at + n) in the format of
+// render_webgpu.c lowq_scan_glyphs, field-local twips, for the quality `high`.
+// clip = {x0, y0, x1, y1}. 0 = nothing to draw. (tag.c)
+typedef struct { size_t at; u32 n, rgb; } TextFieldRun;
+int actionTextFieldRows(SWFAppContext* app_context, MovieClip* mc, int high, const float (**rows)[3],
+                        const TextFieldRun** runs, size_t* run_n, double clip[4]);
 int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data);
 
 // Render text fields that have no AVM1 MovieClip wrapper in child_mc_cache —

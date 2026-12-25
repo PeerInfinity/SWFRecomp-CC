@@ -25,19 +25,19 @@
 // ng_getBitmapByIndex, else (AVM2) avm2_cpu_raster_embedded_rgba). Masks
 // (clip_depth, T7) are skipped.
 // 4x-sample anti-aliasing for the shape / tris / morph entry points below.
-// Off by default; BitmapData.draw() turns it on around its source walk.
+// Off by default; BitmapData.draw() turns it on around its source walk, at every
+// quality but LOW (avm2/bitmapdata_opaque, avm2/blend_scroll).
+// 0 = LOW, 1 = HIGH, 2 = MEDIUM (2 x 2 samples where the scan paints, else as HIGH).
 // Returns the previous setting.
 int avm2_cpu_raster_set_aa(int on);
-// Moves the gradients, not the shapes, by (dx, dy) target px. draw() at LOW uses it.
-void avm2_cpu_raster_set_paint_shift(double dx, double dy);
 
-// What draw() of a vector source passes to it. Flash draws at the stage's
-// quality: not antialiased at LOW (avm2/bitmapdata_opaque, avm2/blend_scroll).
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
-#define AVM2_CPU_DRAW_AA 0
-#else
-#define AVM2_CPU_DRAW_AA 1
-#endif
+// The translation (px) of a draw() matrix as Flash Player 32 takes it: cut toward zero to
+// the grid of the quality, a px at LOW, 1/2 at MEDIUM, 1/4 at HIGH. Everything drawn moves
+// with it, paint too (regression/avm*_draw_text; avm2_gradient_focal_steps: 0.9 and -0.9 are 0).
+double avm2_cpu_raster_cut(double px);
+// 1 = what Flash does in AVM1's draw() only: the scan steps edges in 16.16, and a colour is
+// premultiplied as c * (a + 1) >> 8. Reset it after the draw.
+void avm2_cpu_raster_set_avm1(int on);
 
 // Flash scan-converts paths, it does not rasterise triangles (render_webgpu.c
 // lowq_scan, draw_scan_*), in graded graphics builds at every quality. The path the next
@@ -49,6 +49,25 @@ void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
 // Between (1) and (0) the avm2_cpu_raster_tris calls are the paths of one object:
 // a HIGH draw() averages their colours together. A no-op without the scan.
 void avm2_cpu_raster_group(int open);
+
+// draw() of text: one run of glyphs in the renderer's format (render_webgpu.c
+// lowq_scan_glyphs), painted with the straight colour argb at the quality of
+// avm2_cpu_raster_set_aa. w = path space -> target twips; clip = target px
+// {x0, y0, x1, y1}, or NULL. 0 = not painted: no renderer, or no scan. Call
+// avm2_cpu_raster_group(0) after the last run of a text object.
+int avm2_cpu_raster_glyphs(uint32_t* buf, int W, int H, const float (*path)[3], uint32_t n,
+                           uint32_t argb, const double w[6], const int clip[4]);
+
+// Radial ramps as Flash Player for Windows reads them, whose recordings the AVM1 goldens
+// are: gradient_radial_entry (gradient_ramp.h). Off, as the Linux player does.
+void avm2_cpu_raster_set_radial_cut(int on);
+
+// The clip of a field drawn at w: `field` = {x0, y0, x1, y1} in its own twips. Upright,
+// it is the whole px box: at LOW the px whose centre is inside, at HIGH all it touches
+// (render_webgpu_high_text_clip). 1 = turned: box is the whole target, and the glyphs
+// are painted into a clear layer that avm2_cpu_raster_text_layer puts onto buf, px by px.
+int avm2_cpu_raster_text_box(const double w[6], const double field[4], int W, int H, int box[4]);
+void avm2_cpu_raster_text_layer(uint32_t* buf, const uint32_t* layer, int W, int H, const double w[6], const double field[4]);
 
 // AVM2 builds only (defined under SWF_AVM2): embedded bitmap `i` as straight
 // RGBA (inflated once and cached); NULL if absent or undecodable.

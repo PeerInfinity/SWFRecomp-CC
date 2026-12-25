@@ -2192,10 +2192,107 @@ static void glyph_raster_core(Avm2Context* ctx, uint32_t* buf, int W, int H,
 	}
 }
 
+// What the scan has to know of a text object besides its glyphs.
+typedef struct
+{
+	int advanced;          // 0, or 1 + the grid fit of its "advanced" text
+	int field;             // an EditText
+	const float* origin;   // its place in glyph space, NULL = 0, 0
+	int cff;               // a DefineFont4 line
+} BdTextScan;
+
+static int g_bd_text_scan;   // BitmapData.draw() is painting
+
+// draw() scans glyphs as the stage does, at the quality of the draw: glyphs [*from,
+// n) of a text object, with the arguments of glyph_raster_core. Leaves *from at the
+// first glyph it could not paint; the plain rasteriser takes the rest.
+#if defined(OFFSCREEN_RENDER) || (defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS))
+int avm2_draw_glyph_rows(const Avm2GlyphPlacement* gl, uint32_t n, uint32_t* at, int high, int adv, int field,
+                         const float* origin, const double* cff, const float (**rows)[3], uint32_t* rows_n);   // avm2_display.c
+static void bd_scan_glyphs(uint32_t* buf, int W, int H, int transparent, const BdTextScan* t,
+                           const Avm2GlyphPlacement* gl, uint32_t n, uint32_t* from, const int32_t* clip,
+                           double ma, double mb, double mc, double md, double mtx, double mty,
+                           int has_cxform, int16_t rm, int16_t gm, int16_t bmul, int16_t am,
+                           int16_t ro, int16_t go, int16_t bo, int16_t ao, int blend_mode, double node_alpha)
+{
+	const double det = ma * md - mb * mc;
+	if (buf == NULL || W <= 0 || H <= 0 || node_alpha <= 0.0) return;
+	if (det == 0.0 || !isfinite(det) || !isfinite(mtx) || !isfinite(mty)) return;
+	const int high = avm2_cpu_raster_set_aa(0);
+	avm2_cpu_raster_set_aa(high);
+	const double w[6] = { ma, mb, mc, md, 20.0 * mtx, 20.0 * mty };
+	const int upright = mb == 0.0 && mc == 0.0 && ma > 0.0 && md > 0.0;
+	const double cff[2] = { upright ? ma / 20.0 : 0.0, upright ? md / 20.0 : 0.0 };
+	int box[4] = { 0, 0, W, H };
+	const double field[4] = { clip != NULL ? clip[0] : 0, clip != NULL ? clip[1] : 0,
+	                          clip != NULL ? (double) clip[0] + clip[2] : 0, clip != NULL ? (double) clip[1] + clip[3] : 0 };
+	const int turned = clip != NULL && avm2_cpu_raster_text_box(w, field, W, H, box);
+	uint32_t* to = buf;
+	if (turned || blend_mode != BM_NORMAL)
+	{
+		to = (uint32_t*) calloc((size_t) W * (size_t) H, sizeof(uint32_t));
+		if (to == NULL) return;
+	}
+	while (*from < n)
+	{
+		uint32_t color = 0xFF000000u | gl[*from].color, at = *from, rows_n = 0;
+		const float (*rows)[3] = NULL;
+		if (!avm2_draw_glyph_rows(gl, n, &at, high, t->advanced, t->field, t->origin, t->cff ? cff : NULL, &rows, &rows_n)) break;
+		if (has_cxform)
+			color = CMK(ctx_channel(rm, ro, (uint8_t) CR(color)), ctx_channel(gm, go, (uint8_t) CG(color)),
+			            ctx_channel(bmul, bo, (uint8_t) CB(color)), ctx_channel(am, ao, (uint8_t) CA(color)));
+		// As a colour transform: .5 is 127, not 128 (the stage's rule for text).
+		color = with_alpha(color, CA(color) * (uint32_t) nearbyint(fmin(node_alpha, 1.0) * 256.0) >> 8);
+		if (rows_n != 0 && CA(color) != 0 && !avm2_cpu_raster_glyphs(to, W, H, rows, rows_n, color, w, box)) break;
+		*from = at;
+	}
+	avm2_cpu_raster_group(0);
+	if (to == buf) return;
+	if (turned && blend_mode != BM_NORMAL)   // the clip first, then the blend
+	{
+		uint32_t* cut = (uint32_t*) calloc((size_t) W * (size_t) H, sizeof(uint32_t));
+		if (cut != NULL)
+		{
+			avm2_cpu_raster_text_layer(cut, to, W, H, w, field);
+			free(to);
+			to = cut;
+		}
+	}
+	if (blend_mode == BM_NORMAL) avm2_cpu_raster_text_layer(buf, to, W, H, w, field);
+	else for (size_t i = 0; i < (size_t) W * (size_t) H; i++)
+	{
+		if (to[i] == 0) continue;
+		const uint32_t c = blend_mode_apply(blend_mode, buf[i], to[i]);
+		buf[i] = transparent ? c : with_alpha(c, 0xFF);
+	}
+	free(to);
+}
+#else
+#define bd_scan_glyphs(...) ((void) 0)
+#endif
+
+// Paints a text object: draw() by the scan, everything else by glyph_raster_core.
+static void text_paint(Avm2Context* ctx, uint32_t* buf, int W, int H, int transparent, const BdTextScan* t,
+                       const Avm2GlyphPlacement* gl, uint32_t n, const int32_t* clip,
+                       double ma, double mb, double mc, double md, double mtx, double mty,
+                       int has_cxform, int16_t rm, int16_t gm, int16_t bmul, int16_t am,
+                       int16_t ro, int16_t go, int16_t bo, int16_t ao, int blend_mode, double node_alpha)
+{
+	uint32_t from = 0;
+	if (g_bd_text_scan && t != NULL)
+		bd_scan_glyphs(buf, W, H, transparent, t, gl, n, &from, clip, ma, mb, mc, md, mtx, mty,
+		               has_cxform, rm, gm, bmul, am, ro, go, bo, ao, blend_mode, node_alpha);
+	if (from < n)
+		glyph_raster_core(ctx, buf, W, H, transparent, gl + from, n - from, clip, ma, mb, mc, md, mtx, mty,
+		                  has_cxform, rm, gm, bmul, am, ro, go, bo, ao, blend_mode, node_alpha);
+}
+
 // EditText/TextField entry: collect the field's laid-out glyphs (+ its clip
 // rect) and draw via the shared glyph_raster_core. Preserves the tf_obj-sourced
 // signature used by bd_draw_textfield (BitmapData.draw) and avm2_cpu_raster_text
 // (display walks) — those callers are unchanged.
+int avm2_text_advanced(struct Avm2EditTextExt* et);
+int avm2_text_is_device_font(struct Avm2EditTextExt* et);
 static void text_raster_core(Avm2Context* ctx, uint32_t* buf, int W, int H,
                              int transparent, Avm2Object* tf_obj,
                              double ma, double mb, double mc, double md,
@@ -2212,9 +2309,18 @@ static void text_raster_core(Avm2Context* ctx, uint32_t* buf, int W, int H,
 		if (gl != NULL) heap_free(ctx->app, gl);
 		return;
 	}
-	glyph_raster_core(ctx, buf, W, H, transparent, gl, n, clip,
-	                  ma, mb, mc, md, mtx, mty, has_cxform,
-	                  rm, gm, bmul, am, ro, go, bo, ao, blend_mode, node_alpha);
+	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, tf_obj);
+	struct Avm2EditTextExt* et = ext != NULL ? ext->edittext : NULL;
+	// Flash scans embedded text only.
+	const BdTextScan scan = { avm2_text_advanced(et), 1, NULL, 0 };
+	if (clip[2] < 0)   // narrower than its two gutters
+	{
+		clip[0] += clip[2];
+		clip[2] = -clip[2];
+	}
+	text_paint(ctx, buf, W, H, transparent, et != NULL && !avm2_text_is_device_font(et) ? &scan : NULL, gl, n, clip,
+	           ma, mb, mc, md, mtx, mty, has_cxform,
+	           rm, gm, bmul, am, ro, go, bo, ao, blend_mode, node_alpha);
 	heap_free(ctx->app, gl);
 }
 
@@ -2338,6 +2444,7 @@ void avm2_cpu_raster_statictext(uint32_t* buf, int W, int H, int transparent,
 	// avm2_render_statictext, does the same through mat_mul; the translation
 	// is rounded to whole twips in f32, ties-even, like Ruffle's Matrix mul).
 	const Avm2StaticTextData* st = ext->statictext;
+	const double ox = wtx, oy = wty;
 	if (st->has_matrix)
 	{
 		double ta = st->m_a, tb = st->m_b, tc = st->m_c, td = st->m_d;
@@ -2349,7 +2456,16 @@ void avm2_cpu_raster_statictext(uint32_t* buf, int W, int H, int transparent,
 		wty += isfinite(fty) ? (double) nearbyintf(fty) : 0.0;
 		wa = na; wb = nb; wc = nc; wd = nd;
 	}
-	glyph_raster_core(ctx, buf, W, H, transparent, gl, n, /*clip=*/NULL,
+	// The object's origin in glyph space, when the matrix moves it.
+	const double det = wa * wd - wb * wc;
+	float origin[2] = { 0.0f, 0.0f };
+	if (st->has_matrix && fabs(det) > 1e-12)
+	{
+		origin[0] = (float) ((wd * (ox - wtx) - wc * (oy - wty)) / det);
+		origin[1] = (float) ((wa * (oy - wty) - wb * (ox - wtx)) / det);
+	}
+	const BdTextScan scan = { (int) st->aa_advanced, 0, st->has_matrix ? origin : NULL, 0 };
+	text_paint(ctx, buf, W, H, transparent, &scan, gl, n, /*clip=*/NULL,
 	                  wa, wb, wc, wd, wtx / 20.0, wty / 20.0,
 	                  /*has_cxform=*/0, 256, 256, 256, 256, 0, 0, 0, 0,
 	                  BM_NORMAL, node_alpha);
@@ -2365,8 +2481,9 @@ static void bd_raster_textline(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Obj
 {
 	Avm2GlyphPlacement* gl = NULL;
 	const uint32_t n = avm2_textline_collect_glyphs(ctx, obj, &gl);
+	const BdTextScan scan = { 0, 0, NULL, 1 };
 	if (n > 0)
-		glyph_raster_core(ctx, dst->pixels, (int) dst->width, (int) dst->height, dst->transparency,
+		text_paint(ctx, dst->pixels, (int) dst->width, (int) dst->height, dst->transparency, &scan,
 		                  gl, n, /*clip=*/NULL, wa, wb, wc, wd, wtx / 20.0, wty / 20.0,
 		                  /*has_cxform=*/0, 256, 256, 256, 256, 0, 0, 0, 0, BM_NORMAL, node_alpha);
 	if (gl != NULL) heap_free(ctx->app, gl);
@@ -3094,9 +3211,9 @@ static int bd_draw_turned(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Object* 
 
 // draw() at LOW moves every level of the display list to whole pixels, as the stage
 // does (tag.c lowq_tsnap_delta_px, whose LOW arm this is: here the quality is known
-// only at run time). n = the child's world matrix (twips), w = its parent's, NULL for
-// the object drawn. Not at HIGH: a gradient's place is cut there, not rounded
-// (gradient_object_snap), and what Flash does to the outline is not captured.
+// only at run time). n = the child's world matrix (twips), w = its parent's. The object
+// drawn has only draw()'s own matrix, which is cut (avm2_cpu_raster_cut). Not at HIGH:
+// a child's fraction stays there (FF and SF cells of regression/avm2_draw_text).
 static void bd_tsnap(double n[6], const double* w)
 {
 #if ((defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN) && !defined(NO_GRAPHICS)
@@ -3113,6 +3230,22 @@ static void bd_tsnap(double n[6], const double* w)
 #else
 	(void) n; (void) w;
 #endif
+}
+
+// draw() renders at the stage's quality at that moment, not antialiased at LOW;
+// drawWithQuality's 7th argument names its own. As avm2_cpu_raster_set_aa takes it.
+static int bd_draw_aa(Avm2Context* ctx, Avm2Activation* act)
+{
+	extern int avm2_stage_draws_low(void);   // avm2_display.c
+	extern int avm2_stage_draws_medium(void);
+	int aa = avm2_stage_draws_low() ? 0 : avm2_stage_draws_medium() ? 2 : 1;
+	if (arg_present(act, 6) && act->args[6].kind != AVM2_VALUE_NULL)
+	{
+		const Avm2String* qs = avm2_coerce_to_string(ctx, act->args[6]);
+		const char* q = (qs != NULL && qs->utf8 != NULL) ? avm2_string_cstr(ctx, qs) : NULL;
+		if (q != NULL) aa = strcmp(q, "low") == 0 ? 0 : strcmp(q, "medium") == 0 ? 2 : 1;
+	}
+	return aa;
 }
 
 static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
@@ -3442,9 +3575,16 @@ static Avm2Value bd_draw(Avm2Activation* act)
 	// TextField source: CPU glyph rasterization.
 	if (text_src != NULL)
 	{
+		const int prev_aa = avm2_cpu_raster_set_aa(bd_draw_aa(ctx, act));
+		mtx = avm2_cpu_raster_cut(mtx);
+		mty = avm2_cpu_raster_cut(mty);
+		const int prev_scan = g_bd_text_scan;
+		g_bd_text_scan = 1;
 		bd_draw_textfield(ctx, dst, text_src, ma, mb, mc, md, mtx, mty,
 		                  has_cxform, rm, gm, bm, am, ro, go, bo, ao,
 		                  blend_mode);
+		g_bd_text_scan = prev_scan;
+		avm2_cpu_raster_set_aa(prev_aa);
 		bd_clip_end(dst, clip_snap, clip_px);
 		return avm2_undefined();
 	}
@@ -3454,17 +3594,11 @@ static Avm2Value bd_draw(Avm2Activation* act)
 	// the draw matrix's pixel translation (mtx,mty) is scaled to twips.
 	if (shape_src != NULL)
 	{
-		// draw() renders at the stage's quality at that moment, aliased at LOW;
-		// drawWithQuality's 7th arg names its own.
-		extern int avm2_stage_draws_low(void);   // avm2_display.c
-		int draw_aa = !avm2_stage_draws_low();
-		if (arg_present(act, 6) && act->args[6].kind != AVM2_VALUE_NULL)
-		{
-			const Avm2String* qs = avm2_coerce_to_string(ctx, act->args[6]);
-			const char* q = (qs != NULL && qs->utf8 != NULL) ? avm2_string_cstr(ctx, qs) : NULL;
-			if (q != NULL) draw_aa = strcmp(q, "low") != 0;
-		}
-		int prev_aa = avm2_cpu_raster_set_aa(draw_aa);
+		const int prev_aa = avm2_cpu_raster_set_aa(bd_draw_aa(ctx, act));
+		mtx = avm2_cpu_raster_cut(mtx);
+		mty = avm2_cpu_raster_cut(mty);
+		const int prev_scan = g_bd_text_scan;
+		g_bd_text_scan = 1;
 		// s27 w2-draw-cx-text: the draw() colorTransform seeds the walk's
 		// running colour transform (g_bd_cx) and is applied per node, composed
 		// with every descendant's own colorTransform, like Ruffle's per-draw
@@ -3485,10 +3619,6 @@ static Avm2Value bd_draw(Avm2Activation* act)
 			g_bd_cx.a[2] = bo; g_bd_cx.a[3] = ao;
 		}
 		double root[6] = { ma, mb, mc, md, mtx * 20.0, mty * 20.0 };
-		bd_tsnap(root, NULL);
-		// At LOW the matrix's own translation is cut toward zero to a whole px for the
-		// paint (regression/avm2_gradient_focal_steps: 0.9 and -0.9 both paint as 0).
-		if (!draw_aa) avm2_cpu_raster_set_paint_shift(trunc(mtx) - root[4] / 20.0, trunc(mty) - root[5] / 20.0);
 		size_t layer_n = (size_t) dst->width * dst->height;
 		uint32_t* layer = (blend_mode != BM_NORMAL)
 			? (uint32_t*) calloc(layer_n ? layer_n : 1, sizeof(uint32_t)) : NULL;
@@ -3520,8 +3650,8 @@ static Avm2Value bd_draw(Avm2Activation* act)
 		avm2_draw_3d_eye_restore(saved_eye);
 		g_bd_w3 = saved_w3;
 		g_bd_cx = saved_cx;
+		g_bd_text_scan = prev_scan;
 		avm2_cpu_raster_set_aa(prev_aa);
-		avm2_cpu_raster_set_paint_shift(0.0, 0.0);
 		bd_clip_end(dst, clip_snap, clip_px);
 		return avm2_undefined();
 	}

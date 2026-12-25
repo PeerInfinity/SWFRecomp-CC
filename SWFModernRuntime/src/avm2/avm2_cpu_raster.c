@@ -115,6 +115,16 @@ static inline uint32_t cpu_premul(uint32_t c)
 	return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
+// AVM1's draw(): a solid colour is cut like a ramp entry (Flash Player 32,
+// regression/avm1_draw_blend_modes).
+static int g_cpu_avm1 = 0;   // avm2_cpu_raster_set_avm1
+static inline uint32_t cpu_premul_solid(uint32_t c)
+{
+	if (!g_cpu_avm1) return cpu_premul(c);
+	const uint32_t a = c >> 24, k = a + 1;
+	return a << 24 | ((c >> 16 & 0xFF) * k >> 8) << 16 | ((c >> 8 & 0xFF) * k >> 8) << 8 | (c & 0xFF) * k >> 8;
+}
+
 // A gradient's ramp entry is premultiplied as floor(c * (a + 1) / 256) (Flash
 // Player 32, regression/avm2_draw_translucent_gradient).
 static inline uint32_t cpu_premul_ramp(uint32_t c)
@@ -248,8 +258,8 @@ typedef struct {
 	double bmp_mip_scale;
 } RasterCtx;
 
-static int g_cpu_aa = 0;   // avm2_cpu_raster_set_aa
-static double g_cpu_paint_shift[2];   // avm2_cpu_raster_set_paint_shift
+static int g_cpu_aa = 0;   // avm2_cpu_raster_set_aa: 0 LOW, 1 HIGH, 2 MEDIUM
+static int g_cpu_radial_cut = 0;      // avm2_cpu_raster_set_radial_cut
 
 // The place of the gradient whose inverse (local twips -> [0,1]) is in R, for an
 // object at w (local twips -> target twips). The inverse is double, so inverting
@@ -264,7 +274,7 @@ static void cpu_grad_init(RasterCtx* R, const double w[6])
 		const double u = 0.5 - R->itx, v = 0.5 - R->ity;
 		const double g[6] = { a * e, b * e, c * e, d * e, a * u + c * v, b * u + d * v };
 		gradient_place(&R->place, g, (const double[6]) { w[0], w[1], w[2], w[3],
-		               w[4] / 20.0 + g_cpu_paint_shift[0], w[5] / 20.0 + g_cpu_paint_shift[1] },
+		               w[4] / 20.0, w[5] / 20.0 },
 		               (int) R->spread, !g_cpu_aa);
 	}
 	if (R->style_type == 0x10) gradient_walk_init(&R->walk, &R->place);
@@ -319,6 +329,13 @@ static uint32_t grad_color(RasterCtx* R, int px, int py, int part)
 	if (x0 > px) x0 = px;
 	if (R->style_type == 0x10)
 		u = gradient_walk_at(&R->walk, x0, py, px - x0);
+	else if (g_cpu_radial_cut)
+	{
+		double gx, gy;
+		gradient_radial_at(&R->place, px, py, &gx, &gy);
+		return ramp_argb((R->ramp != NULL ? R->ramp : cpu_gradient_table()[R->style_id * 256u])
+			+ 4 * gradient_radial_entry(gx, gy, (int) R->style_type, (int) R->spread, R->focal_z));
+	}
 	else
 	{
 		gradient_radial_seek(&R->radial, x0, py, px);
@@ -513,7 +530,7 @@ static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 // ---------------------------------------------------------------------------
 // 4x-sample anti-aliasing for BitmapData.draw().
 //
-// Used by draw() at every stage quality but LOW (AVM2_CPU_DRAW_AA). The
+// Used by draw() at every stage quality but LOW. The
 // from_shumway/acid/acid-bitmap-draw_quality_low golden, once taken as proof of
 // antialiasing at LOW, is a HIGH recording: Flash Player 32 at LOW differs from it.
 // Ruffle's draw() goes through its GPU pipeline at 4x MSAA, so this is a CPU
@@ -529,16 +546,10 @@ static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 // and every other caller are byte-unchanged.
 // ---------------------------------------------------------------------------
 
-void avm2_cpu_raster_set_paint_shift(double dx, double dy)
-{
-	g_cpu_paint_shift[0] = dx;
-	g_cpu_paint_shift[1] = dy;
-}
-
 int avm2_cpu_raster_set_aa(int on)
 {
 	int prev = g_cpu_aa;
-	g_cpu_aa = on != 0;
+	g_cpu_aa = on;
 	return prev;
 }
 
@@ -722,7 +733,7 @@ static void raster_tri_aa(RasterCtx* R,
 				}
 				straight = sampled;
 			}
-			if (R->bmp == NULL) pm = R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul(straight);
+			if (R->bmp == NULL) pm = R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul_solid(straight);
 			uint32_t* q = srow + (size_t) (px - ox) * 4;
 			for (int s = 0; s < 4; s++)
 				if (mask & (1 << s)) q[s] = cpu_paint_over(q[s], pm);
@@ -799,7 +810,7 @@ static void raster_tri(RasterCtx* R,
 				}
 				straight = sampled;
 			}
-			if (R->bmp == NULL) pm = R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul(straight);
+			if (R->bmp == NULL) pm = R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul_solid(straight);
 			row[px] = cpu_paint_over(row[px], pm);
 		}
 	}
@@ -815,6 +826,8 @@ extern int render_webgpu_draw_scan_path(const float (*path)[3], uint32_t n, int 
                                         const int (**rects)[5]);
 extern int render_webgpu_draw_scan_run(uint32_t vert, uint32_t* run_n, int* layer, const double w[6], int W, int H,
                                        int high, const int (**rects)[5]);
+extern int render_webgpu_draw_scan_glyphs(const float (*path)[3], uint32_t n, const double w[6], int W, int H, int high,
+                                          const int (**rects)[5]);
 #endif
 
 static struct { const float (*path)[3]; unsigned n, flags, style; int nonzero; double decl; } g_lowq_path;
@@ -980,7 +993,7 @@ static int cpu_high_add(const RasterCtx* R, const int (*rects)[5], int n, const 
 	e->inv[0] = w[3] / det; e->inv[1] = -w[1] / det;
 	e->inv[2] = -w[2] / det; e->inv[3] = w[0] / det;
 	e->inv[4] = w[4]; e->inv[5] = w[5];
-	e->pm = R->bmp == NULL && !R->is_gradient ? cpu_premul(R->solid_argb) : 0;
+	e->pm = R->bmp == NULL && !R->is_gradient ? cpu_premul_solid(R->solid_argb) : 0;
 	e->a = g_high.rn;
 	for (int i = 0; i < n; i++)
 	{
@@ -1023,6 +1036,109 @@ static void cpu_lowq_rects(RasterCtx* R, const int (*rects)[5], int n, const dou
 	}
 }
 #endif
+
+double avm2_cpu_raster_cut(double px)
+{
+	const double z = g_cpu_aa == 0 ? 1.0 : g_cpu_aa == 2 ? 2.0 : 4.0;
+	return trunc(px * z) / z;
+}
+
+void avm2_cpu_raster_set_avm1(int on)
+{
+	g_cpu_avm1 = on;
+#ifdef CPU_LOWQ_SCAN
+	extern int g_draw_scan_fixed;   // render_webgpu.c
+	g_draw_scan_fixed = on;
+#endif
+}
+
+void avm2_cpu_raster_set_radial_cut(int on)
+{
+	g_cpu_radial_cut = on;
+}
+
+int avm2_cpu_raster_text_box(const double w[6], const double field[4], int W, int H, int box[4])
+{
+	box[0] = box[1] = 0;
+	box[2] = W; box[3] = H;
+	if (w[1] != 0.0 || w[2] != 0.0 || w[0] <= 0.0 || w[3] <= 0.0) return 1;
+	for (int i = 0; i < 4; i++)
+	{
+		const double v = (w[i & 1 ? 3 : 0] * field[i] + w[4 + (i & 1)]) / 20.0;
+		const double e = !g_cpu_aa ? ceil(v - 0.5) : i < 2 ? floor(v + 1e-3) : ceil(v - 1e-3);
+		box[i] = (int) fmin(fmax(e, 0.0), i & 1 ? H : W);
+	}
+	return 0;
+}
+
+void avm2_cpu_raster_text_layer(uint32_t* buf, const uint32_t* layer, int W, int H, const double w[6], const double field[4])
+{
+	const double det = w[0] * w[3] - w[1] * w[2];
+	if (det == 0.0) return;
+	for (int y = 0; y < H; y++)
+		for (int x = 0; x < W; x++)
+		{
+			const size_t i = (size_t) y * W + x;
+			if (layer[i] == 0) continue;
+			const double ex = 20.0 * (x + 0.5) - w[4], ey = 20.0 * (y + 0.5) - w[5];
+			const double lx = (w[3] * ex - w[2] * ey) / det, ly = (w[0] * ey - w[1] * ex) / det;
+			if (lx >= field[0] && lx < field[2] && ly >= field[1] && ly < field[3]) buf[i] = cpu_paint_over(buf[i], layer[i]);
+		}
+}
+
+// One run of glyphs of one colour, scanned as the stage does. The runs of one text
+// object are one shape at HIGH: they wait for avm2_cpu_raster_group(0).
+int avm2_cpu_raster_glyphs(uint32_t* buf, int W, int H, const float (*path)[3], uint32_t n,
+                           uint32_t argb, const double w[6], const int clip[4])
+{
+#ifdef CPU_LOWQ_SCAN
+	if (buf == NULL || W <= 0 || H <= 0) return 1;
+	const int (*rects)[5] = NULL;
+	const int m = render_webgpu_draw_scan_glyphs(path, n, w, W, H, g_cpu_aa, &rects);
+	if (m < 0) return 0;
+	const int c[4] = { clip != NULL && clip[0] > 0 ? clip[0] : 0, clip != NULL && clip[1] > 0 ? clip[1] : 0,
+	                   clip != NULL && clip[2] < W ? clip[2] : W, clip != NULL && clip[3] < H ? clip[3] : H };
+	const uint32_t pm = cpu_premul_solid(argb);
+	int (*fine)[5] = g_cpu_aa ? (int (*)[5]) malloc(((size_t) m + 1) * sizeof(*fine)) : NULL;
+	if (g_cpu_aa && fine == NULL) return 0;
+	int fine_n = 0;
+	for (int i = 0; i < m; i++)
+	{
+		const int z = g_cpu_aa && rects[i][4] == 0 ? 4 : 1;
+		const int x0 = rects[i][0] > z * c[0] ? rects[i][0] : z * c[0], y0 = rects[i][1] > z * c[1] ? rects[i][1] : z * c[1];
+		const int x1 = rects[i][2] < z * c[2] ? rects[i][2] : z * c[2], y1 = rects[i][3] < z * c[3] ? rects[i][3] : z * c[3];
+		if (x1 <= x0 || y1 <= y0) continue;
+		if (z == 4)
+		{
+			fine[fine_n][0] = x0; fine[fine_n][1] = y0;
+			fine[fine_n][2] = x1; fine[fine_n][3] = y1;
+			fine[fine_n++][4] = 0;
+			continue;
+		}
+		uint32_t src = pm;
+		if (rects[i][4] < 0)   // "advanced": 255 + 1 + the number = the level
+			src = cpu_premul_solid((argb & 0xFFFFFFu) | ((argb >> 24) * (uint32_t) (256 + rects[i][4]) + 127) / 255 << 24);
+		for (int y = y0; y < y1; y++)
+			for (int x = x0; x < x1; x++)
+				buf[(size_t) y * W + x] = cpu_paint_over(buf[(size_t) y * W + x], src);
+	}
+	int ok = 1;
+	if (fine_n > 0)
+	{
+		RasterCtx R;
+		memset(&R, 0, sizeof(R));
+		R.buf = buf; R.W = W; R.H = H;
+		R.node_alpha = 1.0;
+		R.solid_argb = argb;
+		ok = cpu_high_add(&R, (const int (*)[5]) fine, fine_n, w, 1);
+	}
+	free(fine);
+	return ok;
+#else
+	(void) buf; (void) W; (void) H; (void) path; (void) n; (void) argb; (void) w; (void) clip;
+	return 0;
+#endif
+}
 
 void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
                            uint32_t vert_offset, uint32_t vert_count,

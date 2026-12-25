@@ -166,6 +166,54 @@ static void lowq_static_glyph(SWFAppContext* app_context, const Character* ch, s
 	lowq_glyph_path(idx, id, pen, origin, (int) slot, (size_t) app_context->glyph_data[4 * idx + 1], (int) ch->text_flashtype);
 }
 #define LOWQ_STATIC_GLYPH(app, ch, j, slot) lowq_static_glyph(app, ch, j, slot)
+
+// The glyphs of static text ch as one run for BitmapData.draw(), in the text's own
+// space (render_webgpu.c lowq_scan_glyphs), for the quality `high`. 0 = a glyph has no outline.
+int actionStaticTextRows(SWFAppContext* app_context, const Character* ch, int high, const float (**rows)[3], u32* rows_n)
+{
+	static float (*buf)[3] = NULL;
+	static size_t cap = 0;
+	size_t o = 0;
+	const int adv = (int) ch->text_flashtype;
+	for (size_t j = 0; j < ch->text_size; j++) {
+		const size_t idx = app_context->text_data[ch->text_start + j];
+		const float* g = (const float*) app_context->transform_data + (ch->transform_start + j) * 16;
+		size_t own = idx;
+		const LowqGlyphTables* tab = lowq_glyph_tables(&own);
+		if (tab == NULL || tab->index == NULL) return 0;
+		const u32 n = tab->index[own][1];
+		const float (*src)[3] = tab->path + tab->index[own][0];
+		if (o + n + 4 > cap) {
+			const size_t c = 2 * (o + n + 4);
+			float (*p)[3] = (float (*)[3]) realloc(buf, c * sizeof(*p));
+			if (p == NULL) return 0;
+			buf = p;
+			cap = c;
+		}
+		if (n == 0) continue;
+		if (adv != 0) {
+			int zones, em;
+			ng_font_of_glyph(idx, &zones, &em);
+			buf[o][0] = 10.0f; buf[o][1] = (float) (adv - 1 + 4 * zones);
+			buf[o][2] = (float) em * sqrtf(fabsf(g[0] * g[5] - g[1] * g[4])); o++;
+		}
+		const int units = high && adv == 0;   // the outline as it is, and its matrix
+		if (units) {
+			buf[o][0] = 11.0f; buf[o][1] = g[0]; buf[o][2] = g[1]; o++;
+			buf[o][0] = 12.0f; buf[o][1] = g[4]; buf[o][2] = g[5]; o++;
+		}
+		buf[o][0] = 7.0f; buf[o][1] = g[12]; buf[o][2] = g[13]; o++;
+		for (u32 i = 0; i < n; i++, o++) {
+			memcpy(buf[o], src[i], sizeof(*buf));
+			if (units) continue;
+			buf[o][1] = src[i][1] * g[0] + src[i][2] * g[4] + g[12];
+			buf[o][2] = src[i][1] * g[1] + src[i][2] * g[5] + g[13];
+		}
+	}
+	*rows = (const float (*)[3]) buf;
+	*rows_n = (u32) o;
+	return 1;
+}
 #else
 #define LOWQ_STATIC_GLYPH(app, ch, j, slot) ((void) 0)
 #endif
@@ -10056,6 +10104,68 @@ static void tf_ft_flush(void)
 	g_tf_ft_n = 0;
 }
 
+#if defined(LOWQ_RAW_PATH)
+// BitmapData.draw() of an embedded-font field: the layout below puts its glyphs into
+// these runs, in field-local twips (render_webgpu.c lowq_scan_glyphs), and draws nothing.
+static struct {
+	int on, high, ok;
+	float (*v)[3]; size_t n, cap;
+	TextFieldRun* run; size_t runs, run_cap;
+	double clip[4];
+} g_tf_rows;
+
+static void tf_rows_glyph(size_t global_idx, float scale, float x, float y, u32 rgb, int adv, int df2)
+{
+	size_t own = global_idx;
+	const LowqGlyphTables* tab = lowq_glyph_tables(&own);
+	if (tab == NULL || tab->index == NULL) { g_tf_rows.ok = 0; return; }
+	const u32 n = tab->index[own][1];
+	const float (*src)[3] = tab->path + tab->index[own][0];
+	if (n == 0 || !g_tf_rows.ok) return;
+	if (g_tf_rows.n + n + 4 > g_tf_rows.cap) {
+		const size_t cap = 2 * (g_tf_rows.n + n + 4);
+		void* p = realloc(g_tf_rows.v, cap * sizeof(*g_tf_rows.v));
+		if (p == NULL) { g_tf_rows.ok = 0; return; }
+		g_tf_rows.v = p;
+		g_tf_rows.cap = cap;
+	}
+	if (g_tf_rows.runs == 0 || g_tf_rows.run[g_tf_rows.runs - 1].rgb != rgb) {
+		if (g_tf_rows.runs == g_tf_rows.run_cap) {
+			const size_t cap = g_tf_rows.run_cap ? 2 * g_tf_rows.run_cap : 16;
+			void* p = realloc(g_tf_rows.run, cap * sizeof(*g_tf_rows.run));
+			if (p == NULL) { g_tf_rows.ok = 0; return; }
+			g_tf_rows.run = p;
+			g_tf_rows.run_cap = cap;
+		}
+		g_tf_rows.run[g_tf_rows.runs++] = (TextFieldRun) { g_tf_rows.n, 0, rgb };
+	}
+	float (*o)[3] = g_tf_rows.v + g_tf_rows.n;
+	const int units = g_tf_rows.high && adv == 0;   // the outline as it is, and its matrix
+	if (adv != 0) {
+		int zones, em;
+		ng_font_of_glyph(global_idx, &zones, &em);
+		(*o)[0] = 10.0f; (*o)[1] = (float) (adv - 1 + 4 * zones); (*o++)[2] = (float) em * scale;
+	}
+	// LOW: a pen at .5 px goes up in a DefineFont2 (tf_glyph_quarter_snap).
+	if (!g_tf_rows.high && adv == 0 && df2) x += 0.05f;
+	if (units) {
+		(*o)[0] = 11.0f; (*o)[1] = scale; (*o++)[2] = 0.0f;
+		(*o)[0] = 12.0f; (*o)[1] = 0.0f; (*o++)[2] = scale;
+	}
+	(*o)[0] = 7.0f; (*o)[1] = x; (*o++)[2] = y;
+	for (u32 i = 0; i < n; i++, o++) {
+		(*o)[0] = src[i][0];
+		(*o)[1] = units ? src[i][1] : src[i][1] * scale + x;
+		(*o)[2] = units ? src[i][2] : src[i][2] * scale + y;
+	}
+	g_tf_rows.n = (size_t) (o - g_tf_rows.v);
+	g_tf_rows.run[g_tf_rows.runs - 1].n = (u32) (g_tf_rows.n - g_tf_rows.run[g_tf_rows.runs - 1].at);
+}
+#define TF_ROWS_ON g_tf_rows.on
+#else
+#define TF_ROWS_ON 0
+#endif
+
 static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void* user_data)
 {
 	GEN_EXTERN_SHAPE_DATA;
@@ -10072,7 +10182,8 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	// AVM1 setMask (mask defect B). While draw_mc_mask_geometry replays a
 	// masker field into the stencil only that field is drawn; in the ordinary
 	// glyph pass a live masker field is not drawn as content at all.
-	if (g_avm1_mask_glyph_only_mc != NULL) {
+	if (TF_ROWS_ON) {
+	} else if (g_avm1_mask_glyph_only_mc != NULL) {
 		if (info->mc != (void*)g_avm1_mask_glyph_only_mc) return;
 	} else if (info->mc != NULL && actionAvm1IsLiveMasker(info->mc)) {
 		return;
@@ -10122,6 +10233,14 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	}
 #endif
 
+	if (TF_ROWS_ON) {   // the two rules above, at the quality of the draw()
+#if defined(LOWQ_RAW_PATH)
+		extern int g_swf_version;
+		g_tf_low_adv_ceil_q = g_swf_version >= 7 && !info->csm_advanced
+			&& (g_tf_rows.high ? ng_font_small_text(font_idx) : em_square == 1024) ? 20.0f : 0.0f;
+#endif
+	}
+
 	size_t glyph_base = ng_font_get_glyph_base(font_idx);
 	// s24 w2-text-pitch: per-run EMBEDDED face (runs[].font_id, 0 = the
 	// field's font). <b>/<i>/<font face> runs of an embedded field draw with
@@ -10166,6 +10285,14 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	// would be cut off at the field's right edge (~x=192 in text_field_mask)
 	// instead of running the full width of the text.
 	int has_clip = (mask_w > 0.0f && mask_h > 0.0f) && !g_clip_mask_capture;
+#if defined(LOWQ_RAW_PATH)
+	if (TF_ROWS_ON) {
+		g_tf_rows.clip[0] = mask_x; g_tf_rows.clip[1] = mask_y;
+		g_tf_rows.clip[2] = mask_x + mask_w; g_tf_rows.clip[3] = mask_y + mask_h;
+		if (mask_w < 0.0f) { g_tf_rows.clip[0] = mask_x + mask_w; g_tf_rows.clip[2] = mask_x; }
+		has_clip = 0;
+	}
+#endif
 
 	// s27 w2-avm1-text-layout: a scaled / rotated field (has_matrix) is laid
 	// out in FIELD-LOCAL twips and composed through its world matrix W, the
@@ -10569,7 +10696,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	// edittext_selection [output.02] is a select-all after Selection.setFocus).
 	// s21 w2-px-c.
 	int sel_invert_lo = -1, sel_invert_hi = -1;
-	if (!info->device_font) renderer_hq_group(context, 1);   // HIGH: the box and the letters are one shape
+	if (!info->device_font && !TF_ROWS_ON) renderer_hq_group(context, 1);   // HIGH: the box and the letters are one shape
 	if (info->sel_begin >= 0 && info->sel_end >= 0 && info->sel_begin != info->sel_end) {
 		int sel_lo = info->sel_begin < info->sel_end ? info->sel_begin : info->sel_end;
 		int sel_hi = info->sel_begin > info->sel_end ? info->sel_begin : info->sel_end;
@@ -10618,7 +10745,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 
 	size_t pos = 0;
 	int run_idx = 0;
-	renderer_hq_group(context, 1);
+	if (!TF_ROWS_ON) renderer_hq_group(context, 1);
 
 	// Caret tracking: when this field is focused (info->caret_char >= 0), record
 	// the pen position at the caret's character index so we can draw a caret bar
@@ -10799,6 +10926,11 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 				&g_offset, &g_size);
 #endif
 
+#if defined(LOWQ_RAW_PATH)
+		if (TF_ROWS_ON)
+			tf_rows_glyph(global_idx, scale, x_pos, y_pos, cur_color & 0xFFFFFFu, info->csm_advanced, run_em == 1024);
+		else
+#endif
 		if (g_size > 0 && g_size <= TF_GLYPH_MAX_VERTS) {
 			// Transform glyph vertices: scale from EM space + translate to position
 			if (!tf_mm) {
@@ -10937,9 +11069,11 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			x_pos += tf_glyph_advance_twips(adv, scale, info->device_font);
 		}
 	}
-	tf_cov_flush();   // s29 w2-text-coverage-land: the field's batched coverage runs
-	tf_ft_flush();
-	renderer_hq_group(context, 0);
+	if (!TF_ROWS_ON) {
+		tf_cov_flush();   // s29 w2-text-coverage-land: the field's batched coverage runs
+		tf_ft_flush();
+		renderer_hq_group(context, 0);
+	}
 	#undef MAX_TF_PARAGRAPHS_ROOM
 #undef TF_RESOLVE_RUN_FONT
 #undef TF_TAB_REF
@@ -11017,6 +11151,23 @@ static void textfield_glyph_render_cb(const TextFieldGlyphInfo* info, void* user
 	g_tf_low_adv_ceil_q = 0.0f;
 	g_tf_ft_lines = 0;
 }
+
+#if defined(LOWQ_RAW_PATH)
+int actionTextFieldRows(SWFAppContext* app_context, MovieClip* mc, int high, const float (**rows)[3],
+                        const TextFieldRun** runs, size_t* run_n, double clip[4])
+{
+	g_tf_rows.on = g_tf_rows.ok = 1;
+	g_tf_rows.high = high;
+	g_tf_rows.n = g_tf_rows.runs = 0;
+	actionTextFieldGlyphs(mc, textfield_glyph_render_cb, app_context);
+	g_tf_rows.on = 0;
+	*rows = (const float (*)[3]) g_tf_rows.v;
+	*runs = g_tf_rows.run;
+	*run_n = g_tf_rows.runs;
+	memcpy(clip, g_tf_rows.clip, sizeof(g_tf_rows.clip));
+	return g_tf_rows.ok && g_tf_rows.runs != 0;
+}
+#endif
 
 // Helper: render a single drawing path (fill + stroke), handling gradients
 static void render_drawing_path(const DrawingRenderInfo* info)

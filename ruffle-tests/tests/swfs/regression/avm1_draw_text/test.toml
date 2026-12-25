@@ -1,0 +1,9 @@
+# Picture of draw() results; golden built from a Flash Player 32 trace, see avm2_draw_text/create_test_swf.py
+num_ticks = 12
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

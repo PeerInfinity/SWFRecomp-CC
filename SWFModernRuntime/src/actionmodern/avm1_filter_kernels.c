@@ -64,6 +64,7 @@ uint32_t avm1_draw_blend(int mode, uint32_t dst, uint32_t src)
 		[7] = BM_DIFFERENCE, [8] = BM_ADD, [9] = BM_SUBTRACT, [10] = BM_INVERT,
 		[13] = BM_OVERLAY, [14] = BM_HARDLIGHT,
 	};
+	if (mode == 11 || mode == 12) return blend_alpha_erase(dst, src, mode == 12);
 	int m = mode >= 0 && mode < 15 ? bm[mode] : BM_NORMAL;
 	return m == BM_NORMAL ? blend_over(dst, src) : blend_mode_apply(m, dst, src);
 }

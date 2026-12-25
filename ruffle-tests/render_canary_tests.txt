@@ -1111,3 +1111,7 @@ regression/avm2_morph_paints_high                   # the same, AVM2            
 regression/avm2_morph_paints_low                    # the same, AVM2                1 cmp
 regression/avm1_morph_masks_high                    # root clip mask, HIGH          1 cmp
 regression/avm1_morph_masks_low                     # root clip mask, LOW           1 cmp
+# s33 w3-draw-text: BitmapData.draw of text and shapes by the scan, AVM1 (16.16 steps) and AVM2 (float), three qualities.
+# tier=1
+regression/avm1_draw_text                           # exact                        1 cmp
+regression/avm2_draw_text                           # exact                        1 cmp

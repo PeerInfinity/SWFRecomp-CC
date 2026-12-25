@@ -16823,6 +16823,14 @@ static ActionVar bitmapDataApplyFilter(SWFAppContext* app_context, ActionVar* ar
     return r;
 }
 
+// The style word of renderer_lowq_stroke_path for a path's stroke.
+static u32 draw_path_raw_style(const DrawPath* path)
+{
+	return path->line_caps * 5u
+		| (path->line_joints == 1 ? 2u : path->line_joints == 2 ? 1u : 0u) << 4
+		| (u32) ((path->line_miter > 0.0f ? path->line_miter > 255.0f ? 255.0f : path->line_miter : 3.0f) * 256.0f) << 16;
+}
+
 // Forward decl: drawingFinalizePath is defined later in this file.
 static void drawingFinalizePath(DrawingState* ds);
 static void drawingBeginNewFill(DrawingState* ds);
@@ -16844,7 +16852,7 @@ typedef struct {
 // shape rasterizer (avm2_cpu_raster_shape: same shape_data tables, mirrors the
 // WGSL fill, incl. bitmap fills 0x40-0x43) into a premultiplied scratch; the
 // placement / static-text cxform and the draw() colorTransform are then applied
-// and the result composited source-over onto the (straight-ARGB) AVM1 bitmap.
+// and the result composited source-over onto the (premultiplied) AVM1 bitmap.
 // rasterizeMovieClipToBitmap interleaves these entries with the clip's child
 // MCs by depth. Root-movie tables only: a loaded child movie's static-text
 // glyph slots and bitmap style ids are movie-local (see the s26 report).
@@ -16852,7 +16860,68 @@ typedef struct {
 static SWFAppContext* g_bd1_draw_app = NULL;   // set by bitmapDataDraw
 static uint32_t* g_bd1_scratch = NULL;
 static size_t g_bd1_scratch_n = 0;
-static double g_bd1_paint_shift[2];   // draw() at LOW: its matrix is cut to whole px for the paint (gradient_place)
+
+// draw() paints at the quality that _quality has at the call, not at the build's:
+// not antialiased at LOW. As avm2_cpu_raster_set_aa takes it.
+static int bd1_draw_aa(void)
+{
+	return strcasecmp(g_stage_quality, "LOW") == 0 ? 0 : strcasecmp(g_stage_quality, "MEDIUM") == 0 ? 2 : 1;
+}
+#if defined(LOWQ_RAW_PATH) && !defined(NO_GRAPHICS)
+#define BD1_SCAN 1   // draw() scans paths as the stage does (render_webgpu_draw_scan_*)
+#endif
+
+// draw() at LOW moves every level of the display list to whole px, as the stage does
+// (avm2_bitmap.c bd_tsnap, the same rule). t = the translation of a child in target px,
+// w = its parent's; the object drawn has only the cut matrix (avm2_cpu_raster_cut).
+static double bd1_tsnap(double t, const double* w)
+{
+#ifdef BD1_SCAN
+	extern int lowq_tsnap_on(void);   // tag.c
+	if (bd1_draw_aa() || !lowq_tsnap_on() || !(fabs(t) < 5.0e6)) return t;
+	const double o = w != NULL ? nearbyint(20.0 * *w) / 20.0 : 0.0, at = o == nearbyint(o) ? o : 0.0;
+	return at + nearbyint(nearbyint((t - at) * 1280.0) / 1280.0);
+#else
+	(void) w;
+	return t;
+#endif
+}
+
+// The dest pixels that the clip rect and the stencil keep, saved while an object is
+// painted straight onto the bitmap. NULL from begin = nothing is kept, or no memory.
+static uint32_t* bd1_keep_begin(const BitmapDataNative* dest, int dx0, int dy0, int dx1, int dy1, const uint8_t* stencil)
+{
+	if (stencil == NULL && dx0 <= 0 && dy0 <= 0 && dx1 >= dest->width && dy1 >= dest->height) return NULL;
+	const size_t n = (size_t) dest->width * dest->height * sizeof(uint32_t);
+	uint32_t* keep = (uint32_t*) malloc(n);
+	if (keep != NULL) memcpy(keep, dest->pixels, n);
+	return keep;
+}
+
+static void bd1_keep_end(BitmapDataNative* dest, uint32_t* keep, int dx0, int dy0, int dx1, int dy1, const uint8_t* stencil)
+{
+	if (keep == NULL) return;
+	for (int y = 0; y < dest->height; y++)
+		for (int x = 0; x < dest->width; x++)
+		{
+			const size_t i = (size_t) y * dest->width + x;
+			if (x < dx0 || x >= dx1 || y < dy0 || y >= dy1 || (stencil != NULL && !stencil[i])) dest->pixels[i] = keep[i];
+		}
+	free(keep);
+}
+
+// Source-over of premultiplied pixels in Flash's integers (avm2_cpu_raster.c cpu_paint_over).
+static uint32_t bd1_paint_over(uint32_t d, uint32_t p)
+{
+	const uint32_t inv = 256 - (p >> 24);
+	uint32_t out = 0;
+	for (int sh = 0; sh < 32; sh += 8)
+	{
+		const uint32_t c = ((p >> sh) & 0xFF) + (((d >> sh) & 0xFF) * inv >> 8);
+		out |= (c > 255 ? 255 : c) << sh;
+	}
+	return out;
+}
 
 static void bd1_apply_cx_over(BitmapDataNative* dest, const uint32_t* scr,
                               const float* cx20, const DrawColorTransform* cx,
@@ -16869,35 +16938,121 @@ static void bd1_apply_cx_over(BitmapDataNative* dest, const uint32_t* scr,
 			if (pa == 0) continue;
 			if (stencil && !stencil[i]) continue;
 			if (stencil_out) { stencil_out[i] = stencil_write_value; continue; }
-			double a = pa / 255.0;
-			double in[4] = { ((p >> 16) & 0xFF) / 255.0 / a, ((p >> 8) & 0xFF) / 255.0 / a,
-			                 (p & 0xFF) / 255.0 / a, a };
-			double o[4];
-			if (cx20) {
-				for (int k = 0; k < 4; k++) {
-					o[k] = cx20[16 + k];
-					for (int j = 0; j < 4; j++) o[k] += cx20[j * 4 + k] * in[j];
+			if (cx20 != NULL || cx != NULL) {
+				double a = pa / 255.0;
+				double in[4] = { ((p >> 16) & 0xFF) / 255.0 / a, ((p >> 8) & 0xFF) / 255.0 / a,
+				                 (p & 0xFF) / 255.0 / a, a };
+				double o[4];
+				if (cx20) {
+					for (int k = 0; k < 4; k++) {
+						o[k] = cx20[16 + k];
+						for (int j = 0; j < 4; j++) o[k] += cx20[j * 4 + k] * in[j];
+					}
+				} else { for (int k = 0; k < 4; k++) o[k] = in[k]; }
+				if (cx) {
+					o[0] = o[0] * cx->rm + cx->ro / 255.0; o[1] = o[1] * cx->gm + cx->go / 255.0;
+					o[2] = o[2] * cx->bm + cx->bo / 255.0; o[3] = o[3] * cx->am + cx->ao / 255.0;
 				}
-			} else { for (int k = 0; k < 4; k++) o[k] = in[k]; }
-			if (cx) {
-				o[0] = o[0] * cx->rm + cx->ro / 255.0; o[1] = o[1] * cx->gm + cx->go / 255.0;
-				o[2] = o[2] * cx->bm + cx->bo / 255.0; o[3] = o[3] * cx->am + cx->ao / 255.0;
+				for (int k = 0; k < 4; k++) { if (o[k] < 0) o[k] = 0; if (o[k] > 1) o[k] = 1; }
+				// The alpha is cut, as in bd1_opaque_src_alpha.
+				p = premultiplyAlpha((uint32_t)(o[3] * 255.0 + 1e-3) << 24 | (uint32_t)(o[0] * 255.0 + 0.5) << 16
+				                     | (uint32_t)(o[1] * 255.0 + 0.5) << 8 | (uint32_t)(o[2] * 255.0 + 0.5));
 			}
-			for (int k = 0; k < 4; k++) { if (o[k] < 0) o[k] = 0; if (o[k] > 1) o[k] = 1; }
-			uint32_t d = dest->pixels[i];
-			double sa = o[3], da = dest->transparent ? ((d >> 24) & 0xFF) / 255.0 : 1.0;
-			double oa = sa + da * (1.0 - sa);
-			double rc[3];
-			for (int k = 0; k < 3; k++) {
-				double dc = ((d >> (16 - 8 * k)) & 0xFF) / 255.0;
-				rc[k] = oa > 0 ? (o[k] * sa + dc * da * (1.0 - sa)) / oa : 0;
-			}
-			uint32_t A = dest->transparent ? (uint32_t)(oa * 255.0 + 0.5) : 0xFF;
-			dest->pixels[i] = (A << 24) | ((uint32_t)(rc[0] * 255.0 + 0.5) << 16)
-			                | ((uint32_t)(rc[1] * 255.0 + 0.5) << 8) | (uint32_t)(rc[2] * 255.0 + 0.5);
+			dest->pixels[i] = bd1_paint_over(dest->pixels[i], p) | (dest->transparent ? 0u : 0xFF000000u);
 		}
 	}
 }
+
+#ifdef BD1_SCAN
+int actionStaticTextRows(SWFAppContext* app, const Character* ch, int high, const float (**rows)[3], uint32_t* n);   // tag.c
+
+// The straight colour c (r g b a, 0..1) through a colour transform; the alpha is cut
+// (bd1_opaque_src_alpha).
+static uint32_t bd1_opaque_src_alpha(double a_unit, const DrawColorTransform* cx);
+static uint32_t bd1_argb(const double c[4], const DrawColorTransform* cx)
+{
+	const double m[3] = { cx ? cx->rm : 1.0, cx ? cx->gm : 1.0, cx ? cx->bm : 1.0 };
+	const double o[3] = { cx ? cx->ro : 0.0, cx ? cx->go : 0.0, cx ? cx->bo : 0.0 };
+	uint32_t out = bd1_opaque_src_alpha(c[3], cx) << 24;
+	for (int k = 0; k < 3; k++) {
+		const double v = c[k] * 255.0 * m[k] + o[k];
+		out |= (uint32_t) (v < 0 ? 0 : v > 255 ? 255 : v + 0.5) << (16 - 8 * k);
+	}
+	return out;
+}
+
+// The solid colour, or the gradient, of a Drawing-API path as avm2_cpu_raster_tris takes it.
+static void bd1_scan_fill(Avm2GfxFill* f, uint8_t ramp[1024], const double c[4], const DrawColorTransform* cx,
+                          int gradient, u8 type, u8 spread, float focal, const u8* src_ramp, const float* gm)
+{
+	memset(f, 0, sizeof(*f));
+	if (!gradient) {
+		const uint32_t argb = bd1_argb(c, cx);
+		f->kind = 1;
+		f->a = (float) (argb >> 24) / 255.0f;
+		f->r = (float) (argb >> 16 & 0xFF) / 255.0f;
+		f->g = (float) (argb >> 8 & 0xFF) / 255.0f;
+		f->b = (float) (argb & 0xFF) / 255.0f;
+		return;
+	}
+	f->kind = 2;
+	f->grad_type = type;
+	f->spread = spread;
+	f->focal = focal;
+	memcpy(ramp, src_ramp, 1024);
+	if (cx != NULL) {
+		const double m[4] = { cx->rm, cx->gm, cx->bm, cx->am }, o[4] = { cx->ro, cx->go, cx->bo, cx->ao };
+		for (int i = 0; i < 1024; i++) {
+			const double v = ramp[i] * m[i & 3] + o[i & 3];
+			ramp[i] = (uint8_t) (v < 0 ? 0 : v > 255 ? 255 : (int) (v + 0.5));
+		}
+	}
+	f->ramp = ramp;
+	const double a = gm[0], b = gm[1], c2 = gm[4], d = gm[5], det = a * d - b * c2, z = det != 0.0 ? 1.0 / (32768.0 * det) : 0.0;
+	f->inv2d[0] = d * z; f->inv2d[1] = -b * z;
+	f->inv2d[2] = -c2 * z; f->inv2d[3] = a * z;
+	f->inv2d[4] = (c2 * gm[13] - d * gm[12]) * z + 0.5;
+	f->inv2d[5] = (b * gm[12] - a * gm[13]) * z + 0.5;
+}
+
+// The Drawing-API paths of a clip, scanned like the stage's (tag.c render_drawing_path).
+static void bd1_scan_drawing(BitmapDataNative* dest, DrawingState* ds, double ma, double mb, double mc, double md,
+                             double mtx, double mty, int dx0, int dy0, int dx1, int dy1,
+                             const uint8_t* stencil, const DrawColorTransform* cx)
+{
+	uint8_t ramp[1024];
+	uint32_t* keep = bd1_keep_begin(dest, dx0, dy0, dx1, dy1, stencil);
+	avm2_cpu_raster_set_radial_cut(1);
+	avm2_cpu_raster_group(1);
+	for (u32 p = 0; p < ds->path_count; p++) {
+		const DrawPath* path = &ds->paths[p];
+		Avm2GfxFill f;
+		if (path->has_fill && path->fill_vert_count >= 3) {
+			bd1_scan_fill(&f, ramp, (const double[4]) { path->fill_r, path->fill_g, path->fill_b, path->fill_a }, cx,
+			              path->has_gradient, path->gradient_type, path->spread_mode, path->focal_ratio,
+			              path->gradient_ramp, path->gradient_matrix);
+			avm2_cpu_raster_lowq_path((const float (*)[3]) path->raw.v, path->raw.n, 0, -1.0, 0, 0);
+			avm2_cpu_raster_tris(dest->pixels, dest->width, dest->height, dest->transparent, path->fill_verts,
+			                     path->fill_vert_count, &f, ma, mb, mc, md, 20.0 * mtx, 20.0 * mty, 1.0);
+			if (path->has_gradient) avm2_cpu_raster_group(0), avm2_cpu_raster_group(1);   // the ramp is reused
+		}
+		if (path->has_line && path->line_vert_count >= 3) {
+			bd1_scan_fill(&f, ramp, (const double[4]) { path->line_r, path->line_g, path->line_b, path->line_a }, cx,
+			              path->has_line_gradient, path->line_gradient_type, path->line_spread_mode, path->line_focal_ratio,
+			              path->line_gradient_ramp, path->line_gradient_matrix);
+			const float lw = !(path->line_width > 0.0f) ? 0.0f : path->line_width > 255.0f ? 255.0f : path->line_width;
+			avm2_cpu_raster_lowq_path((const float (*)[3]) path->raw.v, path->raw.n, 1, floorf(lw) * 20.0, path->line_flags,
+			                          draw_path_raw_style(path) | 0x40u);
+			avm2_cpu_raster_tris(dest->pixels, dest->width, dest->height, dest->transparent, path->line_verts,
+			                     path->line_vert_count, &f, ma, mb, mc, md, 20.0 * mtx, 20.0 * mty, 1.0);
+			if (path->has_line_gradient) avm2_cpu_raster_group(0), avm2_cpu_raster_group(1);
+		}
+	}
+	avm2_cpu_raster_group(0);
+	avm2_cpu_raster_set_radial_cut(0);
+	bd1_keep_end(dest, keep, dx0, dy0, dx1, dy1, stencil);
+}
+#endif
 
 // The source clip's timeline display list, or NULL when there is nothing the
 // timeline arm can draw (no draw() app context, no dictionary).
@@ -16947,10 +17102,37 @@ static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject*
 	double pc = ma * pm[4] + mc_ * pm[5], pd = mb * pm[4] + md * pm[5];
 	double ptx = ma * pm[12] + mc_ * pm[13] + 20.0 * mtx;
 	double pty = mb * pm[12] + md * pm[13] + 20.0 * mty;
+	if (stencil_out == NULL) {
+		ptx = 20.0 * bd1_tsnap(ptx / 20.0, &mtx);
+		pty = 20.0 * bd1_tsnap(pty / 20.0, &mty);
+	}
 	const float* cx20 = NULL;
 #ifndef NO_GRAPHICS
 	const float* cxd = (const float*) app->cxform_data;
 	size_t ncx = app->cxform_data_size / (20 * sizeof(float));
+#endif
+#ifdef BD1_SCAN
+	// Static text: one run of glyphs, straight onto the bitmap.
+	if (ch->type == CHAR_TYPE_TEXT && stencil_out == NULL) {
+		const float (*rows)[3];
+		uint32_t rows_n = 0;
+		double c[4] = { 0, 0, 0, 1 };
+		if (ch->cxform_id < ncx) {   // the colour is in its transform
+			const float* t = cxd + (size_t) ch->cxform_id * 20;
+			for (int k = 0; k < 4; k++) c[k] = t[16 + k] + t[k] + t[4 + k] + t[8 + k] + t[12 + k];
+		}
+		const uint32_t argb = bd1_argb(c, cx);
+		const int clip[4] = { dx0, dy0, dx1, dy1 };
+		const double w[6] = { pa, pb, pc, pd, ptx, pty };
+		if (actionStaticTextRows(app, ch, bd1_draw_aa(), &rows, &rows_n)) {
+			uint32_t* keep = stencil != NULL ? bd1_keep_begin(dest, dx0, dy0, dx1, dy1, stencil) : NULL;
+			const int ok = argb >> 24 == 0 || rows_n == 0
+				|| avm2_cpu_raster_glyphs(dest->pixels, dest->width, dest->height, rows, rows_n, argb, w, clip);
+			avm2_cpu_raster_group(0);
+			bd1_keep_end(dest, keep, dx0, dy0, dx1, dy1, stencil);
+			if (ok) return;
+		}
+	}
 #endif
 	if (ch->type == CHAR_TYPE_SHAPE) {
 		avm2_cpu_raster_shape(g_bd1_scratch, dest->width, dest->height, 1,
@@ -17053,6 +17235,44 @@ static void bd1_draw_textfield_box(BitmapDataNative* dest, MovieClip* mc,
 	                  stencil, stencil_write_value, stencil_out);
 }
 
+#ifdef BD1_SCAN
+// The glyphs of an embedded-font field, through cx.
+static void bd1_draw_textfield_glyphs(BitmapDataNative* dest, MovieClip* mc,
+                                      double ma, double mb, double mc_, double md,
+                                      double mtx, double mty,
+                                      int dx0, int dy0, int dx1, int dy1,
+                                      const uint8_t* stencil, const DrawColorTransform* cx)
+{
+	const float (*rows)[3];
+	const TextFieldRun* run;
+	size_t runs = 0;
+	double field[4];
+	if (g_bd1_draw_app == NULL || !actionTextFieldRows(g_bd1_draw_app, mc, bd1_draw_aa(), &rows, &run, &runs, field)) return;
+	const double w[6] = { ma, mb, mc_, md, 20.0 * mtx, 20.0 * mty };
+	const int W = dest->width, H = dest->height;
+	int box[4];
+	uint32_t* to = dest->pixels;
+	const int turned = avm2_cpu_raster_text_box(w, field, W, H, box);
+	if (turned && (to = (uint32_t*) calloc((size_t) W * H, sizeof(uint32_t))) == NULL) return;
+	if (box[0] < dx0) box[0] = dx0;
+	if (box[1] < dy0) box[1] = dy0;
+	if (box[2] > dx1) box[2] = dx1;
+	if (box[3] > dy1) box[3] = dy1;
+	uint32_t* keep = stencil != NULL ? bd1_keep_begin(dest, dx0, dy0, dx1, dy1, stencil) : NULL;
+	for (size_t i = 0; i < runs; i++) {
+		const double c[4] = { (run[i].rgb >> 16 & 0xFF) / 255.0, (run[i].rgb >> 8 & 0xFF) / 255.0, (run[i].rgb & 0xFF) / 255.0, 1.0 };
+		const uint32_t argb = bd1_argb(c, cx);
+		if (argb >> 24 != 0) avm2_cpu_raster_glyphs(to, W, H, rows + run[i].at, run[i].n, argb, w, box);
+	}
+	avm2_cpu_raster_group(0);
+	if (turned) {
+		avm2_cpu_raster_text_layer(dest->pixels, to, W, H, w, field);
+		free(to);
+	}
+	bd1_keep_end(dest, keep, dx0, dy0, dx1, dy1, stencil);
+}
+#endif
+
 // s27 w2-draw-cx-text: a child clip's own colour transform composed UNDER the
 // running draw() transform `outer` (NULL = identity): out = outer(child).
 // Source: the MovieClip's cx_* mirror, which Color.setRGB / setTransform,
@@ -17103,12 +17323,12 @@ static uint32_t bd1_opaque_src_alpha(double a_unit, const DrawColorTransform* cx
 	return (uint32_t) a;
 }
 
-// The colour `rgb` at alpha a, premultiplied.
+// The colour `rgb` at alpha a, premultiplied (avm2_cpu_raster_set_avm1).
 static uint32_t bd1_premul(uint32_t rgb, uint32_t a)
 {
 	uint32_t out = a << 24;
 	for (int sh = 0; sh <= 16; sh += 8)
-		out |= ((((rgb >> sh) & 0xFFu) * a + 127u) / 255u) << sh;
+		out |= (((rgb >> sh) & 0xFFu) * (a + 1u) >> 8) << sh;
 	return out;
 }
 
@@ -17155,8 +17375,8 @@ static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const Draw
 	const int linear = path->gradient_type == 0x10;
 	GradientPlace place;
 	GradientWalk walk;
-	gradient_place(&place, g, (const double[6]) { ma, mb, mc_, md, mtx + g_bd1_paint_shift[0], mty + g_bd1_paint_shift[1] },
-	               path->spread_mode, !AVM2_CPU_DRAW_AA);
+	gradient_place(&place, g, (const double[6]) { ma, mb, mc_, md, mtx, mty },
+	               path->spread_mode, !bd1_draw_aa());
 	gradient_walk_init(&walk, &place);
 	for (int y = dy0; y < dy1; y++) {
 		int span_x0 = -1;
@@ -17228,6 +17448,10 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
         bd1_draw_textfield_box(dest, mc, ma, mb, mc_, md, mtx, mty,
                                dx0, dy0, dx1, dy1,
                                stencil, stencil_write_value, stencil_out, cx);
+#ifdef BD1_SCAN
+    if ((mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) && stencil_out == NULL)
+        bd1_draw_textfield_glyphs(dest, mc, ma, mb, mc_, md, mtx, mty, dx0, dy0, dx1, dy1, stencil, cx);
+#endif
 
     // Helper: rasterize one triangle with pixel centers at (px+0.5, py+0.5).
     // Writes ARGB `color_argb` into dest->pixels at covered pixels (if not
@@ -17277,7 +17501,14 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
     if (mc->drawing_state != NULL) {
         DrawingState* ds = (DrawingState*) mc->drawing_state;
         if (ds->cmd_count > 0) drawingFinalizePath(ds);
-        for (u32 p = 0; p < ds->path_count; p++) {
+        u32 tri_paths = ds->path_count;   // those that RASTER_TRI paints
+#ifdef BD1_SCAN
+        if (stencil_out == NULL) {
+            bd1_scan_drawing(dest, ds, ma, mb, mc_, md, mtx, mty, dx0, dy0, dx1, dy1, stencil, cx);
+            tri_paths = 0;
+        }
+#endif
+        for (u32 p = 0; p < tri_paths; p++) {
             DrawPath* path = &ds->paths[p];
             if (path->has_fill && path->fill_vert_count >= 3) {
                 if (path->has_gradient) {
@@ -17433,6 +17664,10 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
         double cd = mb * lc + md  * ld;
         double ctx = ma * ltx + mc_ * lty + mtx;
         double cty = mb * ltx + md  * lty + mty;
+        if (stencil_out == NULL) {
+            ctx = bd1_tsnap(ctx, &mtx);
+            cty = bd1_tsnap(cty, &mty);
+        }
         // s27 w2-draw-cx-text: compose the child's own Color (not when
         // writing a mask stencil, which is coverage-only).
         DrawColorTransform child_cx;
@@ -17468,7 +17703,7 @@ static int bd1_draw_mode(ActionVar* args, u32 arg_count)
 // Modes with colour arithmetic of their own (avm1_draw_blend).
 static int bd1_mode_blends(int mode)
 {
-    return (mode >= 3 && mode <= 10) || mode == 13 || mode == 14;
+    return mode >= 3 && mode <= 14;
 }
 
 // Draw: BitmapData.draw(source, matrix, colorTransform, blendMode, clipRect, smooth)
@@ -17584,23 +17819,19 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
             }
         }
 
-        // The timeline arm's CPU raster anti-aliases like AVM2 bd_draw (not at
-        // stage quality LOW). The setMask stencil
-        // pass above stays aliased (a binary mask), as do the Drawing-API
-        // RASTER_TRI paths, which do not go through avm2_cpu_raster. (AA on vs
-        // off is md5-identical on every graded AVM1 draw() row, s26.)
-        int bd1_prev_aa = avm2_cpu_raster_set_aa(AVM2_CPU_DRAW_AA);
-        if (!AVM2_CPU_DRAW_AA) {
-            g_bd1_paint_shift[0] = trunc(mtx) - mtx;
-            g_bd1_paint_shift[1] = trunc(mty) - mty;
-        }
+        // Everything is painted at the quality of the moment, like AVM2's draw().
+        // The setMask stencil pass above stays aliased (a binary mask), and so do
+        // Drawing-API paths in a build without the scan (RASTER_TRI).
+        int bd1_prev_aa = avm2_cpu_raster_set_aa(bd1_draw_aa());
+        avm2_cpu_raster_set_avm1(1);
+        const double rtx = avm2_cpu_raster_cut(mtx), rty = avm2_cpu_raster_cut(mty);
         // With a blend mode the clip is painted on its own first, then blended.
         const int mode = bd1_draw_mode(args, arg_count);
         const size_t n_px = (size_t) dest_bmp->width * (size_t) dest_bmp->height;
         BitmapDataNative layer = *dest_bmp;
         layer.transparent = 1;
         layer.pixels = bd1_mode_blends(mode) && n_px > 0 ? (uint32_t*) calloc(n_px, sizeof(uint32_t)) : NULL;
-        rasterizeMovieClipToBitmap(layer.pixels ? &layer : dest_bmp, src_mc, ma, mb, mcc, md, mtx, mty,
+        rasterizeMovieClipToBitmap(layer.pixels ? &layer : dest_bmp, src_mc, ma, mb, mcc, md, rtx, rty,
                                    dx0, dy0, dx1, dy1,
                                    stencil_buf, 0, NULL, cx_ptr);
         if (layer.pixels != NULL) {
@@ -17610,7 +17841,7 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
                     dest_bmp->pixels[i] = avm1_draw_blend(mode, dest_bmp->pixels[i], layer.pixels[i]) | solid;
             free(layer.pixels);
         }
-        g_bd1_paint_shift[0] = g_bd1_paint_shift[1] = 0.0;
+        avm2_cpu_raster_set_avm1(0);
         avm2_cpu_raster_set_aa(bd1_prev_aa);
         if (stencil_buf) free(stencil_buf);
         r = makeF64(0);
@@ -36571,6 +36802,7 @@ static void tf_cx_for_mc(MovieClip* mc)
 }
 #else
 static void tf_cx_for_mc(MovieClip* mc) { (void)mc; }
+static void tf_cx_reset(void) { }
 #endif
 
 // Apply the current text colour transform to a 24-bit RGB.
@@ -37031,6 +37263,15 @@ static u16 tf_ft_face(u16 font_id, const char* name, int bold, int italic)
 	return id != 0 ? id : tfDefaultDeviceFontId();
 }
 
+static MovieClip* g_tf_only_mc = NULL;   // actionTextFieldGlyphs
+
+void actionTextFieldGlyphs(MovieClip* mc, TextFieldGlyphCallback cb, void* user_data)
+{
+	g_tf_only_mc = mc;
+	actionIterateTextFieldGlyphs(cb, user_data);
+	g_tf_only_mc = NULL;
+}
+
 // Iterate text fields and provide glyph rendering info (text content, font, color).
 int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 {
@@ -37038,14 +37279,15 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 	static char _tfg_utf8[4096]; // shared buffer for UTF-8 conversion (no-table fallback)
 	static char _tfg_styled_text[4096]; // styled-parse output buffer
 	static TextFieldGlyphRun _tfg_runs[TF_MAX_RUNS]; // shared run buffer
-	for (int i = tf_walk_from(); i < tf_walk_to(); i++) {
-		MovieClip* mc = child_mc_cache[i];
+	MovieClip* const only = g_tf_only_mc;
+	for (int i = only != NULL ? 0 : tf_walk_from(); i < (only != NULL ? 1 : tf_walk_to()); i++) {
+		MovieClip* mc = only != NULL ? only : child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
 		if (!MC_IS_TEXTFIELD(mc)) continue;
-		if (tf_window_skip(mc)) continue;
+		if (only == NULL && tf_window_skip(mc)) continue;
 		if (mc->dynamic_props == NULL) continue;
-		if (!mc->visible) continue;
-		if (tf_ancestor_hidden(mc)) continue;
+		if (only == NULL && !mc->visible) continue;
+		if (only == NULL && tf_ancestor_hidden(mc)) continue;
 
 		ASObject* props = (ASObject*)mc->dynamic_props;
 
@@ -37090,8 +37332,10 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		// An embedFonts field whose font the SWF does not embed draws no
 		// glyphs (Flash; fonts/embed_matching/no_font_found's golden is blank).
 		if (tf_embedded_font_missing(mc, font_id)) continue;
+		if (only != NULL && !embed_fonts) continue;
 
-		tf_cx_for_mc(mc);
+		if (only != NULL) tf_cx_reset();
+		else tf_cx_for_mc(mc);
 		// Get text color (fallback when no run table or run color missing)
 		u32 text_color = 0x000000;
 		{
@@ -37406,7 +37650,12 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 			tf_world_matrix(mc, &_wa, &_wb, &_wc, &_wd, &_wtx, &_wty);
 			ActionVar* _ef = TF_PROP(props, "embedFonts", 10);
 			int _dev = !(_ef && varToDoubleSimple(_ef) != 0.0);
-			if (!tf_glyph_set_matrix(&info, _wa, _wb, _wc, _wd, _wtx, _wty, _dev,
+			if (only != NULL) {
+				info.has_matrix = 0;
+				info.device_xform = 0;
+				info.x = vis_off_x;
+				info.y = vis_off_y;
+			} else if (!tf_glyph_set_matrix(&info, _wa, _wb, _wc, _wd, _wtx, _wty, _dev,
 			                         vis_off_x, vis_off_y))
 				continue;
 		}
@@ -37426,7 +37675,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		info.caret_char = -1;
 		info.sel_begin = -1;
 		info.sel_end = -1;
-		if (mc == g_focused_mc) {
+		if (mc == g_focused_mc && only == NULL) {
 			ActionVar* _sel_tp = TF_PROP(props, "text", 4);
 			int _sel_tl = (_sel_tp != NULL && _sel_tp->type == ACTION_STACK_VALUE_STRING)
 				? (int)_sel_tp->str_size : 0;
@@ -39850,7 +40099,8 @@ static void drawingBeginNewFill(DrawingState* ds)
 // beginFill(rgb [, alpha]) (Ruffle movie_clip.rs begin_fill). A missing or
 // undefined colour means NO fill, not black; null, NaN and "foo" are black.
 // Both arguments coerce like any number, so a valueOf runs once. An alpha that
-// is passed but undefined is 0. The alpha is a truncated byte (50 -> 127/255).
+// is passed but undefined is 0. The alpha is a truncated byte (50 -> 127/255;
+// 99.60784 -> 253, 33.33333 -> 84: Flash Player 32, regression/avm1_draw_blend_modes).
 static void drawingBeginSolidFill(SWFAppContext* app_context, DrawingState* ds,
                                   ActionVar* args, u32 num_args)
 {
@@ -39868,7 +40118,7 @@ static void drawingBeginSolidFill(SWFAppContext* app_context, DrawingState* ds,
 	ds->fill_r = ((rgb >> 16) & 0xFF) / 255.0f;
 	ds->fill_g = ((rgb >> 8) & 0xFF) / 255.0f;
 	ds->fill_b = (rgb & 0xFF) / 255.0f;
-	ds->fill_a = (float)(u8)((float) alpha / 100.0f * 255.0f) / 255.0f;
+	ds->fill_a = (float)(u8)((double)(float) alpha / 100.0 * 255.0) / 255.0f;
 	ds->has_fill = has_fill;
 	ds->has_gradient = 0;
 }
@@ -40101,9 +40351,7 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 		info->fill_verts = path->fill_verts;
 		info->raw = path->raw.n ? (const float (*)[3]) path->raw.v : NULL;
 		info->raw_n = path->raw.n;
-		info->raw_style = path->line_caps * 5u
-			| (path->line_joints == 1 ? 2u : path->line_joints == 2 ? 1u : 0u) << 4
-			| (u32) ((path->line_miter > 0.0f ? path->line_miter > 255.0f ? 255.0f : path->line_miter : 3.0f) * 256.0f) << 16;
+		info->raw_style = draw_path_raw_style(path);
 		info->fill_count = path->has_fill ? path->fill_vert_count : 0;
 		info->fill_r = path->fill_r; info->fill_g = path->fill_g;
 		info->fill_b = path->fill_b; info->fill_a = path->fill_a * as_alpha_mul;
