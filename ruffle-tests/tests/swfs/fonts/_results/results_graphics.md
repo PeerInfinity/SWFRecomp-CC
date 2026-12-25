@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-25 00:32 UTC
+**Date**: 2026-12-25 02:46 UTC
 
-**Git SHA**: `ac363c83e4`
+**Git SHA**: `2ef4a2be87`
 
-**Run Duration**: 3m 36s
+**Run Duration**: 0m 49s
 
 ## Summary
 
@@ -23,17 +23,17 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `device_font_glyph_fallback` | 36 | 24.1s |  |
-| 2 | `device_font_kerning` | 4 | 35.7s |  |
-| 3 | `device_font_list` | 64 | 22.3s |  |
-| 4 | `device_font_name_case` | 13 | 3.2s |  |
-| 5 | `device_font_no_ink` | 18 | 32.7s |  |
-| 6 | `embed_matching/fallback_preferences` | 0 | 26.2s |  |
-| 7 | `embed_matching/match_style` | 0 | 33.1s |  |
-| 8 | `embed_matching/no_font_found` | 0 | 2.9s |  |
-| 9 | `embed_name_font_info_brute_force` | 801 | 3.3s |  |
-| 10 | `embed_name_font_info_priority` | 10 | 2.3s |  |
-| 11 | `embed_name_lookup` | 242 | 30.1s |  |
+| 1 | `device_font_glyph_fallback` | 36 | 4.7s |  |
+| 2 | `device_font_kerning` | 4 | 5.8s |  |
+| 3 | `device_font_list` | 64 | 5.7s |  |
+| 4 | `device_font_name_case` | 13 | 2.3s |  |
+| 5 | `device_font_no_ink` | 18 | 3.7s |  |
+| 6 | `embed_matching/fallback_preferences` | 0 | 6.3s |  |
+| 7 | `embed_matching/match_style` | 0 | 5.9s |  |
+| 8 | `embed_matching/no_font_found` | 0 | 3.9s |  |
+| 9 | `embed_name_font_info_brute_force` | 801 | 4.2s |  |
+| 10 | `embed_name_font_info_priority` | 10 | 3.2s |  |
+| 11 | `embed_name_lookup` | 242 | 2.8s |  |
 
 ## Near-Passing Tests
 

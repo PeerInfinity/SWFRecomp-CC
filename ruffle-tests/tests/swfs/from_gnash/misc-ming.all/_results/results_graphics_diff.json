@@ -1,81 +1,49 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T22:59:20.334755+00:00",
-    "old_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
-    "new_timestamp": "2026-12-25T00:32:52.837844+00:00",
-    "new_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "old_timestamp": "2026-12-25T00:32:52.837844+00:00",
+    "old_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "new_timestamp": "2026-12-25T02:46:28.593250+00:00",
+    "new_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 105,
+    "old_pass": 106,
     "old_ruffle_matched": 9,
-    "old_effective_pass": 114,
+    "old_effective_pass": 115,
     "old_total": 120,
-    "old_pass_rate": 87.5,
+    "old_pass_rate": 88.3,
     "new_pass": 106,
     "new_ruffle_matched": 9,
     "new_effective_pass": 115,
     "new_total": 120,
     "new_pass_rate": 88.3,
-    "old_mismatched_lines": 419,
-    "new_mismatched_lines": 111,
+    "old_mismatched_lines": 111,
+    "new_mismatched_lines": 110,
     "increased_mismatches": 0,
-    "decreased_mismatches": 308,
-    "newly_passing": 1,
+    "decreased_mismatches": 1,
+    "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 1,
-    "unchanged": 117,
+    "status_changed": 0,
+    "unchanged": 119,
     "added": 0,
     "removed": 0
   },
   "changes": [
     {
-      "test": "GradientFillTest",
+      "test": "DefineTextTest",
       "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
+      "old_status": "ruffle_matched",
+      "new_status": "ruffle_matched",
       "old_lines": {
-        "actual_lines": 278,
-        "expected_lines": 278,
-        "matching_lines": 123
+        "actual_lines": 16,
+        "expected_lines": 16,
+        "matching_lines": 12
       },
       "new_lines": {
-        "actual_lines": 278,
-        "expected_lines": 278,
-        "matching_lines": 276
-      }
-    },
-    {
-      "test": "GradientFillTest__fp9",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 278,
-        "expected_lines": 278,
-        "matching_lines": 123
-      },
-      "new_lines": {
-        "actual_lines": 278,
-        "expected_lines": 278,
-        "matching_lines": 278
-      }
-    },
-    {
-      "test": "path_format_test",
-      "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 27,
-        "expected_lines": 27,
-        "matching_lines": 27
-      },
-      "new_lines": {
-        "actual_lines": 28,
-        "expected_lines": 28,
-        "matching_lines": 28
+        "actual_lines": 16,
+        "expected_lines": 16,
+        "matching_lines": 13
       }
     }
   ]

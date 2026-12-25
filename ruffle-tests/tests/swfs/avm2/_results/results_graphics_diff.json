@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T22:59:20.192637+00:00",
-    "old_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
-    "new_timestamp": "2026-12-25T00:32:52.720974+00:00",
-    "new_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "old_timestamp": "2026-12-25T00:32:52.720974+00:00",
+    "old_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "new_timestamp": "2026-12-25T02:46:28.444534+00:00",
+    "new_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
     "partial": false,
     "same_commit": false
   },
@@ -13,21 +13,54 @@
     "old_effective_pass": 1388,
     "old_total": 1391,
     "old_pass_rate": 99.4,
-    "new_pass": 1382,
-    "new_ruffle_matched": 6,
+    "new_pass": 1383,
+    "new_ruffle_matched": 5,
     "new_effective_pass": 1388,
     "new_total": 1391,
     "new_pass_rate": 99.4,
     "old_mismatched_lines": 151,
-    "new_mismatched_lines": 151,
+    "new_mismatched_lines": 137,
     "increased_mismatches": 0,
-    "decreased_mismatches": 0,
+    "decreased_mismatches": 14,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 1391,
+    "status_changed": 1,
+    "unchanged": 1389,
     "added": 0,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "avm1_root",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
+        "actual_lines": 34,
+        "expected_lines": 58,
+        "matching_lines": 12
+      },
+      "new_lines": {
+        "actual_lines": 34,
+        "expected_lines": 58,
+        "matching_lines": 18
+      }
+    },
+    {
+      "test": "edittext_device_transform_layout",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 288,
+        "expected_lines": 288,
+        "matching_lines": 280
+      },
+      "new_lines": {
+        "actual_lines": 288,
+        "expected_lines": 288,
+        "matching_lines": 288
+      }
+    }
+  ]
 }

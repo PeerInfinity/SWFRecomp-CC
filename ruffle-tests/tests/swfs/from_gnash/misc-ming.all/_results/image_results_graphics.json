@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T00:32:55.115197+00:00",
+    "timestamp": "2026-12-25T02:46:30.849210+00:00",
     "suite": "from_gnash/misc-ming.all",
     "stem": "results_graphics",
-    "git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51687788704",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51687788704",
+    "run_id": "51704416806",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51704416806",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 7,
@@ -124,31 +124,31 @@
       "trace_status": "pass",
       "known_failure": true,
       "status": "fail",
-      "message": "Image comparison failed: 1818 outliers exceed limit of 0, max difference 255",
+      "message": "Image comparison failed: 732 outliers exceed limit of 0, max difference 96",
       "reason": "pixel_mismatch",
-      "max_diff": 255,
+      "max_diff": 96,
       "ruffle_match": false,
-      "ruffle_max_diff": 128,
+      "ruffle_max_diff": 255,
       "expected_source": "repo",
       "width": 320,
       "height": 96,
       "total_channels": 122880,
-      "diff_channels": 14350,
-      "mean_diff": 1.9348,
+      "diff_channels": 13501,
+      "mean_diff": 0.3412,
       "checks": [
         {
           "tolerance": 5,
           "max_outliers": 0,
-          "outliers": 1818,
+          "outliers": 732,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 1818,
+      "outliers": 732,
       "max_outliers": 0,
       "tolerance": 5,
-      "excess_outliers": 1818
+      "excess_outliers": 732
     },
     {
       "suite": "from_gnash/misc-ming.all",

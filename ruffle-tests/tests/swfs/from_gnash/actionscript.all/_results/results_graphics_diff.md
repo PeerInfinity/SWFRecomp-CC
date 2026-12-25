@@ -1,59 +1,52 @@
 # Ruffle Test Results Diff
 
-**Previous:** `b2dad8083129` (2026-12-24T22:59:20.322207+00:00)
-**Current:** `ac363c83e466` (2026-12-25T00:32:52.827795+00:00)
+**Previous:** `ac363c83e466` (2026-12-25T00:32:52.827795+00:00)
+**Current:** `2ef4a2be87bf` (2026-12-25T02:46:28.580219+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 239 | 242 | +3 |
+| Passing | 242 | 244 | +2 |
 | Total | 371 | 371 | 0 |
-| Pass rate | 64.4% | 65.2% | +0.8% |
-| Mismatched lines | 41022 | 40501 | -521 |
-|   Decreased | | | -1222 |
-|   Increased | | | +701 |
+| Pass rate | 65.2% | 65.8% | +0.6% |
+| Mismatched lines | 40501 | 33602 | -6899 |
+|   Decreased | | | -7151 |
+|   Increased | | | +252 |
 
-## Newly Passing (3)
+## Newly Passing (2)
 
 | Test | Previous Status | Lines (prev) | Lines (now) |
 |------|----------------|--------------|-------------|
-| `Stage-v6` | ruffle_matched | 50/64 | 62/62 |
-| `Stage-v7` | ruffle_matched | 50/64 | 62/62 |
-| `Stage-v8` | ruffle_matched | 50/64 | 62/62 |
+| `TextFormat-v7` | ruffle_matched | 136/174 | 174/174 |
+| `TextFormat-v8` | ruffle_matched | 136/172 | 172/172 |
 
-## Line Count Changed (31)
+## Status Changed (3)
+
+| Test | Previous | Current | Lines (prev) | Lines (now) |
+|------|----------|---------|--------------|-------------|
+| `argstest-v6` | output_mismatch | ruffle_matched | 821/2192 | 1673/2192 |
+| `argstest-v7` | output_mismatch | ruffle_matched | 813/2061 | 1533/2061 |
+| `argstest-v8` | output_mismatch | ruffle_matched | 225/2434 | 1906/2434 |
+
+## Line Count Changed (17)
 
 | Test | Status | Lines (prev) | Lines (now) | Diff |
 |------|--------|--------------|-------------|------|
-| `argstest-v6` | output_mismatch | 507/2192 | 821/2192 | -314 |
-| `argstest-v7` | output_mismatch | 517/2061 | 813/2061 | -296 |
-| `argstest-v6__fp13` | output_mismatch | 169/2191 | 412/2191 | -243 |
-| `argstest-v6__fp18` | output_mismatch | 169/2191 | 412/2191 | -243 |
-| `argstest-v6__fp10` | output_mismatch | 109/2184 | 141/2184 | -32 |
-| `argstest-v7__fp13` | output_mismatch | 216/2060 | 228/2060 | -12 |
-| `argstest-v7__fp18` | output_mismatch | 216/2060 | 228/2060 | -12 |
-| `Stage-v6__fp9` | ruffle_matched | 50/62 | 58/62 | -8 |
-| `Stage-v7__fp9` | ruffle_matched | 50/62 | 58/62 | -8 |
-| `Stage-v8__fp9` | ruffle_matched | 50/62 | 58/62 | -8 |
-| `argstest-v8__fp11` | output_mismatch | 119/2479 | 121/2479 | -2 |
-| `argstest-v8__fp14` | output_mismatch | 119/2479 | 121/2479 | -2 |
-| `Stage-v6__fp10` | ruffle_matched | 50/63 | 50/63 | 0 |
-| `Stage-v7__fp10` | ruffle_matched | 50/63 | 50/63 | 0 |
-| `Stage-v8__fp10` | ruffle_matched | 50/63 | 50/63 | 0 |
-| `getvariable-v6` | pass | 64/64 | 65/65 | 0 |
-| `getvariable-v7` | pass | 64/64 | 66/66 | 0 |
-| `getvariable-v8` | pass | 64/64 | 66/66 | 0 |
-| `argstest-v6__fp9` | output_mismatch | 111/2114 | 95/2114 | +16 |
-| `argstest-v7__fp9` | output_mismatch | 86/1996 | 67/1996 | +19 |
-| `argstest-v6__fp11` | output_mismatch | 150/2231 | 115/2231 | +35 |
-| `argstest-v6__fp14` | output_mismatch | 150/2231 | 115/2231 | +35 |
-| `argstest-v7__fp10` | output_mismatch | 168/2058 | 127/2058 | +41 |
-| `getvariable-v6__fp9` | output_mismatch | 61/64 | 14/64 | +47 |
-| `getvariable-v7__fp9` | output_mismatch | 61/64 | 14/64 | +47 |
-| `getvariable-v8__fp9` | output_mismatch | 61/64 | 14/64 | +47 |
-| `argstest-v8` | output_mismatch | 273/2434 | 225/2434 | +48 |
-| `argstest-v8__fp13` | output_mismatch | 198/2433 | 119/2433 | +79 |
-| `argstest-v8__fp18` | output_mismatch | 198/2433 | 119/2433 | +79 |
-| `argstest-v7__fp11` | output_mismatch | 166/2102 | 62/2102 | +104 |
-| `argstest-v7__fp14` | output_mismatch | 166/2102 | 62/2102 | +104 |
+| `argstest-v8__fp13` | output_mismatch | 119/2433 | 1126/2433 | -1007 |
+| `argstest-v8__fp18` | output_mismatch | 119/2433 | 1126/2433 | -1007 |
+| `argstest-v7__fp13` | output_mismatch | 228/2060 | 755/2060 | -527 |
+| `argstest-v7__fp18` | output_mismatch | 228/2060 | 755/2060 | -527 |
+| `argstest-v6__fp13` | output_mismatch | 412/2191 | 757/2191 | -345 |
+| `argstest-v6__fp18` | output_mismatch | 412/2191 | 757/2191 | -345 |
+| `TextFormat-v8__fp9` | ruffle_matched | 136/172 | 160/172 | -24 |
+| `argstest-v7__fp11` | output_mismatch | 62/2102 | 83/2102 | -21 |
+| `argstest-v7__fp14` | output_mismatch | 62/2102 | 83/2102 | -21 |
+| `argstest-v7__fp9` | output_mismatch | 67/1996 | 58/1996 | +9 |
+| `argstest-v6__fp9` | output_mismatch | 95/2114 | 77/2114 | +18 |
+| `argstest-v6__fp10` | output_mismatch | 141/2184 | 118/2184 | +23 |
+| `argstest-v6__fp11` | output_mismatch | 115/2231 | 89/2231 | +26 |
+| `argstest-v6__fp14` | output_mismatch | 115/2231 | 89/2231 | +26 |
+| `argstest-v8__fp11` | output_mismatch | 121/2479 | 77/2479 | +44 |
+| `argstest-v8__fp14` | output_mismatch | 121/2479 | 77/2479 | +44 |
+| `argstest-v7__fp10` | output_mismatch | 127/2058 | 65/2058 | +62 |
