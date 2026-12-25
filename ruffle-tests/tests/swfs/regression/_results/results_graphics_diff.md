@@ -1,27 +1,30 @@
 # Ruffle Test Results Diff
 
-**Previous:** `c7f7391740a8` (2026-12-25T05:15:29.207090+00:00)
-**Current:** `d69e2afb55d1` (2026-12-25T06:25:25.214521+00:00)
+**Previous:** `e30d52b7d747` (2026-12-25T09:12:00.510509+00:00)
+**Current:** `3a8fbcfd0679` (2026-12-25T10:30:25.687450+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 533 | 536 | +3 |
-| Total | 535 | 536 | +1 |
-| Pass rate | 99.6% | 100.0% | +0.4% |
-| Mismatched lines | 2 | 0 | -2 |
-|   Decreased | | | -2 |
+| Passing | 541 | 553 | +12 |
+| Total | 541 | 553 | +12 |
+| Pass rate | 100.0% | 100.0% | 0% |
+| Mismatched lines | 0 | 0 | 0 |
 
-## Newly Passing (2)
-
-| Test | Previous Status | Lines (prev) | Lines (now) |
-|------|----------------|--------------|-------------|
-| `avm2_graphics_runtime` | output_mismatch | 6/7 | 7/7 |
-| `avm2_timeline_gradients` | output_mismatch | 6/7 | 7/7 |
-
-## Added Tests (1)
+## Added Tests (12)
 
 | Test | Status | Lines |
 |------|--------|-------|
-| `avm2_gradient_ties` | pass | 324/324 |
+| `avm1_list_growth_queued_constructor` | pass | 23/23 |
+| `avm1_root_goto_enterframe` | pass | 83/83 |
+| `avm1_root_nav_handler` | pass | 130/130 |
+| `avm1_root_nav_past_end` | pass | 83/83 |
+| `avm1_sprite_nav_past_end` | pass | 3/3 |
+| `avm1_sprite_nav_past_end_prev` | pass | 1/1 |
+| `avm1_stroke_turned_curves` | pass | 0/0 |
+| `avm1_stroke_turned_hinting` | pass | 0/0 |
+| `avm1_turned_gradient_ties` | pass | 1009/1009 |
+| `avm2_draw_translucent_gradient` | pass | 25/25 |
+| `avm2_turned_gradient_ties` | pass | 2017/2017 |
+| `lowq_wide_joins_probe` | pass | 1/1 |

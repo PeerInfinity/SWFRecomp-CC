@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T05:15:29.173584+00:00",
-    "git_sha": "c7f7391740a8a54a28dc86503ce94ffa42acbe20",
-    "duration_seconds": 46.86,
+    "timestamp": "2026-12-25T09:12:00.475622+00:00",
+    "git_sha": "e30d52b7d747f9e3fdfb28a3d18bdc162334a54a",
+    "duration_seconds": 56.03,
     "total_available": 3,
     "shards": 30,
     "expected_shards": 30
@@ -19,9 +19,9 @@
     {
       "test": "avm1_imports_avm1",
       "phases": {
-        "recomp": 0.011,
-        "compile": 2.583,
-        "run": 3.308
+        "recomp": 0.008,
+        "compile": 1.201,
+        "run": 1.87
       },
       "num_frames": 1,
       "lines": {
@@ -29,12 +29,12 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 6.12,
+      "duration": 3.18,
       "image_comparisons": {
         "output": {
           "status": "pass",
-          "message": "Image check passed: 6 outliers (limit 500), max difference 111",
-          "max_diff": 111,
+          "message": "Image check passed: 0 outliers (limit 500), max difference 64",
+          "max_diff": 64,
           "trigger": [
             "last_frame"
           ],
@@ -43,20 +43,20 @@
             "width": 550,
             "height": 400,
             "total_channels": 880000,
-            "max_diff": 111,
-            "diff_channels": 1609,
-            "mean_diff": 0.063,
+            "max_diff": 64,
+            "diff_channels": 1038,
+            "mean_diff": 0.0164,
             "checks": [
               {
                 "tolerance": 100,
                 "max_outliers": 500,
-                "outliers": 6,
+                "outliers": 0,
                 "passed": true
               }
             ],
             "applicable_checks": 1,
             "failed_checks": 0,
-            "outliers": 6,
+            "outliers": 0,
             "max_outliers": 500,
             "tolerance": 100,
             "excess_outliers": 0
@@ -69,9 +69,9 @@
     {
       "test": "avm1_non_swf_import",
       "phases": {
-        "recomp": 0.012,
-        "compile": 19.88,
-        "run": 0.824
+        "recomp": 0.007,
+        "compile": 27.777,
+        "run": 1.236
       },
       "num_frames": 4,
       "lines": {
@@ -79,15 +79,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 20.72,
+      "duration": 29.03,
       "status": "pass"
     },
     {
       "test": "empty_url",
       "phases": {
-        "recomp": 0.005,
-        "compile": 19.122,
-        "run": 0.788
+        "recomp": 0.004,
+        "compile": 22.741,
+        "run": 0.973
       },
       "num_frames": 2,
       "lines": {
@@ -95,7 +95,7 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 19.92,
+      "duration": 23.72,
       "status": "pass"
     }
   ]
