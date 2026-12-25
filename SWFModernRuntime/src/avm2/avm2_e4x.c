@@ -1509,6 +1509,8 @@ static void to_xml_string_inner(Avm2Context* ctx, const E4XNode* node, Buf* b,
 	}
 	for (uint32_t i = 0; i < decl_count; i++)
 	{
+		// avmplus XMLObject::__toXMLString never prints an empty one.
+		if (str_is_empty(decls[i].uri)) continue;
 		buf_lit(b, " xmlns");
 		if (decls[i].prefix != NULL && decls[i].prefix->len > 0)
 		{

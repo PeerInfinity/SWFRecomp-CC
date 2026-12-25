@@ -2586,7 +2586,7 @@ One order for all three kinds. Code: `gradient_ramp.h` `gradient_place`; WGSL: `
 - **Decision:** match Flash. `flash_fixes` carries the capture of `visual/cache_as_bitmap/morph` (Linux = Windows).
 ## s33 XML and XMLList: names in property queries, and the default XML namespace (2026-12-25)
 
-Flash looks a name up on XML by two rules (avmplus `Toplevel::ToXMLName`, `CoerceE4XMultiname`). Code: `avm2_e4x.c` `avm2_e4x_name_from_mn`, `avm2_xml.c` `xml_has_name`, `avm2_globals.c` `object_proto_set_property_is_enumerable`.
+Flash looks a name up on XML by two rules (avmplus `Toplevel::ToXMLName`, `CoerceE4XMultiname`). Code: `avm2_e4x.c` `avm2_e4x_name_from_mn`, `avm2_xml.c` `name_from_arg`, `attribute_name_from_arg`, `avm2_globals.c` `object_proto_set_property_is_enumerable`.
 Ruffle's side is read from its source (`3901ab5e4`: `e4x.rs`, `object/xml_object.rs`, `globals/object.rs`), not run.
 
 - **The default XML namespace is ADDED to a name; a static QName is left alone.** With `default xml namespace = "u"`, `xml.hasOwnProperty("d")` and `("e")` are both true for a plain `<d>` and a `<u::e>`.
@@ -2596,5 +2596,9 @@ Ruffle's side is read from its source (`3901ab5e4`: `e4x.rs`, `object/xml_object
 - **A processing instruction is not found by its name** (`"pi" in xml` is false for `<?pi x?>`). Ruffle finds it.
 - **`setPropertyIsEnumerable` on an XML or XMLList throws #1056.** Ruffle does nothing.
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-3-captures/xml/xml_property_queries.trace.txt` (`regression/avm2_xml_property_queries`, all 441 lines).
-- **Unverified:** a static name with a namespace set, which is what AS3 compilers write for `xml.d`. By avmplus's source `xml.d` finds both `<d>` and `<u::d>`, and ours does that; `avm2/xml_descendants` shows the second half only.
+- **A static name with a namespace set**, which is what AS3 compilers write for `xml.d`, finds both `<d>` and `<u::d>` under the default namespace `u`. Ruffle finds the second only.
+- **`child(QName)` and `descendants(QName)` add the default namespace too:** `xml.child(new QName("v", "d"))` finds a plain `<d>`. Ruffle keeps the QName's own namespace.
+- **`attribute("b")` uses the default namespace alone:** under `u` it does not find a plain `b`, while `xml.@b` and `xml["@b"]` do. Ruffle finds it.
+- **`toXMLString` never prints `xmlns=""`.** Ruffle prints it when the source text declares it.
+- **Evidence for these four (FP32, Linux):** `wave-3-captures/xml/default_ns_names.trace.txt` there (`regression/avm2_xml_default_ns_names`, all 167 lines).
 - **Decision:** match Flash.

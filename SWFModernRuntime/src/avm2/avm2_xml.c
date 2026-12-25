@@ -228,6 +228,56 @@ static const Avm2String* lit(Avm2Context* ctx, const char* s)
 	return avm2_string_from_literal(ctx, s);
 }
 
+// The name a method's argument stands for: hasOwnProperty, child, descendants,
+// attribute. avmplus runs Toplevel::ToXMLName, then CoerceE4XMultiname, which
+// ADDS the default namespace to the name's own one. ToXMLName does not carry a
+// QName's "qualified" flag over, so a QName gets the default namespace too, its
+// `*` is the unqualified one, and a null uri becomes the uri "null".
+static E4XName name_from_arg(Avm2Context* ctx, Avm2Value p, int force_attr)
+{
+	E4XName n = avm2_e4x_name_from_value(ctx, p, force_attr);
+	const Avm2QNameExt* q = avm2_qname_ext_of(p);
+	if (q == NULL) return n;
+	n.is_qname = 0;
+	n.any_ns = 0;
+	n.single_uri = (q->uri != NULL) ? q->uri : lit(ctx, "null");
+	n.single_is_real = 1;
+	const Avm2String* dxns = avm2_dxns_uri(ctx);
+	n.extra_uri = (dxns != NULL) ? dxns : lit(ctx, "");
+	if (n.extra_uri->len == n.single_uri->len
+	    && memcmp(n.extra_uri->utf8, n.single_uri->utf8, n.single_uri->len) == 0)
+	{
+		n.extra_uri = NULL;
+	}
+	if (!n.is_attribute && n.local != NULL && n.local->len > 0
+	    && n.local->utf8[0] == '@')
+	{
+		n.is_attribute = 1;
+		n.local = (n.local->len == 2 && n.local->utf8[1] == '*')
+			? NULL
+			: avm2_string_new(ctx, n.local->utf8 + 1, n.local->len - 1);
+	}
+	else if (n.local != NULL && n.local->len == 1 && n.local->utf8[0] == '*')
+	{
+		n.local = NULL;
+	}
+	return n;
+}
+
+// The argument of attribute(): Toplevel::ToAttributeName makes a QName of a
+// string, and that QName is in the default XML namespace alone.
+static E4XName attribute_name_from_arg(Avm2Context* ctx, Avm2Value p)
+{
+	E4XName n = name_from_arg(ctx, p, 1);
+	n.is_attribute = 1;
+	if (avm2_qname_ext_of(p) == NULL && n.extra_uri != NULL)
+	{
+		n.single_uri = n.extra_uri;
+		n.extra_uri = NULL;
+	}
+	return n;
+}
+
 // name argument → E4XName with default "*" (descendants/elements/PI).
 static E4XName name_arg_default_any(Avm2Activation* act, uint32_t i, int force_attr)
 {
@@ -411,20 +461,20 @@ static int name_namespace(const E4XName* name, E4XNamespace* out)
 }
 
 // The namespace [[Put]] on an XMLList gives an item it creates for `name`, the
-// list's [[TargetProperty]]. Unlike an XML's own [[Put]], an unqualified name
-// that still carries its compiler namespace set takes the first namespace of
-// that set, which in a class body is the class's own ("Test" in
-// avm2/xml_list_put).
+// list's [[TargetProperty]]: the FIRST one of the name, never the default XML
+// namespace added to it. In a class body the first of the compiler's set is the
+// class's own ("Test" in avm2/xml_list_put).
 static int target_prop_namespace(const E4XName* name, E4XNamespace* out)
 {
-	if (name_namespace(name, out)) return 1;
-	if (name->single_uri != NULL || name->data == NULL) return 0;
-	const Avm2AbcFileData* data = name->data;
-	const Avm2AbcNsSet* set = &data->ns_sets[name->ns_set];
-	if (set->count == 0) return 0;
-	const Avm2String* uri =
-		&data->strings[data->namespaces[set->ns_indices[0]].name];
-	if (uri->len == 0) return 0;
+	const Avm2String* uri = name->single_uri;
+	if (uri == NULL && name->data != NULL)
+	{
+		const Avm2AbcFileData* data = name->data;
+		const Avm2AbcNsSet* set = &data->ns_sets[name->ns_set];
+		if (set->count > 0)
+			uri = &data->strings[data->namespaces[set->ns_indices[0]].name];
+	}
+	if (uri == NULL || uri->len == 0) return 0;
 	out->uri = uri;
 	out->prefix = NULL;
 	return 1;
@@ -1191,6 +1241,12 @@ int avm2_xml_delete_name(Avm2Context* ctx, Avm2Value recv, const E4XName* name,
 	return 1;
 }
 
+int avm2_xml_has_index(Avm2Value recv, uint32_t idx)
+{
+	Avm2XmlListExt* le = avm2_xmllist_ext_of(recv);
+	return le != NULL ? idx < le->count : idx == 0;
+}
+
 Avm2Value avm2_xml_call_fallback(Avm2Context* ctx, Avm2Value recv,
                                  const char* name, uint32_t name_len,
                                  const Avm2Value* args, uint32_t argc)
@@ -1238,47 +1294,10 @@ static int dyn_or_proto_has(Avm2Value recv, const Avm2String* name)
 	return 0;
 }
 
-int avm2_xml_has_index(Avm2Value recv, uint32_t idx)
-{
-	Avm2XmlListExt* le = avm2_xmllist_ext_of(recv);
-	return le != NULL ? idx < le->count : idx == 0;
-}
-
-// The name of a has-property query. avmplus runs Toplevel::ToXMLName, then
-// CoerceE4XMultiname, which ADDS the default namespace to the name's own one.
-// ToXMLName does not carry a QName's "qualified" flag over, so a QName gets the
-// default namespace too, its `*` is the unqualified one, and a null uri becomes
-// the uri "null".
-static E4XName xml_has_name(Avm2Context* ctx, Avm2Value p)
-{
-	E4XName n = avm2_e4x_name_from_value(ctx, p, 0);
-	const Avm2QNameExt* q = avm2_qname_ext_of(p);
-	if (q == NULL) return n;
-	n.is_qname = 0;
-	n.any_ns = 0;
-	n.single_uri = (q->uri != NULL) ? q->uri : lit(ctx, "null");
-	n.single_is_real = 1;
-	const Avm2String* dxns = avm2_dxns_uri(ctx);
-	n.extra_uri = (dxns != NULL) ? dxns : lit(ctx, "");
-	if (!n.is_attribute && n.local != NULL && n.local->len > 0
-	    && n.local->utf8[0] == '@')
-	{
-		n.is_attribute = 1;
-		n.local = (n.local->len == 2 && n.local->utf8[1] == '*')
-			? NULL
-			: avm2_string_new(ctx, n.local->utf8 + 1, n.local->len - 1);
-	}
-	else if (n.local != NULL && n.local->len == 1 && n.local->utf8[0] == '*')
-	{
-		n.local = NULL;
-	}
-	return n;
-}
-
 // XMLObject / XMLListObject::hasAtomProperty.
 static int xmlish_has_value(Avm2Context* ctx, Avm2Value recv, Avm2Value p)
 {
-	E4XName n = xml_has_name(ctx, p);
+	E4XName n = name_from_arg(ctx, p, 0);
 	uint32_t idx;
 	if (name_parses_index(&n, &idx)) return avm2_xml_has_index(recv, idx);
 	Avm2XmlExt* xe = avm2_xml_ext_of(recv);
@@ -2072,8 +2091,7 @@ static Avm2Value n_xml_attribute(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
 	E4XNode* node = this_xml_node(act);
-	E4XName name = avm2_e4x_name_from_value(ctx, arg_or_undef(act, 0), 1);
-	name.is_attribute = 1;
+	E4XName name = attribute_name_from_arg(ctx, arg_or_undef(act, 0));
 	return avm2_object_value(
 		xml_get_child_list(ctx, act->this_val.u.obj, node, &name));
 }
@@ -2116,7 +2134,7 @@ static Avm2Value n_xml_child(Avm2Activation* act)
 		}
 		return avm2_object_value(out);
 	}
-	E4XName name = avm2_e4x_name_from_value(ctx, arg, 0);
+	E4XName name = name_from_arg(ctx, arg, 0);
 	return avm2_object_value(
 		xml_get_child_list(ctx, act->this_val.u.obj, node, &name));
 }
@@ -2220,7 +2238,8 @@ static Avm2Value n_xml_copy(Avm2Activation* act)
 
 static Avm2Value n_xml_descendants(Avm2Activation* act)
 {
-	E4XName name = name_arg_default_any(act, 0, 0);
+	E4XName name = (act->argc > 0) ? name_from_arg(act->ctx, act->args[0], 0)
+	                               : name_arg_default_any(act, 0, 0);
 	return avm2_xml_descendants_value(act->ctx, act->this_val, &name);
 }
 
@@ -2644,8 +2663,7 @@ static Avm2Value n_list_copy(Avm2Activation* act)
 static Avm2Value n_list_attribute(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
-	E4XName name = avm2_e4x_name_from_value(ctx, arg_or_undef(act, 0), 1);
-	name.is_attribute = 1;
+	E4XName name = attribute_name_from_arg(ctx, arg_or_undef(act, 0));
 	return avm2_object_value(
 		list_get_child_list(ctx, act->this_val.u.obj, &name));
 }
@@ -2663,7 +2681,8 @@ static Avm2Value n_list_attributes(Avm2Activation* act)
 
 static Avm2Value n_list_descendants(Avm2Activation* act)
 {
-	E4XName name = name_arg_default_any(act, 0, 0);
+	E4XName name = (act->argc > 0) ? name_from_arg(act->ctx, act->args[0], 0)
+	                               : name_arg_default_any(act, 0, 0);
 	return avm2_xml_descendants_value(act->ctx, act->this_val, &name);
 }
 
