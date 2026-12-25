@@ -503,6 +503,8 @@ typedef struct SWFAppContext
 	size_t morph_end_shape_data_size;
 	char* morph_end_color_data;
 	size_t morph_end_color_data_size;
+	// The root's static bitmaps: a loaded child's bitmap fills are numbered after them.
+	size_t bitmap_count;
 
 #ifndef NO_GRAPHICS
 	// Stage size, in *stage* pixels (the SWF header frame size). Anything that
@@ -527,7 +529,6 @@ typedef struct SWFAppContext
 
 	const float* stage_to_ndc;
 
-	size_t bitmap_count;
 	size_t bitmap_highest_w;
 	size_t bitmap_highest_h;
 

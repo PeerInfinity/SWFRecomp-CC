@@ -533,8 +533,8 @@ void runSWF_avm2(SWFAppContext* app_context)
 	// context and derives g_avm2_xform_base from transform_data_size. Both are
 	// downstream of here, so this is the earliest point that satisfies the same
 	// ordering; nothing between here and them reads a geometry table.
-	// ng_predeclareChildBitmaps() is the other half and needs a live renderer,
-	// so it sits next to avm2_render_init (as swf.c:1719 does).
+	// The child movies' bitmaps are the other half and need a live renderer:
+	// avm2_render_init uploads them.
 	ng_buildMovieRenderTables(app_context);
 
 	avm2_globals_init(ctx);
@@ -743,10 +743,6 @@ void runSWF_avm2(SWFAppContext* app_context)
 		}
 		avm2_try_pop_frame(&top);
 	}
-	// Child movies' static bitmap slots, now that the renderer exists and
-	// before anything can finalize the size-class pools — the same moment
-	// swf.c:1719 uses, one line after its renderer_init.
-	ng_predeclareChildBitmaps();
 #endif
 #ifdef OFFSCREEN_RENDER
 	extern void avm2_render_frame(Avm2Context* ctx);

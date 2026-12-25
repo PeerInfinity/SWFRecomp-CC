@@ -436,8 +436,8 @@ void readFilterList(ByteReader& r, std::vector<TagFilterRec>& out)
 	}
 }
 
-// Decode a DefineBitsLossless/2 payload to STRAIGHT RGBA (R,G,B,A per pixel,
-// row-major). Ported from Ruffle render/src/utils.rs decode_define_bits_lossless.
+// Decode a DefineBitsLossless/2 payload to PREMULTIPLIED RGBA (R,G,B,A per pixel,
+// row-major), as Flash keeps it. Ported from Ruffle render/src/utils.rs decode_define_bits_lossless.
 // `version` is 1 or 2; `format` is the SWF BitmapFormat byte (3 ColorMap8,
 // 4 Rgb15, 5 Rgb32). `num_colors` is BitmapColorTableSize (colors - 1), only
 // meaningful for format 3. `z`/`zlen` is the zlib-compressed pixel data.
@@ -561,7 +561,7 @@ struct BitmapAsset
 	std::vector<uint8_t> rgba;  // empty if decode failed
 };
 
-// Decode a DefineBits / DefineBitsJPEG2/3/4 payload to STRAIGHT RGBA.
+// Decode a DefineBits / DefineBitsJPEG2/3/4 payload to PREMULTIPLIED RGBA.
 //
 // `img` is the image section (JPEG, or — SWF8+ — a PNG or GIF89a smuggled
 // through the same tag). `tables` is the movie's JPEGTables payload, which
@@ -636,11 +636,12 @@ bool decodeJpegCharacter(const uint8_t* img, size_t img_len,
 	for (size_t i = 0; i < (size_t) w * h; i++)
 	{
 		const uint8_t* px = pixels + i * (size_t) channels;
-		out[i * 4 + 0] = px[0];
-		out[i * 4 + 1] = px[1];
-		out[i * 4 + 2] = px[2];
-		out[i * 4 + 3] = !alpha.empty() ? alpha[i]
-		                 : (channels == 4 ? px[3] : 0xFF);
+		const uint8_t a = !alpha.empty() ? alpha[i] : (channels == 4 ? px[3] : 0xFF);
+		// A JPEG's colour is premultiplied, and Flash clamps it to the alpha
+		// (Ruffle decode_define_bits_jpeg); a PNG or GIF is straight.
+		for (int c = 0; c < 3; c++)
+			out[i * 4 + c] = channels == 4 ? (uint8_t) ((px[c] * a + 127) / 255) : std::min(px[c], a);
+		out[i * 4 + 3] = a;
 	}
 	stbi_image_free(pixels);
 	out_w = (uint32_t) w;

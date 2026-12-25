@@ -662,18 +662,15 @@ static void resolve_static_text(Avm2DisplayObjectExt* ext, uint16_t char_id)
 // Resolve a placed character's renderable shape geometry onto its ext.
 // Called at place-time so the render walk needs no per-frame lookup. Clears
 // the range for anything that isn't a renderable shape (sprite, script-created,
-// unresolved char, or a LOADED CHILD's bitmap-fill shape). renderable 1 =
-// solid (T1) / stroke (T2) / gradient (T3) only; 2 = also has a bitmap fill
-// (0x40-0x43, s26 w2-tail-bitmap-draw), whose style id indexes the ROOT's
-// embedded-bitmap table (avm2_render_init's static upload, the CPU arm's
-// avm2_cpu_raster_embedded_rgba). A child movie's ids are movie-local and it
-// has no static bitmap slots yet, so its bitmap-fill shapes stay undrawn.
+// unresolved char). renderable 1 = solid (T1) / stroke (T2) / gradient (T3) only;
+// 2 = also has a bitmap fill (0x40-0x43, s26 w2-tail-bitmap-draw), whose style id
+// indexes the embedded-bitmap tables, the root's first (avm2_render_init's static
+// upload, the CPU arm's avm2_cpu_raster_embedded_rgba).
 static void resolve_shape_geom(Avm2DisplayObjectExt* ext, uint16_t char_id)
 {
 	const Avm2MovieTables* owner = NULL;
 	const Avm2ShapeGeom* sg = shape_geom_for_in(char_id, &owner);
-	if (sg != NULL && sg->renderable != 0 && sg->vert_count > 0
-	    && (sg->renderable != 2 || owner == NULL))
+	if (sg != NULL && sg->renderable != 0 && sg->vert_count > 0)
 	{
 		// This is the AVM2 twin of tagDefineShape's re-base: the one moment
 		// the DEFINING movie is known. Both offsets are numbered from 0 in
@@ -25330,7 +25327,9 @@ void avm2_render_init(Avm2Context* ctx)
 	// w2-tail-bitmap-draw). AVM2 never runs defineBitmap/finalizeBitmaps, so
 	// the static pools were empty and a bitmap-filled shape sampled nothing.
 	// Upload the root's embedded table in emission order (= the recompiler's
-	// fill style id; a failed decode still takes its slot, uploaded as NULL).
+	// fill style id; a failed decode still takes its slot, uploaded as NULL),
+	// and into the slots after it those of the movies that a Loader may load
+	// (ng_buildMovieRenderTables), as swf.c does: the pools are built once.
 	if (context->bitmap_count > 0 && context->renderer_ok)
 	{
 		for (uint32_t i = 0; i < avm2_generated_bitmap_count
@@ -25340,6 +25339,18 @@ void avm2_render_init(Avm2Context* ctx)
 			uint32_t bh = avm2_generated_bitmaps[i].height;
 			const uint8_t* px = avm2_cpu_raster_embedded_rgba(i, &bw, &bh);
 			renderer_upload_bitmap(context, px, (size_t) bw * bh * 4, bw, bh);
+		}
+		ng_predeclareChildBitmaps();
+		for (int m = 0; getMovieEntryAt(m) != NULL; m++)
+		{
+			const MovieEntry* e = getMovieEntryAt(m);
+			const Avm2MovieTables* t = (const Avm2MovieTables*) e->avm2_tables;
+			for (uint32_t i = 0; e->movie_id != 0 && t != NULL && t->shape_geom_count > 0 && i < t->bitmap_count; i++)
+			{
+				uint32_t bw = 0, bh = 0;
+				const uint8_t* px = avm2_cpu_raster_embedded_rgba(e->bitmap_base + i, &bw, &bh);
+				if (px != NULL) renderer_predeclare_bitmap(context, e->bitmap_base + i, px, bw, bh);
+			}
 		}
 		renderer_finalize_bitmaps(context);
 	}

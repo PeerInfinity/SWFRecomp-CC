@@ -599,6 +599,7 @@ const u32 (*ng_combinedShapeData(void))[4];
 // Base of movie_id's rows in the combined tables (movie 0 = main = 0).
 u32 ng_movieShapeVertBase(u8 movie_id);
 u32 ng_movieBitmapBase(u8 movie_id);
+int ng_childBitmap(u32 slot, u32* nth, const void** tables, const u8** pixels, u32* width, u32* height);
 u32 ng_movieTextBase(u8 movie_id);
 u32 ng_movieGlyphBase(u8 movie_id);
 u32 ng_movieColorBase(u8 movie_id);

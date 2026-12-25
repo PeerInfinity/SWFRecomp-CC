@@ -222,7 +222,7 @@ def header(version, frames, tags, attrs=b''):
     return b'FWS' + bytes([version]) + struct.pack('<I', len(b) + 8) + b
 
 
-def avm1(d):
+def avm1(d, scene=scene):
     # An mcl is not needed: the child itself says when it is there.
     script = (a1.call_method(a1.get_var('_root'), 'createEmptyMovieClip', 'holder', 100)
               + a1.set_member(a1.get_path('_root', 'holder'), '_x', 200)
@@ -233,7 +233,7 @@ def avm1(d):
                                          + tag(1, b'') + tag(0, b'')))
 
 
-def avm2(d, quality):
+def avm2(d, quality, scene=scene):
     attrs = tag(69, struct.pack('<I', 8))
     m = abcasm.Movie(version=15, base='flash.display.MovieClip', name='Test')
     for s in ('loader', 'ticks'):

@@ -834,7 +834,6 @@ namespace SWFRecomp
 								 current_tri(0),
 								 current_transform(0),
 								 current_color(0),
-								 current_uninv(0),
 								 current_gradient(0),
 								 current_bitmap_pixel(0),
 								 current_bitmap(0),
@@ -1511,9 +1510,10 @@ namespace SWFRecomp
 			text_char_codes << "\t" << to_string(char_code) << "," << endl;
 		}
 
+		const size_t mat_count = current_gradient + current_bitmap_mat;
 		context.out_draws << "u32 shape_data[" << to_string(current_tri ? 3*current_tri : 1) << "][4] =" << endl
 						  << "{" << endl
-						  << (current_tri ? shape_data.str() : "\t0\n")
+						  << (current_tri ? shapeRows() : "\t0\n")
 						  << "};" << endl
 						  << endl
 						  << "float transform_data[" << to_string(current_transform ? current_transform : 1) << "][16] =" << endl
@@ -1526,9 +1526,9 @@ namespace SWFRecomp
 						  << (current_color ? color_data.str() : "\t0\n")
 						  << "};" << endl
 						  << endl
-						  << "float uninv_mat_data[" << to_string(current_uninv ? 16*current_uninv : 1) << "] =" << endl
+						  << "float uninv_mat_data[" << to_string(mat_count ? 16*mat_count : 1) << "] =" << endl
 						  << "{" << endl
-						  << (current_uninv ? uninv_mat_data.str() : "\t0\n")
+						  << (mat_count ? uninv_mat_data.str() + bitmap_mat_data.str() : "\t0\n")
 						  << "};" << endl
 						  << endl
 						  << "u8 gradient_data[" << to_string(current_gradient ? 256*current_gradient : 1) << "][4] =" << endl
@@ -1674,7 +1674,7 @@ namespace SWFRecomp
 								 << "extern u32 shape_data[" << to_string(current_tri ? 3*current_tri : 1) << "][4];" << endl
 								 << "extern float transform_data[" << to_string(current_transform ? current_transform : 1) << "][16];" << endl
 								 << "extern float color_data[" << to_string(current_color ? current_color : 1) << "][4];" << endl
-								 << "extern float uninv_mat_data[" << to_string(current_uninv ? 16*current_uninv : 1) << "];" << endl
+								 << "extern float uninv_mat_data[" << to_string(mat_count ? 16*mat_count : 1) << "];" << endl
 								 << "extern u8 gradient_data[" << to_string(current_gradient ? 256*current_gradient : 1) << "][4];" << endl
 								 << "extern u8 bitmap_data[" << to_string(emit_bitmap_pixel ? 4*emit_bitmap_pixel : 1) << "];" << endl
 								 << "extern u32 glyph_data[" << to_string(current_glyph ? 4*current_glyph : 1) << "][1];" << endl
@@ -2049,10 +2049,11 @@ namespace SWFRecomp
 				{
 					const u8* px = decompressed + (size_t) i * decoded_channels;
 					u8 a = (decoded_channels == 4) ? px[3] : 0xFF;
+					// A PNG or GIF is straight; bitmap_data is premultiplied.
 					payloadSink(bitmap_data) << std::hex << std::uppercase << std::setw(2)
-								<< "\t0x" << (u32) px[0] << "," << endl
-								<< "\t0x" << (u32) px[1] << "," << endl
-								<< "\t0x" << (u32) px[2] << "," << endl
+								<< "\t0x" << (px[0] * a + 127u) / 255u << "," << endl
+								<< "\t0x" << (px[1] * a + 127u) / 255u << "," << endl
+								<< "\t0x" << (px[2] * a + 127u) / 255u << "," << endl
 								<< "\t0x" << (u32) a << "," << endl;
 
 					current_bitmap_pixel += 1;
@@ -2221,28 +2222,22 @@ namespace SWFRecomp
 					else if (decoded_channels == 4) a = px[3];
 					else                       a = 0xFF;
 
-					// s26 w2-text-cx-jpeg3 (acid-color-0 chain step 2):
-					// DefineBitsJPEG3/4 colour with a JPEG alpha plane is
-					// PREMULTIPLIED. Flash clamps each channel to alpha
-					// (Ruffle render/src/utils.rs decode_define_bits_jpeg,
-					// "Flash Player clamps color to the alpha value") and
-					// treats the result as premultiplied. Our bitmap tables
-					// are STRAIGHT alpha (the renderer premultiplies), so
-					// un-premultiply here; emitting the raw colour made the
-					// renderer premultiply twice (dark-grey alpha fringes).
+					// bitmap_data holds premultiplied levels, as Flash keeps them; the
+					// renderer makes them straight when it uploads them. The colour of a
+					// JPEG with an alpha plane is premultiplied, and Flash clamps it to
+					// the alpha (Ruffle decode_define_bits_jpeg). A PNG or GIF is straight.
 					u32 c0 = px[0], c1 = px[1], c2 = px[2];
 					if (have_alpha)
 					{
 						if (c0 > a) c0 = a;
 						if (c1 > a) c1 = a;
 						if (c2 > a) c2 = a;
-						if (a == 0) { c0 = c1 = c2 = 0; }
-						else if (a < 255)
-						{
-							c0 = (c0 * 255 + a / 2) / a;
-							c1 = (c1 * 255 + a / 2) / a;
-							c2 = (c2 * 255 + a / 2) / a;
-						}
+					}
+					else
+					{
+						c0 = (c0 * a + 127) / 255;
+						c1 = (c1 * a + 127) / 255;
+						c2 = (c2 * a + 127) / 255;
 					}
 
 					payloadSink(bitmap_data) << std::hex << std::uppercase << std::setw(2)
@@ -2691,7 +2686,8 @@ namespace SWFRecomp
 					{
 						case 3:
 						{
-							// ColorMap8 (alpha): palette is num_colors * 4 RGBA;
+							// ColorMap8 (alpha): palette is num_colors * 4 RGBA,
+							// premultiplied like the table;
 							// out-of-range index → fully transparent.
 							size_t row_stride = ((size_t) w + 3) & ~(size_t) 3;
 							const u8* palette = uncompressed;
@@ -2755,7 +2751,8 @@ namespace SWFRecomp
 						case 5:
 						default:
 						{
-							// ALPHACOLORMAPDATA/ALPHARGB = [A, R, G, B] per pixel
+							// ALPHACOLORMAPDATA/ALPHARGB = [A, R, G, B] per pixel,
+							// premultiplied like the table
 							for (size_t i = 0; i < (size_t)(w * h * 4); i += 4)
 							{
 								payloadSink(bitmap_data) << std::hex << std::uppercase << std::setw(2)
@@ -8173,6 +8170,35 @@ namespace SWFRecomp
 			<< "\t" << "1.0f," << endl;
 	}
 
+	// The last word of a shape_data row. A bitmap fill's high half is the number of
+	// its matrix among the bitmap fills until shapeRows().
+	void SWF::putStyleIndex(u8 fill_type, u32 index)
+	{
+		if (fill_type < FILL_BITMAP_REPEAT)
+		{
+			shape_data << "0x" << std::hex << std::uppercase << index;
+			return;
+		}
+		char word[16];
+		snprintf(word, sizeof(word), "0x%08X", index);
+		bitmap_style_at.push_back((size_t) shape_data.tellp());
+		shape_data << word;
+	}
+
+	std::string SWF::shapeRows()
+	{
+		std::string rows = shape_data.str();
+		for (size_t at : bitmap_style_at)
+		{
+			u32 index = (u32) strtoul(rows.substr(at, 10).c_str(), nullptr, 16);
+			index = (index & 0xFFFFu) | (((index >> 16) + (u32) current_gradient) & 0xFFFFu) << 16;
+			char word[16];
+			snprintf(word, sizeof(word), "0x%08X", index);
+			rows.replace(at, 10, word);
+		}
+		return rows;
+	}
+
 	// Emit a SWF gradient MATRIX as a 4x4 forward matrix that maps normalized
 	// gradient UVs in [0,1] (not SWF's native [-16384,+16384]) to shape coords.
 	// The runtime's vertex shader uses the (compute-shader-inverted) matrix to
@@ -8289,7 +8315,6 @@ namespace SWFRecomp
 					parseMatrix(matrix);
 
 					recompileGradientMatrix(matrix, uninv_mat_data);
-					current_uninv += 1;
 
 					fill_data.clearFields();
 					fill_data.setFieldCount(1);
@@ -8416,13 +8441,13 @@ namespace SWFRecomp
 					
 					u16 char_id = (u16) fill_data.fields[0].value;
 					
-					fill_styles[i].index = ((current_uninv & 0xFFFF) << 16) | char_id_to_bitmap_id[char_id];
+					fill_styles[i].index = ((current_bitmap_mat & 0xFFFF) << 16) | char_id_to_bitmap_id[char_id];
 					
 					MATRIX matrix;
 					parseMatrix(matrix);
 					
-					recompileMatrix(matrix, uninv_mat_data);
-					current_uninv += 1;
+					recompileMatrix(matrix, bitmap_mat_data);
+					current_bitmap_mat += 1;
 					
 					break;
 				}
@@ -8699,7 +8724,6 @@ namespace SWFRecomp
 					parseMatrix(matrix);
 
 					recompileGradientMatrix(matrix, uninv_mat_data);
-					current_uninv += 1;
 
 					// The triangles keep the start matrix; the scan has both.
 					MATRIX end_matrix;
@@ -8710,7 +8734,8 @@ namespace SWFRecomp
 					morphPaintMatrix(matrix);
 					morphPaintMatrix(end_matrix);
 
-					// Morph gradient count is a plain UI8 (no spread/interp mode bits)
+					// Spread mode, interpolation mode and number of stops, packed as in
+					// a plain gradient (Ruffle read_morph_gradient; both tag versions)
 					fill_data.clearFields();
 					fill_data.setFieldCount(1);
 
@@ -8718,13 +8743,11 @@ namespace SWFRecomp
 
 					fill_data.parseFields(cur_pos);
 
-					fill_styles[i].gradient.spread_mode = 0;
-					fill_styles[i].gradient.interpolation_mode = 0;
-					fill_styles[i].gradient.num_grads = (u8) fill_data.fields[0].value;
+					fill_styles[i].gradient.spread_mode = (u8) ((fill_data.fields[0].value >> 6) & 3);
+					fill_styles[i].gradient.interpolation_mode = (u8) ((fill_data.fields[0].value >> 4) & 3);
+					fill_styles[i].gradient.num_grads = (u8) (fill_data.fields[0].value & 15);
+					const bool use_linear_rgb = fill_styles[i].gradient.interpolation_mode == 1;
 
-					// Parse every MORPHGRADRECORD (the count is a plain UI8, so it
-					// can exceed the 15-entry records[] array; keep the first 15 and
-					// skip the rest so cur_pos stays in step).
 					for (int j = 0; j < fill_styles[i].gradient.num_grads; ++j)
 					{
 						// StartRatio (UI8)
@@ -8740,14 +8763,11 @@ namespace SWFRecomp
 						// StartColor (RGBA)
 						RGBA.parseFields(cur_pos);
 
-						if (j < 15)
-						{
-							fill_styles[i].gradient.records[j].ratio = start_ratio;
-							fill_styles[i].gradient.records[j].r = (u8) RGBA.fields[0].value;
-							fill_styles[i].gradient.records[j].g = (u8) RGBA.fields[1].value;
-							fill_styles[i].gradient.records[j].b = (u8) RGBA.fields[2].value;
-							fill_styles[i].gradient.records[j].a = (u8) RGBA.fields[3].value;
-						}
+						fill_styles[i].gradient.records[j].ratio = start_ratio;
+						fill_styles[i].gradient.records[j].r = (u8) RGBA.fields[0].value;
+						fill_styles[i].gradient.records[j].g = (u8) RGBA.fields[1].value;
+						fill_styles[i].gradient.records[j].b = (u8) RGBA.fields[2].value;
+						fill_styles[i].gradient.records[j].a = (u8) RGBA.fields[3].value;
 
 						const s32 start_color = morphPaintColor((u8) RGBA.fields[0].value, (u8) RGBA.fields[1].value,
 						                                        (u8) RGBA.fields[2].value, (u8) RGBA.fields[3].value);
@@ -8759,20 +8779,14 @@ namespace SWFRecomp
 						fill_data.parseFields(cur_pos);
 						RGBA.parseFields(cur_pos);
 
-						if (j < 15)
-						{
-							morph_paint_data.push_back(start_ratio | ((s32) (u8) fill_data.fields[0].value << 8));
-							morph_paint_data.push_back(start_color);
-							morph_paint_data.push_back(morphPaintColor((u8) RGBA.fields[0].value, (u8) RGBA.fields[1].value,
-							                                           (u8) RGBA.fields[2].value, (u8) RGBA.fields[3].value));
-						}
+						morph_paint_data.push_back(start_ratio | ((s32) (u8) fill_data.fields[0].value << 8));
+						morph_paint_data.push_back(start_color);
+						morph_paint_data.push_back(morphPaintColor((u8) RGBA.fields[0].value, (u8) RGBA.fields[1].value,
+						                                           (u8) RGBA.fields[2].value, (u8) RGBA.fields[3].value));
 					}
 
-					if (fill_styles[i].gradient.num_grads > 15)
-					{
-						fill_styles[i].gradient.num_grads = 15;
-					}
-					morph_paint_data[head] = fill_styles[i].gradient.num_grads;
+					morph_paint_data[head] = fill_styles[i].gradient.num_grads | (s32) fill_styles[i].gradient.spread_mode << 8
+					                       | (s32) use_linear_rgb << 10;
 
 					// Bake the start ramp with the same Ruffle CommonGradient walk
 					// (render/wgpu/src/mesh.rs) as
@@ -8799,7 +8813,9 @@ namespace SWFRecomp
 						}
 
 						u8 ramp[256 * 4];
-						gradient_ramp_build(ramp_stops, ramp_n, GRADIENT_RAMP_SRGB,
+						gradient_ramp_build(ramp_stops, ramp_n,
+						                    use_linear_rgb ? GRADIENT_RAMP_LINEAR
+						                                   : GRADIENT_RAMP_SRGB,
 						                    GRADIENT_RAMP_TRUNC, ramp);
 
 						for (int t = 0; t < 256; ++t)
@@ -8858,14 +8874,14 @@ namespace SWFRecomp
 
 					u16 char_id = (u16) fill_data.fields[0].value;
 
-					fill_styles[i].index = ((current_uninv & 0xFFFF) << 16) | char_id_to_bitmap_id[char_id];
+					fill_styles[i].index = ((current_bitmap_mat & 0xFFFF) << 16) | char_id_to_bitmap_id[char_id];
 
 					// StartBitmapMatrix
 					MATRIX matrix;
 					parseMatrix(matrix);
 
-					recompileMatrix(matrix, uninv_mat_data);
-					current_uninv += 1;
+					recompileMatrix(matrix, bitmap_mat_data);
+					current_bitmap_mat += 1;
 
 					// The triangles keep the start matrix; the scan has both.
 					MATRIX end_matrix;
@@ -8979,6 +8995,8 @@ namespace SWFRecomp
 					if (fill->type == FILL_GRAD_LINEAR || fill->type == FILL_GRAD_RADIAL || fill->type == FILL_GRAD_FOCAL)
 					{
 						line_styles[i].fill_type = fill->type;
+						line_styles[i].fill_spread_mode = fill->gradient.spread_mode;
+						line_styles[i].fill_interp = fill->gradient.interpolation_mode;
 						line_styles[i].fill_index = fill->index;
 					}
 					// The triangles of a bitmap stroke stay black.
@@ -11421,9 +11439,9 @@ namespace SWFRecomp
 											   << std::hex << std::uppercase
 											   << "0x" << VAL(u32, &x_f) << ", "
 											   << "0x" << VAL(u32, &y_f) << ", "
-											   << "0x" << style_type_packed << ", "
-											   << "0x" << style_index_packed
-											   << " }," << endl;
+											   << "0x" << style_type_packed << ", ";
+									putStyleIndex(fs.type, style_index_packed);
+									shape_data << " }," << endl;
 
 									if (is_morph && t.verts[j].morph_index >= 0 && (size_t)t.verts[j].morph_index < morph_end_positions.size())
 									{
@@ -11683,9 +11701,9 @@ namespace SWFRecomp
 										   << std::hex << std::uppercase
 										   << "0x" << VAL(u32, &x_f) << ", "
 										   << "0x" << VAL(u32, &y_f) << ", "
-										   << "0x" << style_type_packed << ", "
-										   << "0x" << (u32) fs.index
-										   << " }," << endl;
+										   << "0x" << style_type_packed << ", ";
+								putStyleIndex(fs.type, (u32) fs.index);
+								shape_data << " }," << endl;
 							}
 						}
 					}

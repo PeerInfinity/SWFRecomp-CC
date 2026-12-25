@@ -3008,6 +3008,21 @@ int render_webgpu_fit_dynamic_bitmap(WebGPURenderContext* ctx, u32 src_w, u32 sr
 	return 1;
 }
 
+// The bitmap tables hold premultiplied levels, as Flash keeps them; the static pools
+// hold straight ones. Rounded, so that c * a / 255, rounded, gives every level back.
+static u32 bitmap_straight(u32 px)
+{
+	const u32 a = px >> 24;
+	u32 out = px & 0xFF000000u;
+	if (a == 255) return px;
+	for (int k = 0; k < 24 && a != 0; k += 8)
+	{
+		const u32 c = (px >> k) & 0xFF;
+		out |= (c >= a ? 255u : (c * 255u + a / 2) / a) << k;
+	}
+	return out;
+}
+
 // Group static bitmaps into size-class pools, allocate them, upload every
 // bitmap to its layer and publish the slot table. Called from
 // render_webgpu_finalize_bitmaps (and defensively from open_pass).
@@ -3133,7 +3148,7 @@ static void build_static_bitmap_pools(WebGPURenderContext* ctx)
 			for (u32 x = 0; x < up_w; x++)
 			{
 				u32 sx = (x < width) ? x : width - 1;
-				temp[y * up_w + x] = src[sy * width + sx];
+				temp[y * up_w + x] = bitmap_straight(src[sy * width + sx]);
 			}
 		}
 		WGPUTexelCopyTextureInfo dest = {0};
@@ -11660,7 +11675,8 @@ static void morph_draw_gradient(WebGPURenderContext* ctx, const float* xy, u32 n
 	GradientRampStop stops[15];
 	unsigned char ramp[256 * 4];
 	double m[6];
-	for (int i = 0; i < p[1]; i++)
+	const int stop_n = p[1] & 0xFF, spread = (p[1] >> 8) & 3, linear = (p[1] >> 10) & 1;
+	for (int i = 0; i < stop_n; i++)
 	{
 		const s32* q = p + 16 + 3 * i;
 		unsigned char c[4];
@@ -11668,11 +11684,11 @@ static void morph_draw_gradient(WebGPURenderContext* ctx, const float* xy, u32 n
 		const GradientRampStop s = { (unsigned char) morph_lerp(q[0] & 0xFF, (q[0] >> 8) & 0xFF, ratio), c[0], c[1], c[2], c[3] };
 		stops[i] = s;
 	}
-	gradient_ramp_build(stops, p[1], GRADIENT_RAMP_SRGB, GRADIENT_RAMP_TRUNC, ramp);
+	gradient_ramp_build(stops, stop_n, linear ? GRADIENT_RAMP_LINEAR : GRADIENT_RAMP_SRGB, GRADIENT_RAMP_TRUNC, ramp);
 	morph_matrix(p + 4, p + 10, ratio, m);
 	const float fwd[16] = { (float) m[0], (float) m[1], 0, 0, (float) m[2], (float) m[3], 0, 0, 0, 0, 1, 0,
 	                        (float) m[4], (float) m[5], 0, 1 };
-	render_webgpu_draw_gradient_tris(ctx, xy, n, (u8) p[0], 0, 0, (float) (morph_lerp(p[2], p[3], ratio) / 256.0),
+	render_webgpu_draw_gradient_tris(ctx, xy, n, (u8) p[0], (u8) spread, (u8) linear, (float) (morph_lerp(p[2], p[3], ratio) / 256.0),
 	                                 ramp, fwd, transform_id, cxform_id);
 }
 

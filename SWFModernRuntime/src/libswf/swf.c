@@ -1907,6 +1907,8 @@ void ng_predeclareChildBitmaps(void)
 		MovieEntry* e = getMovieEntryAt(i);
 		if (e == NULL) break;
 		if (e->movie_id == 0 || e->bitmap_count == 0) continue;
+		// An AVM2 movie keeps its bitmaps elsewhere (avm2_render_init).
+		if (e->avm2_tables != NULL) continue;
 		if (e->bitmap_descs_ptr == NULL || e->bitmap_data_ptr == NULL) continue;
 		for (size_t k = 0; k < e->bitmap_count; k++) {
 			const u32* d = e->bitmap_descs_ptr + k * 4;

@@ -336,28 +336,40 @@ static uint32_t grad_color(RasterCtx* R, int px, int py, int part)
 // libswf/tag.c (declared in libswf/tag.h, which this TU does not include).
 int ng_getBitmapByIndex(uint32_t idx, const uint8_t** out_pixels,
                         uint32_t* out_width, uint32_t* out_height);
+int ng_childBitmap(uint32_t slot, uint32_t* nth, const void** tables, const uint8_t** pixels,
+                   uint32_t* width, uint32_t* height);
 
 #ifdef SWF_AVM2
 // AVM2 embedded bitmap `i` (emission order = the recompiler's bitmap-fill style
-// id) as straight RGBA. A zlib-DEFLATEd table entry (z_len != 0) is inflated
-// once and cached for the run; the GPU static-bitmap upload (avm2_display.c
+// id; a loaded child's come after the root's) as premultiplied RGBA. A zlib-DEFLATEd
+// table entry (z_len != 0) is inflated once and cached for the run; the GPU static-bitmap upload (avm2_display.c
 // avm2_render_init) and the CPU bitmap-fill arm below share the cache.
 const uint8_t* avm2_cpu_raster_embedded_rgba(uint32_t i, uint32_t* out_w, uint32_t* out_h)
 {
 	static const uint8_t** s_px = NULL;
 	static uint32_t s_n = 0;
-	if (i >= avm2_generated_bitmap_count) return NULL;
-	const Avm2BitmapData* eb = &avm2_generated_bitmaps[i];
+	const Avm2BitmapData* eb;
+	if (i < avm2_generated_bitmap_count) eb = &avm2_generated_bitmaps[i];
+	else
+	{
+		uint32_t nth;
+		const void* tables;
+		const uint8_t* px;
+		if (!ng_childBitmap(i, &nth, &tables, &px, out_w, out_h) || tables == NULL) return NULL;
+		const Avm2MovieTables* t = (const Avm2MovieTables*) tables;
+		if (nth >= t->bitmap_count) return NULL;
+		eb = &t->bitmaps[nth];
+	}
 	if (eb->rgba == NULL || eb->width == 0 || eb->height == 0) return NULL;
 	*out_w = eb->width; *out_h = eb->height;
 	if (eb->z_len == 0) return eb->rgba;
-	if (s_n < avm2_generated_bitmap_count)
+	if (i >= s_n)
 	{
-		const uint8_t** grown = (const uint8_t**) realloc((void*) s_px,
-			avm2_generated_bitmap_count * sizeof(*s_px));
+		const uint32_t cap = i + 1 > avm2_generated_bitmap_count ? i + 1 : avm2_generated_bitmap_count;
+		const uint8_t** grown = (const uint8_t**) realloc((void*) s_px, cap * sizeof(*s_px));
 		if (grown == NULL) return NULL;
-		for (uint32_t k = s_n; k < avm2_generated_bitmap_count; k++) grown[k] = NULL;
-		s_px = grown; s_n = avm2_generated_bitmap_count;
+		for (uint32_t k = s_n; k < cap; k++) grown[k] = NULL;
+		s_px = grown; s_n = cap;
 	}
 	if (s_px[i] == NULL)
 	{
@@ -454,6 +466,7 @@ static void cpu_bmp_apply_mip(RasterCtx* R, double ja, double jb, double jc, dou
 	R->bmp_mip = level; R->bmp_mip_scale = 1.0 / (double) (1 << level);
 }
 
+// The premultiplied colour of a bitmap fill: the tables hold premultiplied levels.
 static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 {
 	uint32_t c;
@@ -480,15 +493,18 @@ static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 			for (int ch = 0; ch < 4; ch++)
 				acc[ch] += wq[k] * (double) ((q[k] >> (24 - 8 * ch)) & 0xFF);
 		c = 0;
-		double rnd = R->bmp_mip > 0 ? 0.0 : 0.5;
+		// Cut, but not by the noise of the weights: opaque stays opaque.
+		double rnd = R->bmp_mip > 0 ? 1e-6 : 0.5;
 		for (int ch = 0; ch < 4; ch++) {
 			uint32_t b = (uint32_t) (acc[ch] + rnd); if (b > 255) b = 255;
 			c |= b << (24 - 8 * ch);
 		}
 	}
 	if (R->node_alpha < 0.999) {
-		uint32_t sa = (uint32_t) (((c >> 24) & 0xFF) * R->node_alpha + 0.5);
-		c = (c & 0x00FFFFFFu) | (sa << 24);
+		const uint32_t f = (uint32_t) (255.0 * R->node_alpha + 0.5);
+		uint32_t s = 0;
+		for (int k = 0; k < 32; k += 8) s |= (((c >> k) & 0xFF) * f + 127) / 255 << k;
+		c = s;
 	}
 	return c;
 }
@@ -679,7 +695,7 @@ static void raster_tri_aa(RasterCtx* R,
 			}
 			if (mask == 0) continue;
 
-			uint32_t straight;
+			uint32_t straight = 0, pm;
 			if (R->bmp != NULL)
 			{
 				double qx = (double) px + 0.5, qy = (double) py + 0.5;
@@ -689,8 +705,8 @@ static void raster_tri_aa(RasterCtx* R,
 				double aA = w1 * inv_area, aB = w2 * inv_area, aC = w0 * inv_area;
 				double sx = aA * R->sx0 + aB * R->sx1 + aC * R->sx2;
 				double sy = aA * R->sy0 + aB * R->sy1 + aC * R->sy2;
-				straight = bmp_sample(R, R->ia * sx + R->ic * sy + R->itx,
-				                      R->ib * sx + R->id * sy + R->ity);
+				pm = bmp_sample(R, R->ia * sx + R->ic * sy + R->itx,
+				                R->ib * sx + R->id * sy + R->ity);
 			}
 			else if (!R->is_gradient)
 				straight = R->solid_argb;
@@ -705,7 +721,7 @@ static void raster_tri_aa(RasterCtx* R,
 				}
 				straight = sampled;
 			}
-			uint32_t pm = R->bmp == NULL && R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul(straight);
+			if (R->bmp == NULL) pm = R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul(straight);
 			uint32_t* q = srow + (size_t) (px - ox) * 4;
 			for (int s = 0; s < 4; s++)
 				if (mask & (1 << s)) q[s] = cpu_paint_over(q[s], pm);
@@ -758,14 +774,14 @@ static void raster_tri(RasterCtx* R,
 			if ((w0 == 0 && !own0) || (w1 == 0 && !own1) || (w2 == 0 && !own2))
 				continue;
 
-			uint32_t straight;
+			uint32_t straight = 0, pm;
 			if (R->bmp != NULL)
 			{
 				double aA = w1 * inv_area, aB = w2 * inv_area, aC = w0 * inv_area;
 				double sx = aA * R->sx0 + aB * R->sx1 + aC * R->sx2;
 				double sy = aA * R->sy0 + aB * R->sy1 + aC * R->sy2;
-				straight = bmp_sample(R, R->ia * sx + R->ic * sy + R->itx,
-				                      R->ib * sx + R->id * sy + R->ity);
+				pm = bmp_sample(R, R->ia * sx + R->ic * sy + R->itx,
+				                R->ib * sx + R->id * sy + R->ity);
 			}
 			else if (!R->is_gradient)
 			{
@@ -782,7 +798,8 @@ static void raster_tri(RasterCtx* R,
 				}
 				straight = sampled;
 			}
-			row[px] = cpu_paint_over(row[px], R->bmp == NULL && R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul(straight));
+			if (R->bmp == NULL) pm = R->is_gradient ? cpu_premul_ramp(straight) : cpu_premul(straight);
+			row[px] = cpu_paint_over(row[px], pm);
 		}
 	}
 }
@@ -840,7 +857,7 @@ static uint32_t cpu_high_shade(HighItem* e, int px, int py, int part)
 	{
 		const double dx = 20.0 * (px + 0.5) - e->inv[4], dy = 20.0 * (py + 0.5) - e->inv[5];
 		const double sx = e->inv[0] * dx + e->inv[2] * dy, sy = e->inv[1] * dx + e->inv[3] * dy;
-		return cpu_premul(bmp_sample(R, R->ia * sx + R->ic * sy + R->itx, R->ib * sx + R->id * sy + R->ity));
+		return bmp_sample(R, R->ia * sx + R->ic * sy + R->itx, R->ib * sx + R->id * sy + R->ity);
 	}
 	// A span counts from its own first pixel.
 	if (e->run_x1 != px) e->run_x0 = px;
@@ -1093,18 +1110,14 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 			uint32_t bid = style_index & 0xFFFFu;
 			uint32_t mid = (style_index >> 16) & 0xFFFFu;
 			const uint8_t* bp; uint32_t bw, bh;
-			int _ok = ng_getBitmapByIndex(bid, &bp, &bw, &bh);
+			int _ok = 0;
 #ifdef SWF_AVM2
 			// AVM2 never runs defineBitmap: the style id indexes the
-			// embedded-bitmap table in emission order. Root movie only --
-			// resolve_shape_geom keeps a loaded child's bitmap-fill shapes
-			// (movie-local ids) out of the walk.
-			if (!_ok)
-			{
-				bp = avm2_cpu_raster_embedded_rgba(bid, &bw, &bh);
-				_ok = bp != NULL;
-			}
+			// embedded-bitmap tables in emission order.
+			bp = avm2_cpu_raster_embedded_rgba(bid, &bw, &bh);
+			_ok = bp != NULL;
 #endif
+			if (!_ok) _ok = ng_getBitmapByIndex(bid, &bp, &bw, &bh);
 			if (!_ok || bw == 0 || bh == 0) continue;
 			R.bmp = bp; R.bmp_w = (int) bw; R.bmp_h = (int) bh;
 			R.bmp_repeat = (style_type == 0x40u || style_type == 0x42u);

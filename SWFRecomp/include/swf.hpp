@@ -250,8 +250,15 @@ namespace SWFRecomp
 		size_t current_transform;
 		std::stringstream color_data;
 		size_t current_color;
+		// The matrices of the gradient fills, one per ramp of gradient_data and with
+		// its index: the shader reads both with it. The bitmap fills' matrices are
+		// numbered apart and come after them in uninv_mat_data. How many gradients
+		// there are is known at the end only, so putStyleIndex() notes where a bitmap
+		// style word stands in shape_data, and shapeRows() adds that number.
 		std::stringstream uninv_mat_data;
-		size_t current_uninv;
+		std::stringstream bitmap_mat_data;
+		size_t current_bitmap_mat = 0;
+		std::vector<size_t> bitmap_style_at;
 		std::stringstream gradient_data;
 		size_t current_gradient;
 		std::stringstream bitmap_data;
@@ -569,6 +576,8 @@ namespace SWFRecomp
 		void flushFrameInitPrologue(Context& context);
 		void recompileMatrix(MATRIX matrix, std::stringstream& out);
 		void recompileGradientMatrix(MATRIX matrix, std::stringstream& out);
+		void putStyleIndex(u8 fill_type, u32 index);
+		std::string shapeRows();
 		FillStyle* parseFillStyles(u16 fill_style_count);
 		FillStyle* parseMorphFillStyles(u16 fill_style_count);
 		static s32 morphPaintColor(u8 r, u8 g, u8 b, u8 a);

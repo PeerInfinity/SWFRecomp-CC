@@ -128,6 +128,7 @@ int main(int argc, char* argv[]) {
     app_context.uninv_mat_data_size = sizeof(uninv_mat_data);
     app_context.gradient_data = (char*)gradient_data;
     app_context.gradient_data_size = sizeof(gradient_data);
+    app_context.bitmap_count = BITMAP_COUNT;
     app_context.morph_end_shape_data = (char*)morph_end_shape_data;
     app_context.morph_end_shape_data_size = sizeof(morph_end_shape_data);
     app_context.morph_end_color_data = (char*)morph_end_color_data;
@@ -186,7 +187,6 @@ int main(int argc, char* argv[]) {
     app_context.stage_fit_x   = 1.0f;
     app_context.stage_fit_y   = 1.0f;
 #endif
-    app_context.bitmap_count = BITMAP_COUNT;
     app_context.bitmap_highest_w = BITMAP_HIGHEST_W;
     app_context.bitmap_highest_h = BITMAP_HIGHEST_H;
     app_context.bitmap_data = (char*)bitmap_data;

@@ -19352,9 +19352,12 @@ int ng_bitmapHasNoAlpha(u16 char_id)
 
 // CPU access to a timeline bitmap by its registration (= renderer upload /
 // shape style id) index, for the CPU bitmap-fill arm in avm2_cpu_raster.c
-// (s26 w2-tail-bitmap-draw). Root movie only (no child re-basing).
+// (s26 w2-tail-bitmap-draw). A loaded child's come after the root's.
 int ng_getBitmapByIndex(u32 idx, const u8** out_pixels, u32* out_width, u32* out_height)
 {
+	u32 nth;
+	const void* tables;
+	if (ng_childBitmap(idx, &nth, &tables, out_pixels, out_width, out_height)) return tables == NULL;
 	if ((int) idx >= g_bitmap_def_count || g_bitmap_defs[idx].pixels == NULL) return 0;
 	*out_pixels = g_bitmap_defs[idx].pixels;
 	*out_width = g_bitmap_defs[idx].width;

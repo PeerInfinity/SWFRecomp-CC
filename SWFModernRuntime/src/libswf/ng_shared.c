@@ -2950,9 +2950,9 @@ typedef struct {
 	u32 cxform;
 	// One index. The shader uses a vertex's style id as BOTH a gradient ramp
 	// row and an inverse-matrix slot (`inv_mats[style_id]` for a gradient fill,
-	// `inv_mats[style_upper]` for a bitmap one), and the recompiler advances
-	// current_uninv for bitmap fills but current_gradient only for gradients.
-	// So the two arrays share a per-movie stride of max(uninv, gradient) and
+	// `inv_mats[style_upper]` for a bitmap one). The recompiler writes the
+	// gradients' matrices first and the bitmap fills' after them, so
+	// the two arrays share a per-movie stride of max(uninv, gradient) and
 	// one base; the padding rows are never read.
 	u32 style;
 	u32 bitmap;
@@ -3246,17 +3246,19 @@ void ng_buildMovieRenderTables(SWFAppContext* app_context)
 	// Graphics only: NO_GRAPHICS has no cxform_data / bitmap_data on
 	// app_context, so neither is combined and neither base ever moves.
 	size_t root_cxforms = app_context->cxform_data_size / (20 * sizeof(float));
-	size_t root_bitmaps = app_context->bitmap_count;
 #endif
+	// Bitmaps are numbered on in every mode: the CPU raster looks a child's up by
+	// that number.
+	size_t root_bitmaps = app_context->bitmap_count;
 
 	size_t tot_verts = root_verts;
 	size_t tot_colors = root_colors;
 	size_t tot_style = root_style;
 	size_t tot_xforms = root_xforms;
 #ifndef NO_GRAPHICS
-	size_t tot_bitmaps = root_bitmaps;
 	size_t tot_cxforms = root_cxforms;
 #endif
+	size_t tot_bitmaps = root_bitmaps;
 	size_t tot_text = root_text;
 	size_t tot_glyphs = root_glyphs;
 	size_t tot_mverts = root_mverts;
@@ -3291,21 +3293,21 @@ void ng_buildMovieRenderTables(SWFAppContext* app_context)
 		tot_style   += style_n;
 		tot_mverts  += e->morph_end_vert_count;
 		tot_mcolors += e->morph_end_color_count;
-#ifndef NO_GRAPHICS
 		b->bitmap     = (u32) tot_bitmaps;
-		b->cxform     = (u32) tot_cxforms;
 		e->bitmap_base     = b->bitmap;
-		e->cxform_base     = b->cxform;
 		tot_bitmaps += e->bitmap_count;
+#ifndef NO_GRAPHICS
+		b->cxform     = (u32) tot_cxforms;
+		e->cxform_base     = b->cxform;
 		tot_cxforms += e->cxform_count;
 #else
-		// NO_GRAPHICS has no bitmap/cxform arrays on app_context at all, so
-		// neither is combined and both bases must stay 0 — a nonzero cxform
+		// NO_GRAPHICS has no cxform array on app_context at all, so it is not
+		// combined and the base must stay 0 — a nonzero cxform
 		// base with an un-combined array is an out-of-bounds read, and it
 		// would only appear with a SECOND child movie (the first one's base is
 		// 0 either way).
-		b->bitmap = b->cxform = 0;
-		e->bitmap_base = e->cxform_base = 0;
+		b->cxform = 0;
+		e->cxform_base = 0;
 #endif
 	}
 
@@ -3547,12 +3549,31 @@ void ng_buildMovieRenderTables(SWFAppContext* app_context)
 		}
 	}
 
-#ifndef NO_GRAPHICS
 	// --- static bitmap slots ------------------------------------------------
-	// Only the COUNT moves here: the pixels stay in each movie's own array and
-	// are pre-declared into the renderer's slot table by
-	// ng_predeclareChildBitmaps(), called once the renderer exists.
+	// Only the COUNT moves here: the pixels stay in each movie's own array. The
+	// renderer gets them from ng_predeclareChildBitmaps(), called once it exists,
+	// and the CPU raster from ng_childBitmap().
 	app_context->bitmap_count = tot_bitmaps;
-#endif
+}
+
+// A loaded child's static bitmap by its joined number (MovieEntry.bitmap_base).
+// *nth = its number in its own movie. *tables = that movie's Avm2MovieTables, or
+// NULL for an AVM1 movie, whose pixels are then set. 0 = the root's, or none.
+int ng_childBitmap(u32 slot, u32* nth, const void** tables, const u8** pixels, u32* width, u32* height)
+{
+	for (int i = 0; ; i++) {
+		const MovieEntry* e = getMovieEntryAt(i);
+		if (e == NULL) return 0;
+		if (e->movie_id == 0 || slot < e->bitmap_base || slot - e->bitmap_base >= e->bitmap_count) continue;
+		*nth = slot - e->bitmap_base;
+		*tables = e->avm2_tables;
+		if (e->avm2_tables != NULL) return 1;
+		if (e->bitmap_descs_ptr == NULL || e->bitmap_data_ptr == NULL) return 0;
+		const u32* d = e->bitmap_descs_ptr + *nth * 4;
+		*pixels = e->bitmap_data_ptr + d[0];
+		*width = d[2];
+		*height = d[3];
+		return 1;
+	}
 }
 
