@@ -29793,6 +29793,21 @@ static LevelAdvanceEntry* childMovieEntryFor(MovieClip* mc)
 	return NULL;
 }
 
+// The loaded movie whose ROOT timeline is the current one: the movie whose frame
+// script is running, or, outside its frames (a button action, a handler, a timer,
+// tellTarget from outside), the movie of the current clip. NULL in a sprite of
+// the movie and everywhere else.
+// FP32: regression/avm1_loaded_movie_input, avm1_loaded_movie_outer_goto.
+static MovieClip* loadedMovieTimeline(void)
+{
+	extern DisplayObject* g_current_sprite_obj;
+	MovieClip* mc = g_current_context;
+	if (mc == NULL || mc == &root_movieclip) return NULL;
+	if (g_current_sprite_obj != NULL && (void*)g_current_sprite_obj != mc->display_obj
+	    && (void*)g_current_sprite_obj != mc->loaded_dl_shell) return NULL;
+	return childMovieEntryFor(mc) != NULL ? mc : NULL;
+}
+
 // Route a stop()/play() to a loaded movie's own playhead. Returns 1 when it
 // landed, so the caller knows not to fall through to the root timeline.
 //
@@ -30201,6 +30216,9 @@ static void childMovieRunDeferredScript(SWFAppContext* app_context, MovieClip* m
 	fn(app_context);
 	actionDrainSuppressLeave();
 	g_tag_skip_mode = _sts;
+	// The frame function only queued the script, without a clip: run it now, while
+	// the movie is the current one, or it runs as the root's.
+	actionDrainOnloadAndScript(app_context);
 	quit_swf = _sq; is_playing = _sp; next_frame = _sn; manual_next_frame = _sm;
 	g_child_movie_advance_mc = _saved_child_mc;
 	g_active_transform_data = _saved_td;
@@ -30307,15 +30325,14 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 		fn(app_context);
 	}
 	if (_root_rules && frame0 < shown) ng_display_cleanup_unplaced_after(app_context, frame0);
-	// s26 w2 phase 4 bullet 2: the target frame's DoAction. Flash queues it
-	// behind the running action list. Done only when the goto came from the
-	// movie's OWN code (the driver / loader frame drain that is running it is
-	// under this same context swap and picks the queued script up, exactly the
-	// way swf.c's root goto leaves its target script to the caller's drain).
-	// A goto issued from the parent (holder.gotoAndStop in a parent frame) keeps
-	// the phase-1 HOLD: draining it here would run unrelated queued parent
-	// scripts under the child's context.
-	int _own = _saved_child_mc == mc;
+	// The target frame's DoAction. Flash queues it behind the running action list,
+	// and it runs in the movie's next slot of actionAdvancePlayingLevels: in the
+	// tick of the goto when the parent's scripts, a mouse or key event or a timer
+	// issue it, in the next one when the movie's own slot does (FP32,
+	// regression/avm1_loaded_movie_outer_goto; g_direct_load_epoch steps between
+	// the two). Where no slot drains the queue (childDeferredScriptsAllowed) only
+	// the movie's own code runs it, at once.
+	int _own = _saved_child_mc == mc || childDeferredScriptsAllowed();
 #ifdef SWF_AVM2
 	if (_root_rules) _own = avm1UnderAvm2GotoScriptDue(mc);
 #endif
@@ -30366,7 +30383,11 @@ int actionChildMovieBareGoto(SWFAppContext* app_context, long frame0, int rel, i
 #ifdef SWF_AVM2
 	if (mc == NULL && avm1UnderAvm2Cursor(g_current_context) != NULL) mc = g_current_context;
 #endif
-	if (mc == NULL || g_current_context != mc) return 0;
+	if (mc == NULL || g_current_context != mc) {
+		extern int g_settarget_explicit_root;
+		mc = g_settarget_explicit_root ? NULL : loadedMovieTimeline();
+		if (mc == NULL) return 0;
+	}
 	LevelAdvanceEntry* e = childMovieEntryFor(mc);
 	if (rel != 0) {
 		long shown = (e != NULL && e->current_frame > 0) ? (long)e->current_frame - 1 : 0;
@@ -44084,6 +44105,11 @@ void actionPlay(SWFAppContext* app_context)
 		// graphics-native stops the root for the inline goto catch-up and
 		// relies on the following Play to resume it (gotoAndPlay emits
 		// GotoFrame+Play). Key test: avm1/removed_base_clip_tell_target.
+		if (!g_settarget_explicit_root) {
+			// The holder's sprite is not the timeline of a movie loaded into it.
+			MovieClip* loaded = loadedMovieTimeline();
+			if (loaded != NULL && actionChildMovieSetPlaying(loaded, 1)) return;
+		}
 		if (ng_isInsideSprite() && !g_settarget_explicit_root) {
 			ng_playCurrentSprite();
 			return;
@@ -44117,6 +44143,10 @@ void actionStop(SWFAppContext* app_context)
 		extern int g_settarget_explicit_root;
 		if (g_settarget_none) return;
 		// SetTarget("_root") in effect: Stop targets the ROOT (see actionPlay).
+		if (!g_settarget_explicit_root) {
+			MovieClip* loaded = loadedMovieTimeline();
+			if (loaded != NULL && actionChildMovieSetPlaying(loaded, 0)) return;
+		}
 		if (ng_isInsideSprite() && !g_settarget_explicit_root) {
 			ng_stopCurrentSprite();
 			return;

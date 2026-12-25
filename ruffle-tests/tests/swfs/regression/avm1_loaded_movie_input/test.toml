@@ -1,0 +1,4 @@
+num_frames = 65
+
+# Mouse replay on movies loaded into a timeline clip (t) and into a
+# createEmptyMovieClip clip (h). GOLDEN: Flash Player 32 (LNX).

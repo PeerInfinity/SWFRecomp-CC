@@ -13189,6 +13189,58 @@ static void clip_action_indexed(SWFAppContext* app_context, const ClipAction* ca
 	clipIndexResume(index);
 }
 
+// Movies loaded into clips without a display entry (createEmptyMovieClip): their
+// clips live in the holder's shell, which no walk of the root list reaches.
+// Fills (shell, holder) pairs, newest holder first, hidden subtrees left out when
+// `visible_only`. Returns malloc'd storage for the caller to free.
+typedef struct { DisplayObject* shell; MovieClip* mc; } LoadedShell;
+extern MovieClip* child_mc_cache[];
+extern int child_mc_count;
+static LoadedShell* collect_loaded_shells(size_t* out_n, int visible_only)
+{
+	*out_n = 0;
+	LoadedShell* v = NULL;
+	size_t n = 0, cap = 0;
+	for (int i = child_mc_count - 1; i >= 0; i--)
+	{
+		MovieClip* mc = child_mc_cache[i];
+		if (mc == NULL || mc->display_obj != NULL || mc->loaded_dl_shell == NULL) continue;
+		if (mc->depth == INT_MIN || mc->unloaded || mc->avm1_removed || mc->pending_removal
+		    || actionClipOfOtherAvm1Child(mc)) continue;
+		DisplayObject* sh = (DisplayObject*)mc->loaded_dl_shell;
+		if (sh->sprite_display_list == NULL || sh->sprite_max_depth == 0) continue;
+		int hidden = 0;
+		if (visible_only)
+			for (MovieClip* a = mc; a != NULL && a != &root_movieclip; a = a->parent)
+				if (!a->visible) { hidden = 1; break; }
+		if (hidden) continue;
+		if (n == cap)
+		{
+			size_t nc = cap ? cap * 2 : 8;
+			LoadedShell* nv = realloc(v, nc * sizeof(*nv));
+			if (nv == NULL) break;
+			v = nv;
+			cap = nc;
+		}
+		v[n].shell = sh;
+		v[n].mc = mc;
+		n++;
+	}
+	*out_n = n;
+	return v;
+}
+
+// A handler of an earlier shell can remove the holder or unload its movie.
+static int loaded_shell_alive(const LoadedShell* s)
+{
+	for (int i = 0; i < child_mc_count; i++)
+		if (child_mc_cache[i] == s->mc)
+			return s->mc->loaded_dl_shell == (void*)s->shell && s->mc->display_obj == NULL
+			    && !s->mc->unloaded && !s->mc->avm1_removed && s->mc->depth != INT_MIN
+			    && s->shell->sprite_display_list != NULL;
+	return 0;
+}
+
 // Recursive helper for dispatch_clip_event_press — walks into nested sprite
 // display lists to find entries with CLIP_EVENT_PRESS clip actions.
 static void dispatch_clip_event_press_dl(SWFAppContext* app_context,
@@ -13300,6 +13352,18 @@ void dispatch_clip_event_press(SWFAppContext* app_context)
 		display_list, max_depth,
 		1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
 		mx, my, &root_movieclip);
+	size_t n;
+	LoadedShell* sh = collect_loaded_shells(&n, 1);
+	for (size_t i = 0; i < n; i++)
+	{
+		if (!loaded_shell_alive(&sh[i])) continue;
+		float w[16];
+		btn_attached_world_xform(app_context, sh[i].mc, w);
+		dispatch_clip_event_press_dl(app_context,
+			sh[i].shell->sprite_display_list, sh[i].shell->sprite_max_depth,
+			w[0], w[1], w[4], w[5], w[12], w[13], mx, my, sh[i].mc);
+	}
+	free(sh);
 	clipIndexEnd(index);
 }
 
@@ -13351,6 +13415,13 @@ void dispatch_clip_event_release(SWFAppContext* app_context)
 	const int index = clipIndexBegin();
 	dispatch_clip_event_release_dl(app_context,
 		display_list, max_depth, &root_movieclip);
+	size_t n;
+	LoadedShell* sh = collect_loaded_shells(&n, 0);
+	for (size_t i = 0; i < n; i++)
+		if (loaded_shell_alive(&sh[i]))
+			dispatch_clip_event_release_dl(app_context, sh[i].shell->sprite_display_list,
+				sh[i].shell->sprite_max_depth, sh[i].mc);
+	free(sh);
 	clipIndexEnd(index);
 }
 
@@ -13471,6 +13542,18 @@ void dispatch_clip_event_roll(SWFAppContext* app_context)
 		display_list, max_depth,
 		1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
 		mx, my, btn_down, &root_movieclip);
+	size_t n;
+	LoadedShell* sh = collect_loaded_shells(&n, 1);
+	for (size_t i = 0; i < n; i++)
+	{
+		if (!loaded_shell_alive(&sh[i])) continue;
+		float w[16];
+		btn_attached_world_xform(app_context, sh[i].mc, w);
+		dispatch_clip_event_roll_dl(app_context,
+			sh[i].shell->sprite_display_list, sh[i].shell->sprite_max_depth,
+			w[0], w[1], w[4], w[5], w[12], w[13], mx, my, btn_down, sh[i].mc);
+	}
+	free(sh);
 	clipIndexEnd(index);
 }
 
@@ -13551,6 +13634,12 @@ void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag)
 	const int index = clipIndexBegin();
 	clip_event_flag_collect(app_context, &list, display_list, max_depth, flag,
 	    &root_movieclip);
+	size_t n;
+	LoadedShell* sh = collect_loaded_shells(&n, 0);
+	for (size_t i = 0; i < n; i++)
+		clip_event_flag_collect(app_context, &list, sh[i].shell->sprite_display_list,
+		    sh[i].shell->sprite_max_depth, flag, sh[i].mc);
+	free(sh);
 	clipIndexEnd(index);
 	for (size_t i = 0; i < list.n; i++)
 	{
@@ -17908,36 +17997,69 @@ static int flash_key_to_button_cond(int key_code)
 }
 
 // Dispatch button key-press BUTTONCONDACTION conditions for a given Flash key code.
-// KeyPress propagates to all buttons in render order (low depth to high depth).
-// First button that handles the event stops propagation (Ruffle behavior).
-// Returns 1 if any button handled the keyPress, 0 otherwise.
-int dispatch_button_key_actions(SWFAppContext* app_context, int key_code)
+// One list of the keyPress walk: low depth to high depth, a clip's own buttons in
+// place of the clip. An action runs in the clip that holds the button, as for the
+// mouse. Returns 1 when a button handled the key.
+static int button_key_actions_dl(SWFAppContext* app_context, DisplayObject* dl, size_t dl_max,
+    int cond_code, MovieClip* parent_mc, DisplayObject* timeline_obj)
 {
-	int cond_code = flash_key_to_button_cond(key_code);
-	if (cond_code <= 0) return 0;
-	for (size_t i = 1; i <= max_depth; i++)
+	extern DisplayObject* g_current_sprite_obj;
+	for (size_t i = 1; i <= dl_max; i++)
 	{
-		DisplayObject* obj = &display_list[i];
+		DisplayObject* obj = &dl[i];
 		if (obj->char_id == 0) continue;
 		Character* ch = &dictionary[obj->char_id];
+		if (ch->type == CHAR_TYPE_SPRITE && obj->sprite_display_list != NULL
+		    && obj->sprite_max_depth > 0 && !obj->as_hidden)
+		{
+			MovieClip* mc = obj->instance_name != NULL
+				? actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc) : NULL;
+			if (button_key_actions_dl(app_context, obj->sprite_display_list, obj->sprite_max_depth,
+			                          cond_code, mc != NULL ? mc : parent_mc, obj)) return 1;
+			continue;
+		}
 		if (ch->type != CHAR_TYPE_BUTTON) continue;
 		if (ch->button_action_count == 0) continue;
 		// Skip invisible buttons — _visible=false suppresses keyPress conditions
-		if (obj->instance_name != NULL && !actionGetMCVisible(app_context, obj->instance_name, &root_movieclip))
+		if (obj->instance_name != NULL && !actionGetMCVisible(app_context, obj->instance_name, parent_mc))
 			continue;
 		int handled = 0;
+		MovieClip* saved_ctx = g_current_context;
+		DisplayObject* saved_obj = g_current_sprite_obj;
 		for (size_t a = 0; a < ch->button_action_count; a++)
 		{
 			int cond_key = (ch->button_actions[a].condition >> 9) & 0x7F;
 			if (cond_key != 0 && cond_key == cond_code)
 			{
+				actionSetCurrentContext(parent_mc);
+				g_current_sprite_obj = timeline_obj;
 				ch->button_actions[a].action(app_context);
 				handled = 1;
 			}
 		}
+		g_current_sprite_obj = saved_obj;
+		actionSetCurrentContext(saved_ctx);
 		if (handled) return 1;  // first button to handle stops propagation
 	}
 	return 0;
+}
+
+// The first button that handles the key stops the walk (Ruffle behavior): the
+// root's list, then the movies loaded into clips without a display entry.
+// Returns 1 if any button handled the keyPress, 0 otherwise.
+int dispatch_button_key_actions(SWFAppContext* app_context, int key_code)
+{
+	int cond_code = flash_key_to_button_cond(key_code);
+	if (cond_code <= 0) return 0;
+	if (button_key_actions_dl(app_context, display_list, max_depth, cond_code, &root_movieclip, NULL)) return 1;
+	size_t n;
+	int handled = 0;
+	LoadedShell* sh = collect_loaded_shells(&n, 1);
+	for (size_t i = 0; i < n && !handled; i++)
+		handled = button_key_actions_dl(app_context, sh[i].shell->sprite_display_list,
+			sh[i].shell->sprite_max_depth, cond_code, sh[i].mc, sh[i].shell);
+	free(sh);
+	return handled;
 }
 
 // Fire button DoAction conditions for a specific transition on a MC.
