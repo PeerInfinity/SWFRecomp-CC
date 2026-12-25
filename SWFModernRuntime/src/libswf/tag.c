@@ -16305,13 +16305,11 @@ static void* dlr_rebase_ptr(void* p)
 static void dlr_rebase_queue_cb(void* fn, void* user)
 {
 	if (user == NULL) return;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	if (fn == (void*)aq_dispatch_register_ctor) {
 		PendingRegisterCtor* prc = (PendingRegisterCtor*)user;
 		prc->display_obj = (DisplayObject*)dlr_rebase_ptr((void*)prc->display_obj);
 		return;
 	}
-#endif
 	if (fn == (void*)aq_dispatch_clip_load) {
 		PendingClipLoad* pcl = (PendingClipLoad*)user;
 		pcl->obj = (DisplayObject*)dlr_rebase_ptr((void*)pcl->obj);
@@ -16513,7 +16511,6 @@ static void dlr_scrub_queue_cb(void* fn, void* user)
 	if (user == NULL) return;
 	uintptr_t lo = (uintptr_t)g_dlr_old_base;
 	uintptr_t hi = lo + g_dlr_old_cap * sizeof(DisplayObject);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	if (fn == (void*)aq_dispatch_register_ctor) {
 		PendingRegisterCtor* prc = (PendingRegisterCtor*)user;
 		uintptr_t v = (uintptr_t)prc->display_obj;
@@ -16521,7 +16518,6 @@ static void dlr_scrub_queue_cb(void* fn, void* user)
 			prc->display_obj = NULL;
 		return;
 	}
-#endif
 	if (fn == (void*)aq_dispatch_clip_load) {
 		PendingClipLoad* pcl = (PendingClipLoad*)user;
 		uintptr_t v = (uintptr_t)pcl->obj;

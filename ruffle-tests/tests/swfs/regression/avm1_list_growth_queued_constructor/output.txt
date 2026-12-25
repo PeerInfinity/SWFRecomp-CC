@@ -1,0 +1,23 @@
+r1
+_level0.a ctor
+_level0.b ctor
+_level0.a f1
+_level0.b f1
+r2
+_level0.a f2
+_level0.b f2
+a 2 50 50 made 70
+b 2 50 50 made 70
+_level0.p.in1 ctor
+_level0.p.in2 ctor
+_level0.p.in1 f1
+_level0.p.in2 f1
+_level0.p f1
+r4
+_level0.p.in1 f2
+_level0.p.in2 f2
+p.in1 2 50 50 made 70
+p.in2 2 50 50 made 70
+a 2 50 50 made 70
+a 2 50 50 made 70
+_level0.p.in1 f3

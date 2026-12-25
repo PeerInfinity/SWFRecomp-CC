@@ -1,0 +1,5 @@
+num_frames = 8
+
+# GOLDEN: Flash Player 32 (LNX) trace. Clips of a registered class are placed,
+# then a placement at a high depth makes the display list move while their
+# constructors are still queued (the root's list of 1024, a clip's list of 64).
