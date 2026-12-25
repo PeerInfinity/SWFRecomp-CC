@@ -25041,6 +25041,12 @@ extern int avm2_stage3d_front_buffer(Avm2Context* ctx, uint32_t index,
                                      const uint32_t** pixels, uint32_t* w,
                                      uint32_t* h, double* x, double* y);
 
+#if defined(USE_WEBGPU)
+extern WGPUTexture avm2_stage3d_front_texture(uint32_t index, uint32_t stage_w, uint32_t stage_h,
+                                              uint32_t* tx, uint32_t* ty, uint32_t* w, uint32_t* h,
+                                              double* x, double* y);
+#endif
+
 static void avm2_render_stage3ds(Avm2Context* ctx)
 {
 	SWFAppContext* app = ctx->app;
@@ -25051,6 +25057,16 @@ static void avm2_render_stage3ds(Avm2Context* ctx)
 		const uint32_t* px = NULL;
 		uint32_t w = 0, h = 0;
 		double x = 0.0, y = 0.0;
+#if defined(USE_WEBGPU)
+		uint32_t tx = 0, ty = 0;
+		WGPUTexture tex = avm2_stage3d_front_texture(i, sw, sh, &tx, &ty, &w, &h, &x, &y);
+		if (tex != NULL)
+		{
+			render_webgpu_draw_texture_quad(context, tex, tx, ty, w, h,
+				(float) (x * 20.0), (float) (y * 20.0));
+			continue;
+		}
+#endif
 		if (!avm2_stage3d_front_buffer(ctx, i, sw, sh, &px, &w, &h, &x, &y))
 			continue;
 		renderer_draw_bitmap_quad_scaled(context, px, w, h, w, h,

@@ -9572,6 +9572,34 @@ void render_webgpu_draw_gradient_tris(WebGPURenderContext* ctx,
 // When src == dst, equivalent to the original unscaled function.
 // ---------------------------------------------------------------------------
 static int g_quad_turned = 0;   // render_webgpu_draw_bitmap_quad_turned
+// render_webgpu_draw_texture_quad: the pixels come from this texture instead.
+static struct { WGPUTexture tex; u32 x, y; } g_quad_src;
+
+// Fill a pool layer from g_quad_src, with the edge row and column repeated like
+// the CPU upload in draw_bitmap_quad. Submitted at once, as wgpuQueueWriteTexture
+// is, so it lands before the frame's own commands.
+static void quad_copy_texture(WebGPURenderContext* ctx, const BitmapPool* pool, u32 layer,
+                              u32 w, u32 h)
+{
+	WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(ctx->device, NULL);
+	for (int i = 0; i < 4; i++)
+	{
+		const int right = i & 1, below = i >> 1;
+		if ((right && w >= pool->w) || (below && h >= pool->h)) continue;
+		WGPUTexelCopyTextureInfo src = {0}, dst = {0};
+		src.texture = g_quad_src.tex;
+		src.origin = (WGPUOrigin3D){g_quad_src.x + (right ? w - 1 : 0), g_quad_src.y + (below ? h - 1 : 0), 0};
+		dst.texture = pool->tex;
+		dst.origin = (WGPUOrigin3D){right ? w : 0, below ? h : 0, layer};
+		WGPUExtent3D ext = {right ? 1 : w, below ? 1 : h, 1};
+		wgpuCommandEncoderCopyTextureToTexture(enc, &src, &dst, &ext);
+	}
+	WGPUCommandBuffer cb = wgpuCommandEncoderFinish(enc, NULL);
+	wgpuQueueSubmit(ctx->queue, 1, &cb);
+	wgpuCommandBufferRelease(cb);
+	wgpuCommandEncoderRelease(enc);
+}
+
 static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	const uint32_t* argb_pixels, u32 src_w, u32 src_h,
 	u32 dst_w, u32 dst_h,
@@ -9603,7 +9631,8 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	// — the +1 edge-clamp row/col covers the boundary texel — and leave the
 	// rest of the layer untouched (never sampled, even though a previous frame
 	// may have written it).
-	if (got == 1)
+	if (got == 1 && g_quad_src.tex != NULL) quad_copy_texture(ctx, pool, bmp_layer, src_w, src_h);
+	else if (got == 1)
 	{
 		u32 bw = pool->w;
 		u32 bh = pool->h;
@@ -9729,6 +9758,17 @@ void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* ctx,
 {
 	draw_bitmap_quad(ctx, argb_pixels, src_w, src_h, dst_w, dst_h,
 		x_twips, y_twips, 0, 0, 0, NULL, 0, transform_id, cxform_id);
+}
+
+// Part (src_x, src_y, w, h) of an RGBA8 texture at 1:1: a Stage3D front buffer.
+void render_webgpu_draw_texture_quad(WebGPURenderContext* ctx, WGPUTexture src,
+	u32 src_x, u32 src_y, u32 w, u32 h, float x_twips, float y_twips)
+{
+	static const uint32_t unused = 0;   // draw_bitmap_quad reads no pixels for g_quad_src
+	if (src == NULL) return;
+	g_quad_src.tex = src; g_quad_src.x = src_x; g_quad_src.y = src_y;
+	draw_bitmap_quad(ctx, &unused, w, h, w, h, x_twips, y_twips, 0, 0, 0, NULL, 0, 0, 0);
+	g_quad_src.tex = NULL;
 }
 
 // A Bitmap with a 3D property. Flash Player 32 (regression/avm2_turned_paint) maps

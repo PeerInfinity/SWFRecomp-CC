@@ -487,6 +487,7 @@ void render_webgpu_draw_bitmap_quad(WebGPURenderContext* context, const uint32_t
 // Raise the dynamic-source limit to fit (src_w x src_h); 0 when the device
 // cannot (logged once). See render_webgpu.c.
 int render_webgpu_fit_dynamic_bitmap(WebGPURenderContext* ctx, u32 src_w, u32 src_h);
+void render_webgpu_draw_texture_quad(WebGPURenderContext* context, WGPUTexture src, u32 src_x, u32 src_y, u32 w, u32 h, float x_twips, float y_twips);
 void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* context, const uint32_t* argb_pixels, u32 src_w, u32 src_h, u32 dst_w, u32 dst_h, float x_twips, float y_twips, u32 transform_id, u32 cxform_id);
 // `kind` of render_webgpu_draw_bitmap_object. `version`: a number that is new whenever
 // the pixels are, 0 = unknown.

@@ -1021,6 +1021,14 @@ avm2/graphics_draw_triangles                        # hqs_fill                  
 # tier=1
 from_shumway/acid/acid-filter                       # exact against Flash Player 32  1 cmp
 
+# s33 w1-stage3d: Stage3D on the GPU (avm2_stage3d.c s3g_*: AGAL -> WGSL) and its quad (render_webgpu_draw_texture_quad).
+# tier=1
+avm2/stage3d_raytrace                               # 833-token shader, cube texture 1 cmp
+avm2/stage3d_fractal                                # long shader; body = Flash's    1 cmp
+avm2/away3d_advanced_shallow_water_demo             # a real engine: 20 frames       1 cmp
+avm2/stage3d_bitmap                                 # blended sprites, front buffer  1 cmp
+stage3d/scissor_rectangle                           # scissor                        1 cmp
+
 # s33 w1-pixel-tail: a cacheAsBitmap object at LOW: one band, whole-px background (tag.c cab_bg_whole_px).
 # tier=1
 regression/cached_button_low                        # exact against Flash Player 32  1 cmp

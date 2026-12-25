@@ -6882,6 +6882,27 @@ static Avm2Value system_exit(Avm2Activation* act)
 	                 "Flash Player to exit.");
 }
 
+// System's memory figures. No program can depend on a value here, only on it
+// being a plausible number (a missing getter read undefined, so a memory
+// monitor printed "NaNB"), so these are Ruffle's constants (its System.as).
+static Avm2Value system_get_total_memory(Avm2Activation* act)
+{
+	(void) act;
+	return avm2_number(1024.0 * 1024.0 * 90.0);
+}
+
+static Avm2Value system_get_free_memory(Avm2Activation* act)
+{
+	(void) act;
+	return avm2_number(1024.0 * 1024.0 * 10.0);
+}
+
+static Avm2Value system_get_private_memory(Avm2Activation* act)
+{
+	(void) act;
+	return avm2_number(1024.0 * 1024.0 * 100.0);
+}
+
 // flash.system.System: gc/pauseForGCIfCollectionImminent no-ops (tests
 // call System.gc() between phases; aborting there kills the frame script).
 static void register_system(Avm2Context* ctx)
@@ -6894,6 +6915,10 @@ static void register_system(Avm2Context* ctx)
 	avm2_builtin_add_static_method(ctx, cls, "setClipboard",
 	                               system_set_clipboard);
 	avm2_builtin_add_static_method_n(ctx, cls, "exit", system_exit, 1);
+	avm2_builtin_add_static_getset(ctx, cls, "totalMemory", system_get_total_memory, NULL);
+	avm2_builtin_add_static_getset(ctx, cls, "totalMemoryNumber", system_get_total_memory, NULL);
+	avm2_builtin_add_static_getset(ctx, cls, "freeMemory", system_get_free_memory, NULL);
+	avm2_builtin_add_static_getset(ctx, cls, "privateMemory", system_get_private_memory, NULL);
 }
 
 // flash.system.Security — minimal. Native/headless runs from a local file, so
