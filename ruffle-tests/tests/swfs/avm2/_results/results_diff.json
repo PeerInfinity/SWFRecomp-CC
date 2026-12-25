@@ -1,15 +1,15 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T06:31:48.127500+00:00",
-    "old_git_sha": "d69e2afb55d14b2d1ae4ce28538c4731413c8926",
-    "new_timestamp": "2026-12-25T10:11:06.702137+00:00",
-    "new_git_sha": "3a8fbcfd0679d2bda6e557b4dc9ccad7d9d7eaeb",
+    "old_timestamp": "2026-12-25T10:11:06.702137+00:00",
+    "old_git_sha": "3a8fbcfd0679d2bda6e557b4dc9ccad7d9d7eaeb",
+    "new_timestamp": "2026-12-25T11:24:01.705197+00:00",
+    "new_git_sha": "0b350c182684f990e9097a1594ab9f49bf14fe57",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 1382,
-    "old_ruffle_matched": 5,
+    "old_pass": 1383,
+    "old_ruffle_matched": 4,
     "old_effective_pass": 1387,
     "old_total": 1391,
     "old_pass_rate": 99.4,
@@ -18,33 +18,16 @@
     "new_effective_pass": 1387,
     "new_total": 1391,
     "new_pass_rate": 99.4,
-    "old_mismatched_lines": 244,
+    "old_mismatched_lines": 243,
     "new_mismatched_lines": 243,
     "increased_mismatches": 0,
-    "decreased_mismatches": 1,
+    "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 1,
-    "unchanged": 1390,
+    "status_changed": 0,
+    "unchanged": 1391,
     "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "sprite_dropTarget",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 21,
-        "expected_lines": 21,
-        "matching_lines": 20
-      },
-      "new_lines": {
-        "actual_lines": 21,
-        "expected_lines": 21,
-        "matching_lines": 21
-      }
-    }
-  ]
+  "changes": []
 }

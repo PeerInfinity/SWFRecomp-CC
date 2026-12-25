@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-25 10:11 UTC
+**Date**: 2026-12-25 11:24 UTC
 
-**Git SHA**: `3a8fbcfd06`
+**Git SHA**: `0b350c1826`
 
-**Run Duration**: 9m 14s
+**Run Duration**: 9m 25s
 
 ## Summary
 
@@ -29,234 +29,234 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `3_joystick` | 4 | 2.4s |  |
-| 2 | `MaskTest` | 0 | 1.1s |  |
-| 3 | `MaskTest-2` | 0 | 1.7s |  |
+| 1 | `3_joystick` | 4 | 2.6s |  |
+| 2 | `MaskTest` | 0 | 1.2s |  |
+| 3 | `MaskTest-2` | 0 | 1.4s |  |
 | 4 | `MaskTest-3` | 4 | 1.5s |  |
-| 5 | `ZeroClipboardTest` | 3 | 1.3s |  |
-| 6 | `acid/acid` | 1 | 3.0s |  |
-| 7 | `acid/acid-big` | 0 | 18.8s |  |
-| 8 | `acid/acid-bitmap-draw_quality_high` | 0 | 3.6s |  |
-| 9 | `acid/acid-bitmap-draw_quality_low` | 0 | 3.2s |  |
-| 10 | `acid/acid-bitmap-fill` | 0 | 2.6s |  |
-| 11 | `acid/acid-bitmap-fill-2` | 0 | 2.3s |  |
+| 5 | `ZeroClipboardTest` | 3 | 1.4s |  |
+| 6 | `acid/acid` | 1 | 3.2s |  |
+| 7 | `acid/acid-big` | 0 | 20.5s |  |
+| 8 | `acid/acid-bitmap-draw_quality_high` | 0 | 3.9s |  |
+| 9 | `acid/acid-bitmap-draw_quality_low` | 0 | 2.5s |  |
+| 10 | `acid/acid-bitmap-fill` | 0 | 2.4s |  |
+| 11 | `acid/acid-bitmap-fill-2` | 0 | 2.1s |  |
 | 12 | `acid/acid-bitmapData-copyPixels` | 0 | 1.2s |  |
 | 13 | `acid/acid-bitmapData-draw` | 0 | 1.0s |  |
-| 14 | `acid/acid-bitmaps` | 0 | 1.5s |  |
-| 15 | `acid/acid-blend` | 0 | 20.3s |  |
-| 16 | `acid/acid-blend-2` | 0 | 20.4s |  |
-| 17 | `acid/acid-chars` | 0 | 0.8s |  |
-| 18 | `acid/acid-child` | 0 | 1.0s |  |
-| 19 | `acid/acid-clip` | 0 | 0.8s |  |
-| 20 | `acid/acid-clip-2` | 0 | 0.7s |  |
+| 14 | `acid/acid-bitmaps` | 0 | 1.3s |  |
+| 15 | `acid/acid-blend` | 0 | 18.0s |  |
+| 16 | `acid/acid-blend-2` | 0 | 17.7s |  |
+| 17 | `acid/acid-chars` | 0 | 0.9s |  |
+| 18 | `acid/acid-child` | 0 | 1.1s |  |
+| 19 | `acid/acid-clip` | 0 | 0.9s |  |
+| 20 | `acid/acid-clip-2` | 0 | 0.8s |  |
 | 21 | `acid/acid-clip-3` | 0 | 1.7s |  |
-| 22 | `acid/acid-color` | 0 | 27.4s |  |
-| 23 | `acid/acid-color-0` | 0 | 2.4s |  |
-| 24 | `acid/acid-color-2` | 0 | 0.7s |  |
-| 25 | `acid/acid-filter` | 2 | 1.4s |  |
+| 22 | `acid/acid-color` | 0 | 33.0s |  |
+| 23 | `acid/acid-color-0` | 0 | 3.0s |  |
+| 24 | `acid/acid-color-2` | 0 | 0.8s |  |
+| 25 | `acid/acid-filter` | 2 | 1.3s |  |
 | 26 | `acid/acid-filter-2` | 0 | 0.7s |  |
 | 27 | `acid/acid-gc` | 0 | 0.8s |  |
-| 28 | `acid/acid-gradient` | 0 | 0.7s |  |
+| 28 | `acid/acid-gradient` | 0 | 0.8s |  |
 | 29 | `acid/acid-gradient-0` | 0 | 0.8s |  |
 | 30 | `acid/acid-gradient-1` | 0 | 0.7s |  |
 | 31 | `acid/acid-gradient-2` | 0 | 0.7s |  |
 | 32 | `acid/acid-image` | 0 | 5.2s |  |
-| 33 | `acid/acid-large` | 0 | 96.7s |  |
-| 34 | `acid/acid-mask` | 0 | 2.1s |  |
+| 33 | `acid/acid-large` | 0 | 90.0s |  |
+| 34 | `acid/acid-mask` | 0 | 2.5s |  |
 | 35 | `acid/acid-morph` | 6 | 1.8s |  |
-| 36 | `acid/acid-scale` | 0 | 0.9s |  |
-| 37 | `acid/acid-shapes` | 120 | 2.2s |  |
-| 38 | `acid/acid-shapes-testing` | 120 | 1.8s |  |
-| 39 | `acid/acid-small` | 0 | 1.1s |  |
-| 40 | `acid/acid-stroke-0` | 0 | 1.5s |  |
+| 36 | `acid/acid-scale` | 0 | 0.8s |  |
+| 37 | `acid/acid-shapes` | 120 | 2.1s |  |
+| 38 | `acid/acid-shapes-testing` | 120 | 1.7s |  |
+| 39 | `acid/acid-small` | 0 | 1.0s |  |
+| 40 | `acid/acid-stroke-0` | 0 | 1.7s |  |
 | 41 | `acid/acid-text` | 0 | 0.7s |  |
-| 42 | `acid/acid-text-2` | 1 | 1.4s |  |
+| 42 | `acid/acid-text-2` | 1 | 1.0s |  |
 | 43 | `acid/acid-text-3` | 0 | 0.6s |  |
 | 44 | `acid/acid-text-4` | 0 | 1.1s |  |
 | 45 | `acid/acid-text-5` | 0 | 1.5s |  |
-| 46 | `acid/acid-text-6` | 0 | 1.2s |  |
+| 46 | `acid/acid-text-6` | 0 | 1.1s |  |
 | 47 | `acid/acid-text-escape` | 0 | 0.6s |  |
 | 48 | `acid/acid-text-x` | 1 | 1.1s |  |
-| 49 | `acid/acid-textfield` | 15 | 2.0s |  |
+| 49 | `acid/acid-textfield` | 15 | 1.8s |  |
 | 50 | `acid/acid-textfield-scroll` | 5 | 1.2s |  |
-| 51 | `acid/acid-video` | 0 | 3.3s |  |
-| 52 | `add` | 11 | 0.7s |  |
-| 53 | `as3-interfaces` | 6 | 1.3s |  |
-| 54 | `as3-loader/LoaderLoadBytesTest` | 4 | 1.7s |  |
+| 51 | `acid/acid-video` | 0 | 2.5s |  |
+| 52 | `add` | 11 | 0.6s |  |
+| 53 | `as3-interfaces` | 6 | 1.2s |  |
+| 54 | `as3-loader/LoaderLoadBytesTest` | 4 | 1.6s |  |
 | 55 | `as3-loader/LoaderLoadBytesTest2` | 3 | 1.1s |  |
-| 56 | `as3-loader/LoaderTest` | 9 | 1.4s |  |
-| 57 | `as3-loader/LoaderTest2` | 7 | 1.3s |  |
-| 58 | `as3-loader/bug1093712/loader` | 1 | 1.0s |  |
+| 56 | `as3-loader/LoaderTest` | 9 | 1.3s |  |
+| 57 | `as3-loader/LoaderTest2` | 7 | 1.2s |  |
+| 58 | `as3-loader/bug1093712/loader` | 1 | 0.9s |  |
 | 59 | `as3-loader/bug1157243/empty` | 1 | 0.9s |  |
-| 60 | `as3-loader/bug1157243/invalid` | 1 | 0.9s |  |
-| 61 | `as3-loader/events/loader-events` | 36 | 1.2s |  |
-| 62 | `as3-loader/loaderinfo/Preloader` | 1 | 1.1s |  |
-| 63 | `as3-loader/loaderinfo/loaded-content-properties` | 48 | 1.0s |  |
-| 64 | `avm1/array` | 7 | 0.8s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
-| 65 | `avm1/bitmapdata/getPixel` | 2 | 0.7s |  |
-| 66 | `avm1/bitmapdata/loadBitmap` | 3 | 0.7s |  |
-| 67 | `avm1/callee` | 2 | 0.6s |  |
-| 68 | `avm1/depth` | 6 | 0.8s |  |
-| 69 | `avm1/doactionorder/doactionorder` | 7 | 0.9s | [1](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/ACTION_QUEUE_PLAN.md) |
-| 70 | `avm1/doactionorder/symbolclass` | 4 | 0.8s |  |
-| 71 | `avm1/duplicateMovieClip/dontremove` | 6 | 0.8s |  |
-| 72 | `avm1/duplicateMovieClip/duplicateMovieClip` | 4 | 0.8s |  |
-| 73 | `avm1/duplicateMovieClip/name-coercion` | 3 | 0.9s |  |
-| 74 | `avm1/duplicateMovieClip/samedepth` | 6 | 1.0s |  |
+| 60 | `as3-loader/bug1157243/invalid` | 1 | 0.8s |  |
+| 61 | `as3-loader/events/loader-events` | 36 | 1.1s |  |
+| 62 | `as3-loader/loaderinfo/Preloader` | 1 | 0.9s |  |
+| 63 | `as3-loader/loaderinfo/loaded-content-properties` | 48 | 0.9s |  |
+| 64 | `avm1/array` | 7 | 0.7s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
+| 65 | `avm1/bitmapdata/getPixel` | 2 | 0.8s |  |
+| 66 | `avm1/bitmapdata/loadBitmap` | 3 | 0.8s |  |
+| 67 | `avm1/callee` | 2 | 0.8s |  |
+| 68 | `avm1/depth` | 6 | 0.9s |  |
+| 69 | `avm1/doactionorder/doactionorder` | 7 | 1.1s | [1](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/ACTION_QUEUE_PLAN.md) |
+| 70 | `avm1/doactionorder/symbolclass` | 4 | 1.0s |  |
+| 71 | `avm1/duplicateMovieClip/dontremove` | 6 | 1.0s |  |
+| 72 | `avm1/duplicateMovieClip/duplicateMovieClip` | 4 | 0.9s |  |
+| 73 | `avm1/duplicateMovieClip/name-coercion` | 3 | 0.8s |  |
+| 74 | `avm1/duplicateMovieClip/samedepth` | 6 | 0.9s |  |
 | 75 | `avm1/externalinterface` | 4 | 0.7s |  |
 | 76 | `avm1/filters` | 149 | 1.1s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
 | 77 | `avm1/haxe/flocons1` | 2 | 0.8s |  |
 | 78 | `avm1/haxe/flocons2` | 3 | 0.7s |  |
 | 79 | `avm1/hitarea` | 4 | 0.9s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
 | 80 | `avm1/label` | 4 | 1.1s |  |
-| 81 | `avm1/levels` | 9 | 0.6s |  |
-| 82 | `avm1/loadevent` | 9 | 0.7s |  |
-| 83 | `avm1/loadvariables/loadvariables` | 7 | 0.5s |  |
-| 84 | `avm1/loadvariables/loadvars` | 2 | 0.2s |  |
-| 85 | `avm1/lookup` | 3 | 0.2s |  |
-| 86 | `avm1/mouse-transparency` | 1 | 0.6s |  |
-| 87 | `avm1/moviecliploader` | 7 | 0.7s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) [3](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_SUBTREES_PLAN.md) |
-| 88 | `avm1/nativeinheritance` | 6 | 0.5s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
-| 89 | `avm1/nested-button` | 1 | 0.8s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
-| 90 | `avm1/operations` | 13 | 0.7s |  |
+| 81 | `avm1/levels` | 9 | 0.8s |  |
+| 82 | `avm1/loadevent` | 9 | 0.9s |  |
+| 83 | `avm1/loadvariables/loadvariables` | 7 | 0.7s |  |
+| 84 | `avm1/loadvariables/loadvars` | 2 | 0.3s |  |
+| 85 | `avm1/lookup` | 3 | 0.3s |  |
+| 86 | `avm1/mouse-transparency` | 1 | 0.8s |  |
+| 87 | `avm1/moviecliploader` | 7 | 0.9s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) [3](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_SUBTREES_PLAN.md) |
+| 88 | `avm1/nativeinheritance` | 6 | 0.7s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
+| 89 | `avm1/nested-button` | 1 | 0.7s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
+| 90 | `avm1/operations` | 13 | 0.6s |  |
 | 91 | `avm1/property-paths/property-paths-6` | 6 | 0.6s |  |
-| 92 | `avm1/property-paths/property-paths-7` | 7 | 0.5s |  |
+| 92 | `avm1/property-paths/property-paths-7` | 7 | 0.4s |  |
 | 93 | `avm1/propertycase/propertycase` | 7 | 0.6s |  |
-| 94 | `avm1/propertycase/propertycase-preserving-6` | 2 | 0.6s |  |
-| 95 | `avm1/propertycase/propertycase-preserving-7` | 5 | 0.5s |  |
-| 96 | `avm1/rollover` | 4 | 0.8s |  |
-| 97 | `avm1/scope` | 14 | 0.9s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
-| 98 | `avm1/setinterval` | 20 | 0.8s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
-| 99 | `avm1/settimeout` | 17 | 0.8s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
-| 100 | `avm1/super` | 11 | 0.8s |  |
-| 101 | `avm1/target` | 18 | 0.8s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
-| 102 | `avm1/text-bind` | 0 | 1.1s |  |
-| 103 | `avm1/textfield/textfield-html` | 4 | 0.9s |  |
-| 104 | `avm1/textfield/textfield-text-setters` | 8 | 0.9s |  |
+| 94 | `avm1/propertycase/propertycase-preserving-6` | 2 | 0.5s |  |
+| 95 | `avm1/propertycase/propertycase-preserving-7` | 5 | 0.4s |  |
+| 96 | `avm1/rollover` | 4 | 0.7s |  |
+| 97 | `avm1/scope` | 14 | 0.6s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
+| 98 | `avm1/setinterval` | 20 | 0.6s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
+| 99 | `avm1/settimeout` | 17 | 0.6s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
+| 100 | `avm1/super` | 11 | 0.6s |  |
+| 101 | `avm1/target` | 18 | 0.5s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
+| 102 | `avm1/text-bind` | 0 | 0.7s |  |
+| 103 | `avm1/textfield/textfield-html` | 4 | 0.6s |  |
+| 104 | `avm1/textfield/textfield-text-setters` | 8 | 0.6s |  |
 | 105 | `avm1/undefined/undefined-swf6` | 39 | 0.6s |  |
 | 106 | `avm1/undefined/undefined-swf7` | 39 | 0.4s |  |
 | 107 | `avm1/watch` | 2 | 0.6s | [2](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_PLAN.md) |
 | 108 | `avm1/xml/xmlbuild` | 1 | 0.5s |  |
 | 109 | `avm1/xml/xmlload` | 4 | 0.7s |  |
-| 110 | `avm1/xml/xmlstring` | 9 | 0.6s |  |
+| 110 | `avm1/xml/xmlstring` | 9 | 0.5s |  |
 | 111 | `avm1movie` | 13 | 1.1s |  |
 | 112 | `avm1timeline1` | 3 | 0.6s |  |
-| 113 | `avm1timeline2` | 6 | 0.8s |  |
-| 114 | `avm2/event-dispatching` | 5 | 1.1s |  |
-| 115 | `avm2/flash/display/bitmapdata/bitmapdata-clone` | 0 | 1.4s |  |
-| 116 | `avm2/flash/geom/matrix3d/Matrix3DClass` | 56 | 2.0s |  |
-| 117 | `avm2/flash/geom/matrix3d/TransformBasics` | 13 | 1.2s |  |
-| 118 | `avm2/flash/geom/perspectiveprojection/PerspectiveProjectionClass` | 20 | 1.1s |  |
-| 119 | `avm2/flash/geom/transform/pixelBounds` | 3 | 0.9s |  |
-| 120 | `bitmapbuttons` | 0 | 3.8s |  |
-| 121 | `bitmapdata/draw-and-read` | 1 | 0.9s |  |
-| 122 | `bitmapdata/getpixel-from-embedded` | 2 | 0.9s |  |
-| 123 | `blendmode/blendmode_1` | 2 | 0.8s |  |
-| 124 | `blendmode/blendmode_2` | 4 | 0.8s |  |
-| 125 | `blendmode/blendmode_3` | 2 | 0.8s |  |
-| 126 | `button1` | 1 | 1.0s |  |
-| 127 | `button2` | 1 | 0.9s |  |
-| 128 | `button3` | 1 | 0.7s |  |
-| 129 | `captions` | 8 | 1.9s |  |
+| 113 | `avm1timeline2` | 6 | 0.9s |  |
+| 114 | `avm2/event-dispatching` | 5 | 1.2s |  |
+| 115 | `avm2/flash/display/bitmapdata/bitmapdata-clone` | 0 | 1.5s |  |
+| 116 | `avm2/flash/geom/matrix3d/Matrix3DClass` | 56 | 2.4s |  |
+| 117 | `avm2/flash/geom/matrix3d/TransformBasics` | 13 | 1.3s |  |
+| 118 | `avm2/flash/geom/perspectiveprojection/PerspectiveProjectionClass` | 20 | 1.2s |  |
+| 119 | `avm2/flash/geom/transform/pixelBounds` | 3 | 1.0s |  |
+| 120 | `bitmapbuttons` | 0 | 4.3s |  |
+| 121 | `bitmapdata/draw-and-read` | 1 | 1.2s |  |
+| 122 | `bitmapdata/getpixel-from-embedded` | 2 | 1.6s |  |
+| 123 | `blendmode/blendmode_1` | 2 | 1.1s |  |
+| 124 | `blendmode/blendmode_2` | 4 | 1.1s |  |
+| 125 | `blendmode/blendmode_3` | 2 | 1.0s |  |
+| 126 | `button1` | 1 | 1.3s |  |
+| 127 | `button2` | 1 | 1.3s |  |
+| 128 | `button3` | 1 | 0.9s |  |
+| 129 | `captions` | 8 | 2.0s |  |
 | 130 | `clipping` | 0 | 0.9s |  |
-| 131 | `doubleAndRegister` | 2 | 1.1s |  |
-| 132 | `encoding1` | 31 | 1.4s |  |
-| 133 | `flash_events_Event` | 3 | 1.3s |  |
+| 131 | `doubleAndRegister` | 2 | 1.2s |  |
+| 132 | `encoding1` | 31 | 1.5s |  |
+| 133 | `flash_events_Event` | 3 | 1.4s |  |
 | 134 | `flash_geom_ColorTransform` | 0 | 1.4s |  |
-| 135 | `flash_net_SharedObject` | 4 | 1.6s |  |
-| 136 | `flash_net_URLLoader` | 7 | 1.4s |  |
-| 137 | `flash_net_URLRequest` | 6 | 1.4s |  |
-| 138 | `flash_net_classes` | 22 | 1.5s |  |
-| 139 | `flash_text_TextField` | 0 | 1.6s |  |
+| 135 | `flash_net_SharedObject` | 4 | 1.7s |  |
+| 136 | `flash_net_URLLoader` | 7 | 1.6s |  |
+| 137 | `flash_net_URLRequest` | 6 | 1.3s |  |
+| 138 | `flash_net_classes` | 22 | 1.4s |  |
+| 139 | `flash_text_TextField` | 0 | 2.0s |  |
 | 140 | `flash_text_TextField2` | 18 | 1.5s |  |
-| 141 | `flash_utils_Timer` | 2 | 1.0s |  |
-| 142 | `fscommand1` | 1 | 0.6s |  |
-| 143 | `fuzz/07580c34e05cda7bd4c976c459f0a667ca3c2602110e34186bca676f311e84da` | 6 | 1.2s |  |
-| 144 | `fuzz/0cde3acaa5116dac19bf73b0b76556223ad9328a367e04ec9cab733bc6765d82` | 48 | 2.3s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 145 | `fuzz/0db0a01a92ae6ad0d2805dcfbac2ddf9a9689e77cd007924adfac57b543b1ed2` | 0 | 0.5s |  |
-| 146 | `fuzz/1276557624e197ee764676c0aa9cb8ee52156dc7269956ee9b3e131a6f7b6dd0` | 3 | 0.7s |  |
-| 147 | `fuzz/2f4f46bf21d6cd33a751b090ad97552e8cdd8f7a606e7f0796deba04abb2e229` | 1 | 0.6s |  |
-| 148 | `fuzz/33c31f96f8d026037b9024c497870471636f0c31dccb624be67775662b37b096` | 70 | 1.1s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 149 | `fuzz/356bf4ddf127739c3a1e3ea06b5cee9261dfc55a5ea4755013927647455e7c77` | 57 | 0.8s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 150 | `fuzz/42f71d860e22e456a9bd61c2d9e8c8da9536152b879a131dd7a400ff61a4a3e3` | 71 | 1.9s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 151 | `fuzz/438789f3e93da74855898cceed80e21291c6ab14cf36314a856c6f2716606a49` | 16 | 1.1s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 152 | `fuzz/4935e4aed5e63f07d9e6cc76e97d080f042b029a838630fb2b276b5da0affd26` | 7 | 1.4s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 153 | `fuzz/4949de464f5408bc3eaaa543d2e2346e01961965a6aa057dba9a6903fcf1c822` | 23 | 1.1s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 154 | `fuzz/5d828b99311b51073db245c0c3468e9f12d9cc8226ecbf00916cb725c02528cd` | 50 | 2.0s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 155 | `fuzz/65f0c0a49528b4350e0521d10c632e475a5670010f817d406246b9771a1c2121` | 67 | 1.2s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 156 | `fuzz/6f3b6cbd618b5b816edbf27e14f631aef42da1a4bcc467fb1aa2951d6c85ee48` | 0 | 0.6s |  |
-| 157 | `fuzz/7318344161196391b369e91217937687ebc437e42fdcc10c4c456bde55e0db61` | 26 | 1.2s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 158 | `fuzz/81004241e3a9278ee3c26c5d7d04a3677e7a28618dd0dd2ad041a98374a280f0` | 3 | 0.6s |  |
-| 159 | `fuzz/887c02ab98dbdd3ae22b2363b212dba005565738a572a2156e703dd3bf9b40af` | 31 | 2.8s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 160 | `fuzz/9cad44804736a4fbd806d349c97b81d33c3f09ed4d9278acc4ef5cfbab147f3c` | 0 | 0.7s |  |
-| 161 | `fuzz/a86fee6d68f77c63cd83f33d136be2c48f0ab7ab0414a93a0b711ec2a19c6883` | 3 | 0.9s |  |
-| 162 | `fuzz/ac649dcf28572cc8250759cc0f8571a4111361fb6923db34ff02901095cdc580` | 25 | 1.2s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 163 | `fuzz/ac93c8c9a3efe3e9a0421d6163158827696b5e4d0ac4fa1262f32e8c5bb7f732` | 8 | 1.4s |  |
-| 164 | `fuzz/b29624af5fa348d05b0772ca3b4552c45c90f4515a1ab901e3c754688e35be1b` | 29 | 1.9s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 165 | `fuzz/b480790b84c3a62fe6fa3486d26fd23988a5acd038261c04349ad4368107e6ca` | 5 | 1.0s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 166 | `fuzz/c24e6e559fd66b092283a3bdcd925792e8dd7ca55ce1c7729d44d5b315ad8f75` | 35 | 1.3s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 167 | `fuzz/c8b8069c2ba2a93e50b8d8410ed73191c3bb39b75ba0749309f9e580e0525d69` | 6 | 0.8s |  |
-| 168 | `fuzz/cf67270dbe5367af59f1bf029f413b8b7b0fb7000cbd0ee534d369087d20601b` | 37 | 2.0s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 169 | `fuzz/e152812e2cfc0971237321dfadc37e3484631c355cb2e4b86344ff90bb89c75e` | 43 | 1.2s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 170 | `fuzz/e5b0ab65b5f16ff7117db5cb636de47c5132352253497256c2abcdec7e785897` | 22 | 1.1s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 141 | `flash_utils_Timer` | 2 | 1.1s |  |
+| 142 | `fscommand1` | 1 | 0.8s |  |
+| 143 | `fuzz/07580c34e05cda7bd4c976c459f0a667ca3c2602110e34186bca676f311e84da` | 6 | 1.5s |  |
+| 144 | `fuzz/0cde3acaa5116dac19bf73b0b76556223ad9328a367e04ec9cab733bc6765d82` | 48 | 3.1s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 145 | `fuzz/0db0a01a92ae6ad0d2805dcfbac2ddf9a9689e77cd007924adfac57b543b1ed2` | 0 | 0.7s |  |
+| 146 | `fuzz/1276557624e197ee764676c0aa9cb8ee52156dc7269956ee9b3e131a6f7b6dd0` | 3 | 1.0s |  |
+| 147 | `fuzz/2f4f46bf21d6cd33a751b090ad97552e8cdd8f7a606e7f0796deba04abb2e229` | 1 | 1.0s |  |
+| 148 | `fuzz/33c31f96f8d026037b9024c497870471636f0c31dccb624be67775662b37b096` | 70 | 1.6s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 149 | `fuzz/356bf4ddf127739c3a1e3ea06b5cee9261dfc55a5ea4755013927647455e7c77` | 57 | 1.0s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 150 | `fuzz/42f71d860e22e456a9bd61c2d9e8c8da9536152b879a131dd7a400ff61a4a3e3` | 71 | 2.7s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 151 | `fuzz/438789f3e93da74855898cceed80e21291c6ab14cf36314a856c6f2716606a49` | 16 | 1.9s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 152 | `fuzz/4935e4aed5e63f07d9e6cc76e97d080f042b029a838630fb2b276b5da0affd26` | 7 | 1.9s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 153 | `fuzz/4949de464f5408bc3eaaa543d2e2346e01961965a6aa057dba9a6903fcf1c822` | 23 | 1.5s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 154 | `fuzz/5d828b99311b51073db245c0c3468e9f12d9cc8226ecbf00916cb725c02528cd` | 50 | 2.8s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 155 | `fuzz/65f0c0a49528b4350e0521d10c632e475a5670010f817d406246b9771a1c2121` | 67 | 1.8s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 156 | `fuzz/6f3b6cbd618b5b816edbf27e14f631aef42da1a4bcc467fb1aa2951d6c85ee48` | 0 | 0.7s |  |
+| 157 | `fuzz/7318344161196391b369e91217937687ebc437e42fdcc10c4c456bde55e0db61` | 26 | 1.9s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 158 | `fuzz/81004241e3a9278ee3c26c5d7d04a3677e7a28618dd0dd2ad041a98374a280f0` | 3 | 0.8s |  |
+| 159 | `fuzz/887c02ab98dbdd3ae22b2363b212dba005565738a572a2156e703dd3bf9b40af` | 31 | 3.0s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 160 | `fuzz/9cad44804736a4fbd806d349c97b81d33c3f09ed4d9278acc4ef5cfbab147f3c` | 0 | 0.8s |  |
+| 161 | `fuzz/a86fee6d68f77c63cd83f33d136be2c48f0ab7ab0414a93a0b711ec2a19c6883` | 3 | 1.0s |  |
+| 162 | `fuzz/ac649dcf28572cc8250759cc0f8571a4111361fb6923db34ff02901095cdc580` | 25 | 1.5s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 163 | `fuzz/ac93c8c9a3efe3e9a0421d6163158827696b5e4d0ac4fa1262f32e8c5bb7f732` | 8 | 1.3s |  |
+| 164 | `fuzz/b29624af5fa348d05b0772ca3b4552c45c90f4515a1ab901e3c754688e35be1b` | 29 | 2.2s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 165 | `fuzz/b480790b84c3a62fe6fa3486d26fd23988a5acd038261c04349ad4368107e6ca` | 5 | 1.1s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 166 | `fuzz/c24e6e559fd66b092283a3bdcd925792e8dd7ca55ce1c7729d44d5b315ad8f75` | 35 | 1.6s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 167 | `fuzz/c8b8069c2ba2a93e50b8d8410ed73191c3bb39b75ba0749309f9e580e0525d69` | 6 | 1.0s |  |
+| 168 | `fuzz/cf67270dbe5367af59f1bf029f413b8b7b0fb7000cbd0ee534d369087d20601b` | 37 | 2.3s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 169 | `fuzz/e152812e2cfc0971237321dfadc37e3484631c355cb2e4b86344ff90bb89c75e` | 43 | 1.4s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 170 | `fuzz/e5b0ab65b5f16ff7117db5cb636de47c5132352253497256c2abcdec7e785897` | 22 | 1.4s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
 | 171 | `fuzz/f40458686ee60b6b4bd4fe59188ccadc6aeb4094f38536977c11e02430143052` | 19 | 1.2s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 172 | `fuzz/f5398dd73a3a38472dda7422831414d087af37bee1bb3119071526a55da8d09b` | 24 | 1.1s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
-| 173 | `getobjectsunderpoint` | 34 | 1.4s |  |
-| 174 | `gradient` | 0 | 24.6s |  |
-| 175 | `gradientTransform` | 0 | 0.9s |  |
-| 176 | `hardwrap` | 1 | 1.4s |  |
-| 177 | `hitTestStyleChange` | 1 | 1.1s |  |
-| 178 | `hittesting/hittesting` | 18 | 1.2s |  |
-| 179 | `hittesting/mask-hit-test` | 1 | 1.1s |  |
-| 180 | `image-loading` | 4 | 1.2s |  |
-| 181 | `invalidClipDepth` | 0 | 18.8s |  |
-| 182 | `local2global` | 1 | 0.9s |  |
-| 183 | `localconnection` | 12 | 1.3s |  |
-| 184 | `lzma` | 5 | 0.8s |  |
-| 185 | `lzma_bytes` | 2 | 0.9s |  |
-| 186 | `mouse/mouse_coords` | 2 | 1.0s |  |
+| 172 | `fuzz/f5398dd73a3a38472dda7422831414d087af37bee1bb3119071526a55da8d09b` | 24 | 1.3s | [4](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_FUZZ_TIMELINE_PLAN.md) |
+| 173 | `getobjectsunderpoint` | 34 | 1.1s |  |
+| 174 | `gradient` | 0 | 21.8s |  |
+| 175 | `gradientTransform` | 0 | 0.6s |  |
+| 176 | `hardwrap` | 1 | 1.0s |  |
+| 177 | `hitTestStyleChange` | 1 | 0.8s |  |
+| 178 | `hittesting/hittesting` | 18 | 0.9s |  |
+| 179 | `hittesting/mask-hit-test` | 1 | 0.9s |  |
+| 180 | `image-loading` | 4 | 1.3s |  |
+| 181 | `invalidClipDepth` | 0 | 24.9s |  |
+| 182 | `local2global` | 1 | 1.1s |  |
+| 183 | `localconnection` | 12 | 1.6s |  |
+| 184 | `lzma` | 5 | 0.9s |  |
+| 185 | `lzma_bytes` | 2 | 1.1s |  |
+| 186 | `mouse/mouse_coords` | 2 | 1.2s |  |
 | 187 | `mouse/start_drag` | 3 | 1.4s |  |
 | 188 | `mouse/start_drag_lock` | 3 | 1.0s |  |
 | 189 | `movieclip` | 9 | 1.0s |  |
 | 190 | `movieinfo1` | 3 | 0.7s |  |
 | 191 | `slider_component` | 4 | 7.2s |  |
-| 192 | `stream1` | 9 | 1.3s |  |
-| 193 | `stroke1` | 1 | 1.5s |  |
-| 194 | `stylesheet` | 3 | 1.4s |  |
-| 195 | `targetPath1` | 8 | 0.8s |  |
-| 196 | `timeline/Timeline3` | 5 | 1.5s |  |
-| 197 | `timeline/Timeline4` | 5 | 1.3s |  |
-| 198 | `timeline/Timeline8` | 5 | 1.4s |  |
-| 199 | `timeline/Timeline9` | 11 | 1.4s |  |
-| 200 | `timeline/events/timeline_events_fp10` | 67 | 1.8s |  |
-| 201 | `timeline/events/timeline_events_fp9` | 48 | 2.2s |  |
-| 202 | `timeline/nav/blendMode` | 8 | 1.4s |  |
-| 203 | `timeline/nav/cacheAsBitmap` | 8 | 1.2s |  |
-| 204 | `timeline/nav/clipDepth` | 8 | 1.4s |  |
-| 205 | `timeline/nav/colorTransform` | 8 | 1.4s |  |
-| 206 | `timeline/nav/filters` | 8 | 1.3s |  |
-| 207 | `timeline/nav/matrix` | 8 | 1.4s |  |
-| 208 | `timeline/nav/morphShape` | 4 | 1.2s |  |
-| 209 | `timeline/nav/name` | 8 | 1.0s |  |
-| 210 | `timeline/nav/ratio` | 4 | 1.0s |  |
-| 211 | `timeline/nav/ratio2` | 4 | 0.8s |  |
-| 212 | `timeline/nav/ratio3` | 4 | 0.6s |  |
-| 213 | `timeline/nav/shape` | 4 | 0.9s |  |
-| 214 | `timeline/scene/EncodedU32` | 1 | 1.2s |  |
-| 215 | `timeline/scene/Scene_1_MainTimeline` | 70 | 1.5s |  |
-| 216 | `timeline/scene/Scene_2_MovieClipTimeline` | 70 | 1.2s |  |
-| 217 | `timeline/scene/Scene_3_GotoAndStop_LabelScene` | 15 | 1.2s |  |
-| 218 | `timeline/scene/Scene_4_GotoAndStop_FrameScene` | 15 | 1.0s |  |
-| 219 | `timeline/scene/Scene_5_GotoAndPlay_LabelScene` | 15 | 1.0s |  |
-| 220 | `timeline/scene/Scene_6_GotoAndPlay_FrameScene` | 40 | 1.2s |  |
-| 221 | `timeline/scene/Scene_7_NextPrevScene` | 7 | 1.2s |  |
+| 192 | `stream1` | 9 | 1.2s |  |
+| 193 | `stroke1` | 1 | 1.1s |  |
+| 194 | `stylesheet` | 3 | 1.2s |  |
+| 195 | `targetPath1` | 8 | 0.7s |  |
+| 196 | `timeline/Timeline3` | 5 | 1.4s |  |
+| 197 | `timeline/Timeline4` | 5 | 1.2s |  |
+| 198 | `timeline/Timeline8` | 5 | 1.3s |  |
+| 199 | `timeline/Timeline9` | 11 | 1.3s |  |
+| 200 | `timeline/events/timeline_events_fp10` | 67 | 1.5s |  |
+| 201 | `timeline/events/timeline_events_fp9` | 48 | 1.7s |  |
+| 202 | `timeline/nav/blendMode` | 8 | 1.2s |  |
+| 203 | `timeline/nav/cacheAsBitmap` | 8 | 0.9s |  |
+| 204 | `timeline/nav/clipDepth` | 8 | 1.2s |  |
+| 205 | `timeline/nav/colorTransform` | 8 | 1.1s |  |
+| 206 | `timeline/nav/filters` | 8 | 1.0s |  |
+| 207 | `timeline/nav/matrix` | 8 | 1.1s |  |
+| 208 | `timeline/nav/morphShape` | 4 | 1.3s |  |
+| 209 | `timeline/nav/name` | 8 | 1.2s |  |
+| 210 | `timeline/nav/ratio` | 4 | 1.1s |  |
+| 211 | `timeline/nav/ratio2` | 4 | 0.9s |  |
+| 212 | `timeline/nav/ratio3` | 4 | 0.7s |  |
+| 213 | `timeline/nav/shape` | 4 | 1.1s |  |
+| 214 | `timeline/scene/EncodedU32` | 1 | 1.4s |  |
+| 215 | `timeline/scene/Scene_1_MainTimeline` | 70 | 0.9s |  |
+| 216 | `timeline/scene/Scene_2_MovieClipTimeline` | 70 | 0.7s |  |
+| 217 | `timeline/scene/Scene_3_GotoAndStop_LabelScene` | 15 | 0.7s |  |
+| 218 | `timeline/scene/Scene_4_GotoAndStop_FrameScene` | 15 | 0.6s |  |
+| 219 | `timeline/scene/Scene_5_GotoAndPlay_LabelScene` | 15 | 0.6s |  |
+| 220 | `timeline/scene/Scene_6_GotoAndPlay_FrameScene` | 40 | 0.8s |  |
+| 221 | `timeline/scene/Scene_7_NextPrevScene` | 7 | 0.7s |  |
 | 222 | `timeline/timeline_as2_1` | 3 | 0.9s | [1](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/ACTION_QUEUE_PLAN.md) |
 | 223 | `timeline/timeline_as2_2` | 3 | 0.8s |  |
-| 224 | `timeline/timeline_as2_3` | 3 | 0.8s |  |
+| 224 | `timeline/timeline_as2_3` | 3 | 0.7s |  |
 | 225 | `timeline/timeline_as2_4` | 2 | 0.8s |  |
 | 226 | `timeline/timeline_as2_5` | 4 | 1.2s | [1](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/from_shumway/_investigation/complete/ACTION_QUEUE_PLAN.md) |
-| 227 | `timeline/timeline_loop` | 7 | 2.0s |  |
-| 228 | `timeline/timeline_name_0` | 13 | 1.3s |  |
+| 227 | `timeline/timeline_loop` | 7 | 1.7s |  |
+| 228 | `timeline/timeline_name_0` | 13 | 1.1s |  |
 
 ## Near-Passing Tests
 
