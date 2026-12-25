@@ -3,9 +3,9 @@
 *Tests on the [ignored list](../ignored_tests.txt) are excluded.*  
 *See [RUFFLE_RESULTS_GRAPHICS.md](RUFFLE_RESULTS_GRAPHICS.md) for unfiltered results.*
 
-**Commit:** `fb87127078ac`  
-**Date:** 2026-12-25 16:45 UTC  
-**Total duration:** 6h31m54s
+**Commit:** `3974aed1321f`  
+**Date:** 2026-12-25 17:59 UTC  
+**Total duration:** 6h35m02s
 
 ## Results by Suite
 
@@ -18,8 +18,8 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | avm2 | 1374 | 1 | 0 | 1375 | 99.9% | 100% | [details](../tests/swfs/avm2/_results/results_graphics_filtered.md) |
 | fonts | 11 | 0 | 0 | 11 | 100% | 100% | [details](../tests/swfs/fonts/_results/results_graphics_filtered.md) |
 | from_avmplus | 1572 | 0 | 0 | 1572 | 100% | 100% | [details](../tests/swfs/from_avmplus/_results/results_graphics_filtered.md) |
-| from_gnash/actionscript.all | 244 | 65 | 43 | 352 | 69.3% | 87.8% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_graphics_filtered.md) |
-| from_gnash/misc-ming.all | 108 | 7 | 4 | 119 | 90.8% | 96.6% | [details](../tests/swfs/from_gnash/misc-ming.all/_results/results_graphics_filtered.md) |
+| from_gnash/actionscript.all | 246 | 65 | 55 | 366 | 67.2% | 85.0% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_graphics_filtered.md) |
+| from_gnash/misc-ming.all | 110 | 5 | 4 | 119 | 92.4% | 96.6% | [details](../tests/swfs/from_gnash/misc-ming.all/_results/results_graphics_filtered.md) |
 | from_gnash/misc-mtasc.all | 8 | 1 | 0 | 9 | 88.9% | 100% | [details](../tests/swfs/from_gnash/misc-mtasc.all/_results/results_graphics_filtered.md) |
 | from_gnash/misc-swfc.all | 21 | 2 | 1 | 24 | 87.5% | 95.8% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results_graphics_filtered.md) |
 | from_gnash/misc-swfmill.all | 20 | 1 | 1 | 22 | 90.9% | 95.5% | [details](../tests/swfs/from_gnash/misc-swfmill.all/_results/results_graphics_filtered.md) |
@@ -27,18 +27,18 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_shumway/avm1 *(inside from_shumway; not added to Total)* | 47 | 0 | 0 | 47 | 100% | 100% | [details](../tests/swfs/from_shumway/avm1/_results/results_graphics_filtered.md) |
 | import_assets | 3 | 0 | 0 | 3 | 100% | 100% | [details](../tests/swfs/import_assets/_results/results_graphics_filtered.md) |
 | mixed_avm | 11 | 0 | 1 | 12 | 91.7% | 91.7% | [details](../tests/swfs/mixed_avm/_results/results_graphics_filtered.md) |
-| regression | 601 | 0 | 6 | 607 | 99.0% | 99.0% | [details](../tests/swfs/regression/_results/results_graphics_filtered.md) |
+| regression | 611 | 0 | 5 | 616 | 99.2% | 99.2% | [details](../tests/swfs/regression/_results/results_graphics_filtered.md) |
 | stage3d | 9 | 0 | 0 | 9 | 100% | 100% | [details](../tests/swfs/stage3d/_results/results_graphics_filtered.md) |
 | swf | 9 | 0 | 0 | 9 | 100% | 100% | [details](../tests/swfs/swf/_results/results_graphics_filtered.md) |
 | text | 12 | 0 | 0 | 12 | 100% | 100% | [details](../tests/swfs/text/_results/results_graphics_filtered.md) |
 | timeline | 21 | 0 | 0 | 21 | 100% | 100% | [details](../tests/swfs/timeline/_results/results_graphics_filtered.md) |
 | visual | 157 | 0 | 0 | 157 | 100% | 100% | [details](../tests/swfs/visual/_results/results_graphics_filtered.md) |
-| **Upstream corpus** (all but regression) | **4684** | **77** | **51** | **4812** | **97.3%** | **98.9%** | |
-| **Total** (upstream + this project's own suite) | **5285** | **77** | **57** | **5419** | **97.5%** | **98.9%** | |
+| **Upstream corpus** (all but regression) | **4688** | **75** | **63** | **4826** | **97.1%** | **98.7%** | |
+| **Total** (upstream + this project's own suite) | **5299** | **75** | **68** | **5442** | **97.4%** | **98.8%** | |
 
 *Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
-*50 tests ignored.*
+*36 tests ignored.*
 
 ## Line-Level Accuracy
 
@@ -49,8 +49,8 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | avm2 | 173,505 | 173,506 | 100.00% |
 | fonts | 1,188 | 1,188 | 100% |
 | from_avmplus | 85,970 | 85,970 | 100% |
-| from_gnash/actionscript.all | 79,245 | 82,020 | 96.6% |
-| from_gnash/misc-ming.all | 5,815 | 5,911 | 98.4% |
+| from_gnash/actionscript.all | 85,184 | 111,793 | 76.2% |
+| from_gnash/misc-ming.all | 5,839 | 5,911 | 98.8% |
 | from_gnash/misc-mtasc.all | 230 | 231 | 99.6% |
 | from_gnash/misc-swfc.all | 639 | 660 | 96.8% |
 | from_gnash/misc-swfmill.all | 129 | 139 | 92.8% |
@@ -58,13 +58,13 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_shumway/avm1 *(nested)* | 491 | 491 | 100% |
 | import_assets | 14 | 14 | 100% |
 | mixed_avm | 75 | 79 | 94.9% |
-| regression | 19,318 | 19,401 | 99.6% |
+| regression | 19,401 | 19,450 | 99.7% |
 | stage3d | 216 | 216 | 100% |
 | swf | 94 | 94 | 100% |
 | text | 979 | 979 | 100% |
 | timeline | 432 | 432 | 100% |
 | visual | 415 | 415 | 100% |
-| **Total** | **505,615** | **508,859** | **99.4%** |
+| **Total** | **511,661** | **538,681** | **95.0%** |
 
 ## Failure Breakdown
 
@@ -75,8 +75,8 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | avm2 | - | 1 |
 | fonts | - | - |
 | from_avmplus | - | - |
-| from_gnash/actionscript.all | 43 | 65 |
-| from_gnash/misc-ming.all | 4 | 7 |
+| from_gnash/actionscript.all | 55 | 65 |
+| from_gnash/misc-ming.all | 4 | 5 |
 | from_gnash/misc-mtasc.all | - | 1 |
 | from_gnash/misc-swfc.all | 1 | 2 |
 | from_gnash/misc-swfmill.all | 1 | 1 |
@@ -84,13 +84,13 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | from_shumway/avm1 | - | - |
 | import_assets | - | - |
 | mixed_avm | 1 | - |
-| regression | 6 | - |
+| regression | 5 | - |
 | stage3d | - | - |
 | swf | - | - |
 | text | - | - |
 | timeline | - | - |
 | visual | - | - |
-| **Total** | **57** | **77** |
+| **Total** | **68** | **75** |
 
 ## Near-Passing Tests (≥80% line match)
 
@@ -148,145 +148,145 @@ Tests with `output_mismatch` status but ≥80% of expected lines matching.
 ### audio
 
 - **Pass:** 5/5 (100%)
-- **Duration:** 1m12s across 30 shards
+- **Duration:** 1m26s across 30 shards
 - **Lines:** 24/24 matching (100%)
-- **Avg test duration:** 14.4s — slowest: `g711` (37.7s)
+- **Avg test duration:** 17.2s — slowest: `aac` (38.6s)
 
 ### avm1
 
 - **Pass:** 874/875 (99.9%)
 - **Ignored:** 7 tests
-- **Duration:** 1h09m15s across 30 shards
+- **Duration:** 1h11m15s across 30 shards
 - **Lines:** 134,896/135,149 matching (99.8%)
-- **Avg test duration:** 4.7s — slowest: `define_font_glyph_table_order` (66.8s)
+- **Avg test duration:** 4.8s — slowest: `clone_sprite_edittext` (55.9s)
 
 ### avm2
 
 - **Pass:** 1374/1375 (99.9%)
 - **Ignored:** 17 tests
-- **Duration:** 1h44m18s across 30 shards
+- **Duration:** 1h41m24s across 30 shards
 - **Lines:** 173,505/173,506 matching (100.00%)
-- **Avg test duration:** 4.5s — slowest: `bitmapdata_accuracy` (141.6s)
+- **Avg test duration:** 4.3s — slowest: `bitmapdata_accuracy` (123.2s)
 
 ### fonts
 
 - **Pass:** 11/11 (100%)
 - **Duration:** 43s across 30 shards
 - **Lines:** 1,188/1,188 matching (100%)
-- **Avg test duration:** 3.9s — slowest: `embed_matching/fallback_preferences` (8.3s)
+- **Avg test duration:** 3.9s — slowest: `embed_matching/fallback_preferences` (9.6s)
 
 ### from_avmplus
 
 - **Pass:** 1572/1572 (100%)
 - **Ignored:** 2 tests
-- **Duration:** 1h26m12s across 30 shards
+- **Duration:** 1h27m14s across 30 shards
 - **Lines:** 85,970/85,970 matching (100%)
-- **Avg test duration:** 3.2s — slowest: `ecma3/Statements/eregress_74474_002` (20.5s)
+- **Avg test duration:** 3.3s — slowest: `ecma3/Statements/eregress_74474_002` (23.8s)
 
 ### from_gnash/actionscript.all
 
-- **Pass:** 244/352 (69.3%)
-- **Ignored:** 19 tests
-- **Duration:** 32m11s across 30 shards
-- **Lines:** 79,245/82,020 matching (96.6%)
-- **Avg test duration:** 5.3s — slowest: `MovieClip-v7` (58.7s)
+- **Pass:** 246/366 (67.2%)
+- **Ignored:** 5 tests
+- **Duration:** 32m36s across 30 shards
+- **Lines:** 85,184/111,793 matching (76.2%)
+- **Avg test duration:** 5.3s — slowest: `MovieClip-v8` (54.6s)
 
 ### from_gnash/misc-ming.all
 
-- **Pass:** 108/119 (90.8%)
+- **Pass:** 110/119 (92.4%)
 - **Ignored:** 1 tests
-- **Duration:** 9m33s across 30 shards
-- **Lines:** 5,815/5,911 matching (98.4%)
-- **Avg test duration:** 4.7s — slowest: `matrix_test` (66.6s)
+- **Duration:** 10m23s across 30 shards
+- **Lines:** 5,839/5,911 matching (98.8%)
+- **Avg test duration:** 5.2s — slowest: `matrix_test` (90.3s)
 
 ### from_gnash/misc-mtasc.all
 
 - **Pass:** 8/9 (88.9%)
 - **Duration:** 30s across 30 shards
 - **Lines:** 230/231 matching (99.6%)
-- **Avg test duration:** 3.3s — slowest: `levels` (5.6s)
+- **Avg test duration:** 3.3s — slowest: `implementsOpTest` (4.0s)
 
 ### from_gnash/misc-swfc.all
 
 - **Pass:** 21/24 (87.5%)
-- **Duration:** 1m13s across 30 shards
+- **Duration:** 1m17s across 30 shards
 - **Lines:** 639/660 matching (96.8%)
-- **Avg test duration:** 3.0s — slowest: `movieclip_destruction_test1` (5.1s)
+- **Avg test duration:** 3.2s — slowest: `edittext_test1` (4.7s)
 
 ### from_gnash/misc-swfmill.all
 
 - **Pass:** 20/22 (90.9%)
-- **Duration:** 52s across 30 shards
+- **Duration:** 54s across 30 shards
 - **Lines:** 129/139 matching (92.8%)
-- **Avg test duration:** 2.3s — slowest: `registers` (3.3s)
+- **Avg test duration:** 2.4s — slowest: `registers__fp10` (3.4s)
 
 ### from_shumway
 
 - **Pass:** 225/225 (100%)
 - **Ignored:** 4 tests
-- **Duration:** 15m07s across 30 shards
+- **Duration:** 16m26s across 30 shards
 - **Lines:** 2,431/2,431 matching (100%)
-- **Avg test duration:** 3.8s — slowest: `acid/acid-large` (73.2s)
+- **Avg test duration:** 4.1s — slowest: `acid/acid-large` (111.2s)
 
 ### from_shumway/avm1
 
 - **Pass:** 47/47 (100%)
-- **Duration:** 1m49s across 30 shards
+- **Duration:** 1m51s across 30 shards
 - **Lines:** 491/491 matching (100%)
-- **Avg test duration:** 2.3s — slowest: `filters` (3.3s)
+- **Avg test duration:** 2.3s — slowest: `duplicateMovieClip/duplicateMovieClip` (3.1s)
 
 ### import_assets
 
 - **Pass:** 3/3 (100%)
-- **Duration:** 1m03s across 30 shards
+- **Duration:** 59s across 30 shards
 - **Lines:** 14/14 matching (100%)
-- **Avg test duration:** 21.1s — slowest: `empty_url` (30.8s)
+- **Avg test duration:** 19.7s — slowest: `avm1_non_swf_import` (31.2s)
 
 ### mixed_avm
 
 - **Pass:** 11/12 (91.7%)
-- **Duration:** 33s across 30 shards
+- **Duration:** 32s across 30 shards
 - **Lines:** 75/79 matching (94.9%)
-- **Avg test duration:** 2.7s — slowest: `avm2_loads_avm1_events` (3.8s)
+- **Avg test duration:** 2.7s — slowest: `avm2_loads_avm1` (3.6s)
 
 ### regression
 
-- **Pass:** 601/607 (99.0%)
-- **Duration:** 46m30s across 30 shards
-- **Lines:** 19,318/19,401 matching (99.6%)
-- **Avg test duration:** 4.6s — slowest: `lowq_thick_curves_probe` (69.8s)
+- **Pass:** 611/616 (99.2%)
+- **Duration:** 47m39s across 30 shards
+- **Lines:** 19,401/19,450 matching (99.7%)
+- **Avg test duration:** 4.6s — slowest: `lowq_avm2_text` (56.3s)
 
 ### stage3d
 
 - **Pass:** 9/9 (100%)
-- **Duration:** 48s across 30 shards
+- **Duration:** 46s across 30 shards
 - **Lines:** 216/216 matching (100%)
-- **Avg test duration:** 5.3s — slowest: `unbound_texture` (7.8s)
+- **Avg test duration:** 5.1s — slowest: `agal_dp3_attribute_formats` (8.7s)
 
 ### swf
 
 - **Pass:** 9/9 (100%)
-- **Duration:** 23s across 30 shards
+- **Duration:** 24s across 30 shards
 - **Lines:** 94/94 matching (100%)
-- **Avg test duration:** 2.5s — slowest: `swf_length_too_short_no_second_frame` (3.0s)
+- **Avg test duration:** 2.6s — slowest: `convolution_filter_big_matrix` (3.2s)
 
 ### text
 
 - **Pass:** 12/12 (100%)
-- **Duration:** 1m49s across 30 shards
+- **Duration:** 2m04s across 30 shards
 - **Lines:** 979/979 matching (100%)
-- **Avg test duration:** 9.1s — slowest: `auto_size/return` (49.8s)
+- **Avg test duration:** 10.3s — slowest: `auto_size/return` (51.3s)
 
 ### timeline
 
 - **Pass:** 21/21 (100%)
 - **Duration:** 1m05s across 30 shards
 - **Lines:** 432/432 matching (100%)
-- **Avg test duration:** 3.1s — slowest: `frame_script_cleanup_goto2` (4.2s)
+- **Avg test duration:** 3.1s — slowest: `frame_script_cleanup3` (4.3s)
 
 ### visual
 
 - **Pass:** 157/157 (100%)
-- **Duration:** 16m40s across 30 shards
+- **Duration:** 15m30s across 30 shards
 - **Lines:** 415/415 matching (100%)
-- **Avg test duration:** 6.3s — slowest: `definefont4` (143.9s)
+- **Avg test duration:** 5.9s — slowest: `definefont4` (112.2s)

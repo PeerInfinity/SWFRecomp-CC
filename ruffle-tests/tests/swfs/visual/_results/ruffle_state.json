@@ -1,8 +1,8 @@
 {
 "metadata": {
-"generated": "2026-12-25T16:45:39.292816+00:00",
+"generated": "2026-12-25T18:02:43.209223+00:00",
 "suite": "visual",
-"ruffle_commit": "3901ab5e47c4b2e0d42abd686c3efa995754fad6",
+"ruffle_commit": "406411b2570d542934b45c2adad69d8db9bf4a5f",
 "tests": 157
 },
 "tests": {
@@ -609,7 +609,10 @@
 "filters/blur_scales_with_screen": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/blur_size_grows": {
 "toml": true,
@@ -646,7 +649,10 @@
 "filters/displacement_map_scales_with_screen": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/displacement_map_through_applyFilter": {
 "toml": true,
@@ -680,7 +686,10 @@
 "filters/drop_shadow_scales_with_screen": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "filters/empty_child_filter_bounds": {
 "toml": true,
@@ -757,7 +766,11 @@
 "fonts/device-font": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png",
+"test.toml"
+]
 },
 "fonts/duplicate_font": {
 "toml": true,
@@ -767,7 +780,11 @@
 "fonts/font_lookup_as3": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png",
+"test.toml"
+]
 },
 "fonts/glyph": {
 "toml": true,

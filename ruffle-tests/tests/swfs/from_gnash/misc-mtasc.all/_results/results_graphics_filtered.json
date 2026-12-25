@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T16:45:19.221322+00:00",
-    "git_sha": "fb87127078ac2407ea5ea81b07fe708245cf5d4c",
-    "duration_seconds": 29.89,
+    "timestamp": "2026-12-25T17:59:17.038915+00:00",
+    "git_sha": "3974aed1321f36dbad98b7ff865995c9074f4410",
+    "duration_seconds": 29.6,
     "total_available": 9,
     "shards": 30,
     "expected_shards": 30,
@@ -23,9 +23,9 @@
     {
       "test": "TextFieldTest",
       "phases": {
-        "recomp": 0.009,
-        "compile": 1.365,
-        "run": 0.978
+        "recomp": 0.013,
+        "compile": 1.987,
+        "run": 1.475
       },
       "num_frames": 30,
       "lines": {
@@ -33,7 +33,7 @@
         "expected_lines": 8,
         "matching_lines": 7
       },
-      "duration": 2.36,
+      "duration": 3.48,
       "ruffle_diff_count": 1,
       "ours_diff_count": 1,
       "status": "ruffle_matched",
@@ -42,9 +42,9 @@
     {
       "test": "enum",
       "phases": {
-        "recomp": 0.007,
-        "compile": 2.032,
-        "run": 1.425
+        "recomp": 0.008,
+        "compile": 2.13,
+        "run": 1.572
       },
       "num_frames": 30,
       "lines": {
@@ -52,15 +52,15 @@
         "expected_lines": 19,
         "matching_lines": 19
       },
-      "duration": 3.47,
+      "duration": 3.72,
       "status": "pass"
     },
     {
       "test": "exception",
       "phases": {
-        "recomp": 0.008,
-        "compile": 2.241,
-        "run": 1.408
+        "recomp": 0.005,
+        "compile": 1.712,
+        "run": 1.121
       },
       "num_frames": 30,
       "lines": {
@@ -68,15 +68,15 @@
         "expected_lines": 35,
         "matching_lines": 35
       },
-      "duration": 3.66,
+      "duration": 2.84,
       "status": "pass"
     },
     {
       "test": "function_test",
       "phases": {
-        "recomp": 0.008,
-        "compile": 1.766,
-        "run": 1.265
+        "recomp": 0.007,
+        "compile": 1.738,
+        "run": 1.199
       },
       "num_frames": 30,
       "lines": {
@@ -84,15 +84,15 @@
         "expected_lines": 26,
         "matching_lines": 26
       },
-      "duration": 3.05,
+      "duration": 2.95,
       "status": "pass"
     },
     {
       "test": "hello",
       "phases": {
-        "recomp": 0.006,
-        "compile": 1.247,
-        "run": 0.915
+        "recomp": 0.008,
+        "compile": 1.984,
+        "run": 1.524
       },
       "num_frames": 30,
       "lines": {
@@ -100,15 +100,15 @@
         "expected_lines": 8,
         "matching_lines": 8
       },
-      "duration": 2.17,
+      "duration": 3.53,
       "status": "pass"
     },
     {
       "test": "implementsOpTest",
       "phases": {
-        "recomp": 0.008,
-        "compile": 2.199,
-        "run": 1.363
+        "recomp": 0.01,
+        "compile": 2.518,
+        "run": 1.477
       },
       "num_frames": 30,
       "lines": {
@@ -116,15 +116,15 @@
         "expected_lines": 28,
         "matching_lines": 28
       },
-      "duration": 3.58,
+      "duration": 4.01,
       "status": "pass"
     },
     {
       "test": "inheritance",
       "phases": {
         "recomp": 0.007,
-        "compile": 1.78,
-        "run": 1.244
+        "compile": 1.438,
+        "run": 0.949
       },
       "num_frames": 30,
       "lines": {
@@ -132,15 +132,15 @@
         "expected_lines": 22,
         "matching_lines": 22
       },
-      "duration": 3.04,
+      "duration": 2.4,
       "status": "pass"
     },
     {
       "test": "levels",
       "phases": {
-        "recomp": 0.007,
-        "compile": 4.093,
-        "run": 1.503
+        "recomp": 0.004,
+        "compile": 2.878,
+        "run": 1.116
       },
       "num_frames": 30,
       "lines": {
@@ -148,15 +148,15 @@
         "expected_lines": 68,
         "matching_lines": 68
       },
-      "duration": 5.62,
+      "duration": 4.0,
       "status": "pass"
     },
     {
       "test": "super_test1",
       "phases": {
-        "recomp": 0.005,
-        "compile": 1.503,
-        "run": 1.121
+        "recomp": 0.007,
+        "compile": 1.39,
+        "run": 0.934
       },
       "num_frames": 30,
       "lines": {
@@ -164,7 +164,7 @@
         "expected_lines": 17,
         "matching_lines": 17
       },
-      "duration": 2.63,
+      "duration": 2.34,
       "status": "pass"
     }
   ]
