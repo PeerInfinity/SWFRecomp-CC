@@ -899,6 +899,13 @@ int g_inside_event_handler = 0;
 int g_inside_broadcaster_dispatch = 0;
 static int g_child_swf_init = 0;  // >0 during child SWF init (MCL/loadMovie); scopes funcs to MC
 extern u8 g_current_movie_id;    // Defined in tag_stubs.c — tracks which movie is currently initializing
+// A clip path that already names its root: "_levelN...", or "_root..." for a
+// movie inside an AVM2 Loader (actionBootAvm1ChildUnderAvm2).
+static inline int mcTargetIsAbsolute(const char* t)
+{
+	return strncmp(t, "_level", 6) == 0 || strncmp(t, "_root", 5) == 0;
+}
+
 static int g_use_new_invalid_bounds = 0;  // Ruffle: one-way flag, flips to 1 when getBounds/getRect called from SWF>=8
 
 // EFFECTIVE_SWF_VERSION() is defined in actionmodern/action_internal.h
@@ -26482,6 +26489,8 @@ static void levelSwapDepth(MovieClip* mc, int new_depth)
 // What `_target` reads: a moved level's own number, else the clip's path.
 static const char* mcTargetPath(MovieClip* mc)
 {
+	// A movie inside an AVM2 Loader: "_root/clip" reads "/clip" (avm2/avm1_root).
+	if (strncmp(mc->target, "_root", 5) == 0) return mc->target[5] != '\0' ? mc->target + 5 : "/";
 	return (mc->depth_swapped && mc->parent == NULL && actionIsLoadedLevelRootMC(mc))
 		? mc->name : mc->target;
 }
@@ -29516,9 +29525,15 @@ static LevelAdvanceEntry* childMovieEntryFor(MovieClip* mc)
 // actionStop/actionPlay reach it: a loaded movie's root timeline has no
 // DisplayObject and no sprite, so those functions would otherwise treat its
 // stop() as the ROOT's.
+#ifdef SWF_AVM2
+static int avm1UnderAvm2SetPlaying(MovieClip* mc, int playing);
+#endif
 int actionChildMovieSetPlaying(MovieClip* mc, int playing)
 {
 	if (mc == NULL) mc = g_child_movie_advance_mc;
+#ifdef SWF_AVM2
+	if (avm1UnderAvm2SetPlaying(mc, playing)) return 1;
+#endif
 	LevelAdvanceEntry* e = childMovieEntryFor(mc);
 	if (e == NULL) return 0;
 	e->playing = (u8)(playing ? 1 : 0);
@@ -30404,11 +30419,18 @@ static void avm1UnderAvm2Substrate(SWFAppContext* app_context)
 // run: an AVM1 movie under a Loader keeps playing (mixed_avm/
 // avm2_loads_avm1_doabc grades frames 1,2,1 across its four ticks).
 #define MAX_AVM1_UNDER_AVM2 8
+struct AQStash;
+extern struct AQStash* actionQueueStash(size_t from);
+extern void actionQueueUnstash(struct AQStash* s);
 typedef struct {
 	MovieClip* mc;
 	MovieEntry* entry;
 	size_t next_frame;   // 0-indexed frame to run on the NEXT tick
 	int done;            // single-frame child: its one frame already ran
+	int placed;          // frame 1's tags ran at the load; its scripts still have to run
+	struct AQStash* held;  // ...and wait here
+	int stopped;         // the movie's own stop() parked the playhead
+	int dropped;         // unloaded: runs what is still queued from frame 1, then nothing
 } Avm1UnderAvm2Child;
 static Avm1UnderAvm2Child g_avm1u2[MAX_AVM1_UNDER_AVM2];
 static int g_avm1u2_count = 0;
@@ -30417,12 +30439,22 @@ static int g_avm1u2_count = 0;
 // movie id, display list and transform table swapped in. Structurally the same
 // context swap actionAdvancePlayingLevels does for a _levelN load — duplicated
 // rather than shared so that no AVM1-only path can be perturbed by this arc.
-static void avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
-                                  MovieEntry* entry, size_t frame_idx)
+//
+// `part` splits a loaded movie's first frame the way Flash does: PLACE runs its
+// tags at the load and leaves the scripts queued (the AVM2 side can measure the
+// content in `init`/`complete`), SCRIPTS runs what is queued in the next tick.
+// from_shumway/avm1movie, mixed_avm/avm2_loads_avm1_events.
+#define AVM1U2_WHOLE   0
+#define AVM1U2_PLACE   1
+#define AVM1U2_SCRIPTS 2
+//
+// Returns 1 when the frame stopped its own movie.
+static int avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
+                                 MovieEntry* entry, size_t frame_idx, int part)
 {
-	if (entry->frame_funcs == NULL || frame_idx >= entry->frame_count) return;
+	if (entry->frame_funcs == NULL || frame_idx >= entry->frame_count) return 0;
 	frame_func fn = entry->frame_funcs[frame_idx];
-	if (fn == NULL) return;
+	if (fn == NULL) return 0;
 
 	int _saved_ver = g_swf_version;
 	ASObject* _saved_global = global_object;
@@ -30467,7 +30499,19 @@ static void avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
 	int _saved_is_playing = is_playing;
 	quit_swf = 0;
 	is_playing = 1;
-	fn(app_context);
+	if (part == AVM1U2_PLACE) {
+		extern int g_aq_hold_scripts;
+		actionDrainSuppressEnter();
+		g_aq_hold_scripts = 1;
+		fn(app_context);
+		g_aq_hold_scripts = 0;
+		actionDrainSuppressLeave();
+	} else if (part == AVM1U2_SCRIPTS) {
+		actionDrainAllInPriorityOrder(app_context);
+	} else {
+		fn(app_context);
+	}
+	int stopped = !is_playing;
 	quit_swf = _saved_quit;
 	is_playing = _saved_is_playing;
 
@@ -30490,6 +30534,7 @@ static void avm1UnderAvm2RunFrame(SWFAppContext* app_context, MovieClip* mc,
 	global_object = _saved_global;
 	g_child_swf_init = _saved_child_init;
 	g_current_movie_id = _saved_movie_id;
+	return stopped;
 }
 
 // Boot one AVM1 child. `level` is the synthetic _levelN slot the child's root
@@ -30514,6 +30559,8 @@ MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
 	// AVM1's getDepth subtracts AVM_DEPTH_BIAS (16384, avm1/globals.rs:864), so
 	// scripts observe -77824. mc->depth already stores the AVM1-biased value.
 	mc->depth = -0xF000 - 16384;
+	// Flash converts the root of a movie inside an AVM2 Loader to "_root".
+	strcpy(mc->target, "_root");
 	constructChildURL(mc->url, sizeof(mc->url), entry->filename);
 	mc->swf_version = (u16) entry->swf_version;
 	mc->movie_id = entry->movie_id;
@@ -30570,7 +30617,61 @@ MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
 	c->entry = entry;
 	c->next_frame = 0;
 	c->done = 0;
+	c->stopped = 0;
+	c->dropped = 0;
+	size_t queued = actionActionQueuePending();
+	(void) avm1UnderAvm2RunFrame(app_context, mc, entry, 0, AVM1U2_PLACE);
+	c->held = actionQueueStash(queued);
+	c->placed = 1;
 	return mc;
+}
+
+// The Loader dropped the movie on `level` (unload(), or the next load()). Its
+// playhead stops. Frame-1 scripts that are already due still run once: Flash
+// traces `child` after the unload (mixed_avm/avm2_loads_avm1_events).
+void actionUnloadAvm1ChildUnderAvm2(int level)
+{
+	if (level <= 0 || level >= MAX_LEVELS || g_levels[level] == NULL) return;
+	for (int i = 0; i < g_avm1u2_count; i++) {
+		Avm1UnderAvm2Child* c = &g_avm1u2[i];
+		if (c->mc != g_levels[level]) continue;
+		c->dropped = 1;
+		if (!c->placed) { c->mc->unloaded = 1; c->mc = NULL; }
+	}
+}
+
+// `_root.stop()` / `_root.play()` on a loaded child's own root.
+static int avm1UnderAvm2SetPlaying(MovieClip* mc, int playing)
+{
+	if (mc == NULL) return 0;
+	for (int i = 0; i < g_avm1u2_count; i++) {
+		if (g_avm1u2[i].mc != mc) continue;
+		g_avm1u2[i].stopped = !playing;
+		return 1;
+	}
+	return 0;
+}
+
+// The first child that is still loaded, else the first one.
+static Avm1UnderAvm2Child* avm1UnderAvm2LiveChild(void)
+{
+	for (int i = 0; i < g_avm1u2_count; i++)
+		if (g_avm1u2[i].mc != NULL) return &g_avm1u2[i];
+	return &g_avm1u2[0];
+}
+
+// The content box of the AVM1 child on level `level`, in its root's own twips
+// (what the AVM1Movie wrapper measures). Returns 0 when it shows nothing.
+int actionAvm1ChildContentBounds(int level, int32_t* xmin, int32_t* ymin,
+                                 int32_t* xmax, int32_t* ymax)
+{
+	extern int ng_computeBoundsFromDL(DisplayObject* dl, size_t dl_max,
+		int32_t* out_xmin, int32_t* out_ymin, int32_t* out_xmax, int32_t* out_ymax);
+	if (level <= 0 || level >= MAX_LEVELS || g_levels[level] == NULL) return 0;
+	DisplayObject* d = (DisplayObject*) g_levels[level]->display_obj;
+	if (d == NULL || d->sprite_display_list == NULL) return 0;
+	return ng_computeBoundsFromDL(d->sprite_display_list, d->sprite_max_depth,
+	                              xmin, ymin, xmax, ymax);
 }
 
 // Is `mc` a root that a dual-VM AVM1 child must not be allowed to REPLACE?
@@ -30617,7 +30718,7 @@ static void avm1UnderAvm2EnterChild(SWFAppContext* app_context, Avm1ChildSwap* s
 	saved->quit = quit_swf;
 	quit_swf = 0;
 	if (g_avm1u2_count == 0) return;
-	Avm1UnderAvm2Child* child = &g_avm1u2[0];
+	Avm1UnderAvm2Child* child = avm1UnderAvm2LiveChild();
 	if (child->entry != NULL) {
 		g_swf_version = child->entry->swf_version;
 		g_current_movie_id = child->entry->movie_id;
@@ -30658,7 +30759,14 @@ void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context,
 		Avm1UnderAvm2Child* c = &g_avm1u2[i];
 		if (c->mc == NULL || c->entry == NULL || c->done) continue;
 		if (c->mc->depth == INT_MIN || c->mc->unloaded) continue;
-		avm1UnderAvm2RunFrame(app_context, c->mc, c->entry, c->next_frame);
+		if (c->stopped) continue;
+		actionQueueUnstash(c->held);
+		c->held = NULL;
+		if (avm1UnderAvm2RunFrame(app_context, c->mc, c->entry, c->next_frame,
+		                          c->placed ? AVM1U2_SCRIPTS : AVM1U2_WHOLE))
+			c->stopped = 1;
+		c->placed = 0;
+		if (c->dropped) { c->mc->unloaded = 1; c->mc = NULL; continue; }
 		c->next_frame++;
 		if (c->next_frame >= c->entry->frame_count)
 		{
@@ -40712,7 +40820,7 @@ ActionStackValueType convertString(SWFAppContext* app_context, char* var_str)
 						tmp[sizeof(tmp) - 1] = '\0';
 						for (char* p = tmp; *p; p++) { if (*p == '/') *p = '.'; }
 						snprintf(mc_rm_path_buf, sizeof(mc_rm_path_buf), "_level0.%s", tmp);
-					} else if (strncmp(tgt, "_level", 6) == 0) {
+					} else if (mcTargetIsAbsolute(tgt)) {
 						int wi = 0;
 						for (const char* p = tgt; *p && wi < (int)sizeof(mc_rm_path_buf) - 1; p++)
 							mc_rm_path_buf[wi++] = (*p == '/') ? '.' : *p;
@@ -40749,7 +40857,7 @@ ActionStackValueType convertString(SWFAppContext* app_context, char* var_str)
 					tmp[sizeof(tmp) - 1] = '\0';
 					for (char* p = tmp; *p; p++) { if (*p == '/') *p = '.'; }
 					snprintf(mc_path_buf, sizeof(mc_path_buf), "_level0.%s", tmp);
-				} else if (strncmp(tgt, "_level", 6) == 0) {
+				} else if (mcTargetIsAbsolute(tgt)) {
 					// Level-root MC or its child: "_levelN" stays as-is; children
 					// have slash-path "_levelN/child" which needs slash-to-dot
 					int wi = 0;
@@ -43721,7 +43829,7 @@ void actionTrace(SWFAppContext* app_context)
 			{
 				printf("_level0\n");
 			}
-			else if (strncmp(trace_target, "_level", 6) == 0)
+			else if (mcTargetIsAbsolute(trace_target))
 			{
 				// _level targets already have their full path (e.g. "_level1"),
 				// but child slashes still need conversion ("_level99/ch" -> "_level99.ch")

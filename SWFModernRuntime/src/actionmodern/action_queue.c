@@ -733,10 +733,40 @@ void actionDrainOnloadAndScript(SWFAppContext* app_context)
 	}
 }
 
+// Set while the first frame of an AVM1 movie inside an AVM2 Loader is placed: all
+// its scripts, init actions included, wait for the next tick (avm1UnderAvm2RunFrame).
+int g_aq_hold_scripts = 0;
+
+// Take the entries queued since `from` out of the queue; the caller owns them until
+// it puts them back. No other movie's drain can run them meanwhile.
+struct AQStash { size_t count; ActionQueueEntry entries[]; };
+struct AQStash* actionQueueStash(size_t from)
+{
+	if (from >= g_aq_count) return NULL;
+	size_t n = g_aq_count - from;
+	struct AQStash* s = (struct AQStash*) malloc(sizeof(*s) + n * sizeof(ActionQueueEntry));
+	if (s == NULL) return NULL;
+	s->count = n;
+	memcpy(s->entries, &g_aq[from], n * sizeof(ActionQueueEntry));
+	g_aq_count = from; g_aq_pops++;
+	return s;
+}
+
+void actionQueueUnstash(struct AQStash* s)
+{
+	if (s == NULL) return;
+	if (aq_grow(g_aq_count + s->count)) {
+		memcpy(&g_aq[g_aq_count], s->entries, s->count * sizeof(ActionQueueEntry));
+		g_aq_count += s->count;
+	}
+	free(s);
+}
+
 void actionDrainActionQueueByKind(SWFAppContext* app_context,
                                   ActionQueueKind kind_filter)
 {
 	if (kind_filter >= AQ_KIND_COUNT) return;
+	if (g_aq_hold_scripts) return;
 	DrainFilter f = {
 		.kind_filter = (int)kind_filter,
 		.is_unload_filter = -1,

@@ -496,6 +496,7 @@ typedef struct Avm2DisplayObjectExt
 	uint8_t visible;             // default 1
 	uint8_t constructed;         // AVM2 constructor has run
 	uint8_t skip_next_enter_frame;
+	uint8_t avm1_level;            // AVM1Movie: the AVM1 level its content runs on (0 = none)
 	// Sprite.constructChildren is iterating this container (Ruffle
 	// RUNNING_CONSTRUCT_FRAME): nested construct_frame passes skip its
 	// still-unconstructed children (constructors_vs_timeline).

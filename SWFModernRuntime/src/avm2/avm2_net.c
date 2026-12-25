@@ -1709,7 +1709,13 @@ static Avm2Value lc_send(Avm2Activation* act)
 		m->arg_len[i] = len;
 	}
 	m->argc = (int) n;
-	m->failure = (lc_find_listener(m->key) == NULL
+	// A send() from inside the I/O poll (an AVM1 child's or a URLLoader's
+	// `complete`) is not refused here: a listener that connects in the next tick's
+	// scripts still gets it (FP32 Windows, mixed_avm/avm2_loads_avm1_v9 and _v10).
+	// From an ordinary handler it is (avm2/localconnection).
+	extern int avm2_loader_is_polling(void);
+	m->failure = (!avm2_loader_is_polling()
+	              && lc_find_listener(m->key) == NULL
 	              && !actionAvm1LocalConnectionHasChannel(m->key)) ? 1 : 0;
 	g_lc_queue_count++;
 	return avm2_undefined();

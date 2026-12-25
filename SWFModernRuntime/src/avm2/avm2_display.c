@@ -1129,6 +1129,16 @@ static int g_bounds_no_strokes = 0;
 
 static Rect display_self_bounds(const Avm2DisplayObjectExt* ext)
 {
+	if (ext->avm1_level != 0)
+	{
+		// An AVM1Movie's content lives on the AVM1 side.
+		extern int actionAvm1ChildContentBounds(int, int32_t*, int32_t*, int32_t*, int32_t*);
+		int32_t x0, y0, x1, y1;
+		Rect none = { 0, 0, 0, 0, 0 };
+		if (!actionAvm1ChildContentBounds(ext->avm1_level, &x0, &y0, &x1, &y1)) return none;
+		Rect r1 = { 1, (double) x0, (double) x1, (double) y0, (double) y1 };
+		return r1;
+	}
 	if (ext->edittext != NULL)
 	{
 		int32_t b[4];
@@ -4269,6 +4279,7 @@ static void avm2_loader_resolve_fetches(Avm2Context* ctx);
 static int g_avm1_child_levels;   // defined with the AVM1 child boot below
 
 static void loader_boot_fetched_children(Avm2Context* ctx);
+static void loader_finish_avm1_children(Avm2Context* ctx);
 static void loader_run_offstage_scripts(Avm2Context* ctx);
 
 // Dual-VM (session 15): advances any AVM1 child movie's timeline. Defined
@@ -4284,17 +4295,11 @@ void avm2_display_run_tick(Avm2Context* ctx)
 {
 	if (ctx->stage == NULL) return;
 
-	// With an AVM1 child loaded, the tail of the tick follows Ruffle's
-	// player.rs::run_frame order (see below). Latched once per tick, so a child
-	// booted by THIS tick's drain does not switch the order mid-tick. Without
-	// one, the AVM1 tick (a no-op) stays here and the pure-AVM2 order is
-	// untouched.
+	// With an AVM1 child loaded, LocalConnection delivery comes after the
+	// loaders' exit-frame events (see below). Latched once per tick, so a child
+	// booted by THIS tick does not switch the order mid-tick.
 	int mixed_avm1 = g_avm1_child_levels != 0;
 	g_avm2_gettimer_calls = 0;  // per-tick busy-loop counter (utils_get_timer)
-
-	// Before the AVM2 phases, and therefore before this tick's loader drain:
-	// a child booted by tick N's drain must first advance on tick N+1.
-	if (!mixed_avm1) avm1_child_tick(ctx);
 
 	ctx->frame_phase = PHASE_ENTER;
 	for (uint32_t i = 0, snap = g_orphan_count;
@@ -4316,6 +4321,10 @@ void avm2_display_run_tick(Avm2Context* ctx)
 	// (avm2/timer_checks_per_frame, FP32: an interval made overdue by a busy
 	// enterFrame handler runs exactly once before frameConstructed).
 	timer_run_overdue_pass(ctx);
+
+	// An AVM1 child's frame runs here, after enterFrame and before the AVM2
+	// children of this tick are built (FP32, regression/avm2_load_order).
+	avm1_child_tick(ctx);
 
 	ctx->frame_phase = PHASE_CONSTRUCT;
 	loader_boot_fetched_children(ctx);
@@ -4380,18 +4389,8 @@ void avm2_display_run_tick(Avm2Context* ctx)
 	// serialization traces its delivered message ahead of both remoting packets).
 	if (mixed_avm1)
 	{
-		// Ruffle player.rs::run_frame: run_all_phases_avm2 (whose exit frame
-		// fires loader init/complete — LoadManager::run_exit_frame), THEN
-		// Avm1::run_frame, THEN LocalConnections::update_connections, then
-		// the executor resolves fetches. An AVM1 child's init/complete is
-		// gated on its first AVM1 frame having run (movie_clip.rs
-		// try_fire_loaderinfo_events, the INITIALIZED flag, which only
-		// run_frame_avm1 sets), hence loader_deliver's defer for it.
-		// mixed_avm/avm2_loads_avm1_events grades the order; _v9 / _v10 pin
-		// the LC position (their `complete` handler send()s, and with
-		// num_frames = 3 the delivery must land in the same tick).
+		// The exit-frame events, then LocalConnection, then the I/O poll.
 		avm2_loader_run_exit_frame(ctx);
-		avm1_child_tick(ctx);
 		avm2_net_deliver_local_connections(ctx);
 		avm2_loader_resolve_fetches(ctx);
 	}
@@ -4426,6 +4425,8 @@ void avm2_display_run_tick(Avm2Context* ctx)
 		g_stage_invalidated_flag = 0;
 		broadcast_named(ctx, "render");
 	}
+	// An AVM1 child appears, and its init/complete fire, after `render`.
+	loader_finish_avm1_children(ctx);
 	// The render pass applies pending autosize bounds on every VISIBLE
 	// on-stage TextField (Ruffle EditText::render_self ->
 	// apply_autosize_bounds; edittext_autosize_lazy_bounds_events).
@@ -5960,6 +5961,9 @@ typedef struct Avm2LoaderInfoExt
 	// (loader.rs:2119), so every progress event still reads
 	// `loader.numChildren == 0` (avm2/large_preload_image_from_bytes line 8).
 	Avm2Object* pending_child;
+	// An AVM1 child whose bytes arrived in this tick's poll; it appears after the
+	// tick's `render` (loader_finish_avm1_children).
+	MovieEntry* pending_avm1;
 	// Extra active-list flushes to sit out before init/complete. Ruffle delays
 	// a from_bytes IMAGE by TWO post_frame_callbacks -- "flash player seems to
 	// delay this for *two* frames for some reason" (loader.rs:1884) -- and our
@@ -6750,7 +6754,9 @@ typedef struct Avm2PendingLoad
 	// frame_funcs/tagInit are what the dual-VM boot below actually runs.
 	// NULL for everything else (session 15, dual-VM arc).
 	MovieEntry* avm1_entry;
+	uint32_t seq;              // load() order, shared with the URLLoader queue
 } Avm2PendingLoad;
+static uint32_t g_load_seq;
 
 // The AVM1Movie wrapper an AVM2 movie sees around a loaded AVM1 child. The
 // class is [Ruffle(Abstract)] to script, so only this internal mint may build
@@ -6802,6 +6808,8 @@ static void loaderinfo_reset_stream(Avm2LoaderInfoExt* lx)
 	lx->boot_this_flush = 0;
 	lx->fetched_child = 0;
 	lx->pending_boot = NULL;
+	lx->pending_child = NULL;
+	lx->pending_avm1 = NULL;
 	lx->bytes = NULL;
 	lx->bytes_len = 0;
 	lx->bytes_loaded = 0;
@@ -6821,6 +6829,16 @@ static void loader_reserve_content_name(Avm2Context* ctx, Avm2Object* obj)
 {
 	Avm2LoaderExt* le = loader_ext_of(ctx, obj);
 	if (le != NULL) le->content_instance = ++ctx->instance_counter;
+}
+
+// Give a loaded movie (AVM2 or AVM1) that name. An image takes a new one.
+static void loader_name_content(Avm2Context* ctx, Avm2LoaderExt* le, Avm2Object* content)
+{
+	Avm2DisplayObjectExt* cext = avm2_display_ext_of(ctx, content);
+	if (le == NULL || le->content_instance == 0 || cext == NULL || cext->name != NULL) return;
+	char buf[32];
+	snprintf(buf, sizeof(buf), "instance%u", le->content_instance);
+	cext->name = avm2_string_from_literal(ctx, buf);
 }
 
 // Drop whatever a Loader is currently showing: Ruffle's Loader::unload removes
@@ -6849,6 +6867,15 @@ static void loader_drop_content(Avm2Context* ctx, Avm2Object* self,
 	if (content != NULL && render_index_of(pext, content) >= 0)
 	{
 		full_remove_child(ctx, pext, content);
+	}
+	{
+		// The AVM1 movie behind an AVM1Movie ends with it, even when a script had
+		// moved the wrapper out of the Loader.
+		extern void actionUnloadAvm1ChildUnderAvm2(int level);
+		Avm2DisplayObjectExt* cext = ext->content != NULL
+			? avm2_display_ext_of(ctx, ext->content) : NULL;
+		if (cext != NULL && cext->avm1_level != 0)
+			actionUnloadAvm1ChildUnderAvm2(cext->avm1_level);
 	}
 	ext->content = NULL;
 	loaderinfo_reset_stream(loaderinfo_ext_of(ctx, ext->content_loader_info));
@@ -7231,12 +7258,7 @@ static void loader_boot_child_swf(Avm2Context* ctx, Avm2Object* li,
 	cext->loader_info = li;   // loader.content.loaderInfo === contentLoaderInfo
 	{
 		Avm2LoaderExt* le = loader_ext_of(ctx, lx->loader);
-		if (le != NULL && le->content_instance != 0 && cext->name == NULL)
-		{
-			char buf[32];
-			snprintf(buf, sizeof(buf), "instance%u", le->content_instance);
-			cext->name = avm2_string_from_literal(ctx, buf);
-		}
+		loader_name_content(ctx, le, child);
 	}
 
 	// Ruffle movie_loader_complete (loader.rs:2087-2096) runs `mc.enter_frame`
@@ -7355,10 +7377,11 @@ static void avm1_child_boot(Avm2Context* ctx, Avm2Object* wrapper,
 {
 	if (entry == NULL || ctx == NULL || ctx->app == NULL) return;
 	if (g_avm1_child_levels >= 8) return;
-	(void) wrapper;
 	MovieClip* mc = actionBootAvm1ChildUnderAvm2(ctx->app, entry,
 	                                             ++g_avm1_child_levels);
-	if (mc == NULL) g_avm1_child_levels--;
+	if (mc == NULL) { g_avm1_child_levels--; return; }
+	Avm2DisplayObjectExt* wext = wrapper != NULL ? avm2_display_ext_of(ctx, wrapper) : NULL;
+	if (wext != NULL) wext->avm1_level = (uint8_t) g_avm1_child_levels;
 }
 
 // One AVM1 tick per AVM2 tick, at the top of the frame (before the loader
@@ -7486,7 +7509,7 @@ static void loader_deliver(Avm2Context* ctx, Avm2Object* li,
 			lx->content = bmp;
 			Avm2LoaderExt* lext = loader_ext_of(ctx, lx->loader);
 			if (lext != NULL) lext->content = bmp;
-			// Child 0 only at movie_loader_complete time -- see pending_child.
+			// Child 0 only later -- see pending_child.
 			lx->pending_child = bmp;
 			// Its own root, even while the Loader is off the stage.
 			Avm2DisplayObjectExt* bext = avm2_display_ext_of(ctx, bmp);
@@ -7541,31 +7564,7 @@ static void loader_deliver(Avm2Context* ctx, Avm2Object* li,
 	}
 	else if (pl->content_type == LI_CT_SWF && pl->avm1_child)
 	{
-		// An AVM1 child has no AVM2 root to boot, but the AVM2 side still sees
-		// an AVM1Movie wrapper: it is `content` and, per movie_loader_complete,
-		// the Loader's child at index 0 — enough for `loader.content as
-		// AVM1Movie` and for the call/addCallback surface that
-		// avm1movie_addcallback_call grades.
-		Avm2Object* mov = avm1movie_mint(ctx);
-		if (mov != NULL)
-		{
-			lx->content = mov;
-			lx->expose_content = 1;
-			Avm2LoaderExt* lext = loader_ext_of(ctx, lx->loader);
-			if (lext != NULL)
-			{
-				lext->content = mov;
-				insert_at_index(ctx, lx->loader, mov, 0);
-			}
-		}
-		// …and, since session 15, the wrapper is no longer EMPTY: the child's
-		// own recompiled AVM1 timeline boots behind it and ticks with the
-		// parent (avm1_child_boot / avm1_child_tick below).
-		avm1_child_boot(ctx, mov, pl->avm1_entry);
-		// Its init/complete wait for its first AVM1 frame (Ruffle's
-		// INITIALIZED gate): the next tick's exit-frame flush runs BEFORE
-		// that frame (avm2_display_run_tick's mixed order), so hold one more.
-		lx->defer_flushes = 1;
+		lx->pending_avm1 = pl->avm1_entry;
 	}
 	// Third `bytes` state: the real source bytes, now that content is loaded.
 	// Only bundled assets are kept — their storage is generated-static and
@@ -7578,18 +7577,10 @@ static void loader_deliver(Avm2Context* ctx, Avm2Object* li,
 		lx->bytes = pl->data;
 		lx->bytes_len = pl->len;
 	}
-	// Ruffle movie_loader_complete calls fire_init_and_complete_events inline
-	// only when the content is NOT a MovieClip — i.e. for an image. A child
-	// SWF's init/complete are deferred to the clip's own on_exit_frame
-	// (movie_clip.rs), one tick later, and from_shumway as3-loader/LoaderTest
-	// pins that: its `enterFrame` sits between the last progress event and
-	// `init`. Anything else therefore waits on the active list, which the drain
-	// flushes at the START of a tick's loader phase.
-	//
-	// loadBytes is excluded as well: Ruffle delays a from_bytes image's complete
-	// by two post-frame callbacks, so keeping it on the active list holds it at
-	// this tick's boundary instead of firing inside the loadBytes call.
-	if (is_image && !from_bytes) loaderinfo_fire_init_and_complete(ctx, li);
+	// init/complete wait for the active list. Fetched content, an image included,
+	// becomes the Loader's child in the next tick's construct phase and completes
+	// after that tick's exitFrame (FP32, regression/avm2_load_order).
+	if (is_image && !from_bytes) lx->fetched_child = 1;
 	// ... and a from_bytes image waits out one EXTRA flush on top of that
 	// (loader.rs:1883-1902 nests two post_frame_callbacks).
 	if (is_image && from_bytes) lx->defer_flushes = 1;
@@ -7599,19 +7590,22 @@ static void loader_deliver(Avm2Context* ctx, Avm2Object* li,
 // inside frame N — loaderinfo_more traces applicationDomain twice as null
 // before its `complete` handler ever runs — so this runs from the drain below,
 // past the frame's exitFrame.
-// `poll` 0 delivers the AVM1 children alone (see avm2_loader_resolve_fetches).
-static void avm2_loader_run_pending(Avm2Context* ctx, int poll)
+// Loader and URLLoader share one queue: load() order across both
+// (regression/avm2_load_order). A URLLoader of the movie's first tick waits as a
+// Loader does.
+static void url_load_take(Avm2Context* ctx, uint32_t before_seq);
+static void url_load_poll_begin(void);
+
+static void avm2_loader_run_pending(Avm2Context* ctx)
 {
+	uint32_t n = g_pending_load_count;
 	Avm2PendingLoad batch[AVM2_MAX_PENDING_LOADS];
-	uint32_t n = 0, kept = 0;
-	for (uint32_t i = 0; i < g_pending_load_count; i++)
-	{
-		if (poll || g_pending_loads[i].avm1_child) batch[n++] = g_pending_loads[i];
-		else g_pending_loads[kept++] = g_pending_loads[i];
-	}
-	g_pending_load_count = kept;
+	memcpy(batch, g_pending_loads, n * sizeof(Avm2PendingLoad));
+	g_pending_load_count = 0;
+	url_load_poll_begin();
 	for (uint32_t i = 0; i < n; i++)
 	{
+		url_load_take(ctx, batch[i].seq);
 		Avm2Object* li = batch[i].loader_info;
 		if (li == NULL) continue;
 		// The fetch opened successfully; loadBytes has no fetch and so no
@@ -7619,6 +7613,7 @@ static void avm2_loader_run_pending(Avm2Context* ctx, int poll)
 		dispatch_simple_event(ctx, li, "open", 0);
 		loader_deliver(ctx, li, &batch[i], 0);
 	}
+	url_load_take(ctx, UINT32_MAX);
 }
 
 // 1 while the flush below dispatches a child's init/complete.
@@ -7678,7 +7673,7 @@ static void avm2_loader_run_exit_frame(Avm2Context* ctx)
 		// A throw out of the root constructor sets `errored`; the entry then
 		// drops on the next pass without firing either event
 		// (loader_error_in_root_ctor).
-		if (lx->pending_boot != NULL && lx->fetched_child)
+		if ((lx->pending_boot != NULL || lx->pending_child != NULL) && lx->fetched_child)
 		{
 			loader_track_active(batch[i]);
 			continue;
@@ -7718,7 +7713,50 @@ static void avm2_loader_run_exit_frame(Avm2Context* ctx)
 	}
 }
 
-// Construct phase: boot the AVM2 children whose bytes the last poll delivered,
+// 1 while the I/O poll, or the AVM1 children it brought, run handlers.
+static uint8_t g_loader_polling;
+int avm2_loader_is_polling(void) { return g_loader_polling; }
+
+// After `render`: the AVM1 children of this tick's poll appear and complete, in
+// load() order. Frame 1's tags have run by then, its scripts run in the next tick
+// (mixed_avm/avm2_loads_avm1_events, from_shumway/avm1movie). The AVM2 side sees
+// an AVM1Movie wrapper as `content` and as the Loader's child 0.
+static void loader_finish_avm1_children(Avm2Context* ctx)
+{
+	Avm2Object* batch[AVM2_MAX_ACTIVE_LOADS];
+	uint32_t n = g_active_loader_info_count;
+	memcpy(batch, g_active_loader_infos, n * sizeof(Avm2Object*));
+	g_loader_polling = 1;
+	for (uint32_t i = 0; i < n; i++)
+	{
+		Avm2LoaderInfoExt* lx = loaderinfo_ext_of(ctx, batch[i]);
+		if (lx == NULL || lx->pending_avm1 == NULL) continue;
+		MovieEntry* entry = lx->pending_avm1;
+		lx->pending_avm1 = NULL;
+		// The wrapper takes the name its Loader reserved, not a new one.
+		uint32_t names = ctx->instance_counter;
+		Avm2Object* mov = avm1movie_mint(ctx);
+		if (mov != NULL)
+		{
+			ctx->instance_counter = names;
+			avm2_display_ext_of(ctx, mov)->name = NULL;
+			lx->content = mov;
+			lx->expose_content = 1;
+			Avm2LoaderExt* lext = loader_ext_of(ctx, lx->loader);
+			if (lext != NULL)
+			{
+				lext->content = mov;
+				loader_name_content(ctx, lext, mov);
+				insert_at_index(ctx, lx->loader, mov, 0);
+			}
+		}
+		avm1_child_boot(ctx, mov, entry);
+		loaderinfo_fire_init_and_complete(ctx, batch[i]);
+	}
+	g_loader_polling = 0;
+}
+
+// Construct phase: build the children whose bytes the last poll delivered,
 // newest load first.
 static Avm2Object* g_booted_children[AVM2_MAX_ACTIVE_LOADS];
 static uint32_t g_booted_child_count;
@@ -7733,7 +7771,16 @@ static void loader_boot_fetched_children(Avm2Context* ctx)
 	{
 		uint32_t i = n - 1 - k;
 		Avm2LoaderInfoExt* lx = loaderinfo_ext_of(ctx, batch[i]);
-		if (lx == NULL || !lx->fetched_child || lx->pending_boot == NULL) continue;
+		if (lx == NULL || !lx->fetched_child) continue;
+		if (lx->pending_child != NULL)
+		{
+			Avm2Object* child = lx->pending_child;
+			lx->pending_child = NULL;
+			lx->expose_content = 1;
+			insert_at_index(ctx, lx->loader, child, 0);
+			continue;
+		}
+		if (lx->pending_boot == NULL) continue;
 		const Avm2MovieTables* t = lx->pending_boot;
 		lx->pending_boot = NULL;
 		loader_boot_child_swf(ctx, batch[i], lx, t);
@@ -7760,18 +7807,11 @@ static void loader_run_offstage_scripts(Avm2Context* ctx)
 //
 // Two stages, in this order:
 //
-//  1. Flush the active list — streams that resolved during an EARLIER tick and
-//     whose init/complete Ruffle defers by a frame (a child SWF's, via
-//     MovieClip::on_exit_frame), plus loadBytes deliveries from this tick.
-//  2. Resolve queued fetches. Ruffle's loads are async tasks and its test
-//     harness runs the executor to quiescence after every tick, so a fetch
-//     issued during the frame delivers its events once the frame is over — and
-//     a load STARTED by one of those handlers resolves in the same drain,
-//     because the executor picks up newly-spawned tasks. That is what
-//     loader_bitmap_transparency needs: three sequential loads, each begun from
-//     the previous one's `complete` handler, all finishing inside its two ticks.
+//  1. Flush the active list: init/complete of the content an EARLIER tick's
+//     poll delivered, plus loadBytes deliveries from this tick.
+//  2. One I/O poll (avm2_loader_resolve_fetches): every load queued before it
+//     opens and progresses; one its handlers start waits for the next poll.
 #define AVM2_MAX_LOAD_CHAIN 16
-static void avm2_url_loader_run_pending(Avm2Context* ctx);
 static uint32_t g_pending_url_load_count;
 
 // s30 w1-drift-smalls / w2-drift-smalls-land: an htmlText <img src> starts a
@@ -7813,8 +7853,7 @@ static void avm2_loader_drain(Avm2Context* ctx)
 // root's own first frame runs INSIDE such a poll. So a load() of the root's
 // first tick is delivered at the end of the second one, and a load() issued by
 // a handler this poll runs waits for the next poll (avm2/loader_events_2,
-// as3-loader/events/loader-events). An AVM1 child does not wait here yet: three
-// mixed_avm goldens grade Ruffle's order for it (avm2_loads_avm1, _v9, _v10).
+// mixed_avm/avm2_loads_avm1_events, as3-loader/events/loader-events).
 static uint8_t g_loader_root_started;
 
 // The harness clock. Ruffle delivers a load, and builds an AVM2 child, in the
@@ -7829,14 +7868,16 @@ static int loader_child_waits_to_boot(Avm2Context* ctx)
 	for (uint32_t i = 0; i < g_active_loader_info_count; i++)
 	{
 		Avm2LoaderInfoExt* lx = loaderinfo_ext_of(ctx, g_active_loader_infos[i]);
-		if (lx != NULL && lx->fetched_child && lx->pending_boot != NULL) return 1;
+		if (lx != NULL && lx->fetched_child
+		    && (lx->pending_boot != NULL || lx->pending_child != NULL)) return 1;
 	}
 	return 0;
 }
 
 uint32_t avm2_loader_late_ticks(Avm2Context* ctx)
 {
-	uint32_t late = g_loader_late_ticks + (uint32_t) loader_child_waits_to_boot(ctx);
+	(void) ctx;
+	uint32_t late = g_loader_late_ticks;
 	return late < AVM2_MAX_LOAD_CHAIN ? late : AVM2_MAX_LOAD_CHAIN;
 }
 
@@ -7850,24 +7891,24 @@ static void avm2_loader_resolve_fetches(Avm2Context* ctx)
 		// inside fetch(), i.e. on the first poll of the future, before any of
 		// that load's events. A URL that resolves to nothing queues a log but
 		// no load, so it has to keep the loop alive on its own.
-		int poll = deliver && round == 0;
-		int poll_loads = 0;
-		for (uint32_t i = 0; i < g_pending_load_count; i++)
-			poll_loads |= poll || g_pending_loads[i].avm1_child;
-		if (!poll_loads && g_pending_url_load_count == 0
+		int poll_loads = deliver && round == 0
+			&& (g_pending_load_count != 0 || g_pending_url_load_count != 0);
+		if (!poll_loads
 		    && g_html_img_failed_loads == 0
 		    && !swf_log_fetch_pending() && !swf_dialog_pending()) break;
 		swf_log_fetch_flush();
 		avm2_html_img_flush_failed();
-		if (poll_loads) avm2_loader_run_pending(ctx, poll);
-		avm2_url_loader_run_pending(ctx);
+		g_loader_polling = 1;
+		if (poll_loads) avm2_loader_run_pending(ctx);
+		g_loader_polling = 0;
 		// File dialogs are futures on the same executor: one opened during the
 		// frame resolves here, and one opened from a resolution callback
 		// resolves in the same drain (filereference_save_and_browse chains
 		// save -> browse -> load under num_ticks = 1).
 		swf_dialog_pump();
 	}
-	if (g_pending_load_count != 0) g_loader_late_ticks++;
+	if (g_pending_load_count != 0 || g_pending_url_load_count != 0
+	    || loader_child_waits_to_boot(ctx)) g_loader_late_ticks++;
 }
 
 // Resolve a URL to bundled bytes. Sibling data files (`data.txt`, `test.png`)
@@ -8001,7 +8042,10 @@ static Avm2Value loader_load(Avm2Activation* act)
 	pl.app_domain = act->argc > 1 ? loader_context_domain(ctx, act->args[1]) : NULL;
 	pl.scope = act->argc > 1 ? loader_context_scope(ctx, act->args[1]) : NULL;
 	if (g_pending_load_count < AVM2_MAX_PENDING_LOADS)
+	{
+		pl.seq = ++g_load_seq;
 		g_pending_loads[g_pending_load_count++] = pl;
+	}
 	loader_track_active(cli);
 	return avm2_undefined();
 }
@@ -8185,6 +8229,7 @@ typedef struct Avm2PendingUrlLoad
 	const uint8_t* data;
 	uint32_t len;
 	uint8_t found;
+	uint32_t seq;        // load() order, shared with the Loader queue
 	uint8_t is_stream;   // the target is a URLStream, not a URLLoader
 } Avm2PendingUrlLoad;
 
@@ -8270,14 +8315,28 @@ static void ul_deliver(Avm2Context* ctx, const Avm2PendingUrlLoad* pl)
 	dispatch_simple_event(ctx, self, "complete", 0);
 }
 
-static void avm2_url_loader_run_pending(Avm2Context* ctx)
+// The URLLoader half of one poll: deliver what was queued when the poll began,
+// up to (not including) load number `before_seq`.
+static Avm2PendingUrlLoad g_url_batch[AVM2_MAX_PENDING_URL_LOADS];
+static uint32_t g_url_batch_pos, g_url_batch_count;
+
+static void url_load_poll_begin(void)
 {
-	uint32_t n = g_pending_url_load_count;
-	if (n == 0) return;
-	Avm2PendingUrlLoad batch[AVM2_MAX_PENDING_URL_LOADS];
-	memcpy(batch, g_pending_url_loads, n * sizeof(Avm2PendingUrlLoad));
+	g_url_batch_pos = 0;
+	g_url_batch_count = g_pending_url_load_count;
+	memcpy(g_url_batch, g_pending_url_loads,
+	       g_url_batch_count * sizeof(Avm2PendingUrlLoad));
 	g_pending_url_load_count = 0;
-	for (uint32_t i = 0; i < n; i++) ul_deliver(ctx, &batch[i]);
+}
+
+static void url_load_take(Avm2Context* ctx, uint32_t before_seq)
+{
+	while (g_url_batch_pos < g_url_batch_count
+	       && g_url_batch[g_url_batch_pos].seq < before_seq)
+	{
+		Avm2PendingUrlLoad pl = g_url_batch[g_url_batch_pos++];
+		ul_deliver(ctx, &pl);
+	}
 }
 
 // Queue a fetch. Like Loader.load it never resolves inside the calling frame.
@@ -8327,7 +8386,10 @@ static void ul_start_load(Avm2Context* ctx, Avm2Object* self, Avm2Value request,
 		}
 	}
 	if (g_pending_url_load_count < AVM2_MAX_PENDING_URL_LOADS)
+	{
+		pl.seq = ++g_load_seq;
 		g_pending_url_loads[g_pending_url_load_count++] = pl;
+	}
 }
 
 void avm2_html_img_load_started(Avm2Context* ctx, const char* src)
@@ -16778,6 +16840,8 @@ void avm2_gc_mark_roots_display(Avm2Context* ctx)
 	// reaches).
 	for (uint32_t i = 0; i < g_pending_url_load_count; i++)
 		avm2_gc_mark_object(g_pending_url_loads[i].loader);
+	for (uint32_t i = g_url_batch_pos; i < g_url_batch_count; i++)
+		avm2_gc_mark_object(g_url_batch[i].loader);
 	avm2_gc_mark_object(g_mouse_hovered);
 	for (int i = 0; i < 3; i++) avm2_gc_mark_object(g_mouse_pressed[i]);
 	avm2_gc_mark_object(g_drag_object);
@@ -17190,6 +17254,8 @@ static int point_in_self(Avm2Context* ctx, Avm2Object* obj, double px, double py
 {
 	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
 	if (ext == NULL) return 0;
+	// Flash finds no shape in an AVM1Movie (from_shumway/avm1movie).
+	if (ext->avm1_level != 0) return 0;
 	Rect self = self_bounds_full(ctx, obj, ext);
 	// A morph shape's static char bounds describe the START shape only (the
 	// recompiler emits one bounds rect per character), so they are not a valid
@@ -18473,8 +18539,8 @@ void avm2_input_pump_tick(Avm2Context* ctx)
 	// that waits for the next poll).
 	if (g_in_pos < g_in_count && g_loader_late_ticks < AVM2_MAX_LOAD_CHAIN)
 	{
-		if (g_pending_load_count != 0) return;
-		if (loader_child_waits_to_boot(ctx)) { g_loader_late_ticks++; return; }
+		if (g_pending_load_count != 0 || g_pending_url_load_count != 0
+		    || loader_child_waits_to_boot(ctx)) return;
 	}
 	while (g_in_pos < g_in_count)
 	{

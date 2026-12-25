@@ -2287,3 +2287,16 @@ Captures, FP32 Linux: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout
 - **`getLineMetrics` gives the leading of the line's first span**, 2 for spans of 2 and 4 (`from_shumway/flash_text_TextField`). The hit tests use the largest
   (`avm2/edittext_get_line_index_at_point`), as Ruffle does for both.
 - **`clip._parent = x`** stores a value that `clip._parent` then reads, as on a text field (captures, SWF 6 to 8). Ruffle drops it.
+## s32 AVM1 children of an AVM2 movie: `complete` comes before the child's script (s32 w2-avm2-loaders, 2026-12-24)
+
+Captures (FP32): `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/avm2_loads_avm1.*` (4 Linux and 3 Windows runs, all the same) and `order.lnx.txt`.
+**Decision for all:** match Flash. Prune criterion: Ruffle prints `Load complete!` first in `mixed_avm/avm2_loads_avm1`.
+
+- **The first script of a loaded AVM1 movie runs in the tick after `complete`**, after `enterFrame`. `mixed_avm/avm2_loads_avm1` has the child's
+  `hello from avm1!` before `Load complete!`, which is Ruffle's order; upstream's `test.toml` says so too. The golden's last line,
+  `onmousedown at 10, 10!`, needs a mouse click and is in no capture: unverified.
+- **One poll per tick** (`regression/avm2_load_order`): Flash delivers `Loader` and `URLLoader` loads together, in the order they were started, after
+  `exitFrame`; a load of the movie's first tick, or one started by a handler of the poll, waits for the next one. Ruffle delivers them at once. An image becomes the Loader's child in the next tick, and `complete` follows its `exitFrame`.
+- **`LocalConnection.send()` from inside that poll** (a `complete` handler) reaches a listener that connects in the next tick
+  (`mixed_avm/avm2_loads_avm1_v9`, `_v10`: 3 Windows runs each; the Linux runs vary). Elsewhere a send before `connect()` gives `error`
+  (`avm2/localconnection`). That the poll is what makes the difference is our reading, UNVERIFIED (probe `localconnection` of the slot).
