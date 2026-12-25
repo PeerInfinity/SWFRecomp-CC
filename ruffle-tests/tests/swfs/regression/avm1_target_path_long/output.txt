@@ -1,0 +1,7 @@
+7 _level0
+24 _level0.a_long_clip_name
+47 _level0.a_long_clip_name.another_long_clip_name
+247 _level0.level_0_with_a_name_of_thirty.level_1_with_a_name_of_thirty.level_2_with_a_name_of_thirty.level_3_with_a_name_of_thirty.level_4_with_a_name_of_thirty.level_5_with_a_name_of_thirty.level_6_with_a_name_of_thirty.level_7_with_a_name_of_thirty
+_level0.a_long_clip_name|_level0.a_long_clip_name.another_long_clip_name
+undefined
+240 true true

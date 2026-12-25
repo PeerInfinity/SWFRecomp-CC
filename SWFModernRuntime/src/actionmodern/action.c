@@ -58732,34 +58732,8 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 			}
 
 			// Try resolving left side as MC path via resolveFlashPathToMC
-			// Ruffle compatibility: _level0 in dot-paths only resolves when the scope's
-			// local object is a MovieClip (via StageObject _levelN handling). Inside a
-			// function, the local scope is a plain ScriptObject, so _level0 won't resolve.
-			// _root has special first-element handling in Ruffle and always resolves.
+			// A _levelN path resolves inside a function too (FP32, regression/avm1_target_path_long).
 			{
-				// Check if we're inside a function scope (non-with scope entry exists)
-				int in_function_scope = 0;
-				for (int si = scope_depth - 1; si >= 0; si--) {
-					if (!scope_is_with[si]) { in_function_scope = 1; break; }
-				}
-
-				// Check if target starts with _level (case-insensitive for SWF<=6)
-				int target_is_level = 0;
-				if (target_len >= 6) {
-					if (g_swf_version <= 6)
-						target_is_level = (strncasecmp(target_ptr, "_level", 6) == 0);
-					else
-						target_is_level = (strncmp(target_ptr, "_level", 6) == 0);
-				}
-
-				// Inside a function, _levelN targets fail (Ruffle scope chain behavior)
-				// But only for dot-separated paths — colon is a path separator like slash
-				// where _levelN always resolves.
-				if (in_function_scope && target_is_level && *last_sep == '.') {
-					PUSH(ACTION_STACK_VALUE_UNDEFINED, 0);
-					return;
-				}
-
 				MovieClip* ctx = g_current_context ? g_current_context : &root_movieclip;
 				MovieClip* target_mc = resolveFlashPathToMC(app_context, target_ptr, target_len, ctx, 1, 1);
 				if (g_swf_version < 5) {
