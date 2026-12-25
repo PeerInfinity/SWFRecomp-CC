@@ -502,11 +502,11 @@ typedef struct Avm2FontData
 	// from the main face, only the glyph lookup walks the chain.
 	const uint32_t* fallback;
 	uint32_t fallback_count;
-	// Trailing: the outlines before flattening, for the quality=LOW scan
+	// Trailing: the outlines before flattening, for the scan of the renderer
 	// (renderer_lowq_fill_path). Rows {command, x, y} in path_data's commands
 	// (5 move, 2 line, 3 control, 4 anchor), font units; glyph g is rows
 	// [glyph_path_start[g], glyph_path_start[g+1]). Emitted for embedded
-	// DefineFont2/3 faces in MSAA_SAMPLES == 1 builds only, else NULL.
+	// DefineFont2/3 faces at LOW and in HIGH_SCAN builds only, else NULL.
 	const float (*glyph_path)[3];
 	const uint32_t* glyph_path_start;
 	// With them: 1 + the CSMTableHint of its DefineFontAlignZones, else 0.

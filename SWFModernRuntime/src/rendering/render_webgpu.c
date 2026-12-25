@@ -243,8 +243,8 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 //   with 4 samples it costs budgets: two samples sit at almost the same height
 //   along a shallow slope and flip together (acid-blend-2). 13/256 px keeps
 //   most of the gain without that.
-// Text soups (style bit 16) are exempt: their glyphs are placed on the CPU
-// (tf_glyph_quarter_snap), and flash_text_TextField2 (Flash golden) moves away.
+// Text soups (style bit 16) are exempt: a glyph's points round from its pen, not
+// from the origin. hqs_glyph_run does that; a soup is what it did not take.
 // The paint stays where it was on screen (hq_paint): only the edges move. A
 // bitmap fill's paint follows the 1/4-px translation snap at every scale
 // (regression/avm2_bitmap_paint_snap, FP32).
@@ -290,23 +290,31 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 #define HQS_VS "  if (out.v_style_type == 0x01u) { out.v_args = unpack4x8unorm(in.style.y); out.v_style_type = 0u; }\n" \
 "  out.v_cxform_id = cxform_id | (((in.style.x >> 20u) & 0xFFFu) << 16u) | ((in.style.x & 0x80000u) << 9u);\n"
 #define HQS_CXFORM_ID "(in.v_cxform_id & 0xFFFFu)"
-// Flash cuts the average to a whole level, the blend unit rounds: the paint's
-// own share is cut here, which is exact over black and closer over the rest
-// (over the ROUNDED alpha: the target blends in 8 bits). Style bit 31 = the
-// target is a transparent layer: there the alpha is cut as well.
+// Flash cuts the average of paint and ground to a whole level; the blend unit cuts
+// neither, and rounds. So the alpha goes up to a whole level, and the paint's share
+// is what is missing over the colour of the stage (stage matrix [2].z, RGB8;
+// high_put_ground): exact there, at most one level off over anything else.
+// Style bit 31 = the target is a transparent layer: there both are cut.
 // A dynamic bitmap (pools 8 and up) is premultiplied: all of it is scaled.
+#define HQS_FS_STAGE "@group(1) @binding(0) var<uniform> hq_stage: mat4x4f;\n"
 #define HQS_FS "  let hq_cov = (in.v_cxform_id >> 16u) & 0x7FFu;\n" \
 "  if (hq_cov != 0u && color.a > 0.0) {\n" \
 "    let cov = f32(hq_cov) / 1024.0;\n" \
 "    if ((in.v_style_type & 0xF0u) == 0x40u && (in.v_style_id >> 16u) >= 8u) { return color * cov; }\n" \
-"    let a = color.a * cov * 255.0;\n" \
-"    let hq_a = max(select(round(a), floor(a + 0.01), (in.v_cxform_id & 0x8000000u) != 0u), 1.0);\n" \
-"    color = vec4f(floor(color.rgb * a + 0.01) / hq_a, hq_a / 255.0);\n" \
+"    let a = floor(color.a * 255.0 + 0.01) * cov;\n" \
+"    let hq_a = max(select(ceil(a - 0.01), floor(a + 0.01), (in.v_cxform_id & 0x8000000u) != 0u), 1.0);\n" \
+"    var hq_c = floor(color.rgb * a + 0.01);\n" \
+"    if ((in.v_cxform_id & 0x8000000u) == 0u) {\n" \
+"      let g = vec3f((vec3u(u32(hq_stage[2].z)) >> vec3u(16u, 8u, 0u)) & vec3u(255u));\n" \
+"      hq_c = clamp(floor(color.rgb * a + g * (1.0 - a / 255.0) + 0.01) - round(g * (255.0 - hq_a) / 255.0), vec3f(0.0), vec3f(hq_a));\n" \
+"    }\n" \
+"    color = vec4f(hq_c / hq_a, hq_a / 255.0);\n" \
 "  }\n"
 #else
 #define HQS_VS "  out.v_cxform_id = cxform_id;\n"
 #define HQS_CXFORM_ID "in.v_cxform_id"
 #define HQS_FS ""
+#define HQS_FS_STAGE ""
 #endif
 // Masks at HIGH (hqm_*): the open mask's coverage, 0 to 16 per pixel; a 1 x 1
 // texture = no mask. Style bit 0x80000 = cut on the CPU already (bit 28 of
@@ -844,6 +852,7 @@ HQS_VS
 static const char* fragment_wgsl =
 HQM_WGSL("3")
 "@group(0) @binding(4) var<storage, read> cxforms: array<vec4f>;\n"
+HQS_FS_STAGE
 "\n"
 "@group(2) @binding(0) var gradient_tex: texture_2d<f32>;\n"
 "@group(2) @binding(1) var gradient_samp: sampler;\n"
@@ -3775,7 +3784,7 @@ static void create_pipelines(WebGPURenderContext* ctx)
 	// Group 1: vertex uniforms
 	WGPUBindGroupLayoutEntry bg1_entries[2] = {0};
 	bg1_entries[0].binding = 0;
-	bg1_entries[0].visibility = WGPUShaderStage_Vertex;
+	bg1_entries[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;   // HQS_FS: the stage colour
 	bg1_entries[0].buffer.type = WGPUBufferBindingType_Uniform;
 	bg1_entries[1].binding = 1;
 	bg1_entries[1].visibility = WGPUShaderStage_Vertex;
@@ -4486,6 +4495,10 @@ static void high_put_target(float* t, int w, int h)
 	t[8] = on ? (float) w : 0.0f;
 	t[9] = on ? (float) h : 0.0f;
 }
+static void high_put_ground(const WebGPURenderContext* ctx, float* t)
+{
+	t[10] = (float) ((u32) ctx->red << 16 | (u32) ctx->green << 8 | (u32) ctx->blue);
+}
 #endif
 
 static void turned_layers_new_frame(void);   // with render_webgpu_begin_turned_layer
@@ -4500,6 +4513,7 @@ static void lowq_upload_stage(WebGPURenderContext* ctx, const float* m)
 	float t[16];
 	memcpy(t, m, sizeof(t));
 	high_put_target(t, ctx->width, ctx->height);
+	high_put_ground(ctx, t);
 	wgpuQueueWriteBuffer(ctx->queue, ctx->stage_to_ndc_buf, 0, t, 16 * sizeof(float));
 #endif
 }
@@ -5651,11 +5665,13 @@ static int lowq_scan_opt(const char* name, int dflt)
 	return (e != NULL && e[0] != '\0') ? atoi(e) : dflt;
 }
 
-// Nearest integer, ties to even; the f32 matrices blur a tie by ~1e-4 px.
+// Nearest integer, ties to even; the f32 matrices blur a tie by ~1e-4 px. The
+// glyphs of HIGH narrow it: 0.7 as Flash's 45875/65536 is 6e-4 short of a tie.
+static double lqs_tie = 1.0 / 1024.0;
 static inline double lqs_rhe(double v)
 {
 	const double f = floor(v), d = v - f;
-	if (fabs(d - 0.5) < 1.0 / 1024.0) return fmod(f, 2.0) == 0.0 ? f : f + 1.0;
+	if (fabs(d - 0.5) < lqs_tie) return fmod(f, 2.0) == 0.0 ? f : f + 1.0;
 	return floor(v + 0.5);
 }
 
@@ -5676,6 +5692,10 @@ static inline double lqs_pt(double v, double t, double o)
 // (lowq_scan_glyphs); its outline rounds relative to it.
 static int lqs_glyph_on = 0;
 static double lqs_glyph_pen[2], lqs_glyph_px[2];
+// At HIGH a glyph's outline may be in its own units: font units -> 1/4 px, x = u
+// [0] + v [1], y = u [2] + v [3], in Flash's single precision. That decides the ties:
+// 3 x 48/1024 px units of 1/20 twip come out at 52.500004 quarters, not 52.5.
+static const float* lqs_glyph_units = NULL;
 
 static void lqs_add(int r, double x, int w)
 {
@@ -6032,9 +6052,12 @@ static int lqs_edges(const float (*path)[3], u32 from, u32 to, double px, double
                      int w, int close, const double k[6])
 {
 	#define LQS_PT(px_, py_, X, Y) do { \
-		X = k[0] * (px_) + k[1] * (py_) + k[2]; Y = k[3] * (px_) + k[4] * (py_) + k[5]; \
+		const float u_ = (float) (px_), v_ = (float) (py_), *q_ = lqs_glyph_units; \
+		if (q_ != NULL) { X = (float) (u_ * q_[0]) + (float) (v_ * q_[1]); Y = (float) (u_ * q_[2]) + (float) (v_ * q_[3]); } \
+		else { X = k[0] * (px_) + k[1] * (py_) + k[2]; Y = k[3] * (px_) + k[4] * (py_) + k[5]; } \
 		if (!(fabs(X) < 1.0e6) || !(fabs(Y) < 1.0e6)) return 0; \
-		if (lqs_glyph_on) { X = lqs_rhe(X - lqs_glyph_pen[0]) + lqs_glyph_px[0]; Y = lqs_rhe(Y - lqs_glyph_pen[1]) + lqs_glyph_px[1]; } \
+		if (q_ != NULL) { X = rint(X) + lqs_glyph_px[0]; Y = rint(Y) + lqs_glyph_px[1]; } \
+		else if (lqs_glyph_on) { X = lqs_rhe(X - lqs_glyph_pen[0]) + lqs_glyph_px[0]; Y = lqs_rhe(Y - lqs_glyph_pen[1]) + lqs_glyph_px[1]; } \
 		else { X = lqs_pt(X, k[2], lqs_stage_o[0]); Y = lqs_pt(Y, k[5], lqs_stage_o[1]); } } while (0)
 	double x, y, sx, sy, cx = 0, cy = 0;
 	LQS_PT(px, py, x, y);
@@ -6869,9 +6892,11 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 	(void) ctx; (void) offset; (void) src; (void) num_verts; (void) transform_id;
 #endif
 }
+#endif
 
-
-// "Advanced" (FlashType) text at LOW. Flash does not alias it: each pixel gets a
+#if MSAA_SAMPLES == 1 || HIGH_SCAN
+// "Advanced" (FlashType) text, the same at LOW and at HIGH (Flash Player 32,
+// regression/avm2_text_high and _low: equal in every channel). Flash does not alias it: each pixel gets a
 // level from the distance d (device px, inside > 0) between its centre and the
 // glyph's outline, at_edge + per_px d, cut to 0 .. 254. The pair hangs on the
 // font's weight in its DefineFontAlignZones (CSMTableHint), not on the size:
@@ -6955,10 +6980,10 @@ static int lqa_span(int x0, int x1, int y, int level)
 	return 1;
 }
 
-// One glyph, appended to lqs_span: runs of pixels of one level.
+// One glyph, appended to lqs_span: runs of pixels of one level. The clip
+// (lqs_x0 ..) is set, in px.
 static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], u32 n, const double k[7], double dx, double dy, const double level_of[2])
 {
-	lowq_scan_begin(ctx);
 	if (!lqa_outline(path, n, k, dx, dy)) return 0;
 	if (lqa_seg_n == 0) return 1;
 	double bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
@@ -7041,6 +7066,9 @@ static void lqa_place(const double pen[2], const double T[2], const double k[7],
 	if (fit == 1) out[0] = floor(T[0] + 0.5) + floor((pen[0] - T[0]) * 8.0 + 0.5) * 0.125 + 1.0;
 	out[1] = floor(pen[1] - T[1] + floor(T[1] + 0.5) + 0.5) - (zones ? 0.0 : 0.5);
 }
+#endif
+
+#if MSAA_SAMPLES == 1
 
 // Scans a run of glyphs, each {7, pen x, pen y} and its outline: one fill per
 // glyph, all into one span list. Flash rounds the text object's translation T,
@@ -7082,6 +7110,7 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 			const double T[2] = { tx, ty };
 			double at[2];
 			lqa_place(lqs_glyph_pen, T, k, (int) adv[1] & 3, zones, at);
+			lowq_scan_begin(ctx);
 			if (j > i + 1) ok = lowq_scan_advanced(ctx, path + i + 1, j - i - 1, k, at[0] - lqs_glyph_pen[0], at[1] - lqs_glyph_pen[1], lqa_level[zones & 3]);
 			i = j;
 			continue;
@@ -7604,6 +7633,8 @@ static int hqs_compose(const WebGPURenderContext* ctx, const HqsItem* it, u32 m)
 
 #if HQM
 static int hqm_clip(HqsItem* it, u32 m);
+static int hqm_is_cut(const WebGPURenderContext* ctx, size_t offset, size_t n);
+static void hqm_bind_draw(WebGPURenderContext* ctx);
 #endif
 
 // Composes the items group by group: a translucent stroke starts a new one.
@@ -7919,11 +7950,29 @@ static int hqs_scan_path(const WebGPURenderContext* ctx, u32 i)
 }
 
 static void filter_ext_note_draw(const WebGPURenderContext* ctx, size_t offset, size_t n, u32 transform_id);
+static void hqs_draw(WebGPURenderContext* ctx, const u32* v, size_t n, u32 transform_id, u32 cxform_id)
+{
+	size_t offset = 0;
+	if (n == 0 || !hqs_stage(ctx, v, n, &offset)) return;
+	filter_ext_note_draw(ctx, offset, n, transform_id);   // a filter crops to what is noted
+#if HQM
+	if (!hqm_is_cut(ctx, offset, n)) hqm_bind_draw(ctx);   // "advanced" text
+#endif
+	wgpuRenderPassEncoderSetVertexBuffer(ctx->render_pass, 0, ctx->vertex_buffer,
+	                                     (uint64_t) offset * 16, (uint64_t) n * 16);
+	wgpuRenderPassEncoderDraw(ctx->render_pass, (u32) n, 1, 0, transform_id | (cxform_id << 16));
+}
+
+#if HIGH_SCAN
+static int hqs_text_flush(WebGPURenderContext* ctx);
+#endif
 static void hqs_flush(WebGPURenderContext* ctx)
 {
+#if HIGH_SCAN
+	hqs_text_flush(ctx);
+#endif
 	if (g_hqs.m == 0) return;
 	const u32 m = g_hqs.m;
-	size_t offset = 0;
 	const u32* v = NULL;
 	size_t n = 0;
 	g_hqs.m = 0;
@@ -7938,11 +7987,229 @@ static void hqs_flush(WebGPURenderContext* ctx)
 		hqs_keep(g_hqs.h, hqs_v, hqs_vn, 0);
 		v = hqs_v; n = hqs_vn;
 	}
-	if (n == 0 || !hqs_stage(ctx, v, n, &offset)) return;
-	filter_ext_note_draw(ctx, offset, n, g_hqs.transform_id);   // a filter crops to what is noted
-	wgpuRenderPassEncoderSetVertexBuffer(ctx->render_pass, 0, ctx->vertex_buffer,
-	                                     (uint64_t) offset * 16, (uint64_t) n * 16);
-	wgpuRenderPassEncoderDraw(ctx->render_pass, (u32) n, 1, 0, g_hqs.transform_id | (g_hqs.cxform_id << 16));
+	hqs_draw(ctx, v, n, g_hqs.transform_id, g_hqs.cxform_id);
+}
+
+// Text at HIGH. A run of glyphs comes in lowq_scan_glyphs' format; the runs of one
+// text object wait like the paths of a drawing (render_webgpu_hq_group), because
+// Flash paints them as one shape: where two letters meet in a pixel their
+// sub-pixels add up. The rule is that of LOW on the 4 x 4 grid: the text object's
+// translation T, the pen relative to T and the outline relative to the pen each
+// round to 1/4 px, ties to even. {11, a, b}, {12, c, d} in front of a glyph: its
+// outline is in font units, which this matrix takes to path space.
+// Curves: lqs_high. Flash Player 32, regression/avm2_text_high.
+#if HIGH_SCAN
+typedef struct { size_t at; u32 n; double kd[7]; int frame[2]; } HqsTextRun;
+static struct { size_t runs, points; u32 transform_id, cxform_id, sx, sy; uint64_t h[2]; } g_hqt;
+static HqsTextRun* hqt_runs = NULL;
+static size_t hqt_run_cap = 0;
+static float (*hqt_points)[3] = NULL;
+static size_t hqt_point_cap = 0;
+
+// kd = the drawn affine in px. Appends the spans of the run to lqs_span, and the
+// rects of its "advanced" glyphs to hqs_v. 0 = keep the triangles.
+static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n, const double kd[7], u32 sx, u32 sy)
+{
+	double k[7];
+	for (int i = 0; i < 7; i++) k[i] = 4.0 * kd[i];
+	double tx = k[2], ty = k[5], o[2] = { 0.0, 0.0 };
+	u32 i = 0;
+	const float* adv = path[0][0] == 10.0f ? path[i++] : NULL;
+	const int slot = path[i][0] == 8.0f ? (int) path[i++][1] : -1;
+	if (path[i][0] == 9.0f)
+	{
+		o[0] = path[i][1]; o[1] = path[i][2]; i++;
+		tx = k[0] * o[0] + k[1] * o[1] + k[2];
+		ty = k[3] * o[0] + k[4] * o[1] + k[5];
+	}
+	double ko[7], scale = 0.0;
+	if (slot >= 0 && stroke_device_affine(ctx, (u32) slot, ko, &scale))
+	{
+		tx = 4.0 * (ko[2] - hqs_frame[0]);
+		ty = 4.0 * (ko[5] - hqs_frame[1]);
+	}
+	while (i < n)
+	{
+		if (path[i][0] == 10.0f) adv = path[i++];
+		float unit[4];
+		const float* units = NULL;
+		if (slot >= 0) for (int c = 0; c < 4; c++) unit[c] = (float) k[c + (c >> 1)], units = unit;
+		if (path[i][0] == 11.0f)
+		{
+			// Flash's matrix is 16.16; then twips to 1/4 px.
+			double g[4];
+			for (int c = 0; c < 4; c++) g[c] = rint(5.0 * k[c + (c >> 1)] * 65536.0) / 65536.0;
+			const float a = path[i][1], b = path[i][2], c = path[i + 1][1], d = path[i + 1][2];
+			unit[0] = (float) (a * g[0] + b * g[1]) * 0.2f; unit[1] = (float) (c * g[0] + d * g[1]) * 0.2f;
+			unit[2] = (float) (a * g[2] + b * g[3]) * 0.2f; unit[3] = (float) (c * g[2] + d * g[3]) * 0.2f;
+			units = unit;
+			i += 2;
+		}
+		u32 j = i + 1;
+		while (j < n && path[j][0] != 7.0f && path[j][0] != 10.0f && path[j][0] != 11.0f) j++;
+		const float (*outline)[3] = path + i + 1;
+		const double lx = path[i][1] - o[0], ly = path[i][2] - o[1];
+		double pen[2] = { k[0] * path[i][1] + k[1] * path[i][2] + k[2], k[3] * path[i][1] + k[4] * path[i][2] + k[5] };
+		if (!(fabs(pen[0]) < 1.0e6) || !(fabs(pen[1]) < 1.0e6)) return 0;
+		const u32 m = j - i - 1;
+		i = j;
+		if (m == 0) continue;
+		hqs_begin(ctx);
+		if (adv != NULL && adv[2] * sqrt(fabs(kd[0] * kd[4] - kd[1] * kd[3])) <= LQA_MAX_EM)
+		{
+			const int zones = (int) adv[1] >> 2;
+			const double T[2] = { 0.25 * tx, 0.25 * ty };
+			const size_t first = lqs_span_n;
+			double at[2];
+			pen[0] *= 0.25; pen[1] *= 0.25;
+			lqa_place(pen, T, kd, (int) adv[1] & 3, zones, at);
+			lqs_x0 /= 4; lqs_x1 /= 4; lqs_y0 /= 4; lqs_y1 /= 4;
+			lqs_high = 0;   // the picture of LOW
+			if (!lowq_scan_advanced(ctx, outline, m, kd, at[0] - pen[0], at[1] - pen[1], lqa_level[zones & 3])) return 0;
+			for (size_t s = first; s < lqs_span_n; s++)
+			{
+				const LowqSpan* p = &lqs_span[s];
+				const u32 cov = (u32) ((255 - p->lost) * 1024 + 254) / 255u;   // up: the shader cuts
+				if (!hqs_rect(p->x0, p->y0, p->x1, p->y1, (sx & 0x7FFFFu) | hqs_layer | (cov < 1024 ? cov << 20 : 0u), sy)) return 0;
+			}
+			lqs_span_n = first;
+			continue;
+		}
+		lqs_glyph_pen[0] = pen[0];
+		lqs_glyph_pen[1] = pen[1];
+		lqs_tie = 1.0 / 2048.0;
+		lqs_glyph_px[0] = lqs_rhe(k[0] * lx + k[1] * ly) + lqs_rhe(tx);
+		lqs_glyph_px[1] = lqs_rhe(k[3] * lx + k[4] * ly) + lqs_rhe(ty);
+		lqs_glyph_on = 1;
+		lqs_glyph_units = units;
+		const int ok = lqs_path(outline, m, -1, 0, k) && lqs_fill(1);
+		lqs_glyph_on = 0;
+		lqs_glyph_units = NULL;
+		lqs_tie = 1.0 / 1024.0;
+		if (!ok) return 0;
+	}
+	return 1;
+}
+
+static int hqt_span_cmp(const void* a, const void* b)
+{
+	const LowqSpan* p = (const LowqSpan*) a;
+	const LowqSpan* q = (const LowqSpan*) b;
+	return p->y0 != q->y0 ? (p->y0 < q->y0 ? -1 : 1) : (p->x0 > q->x0) - (p->x0 < q->x0);
+}
+
+// Paints the waiting text. 0 = it cannot be scanned (one run only: draw the soup).
+static int hqs_text_flush(WebGPURenderContext* ctx)
+{
+	if (g_hqt.runs == 0) return 1;
+	const size_t runs = g_hqt.runs;
+	const u32 transform_id = g_hqt.transform_id, cxform_id = g_hqt.cxform_id;
+	g_hqt.runs = g_hqt.points = 0;
+	const HqsKept* kept = hqs_find(g_hqt.h);
+	if (kept != NULL)
+	{
+		if (!kept->bad) hqs_draw(ctx, kept->v, kept->n, transform_id, cxform_id);
+		return !kept->bad;
+	}
+	// All runs in the frame of the first.
+	const int frame[2] = { hqs_frame[0], hqs_frame[1] };   // the caller's
+	memcpy(hqs_frame, hqt_runs[0].frame, sizeof(hqs_frame));
+	int ok = 1;
+	hqs_vn = 0;
+	lqs_span_n = 0;
+	hqs_set_inverse(hqt_runs[0].kd);
+	for (size_t r = 0; r < runs; r++)
+	{
+		const size_t from = lqs_span_n;
+		HqsTextRun* t = &hqt_runs[r];
+		t->kd[2] += t->frame[0] - hqs_frame[0];
+		t->kd[5] += t->frame[1] - hqs_frame[1];
+		if (hqs_glyph_run(ctx, (const float (*)[3]) hqt_points + t->at, t->n, t->kd, g_hqt.sx, g_hqt.sy)) continue;
+		lqs_span_n = from;
+		if (runs == 1) ok = 0;
+	}
+	if (ok)
+	{
+		if (lqs_span_n > 1) qsort(lqs_span, lqs_span_n, sizeof(LowqSpan), hqt_span_cmp);   // hqs_compose wants rows
+		HqsItem it = hqs_item(ctx, 0, lqs_span_n, g_hqt.sx, g_hqt.sy, cxform_id, 0);
+#if HQM
+		if (hqm_now != NULL) ok = hqm_clip(&it, 1);
+#endif
+		ok = ok && hqs_compose(ctx, &it, 1);
+		// A translucent letter: also its full pixels take the shader's whole-level
+		// alpha (alpha .5 is 127, not 127.5).
+		for (size_t q = 0; ok && it.A < 0.999f && q < hqs_vn; q++)
+			if ((hqs_v[4 * q + 2] >> 20 & 0x7FFu) == 0) hqs_v[4 * q + 2] |= 1024u << 20;
+	}
+	lqs_span_n = 0;
+	memcpy(hqs_frame, frame, sizeof(hqs_frame));
+	hqs_keep(g_hqt.h, hqs_v, ok ? hqs_vn : 0, !ok);
+	if (ok) hqs_draw(ctx, hqs_v, hqs_vn, transform_id, cxform_id);
+	return ok;
+}
+#endif
+
+// Takes the glyph run handed over for the draw of `num_verts` vertices at
+// `offset` (static text: in the static region); 0 = draw those instead.
+static int hqs_glyphs(WebGPURenderContext* ctx, size_t offset, size_t num_verts, u32 transform_id, u32 cxform_id)
+{
+#if HIGH_SCAN
+	const float (*path)[3] = g_lowq_next.path;
+	const u32 n = g_lowq_next.n;
+	if (path == NULL || n == 0 || path[0][0] < 7.0f) return 0;
+	g_lowq_next.path = NULL;
+	if (g_lowq_next.vertex_count != num_verts || num_verts == 0) return 0;
+	const u32* from = offset < ctx->dynamic_vertex_base ? (const u32*) ctx->shape_data + offset * 4
+	                : ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4 : NULL;
+	if (from == NULL) return 0;
+	const u32 sx = from[2] & ~0x10000u, sy = from[3];
+	// A drawn letter brings its colour in a slot of its own.
+	const float* c = (sx & 0xFFu) == 0 ? hqs_color(ctx, sy & 0xFFFFu) : NULL;
+	const float* c0 = g_hqt.runs != 0 && (g_hqt.sx & 0xFFu) == 0 ? hqs_color(ctx, g_hqt.sy & 0xFFFFu) : NULL;
+	const int same = sx == g_hqt.sx && (sy == g_hqt.sy || (c != NULL && c0 != NULL && memcmp(c, c0, 4 * sizeof(float)) == 0));
+	if (g_hqs.m != 0 || (g_hqt.runs != 0 && (cxform_id != g_hqt.cxform_id || !same))) hqs_flush(ctx);
+	HqsTextRun run = { g_hqt.points, n, { 0 }, { 0, 0 } };
+	double k[7], ko[7], scale = 0.0;
+	if (!hqs_affine(ctx, transform_id, run.kd, k, &scale)) return 0;
+	memcpy(run.frame, hqs_frame, sizeof(run.frame));
+	HqsTextRun* r = (HqsTextRun*) hqs_grow(hqt_runs, &hqt_run_cap, g_hqt.runs + 1, sizeof(HqsTextRun));
+	if (r == NULL) return 0;
+	hqt_runs = r;
+	float (*p)[3] = (float (*)[3]) hqs_grow(hqt_points, &hqt_point_cap, g_hqt.points + n, sizeof(*p));
+	if (p == NULL) return 0;
+	hqt_points = p;
+	if (g_hqt.runs == 0)
+	{
+		g_hqt.transform_id = transform_id;
+		g_hqt.cxform_id = cxform_id;
+		g_hqt.sx = sx;
+		g_hqt.sy = sy;
+		g_hqt.h[0] = 7; g_hqt.h[1] = 8;
+		hqs_hash(g_hqt.h, &sx, sizeof(sx));
+		hqs_hash(g_hqt.h, &sy, sizeof(sy));
+	}
+	memcpy(hqt_points + g_hqt.points, path, (size_t) n * sizeof(*path));
+	hqt_runs[g_hqt.runs++] = run;
+	g_hqt.points += n;
+	const int apart[2] = { run.frame[0] - hqt_runs[0].frame[0], run.frame[1] - hqt_runs[0].frame[1] };
+	hqs_hash(g_hqt.h, apart, sizeof(apart));
+	hqs_hash(g_hqt.h, path, (size_t) n * sizeof(*path));
+	hqs_hash_place(g_hqt.h, run.kd, transform_id, cxform_id, ctx);
+	const u32 lead = path[0][0] == 10.0f;
+	if (path[lead][0] == 8.0f && stroke_device_affine(ctx, (u32) path[lead][1], ko, &scale))
+	{
+		ko[2] -= run.frame[0]; ko[5] -= run.frame[1];
+		hqs_hash(g_hqt.h, ko, sizeof(ko));
+	}
+	if (!g_hqs.open && !hqs_text_flush(ctx)) return 0;
+	// The soup itself is not drawn: give its room back.
+	if (offset >= ctx->dynamic_vertex_base && offset + num_verts == ctx->dynamic_vertex_base + ctx->dynamic_vertex_used)
+		ctx->dynamic_vertex_used -= (u32) num_verts;
+	return 1;
+#else
+	(void) ctx; (void) offset; (void) num_verts; (void) transform_id; (void) cxform_id;
+	return 0;
+#endif
 }
 
 // Takes the soup at `offset` if the path handed over for it can be scanned.
@@ -7956,7 +8223,7 @@ static int hqs_dynamic(WebGPURenderContext* ctx, size_t offset, size_t num_verts
 	if (from[2] & 0x10000u) return 0;   // text
 	double kd[7], k[7], scale = 0.0;
 	if (!hqs_affine(ctx, transform_id, kd, k, &scale)) return 0;
-	if (g_hqs.m != 0 && (transform_id != g_hqs.transform_id || cxform_id != g_hqs.cxform_id)) hqs_flush(ctx);
+	if (g_hqs.m == 0 || transform_id != g_hqs.transform_id || cxform_id != g_hqs.cxform_id) hqs_flush(ctx);
 	HqsPath p = { path, g_lowq_next.n, g_lowq_next.style, g_lowq_next.stroke, g_lowq_next.nonzero,
 	              (g_lowq_next.flags & STROKE_FLAG_PIXEL_HINTING) != 0, 0.0, from[2], from[3], 0 };
 	if (p.stroke)
@@ -8021,6 +8288,30 @@ void render_webgpu_hq_cached(int add)
 #else
 	lqs_cached += add;
 #endif
+}
+
+int render_webgpu_high_scan(const WebGPURenderContext* ctx)
+{
+#if MSAA_SAMPLES != 1
+	return ctx != NULL && ctx->renderer_ok && hqs_on() && ctx->mask_capture_depth == 0;
+#else
+	(void) ctx;
+	return 0;
+#endif
+}
+
+// The clip of a text field at HIGH, one axis: v + size (field twips, placed by
+// scale and t twips) grows to whole pixels, so that it never cuts the pixel in
+// which the last letter ends (Flash Player 32, regression/avm2_text_high).
+void render_webgpu_high_text_clip(const WebGPURenderContext* ctx, double scale, double t, float* v, float* size)
+{
+	const double z = ctx->stage_scale > 0.0f ? scale * ctx->stage_scale / 20.0 : scale / 20.0;
+	if (!render_webgpu_high_scan(ctx) || !(z > 1e-6) || !(*size > 0.0f)) return;
+	const double o = t * z / scale;
+	const double a = floor(*v * z + o + 1e-3), b = ceil((*v + *size) * z + o - 1e-3);
+	if (!(fabs(a) < 1.0e6) || !(fabs(b) < 1.0e6)) return;
+	*v = (float) ((a - o) / z);
+	*size = (float) ((b - a) / z);
 }
 
 void render_webgpu_hq_group(WebGPURenderContext* ctx, int open)
@@ -8221,7 +8512,7 @@ static void filter_ext_note_draw(const WebGPURenderContext* ctx, size_t offset, 
 //   before and costs nothing more; so does one the scan cannot take.
 // - Else the stencil gets every pixel the mask touches, and the mask is kept as
 //   intervals per sub-row, cut by the mask around it. What hqs scans is cut on
-//   the CPU (hqm_clip). Everything else (text, bitmaps, turned and cached
+//   the CPU (hqm_clip). Everything else ("advanced" text, bitmaps, turned and cached
 //   layers, filters, blends) is scaled by the mask's coverage, which the
 //   shaders read from a texture made at the first such draw and kept.
 // A mask inside an offscreen pass does not see those outside it, as in the
@@ -8983,6 +9274,8 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 	const int defer = g_hqs.defer && g_hqs.open;
 	g_hqs.defer = 0;
 	if (g_lowq_next.path != NULL && hqs_on() && ctx->mask_capture_depth == 0
+	    && hqs_glyphs(ctx, offset, num_verts, transform_id, cxform_id)) return;
+	if (g_lowq_next.path != NULL && hqs_on() && ctx->mask_capture_depth == 0
 	    && hqs_dynamic(ctx, offset, num_verts, transform_id, cxform_id))
 	{
 		if (!defer) hqs_flush(ctx);
@@ -9422,8 +9715,7 @@ void render_webgpu_draw_tris(WebGPURenderContext* ctx,
 
 // s30 w2-lowq-land: render_webgpu_draw_tris for glyph / text-furniture soups.
 // It tags the soup with style bit 16, which exempts it from the LOW vertex tie
-// bias and the HIGH vertex grid (text keeps the GPU centre rule; text rows moved
-// away from their FP32 goldens under either).
+// bias and the HIGH vertex grid (embedded text is scanned instead, on both).
 void render_webgpu_draw_text_tris(WebGPURenderContext* ctx,
 	const float* xy_pairs, u32 vertex_count, float r, float g, float b, float a,
 	u32 transform_id, u32 cxform_id)
@@ -12624,6 +12916,7 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 				lowq_put_target(m, ctx->width + 2 * P, ctx->height + 2 * P, 0);
 #else
 				high_put_target(m, ctx->width + 2 * P, ctx->height + 2 * P);
+				high_put_ground(ctx, m);
 #endif
 				wgpuQueueWriteBuffer(ctx->queue, ps->stage_buf, 0, m, sizeof(m));
 				pad_swap(ctx, ps);

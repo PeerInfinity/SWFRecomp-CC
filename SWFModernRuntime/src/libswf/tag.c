@@ -61,7 +61,7 @@ static inline void tag_text_glyph_compose(float* out, const float* parent, const
 	}
 }
 
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1 && !defined(NO_GRAPHICS)
+#if defined(LOWQ_RAW_PATH) && !defined(NO_GRAPHICS)
 extern u32 __attribute__((weak)) glyph_low_count;
 extern u32 __attribute__((weak)) glyph_path_index[][2];
 extern float __attribute__((weak)) glyph_path_data[][3];
@@ -94,7 +94,7 @@ static const LowqGlyphTables* lowq_glyph_tables(size_t* idx)
 		return &t;
 	}
 }
-// quality=LOW: hands glyph `global_idx`'s raw outline, mapped by m (a b c d tx
+// LOW, and HIGH with HIGH_SCAN: hands glyph `global_idx`'s raw outline, mapped by m (a b c d tx
 // ty), to the scan rasteriser for the draw that follows. pen (path space): the
 // outline rounds relative to it, and it rounds relative to the text object's
 // origin `origin` (render_webgpu.c lowq_scan_glyphs); NULL = the points are
@@ -116,11 +116,11 @@ static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pe
 	const u32 n = tab->index[own_idx][1];
 	const float (*src)[3] = tab->path + tab->index[own_idx][0];
 	if (n == 0) return;
-	if (n + 4 > cap) {
-		float (*p)[3] = (float (*)[3]) realloc(buf, (n + 4) * sizeof(*p));
+	if (n + 6 > cap) {
+		float (*p)[3] = (float (*)[3]) realloc(buf, (n + 6) * sizeof(*p));
 		if (p == NULL) return;
 		buf = p;
-		cap = n + 4;
+		cap = n + 6;
 	}
 	u32 o = 0;
 	if (pen != NULL) {
@@ -132,6 +132,16 @@ static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pe
 		}
 		if (slot >= 0) { buf[o][0] = 8.0f; buf[o][1] = (float) slot; buf[o][2] = 0.0f; o++; }
 		buf[o][0] = 9.0f; buf[o][1] = origin[0]; buf[o][2] = origin[1]; o++;
+#if MSAA_SAMPLES > 1
+		if (adv == 0 && slot < 0) {   // HIGH: the outline as it is, and its matrix
+			buf[o][0] = 11.0f; buf[o][1] = m[0]; buf[o][2] = m[1]; o++;
+			buf[o][0] = 12.0f; buf[o][1] = m[2]; buf[o][2] = m[3]; o++;
+			buf[o][0] = 7.0f; buf[o][1] = pen[0]; buf[o][2] = pen[1]; o++;
+			memcpy(buf + o, src, (size_t) n * sizeof(*buf));
+			renderer_lowq_fill_path(context, (const float (*)[3]) buf, o + n, 1, (u32) verts);
+			return;
+		}
+#endif
 		buf[o][0] = 7.0f; buf[o][1] = pen[0]; buf[o][2] = pen[1]; o++;
 	}
 	for (u32 i = 0; i < n; i++, o++) {
@@ -5675,6 +5685,7 @@ static void render_single_object_in(SWFAppContext* app_context, DisplayObject* o
 			{
 			u32 _tg_base = obj->text_glyph_xform_base ? obj->text_glyph_xform_base
 			                                           : (u32)ch->transform_start;
+			renderer_hq_group(context, 1);   // HIGH: the glyphs are one shape
 			for (size_t j = 0; j < ch->text_size; ++j)
 			{
 				size_t glyph_index = 4*app_context->text_data[ch->text_start + j];
@@ -5684,6 +5695,7 @@ static void render_single_object_in(SWFAppContext* app_context, DisplayObject* o
 					app_context->glyph_data[glyph_index + 1],
 					_tg_base + (u32)j, ch->cxform_id);
 			}
+			renderer_hq_group(context, 0);
 			}
 			break;
 		case CHAR_TYPE_SPRITE:
@@ -6890,6 +6902,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				}
 				u32 _tg_base = obj->text_glyph_xform_base ? obj->text_glyph_xform_base
 				                                          : (u32)ch->transform_start;
+				renderer_hq_group(context, 1);
 				for (size_t j = 0; j < ch->text_size; ++j)
 				{
 					size_t glyph_index = 4*app_context->text_data[ch->text_start + j];
@@ -6899,6 +6912,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 						app_context->glyph_data[glyph_index + 1],
 						_tg_base + (u32)j, text_cx);
 				}
+				renderer_hq_group(context, 0);
 			}
 				break;
 
@@ -8642,6 +8656,10 @@ static void tf_border_line_segment(float ax, float ay, float bx, float by,
 // our slanted hairline weight oscillated 1.00/1.25/1.50 along the shear edge
 // where Flash holds 20/16. Used only for SKEWED AVM1 text fields (rotated /
 // sheared world matrix), where the geometry is ours on the CPU.
+// s33 w1-high-text: for the GLYPHS it is a 4x4 grid after all, once the path
+// points round to it and a curve steps as Flash's does (tf_high_glyphs,
+// render_webgpu.c hqs_glyph_run). This stays for the borders, and for the
+// glyphs when that scan is off.
 //
 // Colour (FP32 capture W1, text 0xCC3300, black border over a 0x808080 rect):
 // Flash writes  out = floor((dst * (16 - n) + c * n) / 16)  per channel, with
@@ -9667,6 +9685,32 @@ static void tf_low_glyph_path(size_t global_idx, float scale, float x, float y, 
 	lowq_glyph_path(global_idx, m, pen, origin, -1, verts, 0);
 }
 #endif
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES > 1
+// 1 = this glyph's outline goes to the renderer's scan at HIGH (render_webgpu.c
+// hqs_glyph_run).
+static int tf_high_glyphs(const TextFieldGlyphInfo* info, size_t global_idx)
+{
+#if HIGH_SCAN
+	const LowqGlyphTables* t = info->device_font || !renderer_high_scan(context) ? NULL : lowq_glyph_tables(&global_idx);
+	return t != NULL && t->index != NULL && t->index[global_idx][1] != 0;
+#else
+	(void) info; (void) global_idx;
+	return 0;
+#endif
+}
+static void tf_high_glyph_path(size_t global_idx, const TextFieldGlyphInfo* info, const float* m2,
+	const float* origin, float scale, float x, float y, size_t verts)
+{
+#if HIGH_SCAN
+	float gm[6] = { 0.0f, 0.0f, 0.0f, 0.0f, x, y };
+	const float pen[2] = { x, y };
+	for (int i = 0; i < 4; i++) gm[i] = rintf(m2[i] * 65536.0f) / 65536.0f * scale;   // Flash's 16.16 matrix
+	lowq_glyph_path(global_idx, gm, pen, origin, -1, verts, info->csm_advanced);
+#else
+	(void) global_idx; (void) info; (void) m2; (void) origin; (void) scale; (void) x; (void) y; (void) verts;
+#endif
+}
+#endif
 static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
 	const u32 (*sd)[4], size_t g_offset, size_t g_size, float scale,
 	float x_pos, float y_pos)
@@ -9942,6 +9986,10 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	}
 	if (has_clip) {
 		u32 mslot = tf_mm ? tf_glyph_xform_slot(tf_w) : 0;
+		if (!info->device_font && tf_w[1] == 0.0f && tf_w[2] == 0.0f) {
+			renderer_high_text_clip(context, tf_w[0], tf_w[4], &mask_x, &mask_w);
+			renderer_high_text_clip(context, tf_w[3], tf_w[5], &mask_y, &mask_h);
+		}
 		renderer_begin_clip_mask(context);
 		renderer_draw_rect(context, mask_x, mask_y, mask_w, mask_h, 1.0f, 1.0f, 1.0f, 1.0f, mslot, 0);
 		renderer_end_clip_mask(context);
@@ -10369,6 +10417,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 
 	size_t pos = 0;
 	int run_idx = 0;
+	renderer_hq_group(context, 1);   // HIGH: the field's glyphs are one shape
 
 	// Caret tracking: when this field is focused (info->caret_char >= 0), record
 	// the pen position at the caret's character index so we can draw a caret bar
@@ -10588,7 +10637,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 				// 396 -> 37 sixteenths vs FP32; shear 140 -> 0).
 				const int tf_skew = !((fabsf(m[1]) < 1e-6f && fabsf(m[2]) < 1e-6f)
 				                   || (fabsf(m[0]) < 1e-6f && fabsf(m[3]) < 1e-6f));
-				if (tf_skew && tf_cpu_cov_enabled() && (g_size % 3) == 0) {
+				if (tf_skew && !tf_high_glyphs(info, global_idx) && tf_cpu_cov_enabled() && (g_size % 3) == 0) {
 					static TfCovPoly gpolys[TF_GLYPH_MAX_VERTS / 3];
 					const float dsc = (context != NULL && context->stage_scale > 0.0f)
 					                ? context->stage_scale : 1.0f;
@@ -10626,6 +10675,27 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 #endif
 			}
 			tf_cov_flush();   // keep draw order: pending coverage runs first
+#if MSAA_SAMPLES > 1
+			if (tf_high_glyphs(info, global_idx)) {
+				// As at LOW: the pen without any rounding, and the field's origin.
+				static const float unit[4] = { 1.0f, 0.0f, 0.0f, 1.0f };
+				float org[2] = { info->x * 20.0f, info->y * 20.0f }, px = x_pos, py = y_pos;
+				if (tf_mm) {
+					const float ox = (par_idx < par_count) ? par_x_offset[par_idx] : 0.0f;
+					const float lx = ox + (x_pos - tf_lx - ox), ly = (y_pos - tf_y0_base) + tf_asc0;
+					org[0] = tf_w[4]; org[1] = tf_w[5];
+					px = tf_w[4] + tf_w[0] * tf_lx + tf_w[2] * tf_ly + tf_m2[0] * lx + tf_m2[2] * ly;
+					py = tf_w[5] + tf_w[1] * tf_lx + tf_w[3] * tf_ly + tf_m2[1] * lx + tf_m2[3] * ly;
+				}
+				tf_high_glyph_path(global_idx, info, tf_mm ? tf_m2 : unit, org, scale, px, py, g_size);
+				// Flash's exact colour byte, as in tf_cpu_cov_fill (0xCC draws 204).
+				if (!(r == 1.0f && g == 1.0f && b == 1.0f)) {
+					r = (float) ((cur_color >> 16) & 0xFF) / 255.0f;
+					g = (float) ((cur_color >> 8) & 0xFF) / 255.0f;
+					b = (float) (cur_color & 0xFF) / 255.0f;
+				}
+			}
+#endif
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 			if (!tf_mm && !info->device_font && !info->csm_advanced) {
 				// The pen as tf_glyph_quarter_snap left it, read off vertex 0.
@@ -10668,6 +10738,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	}
 	tf_cov_flush();   // s29 w2-text-coverage-land: the field's batched coverage runs
 	tf_ft_flush();
+	renderer_hq_group(context, 0);
 	#undef MAX_TF_PARAGRAPHS_ROOM
 #undef TF_RESOLVE_RUN_FONT
 #undef TF_TAB_REF

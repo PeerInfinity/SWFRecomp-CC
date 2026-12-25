@@ -479,6 +479,9 @@ struct StrokeSnapSrc;
 // codes) | 0x40 (AVM1: square 2-px corners) | miter limit * 256 << 16. No-ops at other qualities.
 void render_webgpu_lowq_fill_path(WebGPURenderContext* context, const float (*path)[3], u32 n, int nonzero, u32 vertex_count);
 void render_webgpu_hq_group(WebGPURenderContext* context, int open);
+// 1 = quality HIGH, and the next draw may be scanned (hqs_*).
+int render_webgpu_high_scan(const WebGPURenderContext* context);
+void render_webgpu_high_text_clip(const WebGPURenderContext* context, double scale, double t, float* v, float* size);
 void render_webgpu_hq_cached(int add);
 void render_webgpu_lowq_stroke_path(WebGPURenderContext* context, const float (*path)[3], u32 n, double decl_twips, u32 flags, u32 style, u32 vertex_count);
 const float* render_webgpu_stroke_snap(WebGPURenderContext* context, const struct StrokeSnapSrc* src, u32 transform_id, u32* out_n);

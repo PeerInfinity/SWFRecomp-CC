@@ -672,11 +672,11 @@ typedef struct MovieEntry {
 	const u32*   fill_run_data_ptr;       // u32[fill_run_count][6]
 	size_t       fill_run_count;
 	const u32*   stroke_path_data_ptr;    // u32[stroke_run_count][5]
-	// The same for glyphs at quality=LOW (tag.c lowq_glyph_tables).
+	// The same for glyphs (tag.c lowq_glyph_tables).
 	const u32*   glyph_low_data_ptr;      // u32[glyph_low_count][1 + 2 * tiers]
 	size_t       glyph_low_count;
-	const u32*   glyph_path_index_ptr;    // u32[glyph_low_count][2], NULL unless LOW
-	const float* glyph_path_data_ptr;     // float[][3], NULL unless LOW
+	const u32*   glyph_path_index_ptr;    // u32[glyph_low_count][2], NULL in a build without scan
+	const float* glyph_path_data_ptr;     // float[][3], the same
 } MovieEntry;
 
 // Find a pre-compiled movie entry by filename (defined in movie_registry.c when HAS_CHILD_MOVIES)

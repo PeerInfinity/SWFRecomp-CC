@@ -1554,7 +1554,7 @@ namespace SWFRecomp
 						  << "{" << endl
 						  << (current_glyph ? glyph_low_data.str() : "\t{ 0 }\n")
 						  << "};" << endl
-						  << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1" << endl
+						  << "#if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || defined(OFFSCREEN_RENDER) || (HIGH_SCAN + 0)" << endl
 						  << "u32 glyph_path_index[" << to_string(current_glyph ? current_glyph : 1) << "][2] =" << endl
 						  << "{" << endl
 						  << (current_glyph ? glyph_path_index.str() : "\t{ 0 }\n")

@@ -2158,12 +2158,11 @@ def generate_image_movie_file(child_swf_name, build_dir, image_width, image_heig
 # (SWFRecomp/src/swf.cpp) puts around each.
 _SCAN_GUARD = ("(defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || defined(OFFSCREEN_RENDER)"
                " || (HIGH_SCAN + 0)")
-_LOW_GUARD = "defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1"
 CHILD_ARRAY_GUARDS = {
     "fill_run_data": _SCAN_GUARD,
     "stroke_path_data": _SCAN_GUARD,
-    "glyph_path_index": _LOW_GUARD,
-    "glyph_path_data": _LOW_GUARD,
+    "glyph_path_index": _SCAN_GUARD,
+    "glyph_path_data": _SCAN_GUARD,
 }
 
 

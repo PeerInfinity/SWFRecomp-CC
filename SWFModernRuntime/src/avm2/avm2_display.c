@@ -22522,10 +22522,10 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 // (MAX_DYNAMIC_RECTS / MAX_DYNAMIC_VERTICES, render_webgpu.c) used to truncate
 // a dense page of text mid-word.
 // `nfloats` is the x,y pair count * 2 (the batch grows in floats).
-#if MSAA_SAMPLES == 1
-// quality=LOW: the batch's glyphs as raw paths, each {7, pen x, pen y} then its
+#ifdef LOWQ_RAW_PATH
+// LOW, and HIGH with HIGH_SCAN: the batch's glyphs as raw paths, each {7, pen x, pen y} then its
 // outline in field-local twips, for the scan rasteriser (render_webgpu.c
-// lowq_scan_glyphs).
+// lowq_scan_glyphs, hqs_glyph_run).
 static float (*g_avm2_glyph_raw)[3];
 static uint32_t g_avm2_glyph_raw_n, g_avm2_glyph_raw_cap;
 static int g_avm2_glyph_raw_ok;   // every glyph of the batch is in it
@@ -22560,7 +22560,12 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	const uint32_t a = fd->glyph_path_start[gl->glyph], b = fd->glyph_path_start[gl->glyph + 1];
 	const uint32_t first = g_avm2_glyph_raw_n == 0;
 	const uint32_t lead = first && g_avm2_glyph_origin != NULL, adv = g_avm2_glyph_adv != 0;
-	const uint32_t need = g_avm2_glyph_raw_n + adv + lead + (b - a) + 1;
+#if MSAA_SAMPLES > 1
+	const uint32_t units = adv ? 0 : 2;   // HIGH: the outline as it is, and its matrix
+#else
+	const uint32_t units = 0;
+#endif
+	const uint32_t need = g_avm2_glyph_raw_n + adv + lead + units + (b - a) + 1;
 	if (need > g_avm2_glyph_raw_cap)
 	{
 		float (*p)[3] = (float (*)[3]) realloc(g_avm2_glyph_raw, (size_t) need * 2 * sizeof(*p));
@@ -22580,10 +22585,18 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 		(*o)[0] = 9.0f; (*o)[1] = g_avm2_glyph_origin[0]; (*o)[2] = g_avm2_glyph_origin[1];
 		o++;
 	}
+	if (units)
+	{
+		(*o)[0] = 11.0f; (*o)[1] = (float) gl->scale; (*o)[2] = 0.0f;
+		o++;
+		(*o)[0] = 12.0f; (*o)[1] = 0.0f; (*o)[2] = (float) gl->scale;
+		o++;
+	}
 	(*o)[0] = 7.0f; (*o)[1] = (float) gx; (*o)[2] = (float) gl->y_twips;
 	for (uint32_t i = a; i < b; i++)
 	{
 		o++;
+		if (units) { memcpy(*o, fd->glyph_path[i], sizeof(*o)); continue; }
 		(*o)[0] = fd->glyph_path[i][0];
 		(*o)[1] = (float) (gx + (double) gl->scale * fd->glyph_path[i][1]);
 		(*o)[2] = (float) ((double) gl->y_twips + (double) gl->scale * fd->glyph_path[i][2]);
@@ -22595,7 +22608,7 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 static void avm2_flush_glyph_batch(const float* v, uint32_t nfloats,
                                    uint32_t color, uint32_t xid, uint32_t cxid)
 {
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 	const uint32_t raw_n = g_avm2_glyph_raw_ok ? g_avm2_glyph_raw_n : 0;
 	g_avm2_glyph_raw_n = 0;
 	g_avm2_glyph_raw_ok = 1;
@@ -22618,7 +22631,7 @@ static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
 
 	float* batch = NULL;
 	uint32_t bn = 0, bcap = 0, bcolor = 0;
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 	g_avm2_glyph_raw_n = 0;
 	g_avm2_glyph_raw_ok = 1;
 #endif
@@ -22626,7 +22639,7 @@ static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
 
 	for (uint32_t gi = 0; gi < n; gi++)
 	{
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 		avm2_glyph_late(gl, gi);
 #endif
 		const Avm2FontData* fd = gl[gi].font;
@@ -22689,7 +22702,7 @@ static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
 					}
 					if (need <= bcap)
 					{
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 						avm2_glyph_raw_add(&gl[gi]);
 #endif
 						for (int i = 0; i < nt; i++)
@@ -22814,9 +22827,14 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 #endif
 		if (has_clip)
 		{
+			float cx = (float) clip[0], cy = (float) clip[1], cw = (float) clip[2], ch = (float) clip[3];
+			if (world->b == 0 && world->c == 0 && !avm2_text_is_device_font(ext->edittext))
+			{
+				renderer_high_text_clip(context, world->a, world->tx, &cx, &cw);
+				renderer_high_text_clip(context, world->d, world->ty, &cy, &ch);
+			}
 			renderer_begin_clip_mask(context);
-			renderer_draw_rect(context, (float) clip[0], (float) clip[1],
-			                   (float) clip[2], (float) clip[3],
+			renderer_draw_rect(context, cx, cy, cw, ch,
 			                   1.0f, 1.0f, 1.0f, 1.0f, xid, 0);
 			renderer_end_clip_mask(context);
 		}
@@ -22845,7 +22863,7 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 			uint32_t gcx = 0;
 			avm2_text_slots(&gworld, alpha, &gxid, &gcx);
 		}
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 		g_avm2_glyph_low = !avm2_text_is_device_font(ext->edittext);
 		g_avm2_glyph_adv = avm2_text_advanced(ext->edittext);
 		g_avm2_glyph_field = 1;
@@ -22854,7 +22872,7 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 		                      && avm2_render_device_ft(gl, n, &gworld, cxid);
 		if (!clip_empty && !device_ft)
 			avm2_render_glyphs(ctx, gl, n, gxid, cxid);
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 		g_avm2_glyph_low = 0;
 		g_avm2_glyph_adv = 0;
 		g_avm2_glyph_field = 0;
@@ -22905,7 +22923,7 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 	}
 	uint32_t xid = 0, cxid = 0;
 	avm2_text_slots(&tw, alpha, &xid, &cxid);
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 	const double det = tw.a * tw.d - tw.b * tw.c;
 	float origin[2] = { 0.0f, 0.0f };
 	if (st->has_matrix && fabs(det) > 1e-12)
@@ -22919,7 +22937,7 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 	g_avm2_glyph_adv = (int) st->aa_advanced;
 #endif
 	avm2_render_glyphs(ctx, gl, n, xid, cxid);
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 	g_avm2_glyph_origin = NULL;
 	g_avm2_glyph_low = 0;
 	g_avm2_glyph_adv = 0;

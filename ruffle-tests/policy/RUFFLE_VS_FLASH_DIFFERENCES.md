@@ -2448,7 +2448,7 @@ Edge levels are therefore sixteenths, cut: 15, 31, 47 and so on. Ruffle takes 4 
 - **Evidence:** the Flash golden of `avm2/graphics_draw_triangles` has 0 channels off with this rule, and 19 with exact crossings in x. The report,
   `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/w4-high-raster-report.md`, lists 87 pictures with a Flash golden: 78 get closer.
 - **Two fills of one shape** share no pixel by blending: every sub-pixel belongs to the topmost one.
-- **Not matched:** text at HIGH (the same grid moved rows away from Flash), the edges of masks, and the fills of loaded movies.
+- **Mask edges and embedded text** are on the same grid since s33 (text: below).
 - **Cached objects** (cacheAsBitmap) go through a transparent surface in Flash, which cuts coverage x colour to a whole level before the composite.
   We draw them straight to the stage and cut the alpha the same way: `visual/cache_as_bitmap/avm1_color` and `avm2/bitmapdata_draw_cab_quality` are exact.
 - **`regression/avm2_parent_child_render`** had Ruffle's picture as its golden; it has Flash Player 32's now (Linux, `direct_shot.py`, HIGH;
@@ -2532,3 +2532,15 @@ We do both for a DefineFont4 face of the movie. The `ideographic*` baselines sti
 `visual/filters/displacement_map_scales_with_screen`: when the window scales the stage by `s`, FP32 stretches a map `w` px wide over `w * s + 1` device px, Ruffle over `w * s`. Known at scale 2 only, on Linux only. Capture:
 `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-pixel-tail/displacement_map_scales_with_screen.lnx.png` (window resized just before the grab, quality low).
 Ours has 0 channels off it; the golden, Ruffle's, has 2,615 above the test's tolerance, so the row fails until its golden is replaced. **Decision:** match Flash.
+
+## s33 Embedded text at quality=HIGH (2026-12-25)
+
+Flash puts embedded text on the 4 x 4 grid of its fills: the text object's origin, the pen from there and the outline from the pen each round to 1/4 px, ties to even. Ruffle draws glyphs with
+4 samples at their exact place. **Decision:** match Flash (`hqs_glyph_run` in `render_webgpu.c`), in graded builds.
+
+- **Evidence:** `regression/avm2_text_high`, a Flash Player 32 picture (the same on Linux and Windows; `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/pre-launch-oracles/high_text/`): plain text over the stage colour has no pixel off.
+- **The outline's scale is single precision** and is applied first (font units to twips, then to 1/4 px): it decides the ties, and all 16 pixels that were left with exact ties.
+- **The cut** to a whole level needs the ground. Ours assumes the stage colour, so paint over another colour can be one level off.
+- **Letters that share a pixel** are one shape: their sub-pixels add up.
+- **"Advanced" text** has the same pixels at HIGH as at LOW.
+- **Not matched:** text drawn by `BitmapData.draw`, and the exact place of "advanced" glyphs.

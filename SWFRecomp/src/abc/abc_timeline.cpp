@@ -2374,7 +2374,7 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			out << "static const uint32_t font_" << i << "_contour_start[] = { ";
 			for (auto v : fd.glyph_contour_start) out << v << ", ";
 			out << "};\n";
-			out << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
+			out << "#if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || defined(OFFSCREEN_RENDER) || (HIGH_SCAN + 0)\n"
 			    << "static const float font_" << i << "_path[][3] = { ";
 			for (auto& v : fd.glyph_path)
 				out << "{" << v[0] << "," << v[1] << "," << v[2] << "}, ";
@@ -2410,7 +2410,7 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 				out << ", font_" << i << "_pts, font_" << i << "_pt_start"
 				    << ", font_" << i << "_contour_ends"
 				    << ", font_" << i << "_contour_start\n"
-				    << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
+				    << "#if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || defined(OFFSCREEN_RENDER) || (HIGH_SCAN + 0)\n"
 				    << "\t, .glyph_path = font_" << i << "_path"
 				    << ", .glyph_path_start = font_" << i << "_path_start"
 				    << ", .zones = " << fd.zones << "\n"
