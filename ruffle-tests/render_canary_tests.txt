@@ -1170,3 +1170,7 @@ regression/avm1_clip_blends_low                     # made clips as placed ones 
 regression/avm1_clip_blends_high                    # the same, HIGH               1 cmp
 regression/avm1_cached_drawn_snap_low               # cached clips on fractions    1 cmp
 regression/avm1_cached_drawn_snap_high              # the same, HIGH               1 cmp
+# s33: a glyph whose outline starts at the origin without a MoveTo; static text and a field.
+# tier=1
+regression/avm1_glyph_from_origin_high                 # Flash golden, HIGH            1 cmp
+regression/avm1_glyph_from_origin_low                  # the same, LOW                 1 cmp

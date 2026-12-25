@@ -9754,9 +9754,19 @@ namespace SWFRecomp
 				std::vector<float> morph_end_widths_buf;
 				std::vector<std::array<float, 3>> morph_end_geo_buf;
 
+				bool glyph_path_begun = false;
+
 				auto emitPath = [&](float cmd, float a, float b) {
 					if (is_font && glyph_low_tol < 0.0f && cmd >= 2.0f)
 					{
+						// An outline that starts at the origin may leave its MoveTo out. The
+						// scan converter (render_webgpu.c lqs_path) wants one first.
+						if (!glyph_path_begun && cmd != 5.0f)
+						{
+							glyph_path_data << "\t{5.0f, 0.0f, 0.0f},\n";
+							current_glyph_path++;
+						}
+						glyph_path_begun = true;
 						glyph_path_data << "\t{" << std::fixed << std::setprecision(1)
 						                << cmd << "f, " << a << "f, " << b << "f},\n";
 						current_glyph_path++;

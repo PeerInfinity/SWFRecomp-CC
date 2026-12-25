@@ -1,0 +1,8 @@
+num_ticks = 1
+
+# Golden: Flash Player 32. The movie: avm1_glyph_from_origin_high/create_test_swf.py.
+[image_comparisons.output]
+tolerance = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }
