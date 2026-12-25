@@ -5560,7 +5560,22 @@ static void ng_compose_root_under(SWFAppContext* app_context, DisplayObject* obj
 	compose_children(app_context, obj->ng_under, 0, ident, NULL, 0);
 }
 
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+static void render_single_object_in(SWFAppContext* app_context, DisplayObject* obj);
+// Flash LOW draws a cached entry, and one with an opaqueBackground, in one band
+// (render_webgpu.c lowq_scan_band; FP32, regression/cached_disc_low). The entries
+// that reach here have no mark in their matrix for it.
 static void render_single_object(SWFAppContext* app_context, DisplayObject* obj)
+{
+	const int own_bitmap = obj->cache_as_bitmap || obj->opaque_bg_set;
+	if (own_bitmap) renderer_hq_cached(1);
+	render_single_object_in(app_context, obj);
+	if (own_bitmap) renderer_hq_cached(-1);
+}
+#else
+#define render_single_object_in render_single_object
+#endif
+static void render_single_object_in(SWFAppContext* app_context, DisplayObject* obj)
 {
 	if (cxform_forces_invisible(app_context, obj->cxform_id)) return;
 #ifndef NO_GRAPHICS

@@ -6673,8 +6673,8 @@ static u32 lowq_scan_style(void)
 // Flash draws a cacheAsBitmap object into its own bitmap, which is one band, not
 // the stage's 16 strips: the disc of regression/cached_button_low is exact
 // without them, 4 px off with. lqs_cached > 0 in a cached AVM2 subtree
-// (render_webgpu_hq_cached); a cached AVM1 one is marked in its matrices (tag.c
-// cab_snap_in_place, m[11]).
+// or root AVM1 entry (render_webgpu_hq_cached); a nested AVM1 one is marked in its
+// matrices (tag.c cab_snap_in_place, m[11]).
 static int lqs_cached = 0;
 static int lqs_one_band = 0;   // for the draw being scanned
 
@@ -13309,7 +13309,7 @@ void render_webgpu_composite_alpha_mask(WebGPURenderContext* ctx)
 static const char* displace_wgsl =
 	"struct DParams {\n"
 	"  color: vec4f,\n"      // mode 3 colour, straight rgb + alpha
-	"  comp: vec4f,\n"       // x=componentX, y=componentY, z=mode, w=unused
+	"  comp: vec4f,\n"       // x=componentX, y=componentY, z=mode, w=1 if the window scales
 	"  rect: vec4f,\n"       // xy = rect origin (texture px), zw = rect size (px)
 	"  mapinfo: vec4f,\n"    // xy = map size (px), zw = mapPoint (stage px)
 	"  misc: vec4f,\n"       // xy = viewscale, zw = scaleX/scaleY
@@ -13390,9 +13390,12 @@ static const char* displace_wgsl =
 	"    return vec4f(0.0, 0.0, 0.0, 0.0);\n"
 	"  }\n"
 	"  let vs = p.misc.xy;\n"
-	// ruffle: map_uv = (source_pos - offset) / viewscale / map_size.
-	"  let mu = (local.x - p.mapinfo.z) / vs.x / p.mapinfo.x;\n"
-	"  let mv = (local.y - p.mapinfo.w) / vs.y / p.mapinfo.y;\n"
+	// ruffle: map_uv = (source_pos - offset) / viewscale / map_size. When the window
+	// scales the stage, Flash stretches the map over one device px more than that:
+	// past the middle of the map its cells begin one px late (Flash Player 32,
+	// visual/filters/displacement_map_scales_with_screen).
+	"  let mu = (local.x - p.mapinfo.z) / (vs.x * p.mapinfo.x + p.comp.w);\n"
+	"  let mv = (local.y - p.mapinfo.w) / (vs.y * p.mapinfo.y + p.comp.w);\n"
 	"  var cv = vec2f(128.0, 128.0);\n"
 	"  if (mu >= 0.0 && mu <= 1.0 && mv >= 0.0 && mv <= 1.0) {\n"
 	"    let mw = i32(p.mapinfo.x);\n"
@@ -13560,6 +13563,7 @@ void render_webgpu_run_displacement(WebGPURenderContext* ctx,
 	float params[24] = {0};
 	params[0] = cr; params[1] = cg; params[2] = cb; params[3] = ca;
 	params[4] = (float)comp_x; params[5] = (float)comp_y; params[6] = (float)mode;
+	params[7] = viewscale != 1.0f ? 1.0f : 0.0f;
 	params[8] = rect_x; params[9] = rect_y; params[10] = rect_w; params[11] = rect_h;
 	params[12] = (float)map_w; params[13] = (float)map_h;
 	params[14] = map_point_x; params[15] = map_point_y;

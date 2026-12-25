@@ -2526,3 +2526,9 @@ AVM1 text now takes the exact byte on every path, not only when skewed (the s29 
 `visual/definefont4` (`golden-provenance/visual__definefont4__output.png`, Linux and Windows alike): FP32 breaks the 657 px paragraph at the 406 px that TLF asks for, and TLF puts the first baseline one ascent
 below the frame's top, which it computes from `getBaselinePosition("ascent")`. In Ruffle `createTextLine` breaks at separators only and `getBaselinePosition` is a stub that returns 0.
 We do both for a DefineFont4 face of the movie. The `ideographic*` baselines still return 0 (unverified). **Decision:** match Flash.
+
+## s33 A displacement map in a scaled window reaches one pixel further (2026-12-25)
+
+`visual/filters/displacement_map_scales_with_screen`: when the window scales the stage by `s`, FP32 stretches a map `w` px wide over `w * s + 1` device px, Ruffle over `w * s`. Known at scale 2 only, on Linux only. Capture:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-pixel-tail/displacement_map_scales_with_screen.lnx.png` (window resized just before the grab, quality low).
+Ours has 0 channels off it; the golden, Ruffle's, has 2,615 above the test's tolerance, so the row fails until its golden is replaced. **Decision:** match Flash.

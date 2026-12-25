@@ -24485,8 +24485,25 @@ static float avm2_render_layer_group(Avm2Context* ctx, Avm2Object* obj,
 static int g_avm2_tsnap_off;          // > 0 inside a cached / filtered subtree
 static double g_avm2_tsnap_acc[2];    // ancestors' snap shift (twips)
 static double g_avm2_tsnap_origin[2]; // s30 prototype: parent world translation (twips)
+// What mat_mul rounded off the translation of parent * local. Flash LOW decides
+// the snap before that rounding, in AVM2 as in AVM1 (tag.c lowq_tsnap_delta; FP32,
+// regression/lowq_avm2_twip_round). 0 for a parent off the twip grid, and at HIGH.
+static void avm2_tsnap_rest(const Mat* parent, const Mat* local, const Mat* world, double rest[2])
+{
+	rest[0] = rest[1] = 0.0;
+#if MSAA_SAMPLES == 1
+	if (parent->tx != nearbyint(parent->tx) || parent->ty != nearbyint(parent->ty)) return;
+	const double x = (double) ((float) parent->a * (float) local->tx + (float) parent->c * (float) local->ty) + parent->tx - world->tx;
+	const double y = (double) ((float) parent->b * (float) local->tx + (float) parent->d * (float) local->ty) + parent->ty - world->ty;
+	if (fabs(x) <= 0.5) rest[0] = x;
+	if (fabs(y) <= 0.5) rest[1] = y;
+#else
+	(void) parent; (void) local; (void) world;
+#endif
+}
+
 static void avm2_lowq_tsnap(Avm2Object* obj, const Avm2DisplayObjectExt* ext,
-                            Mat* world)
+                            Mat* world, const double rest[2])
 {
 	extern int lowq_tsnap_on(void);   // tag.c
 	if (!lowq_tsnap_on() || ext->is_stage) return;
@@ -24500,11 +24517,11 @@ static void avm2_lowq_tsnap(Avm2Object* obj, const Avm2DisplayObjectExt* ext,
 	if (avm2_is_bitmap_cached(obj, ext)) { g_avm2_tsnap_off++; return; }
 	double vs = (context != NULL && context->stage_scale > 0.0f)
 	          ? (double) context->stage_scale : 1.0;
-	double tx = world->tx / 20.0 * vs, ty = world->ty / 20.0 * vs;
+	double tx = (world->tx + rest[0]) / 20.0 * vs, ty = (world->ty + rest[1]) / 20.0 * vs;
 	if (!isfinite(tx) || !isfinite(ty) || fabs(tx) > 1e8 || fabs(ty) > 1e8) return;
 	extern double lowq_tsnap_delta_px(double t, double o, int have_o);   // tag.c
-	double dx = lowq_tsnap_delta_px(tx, g_avm2_tsnap_origin[0] / 20.0 * vs, 1) * 20.0 / vs;
-	double dy = lowq_tsnap_delta_px(ty, g_avm2_tsnap_origin[1] / 20.0 * vs, 1) * 20.0 / vs;
+	double dx = lowq_tsnap_delta_px(tx, g_avm2_tsnap_origin[0] / 20.0 * vs, 1) * 20.0 / vs + rest[0];
+	double dy = lowq_tsnap_delta_px(ty, g_avm2_tsnap_origin[1] / 20.0 * vs, 1) * 20.0 / vs + rest[1];
 	world->tx += dx;
 	world->ty += dy;
 	g_avm2_tsnap_acc[0] += dx;
@@ -24745,7 +24762,12 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 	double tsnap_saved_acc[2] = { g_avm2_tsnap_acc[0], g_avm2_tsnap_acc[1] };
 	g_avm2_tsnap_origin[0] = parent_world->tx;   // s30 w1-lowq-residues prototype
 	g_avm2_tsnap_origin[1] = parent_world->ty;
-	if (!turned && !flat_root) avm2_lowq_tsnap(obj, ext, &world);   // s29 w2-lowq-tsnap
+	if (!turned && !flat_root)   // s29 w2-lowq-tsnap
+	{
+		double rest[2];
+		avm2_tsnap_rest(parent_world, &local, &world, rest);
+		avm2_lowq_tsnap(obj, ext, &world, rest);
+	}
 	// s27: a LAYER group's own alpha is applied at its composite instead.
 	int lga_own = (obj == g_avm2_lga_strip);
 	if (lga_own) g_avm2_lga_strip = NULL;

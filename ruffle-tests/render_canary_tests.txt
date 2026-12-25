@@ -1032,6 +1032,8 @@ stage3d/scissor_rectangle                           # scissor                   
 # s33 w1-pixel-tail: a cacheAsBitmap object at LOW: one band, whole-px background (tag.c cab_bg_whole_px).
 # tier=1
 regression/cached_button_low                        # exact against Flash Player 32  1 cmp
+regression/cached_disc_low                          # one band on the root (tag.c)  1 cmp
+regression/lowq_avm2_twip_round                     # avm2_tsnap_rest               1 cmp
 # s33 w1-high-loaded-fills: shapes, text and a button of a loaded movie at HIGH and LOW (render_webgpu.c scan_tables_join).
 # tier=1
 import_assets/avm1_imports_avm1                     # an imported shape, HIGH       1 cmp
