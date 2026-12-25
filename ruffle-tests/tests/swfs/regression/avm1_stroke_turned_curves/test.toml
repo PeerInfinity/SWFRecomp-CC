@@ -6,9 +6,10 @@
 # twips wide at 30 degrees, which Flash draws narrower.
 num_ticks = 1
 
+# s33 w2-arc-joins: budgets lowered to our outliers (width of a turned stroke, render_webgpu.c stroke_scaled_px).
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 717
+max_outliers = 9
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

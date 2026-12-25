@@ -1068,3 +1068,8 @@ visual/definefont4                                  # TLF text: wrap, pen, glyph
 # s33 w1-high-text: embedded text at HIGH (render_webgpu.c hqs_glyph_run); AVM1 fields that are exact against Flash Player 32.
 # tier=1
 regression/avm2_text_high                           # sizes, pens, turned, scaled   1 cmp
+# s33 w2-arc-joins: arcs of round joins and caps, width of turned strokes (render_webgpu.c lqs_sin, stroke_scaled_px).
+# tier=1
+regression/avm2_arc_joins_high                      # exact, HIGH                   1 cmp
+regression/avm2_arc_joins_low                       # exact, LOW                    1 cmp
+regression/avm1_turned_widths_high                  # plain and hinted, HIGH        1 cmp

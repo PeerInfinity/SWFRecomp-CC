@@ -2,13 +2,13 @@
 # the Windows one; SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/
 # wave-1-captures/after-wave-3/low_wide_joins).
 # 24 round joins 80 to 200 px wide and 232 small curves that bend by 8.5 to 15.5 px
-# (render_webgpu.c lqs_thick_halve, lqs_fan). The curves match. Budget = the measured
-# residual, all in the joins: control points of their arcs that are 1 px off.
+# (render_webgpu.c lqs_thick_halve, lqs_fan). All match.
 num_ticks = 1
 
+# s33 w2-arc-joins: budgets lowered to our outliers (control points of arcs, render_webgpu.c lqs_sin).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 531
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

@@ -4,13 +4,14 @@ num_ticks = 1
 # third of a pixel at the bottom of the loop.
 # s33 w1-high-curves: budgets re-pinned to our outliers; the strokes are scanned as Flash
 # scans them (render_webgpu.c lqs_*), so what is left is named in that report.
+# s33 w2-arc-joins: budgets lowered to our outliers (control points of arcs, render_webgpu.c lqs_sin).
 [[image_comparisons.output.checks]]
 tolerance = 16
-max_outliers = 1368
+max_outliers = 22
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 148
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

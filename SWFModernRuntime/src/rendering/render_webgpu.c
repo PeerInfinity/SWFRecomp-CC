@@ -5903,7 +5903,7 @@ static int lqs_sort(void)
 
 // Flash does not close the contour of a timeline fill: a row that an open one
 // crosses an odd number of times is filled up to the right end of the region being
-// redrawn (from_gnash/misc-ming.all/shape_test, Flash Player 32, LOW). That region is
+// redrawn (from_gnash/misc-ming.all/shape_test, Flash Player 32, LOW and HIGH). That region is
 // not known here; it holds at least the shape's own box, whose right side this is
 // (lqs_path). INT_MIN = refuse an open contour.
 static int lqs_open_x = INT_MIN;
@@ -6104,14 +6104,11 @@ static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const doub
 	for (; lo < lqs_part_n && lqs_part[lo].key == key; lo++)
 		if (!lqs_edges(path, lqs_part[lo].from, lqs_part[lo].to, lqs_part[lo].x, lqs_part[lo].y,
 		               lqs_part[lo].w, 0, k)) return 0;
-	if (!lqs_high)
-	{
-		double right = -1.0e6;
-		for (u32 i = 0; i < n; i++)
-			if (path[i][0] == 2.0f || path[i][0] == 4.0f || path[i][0] == 5.0f)
-				right = fmax(right, k[0] * path[i][1] + k[1] * path[i][2] + k[2]);
-		if (right < 1.0e6) lqs_open_x = (int) lqs_pt(right, k[2], lqs_stage_o[0]);
-	}
+	double right = -1.0e6;
+	for (u32 i = 0; i < n; i++)
+		if (path[i][0] == 2.0f || path[i][0] == 4.0f || path[i][0] == 5.0f)
+			right = fmax(right, k[0] * path[i][1] + k[1] * path[i][2] + k[2]);
+	if (right < 1.0e6) lqs_open_x = (int) lqs_pt(right, k[2], lqs_stage_o[0]);
 	return 1;
 }
 
@@ -6136,11 +6133,13 @@ static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const doub
 //   - the side offset T is h times the normal of that direction, rounded;
 //   - a curve that bends enough is halved (lqs_thick_halve),
 //     then each side is ONE quadratic between the moved end points (lqs_offset_ctl);
-//   - a round cap is four arcs from T to -T, a round join ceil(sweep / 45 degrees)
-//     equal arcs between the T of its two legs. The control points of arcs of
-//     angle p lie on the circle of radius round(h / cos(p / 2)), half an arc
-//     from the angle of T (the rounded one), and round to whole px; two arcs meet
-//     at the floored midpoint of their control points;
+//   - a round cap is four arcs from T to -T, a round join one arc for
+//     every 45 degrees of its sweep, begun ones too, the sweep cut to whole
+//     degrees first (45.6 is one arc, 46.1 two), between the T of its two legs.
+//     The control points of arcs of angle p lie on the circle of radius
+//     round(h / cos(p / 2)), half an arc from the angle of T (the rounded one),
+//     and round to whole px; sine and cosine are read from a table (lqs_sin). Two
+//     arcs meet at the floored midpoint of their control points;
 //   - ends at most 4 px apart get no arc: a join is a bevel, a cap is flat
 //     (every join and most caps at h = 2; joins below 64 degrees at h = 4);
 //   - a square cap is T turned by exactly 90 degrees; the tip of a mitre is where
@@ -6175,11 +6174,31 @@ static void lqs_pen(int W, double dx, double dy, double a[2], double b[2])
 	a[0] = -rx; a[1] = -ry; b[0] = r * rx; b[1] = r * ry;
 }
 
-// c + h * (cos a, sin a), the offset rounded in place.
+// Flash's sine, in 16.16: a table with one entry per quarter degree, read between two
+// entries at a QUARTER of the way it should (what is left of the angle is in degrees, not
+// in quarter degrees). The angle is folded into 0 .. 90 degrees first; a cosine is the
+// sine of the angle's complement. Between two entries the value is up to 0.003 too small,
+// so points of a circle lie a little inside it. That the entries are rounded up and the
+// result down rests on five arcs whose points are ties but for 1/65536. Every arc of
+// regression/avm2_arc_joins_high and avm2_arc_joins_low, and the caps of
+// avm2_stroke_curve_scale_s16_w16_k1 (Flash Player 32).
+static double lqs_sin(double a)
+{
+	#define LQS_TAB(i) ceil(sin((i) * (LQS_PI / 720.0)) * 65536.0 - 1e-6)
+	double q = fmod(a * (720.0 / LQS_PI), 1440.0), s = 1.0;   // quarter degrees
+	if (q < 0.0) q += 1440.0;
+	if (q >= 720.0) { q -= 720.0; s = -1.0; }
+	if (q > 360.0) q = 720.0 - q;
+	const double i = floor(q + 1e-6), f = fmax(q - i, 0.0), v = LQS_TAB(i);
+	return s * floor(v + (LQS_TAB(i + 1.0) - v) * 0.25 * f) / 65536.0;
+	#undef LQS_TAB
+}
+
+// c + h * (cos a, sin a), rounded in place, half up.
 static void lqs_arc_pt(double cx, double cy, double h, double a, double out[2])
 {
-	out[0] = lqs_rhe(cx + h * cos(a));
-	out[1] = lqs_rhe(cy + h * sin(a));
+	out[0] = floor(cx + h * lqs_sin(a + 0.5 * LQS_PI) + 0.5);
+	out[1] = floor(cy + h * lqs_sin(a) + 0.5);
 }
 
 // n arcs around (cx, cy), from offset A to offset B over sweep (signed), as a part of
@@ -6189,7 +6208,7 @@ static void lqs_fan(double cx, double cy, double h, const double A[2], const dou
 {
 	const int w = sweep > 0.0 ? 1 : -1;
 	const double a0 = atan2(A[1], A[0]);
-	const double R = lqs_rhe(h / cos(0.5 * sweep / n));
+	const double R = lqs_rhe(h / lqs_sin(0.5 * LQS_PI - fabs(0.5 * sweep / n)));
 	double p[2] = { p0[0], p0[1] }, c[2], d[2] = { 0.0, 0.0 }, q[2];
 	lqs_arc_pt(cx, cy, R, a0 + sweep * 0.5 / n, c);
 	for (int i = 1; i <= n; i++)
@@ -6206,7 +6225,7 @@ static void lqs_fan(double cx, double cy, double h, const double A[2], const dou
 	}
 }
 
-typedef struct { double x0, y0, cx, cy, x1, y1; int curve; } LqsSeg;
+typedef struct { double x0, y0, cx, cy, x1, y1; int curve; int mid; double mx, my; } LqsSeg;
 
 // Directions at the two ends: [0], [1] the true one, [2], [3] the one a thick
 // stroke is offset from (a straight leg: towards its floored midpoint).
@@ -6219,7 +6238,7 @@ static void lqs_dirs(const LqsSeg* s, double d0[4], double d1[4])
 		if (s->cx != s->x1 || s->cy != s->y1) { d1[0] = s->x1 - s->cx; d1[1] = s->y1 - s->cy; }
 	}
 	d0[2] = d0[0]; d0[3] = d0[1]; d1[2] = d1[0]; d1[3] = d1[1];
-	const double hx = floor(0.5 * d0[0]), hy = floor(0.5 * d0[1]);
+	const double hx = s->mid ? s->mx - s->x0 : floor(0.5 * d0[0]), hy = s->mid ? s->my - s->y0 : floor(0.5 * d0[1]);
 	if (s->curve || (hx == 0.0 && hy == 0.0)) return;
 	d0[2] = d1[2] = hx; d0[3] = d1[3] = hy;
 }
@@ -6228,8 +6247,9 @@ static void lqs_dirs(const LqsSeg* s, double d0[4], double d1[4])
 static void lqs_side(const double d[4], double h, double T[2])
 {
 	const double L = sqrt(d[2] * d[2] + d[3] * d[3]);
-	T[0] = L > 0.0 ? lqs_rhe(h * d[3] / L) : 0.0;
-	T[1] = L > 0.0 ? lqs_rhe(-h * d[2] / L) : 0.0;
+	// d is whole, so a tie is exact: 5.4999 is 5 (3 px at 57 degrees).
+	T[0] = L > 0.0 ? rint(h * d[3] / L) : 0.0;
+	T[1] = L > 0.0 ? rint(-h * d[2] / L) : 0.0;
 }
 
 // One piece of a segment's outline: the left side p0 + a[0] .. p1 + a[1], the
@@ -6268,7 +6288,7 @@ static void lqs_halves(const LqsSeg* s, LqsSeg* a, LqsSeg* b)
 	const double lx = floor(0.5 * (s->x0 + s->cx)), ly = floor(0.5 * (s->y0 + s->cy));
 	const double rx = floor(0.5 * (s->cx + s->x1)), ry = floor(0.5 * (s->cy + s->y1));
 	const double mx = floor(0.5 * (lx + rx)), my = floor(0.5 * (ly + ry));
-	const LqsSeg p = { s->x0, s->y0, lx, ly, mx, my, 1 }, q = { mx, my, rx, ry, s->x1, s->y1, 1 };
+	const LqsSeg p = { s->x0, s->y0, lx, ly, mx, my, 1, 0, 0.0, 0.0 }, q = { mx, my, rx, ry, s->x1, s->y1, 1, 0, 0.0, 0.0 };
 	*a = p;
 	*b = q;
 }
@@ -6439,6 +6459,9 @@ static void lqs_join(double x, double y, double x2, double y2, const double din[
 	lqs_side(din, h, A);
 	lqs_side(dout, h, B);
 	A[0] *= o; A[1] *= o; B[0] *= o; B[1] *= o;
+	// Legs that were moved apart are joined round, whatever the stroke's joint style is
+	// (regression/avm1_stroke_seam_caps, Flash Player 32).
+	if (x != x2 || y != y2) join = 0;
 	// The inner side of the outline runs straight from the one leg to the other.
 	const int w = o > 0.0 ? 1 : -1;
 	lqs_line(x - A[0], y - A[1], x2 - B[0], y2 - B[1], -w);
@@ -6452,7 +6475,9 @@ static void lqs_join(double x, double y, double x2, double y2, const double din[
 	const double gx = x + A[0] - x2 - B[0], gy = y + A[1] - y2 - B[1];
 	if (join == 0 && gx * gx + gy * gy > 16.0 && sweep > 1e-9 && sweep < 1.5 * LQS_PI)
 	{
-		const int m = (int) ceil(sweep / (LQS_PI / 4.0) - 1e-6);
+		// One arc per 45 degrees begun, the sweep in WHOLE degrees: 45.61 is still one
+		// arc, 46.09 is two.
+		const int m = ((int) (sweep * (180.0 / LQS_PI) + 1e-6) + 44) / 45;
 		const double p0[2] = { x + A[0], y + A[1] }, p1[2] = { x2 + B[0], y2 + B[1] };
 		lqs_fan(x, y, h, A, p0, p1, o * sweep, m < 1 ? 1 : m);
 		return;
@@ -6516,11 +6541,13 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		X = k[0] * (px) + k[1] * (py) + k[2]; Y = k[3] * (px) + k[4] * (py) + k[5]; \
 		if (!(fabs(X) < 1.0e6) || !(fabs(Y) < 1.0e6)) return 0; \
 		X = lqs_pt(X, k[2], lqs_stage_o[0]); Y = lqs_pt(Y, k[5], lqs_stage_o[1]); \
+		ux = X; uy = Y; \
 		if (lqs_snap_pts) { X = lqs_band(X); Y = lqs_band(Y); } } while (0)
 	#define LQS_JN(X, Y, a, b, ...) lqs_join(X + a[0], Y + a[1], X + b[0], Y + b[1], __VA_ARGS__)
 	const int h = W / 2, join = (int) ((style >> 4) & 3u);
 	const double miter = (double) (style >> 16) / 256.0;
 	double x, y, cx = 0.0, cy = 0.0, first[4] = { 0 }, prev[4] = { 0 }, sx, sy;
+	double ux, uy;   // the last point before pixelHinting moved it
 	double lx = x0, ly = y0;
 	double o0[2] = { 0.0, 0.0 }, of[2] = { 0.0, 0.0 };   // where the snap moved the last leg and the first one
 	int have = 0, any = 0;
@@ -6558,6 +6585,7 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		}
 		if (cmd != 2.0f && cmd != 3.0f && cmd != 4.0f) return 0;
 		double nx, ny;
+		const double ox = ux, oy = uy;
 		LQS_ST(path[i][1], path[i][2], nx, ny);
 		if (cmd == 3.0f) { cx = nx; cy = ny; continue; }
 		double o1[2] = { 0.0, 0.0 };
@@ -6568,9 +6596,21 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 			else if (y == ny) o1[1] = lqs_band(y) - y;
 		}
 		lx = path[i][1]; ly = path[i][2];
-		LqsSeg s = { x + o1[0], y + o1[1], cx, cy, nx + o1[0], ny + o1[1], cmd == 4.0f };
+		LqsSeg s = { x + o1[0], y + o1[1], cx, cy, nx + o1[0], ny + o1[1], cmd == 4.0f, 0, 0.0, 0.0 };
 		if (s.curve && ((cx == x && cy == y) || (cx == nx && cy == ny))) s.curve = 0;
 		if (x == nx && y == ny && !s.curve) continue;
+		if (!s.curve)
+		{
+			// The midpoint (lqs_dirs) is a point of its own. pixelHinting finds it first
+			// and then moves it (Flash Player 32, regression/avm1_turned_widths_high,
+			// lower half). A band that goes to whole px leaves it behind, so a short leg
+			// moved by half a px points a little to the side, and the arcs of its caps
+			// and joins start 1/4 px off (regression/avm1_stroke_join_cap_snap).
+			s.mid = 1;
+			s.mx = floor(0.5 * (ox + ux));
+			s.my = floor(0.5 * (oy + uy));
+			if (lqs_snap_pts) { s.mx = lqs_band(s.mx); s.my = lqs_band(s.my); }
+		}
 		double d0[4], d1[4];
 		lqs_dirs(&s, d0, d1);
 		if (W >= 4)
@@ -6759,12 +6799,25 @@ static int lowq_scan_on(void)
 }
 
 #endif
+// Device width in px of a scaled stroke. Flash works it out in whole quarter px:
+// the declared width along x and along y of v = M*(1,1), the length of that, and
+// that over sqrt(2), each rounded. 8 px turned by diag(1,2) * 45 degrees is 17.75
+// px, not 17.889; 3 px turned by 30 degrees is 2.75 px (Flash Player 32,
+// regression/avm1_turned_widths_high). A uniform upright scale is not changed.
+static double stroke_scaled_px(double decl_twips, const double k[7])
+{
+	const double x = floor(fabs(4.0 * decl_twips * (k[0] + k[1])) + 0.5);
+	const double y = floor(fabs(4.0 * decl_twips * (k[3] + k[4])) + 0.5);
+	return 0.25 * floor(floor(sqrt(x * x + y * y) + 0.5) * sqrt(0.5) + 0.5);
+}
+
 // Device width of timeline stroke run r in px (as hairline_restage).
 static double lowq_scan_run_width(u32 r, const double k[7], double scale)
 {
 	const u32 rf = hairline_run_flags ? hairline_run_flags[r] : 0;
 	const int no_scale = (rf & 6u) == 6u;
 	double s = no_scale ? k[6] : scale;
+	if (hairline_flash_width && (rf & 6u) == 0) return stroke_scaled_px((double) hairline_runs[r][3], k);
 	if (hairline_flash_width && !no_scale)
 	{
 		if (rf & 4u) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
@@ -7156,7 +7209,7 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 		if (f == 6u) s = k[6];
 		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
 		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
-		const double w_px = g_lowq_next.decl * s / 20.0;
+		const double w_px = f == 0 ? stroke_scaled_px(g_lowq_next.decl, k) : g_lowq_next.decl * s / 20.0;
 		int W = ((int) floor(4.0 * w_px + 0.5) + 2) / 4;
 		if (W < 1) W = 1;
 		lowq_scan_begin(ctx);
@@ -7231,7 +7284,7 @@ int render_webgpu_lowq_draw_path(const float (*path)[3], u32 n, int nonzero, dou
 		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
 		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
 		ok = lowq_scan_stroke_on()
-		     && lqs_stroke(path, n, path[0][1], path[0][2], lowq_draw_pen(decl_twips * s / 20.0), style, k)
+		     && lqs_stroke(path, n, path[0][1], path[0][2], lowq_draw_pen(f == 0 ? stroke_scaled_px(decl_twips, k) : decl_twips * s / 20.0), style, k)
 		     && lqs_fill(1);
 	}
 	if (!ok) return -1;
@@ -8233,7 +8286,7 @@ static int hqs_dynamic(WebGPURenderContext* ctx, size_t offset, size_t num_verts
 		if (f == 6u) s = kd[6];
 		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (kd[0] + kd[1]));
 		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (kd[3] + kd[4]));
-		p.w_px = g_lowq_next.decl * s / 20.0;
+		p.w_px = f == 0 ? stroke_scaled_px(g_lowq_next.decl, kd) : g_lowq_next.decl * s / 20.0;
 	}
 	else p.style = p.hinted = 0;
 	const u32 m = g_hqs.m;

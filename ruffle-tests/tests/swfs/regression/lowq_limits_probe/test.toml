@@ -4,12 +4,12 @@ num_ticks = 1
 # SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/
 # wave-1-captures/w2-lowq-strokes/lowq_limits).
 # When a thick curve is halved (render_webgpu.c lqs_thick_halve), three-arc round
-# joins (lqs_fan) and when a cubic is halved. Curves and cubics match. Budget =
-# the measured residual, 24 px (72 channels) in 8 of 96 joins: control points that
-# come out within 0.04 px of a half.
+# joins (lqs_fan) and when a cubic is halved. Curves and cubics match. Every
+# join matches.
+# s33 w2-arc-joins: budgets lowered to our outliers (control points of arcs, render_webgpu.c lqs_sin).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 72
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }
