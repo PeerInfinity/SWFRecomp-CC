@@ -8279,10 +8279,9 @@ uint32_t avm2_cff_mix(uint32_t f, uint32_t b, uint32_t c, uint32_t ink)
 	return cff_mix(f, b, c, ink);
 }
 
-void avm2_cff_alpha(uint32_t rgb, uint8_t out[256])
+void avm2_cff_alpha(uint32_t rgb, uint32_t ink, uint8_t out[256])
 {
-	const double gamma = cff_gamma(rgb);
-	for (int c = 0; c < 256; c++) out[c] = cff_curve((uint8_t) c, gamma);
+	cff_curve(rgb, ink, out);
 }
 
 static void tl_layout_box(Avm2Context* ctx, Avm2TextLineExt* tl,

@@ -367,21 +367,22 @@ static uint32_t cff_mix(uint32_t f, uint32_t b, uint32_t c, uint32_t ink)
 	return cff_out[below + (v >= 0 ? v >> 8 : -((-v + 255) >> 8))];
 }
 
-// Into a surface with an alpha there is nothing opaque to mix with. The coverage then
-// takes the curve of the ink over white: 1.8 for black, 1.6 for red (both FP32, draw() in
-// textline_shaping); other colours by luminance, NOT captured.
-static double cff_gamma(uint32_t rgb)
+// Into a surface with an alpha (a transparent BitmapData, a LAYER, a filter, a cached
+// bitmap) there is nothing opaque to mix with. The coverage then takes one of seven
+// curves, by the brightness .3 r + .6 g + .1 b of the premultiplied ink: they change at
+// .1, .3, .5, .6, .7 and .8. Exact for the 112 inks of textline_cff_steps (FP32).
+static void cff_curve(uint32_t rgb, uint32_t ink, uint8_t out[256])
 {
-	const double lum = (0.299 * (rgb >> 16 & 0xFF) + 0.587 * (rgb >> 8 & 0xFF) + 0.114 * (rgb & 0xFF)) / 255;
-	return 1.8 - 0.2 / 0.299 * lum;
+	static const double gamma[7] = { 1.8, 1.6, 1.1, 1.1, 1.22, 1.36, 1.525 };
+	static const uint32_t bound[6] = { 1, 3, 5, 6, 7, 8 };   // tenths
+	const uint32_t lum = (3 * (rgb >> 16 & 0xFF) + 6 * (rgb >> 8 & 0xFF) + (rgb & 0xFF)) * ink;
+	int k = 0;
+	while (k < 6 && lum >= bound[k] * 255 * 256) k++;
+	for (int c = 0; c < 256; c++)
+		out[c] = (uint8_t) (255 * (k < 3 ? 1 - pow(1 - c / 255.0, 1 / gamma[k]) : pow(c / 255.0, 1 / gamma[k])) + 0.5);
 }
 
 typedef struct { int x, y, w, h; uint8_t* a; } CffCover;   // a: w * h, malloc'ed, NULL = no ink
-
-static uint8_t cff_curve(uint8_t c, double gamma)
-{
-	return (uint8_t) (255 * (1 - pow(1 - c / 255.0, 1 / gamma)) + 0.5);
-}
 
 // 1 = done (c->a may be NULL: no ink), 0 = too large or out of memory. dx, dy: the pen's
 // part of a pixel. turn: applied to the hinted outline, NULL = none. c->a is the plain

@@ -2662,7 +2662,7 @@ uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2Gl
 static uint32_t cff_cover_over(uint32_t dst, uint32_t rgb, uint32_t a)
 {
 	#define CFF_OVER(d, s) ((uint8_t) ((s) + (d) - (((d) * a) >> 8) > 255 ? 255 : (s) + (d) - (((d) * a) >> 8)))
-	#define CFF_INK(c) (a == 255 ? (uint32_t) (c) : ((uint32_t) (c) * a) >> 8)
+	#define CFF_INK(c) (((uint32_t) (c) * a) >> 8)   // full ink too: 255 is 254 (textline_cff_layer)
 	return CMK(CFF_OVER((uint32_t) CR(dst), CFF_INK(CR(rgb))), CFF_OVER((uint32_t) CG(dst), CFF_INK(CG(rgb))),
 	           CFF_OVER((uint32_t) CB(dst), CFF_INK(CB(rgb))), a + ((CA(dst) * (256 - a)) >> 8));
 	#undef CFF_INK
@@ -2685,7 +2685,7 @@ static void bd_raster_textline(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Bit
 		const uint32_t ink = (uint32_t) (fmax(0.0, fmin(256.0, (255.0 * g_bd_cx.m[3] + g_bd_cx.a[3]) * node_alpha * 256.0 / 255.0)) + 0.5);
 		const double m[6] = { wa / 20.0, wb / 20.0, wc / 20.0, wd / 20.0, wtx / 20.0, wty / 20.0 };
 		uint8_t curve[256];
-		avm2_cff_alpha(rgb, curve);
+		avm2_cff_alpha(rgb, ink, curve);
 		for (Avm2GlyphCover c; i < n && avm2_glyph_cover(&gl[i], m, &c); i++)
 			for (int y = c.y < 0 ? -c.y : 0; y < c.h && c.y + y < (int) dst->height; y++)
 				for (int x = c.x < 0 ? -c.x : 0; x < c.w && c.x + x < (int) dst->width; x++)

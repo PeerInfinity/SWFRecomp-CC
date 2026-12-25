@@ -23088,8 +23088,9 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 }
 
 // A renderingMode "cff" line, alike at every quality: runs of equal coverage on the pixel
-// grid. 0 = nothing drawn: no CFF tables, or the frame has no room left.
-static int avm2_render_cff_line(const Avm2GlyphPlacement* gl, uint32_t n, const Mat* world)
+// grid. cached = into the bitmap of a cacheAsBitmap object, which has an alpha.
+// 0 = nothing drawn: no CFF tables, or the frame has no room left.
+static int avm2_render_cff_line(const Avm2GlyphPlacement* gl, uint32_t n, const Mat* world, int cached)
 {
 	if (gl[0].cff == 0) return 0;
 	const double px = ((context != NULL && context->stage_scale > 0.0f) ? (double) context->stage_scale : 1.0) / 20.0;
@@ -23182,24 +23183,39 @@ static int avm2_render_cff_line(const Avm2GlyphPlacement* gl, uint32_t n, const 
 		// The ink blends with what is below it, which takes a copy of the frame; black
 		// needs none, for it is an alpha over any colour. Nor is there one to take inside
 		// a layer: Flash's surface has an alpha there.
-		const float of[4] = { (float) (rgb >> 16) / 255.0f, (float) (rgb >> 8 & 0xFF) / 255.0f, (float) (rgb & 0xFF) / 255.0f, 1.0f };
-		const int layer = rgb != 0 && renderer_begin_text_layer(context);
+		const uint32_t of[3] = { rgb >> 16, rgb >> 8 & 0xFF, rgb & 0xFF };
+		const int stage = !cached && renderer_blend_mode_is_layered(context, 3);   // no layer is open
+		const int layer = stage && rgb != 0 && renderer_begin_text_layer(context);
 		uint8_t curve[256];
 		float rgba[255][4];
-		avm2_cff_alpha(rgb, curve);
+		avm2_cff_alpha(rgb, cached ? 256 : ink, curve);
+		// Each colour takes its own slots below. Once half the pool is gone, lines share
+		// white at each alpha and a colour transform tints it, up to two levels off.
+		uint32_t tint = 0;
+		if (!layer && rgb != 0 && colors < 2560)
+		{
+			const Avm2Cx cur = g_avm2_cur_cx;
+			g_avm2_cur_cx = (Avm2Cx) { { (float) of[0] / 256.0f, (float) of[1] / 256.0f, (float) of[2] / 256.0f, 1.0f }, { 0 } };
+			tint = avm2_alloc_cx_slot();   // 0 = no slot left: the line's own colours
+			g_avm2_cur_cx = cur;
+		}
 		for (u32 i = 0; i < n_pal; i++)
 		{
-			memcpy(rgba[i], of, sizeof(of));
-			if (layer)
+			const uint32_t a = layer ? pal[i] : stage && rgb == 0 ? 255 - avm2_cff_mix(0, 255, pal[i], ink) : curve[pal[i]] * ink >> 8;
+			// Flash cuts the premultiplied ink, at full coverage too. The blend unit takes a
+			// colour of 8 bits: the one whose product with a gives that level, cut (as a
+			// layer does) or rounded, or if there is none, only rounded.
+			for (int k = 0; k < 3; k++)
 			{
-				rgba[i][0] = rgba[i][1] = rgba[i][2] = 1.0f;
-				rgba[i][3] = (float) pal[i] / 255.0f;
+				const uint32_t want = of[k] * a >> 8;
+				uint32_t q = a == 0 ? 0 : (want * 255 + a - 1) / a;
+				if (2 * (q * a - want * 255) >= 255) q--;
+				rgba[i][k] = layer || tint != 0 ? 1.0f : (float) q / 255.0f;
 			}
-			else if (rgb == 0) rgba[i][3] = (float) (255 - avm2_cff_mix(0, 255, pal[i], ink)) / 255.0f;
-			else rgba[i][3] = (float) (curve[pal[i]] * ink >> 8) / 255.0f;
+			rgba[i][3] = (float) a / 255.0f;
 		}
-		const int drawn = renderer_draw_cov_runs(context, xywh, level, runs, &rgba[0][0], n_pal, 0, 0);
-		if (layer) renderer_end_text_layer(context, of[0], of[1], of[2], (float) ink / 256.0f);
+		const int drawn = renderer_draw_cov_runs(context, xywh, level, runs, &rgba[0][0], n_pal, 0, tint);
+		if (layer) renderer_end_text_layer(context, (float) of[0] / 255.0f, (float) of[1] / 255.0f, (float) of[2] / 255.0f, (float) ink / 256.0f);
 		ok = drawn;
 	}
 	free(xywh);
@@ -23214,7 +23230,14 @@ static void avm2_render_textline(Avm2Context* ctx, Avm2Object* obj, const Mat* w
 	const uint32_t n = avm2_textline_collect_glyphs(ctx, obj, &gl);
 	if (n > 0)
 	{
-		if (avm2_render_cff_line(gl, n, world))
+		int cached = 0;
+		for (Avm2Object* o = obj; o != NULL && !cached;)
+		{
+			const Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, o);
+			cached = avm2_is_bitmap_cached(o, e);
+			o = e != NULL ? e->parent : NULL;
+		}
+		if (avm2_render_cff_line(gl, n, world, cached))
 		{
 			heap_free(ctx->app, gl);
 			return;

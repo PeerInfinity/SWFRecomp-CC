@@ -605,7 +605,7 @@ int avm2_glyph_cover(const Avm2GlyphPlacement* gl, const double m[6], Avm2GlyphC
 // The levels of "cff" text (cff_raster.h). mix: f over the opaque level b under the coverage
 // c, ink = 0..256. alpha: c as an alpha for a surface that is not opaque.
 uint32_t avm2_cff_mix(uint32_t f, uint32_t b, uint32_t c, uint32_t ink);
-void avm2_cff_alpha(uint32_t rgb, uint8_t out[256]);
+void avm2_cff_alpha(uint32_t rgb, uint32_t ink, uint8_t out[256]);
 
 // Static text (DefineText/2, the StaticText display object). One placed glyph
 // of a DefineText character, parsed from the tag's GLYPHENTRY runs at recompile
