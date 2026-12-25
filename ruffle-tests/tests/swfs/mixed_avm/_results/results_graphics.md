@@ -1,23 +1,21 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-25 00:32 UTC
+**Date**: 2026-12-25 02:46 UTC
 
-**Git SHA**: `ac363c83e4`
+**Git SHA**: `2ef4a2be87`
 
-**Run Duration**: 1m 8s
+**Run Duration**: 1m 1s
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
 | Total tests | 12 |
-| Passing | **10** (83.3%) |
-| Ruffle-matched | 1 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **11** (91.7%) |
+| Passing | **11** (91.7%) |
 | Failing | 1 |
 | Total expected lines | 79 |
-| Matching lines | 57 (72.2%) |
-| Mismatched lines | 22 |
+| Matching lines | 75 (94.9%) |
+| Mismatched lines | 4 |
 
 ### Failure Breakdown
 
@@ -27,28 +25,21 @@
 
 ## Passing Tests
 
-**10 tests passing**
+**11 tests passing**
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `avm1_doabc` | 1 | 2.0s |  |
-| 2 | `avm1_loads_avm2_doaction` | 2 | 2.3s |  |
-| 3 | `avm1_sprite_sc_ignored` | 3 | 29.0s |  |
-| 4 | `avm2_doaction` | 1 | 4.0s |  |
+| 1 | `avm1_doabc` | 1 | 3.1s |  |
+| 2 | `avm1_loads_avm2_doaction` | 2 | 3.1s |  |
+| 3 | `avm1_sprite_sc_ignored` | 3 | 19.6s |  |
+| 4 | `avm2_doaction` | 1 | 3.1s |  |
 | 5 | `avm2_loads_avm1` | 14 | 3.1s |  |
-| 6 | `avm2_loads_avm1_doabc` | 4 | 4.7s |  |
-| 7 | `avm2_loads_avm1_loads_avm2_doabc` | 3 | 3.8s |  |
-| 8 | `avm2_loads_avm1_loads_into_root` | 2 | 3.1s |  |
-| 9 | `avm2_loads_avm1_v10` | 8 | 4.2s |  |
-| 10 | `avm2_loads_avm1_v9` | 8 | 4.8s |  |
-
-## Ruffle-Matched Tests
-
-**1 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
-
-| # | Test | Our diffs | Ruffle diffs | Duration | Notes |
-|---|------|-----------|--------------|----------|-------|
-| 1 | `avm2_loads_avm1_events` | 18 | 18 | 3.2s |  |
+| 6 | `avm2_loads_avm1_doabc` | 4 | 4.5s |  |
+| 7 | `avm2_loads_avm1_events` | 26 | 4.4s |  |
+| 8 | `avm2_loads_avm1_loads_avm2_doabc` | 3 | 4.8s |  |
+| 9 | `avm2_loads_avm1_loads_into_root` | 2 | 4.6s |  |
+| 10 | `avm2_loads_avm1_v10` | 8 | 3.6s |  |
+| 11 | `avm2_loads_avm1_v9` | 8 | 4.8s |  |
 
 ## Near-Passing Tests
 

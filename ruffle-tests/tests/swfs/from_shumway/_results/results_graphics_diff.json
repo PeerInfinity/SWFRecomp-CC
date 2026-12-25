@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-24T22:59:20.307410+00:00",
-    "old_git_sha": "b2dad808312998f3c20e615de75823154eb6099a",
-    "new_timestamp": "2026-12-25T00:32:52.816305+00:00",
-    "new_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "old_timestamp": "2026-12-25T00:32:52.816305+00:00",
+    "old_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
+    "new_timestamp": "2026-12-25T02:46:28.564547+00:00",
+    "new_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
     "partial": false,
     "same_commit": false
   },
@@ -13,21 +13,70 @@
     "old_effective_pass": 228,
     "old_total": 229,
     "old_pass_rate": 98.3,
-    "new_pass": 225,
-    "new_ruffle_matched": 3,
+    "new_pass": 227,
+    "new_ruffle_matched": 1,
     "new_effective_pass": 228,
     "new_total": 229,
-    "new_pass_rate": 98.3,
+    "new_pass_rate": 99.1,
     "old_mismatched_lines": 23,
-    "new_mismatched_lines": 23,
+    "new_mismatched_lines": 2,
     "increased_mismatches": 0,
-    "decreased_mismatches": 0,
+    "decreased_mismatches": 21,
     "newly_passing": 0,
     "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 229,
+    "status_changed": 2,
+    "unchanged": 226,
     "added": 0,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "avm1movie",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 4,
+        "expected_lines": 13,
+        "matching_lines": 1
+      },
+      "new_lines": {
+        "actual_lines": 13,
+        "expected_lines": 13,
+        "matching_lines": 13
+      }
+    },
+    {
+      "test": "flash_text_TextField",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "ruffle_matched",
+      "old_lines": {
+        "actual_lines": 4,
+        "expected_lines": 0,
+        "matching_lines": 0
+      },
+      "new_lines": {
+        "actual_lines": 3,
+        "expected_lines": 0,
+        "matching_lines": 0
+      }
+    },
+    {
+      "test": "flash_text_TextField2",
+      "change_type": "changed",
+      "old_status": "ruffle_matched",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 14,
+        "expected_lines": 18,
+        "matching_lines": 9
+      },
+      "new_lines": {
+        "actual_lines": 18,
+        "expected_lines": 18,
+        "matching_lines": 18
+      }
+    }
+  ]
 }

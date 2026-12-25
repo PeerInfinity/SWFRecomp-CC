@@ -6,18 +6,18 @@
     "total_available": 229,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 5,
+    "ignored_count": 4,
     "filtered": true
   },
-  "total": 224,
+  "total": 225,
   "pass": 223,
-  "ruffle_matched": 1,
+  "ruffle_matched": 2,
   "fail": 0,
-  "pass_rate": 99.6,
-  "effective_pass": 224,
+  "pass_rate": 99.1,
+  "effective_pass": 225,
   "effective_pass_rate": 100.0,
   "breakdown": {
-    "ruffle_matched": 1
+    "ruffle_matched": 2
   },
   "tests": [
     {
@@ -2214,6 +2214,25 @@
       "ours_diff_count": 4,
       "status": "ruffle_matched",
       "detail": "diffs 4 \u2286 ruffle 8"
+    },
+    {
+      "test": "flash_text_TextField2",
+      "phases": {
+        "recomp": 0.018,
+        "compile": 2.17,
+        "run": 0.005
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 14,
+        "expected_lines": 18,
+        "matching_lines": 9
+      },
+      "duration": 2.2,
+      "ruffle_diff_count": 9,
+      "ours_diff_count": 9,
+      "status": "ruffle_matched",
+      "detail": "diffs 9 \u2286 ruffle 9"
     },
     {
       "test": "flash_utils_Timer",

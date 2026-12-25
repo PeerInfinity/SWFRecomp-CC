@@ -1,36 +1,26 @@
 # Ruffle Test Results Diff
 
-**Previous:** `b2dad8083129` (2026-12-24T22:59:20.172084+00:00)
-**Current:** `ac363c83e466` (2026-12-25T00:32:52.704552+00:00)
+**Previous:** `ac363c83e466` (2026-12-25T00:32:52.704552+00:00)
+**Current:** `2ef4a2be87bf` (2026-12-25T02:46:28.421792+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 874 | 876 | +2 |
+| Passing | 876 | 877 | +1 |
 | Total | 882 | 882 | 0 |
-| Pass rate | 99.1% | 99.3% | +0.2% |
-| Mismatched lines | 4181 | 3841 | -340 |
-|   Decreased | | | -368 |
-|   Increased | | | +28 |
+| Pass rate | 99.3% | 99.4% | +0.1% |
+| Mismatched lines | 3841 | 3161 | -680 |
+|   Decreased | | | -680 |
 
-## Newly Passing (3)
+## Newly Passing (1)
 
 | Test | Previous Status | Lines (prev) | Lines (now) |
 |------|----------------|--------------|-------------|
-| `asnative_instrument` | ruffle_matched | 1/173 | 173/173 |
-| `external_interface_monkeypatch` | output_mismatch | 4/139 | 139/139 |
-| `netconnection_deserialize_amf0/array_constructor_unavailable` | output_mismatch | 20/22 | 22/22 |
+| `global_instance_decls` | ruffle_matched | 80/758 | 758/758 |
 
-## Newly Failing (1)
-
-| Test | New Status | Lines (prev) | Lines (now) |
-|------|-----------|--------------|-------------|
-| `get_variable_in_scope` | output_mismatch | 29/29 | 1/29 |
-
-## Line Count Changed (2)
+## Line Count Changed (1)
 
 | Test | Status | Lines (prev) | Lines (now) | Diff |
 |------|--------|--------------|-------------|------|
-| `global_instance_decls` | ruffle_matched | 25/758 | 80/758 | -55 |
-| `globals_monkeypatch` | output_mismatch | 49/306 | 53/306 | -4 |
+| `get_variable_in_scope` | output_mismatch | 1/29 | 3/29 | -2 |

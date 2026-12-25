@@ -1,14 +1,14 @@
 # Ruffle Test Results Diff
 
-**Previous:** `b2dad8083129` (2026-12-24T22:59:20.289043+00:00)
-**Current:** `ac363c83e466` (2026-12-25T00:32:52.802063+00:00)
+**Previous:** `ac363c83e466` (2026-12-25T00:32:52.802063+00:00)
+**Current:** `2ef4a2be87bf` (2026-12-25T02:46:28.544215+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 465 | 484 | +19 |
-| Total | 465 | 484 | +19 |
+| Passing | 484 | 503 | +19 |
+| Total | 484 | 503 | +19 |
 | Pass rate | 100.0% | 100.0% | 0% |
 | Mismatched lines | 0 | 0 | 0 |
 
@@ -16,22 +16,22 @@
 
 | Test | Status | Lines |
 |------|--------|-------|
-| `avm1_date_clock_changes` | pass | 19/19 |
-| `avm1_drag_pick_up_again` | pass | 7/7 |
-| `avm1_eval_path_primitive` | pass | 36/36 |
-| `avm1_netstream_seek` | pass | 27/27 |
-| `avm1_swf4_scale` | pass | 56/56 |
-| `avm1_target_path_rules` | pass | 126/126 |
-| `avm2_autosize_center_tie` | pass | 1/1 |
-| `avm2_blend_alpha` | pass | 110/110 |
-| `avm2_concat_identity` | pass | 11/11 |
-| `avm2_date_clock_changes` | pass | 19/19 |
-| `avm2_sort_int_atoms` | pass | 67/67 |
-| `avm2_sort_int_atoms_32bit` | pass | 67/67 |
-| `avm2_typed_nulls` | pass | 38/38 |
-| `avm2_weak_dictionary_keys` | pass | 120/120 |
-| `lowq_cubics_probe` | pass | 1/1 |
-| `lowq_joins2_probe` | pass | 1/1 |
-| `lowq_square_miter_probe` | pass | 1/1 |
-| `lowq_thick_curves_probe` | pass | 1/1 |
-| `lowq_thin_bends_probe` | pass | 1/1 |
+| `avm1_native_identity_v6root_v8child` | pass | 92/92 |
+| `avm1_native_identity_v8` | pass | 46/46 |
+| `avm1_native_identity_v8root_v6child` | pass | 92/92 |
+| `avm1_native_script_v6child_v6root` | pass | 31/31 |
+| `avm1_native_script_v6child_v8root` | pass | 31/31 |
+| `avm1_native_script_v8child_v6root` | pass | 31/31 |
+| `avm1_native_script_v8child_v8root` | pass | 31/31 |
+| `avm1_textfield_layout_v6` | pass | 44/44 |
+| `avm1_textfield_layout_v7` | pass | 44/44 |
+| `avm1_textfield_layout_v8` | pass | 44/44 |
+| `avm2_blend_transparent_ends` | pass | 88/88 |
+| `avm2_load_order` | pass | 205/205 |
+| `avm2_localconnection_from_complete` | pass | 67/67 |
+| `avm2_localconnection_no_listener` | pass | 64/64 |
+| `avm2_timer_stack_trace` | pass | 13/13 |
+| `avm2_turned_layers_high` | pass | 10/10 |
+| `avm2_turned_layers_low` | pass | 10/10 |
+| `lowq_avm2_text` | pass | 1/1 |
+| `lowq_static_text` | pass | 0/0 |

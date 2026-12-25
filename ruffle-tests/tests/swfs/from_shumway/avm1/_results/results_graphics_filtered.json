@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T00:32:52.812289+00:00",
-    "git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
-    "duration_seconds": 179.24,
+    "timestamp": "2026-12-25T02:46:28.559476+00:00",
+    "git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "duration_seconds": 196.24,
     "total_available": 47,
     "shards": 30,
     "expected_shards": 30,
@@ -21,9 +21,9 @@
     {
       "test": "array",
       "phases": {
-        "recomp": 0.004,
-        "compile": 1.367,
-        "run": 0.783
+        "recomp": 0.006,
+        "compile": 2.155,
+        "run": 1.056
       },
       "num_frames": 1,
       "lines": {
@@ -31,15 +31,15 @@
         "expected_lines": 7,
         "matching_lines": 7
       },
-      "duration": 2.16,
+      "duration": 3.23,
       "status": "pass"
     },
     {
       "test": "bitmapdata/getPixel",
       "phases": {
-        "recomp": 0.003,
-        "compile": 1.172,
-        "run": 0.784
+        "recomp": 0.006,
+        "compile": 2.04,
+        "run": 1.059
       },
       "num_frames": 1,
       "lines": {
@@ -47,15 +47,15 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 1.96,
+      "duration": 3.11,
       "status": "pass"
     },
     {
       "test": "bitmapdata/loadBitmap",
       "phases": {
-        "recomp": 0.007,
-        "compile": 1.976,
-        "run": 1.056
+        "recomp": 0.004,
+        "compile": 1.225,
+        "run": 0.765
       },
       "num_frames": 1,
       "lines": {
@@ -63,15 +63,15 @@
         "expected_lines": 3,
         "matching_lines": 3
       },
-      "duration": 3.05,
+      "duration": 2.0,
       "status": "pass"
     },
     {
       "test": "callee",
       "phases": {
-        "recomp": 0.006,
-        "compile": 1.917,
-        "run": 1.048
+        "recomp": 0.003,
+        "compile": 1.219,
+        "run": 0.758
       },
       "num_frames": 1,
       "lines": {
@@ -79,15 +79,15 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 2.98,
+      "duration": 1.98,
       "status": "pass"
     },
     {
       "test": "depth",
       "phases": {
-        "recomp": 0.006,
-        "compile": 1.44,
-        "run": 0.697
+        "recomp": 0.007,
+        "compile": 2.142,
+        "run": 1.02
       },
       "num_frames": 1,
       "lines": {
@@ -95,15 +95,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 2.15,
+      "duration": 3.18,
       "status": "pass"
     },
     {
       "test": "doactionorder/doactionorder",
       "phases": {
-        "recomp": 0.012,
-        "compile": 1.579,
-        "run": 0.684
+        "recomp": 0.016,
+        "compile": 2.354,
+        "run": 1.043
       },
       "num_frames": 1,
       "lines": {
@@ -111,15 +111,15 @@
         "expected_lines": 7,
         "matching_lines": 7
       },
-      "duration": 2.28,
+      "duration": 3.42,
       "status": "pass"
     },
     {
       "test": "doactionorder/symbolclass",
       "phases": {
-        "recomp": 0.007,
-        "compile": 2.035,
-        "run": 1.035
+        "recomp": 0.006,
+        "compile": 1.459,
+        "run": 0.712
       },
       "num_frames": 1,
       "lines": {
@@ -127,15 +127,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 3.08,
+      "duration": 2.18,
       "status": "pass"
     },
     {
       "test": "duplicateMovieClip/dontremove",
       "phases": {
-        "recomp": 0.006,
-        "compile": 2.063,
-        "run": 1.056
+        "recomp": 0.007,
+        "compile": 1.522,
+        "run": 0.696
       },
       "num_frames": 4,
       "lines": {
@@ -143,15 +143,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 3.13,
+      "duration": 2.23,
       "status": "pass"
     },
     {
       "test": "duplicateMovieClip/duplicateMovieClip",
       "phases": {
-        "recomp": 0.008,
-        "compile": 1.96,
-        "run": 1.081
+        "recomp": 0.006,
+        "compile": 1.548,
+        "run": 0.711
       },
       "num_frames": 1,
       "lines": {
@@ -159,15 +159,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 3.05,
+      "duration": 2.27,
       "status": "pass"
     },
     {
       "test": "duplicateMovieClip/name-coercion",
       "phases": {
-        "recomp": 0.008,
-        "compile": 1.9,
-        "run": 1.052
+        "recomp": 0.006,
+        "compile": 1.471,
+        "run": 0.728
       },
       "num_frames": 1,
       "lines": {
@@ -175,15 +175,15 @@
         "expected_lines": 3,
         "matching_lines": 3
       },
-      "duration": 2.97,
+      "duration": 2.21,
       "status": "pass"
     },
     {
       "test": "duplicateMovieClip/samedepth",
       "phases": {
         "recomp": 0.004,
-        "compile": 1.365,
-        "run": 0.769
+        "compile": 1.379,
+        "run": 0.78
       },
       "num_frames": 3,
       "lines": {
@@ -191,15 +191,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 2.14,
+      "duration": 2.17,
       "status": "pass"
     },
     {
       "test": "externalinterface",
       "phases": {
         "recomp": 0.003,
-        "compile": 1.229,
-        "run": 0.756
+        "compile": 1.246,
+        "run": 0.771
       },
       "num_frames": 1,
       "lines": {
@@ -207,15 +207,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 1.99,
+      "duration": 2.03,
       "status": "pass"
     },
     {
       "test": "filters",
       "phases": {
-        "recomp": 0.008,
-        "compile": 2.584,
-        "run": 1.295
+        "recomp": 0.007,
+        "compile": 2.475,
+        "run": 1.264
       },
       "num_frames": 1,
       "lines": {
@@ -223,15 +223,15 @@
         "expected_lines": 149,
         "matching_lines": 149
       },
-      "duration": 3.9,
+      "duration": 3.75,
       "status": "pass"
     },
     {
       "test": "haxe/flocons1",
       "phases": {
         "recomp": 0.006,
-        "compile": 2.13,
-        "run": 1.071
+        "compile": 2.041,
+        "run": 1.039
       },
       "num_frames": 1,
       "lines": {
@@ -239,15 +239,15 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 3.21,
+      "duration": 3.1,
       "status": "pass"
     },
     {
       "test": "haxe/flocons2",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.308,
-        "run": 0.637
+        "compile": 1.792,
+        "run": 0.881
       },
       "num_frames": 1,
       "lines": {
@@ -255,15 +255,15 @@
         "expected_lines": 3,
         "matching_lines": 3
       },
-      "duration": 1.96,
+      "duration": 2.69,
       "status": "pass"
     },
     {
       "test": "hitarea",
       "phases": {
-        "recomp": 0.006,
-        "compile": 17.584,
-        "run": 0.63
+        "recomp": 0.027,
+        "compile": 24.015,
+        "run": 0.896
       },
       "num_frames": 7,
       "lines": {
@@ -271,15 +271,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 18.23,
+      "duration": 24.94,
       "status": "pass"
     },
     {
       "test": "label",
       "phases": {
         "recomp": 0.007,
-        "compile": 22.564,
-        "run": 0.862
+        "compile": 28.469,
+        "run": 1.047
       },
       "num_frames": 7,
       "lines": {
@@ -287,15 +287,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 23.44,
+      "duration": 29.53,
       "status": "pass"
     },
     {
       "test": "levels",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.72,
-        "run": 0.856
+        "compile": 2.175,
+        "run": 1.064
       },
       "num_frames": 2,
       "lines": {
@@ -303,15 +303,15 @@
         "expected_lines": 9,
         "matching_lines": 9
       },
-      "duration": 2.6,
+      "duration": 3.25,
       "status": "pass"
     },
     {
       "test": "loadevent",
       "phases": {
-        "recomp": 0.004,
-        "compile": 1.485,
-        "run": 0.802
+        "recomp": 0.007,
+        "compile": 2.277,
+        "run": 1.023
       },
       "num_frames": 1,
       "lines": {
@@ -319,15 +319,15 @@
         "expected_lines": 9,
         "matching_lines": 9
       },
-      "duration": 2.3,
+      "duration": 3.32,
       "status": "pass"
     },
     {
       "test": "loadvariables/loadvariables",
       "phases": {
-        "recomp": 0.003,
-        "compile": 1.315,
-        "run": 0.79
+        "recomp": 0.005,
+        "compile": 2.005,
+        "run": 1.014
       },
       "num_frames": 2,
       "lines": {
@@ -335,15 +335,15 @@
         "expected_lines": 7,
         "matching_lines": 7
       },
-      "duration": 2.11,
+      "duration": 3.03,
       "status": "pass"
     },
     {
       "test": "loadvariables/loadvars",
       "phases": {
-        "recomp": 0.005,
-        "compile": 1.831,
-        "run": 1.014
+        "recomp": 0.006,
+        "compile": 1.649,
+        "run": 0.749
       },
       "num_frames": 2,
       "lines": {
@@ -351,15 +351,15 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 2.86,
+      "duration": 2.41,
       "status": "pass"
     },
     {
       "test": "lookup",
       "phases": {
-        "recomp": 0.015,
-        "compile": 1.886,
-        "run": 1.019
+        "recomp": 0.013,
+        "compile": 1.683,
+        "run": 0.74
       },
       "num_frames": 10,
       "lines": {
@@ -367,15 +367,15 @@
         "expected_lines": 3,
         "matching_lines": 3
       },
-      "duration": 2.93,
+      "duration": 2.44,
       "status": "pass"
     },
     {
       "test": "mouse-transparency",
       "phases": {
-        "recomp": 0.017,
-        "compile": 2.272,
-        "run": 1.084
+        "recomp": 0.014,
+        "compile": 2.284,
+        "run": 1.087
       },
       "num_frames": 3,
       "lines": {
@@ -383,15 +383,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 3.38,
+      "duration": 3.39,
       "status": "pass"
     },
     {
       "test": "moviecliploader",
       "phases": {
-        "recomp": 0.008,
-        "compile": 2.312,
-        "run": 1.034
+        "recomp": 0.006,
+        "compile": 2.371,
+        "run": 1.068
       },
       "num_frames": 3,
       "lines": {
@@ -399,15 +399,15 @@
         "expected_lines": 7,
         "matching_lines": 7
       },
-      "duration": 3.36,
+      "duration": 3.45,
       "status": "pass"
     },
     {
       "test": "nativeinheritance",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.105,
-        "run": 1.033
+        "compile": 1.551,
+        "run": 0.747
       },
       "num_frames": 1,
       "lines": {
@@ -415,15 +415,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 2.15,
+      "duration": 2.31,
       "status": "pass"
     },
     {
       "test": "nested-button",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.115,
-        "run": 1.055
+        "compile": 1.559,
+        "run": 0.771
       },
       "num_frames": 4,
       "lines": {
@@ -431,15 +431,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 2.18,
+      "duration": 2.34,
       "status": "pass"
     },
     {
       "test": "operations",
       "phases": {
-        "recomp": 0.006,
-        "compile": 1.76,
-        "run": 0.871
+        "recomp": 0.007,
+        "compile": 1.569,
+        "run": 0.794
       },
       "num_frames": 1,
       "lines": {
@@ -447,15 +447,15 @@
         "expected_lines": 13,
         "matching_lines": 13
       },
-      "duration": 2.64,
+      "duration": 2.38,
       "status": "pass"
     },
     {
       "test": "property-paths/property-paths-6",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.692,
-        "run": 0.855
+        "compile": 1.381,
+        "run": 0.832
       },
       "num_frames": 1,
       "lines": {
@@ -463,15 +463,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 2.56,
+      "duration": 2.22,
       "status": "pass"
     },
     {
       "test": "property-paths/property-paths-7",
       "phases": {
         "recomp": 0.004,
-        "compile": 1.272,
-        "run": 0.777
+        "compile": 1.295,
+        "run": 0.786
       },
       "num_frames": 1,
       "lines": {
@@ -479,15 +479,15 @@
         "expected_lines": 7,
         "matching_lines": 7
       },
-      "duration": 2.06,
+      "duration": 2.09,
       "status": "pass"
     },
     {
       "test": "propertycase/propertycase",
       "phases": {
         "recomp": 0.003,
-        "compile": 1.234,
-        "run": 0.784
+        "compile": 1.248,
+        "run": 0.775
       },
       "num_frames": 1,
       "lines": {
@@ -502,8 +502,8 @@
       "test": "propertycase/propertycase-preserving-6",
       "phases": {
         "recomp": 0.004,
-        "compile": 1.315,
-        "run": 0.81
+        "compile": 1.284,
+        "run": 0.78
       },
       "num_frames": 1,
       "lines": {
@@ -511,15 +511,15 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 2.13,
+      "duration": 2.07,
       "status": "pass"
     },
     {
       "test": "propertycase/propertycase-preserving-7",
       "phases": {
-        "recomp": 0.004,
-        "compile": 1.256,
-        "run": 0.81
+        "recomp": 0.003,
+        "compile": 1.2,
+        "run": 0.772
       },
       "num_frames": 1,
       "lines": {
@@ -527,15 +527,15 @@
         "expected_lines": 5,
         "matching_lines": 5
       },
-      "duration": 2.07,
+      "duration": 1.98,
       "status": "pass"
     },
     {
       "test": "rollover",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.78,
-        "run": 0.948
+        "compile": 1.425,
+        "run": 0.64
       },
       "num_frames": 6,
       "lines": {
@@ -543,15 +543,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 2.74,
+      "duration": 2.08,
       "status": "pass"
     },
     {
       "test": "scope",
       "phases": {
         "recomp": 0.005,
-        "compile": 0.929,
-        "run": 0.948
+        "compile": 1.229,
+        "run": 0.645
       },
       "num_frames": 1,
       "lines": {
@@ -566,8 +566,8 @@
       "test": "setinterval",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.122,
-        "run": 1.028
+        "compile": 2.004,
+        "run": 1.082
       },
       "num_frames": 50,
       "lines": {
@@ -575,15 +575,15 @@
         "expected_lines": 20,
         "matching_lines": 20
       },
-      "duration": 2.16,
+      "duration": 3.1,
       "status": "pass"
     },
     {
       "test": "settimeout",
       "phases": {
         "recomp": 0.004,
-        "compile": 0.763,
-        "run": 0.787
+        "compile": 1.238,
+        "run": 0.794
       },
       "num_frames": 50,
       "lines": {
@@ -591,15 +591,15 @@
         "expected_lines": 17,
         "matching_lines": 17
       },
-      "duration": 1.56,
+      "duration": 2.04,
       "status": "pass"
     },
     {
       "test": "super",
       "phases": {
-        "recomp": 0.004,
-        "compile": 0.747,
-        "run": 0.774
+        "recomp": 0.006,
+        "compile": 1.641,
+        "run": 0.99
       },
       "num_frames": 1,
       "lines": {
@@ -607,14 +607,14 @@
         "expected_lines": 11,
         "matching_lines": 11
       },
-      "duration": 1.53,
+      "duration": 2.64,
       "status": "pass"
     },
     {
       "test": "target",
       "phases": {
         "recomp": 0.004,
-        "compile": 0.739,
+        "compile": 1.222,
         "run": 0.786
       },
       "num_frames": 1,
@@ -623,15 +623,15 @@
         "expected_lines": 18,
         "matching_lines": 18
       },
-      "duration": 1.53,
+      "duration": 2.02,
       "status": "pass"
     },
     {
       "test": "text-bind",
       "phases": {
         "recomp": 0.02,
-        "compile": 26.443,
-        "run": 1.009
+        "compile": 27.818,
+        "run": 1.023
       },
       "num_frames": 6,
       "lines": {
@@ -639,7 +639,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 27.64,
+      "duration": 29.04,
       "image_comparisons": {
         "output": {
           "status": "pass",
@@ -685,9 +685,9 @@
     {
       "test": "textfield/textfield-html",
       "phases": {
-        "recomp": 0.016,
-        "compile": 0.963,
-        "run": 1.004
+        "recomp": 0.011,
+        "compile": 1.212,
+        "run": 0.776
       },
       "num_frames": 1,
       "lines": {
@@ -695,15 +695,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 1.99,
+      "duration": 2.0,
       "status": "pass"
     },
     {
       "test": "textfield/textfield-text-setters",
       "phases": {
-        "recomp": 0.017,
-        "compile": 1.25,
-        "run": 1.079
+        "recomp": 0.012,
+        "compile": 1.312,
+        "run": 0.824
       },
       "num_frames": 1,
       "lines": {
@@ -711,15 +711,15 @@
         "expected_lines": 8,
         "matching_lines": 8
       },
-      "duration": 2.35,
+      "duration": 2.15,
       "status": "pass"
     },
     {
       "test": "undefined/undefined-swf6",
       "phases": {
         "recomp": 0.006,
-        "compile": 2.12,
-        "run": 1.05
+        "compile": 1.742,
+        "run": 0.856
       },
       "num_frames": 1,
       "lines": {
@@ -727,15 +727,15 @@
         "expected_lines": 39,
         "matching_lines": 39
       },
-      "duration": 3.18,
+      "duration": 2.61,
       "status": "pass"
     },
     {
       "test": "undefined/undefined-swf7",
       "phases": {
-        "recomp": 0.005,
-        "compile": 1.376,
-        "run": 0.627
+        "recomp": 0.006,
+        "compile": 1.758,
+        "run": 0.86
       },
       "num_frames": 1,
       "lines": {
@@ -743,15 +743,15 @@
         "expected_lines": 39,
         "matching_lines": 39
       },
-      "duration": 2.02,
+      "duration": 2.63,
       "status": "pass"
     },
     {
       "test": "watch",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.778,
-        "run": 0.892
+        "compile": 1.688,
+        "run": 0.955
       },
       "num_frames": 1,
       "lines": {
@@ -759,15 +759,15 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 2.72,
+      "duration": 2.65,
       "status": "pass"
     },
     {
       "test": "xml/xmlbuild",
       "phases": {
-        "recomp": 0.004,
-        "compile": 1.367,
-        "run": 0.828
+        "recomp": 0.006,
+        "compile": 1.578,
+        "run": 0.729
       },
       "num_frames": 1,
       "lines": {
@@ -775,15 +775,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 2.2,
+      "duration": 2.32,
       "status": "pass"
     },
     {
       "test": "xml/xmlload",
       "phases": {
-        "recomp": 0.015,
-        "compile": 1.928,
-        "run": 0.914
+        "recomp": 0.013,
+        "compile": 1.819,
+        "run": 0.762
       },
       "num_frames": 1,
       "lines": {
@@ -791,15 +791,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 2.87,
+      "duration": 2.6,
       "status": "pass"
     },
     {
       "test": "xml/xmlstring",
       "phases": {
-        "recomp": 0.006,
-        "compile": 1.443,
-        "run": 0.677
+        "recomp": 0.004,
+        "compile": 1.311,
+        "run": 0.802
       },
       "num_frames": 1,
       "lines": {
@@ -807,7 +807,7 @@
         "expected_lines": 9,
         "matching_lines": 9
       },
-      "duration": 2.13,
+      "duration": 2.12,
       "status": "pass"
     }
   ]

@@ -1,17 +1,17 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T00:32:52.795031+00:00",
-    "git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
-    "duration_seconds": 67.97,
+    "timestamp": "2026-12-25T02:46:28.535810+00:00",
+    "git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "duration_seconds": 61.26,
     "total_available": 12,
     "shards": 30,
     "expected_shards": 30
   },
   "total": 12,
-  "pass": 10,
-  "ruffle_matched": 1,
+  "pass": 11,
+  "ruffle_matched": 0,
   "fail": 1,
-  "pass_rate": 83.3,
+  "pass_rate": 91.7,
   "effective_pass": 11,
   "effective_pass_rate": 91.7,
   "breakdown": {
@@ -21,9 +21,9 @@
     {
       "test": "avm1_doabc",
       "phases": {
-        "recomp": 0.004,
-        "compile": 1.266,
-        "run": 0.772
+        "recomp": 0.006,
+        "compile": 2.062,
+        "run": 1.049
       },
       "num_frames": 1,
       "lines": {
@@ -31,15 +31,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 2.05,
+      "duration": 3.13,
       "status": "pass"
     },
     {
       "test": "avm1_loads_avm2",
       "phases": {
-        "recomp": 0.006,
-        "compile": 2.269,
-        "run": 1.089
+        "recomp": 0.003,
+        "compile": 1.319,
+        "run": 0.756
       },
       "num_frames": 2,
       "lines": {
@@ -47,7 +47,7 @@
         "expected_lines": 7,
         "matching_lines": 3
       },
-      "duration": 3.37,
+      "duration": 2.08,
       "status": "output_mismatch",
       "detail": "4 line(s) differ (actual=3, expected=7)",
       "actual_output": "Created clip\nLoaded AVM2 movie into non-root\nLoaded AVM2 movie into root",
@@ -57,8 +57,8 @@
       "test": "avm1_loads_avm2_doaction",
       "phases": {
         "recomp": 0.006,
-        "compile": 1.577,
-        "run": 0.706
+        "compile": 2.136,
+        "run": 0.97
       },
       "num_frames": 3,
       "lines": {
@@ -66,15 +66,15 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 2.3,
+      "duration": 3.12,
       "status": "pass"
     },
     {
       "test": "avm1_sprite_sc_ignored",
       "phases": {
         "recomp": 0.006,
-        "compile": 27.989,
-        "run": 1.04
+        "compile": 18.935,
+        "run": 0.681
       },
       "num_frames": 3,
       "lines": {
@@ -82,15 +82,15 @@
         "expected_lines": 3,
         "matching_lines": 3
       },
-      "duration": 29.04,
+      "duration": 19.63,
       "status": "pass"
     },
     {
       "test": "avm2_doaction",
       "phases": {
         "recomp": 0.007,
-        "compile": 2.973,
-        "run": 1.025
+        "compile": 2.385,
+        "run": 0.707
       },
       "num_frames": 1,
       "lines": {
@@ -98,15 +98,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 4.01,
+      "duration": 3.11,
       "status": "pass"
     },
     {
       "test": "avm2_loads_avm1",
       "phases": {
         "recomp": 0.004,
-        "compile": 2.297,
-        "run": 0.773
+        "compile": 2.338,
+        "run": 0.795
       },
       "num_frames": 4,
       "lines": {
@@ -114,15 +114,15 @@
         "expected_lines": 14,
         "matching_lines": 14
       },
-      "duration": 3.08,
+      "duration": 3.14,
       "status": "pass"
     },
     {
       "test": "avm2_loads_avm1_doabc",
       "phases": {
         "recomp": 0.007,
-        "compile": 3.549,
-        "run": 1.077
+        "compile": 3.47,
+        "run": 1.048
       },
       "num_frames": 4,
       "lines": {
@@ -130,34 +130,31 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 4.65,
+      "duration": 4.54,
       "status": "pass"
     },
     {
       "test": "avm2_loads_avm1_events",
       "phases": {
-        "recomp": 0.007,
-        "compile": 2.528,
-        "run": 0.655
+        "recomp": 0.008,
+        "compile": 3.484,
+        "run": 0.886
       },
       "num_frames": 8,
       "lines": {
         "actual_lines": 26,
         "expected_lines": 26,
-        "matching_lines": 8
+        "matching_lines": 26
       },
-      "duration": 3.2,
-      "ruffle_diff_count": 18,
-      "ours_diff_count": 18,
-      "status": "ruffle_matched",
-      "detail": "diffs 18 \u2286 ruffle 18"
+      "duration": 4.39,
+      "status": "pass"
     },
     {
       "test": "avm2_loads_avm1_loads_avm2_doabc",
       "phases": {
         "recomp": 0.007,
-        "compile": 2.889,
-        "run": 0.876
+        "compile": 3.719,
+        "run": 1.048
       },
       "num_frames": 4,
       "lines": {
@@ -165,15 +162,15 @@
         "expected_lines": 3,
         "matching_lines": 3
       },
-      "duration": 3.78,
+      "duration": 4.79,
       "status": "pass"
     },
     {
       "test": "avm2_loads_avm1_loads_into_root",
       "phases": {
-        "recomp": 0.004,
-        "compile": 2.286,
-        "run": 0.813
+        "recomp": 0.007,
+        "compile": 3.489,
+        "run": 1.048
       },
       "num_frames": 3,
       "lines": {
@@ -181,15 +178,15 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 3.11,
+      "duration": 4.56,
       "status": "pass"
     },
     {
       "test": "avm2_loads_avm1_v10",
       "phases": {
-        "recomp": 0.007,
-        "compile": 3.151,
-        "run": 1.008
+        "recomp": 0.008,
+        "compile": 2.793,
+        "run": 0.743
       },
       "num_frames": 3,
       "lines": {
@@ -197,15 +194,15 @@
         "expected_lines": 8,
         "matching_lines": 8
       },
-      "duration": 4.17,
+      "duration": 3.56,
       "status": "pass"
     },
     {
       "test": "avm2_loads_avm1_v9",
       "phases": {
-        "recomp": 0.01,
-        "compile": 3.687,
-        "run": 1.059
+        "recomp": 0.008,
+        "compile": 3.697,
+        "run": 1.069
       },
       "num_frames": 3,
       "lines": {
@@ -213,7 +210,7 @@
         "expected_lines": 8,
         "matching_lines": 8
       },
-      "duration": 4.77,
+      "duration": 4.79,
       "status": "pass"
     }
   ]

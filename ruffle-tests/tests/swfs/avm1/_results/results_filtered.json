@@ -6,18 +6,19 @@
     "total_available": 882,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 9,
+    "ignored_count": 7,
     "filtered": true
   },
-  "total": 873,
-  "pass": 871,
-  "ruffle_matched": 0,
+  "total": 875,
+  "pass": 872,
+  "ruffle_matched": 1,
   "fail": 2,
-  "pass_rate": 99.8,
-  "effective_pass": 871,
+  "pass_rate": 99.7,
+  "effective_pass": 873,
   "effective_pass_rate": 99.8,
   "breakdown": {
-    "output_mismatch": 2
+    "output_mismatch": 2,
+    "ruffle_matched": 1
   },
   "tests": [
     {
@@ -5250,6 +5251,25 @@
       "status": "pass"
     },
     {
+      "test": "global_instance_decls",
+      "phases": {
+        "recomp": 0.007,
+        "compile": 0.49,
+        "run": 0.03
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 757,
+        "expected_lines": 758,
+        "matching_lines": 80
+      },
+      "duration": 0.53,
+      "ruffle_diff_count": 808,
+      "ours_diff_count": 678,
+      "status": "ruffle_matched",
+      "detail": "diffs 678 \u2286 ruffle 808"
+    },
+    {
       "test": "global_is_bare",
       "phases": {
         "recomp": 0.006,
@@ -5263,6 +5283,22 @@
         "matching_lines": 7
       },
       "duration": 0.5,
+      "status": "pass"
+    },
+    {
+      "test": "global_proto_decls",
+      "phases": {
+        "recomp": 0.007,
+        "compile": 0.519,
+        "run": 0.031
+      },
+      "num_frames": 1,
+      "lines": {
+        "actual_lines": 4562,
+        "expected_lines": 4562,
+        "matching_lines": 4562
+      },
+      "duration": 0.57,
       "status": "pass"
     },
     {

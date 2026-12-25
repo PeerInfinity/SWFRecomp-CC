@@ -1,27 +1,20 @@
 # Ruffle Test Results Diff
 
-**Previous:** `b2dad8083129` (2026-12-24T22:59:20.334755+00:00)
-**Current:** `ac363c83e466` (2026-12-25T00:32:52.837844+00:00)
+**Previous:** `ac363c83e466` (2026-12-25T00:32:52.837844+00:00)
+**Current:** `2ef4a2be87bf` (2026-12-25T02:46:28.593250+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 105 | 106 | +1 |
+| Passing | 106 | 106 | 0 |
 | Total | 120 | 120 | 0 |
-| Pass rate | 87.5% | 88.3% | +0.8% |
-| Mismatched lines | 419 | 111 | -308 |
-|   Decreased | | | -308 |
+| Pass rate | 88.3% | 88.3% | 0% |
+| Mismatched lines | 111 | 110 | -1 |
+|   Decreased | | | -1 |
 
-## Newly Passing (1)
-
-| Test | Previous Status | Lines (prev) | Lines (now) |
-|------|----------------|--------------|-------------|
-| `GradientFillTest__fp9` | output_mismatch | 123/278 | 278/278 |
-
-## Line Count Changed (2)
+## Line Count Changed (1)
 
 | Test | Status | Lines (prev) | Lines (now) | Diff |
 |------|--------|--------------|-------------|------|
-| `GradientFillTest` | output_mismatch | 123/278 | 276/278 | -153 |
-| `path_format_test` | pass | 27/27 | 28/28 | 0 |
+| `DefineTextTest` | ruffle_matched | 12/16 | 13/16 | -1 |
