@@ -17113,6 +17113,7 @@ typedef struct {
 	// same-frame Place at the same depth (ng_vacate_pending_removal). NULL
 	// while the entry still sits in its slot.
 	DisplayObject* parked;
+	int held;   // its unload handler waits (actionQueueHoldPending): not yet
 } PendingFinalizeEntry;
 // s28 w1-leads: growable (was a fixed NG_PENDING_FINALIZE_CAP = 256: the 257th
 // handler-bearing removal of one tick was dropped, so its clip was never
@@ -17692,8 +17693,9 @@ static void clear_display_entry(SWFAppContext* app_context, size_t depth);
 int ng_depth_has_pending_finalize(size_t depth)
 {
 	for (int i = 0; i < ng_pending_finalize_count; i++) {
-		if (ng_pending_finalize_entries[i].depth == depth
-		    && ng_pending_finalize_entries[i].parked == NULL) return 1;
+		const PendingFinalizeEntry* e = &ng_pending_finalize_entries[i];
+		if (e->held && e->queued_dl_array != (void*)display_list) continue;
+		if (e->depth == depth && e->parked == NULL) return 1;
 	}
 	return 0;
 }
@@ -17765,6 +17767,7 @@ void queue_pending_finalize_mc(MovieClip* mc, int swf_depth, size_t depth)
 	slot->depth = depth;
 	slot->queued_dl_array = (void*)display_list;
 	slot->parked = NULL;
+	slot->held = 0;
 	slot->orig_char_id = (depth <= max_depth) ? display_list[depth].char_id : 0;
 	slot->orig_instance_name[0] = '\0';
 	if (depth <= max_depth && display_list[depth].instance_name != NULL) {
@@ -17787,7 +17790,16 @@ void run_pending_finalize_mark_only(SWFAppContext* app_context)
 	(void)app_context;
 	for (int i = 0; i < ng_pending_finalize_count; i++) {
 		PendingFinalizeEntry* e = &ng_pending_finalize_entries[i];
+		if (e->held) continue;
 		actionMarkMCPendingRemovalDirect(e->mc, e->swf_depth);
+	}
+}
+
+void ngPendingFinalizeHold(int step)
+{
+	for (int i = 0; i < ng_pending_finalize_count; i++) {
+		PendingFinalizeEntry* e = &ng_pending_finalize_entries[i];
+		if (step > 0 || e->held > 0) e->held += step;
 	}
 }
 
@@ -17798,8 +17810,19 @@ void run_pending_finalize(SWFAppContext* app_context)
 	ng_pending_finalize_entries = NULL;
 	ng_pending_finalize_cap = 0;
 	ng_pending_finalize_count = 0;
+	for (int i = 0; i < n; i++) {   // the held ones stay, in order
+		if (!list[i].held) continue;
+		if ((size_t)ng_pending_finalize_count >= ng_pending_finalize_cap
+		    && !ng_table_grow((void**)&ng_pending_finalize_entries, &ng_pending_finalize_cap,
+		                      sizeof(PendingFinalizeEntry), NG_PENDING_FINALIZE_CAP)) {
+			list[i].held = 0;
+			continue;
+		}
+		ng_pending_finalize_entries[ng_pending_finalize_count++] = list[i];
+	}
 	for (int i = 0; i < n; i++) {
 		PendingFinalizeEntry* e = &list[i];
+		if (e->held) continue;
 		actionMarkMCPendingRemovalDirect(e->mc, e->swf_depth);
 		if (e->parked != NULL)
 		{
@@ -17818,6 +17841,7 @@ void run_pending_finalize(SWFAppContext* app_context)
 			free(e->parked);
 			continue;
 		}
+		if (e->queued_dl_array == NULL) continue;   // its list was freed meanwhile
 		// Skip clear_display_entry when the slot has been overwritten by a
 		// same-frame fresh placement under a *different* instance name (a
 		// distinct MovieClip — the new placement's data must survive into the

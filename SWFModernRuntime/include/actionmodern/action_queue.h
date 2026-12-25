@@ -292,8 +292,9 @@ void actionDrainSuppressEnter(void);
 void actionDrainSuppressLeave(void);
 int actionDrainSuppressed(void);
 
-// Hide the entries queued so far (unload handlers excepted) from every drain until
-// the matching release. Used around the frame replay of a goto on a loaded movie.
+// Hide the entries queued so far, and the removals that wait for their unload
+// handlers, from every drain until the matching release. Used around
+// the frame replay of a goto on a loaded movie.
 void actionQueueHoldPending(void);
 void actionQueueReleasePending(void);
 int actionQueueHeld(void);

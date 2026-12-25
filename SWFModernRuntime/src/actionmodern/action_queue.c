@@ -81,8 +81,9 @@ static inline void aq_pre_dispatch(SWFAppContext* app_context, const ActionQueue
 // that issued it, and the replay drains the queue (tagShowFrame). It may run what it
 // queued itself, but not what was waiting before: those scripts belong to other
 // timelines, and Flash runs them after the issuing script (FP32,
-// regression/avm1_enterframe_handler_goto). Unload handlers are not held, because
-// actionFirePendingUnloads destroys their clips right after its drain. Calls nest.
+// regression/avm1_enterframe_handler_goto, avm1_loaded_goto_in_queue). A waiting
+// unload handler keeps its clip until it has run, so the removals that wait for
+// run_pending_finalize are held with it (ngPendingFinalizeHold, tag.c). Calls nest.
 static int g_aq_hold_depth = 0;
 int actionQueueHeld(void) { return g_aq_hold_depth > 0; }
 
@@ -117,17 +118,19 @@ static inline ActionQueueEntry* aq_at(size_t i)
 	return &g_aq[i < g_aq_hole_at ? i : i + g_aq_hole_n];
 }
 
+extern void ngPendingFinalizeHold(int step);
 void actionQueueHoldPending(void)
 {
 	g_aq_hold_depth++;
-	for (size_t i = 0; i < g_aq_count; i++)
-		if (!aq_at(i)->is_unload) aq_at(i)->held++;
+	for (size_t i = 0; i < g_aq_count; i++) aq_at(i)->held++;
+	ngPendingFinalizeHold(1);
 }
 void actionQueueReleasePending(void)
 {
 	g_aq_hold_depth--;
 	for (size_t i = 0; i < g_aq_count; i++)
 		if (aq_at(i)->held > 0) aq_at(i)->held--;
+	ngPendingFinalizeHold(-1);
 }
 
 static void aq_close_hole(void)
@@ -256,6 +259,16 @@ static int aq_has_construction(void)
 	}
 	return g_aq_kind_n[AQ_KIND_CLIP_INIT] + g_aq_kind_n[AQ_KIND_CLIP_CONSTRUCT]
 	       + g_aq_kind_n[AQ_KIND_REGISTER_CTOR] != 0;
+}
+
+static int aq_has_unload(void)
+{
+	if (g_aq_hold_depth > 0 && g_aq_unload_n != 0) {   // the count includes held entries
+		for (size_t i = 0; i < g_aq_count; i++)
+			if (aq_at(i)->is_unload && !aq_at(i)->held) return 1;
+		return 0;
+	}
+	return g_aq_unload_n != 0;
 }
 
 void actionQueueCallbackEx(SWFAppContext* app_context,
@@ -618,7 +631,7 @@ static int aq_drain_one_onload_or_script(SWFAppContext* app_context)
 	aq_pre_dispatch(app_context, &entry);
 	entry.fn(app_context, entry.user);
 	if (entry.is_unload) {
-		if (g_aq_unload_n == 0) {
+		if (!aq_has_unload()) {
 			run_pending_finalize(app_context);
 		}
 	}
@@ -805,7 +818,7 @@ void actionDrainOnloadScriptAbove(SWFAppContext* app_context, size_t floor)
 		aq_pre_dispatch(app_context, &entry);
 		entry.fn(app_context, entry.user);
 		if (entry.is_unload) {
-			if (g_aq_unload_n == 0) {
+			if (!aq_has_unload()) {
 				run_pending_finalize(app_context);
 			}
 		}
@@ -863,7 +876,7 @@ void actionDrainOnloadAndScript(SWFAppContext* app_context)
 		// queue, fire pending Mark/Invalidate so the next SCRIPT sees the
 		// MC's pending_removal/avm1_removed flags.
 		if (entry.is_unload) {
-			if (g_aq_unload_n == 0) {
+			if (!aq_has_unload()) {
 				run_pending_finalize(app_context);
 			}
 		}
