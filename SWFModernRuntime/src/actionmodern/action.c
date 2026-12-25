@@ -43562,6 +43562,7 @@ void actionStackSwap(SWFAppContext* app_context)
  */
 void actionTargetPath(SWFAppContext* app_context, char* str_buffer)
 {
+	(void)str_buffer;   // 17 bytes, too short for a path
 	// Get type of value on stack
 	u8 type = STACK_TOP_TYPE;
 
@@ -43578,23 +43579,23 @@ void actionTargetPath(SWFAppContext* app_context, char* str_buffer)
 			// Convert slash notation (mc->target) to dot notation for targetPath()
 			// "/" -> "_level0", "/clip" -> "_level0.clip", "/a/b" -> "_level0.a.b"
 			const char* path = mc->target;
+			char buf[sizeof(mc->target) + 8];   // PUSH_STR copies it
 			if (path[0] == '/' && path[1] == '\0') {
-				strcpy(str_buffer, "_level0");
+				strcpy(buf, "_level0");
 			} else if (path[0] == '/') {
-				strcpy(str_buffer, "_level0.");
+				strcpy(buf, "_level0.");
 				int wi = 8; // strlen("_level0.")
-				for (int ri = 1; path[ri] && wi < 255; ri++) {
-					str_buffer[wi++] = (path[ri] == '/') ? '.' : path[ri];
+				for (int ri = 1; path[ri]; ri++) {
+					buf[wi++] = (path[ri] == '/') ? '.' : path[ri];
 				}
-				str_buffer[wi] = '\0';
+				buf[wi] = '\0';
 			} else {
-				strncpy(str_buffer, path, 256);
-				str_buffer[255] = '\0';
+				snprintf(buf, sizeof(buf), "%s", path);
 			}
-			int len = strlen(str_buffer);
+			int len = strlen(buf);
 
 			// Push the path string
-			PUSH_STR(str_buffer, len);
+			PUSH_STR(buf, len);
 		} else {
 			// Null MovieClip pointer - return undefined
 			PUSH(ACTION_STACK_VALUE_UNDEFINED, 0);
