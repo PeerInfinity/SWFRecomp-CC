@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T10:11:06.702137+00:00",
-    "old_git_sha": "3a8fbcfd0679d2bda6e557b4dc9ccad7d9d7eaeb",
-    "new_timestamp": "2026-12-25T11:24:01.705197+00:00",
-    "new_git_sha": "0b350c182684f990e9097a1594ab9f49bf14fe57",
+    "old_timestamp": "2026-12-25T11:24:01.705197+00:00",
+    "old_git_sha": "0b350c182684f990e9097a1594ab9f49bf14fe57",
+    "new_timestamp": "2026-12-25T14:52:18.837474+00:00",
+    "new_git_sha": "97eb01fd044a742d6d7a86f28ca7ae33c56bfa6f",
     "partial": false,
     "same_commit": false
   },
@@ -16,18 +16,31 @@
     "new_pass": 1383,
     "new_ruffle_matched": 4,
     "new_effective_pass": 1387,
-    "new_total": 1391,
+    "new_total": 1392,
     "new_pass_rate": 99.4,
     "old_mismatched_lines": 243,
-    "new_mismatched_lines": 243,
+    "new_mismatched_lines": 266,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
     "unchanged": 1391,
-    "added": 0,
+    "added": 1,
     "removed": 0
   },
-  "changes": []
+  "changes": [
+    {
+      "test": "xml_property_is_enumerable",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "output_mismatch",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 194,
+        "expected_lines": 194,
+        "matching_lines": 171
+      }
+    }
+  ]
 }

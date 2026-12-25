@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T12:38:24.359348+00:00",
-    "old_git_sha": "e89027e44f8af87dd4421bc693c2d34cd674a0dc",
-    "new_timestamp": "2026-12-25T13:22:36.540997+00:00",
-    "new_git_sha": "cfe44c85ab1a76a799181a410414bfaf387c95be",
+    "old_timestamp": "2026-12-25T13:22:36.540997+00:00",
+    "old_git_sha": "cfe44c85ab1a76a799181a410414bfaf387c95be",
+    "new_timestamp": "2026-12-25T14:49:56.393913+00:00",
+    "new_git_sha": "97eb01fd044a742d6d7a86f28ca7ae33c56bfa6f",
     "partial": false,
     "same_commit": false
   },
@@ -11,35 +11,75 @@
     "old_pass": 568,
     "old_ruffle_matched": 0,
     "old_effective_pass": 568,
-    "old_total": 568,
-    "old_pass_rate": 100.0,
-    "new_pass": 568,
+    "old_total": 569,
+    "old_pass_rate": 99.8,
+    "new_pass": 571,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 568,
-    "new_total": 569,
+    "new_effective_pass": 571,
+    "new_total": 572,
     "new_pass_rate": 99.8,
-    "old_mismatched_lines": 0,
-    "new_mismatched_lines": 16,
+    "old_mismatched_lines": 16,
+    "new_mismatched_lines": 1,
     "increased_mismatches": 0,
-    "decreased_mismatches": 0,
-    "newly_passing": 0,
+    "decreased_mismatches": 16,
+    "newly_passing": 1,
     "newly_failing": 0,
-    "status_changed": 0,
+    "status_changed": 1,
     "unchanged": 568,
-    "added": 1,
+    "added": 3,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm2_gradient_radial_spread",
+      "test": "avm2_draw_blurred_brush",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_gradient_focal_steps",
       "change_type": "added",
       "old_status": null,
       "new_status": "output_mismatch",
       "old_lines": null,
       "new_lines": {
+        "actual_lines": 161,
+        "expected_lines": 161,
+        "matching_lines": 160
+      }
+    },
+    {
+      "test": "avm2_gradient_radial_spread",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
         "actual_lines": 385,
         "expected_lines": 385,
         "matching_lines": 369
+      },
+      "new_lines": {
+        "actual_lines": 385,
+        "expected_lines": 385,
+        "matching_lines": 385
+      }
+    },
+    {
+      "test": "avm2_system_memory_getters",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 7,
+        "expected_lines": 7,
+        "matching_lines": 7
       }
     }
   ]
