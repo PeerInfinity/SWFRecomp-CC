@@ -2318,6 +2318,20 @@ Ruffle paints no object turned out of the stage plane, so all of this differs. *
 - **The size of a turned object that is off the stage** is its flat size (trace line 20).
 - **`BitmapData.draw`** ignores the drawn object's own turn but still takes it through the flat bitmap, which softens it (14); a turned child is seen from the middle of
   the BitmapData, 55 degrees across its width (15).
+
+## s32 `fileList`, blurs without room, and drags within one script (s32 w3-avm1-small, 2026-12-25)
+
+FP32 LNX captures, all under `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/`: `after-interim-3/gi_probe_v{6,7,8,9,10,15}.lnx.txt`,
+`w2-avm1-media/blur_zero.lnx.txt` and `w3-avm1-small/*.lnx.txt`. **Decision for all:** match Flash.
+
+- **`new FileReferenceList().fileList`** is an empty array, so it converts to `""` (`regression/avm1_native_instances_v{6,8,15}`). Ruffle's own goldens,
+  `avm1/file_reference_list_browse_cancel` and `_select`, print `undefined`; they run on the test harness's dialogs and were not recorded in Flash. What `fileList` holds
+  after a cancelled dialog has no capture. Prune criterion: Ruffle's `fileList` is an array from the start.
+- **A `BlurFilter` whose rim fits on no side of the target** (`regression/avm1_blur_edges_q1`, `_q2`) stays inside the target: the source is placed there, every pass reads the
+  outermost pixels again beyond the target's edges, and the blur is at most half as wide and high as the target. Ruffle always blurs against an empty outside. Measured
+  with source and target both transparent and both opaque; the mixed case is unverified.
+- **`startDrag` and `stopDrag` in one script** move nothing, even with `lockCenter` (`regression/avm1_string_targets_swf{6,8}`). How Ruffle behaves here is unverified.
+
 ## s32 Display filters: Flash works in whole levels, Ruffle in floats (s32 w2-filters, 2026-12-24)
 
 Captures: Flash Player 32, Linux and Windows, at each test's own quality:

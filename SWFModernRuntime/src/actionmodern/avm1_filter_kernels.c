@@ -126,6 +126,79 @@ static void fk_copy_region(Avm2BitmapDataExt* dst, Avm2BitmapDataExt* src,
 		}
 }
 
+// A Blur whose rim has no room in the target runs inside the target instead: Flash
+// places the source there, reads the outermost pixels again beyond the target's
+// edges, and blurs by no more than half of the target's width and height. When the
+// whole rim fits on any one side, the outside is empty and the sizes are kept
+// (fb_apply_grown). FP32: regression/avm1_blur_edges_q1 and _q2, nine placements
+// each (at quality 2 the rim is 5: room 4 is too little, room 5 is enough). Those
+// captures have source and target both transparent, avm1_blur_no_pass_and_edges
+// also both opaque; a mixed pair is not measured and keeps the empty outside
+// (regression/avm1_applyfilter_kernels, whose golden is not a capture).
+// Returns 1 when it did the blur.
+static int fk_blur_in_target(Avm2BitmapDataExt* dst, const Avm2BitmapDataExt* src,
+                             const PixelRegion* r, int32_t dx, int32_t dy,
+                             const Avm2FilterVal* f)
+{
+	FlashBlurK kx, ky;
+	int has_x, has_y, rim_x, rim_y;
+	if (!fb_reach(f, &kx, &ky, &has_x, &has_y, &rim_x, &rim_y)) return 0;
+	int tw = (int) dst->width, th = (int) dst->height;
+	int64_t room_x = (int64_t) tw - dx - pr_w(r), room_y = (int64_t) th - dy - pr_h(r);
+	if (room_x < dx) room_x = dx;
+	if (room_y < dy) room_y = dy;
+	if ((rim_x > 0 && room_x >= rim_x) || (rim_y > 0 && room_y >= rim_y)) return 0;
+
+	int32_t cap_x = f->blur_x > tw * 32768LL ? (int32_t) (tw * 32768LL) : f->blur_x;
+	int32_t cap_y = f->blur_y > th * 32768LL ? (int32_t) (th * 32768LL) : f->blur_y;
+	int passes_x = fb_kernel(cap_x / 65536.0, &kx) ? f->quality : 0;
+	int passes_y = fb_kernel(cap_y / 65536.0, &ky) ? f->quality : 0;
+	int passes = passes_x + passes_y;
+	if (passes == 0) return 0;
+
+	// First every pass along x, then every pass along y (fb_blur_window). Each reads
+	// the outermost pixels of the one before it again, so each runs alone, over the
+	// target's area with a margin of repeated pixels.
+	int mx = tw / 4 + 2, my = th / 4 + 2;
+	if (mx > rim_x + 2) mx = rim_x + 2;
+	if (my > rim_y + 2) my = rim_y + 2;
+	size_t pw = (size_t) tw + 2 * (size_t) mx, ph = (size_t) th + 2 * (size_t) my;
+	Avm2BitmapDataExt in = *src, area = *src, out = *dst;
+	uint32_t* px = (uint32_t*) malloc(pw * ph * sizeof(uint32_t));
+	uint32_t* mid = (uint32_t*) malloc((size_t) tw * th * sizeof(uint32_t));
+	if (px == NULL || mid == NULL) { free(px); free(mid); return 0; }
+	area.pixels = px;
+	area.width = (uint32_t) pw; area.height = (uint32_t) ph;
+	int64_t ox = (int64_t) r->x_min - dx, oy = (int64_t) r->y_min - dy;
+	for (int pass = 0; pass < passes; pass++)
+	{
+		for (size_t y = 0; y < ph; y++)
+		{
+			int64_t ty = (int64_t) y - my;
+			int64_t sy = (ty < 0 ? 0 : (ty >= th ? th - 1 : ty)) + oy;
+			for (size_t x = 0; x < pw; x++)
+			{
+				int64_t tx = (int64_t) x - mx;
+				int64_t sx = (tx < 0 ? 0 : (tx >= tw ? tw - 1 : tx)) + ox;
+				px[y * pw + x] = sx < 0 || sy < 0 || sx >= in.width || sy >= in.height
+				                 ? 0 : in.pixels[(size_t) sy * in.width + (size_t) sx];
+			}
+		}
+		out.pixels = pass + 1 == passes ? dst->pixels : mid;
+		Avm2FilterVal g = *f;
+		g.quality = 1;
+		g.blur_x = pass < passes_x ? cap_x : 0;
+		g.blur_y = pass < passes_x ? 0 : cap_y;
+		fb_apply_grown(&out, &area, mx, my, tw, th, 0, 0, &g);
+		in.pixels = mid;
+		in.width = (uint32_t) tw; in.height = (uint32_t) th;
+		ox = oy = 0;
+	}
+	free(px);
+	free(mid);
+	return 1;
+}
+
 int avm1_filter_kernels_apply(SWFAppContext* app,
                               uint32_t* dst_px, uint32_t dst_w, uint32_t dst_h, int dst_transparent,
                               uint32_t* src_px, uint32_t src_w, uint32_t src_h, int src_transparent,
@@ -170,7 +243,24 @@ int avm1_filter_kernels_apply(SWFAppContext* app,
 	int handled = 1;
 	int is_conv = (f->kind == AVM2_FILTER_CONVOLUTION
 	               && f->conv_cols != 0 && f->conv_rows != 0 && f->conv_matrix != NULL);
-	if (f->kind == AVM2_FILTER_BLUR || fk_is_glowlike(f->kind))
+	if (f->kind == AVM2_FILTER_BLUR && f->quality > 0
+	    && f->blur_x <= 65536 && f->blur_y <= 65536)
+	{
+		// No pass to run: the source is copied (FP32: BlurFilter(0, 0) and (1, 1)).
+		fk_copy_region(&dst, &src, sx, sy, sw, sh, dx, dy);
+	}
+	else if (f->kind == AVM2_FILTER_BLUR)
+	{
+		PixelRegion r = pr_for_region_i32(sx, sy, sw, sh);
+		pr_clamp(&r, src.width, src.height);
+		if (pr_w(&r) > 0 && pr_h(&r) > 0)
+		{
+			if (!dst_transparent != !src_transparent
+			    || !fk_blur_in_target(&dst, &src, &r, dx, dy, f))
+				fb_apply_grown(&dst, &src, sx, sy, sw, sh, dx, dy, f);
+		}
+	}
+	else if (fk_is_glowlike(f->kind))
 	{
 		fb_apply_grown(&dst, &src, sx, sy, sw, sh, dx, dy, f);
 	}

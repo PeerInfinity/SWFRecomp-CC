@@ -24047,10 +24047,10 @@ static ActionVar builtin_xml_toString(SWFAppContext* app_context, ActionVar* arg
 	ret.type = ACTION_STACK_VALUE_STRING;
 	if (this_obj == NULL) { ret.data.numeric_value = (u64) u16_empty; ret.str_size = 0; return ret; }
 	// `new XMLNode()` makes no node, and its text is `[type Object]`: the
-	// method gives no string for an object that is none (avm1/global_instance_decls).
+	// method returns undefined for an object that is none (avm1/global_instance_decls,
+	// regression/avm1_native_instances_v8).
 	if (xmlIsNonNode((ASObject*) this_obj)) {
-		ret.type = ACTION_STACK_VALUE_OBJECT;
-		ret.data.numeric_value = (u64)(uintptr_t) this_obj;
+		ret.type = ACTION_STACK_VALUE_UNDEFINED;
 		return ret;
 	}
 	XmlBuf xb = {0};
@@ -25221,34 +25221,6 @@ static MovieClip* getMovieClipByTarget(const char* target) {
 		return mc;
 	}
 	return NULL;
-}
-
-// Relative path resolution: bare name like "mc3" resolves relative to current context.
-// Used by getProperty/setProperty with non-prefixed targets.
-// Separate from getMovieClipByTarget because actionSetTarget must NOT use relative resolution.
-static MovieClip* getMovieClipByRelativeName(const char* target) {
-	if (!target || target[0] == '\0') return NULL;
-	MovieClip* base = g_current_context ? g_current_context : &root_movieclip;
-	const char* rest2 = target;
-	MovieClip* cur = base;
-	while (rest2[0] != '\0') {
-		const char* dot = strchr(rest2, '.');
-		int seg_len = dot ? (int)(dot - rest2) : (int)strlen(rest2);
-		MovieClip* found = NULL;
-		for (int i = 0; i < child_mc_count; i++) {
-			if (child_mc_cache[i] == NULL) continue;
-			if (child_mc_cache[i]->parent == cur &&
-			    (int)strlen(child_mc_cache[i]->name) == seg_len &&
-			    strncmp(child_mc_cache[i]->name, rest2, seg_len) == 0) {
-				found = child_mc_cache[i];
-				break;
-			}
-		}
-		if (found == NULL) return NULL;
-		cur = found;
-		rest2 = dot ? dot + 1 : rest2 + seg_len;
-	}
-	return cur;
 }
 
 // Forward declarations for resolveSlashPathToMC
@@ -40666,13 +40638,14 @@ static void leaveClosureFrame(SWFAppContext* app_context, ClosureFrame* cf)
 // `f.call(...)` and `f.apply(...)` of a script function: like a plain `f(...)`, the
 // callee does not see the caller's locals, only the scopes it was defined in (Flash
 // Player 32: avm1/external_interface_monkeypatch reads the timeline's `method` from a
-// callee whose caller has a parameter of that name). The object-method arms still
-// stack on the caller's chain.
+// callee whose caller has a parameter of that name). The method arms (object, clip,
+// string and other primitives) and `new f()` do the same, in SWF 5 too (FP32:
+// regression/avm1_method_scope_swf5 to _swf8).
 static u8 callerScopeFlags(ASFunction* func)
 {
 	int is_script = func != NULL &&
 	                (func->function_type == 1 ? func->simple_func != NULL : func->base_clip != NULL);
-	return (is_script && g_swf_version >= 6) ? CF_RESET_SCOPE : 0;
+	return is_script ? CF_RESET_SCOPE : 0;
 }
 
 // Flag set by actionCallMethod/actionNewMethod when target object is undefined/null.
@@ -44854,8 +44827,6 @@ void actionEndDrag(SWFAppContext* app_context)
 	if (is_dragging) {
 		is_dragging = 0;
 
-		// startDrag + stopDrag in one script still moves the object once.
-		dragMoveUpdate();
 		g_drag_move.mc = NULL;
 		// Compute _droptarget: find the clip under the dragged hotspot (g_drag_virt_x/y),
 		// skipping the dragged clip itself.  Use g_drag_target_name because dragged_target
@@ -52082,8 +52053,8 @@ static void filerefInstallBroadcaster(SWFAppContext* app_context, ASObject* prot
 
 // The own members Flash's constructors define, after `__proto__` and `__constructor__` and in this
 // order (avm1/global_instance_decls, gnash argstest-v8). FileReference: six read-only fields, all
-// undefined until a file is picked, then postData. FileReferenceList: `fileList`, an object that
-// converts to "undefined" (file_reference_list_browse_cancel). Both: a fresh, plain (enumerable,
+// undefined until a file is picked, then postData. FileReferenceList: `fileList`, an empty array
+// (FP32: regression/avm1_native_instances_v8). Both: a fresh, plain (enumerable,
 // deletable) `_listeners`, so listeners never leak between instances, although the AsBroadcaster
 // trio lives on the prototype (Ruffle 2036a2eb2, avm1/file_reference_listeners_per_instance).
 static void filerefDefineOwnMembers(SWFAppContext* app_context, ASObject* obj, int is_list)
@@ -52097,12 +52068,8 @@ static void filerefDefineOwnMembers(SWFAppContext* app_context, ASObject* obj, i
 			setPropertyWithFlags(app_context, obj, fields[i], (u32) strlen(fields[i]), &v, FILEREF_FIELD_FLAGS);
 		filerefDefineOwnPostData(app_context, obj);
 	} else {
-		// The only plain value that is an object and reads "undefined": an array of one undefined.
-		ASArray* none = allocArray(app_context, 1);
-		none->length = 1;
-		none->elements[0].type = ACTION_STACK_VALUE_UNDEFINED;
 		v.type = ACTION_STACK_VALUE_ARRAY;
-		v.data.numeric_value = (u64)(uintptr_t) none;
+		v.data.numeric_value = (u64)(uintptr_t) allocArray(app_context, 4);
 		setPropertyWithFlags(app_context, obj, "fileList", 8, &v, PROPERTY_FLAGS_DEFAULT);
 	}
 	memset(&v, 0, sizeof(v));
@@ -53229,12 +53196,13 @@ static void initSystemObject(SWFAppContext* app_context)
 			// Product.prototype methods (DONT_ENUM) — LIFO reverse of expected
 			static ASFunction prod_methods[6];
 			const char* prod_names[] = {"isRunning", "isInstalled", "launch", "download", "validate", "installedVersion"};
-			// Gnash System.as expects download/launch/validate to return true (success stub),
-			// isInstalled/isRunning to return false. installedVersion returns undefined.
+			// For a product that is not there FP32 says false to isRunning, isInstalled and
+			// launch, true to validate (regression/avm1_product_launch). Gnash System.as
+			// expects true from download. installedVersion returns undefined.
 			Function2Ptr prod_impls[6] = {
 				(Function2Ptr)builtin_return_false, // isRunning
 				(Function2Ptr)builtin_return_false, // isInstalled
-				(Function2Ptr)builtin_return_true,  // launch
+				(Function2Ptr)builtin_return_false, // launch
 				(Function2Ptr)builtin_return_true,  // download
 				(Function2Ptr)builtin_return_true,  // validate
 				(Function2Ptr)builtin_noop_func,    // installedVersion
@@ -60826,6 +60794,15 @@ static MovieClip* resolvePropertyTarget(SWFAppContext* app_context, const char* 
 		if (mc == NULL) tracePathHitPrimitive();
 	}
 	return mc;
+}
+
+// The clip a string names for setMask, Selection.setFocus and ActionStartDrag: the
+// same walk as GetProperty's target (Ruffle resolve_target_display_object). An
+// empty string is the current target for ActionStartDrag only.
+static MovieClip* resolveStringTarget(SWFAppContext* app_context, const char* target, int allow_empty)
+{
+	if (target[0] == '\0' && !allow_empty) return NULL;
+	return resolvePropertyTarget(app_context, target);
 }
 
 void actionGetProperty(SWFAppContext* app_context)
@@ -72407,6 +72384,17 @@ static void actionNewObjectImpl(SWFAppContext* app_context)
 	{
 		// Handle XMLNode constructor — new XMLNode(type, value)
 		initXMLPrototype(app_context);
+		if (num_args < 2) {
+			// No node is made: a plain object that inherits from XMLNode.prototype
+			// (FP32: regression/avm1_native_instances_v8).
+			ASObject* plain = allocObject(app_context, 4);
+			setPropertyWithFlags(app_context, plain, "__proto__", 9,
+				&(ActionVar){.type = ACTION_STACK_VALUE_OBJECT,
+				             .data.numeric_value = (u64)(uintptr_t) g_xmlnode_constructor.prototype_obj},
+				PROPERTY_FLAGS_DONTENUM);
+			PUSH(ACTION_STACK_VALUE_OBJECT, (u64)(uintptr_t) plain);
+			return;
+		}
 		int nodeType = 1; // default element
 		const char* nodeValue = "";
 		u32 nodeValueLen = 0;
@@ -72445,8 +72433,6 @@ static void actionNewObjectImpl(SWFAppContext* app_context)
 			nodeValueLen = 0;
 		}
 		ASObject* node = xml_create_node(app_context, nodeType, nodeName, nodeNameLen, nodeValue, nodeValueLen);
-		// XMLNode is native only with 2+ args (nodeType AND value)
-		node->native_type = (num_args >= 2) ? NATIVE_XMLNODE : NATIVE_NONE;
 		PUSH(ACTION_STACK_VALUE_OBJECT, (u64) node);
 		return;
 	}
@@ -72874,6 +72860,8 @@ static void actionNewObjectImpl(SWFAppContext* app_context)
 			// Constructor super() uses walkProtoChain(this, depth) for __constructor__ lookup.
 			// Property access uses depth+1 for the extra SWF6 manual prototype level.
 			pushSuperContext((void*)obj, 1);
+			ClosureFrame ctor_cf;
+			enterClosureFrame(app_context, &ctor_cf, ctor_func, callerScopeFlags(ctor_func), NULL);
 
 			// Call the constructor with 'this' binding
 			if (ctor_func->function_type == 1)
@@ -73041,6 +73029,7 @@ static void actionNewObjectImpl(SWFAppContext* app_context)
 				g_this_depth = saved_this_depth_ctor;
 			}
 
+			leaveClosureFrame(app_context, &ctor_cf);
 			popSuperContext();
 
 			// (ContextMenu / ContextMenuItem: their bodies run as the constructors'
@@ -76465,12 +76454,17 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 	// --- XMLNode ---
 	if (strcmp(name, "XMLNode") == 0) {
 		initXMLPrototype(app_context);
-		int nodeType = 1;
-		if (num_args > 0) nodeType = (int)varToDoubleSimple(&args[0]);
+		if (num_args < 2) {
+			// No node, as in `new XMLNode()` (Ruffle xml_node.rs; no FP32 capture of super()).
+			out_result->type = ACTION_STACK_VALUE_OBJECT;
+			out_result->data.numeric_value = (u64)obj;
+			return 1;
+		}
+		int nodeType = (int)varToDoubleSimple(&args[0]);
 		ActionVar nt_var = makeF64((double)nodeType);
 		setProperty(app_context, obj, "nodeType", 8, &nt_var);
 
-		if (num_args > 1) {
+		{
 			if (nodeType == 1) {
 				// Element: second arg is nodeName
 				setProperty(app_context, obj, "nodeName", 8, &args[1]);
@@ -76479,8 +76473,7 @@ static int invokeNativeSuperConstructor(SWFAppContext* app_context, ASFunction* 
 				setProperty(app_context, obj, "nodeValue", 9, &args[1]);
 			}
 		}
-		if (num_args >= 2)
-			obj->native_type = NATIVE_XMLNODE;
+		obj->native_type = NATIVE_XMLNODE;
 		out_result->type = ACTION_STACK_VALUE_OBJECT;
 		out_result->data.numeric_value = (u64)obj;
 		return 1;
@@ -82838,7 +82831,7 @@ static int primNumBoolCallProtoMethod(SWFAppContext* app_context, ActionVar* obj
 	int caller_ver = g_swf_version;
 	ClosureFrame cf;
 	enterClosureFrame(app_context, &cf, fn,
-	                  (u8)(CF_VERSION | (caller_ver >= 6 ? CF_CTX_LIVE : 0)), NULL);
+	                  (u8)(callerScopeFlags(fn) | CF_VERSION | (caller_ver >= 6 ? CF_CTX_LIVE : 0)), NULL);
 	ActionVar this_v = {0};
 	this_v.type = ACTION_STACK_VALUE_OBJECT;
 	this_v.data.numeric_value = (u64) wrap;
@@ -84345,17 +84338,15 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				int _om_is_t2 = (func->function_type == 2);
 				int _om_caller_ver = g_swf_version;
 
-				// Unlike actionCallFunction, a method call does NOT reset the scope
-				// chain: it stacks the callee's captured scopes (INV_CAPTURED_SCOPE,
-				// s22 M5 — a closure called as `obj.m()` sees its defining scope, as in
-				// Flash/Ruffle Activation::from_function) and a local frame on top of
-				// the caller's chain. Hiding the caller's chain (CF_RESET_SCOPE) is a
-				// separately-measured follow-up. CF_CTX_LIVE also refuses to
-				// enter a DESTROYED base clip and leaves g_current_sprite_obj alone,
-				// where actionCallFunction's CF_CTX does neither.
+				// Like actionCallFunction, the call hides the caller's locals
+				// (callerScopeFlags): the method sees its captured scopes
+				// (INV_CAPTURED_SCOPE, as in Ruffle Activation::from_function) and a
+				// local frame.
+				// CF_CTX_LIVE also refuses to enter a DESTROYED base clip and leaves
+				// g_current_sprite_obj alone, where actionCallFunction's CF_CTX does neither.
 				ClosureFrame cf;
 				enterClosureFrame(app_context, &cf, func,
-				                  (u8)(CF_VERSION | (_om_caller_ver >= 6 ? CF_CTX_LIVE : 0)), NULL);
+				                  (u8)(callerScopeFlags(func) | CF_VERSION | (_om_caller_ver >= 6 ? CF_CTX_LIVE : 0)), NULL);
 
 				// `this` is the receiver, or _root when the method was reached with no
 				// receiver object at all.
@@ -84849,7 +84840,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						// INV_VERSION_SWITCH instead would gate on the callee's version.
 						ClosureFrame cf;
 						enterClosureFrame(app_context, &cf, _sp_fn,
-						                  (u8)(CF_VERSION | (_sp_caller_ver >= 6 ? CF_CTX_LIVE : 0)), NULL);
+						                  (u8)(callerScopeFlags(_sp_fn) | CF_VERSION | (_sp_caller_ver >= 6 ? CF_CTX_LIVE : 0)), NULL);
 
 						ActionVar _sp_this = {0};
 						_sp_this.type = ACTION_STACK_VALUE_OBJECT;
@@ -89859,29 +89850,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					u16_to_utf8((const uint16_t*)varGetU16Ptr(&mask_arg),
 						mask_arg.str_size, _sm_path, sizeof(_sm_path));
 				}
-				if (_sm_path[0]) {
-					// Convert colon-path (_level0:name) to dot-path
-					for (char* p = _sm_path; *p; p++) if (*p == ':') *p = '.';
-					mask_mc = getMovieClipByTarget(_sm_path);
-					if (mask_mc == NULL)
-						mask_mc = getMovieClipByRelativeName(_sm_path);
-					// Also try looking up as dynamic property on root/context MC
-					if (mask_mc == NULL) {
-						MovieClip* _sm_base = g_current_context ? g_current_context : &root_movieclip;
-						if (_sm_base->dynamic_props != NULL) {
-							ActionVar* _sm_prop = getProperty((ASObject*)_sm_base->dynamic_props,
-								_sm_path, strlen(_sm_path));
-							if (_sm_prop != NULL && _sm_prop->type == ACTION_STACK_VALUE_MOVIECLIP)
-								mask_mc = (MovieClip*) _sm_prop->data.numeric_value;
-						}
-						if (mask_mc == NULL && _sm_base != &root_movieclip && root_movieclip.dynamic_props != NULL) {
-							ActionVar* _sm_prop = getProperty((ASObject*)root_movieclip.dynamic_props,
-								_sm_path, strlen(_sm_path));
-							if (_sm_prop != NULL && _sm_prop->type == ACTION_STACK_VALUE_MOVIECLIP)
-								mask_mc = (MovieClip*) _sm_prop->data.numeric_value;
-						}
-					}
-				}
+				mask_mc = resolveStringTarget(app_context, _sm_path, 0);
 			}
 			if (mask_mc != NULL && mc != NULL) {
 				// Registers the pair, clears any previous pairing on EITHER
@@ -90572,7 +90541,7 @@ _mc_user_dispatch: ;
 						ClosureFrame cf;
 						enterClosureFrame(app_context, &cf, func,
 						                  (u8)(_mc_caller_closure
-						                           ? (CF_VERSION | CF_CTX_MC_FALLBACK)
+						                           ? (callerScopeFlags(func) | CF_VERSION | CF_CTX_MC_FALLBACK)
 						                           : (CF_VERSION_RECEIVER | CF_CTX_RECEIVER)), mc);
 
 						// Array.prototype generics installed as an MC own method
@@ -90663,7 +90632,7 @@ _mc_user_dispatch: ;
 					ClosureFrame cf_r;
 					enterClosureFrame(app_context, &cf_r, func,
 					                  (u8)(_res_caller_closure
-					                           ? (CF_VERSION | CF_CTX_MC_FALLBACK)
+					                           ? (callerScopeFlags(func) | CF_VERSION | CF_CTX_MC_FALLBACK)
 					                           : (CF_VERSION_RECEIVER | CF_CTX_RECEIVER)), mc);
 
 					ActionVar resolve_result = invokeFunctionValue(app_context, func, &this_var,
@@ -90700,7 +90669,7 @@ _mc_user_dispatch: ;
 							ClosureFrame cf_rf;
 							enterClosureFrame(app_context, &cf_rf, rf,
 							                  (u8)(_rf_caller_closure
-							                           ? (CF_VERSION | CF_CTX_MC_FALLBACK)
+							                           ? (callerScopeFlags(rf) | CF_VERSION | CF_CTX_MC_FALLBACK)
 							                           : (CF_VERSION_RECEIVER | CF_CTX_RECEIVER)), mc);
 							g_call_depth++;
 
@@ -90967,29 +90936,27 @@ void actionStartDrag(SWFAppContext* app_context)
 		lock_flag = ((int)VAL(double, &lock_center.data.numeric_value) != 0);
 	}
 
+	// A target that names no clip starts nothing (Ruffle action_start_drag).
+	MovieClip* drag_mc = resolveStringTarget(app_context, target_name, 1);
+	if (drag_mc == NULL) return;
+
 	// Clear any existing drag (Flash only allows one sprite to be dragged at a time)
 	if (is_dragging && dragged_target) {
 		free(dragged_target);
 	}
 
+	// By instance name, like the method form: the drop-target code looks it up.
 	is_dragging = 1;
-	MovieClip* drag_mc = NULL;
-	if (target_name && *target_name) {
-		size_t len = strlen(target_name);
-		dragged_target = (char*) malloc(len + 1);
-		if (dragged_target) strcpy(dragged_target, target_name);
+	size_t name_len = strlen(drag_mc->name);
+	dragged_target = (char*) malloc(name_len + 1);
+	if (dragged_target) strcpy(dragged_target, drag_mc->name);
 
-		// Mark the dragged clip's transform as script-controlled so timeline
-		// PlaceObject MOVE tags no-op on it (Flash semantics, persists past
-		// stopDrag). Mirrors method-form mc.startDrag() above; Ruffle gets
-		// this side-effect via update_drag → set_x/set_y, which we don't run
-		// in headless mode.
-		drag_mc = getMovieClipByTarget(target_name);
-		if (!drag_mc) drag_mc = getMovieClipByRelativeName(target_name);
-		if (drag_mc) markTransformedByScript(drag_mc);
-	} else {
-		dragged_target = NULL;
-	}
+	// Mark the dragged clip's transform as script-controlled so timeline
+	// PlaceObject MOVE tags no-op on it (Flash semantics, persists past
+	// stopDrag). Mirrors method-form mc.startDrag() above; Ruffle gets
+	// this side-effect via update_drag → set_x/set_y, which we don't run
+	// in headless mode.
+	markTransformedByScript(drag_mc);
 
 	// Initialize virtual drag position to current mouse position.
 	// For lock_center=true, the clip center tracks the mouse exactly.
@@ -90997,8 +90964,7 @@ void actionStartDrag(SWFAppContext* app_context)
 	g_drag_virt_y = app_context->mouse.stage_y;
 
 	// Remember which clip is being dragged (persists after stopDrag for PRESS hit-testing)
-	if (target_name && *target_name)
-		snprintf(g_drag_target_name, sizeof(g_drag_target_name), "%s", target_name);
+	snprintf(g_drag_target_name, sizeof(g_drag_target_name), "%s", drag_mc->name);
 	dragMoveBegin(app_context, drag_mc, lock_flag, has_constraint, x1, y1, x2, y2);
 	(void)lock_flag; (void)has_constraint; (void)x1; (void)y1; (void)x2; (void)y2;
 }
@@ -92919,8 +92885,7 @@ static ActionVar builtin_selection_setFocus(SWFAppContext* app_context, ActionVa
 		char path_buf[320];
 		if (arg->str_size > 0) {
 			u16_to_utf8((const uint16_t*)(uintptr_t)arg->data.numeric_value, arg->str_size, path_buf, sizeof(path_buf));
-			new_mc = getMovieClipByTarget(path_buf);
-			if (new_mc == NULL) new_mc = getMovieClipByRelativeName(path_buf);
+			new_mc = resolveStringTarget(app_context, path_buf, 0);
 		}
 	}
 	if (new_mc == NULL) return ret;
