@@ -1,0 +1,10 @@
+# FP32 Linux capture; output.txt too. Flash shows some greens up to 3 levels below what
+# getPixel32 says; ours shows the latter.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 3
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

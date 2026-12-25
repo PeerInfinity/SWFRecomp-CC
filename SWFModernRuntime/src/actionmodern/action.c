@@ -6439,7 +6439,6 @@ typedef struct {
     int32_t height;
     uint8_t transparent; // 0 = opaque (alpha always 0xFF), 1 = transparent
     uint8_t disposed;    // 1 = disposed (all operations return -1)
-    uint8_t no_alpha;    // loadBitmap: every texel was opaque
 } BitmapDataNative;
 
 static ASObject* g_bitmapdata_prototype = NULL;
@@ -18081,12 +18080,11 @@ static ActionVar bitmapDataLoadBitmap(SWFAppContext* app_context, ActionVar* arg
     BitmapDataNative* bmp = (BitmapDataNative*) calloc(1, sizeof(BitmapDataNative));
     bmp->width = (int32_t)width;
     bmp->height = (int32_t)height;
-    // A JPEG without an alpha plane loads as an opaque BitmapData (FP32: gnash
-    // LoadBitmapTest.c:120). Ruffle always says transparent.
+    // The tag decides, not the texels: a JPEG without an alpha plane (FP32: gnash
+    // LoadBitmapTest.c:120) and DefineBitsLossless load as opaque BitmapDatas,
+    // DefineBitsLossless2 as a transparent one (FP32: regression/avm1_lossless2_rgb15).
+    // Ruffle always says transparent.
     bmp->transparent = ng_bitmapHasNoAlpha((u16)char_id) ? 0 : 1;
-    // What `transparent` is for a lossless image without alpha has no capture, but
-    // Flash draws one as opaque (attachBitmap edges, regression/avm1_attach_bitmap_high).
-    bmp->no_alpha = 1;
     bmp->disposed = 0;
     size_t pxsize = (size_t)num_pixels * sizeof(uint32_t);
     bmp->pixels = (uint32_t*) malloc(pxsize);
@@ -18100,7 +18098,6 @@ static ActionVar bitmapDataLoadBitmap(SWFAppContext* app_context, ActionVar* arg
         uint32_t g = (px >> 8) & 0xFF;
         uint32_t r = (px >> 0) & 0xFF;  // stored in B position (byte0)
         bmp->pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
-        if (a != 255) bmp->no_alpha = 0;
     }
     setBitmapNative(obj, bmp);
 
@@ -88615,7 +88612,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					mc->attached_bitmap_width = (u16)bmp->width;
 					mc->attached_bitmap_height = (u16)bmp->height;
 					mc->attached_bitmap_sampling = ((num_args >= 4 && as_truthy(app_context, &args[3])) ? 2 : 1)
-					                             | (bmp->transparent && !bmp->no_alpha ? 0 : 4);
+					                             | (bmp->transparent ? 0 : 4);
 				}
 			}
 			if (args != NULL) FREE(args);

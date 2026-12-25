@@ -1,0 +1,14 @@
+# FP32 Linux capture at quality high. The limits are what is left over:
+# edges of the Bitmap objects and two single pixels of the fills.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 198
+
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 42
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

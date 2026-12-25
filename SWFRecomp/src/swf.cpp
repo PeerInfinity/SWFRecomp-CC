@@ -2474,7 +2474,7 @@ namespace SWFRecomp
 
 					case 4:
 					{
-						// Rgb15 (Lossless1): big-endian u16, 1pad/5R/5G/5B, 5→8 = (c*255+15)/31.
+						// Rgb15 (Lossless1): big-endian u16, 1pad/5R/5G/5B, widened by rgb15ToRgb.
 						size_t row_stride = ((size_t) w * 2 + 3) & ~(size_t) 3;
 						for (size_t y = 0; y < (size_t) h; ++y)
 						{
@@ -2486,9 +2486,7 @@ namespace SWFRecomp
 								u8 r5 = (px >> 10) & 0x1F;
 								u8 g5 = (px >> 5) & 0x1F;
 								u8 b5 = px & 0x1F;
-								u8 r = (u8)(((u32) r5 * 255 + 15) / 31);
-								u8 g = (u8)(((u32) g5 * 255 + 15) / 31);
-								u8 b = (u8)(((u32) b5 * 255 + 15) / 31);
+								u8 r = rgb15ToRgb(r5, 0), g = rgb15ToRgb(g5, 1), b = rgb15ToRgb(b5, 0);
 								payloadSink(bitmap_data) << std::hex << std::uppercase << std::setw(2)
 											<< "\t0x" << (u32) r << "," << endl
 											<< "\t0x" << (u32) g << "," << endl
@@ -2542,6 +2540,8 @@ namespace SWFRecomp
 							 << to_string(h) << ", "
 							 << charId(char_id)
 							 << ");";
+					tag_init << endl
+							 << "\tdefineBitmapNoAlpha(" << charId(char_id) << ");";
 				}
 
 				current_bitmap += 1;
@@ -2723,7 +2723,7 @@ namespace SWFRecomp
 						{
 							// Rgb15 inside DefineBitsLossless2: identical layout to
 							// the Lossless1 Rgb15 branch above (big-endian u16,
-							// 1pad/5R/5G/5B, 5->8 = (c*255+15)/31), alpha forced
+							// 1pad/5R/5G/5B, widened by rgb15ToRgb), alpha forced
 							// opaque — Ruffle's decode_define_bits_lossless takes
 							// the same Rgb15 arm for BOTH tag versions.
 							size_t row_stride = ((size_t) w * 2 + 3) & ~(size_t) 3;
@@ -2737,9 +2737,7 @@ namespace SWFRecomp
 									u8 r5 = (px >> 10) & 0x1F;
 									u8 g5 = (px >> 5) & 0x1F;
 									u8 b5 = px & 0x1F;
-									u8 r = (u8)(((u32) r5 * 255 + 15) / 31);
-									u8 g = (u8)(((u32) g5 * 255 + 15) / 31);
-									u8 b = (u8)(((u32) b5 * 255 + 15) / 31);
+									u8 r = rgb15ToRgb(r5, 0), g = rgb15ToRgb(g5, 1), b = rgb15ToRgb(b5, 0);
 									payloadSink(bitmap_data) << std::hex << std::uppercase << std::setw(2)
 												<< "\t0x" << (u32) r << "," << endl
 												<< "\t0x" << (u32) g << "," << endl
@@ -8460,6 +8458,14 @@ namespace SWFRecomp
 		return fill_styles;
 	}
 	
+	// A line painted with a bitmap: its number and that of its matrix, as a fill has them.
+	static void lineBitmap(LineStyle& line, const FillStyle& fill)
+	{
+		line.fill_type = (u8) fill.type;
+		line.fill_index = fill.index;
+		line.a = 255;
+	}
+
 	LineStyle* SWF::parseLineStyles(u16 line_style_count)
 	{
 		SWFTag line_data;
@@ -8563,6 +8569,7 @@ namespace SWFRecomp
 						line_styles[i].fill_interp = fill[0].gradient.interpolation_mode;
 						line_styles[i].fill_index = fill[0].index;
 					}
+					else if (fill[0].type >= FILL_BITMAP_REPEAT) lineBitmap(line_styles[i], fill[0]);
 
 					delete[] fill;
 				}
@@ -9002,7 +9009,7 @@ namespace SWFRecomp
 						line_styles[i].fill_interp = fill->gradient.interpolation_mode;
 						line_styles[i].fill_index = fill->index;
 					}
-					// The triangles of a bitmap stroke stay black.
+					else lineBitmap(line_styles[i], *fill);
 					line_styles[i].a = 255;
 					delete[] fill;
 				}
@@ -11941,8 +11948,12 @@ namespace SWFRecomp
 						}
 
 						// T2: strokes are shader-handled (0x80000000 style, shaded
-						// as solids via the color index); a stroke run does not
-						// touch shape_has_bitmap_fill.
+						// as solids via the color index). A morph's flag stays off,
+						// as with its bitmap fills.
+						if (line_style.fill_type >= FILL_BITMAP_REPEAT && !is_morph && !tris.empty())
+						{
+							shape_has_bitmap_fill = true;
+						}
 
 						for (Tri t : tris)
 						{
@@ -11955,9 +11966,9 @@ namespace SWFRecomp
 										   << std::hex << std::uppercase
 										   << "0x" << VAL(u32, &x_f) << ", "
 										   << "0x" << VAL(u32, &y_f) << ", "
-										   << "0x" << stroke_style_packed << ", "
-										   << "0x" << stroke_style_index
-										   << " }," << endl;
+										   << "0x" << stroke_style_packed << ", ";
+								putStyleIndex(line_style.fill_type, stroke_style_index);
+								shape_data << " }," << endl;
 
 								// morph_end_shape_data is indexed BY the shape_data
 								// index (both the AVM2 walk's
@@ -12181,7 +12192,8 @@ namespace SWFRecomp
 							               << (stroke ? (l->width | ((u32) l->end_width << 16)) : ((u32) f->index & 0xFFFFu)) << "u, "
 							               << (stroke ? (l->start_cap | (l->end_cap << 2) | (l->line_join << 4)
 							                             | ((u32) (l->miter_limit * 256.0) << 16)) : 0u) << "u, "
-							               << (stroke ? (u32) l->scale_flags : 0u) << "u }," << endl;
+							               << (stroke ? ((u32) l->scale_flags | (l->fill_type >= FILL_BITMAP_REPEAT ? ((u32) l->fill_index & 0xFFFFu) << 16 : 0u)) : 0u)
+							               << "u }," << endl;
 							current_morph_run += 1;
 						}
 					}

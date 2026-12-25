@@ -2648,3 +2648,11 @@ Flash keeps a bitmap's colours multiplied by alpha. `DefineBitsLossless2` can ho
 - **Not matched:** at HIGH a partly covered pixel of such a paint wraps past 255 in Flash; ours stops there.
 - **Unverified:** a GIF in a JPEG tag, a PNG in DefineBitsJPEG3, and images loaded at run time (AVM1 cuts `c * a / 255`, from a golden; AVM2 as before).
 - **Decision:** match Flash.
+
+## s33 15-bit bitmaps, and which library bitmaps are transparent (2026-12-25)
+
+- **Colours of 15-bit bitmaps** (format 4 of `DefineBitsLossless` and `DefineBitsLossless2`): Flash widens them by way of 5-6-5 bits with the free low bits set, 0 staying 0. `getPixel32` of the 5-bit levels 4, 8, 13, 17, 22, 26, 31 is `27 47 6f 8f b7 d7 ff` in red and blue and `23 43 6b 8f b7 d7 ff` in green. Ruffle computes `(c * 255 + 15) / 31` (`21 42 6b 8c b5 d6 ff`). The top bit has no effect in either tag.
+- **`BitmapData.loadBitmap` in AVM1:** `transparent` is false for `DefineBitsLossless` and true for `DefineBitsLossless2`, even when every texel is opaque. Ruffle always says true. The same flag decides how `attachBitmap` draws the edges.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-4-captures/enlarged_bitmap/`: `avm1_lossless2_rgb15.lnx.txt`, `avm2_lossless2_rgb15.lnx.txt` and `.png`, `avm1_enlarged_bitmap_high.png`.
+- **Unverified:** the levels 1 to 3 are not in the fixture. On the stage Flash shows some greens up to 3 levels lower than `getPixel32` reads them; ours shows what it reads.
+- **Decision:** match Flash.

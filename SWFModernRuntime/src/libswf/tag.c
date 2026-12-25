@@ -20045,7 +20045,7 @@ int ng_getBitmapMetadata(u16 char_id, const u8** out_pixels, size_t* out_size, u
 }
 
 // Emitted after the defineBitmap of a tag that carries no alpha plane
-// (DefineBits, DefineBitsJPEG2).
+// (DefineBits, DefineBitsJPEG2, DefineBitsLossless).
 void defineBitmapNoAlpha(u16 char_id)
 {
 	for (int i = g_bitmap_def_count - 1; i >= 0; i--) {

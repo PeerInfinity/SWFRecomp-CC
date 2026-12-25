@@ -175,7 +175,7 @@ namespace SWFRecomp
 		// LINESTYLE2 HasFillFlag: the stroke is painted with a full FILLSTYLE,
 		// not an RGBA. For a gradient FILLSTYLE the r/g/b/a above are never
 		// populated (they stay {0,0,0,0} = transparent black), so the stroke
-		// has to carry the gradient's own style type + texture/matrix index.
+		// has to carry the gradient's (or bitmap's) own style type + texture/matrix index.
 		// fill_type == 0 means "plain colour stroke" (the pre-existing path).
 		u8 fill_type = 0;
 		u8 fill_spread_mode = 0;
@@ -325,7 +325,7 @@ namespace SWFRecomp
 		// {the character's first vertex, one vertex of the run or ~0, path_start,
 		// path_count, stroke << 31 | nonzero << 30 | style id, paint, bitmap slot
 		// or start width | end width << 16, cap / join codes as in
-		// stroke_path_data, LineStyle::scale_flags}. `paint` indexes
+		// stroke_path_data, LineStyle::scale_flags | a stroke's bitmap slot << 16}. `paint` indexes
 		// morph_paint_data (SWF::morphPaint*), which has both ends of each colour,
 		// gradient and matrix.
 		std::stringstream morph_run_data;

@@ -1143,3 +1143,11 @@ regression/avm2_textline_shaping                    # cff mode, LOW             
 regression/avm2_textline_cff_color                  # cff mode, 12 colours, LOW         1 cmp
 regression/avm2_textline_normal                     # normal mode at 8 sizes, LOW       1 cmp
 regression/avm2_textline_normal_high                # the same at HIGH                  1 cmp
+# s33 w4-enlarged-bitmap: enlarged smoothed bitmaps in Flash's whole numbers (BITMAP_MIP_FNS), bitmap-painted lines, 15-bit bitmaps in AVM2.
+# tier=1
+regression/avm1_enlarged_bitmap_high                # fills x1.5 to x8, turned     1 cmp
+regression/avm2_enlarged_bitmap_high                # the same, Bitmap objects     1 cmp
+regression/avm2_enlarged_bitmap_low                 # nearest, exact ties          1 cmp
+regression/avm1_morph_bitmap_stroke_high            # bitmap lines, still + morph  1 cmp
+regression/avm2_morph_bitmap_stroke_high            # the same, AVM2               1 cmp
+regression/avm2_lossless2_rgb15                     # DefineBitsLossless2 format 4 1 cmp

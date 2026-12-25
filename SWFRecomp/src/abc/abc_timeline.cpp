@@ -460,7 +460,8 @@ bool decodeLossless(int version, int format, uint32_t w, uint32_t h,
 	}
 	else if (format == 4)
 	{
-		if (version != 1) return false;  // Rgb15 is v1 only
+		// Opaque in both versions of the tag. A version 2 stream may be longer than
+		// its pixels (visual/define_bits_lossless2_rgb15).
 		padded_width = (w + 1u) & ~1u;
 		decomp_size = (size_t) padded_width * h * 2;
 	}
@@ -475,8 +476,14 @@ bool decodeLossless(int version, int format, uint32_t w, uint32_t h,
 
 	std::vector<uint8_t> d(decomp_size);
 	uLongf dlen = (uLongf) decomp_size;
-	if (uncompress(d.data(), &dlen, z, (uLong) zlen) != Z_OK
-	    || (size_t) dlen != decomp_size)
+	int status = uncompress(d.data(), &dlen, z, (uLong) zlen);
+	for (int i = 0; i < 8 && status == Z_BUF_ERROR && version == 2 && format == 4 && d.size() < ((size_t) 1 << 28); i++)
+	{
+		d.resize(d.size() * 2);
+		dlen = (uLongf) d.size();
+		status = uncompress(d.data(), &dlen, z, (uLong) zlen);
+	}
+	if (status != Z_OK || (size_t) dlen < decomp_size)
 	{
 		return false;
 	}
@@ -505,13 +512,9 @@ bool decodeLossless(int version, int format, uint32_t w, uint32_t h,
 			for (uint32_t x = 0; x < w; x++)
 			{
 				uint16_t c = (uint16_t) ((d[i] << 8) | d[i + 1]);
-				auto comp = [c](int shift) -> uint8_t {
-					uint32_t v = (c >> shift) & 0x1F;
-					return (uint8_t) ((v * 255 + 15) / 31);
-				};
-				out[o++] = comp(10);
-				out[o++] = comp(5);
-				out[o++] = comp(0);
+				out[o++] = rgb15ToRgb((c >> 10) & 0x1F, 0);
+				out[o++] = rgb15ToRgb((c >> 5) & 0x1F, 1);
+				out[o++] = rgb15ToRgb(c & 0x1F, 0);
 				out[o++] = 255;
 				i += 2;
 			}

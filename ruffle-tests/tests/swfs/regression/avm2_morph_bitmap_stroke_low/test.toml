@@ -1,0 +1,10 @@
+# FP32 Linux capture at quality low. The limits are what is left over:
+# edge pixels of the lines.
+num_ticks = 1
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 49
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

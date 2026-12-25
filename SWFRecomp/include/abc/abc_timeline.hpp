@@ -16,6 +16,15 @@
 
 namespace SWFRecomp
 {
+	// One 5-bit channel of a 15-bit bitmap as Flash widens it: by way of 5-6-5 bits,
+	// the free low bits set, zero stays zero (FP32: regression/avm*_lossless2_rgb15, which
+	// holds 0, 4, 8, 13, 17, 22, 26, 31).
+	inline uint8_t rgb15ToRgb(uint32_t v, bool green)
+	{
+		if (v == 0) return 0;
+		return (uint8_t) (green ? (2 * v + (v >> 4)) * 4 + 3 : v * 8 + 7);
+	}
+
 namespace abc
 {
 	// Per-DefineShape geometry pointer into the resident (draws.c) shape_data

@@ -1035,7 +1035,7 @@ typedef struct AttachedBitmapInfo {
 	// pass can fold its own _alpha on top without double-applying.
 	u32 cxform_slot;
 	const float* cxform;
-	// 1 / 2: attachBitmap, smoothing off / on, + 4 when the BitmapData has no alpha.
+	// 1 / 2: attachBitmap, smoothing off / on, + 4 when the BitmapData is not transparent.
 	// 0: an image loaded into the clip.
 	int sampling;
 	const void* mc;            // the MovieClip that holds the bitmap
