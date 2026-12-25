@@ -456,7 +456,8 @@ typedef double __attribute__((__may_alias__)) VAL_ma_double;
 
 // Push string with ID: accepts char* from generated code, converts to UTF-16 with caching
 void push_str_id_fn(SWFAppContext* app_context, const char* str, u32 byte_len, u32 id);
-#define PUSH_STR_ID(v, n, id) push_str_id_fn(app_context, (const char*)(v), (u32)(n), (u32)(id))
+void push_const_str_fn(SWFAppContext* app_context, const char* str, u32 byte_len, u32 id);
+#define PUSH_STR_ID(v, n, id) push_const_str_fn(app_context, (const char*)(v), (u32)(n), (u32)(id))
 
 // Push string without ID (for dynamic strings from runtime code, converts char* to UTF-16)
 #define PUSH_STR(v, n) push_str_id_fn(app_context, (const char*)(v), (u32)(n), 0)
@@ -505,6 +506,8 @@ void push_str_id_fn(SWFAppContext* app_context, const char* str, u32 byte_len, u
 
 #define INITIAL_STACK_SIZE 8388608  // 8 MB
 #define INITIAL_SP INITIAL_STACK_SIZE
+#define AVM1_STACK_GUARD 24          // one slot past the end, for reads of an empty stack
+char* avm1StackAlloc(void);
 
 extern ActionVar* temp_val;
 

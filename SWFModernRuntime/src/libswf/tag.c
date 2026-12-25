@@ -348,6 +348,19 @@ float (*ng_getMovieTransformData(u8 movie_id))[16] {
 	return g_movie_transform_data[movie_id];
 }
 
+// The transform table of the movie that defined a sprite or a button; NULL for others.
+// Its frames and states place children by ids into THAT table, whoever runs them and
+// whenever: a loaded movie's clips advance, and its buttons change state, from the
+// root's own passes.
+extern size_t dictionary_capacity;
+float (*ng_charTransformData(size_t char_id))[16] {
+	if (char_id >= dictionary_capacity) return NULL;
+	const Character* ch = &dictionary[char_id];
+	if (ch->type == CHAR_TYPE_SPRITE) return ch->sprite_td;
+	if (ch->type == CHAR_TYPE_BUTTON) return (float (*)[16]) ch->button_hit_td;
+	return NULL;
+}
+
 // The transform table a display entry's `transform_id` indexes, or NULL when
 // that is the main movie's `transform_data` (so callers holding a different
 // handle on the main table — e.g. the GPU-side app_context->transform_data,
@@ -393,6 +406,15 @@ extern float (*g_active_transform_data)[16];
 
 // Which movie's tagInit / frame funcs are running (defined in ng_shared.c).
 extern u8 g_current_movie_id;
+
+// Runs a sprite's frame or a button's state with its own movie's transform table.
+static void run_char_frame(SWFAppContext* app_context, const Character* ch, frame_func f) {
+	float (*saved_td)[16] = g_active_transform_data;
+	float (*td)[16] = ng_charTransformData((size_t) (ch - dictionary));
+	if (td != NULL) g_active_transform_data = td;
+	f(app_context);
+	g_active_transform_data = saved_td;
+}
 
 static inline void ng_cache_transform(DisplayObject* obj, u32 tid) {
 	float (*td)[16] = g_active_transform_data ? g_active_transform_data : transform_data;
@@ -883,11 +905,13 @@ void exec_sprite_frame(SWFAppContext* app_context, DisplayObject* obj, frame_fun
 	g_settarget_context_changed = 0;
 	g_settarget_saved_context = NULL;
 
-	// Set active transform data to child SWF's array if this sprite belongs to
-	// a child movie (prevents buffer overflow when child has more transforms).
+	// The transform table of the movie that defined this sprite, the root's own included
+	// (a loaded movie's may be the active one).
 	float (*saved_td)[16] = g_active_transform_data;
-	if (obj->child_transform_data != NULL)
-		g_active_transform_data = obj->child_transform_data;
+	float (*own_td)[16] = ng_charTransformData(obj->char_id);
+	if (own_td == NULL) own_td = obj->child_transform_data;
+	if (own_td != NULL)
+		g_active_transform_data = own_td;
 
 	f(app_context);
 
@@ -1173,13 +1197,13 @@ static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* 
 				{
 					// Phase 2: run scripts only; placement tags are no-ops via g_script_only_mode.
 					g_script_only_mode = 1;
-					ch->sprite_frame_funcs[0](app_context);
+					run_char_frame(app_context, ch, ch->sprite_frame_funcs[0]);
 					g_script_only_mode = 0;
 				}
 				else if (!was_eager_normal)
 				{
 					// sni == 1: regular non-eager init. Run frame_0 normally.
-					ch->sprite_frame_funcs[0](app_context);
+					run_char_frame(app_context, ch, ch->sprite_frame_funcs[0]);
 				}
 				// was_eager_normal: skip frame_0 — queued scripts handle it.
 				g_settarget_explicit_root = saved_settarget;
@@ -1298,7 +1322,7 @@ static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* 
 				// (movieclip_in_removed_button canary).
 				MovieClip* saved_ctx_btn = g_current_context;
 				if (button_mc) actionSetCurrentContext(button_mc);
-				ch->button_state_funcs[0](app_context);
+				run_char_frame(app_context, ch, ch->button_state_funcs[0]);
 				actionSetCurrentContext(saved_ctx_btn);
 
 				// Sync back to obj BEFORE recursive init so that child scripts
@@ -5503,7 +5527,7 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 						max_depth = obj->sprite_max_depth;
 						display_list_capacity = obj->sprite_dl_capacity;
 
-						ch->button_state_funcs[effective](app_context);
+						run_char_frame(app_context, ch, ch->button_state_funcs[effective]);
 
 						dlSetList(obj, display_list);
 						obj->sprite_max_depth = max_depth;
@@ -7769,7 +7793,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 					actionSetCurrentContext(_btn_state_mc);
 
 				g_btn_state_active = 1;
-				ch->button_state_funcs[effective_state](app_context);
+				run_char_frame(app_context, ch, ch->button_state_funcs[effective_state]);
 				g_btn_state_active = 0;
 
 				if (_btn_state_mc != NULL)
@@ -13185,7 +13209,7 @@ void tagShowFrame(SWFAppContext* app_context)
 					max_depth = obj->sprite_max_depth;
 					display_list_capacity = obj->sprite_dl_capacity;
 
-					ch->button_state_funcs[effective](app_context);
+					run_char_frame(app_context, ch, ch->button_state_funcs[effective]);
 
 					dlSetList(obj, display_list);
 					obj->sprite_max_depth = max_depth;
@@ -16348,7 +16372,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 				g_eager_init_depth++;
 				MovieClip* saved_ctx_btn = g_current_context;
 				if (button_mc) actionSetCurrentContext(button_mc);
-				btn_ch->button_state_funcs[0](app_context);
+				run_char_frame(app_context, btn_ch, btn_ch->button_state_funcs[0]);
 				actionSetCurrentContext(saved_ctx_btn);
 				g_eager_init_depth--;
 				catch_up_mode = saved_catch_up;
@@ -16907,7 +16931,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 				g_eager_init_depth++;
 				MovieClip* saved_ctx_btn = g_current_context;
 				if (button_mc) actionSetCurrentContext(button_mc);
-				btn_ch->button_state_funcs[0](app_context);
+				run_char_frame(app_context, btn_ch, btn_ch->button_state_funcs[0]);
 				actionSetCurrentContext(saved_ctx_btn);
 				g_eager_init_depth--;
 				catch_up_mode = saved_catch_up;
@@ -18491,6 +18515,7 @@ void tagDefineSpriteEx(SWFAppContext* app_context, size_t char_id, frame_func* f
 	dictionary[char_id].type = CHAR_TYPE_SPRITE;
 	dictionary[char_id].sprite_frame_funcs = funcs;
 	dictionary[char_id].sprite_frame_count = frame_count;
+	dictionary[char_id].sprite_td = g_active_transform_data ? g_active_transform_data : transform_data;
 	// Defaults for the well-formed case (header count == ShowFrame count ==
 	// generated frame-function count). tagSetSpriteFrameCounts, emitted right
 	// after this call, overrides the first two whenever the DefineSprite body

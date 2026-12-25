@@ -2324,6 +2324,7 @@ void avm1AmfInitNetConnection(SWFAppContext* app_context, ASObject* proto)
 // responder objects and connections held only by this file's tables.
 void avm1AmfGcMarkRoots(void)
 {
+	swfGcMarkObject(g_so_ctor_proto);
 	for (int i = 0; i < g_so_cache_count; i++)
 		swfGcMarkObject(g_so_cache[i].so);
 	for (int i = 0; i < g_nc_conn_count; i++)

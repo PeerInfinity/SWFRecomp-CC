@@ -450,8 +450,64 @@ static uint16_t* u16_concat(SWFAppContext* app_context, const uint16_t* a, u32 a
 	return result;
 }
 
-// push_str_id_fn: converts char* to UTF-16 (with caching for constant strings) and pushes onto stack
+// The UTF-16 copies of string constants that str_cache cannot hold: id 0 (the movie's first
+// constant, which looks like "no id") and the constants of a loaded movie (ids past
+// max_string_id). Keyed by the address of the constant, which never moves or is reused.
+typedef struct { const char* src; uint16_t* u16; u32 byte_len; u32 u16_len; } ConstStr;
+static ConstStr* g_const_strs = NULL;
+static u32 g_const_str_cap = 0;  // a power of two
+static u32 g_const_str_count = 0;
+
+static ConstStr* constStrSlot(const char* src, u32 byte_len)
+{
+	u32 mask = g_const_str_cap - 1;
+	u32 i = (u32)(((u64)(uintptr_t) src * 0x9E3779B97F4A7C15ULL) >> 32) & mask;
+	while (g_const_strs[i].src != NULL &&
+	       (g_const_strs[i].src != src || g_const_strs[i].byte_len != byte_len))
+		i = (i + 1) & mask;
+	return &g_const_strs[i];
+}
+
+static uint16_t* constStrU16(SWFAppContext* app_context, const char* src, u32 byte_len, u32* u16_len)
+{
+	if ((g_const_str_count + 1) * 2 > g_const_str_cap) {
+		ConstStr* old = g_const_strs;
+		u32 old_cap = g_const_str_cap;
+		u32 cap = old_cap ? old_cap * 2 : 16;
+		ConstStr* grown = (ConstStr*) calloc(cap, sizeof(ConstStr));
+		if (grown == NULL) return utf8_to_u16(app_context, src, byte_len, u16_len);
+		g_const_strs = grown;
+		g_const_str_cap = cap;
+		for (u32 i = 0; i < old_cap; i++)
+			if (old[i].src != NULL) *constStrSlot(old[i].src, old[i].byte_len) = old[i];
+		free(old);
+	}
+	ConstStr* c = constStrSlot(src, byte_len);
+	if (c->src == NULL) {
+		c->u16 = utf8_to_u16(app_context, src, byte_len, &c->u16_len);
+		c->byte_len = byte_len;
+		c->src = src;
+		g_const_str_count++;
+	}
+	*u16_len = c->u16_len;
+	return c->u16;
+}
+
+static void pushStrId(SWFAppContext* app_context, const char* str, u32 byte_len, u32 id, int is_const);
+
+// PUSH_STR_ID, which only generated code uses: str is a string constant of the movie.
+void push_const_str_fn(SWFAppContext* app_context, const char* str, u32 byte_len, u32 id)
+{
+	pushStrId(app_context, str, byte_len, id, 1);
+}
+
 void push_str_id_fn(SWFAppContext* app_context, const char* str, u32 byte_len, u32 id)
+{
+	pushStrId(app_context, str, byte_len, id, 0);
+}
+
+// pushStrId: converts char* to UTF-16 (with caching for constant strings) and pushes onto stack
+static void pushStrId(SWFAppContext* app_context, const char* str, u32 byte_len, u32 id, int is_const)
 {
 	uint16_t* u16;
 	u32 u16_len;
@@ -476,6 +532,8 @@ void push_str_id_fn(SWFAppContext* app_context, const char* str, u32 byte_len, u
 		if (byte_len == 0 || str == NULL) {
 			u16 = (uint16_t*) u16_empty;
 			u16_len = 0;
+		} else if (is_const) {
+			u16 = constStrU16(app_context, str, byte_len, &u16_len);
 		} else {
 			u16 = utf8_to_u16(app_context, str, byte_len, &u16_len);
 		}
@@ -5817,6 +5875,34 @@ static int avm1XmlOwnSlotIsNative(ASObject* obj, const char* n, u32 len); // s30
 
 // Built-in hasOwnProperty checks if a property exists directly on the object
 static int callArrayMethod(SWFAppContext* app_context, ASArray* arr, const char* method_name, u32 method_name_len, ActionVar* args, u32 num_args);
+// The receiver of an Object.prototype method as an array, or NULL when it is not one. A native
+// gets a bare pointer, and an ASArray is not an ASObject: its named properties are in
+// arr->props. The `this` stack is asked first, because g_call_this_type keeps the ARRAY tag
+// while an array native calls back into script (a sort comparator).
+static ASArray* nativeThisArray(void* this_obj)
+{
+	if (this_obj == NULL) return NULL;
+	if (g_this_depth > 0 && g_this_stack[g_this_depth - 1].data.numeric_value == (u64) this_obj) {
+		u8 t = g_this_stack[g_this_depth - 1].type;
+		if (t == ACTION_STACK_VALUE_ARRAY) return (ASArray*) this_obj;
+		if (t == ACTION_STACK_VALUE_OBJECT) return NULL;
+	}
+	return g_call_this_type == ACTION_STACK_VALUE_ARRAY ? (ASArray*) this_obj : NULL;
+}
+
+// The object that holds an array's named properties, made when there is none yet.
+static ASObject* arrayNamedProps(SWFAppContext* app_context, ASArray* arr)
+{
+	if (arr->props == NULL) {
+		arr->props = allocObject(app_context, 4);
+		retainObject(arr->props);
+	}
+	return arr->props;
+}
+
+static int arrayOwnNameEnumerable(ASArray* arr, const char* name, u32 len);
+static void arrayExtendLengthForIndexKey(ASArray* arr, const char* name, u32 len);
+
 static ActionVar builtin_object_hasOwnProperty(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
 	ActionVar ret;
@@ -5827,7 +5913,7 @@ static ActionVar builtin_object_hasOwnProperty(SWFAppContext* app_context, Actio
 	// hasOwnProperty.call(array, name): this_obj is an ASArray*, not an
 	// ASObject* — route to the array-aware implementation instead of
 	// mis-casting it (segfault in findPropertySlot).
-	if (this_obj != NULL && g_call_this_type == ACTION_STACK_VALUE_ARRAY)
+	if (nativeThisArray(this_obj) != NULL)
 	{
 		if (callArrayMethod(app_context, (ASArray*) this_obj, "hasOwnProperty", 14, args, args ? arg_count : 0))
 			popVar(app_context, &ret);
@@ -5922,7 +6008,12 @@ static ActionVar builtin_object_isPropertyEnumerable(SWFAppContext* app_context,
 			prop_name_len = (u32) len;
 		}
 
-		if (prop_name != NULL && !avm1XmlOwnSlotIsNative(obj, prop_name, prop_name_len))
+		ASArray* arr = nativeThisArray(this_obj);
+		if (arr != NULL)
+		{
+			ret.data.numeric_value = arrayOwnNameEnumerable(arr, prop_name, prop_name_len);
+		}
+		else if (prop_name != NULL && !avm1XmlOwnSlotIsNative(obj, prop_name, prop_name_len))
 		{
 			// Check own properties only (not prototype chain)
 			for (u32 i = propNext(obj, 0); i < obj->num_slots; i = propNext(obj, i + 1))
@@ -6042,7 +6133,20 @@ static ActionVar builtin_object_valueOf(SWFAppContext* app_context, ActionVar* a
 	{
 		ret.type = ACTION_STACK_VALUE_OBJECT;
 	}
+	if (nativeThisArray(this_obj) != NULL) ret.type = ACTION_STACK_VALUE_ARRAY;
 	ret.data.numeric_value = (u64) this_obj;
+	// Through .call / .apply, this_obj is the property bag of a function or a clip; the
+	// receiver itself is on the `this` stack.
+	if (g_this_depth > 0) {
+		ActionVar* top = &g_this_stack[g_this_depth - 1];
+		if ((top->type == ACTION_STACK_VALUE_FUNCTION && top->data.numeric_value != 0 &&
+		     (void*) ((ASFunction*) top->data.numeric_value)->own_props == this_obj) ||
+		    (top->type == ACTION_STACK_VALUE_MOVIECLIP && top->data.numeric_value != 0 &&
+		     (void*) ((MovieClip*) top->data.numeric_value)->dynamic_props == this_obj)) {
+			ret.type = top->type;
+			ret.data.numeric_value = top->data.numeric_value;
+		}
+	}
 	return ret;
 }
 
@@ -6059,7 +6163,10 @@ static ActionVar builtin_object_watch(SWFAppContext* app_context, ActionVar* arg
 	// treat it as a timeline/MovieClip variable watch on g_current_context.
 	ASObject* obj = NULL;
 	MovieClip* mc = NULL;
-	if (this_obj != NULL) {
+	ASArray* arr = nativeThisArray(this_obj);
+	if (arr != NULL) {
+		obj = arrayNamedProps(app_context, arr);
+	} else if (this_obj != NULL) {
 		obj = (ASObject*) this_obj;
 	} else {
 		mc = g_current_context ? g_current_context : &root_movieclip;
@@ -6119,7 +6226,11 @@ static ActionVar builtin_object_unwatch(SWFAppContext* app_context, ActionVar* a
 	// Determine target: ASObject (this_obj != NULL) or MovieClip timeline (this_obj == NULL)
 	ASObject* obj = NULL;
 	MovieClip* mc = NULL;
-	if (this_obj != NULL) {
+	ASArray* arr = nativeThisArray(this_obj);
+	if (arr != NULL) {
+		obj = arr->props;
+		if (obj == NULL) return ret;  // never watched
+	} else if (this_obj != NULL) {
 		obj = (ASObject*) this_obj;
 	} else {
 		mc = g_current_context ? g_current_context : &root_movieclip;
@@ -6261,6 +6372,13 @@ static ActionVar builtin_object_addProperty(SWFAppContext* app_context, ActionVa
 	if (args[2].type == ACTION_STACK_VALUE_FUNCTION)
 		setter = (ASFunction*) args[2].data.numeric_value;
 
+	// An array: as in actionCallMethod's ARRAY arm (no watcher fires there either).
+	ASArray* arr = nativeThisArray(this_obj);
+	if (arr != NULL) {
+		arrayExtendLengthForIndexKey(arr, prop_name, prop_name_len);
+		obj = arrayNamedProps(app_context, arr);
+	}
+
 	// Find or create property on the target object
 	ASProperty* prop = NULL;
 	for (u32 i = propNext(obj, 0); i < obj->num_slots; i = propNext(obj, i + 1)) {
@@ -6295,7 +6413,8 @@ static ActionVar builtin_object_addProperty(SWFAppContext* app_context, ActionVa
 		// (amf_serialize_typed_objects cases 11 and 17).
 		if (_addprop_created) prop->flags |= PROPERTY_FLAG_ENUMERABLE;
 		ret.data.numeric_value = 1; // true
-		if (_addprop_created) addPropertyFireWatcher(app_context, obj, prop_name, prop_name_len);
+		if (_addprop_created && arr != NULL) arrayTrackKey(arr, prop_name, prop_name_len);
+		else if (_addprop_created) addPropertyFireWatcher(app_context, obj, prop_name, prop_name_len);
 	}
 	return ret;
 }
@@ -31322,10 +31441,12 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 				_did_swap = 1;
 			}
 			// Swap transform_data
+			// (NULL is the root's own value of g_active_transform_data, so it cannot mean "not swapped".)
 			float (*_saved_td)[16] = NULL;
+			int _td_swapped = (e.entry->transform_data_ptr != NULL);
 			{
 				extern float (*g_active_transform_data)[16];
-				if (e.entry->transform_data_ptr != NULL) {
+				if (_td_swapped) {
 					_saved_td = g_active_transform_data;
 					g_active_transform_data = e.entry->transform_data_ptr;
 				}
@@ -31412,42 +31533,16 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 			// MovieEntry and a frame cursor of 1, which the stale copy would
 			// clobber. Both are ordinary shapes now that looping runs last frames
 			// often, so the read-back covers the whole slot, not just `playing`.
-			{
-				LevelAdvanceEntry* _live = childMovieEntryFor(e.mc);
-				if (_live == NULL) {
-					// Unregistered mid-frame: drop it, do not write the copy back.
-					continue;
-				}
-				if (_live->entry != e.entry) {
-					// A fresh load took this holder over during the frame. Its
-					// registration is the live one; carry it through verbatim
-					// instead of advancing the movie it replaced.
-					g_level_advance[write++] = *_live;
-					quit_swf = _saved_quit;
-					is_playing = _saved_is_playing;
-					next_frame = _saved_next_frame;
-					manual_next_frame = _saved_manual_next;
-					if (_did_swap) {
-						if (dobj != NULL) {
-							dlSetList(dobj, display_list);
-							dobj->sprite_max_depth = max_depth;
-							dobj->sprite_dl_capacity = display_list_capacity;
-						}
-						display_list = _saved_dl;
-						max_depth = _saved_max;
-						display_list_capacity = _saved_cap;
-					}
-					if (_saved_td != NULL) {
-						extern float (*g_active_transform_data)[16];
-						g_active_transform_data = _saved_td;
-					}
-					actionSetCurrentContext(_saved_ctx);
-					g_swf_version = _saved_ver;
-					global_object = _saved_global;
-					g_child_swf_init = _saved_child_init;
-					g_current_movie_id = _saved_movie_id;
-					continue;
-				}
+			LevelAdvanceEntry* _live = childMovieEntryFor(e.mc);
+			// Unregistered mid-frame (it unloaded itself): drop the entry, do not write the
+			// copy back. The swaps below are undone all the same: the parent runs next.
+			int _gone = (_live == NULL);
+			// A fresh load took this holder over during the frame. Its registration is the
+			// live one; carry it through verbatim instead of advancing the movie it replaced.
+			int _replaced = (_live != NULL && _live->entry != e.entry);
+			if (_replaced) {
+				g_level_advance[write++] = *_live;
+			} else if (!_gone) {
 				e.playing = _live->playing;
 				// A goto from inside the frame moved the cursor; the increment
 				// below turns it back into the same "shown" value.
@@ -31459,7 +31554,10 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 			manual_next_frame = _saved_manual_next;
 
 			if (_did_swap) {
-				if (dobj != NULL) {
+				// clip.unloadMovie() emptied a timeline clip's list in place: keep it empty.
+				int _emptied = _gone && e.mc->display_obj != NULL && dobj->sprite_max_depth == 0 &&
+				               dobj->sprite_display_list == display_list;
+				if (dobj != NULL && !_emptied) {
 					dlSetList(dobj, display_list);
 					dobj->sprite_max_depth = max_depth;
 					dobj->sprite_dl_capacity = display_list_capacity;
@@ -31469,7 +31567,7 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 				display_list_capacity = _saved_cap;
 			}
 			ROOTDL_POP(_rootdl_tok);
-			if (_saved_td != NULL) {
+			if (_td_swapped) {
 				extern float (*g_active_transform_data)[16];
 				g_active_transform_data = _saved_td;
 			}
@@ -31478,6 +31576,7 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 			global_object = _saved_global;
 			g_child_swf_init = _saved_child_init;
 			g_current_movie_id = _saved_movie_id;
+			if (_gone || _replaced) continue;
 		}
 		e.current_frame++;
 		// Update _currentframe property for AS visibility.
@@ -31528,7 +31627,7 @@ static void avm1UnderAvm2Substrate(SWFAppContext* app_context)
 	// minus tagInit/tagMain (the parent's timeline is AVM2's, not ours).
 	if (app_context->stack == NULL)
 	{
-		app_context->stack = (char*) malloc(INITIAL_STACK_SIZE);
+		app_context->stack = avm1StackAlloc();
 		app_context->sp = INITIAL_SP;
 		app_context->oldSP = 0;
 	}
@@ -31713,7 +31812,7 @@ static void avm1UnderAvm2RunFrame(SWFAppContext* app_context, Avm1UnderAvm2Child
 		max_depth = _saved_max;
 		display_list_capacity = _saved_cap;
 	}
-	if (_saved_td != NULL) {
+	if (entry->transform_data_ptr != NULL) {
 		extern float (*g_active_transform_data)[16];
 		g_active_transform_data = _saved_td;
 	}
@@ -32805,7 +32904,7 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 			display_list_capacity = _saved_cap;
 		}
 		ROOTDL_POP(_rootdl_tok);
-		if (_saved_td != NULL) {
+		if (entry->transform_data_ptr != NULL) {
 			extern float (*g_active_transform_data)[16];
 			g_active_transform_data = _saved_td;
 		}
@@ -42189,9 +42288,23 @@ static MovieClip* getCurrentContext(void) {
 	return g_current_context ? g_current_context : &root_movieclip;
 }
 
+// The VM stack grows down from INITIAL_SP. A script that uses more operands than it pushed
+// reads the slot AT INITIAL_SP, so the allocation holds one there: undefined, its own
+// predecessor, and never written (POP stops there; the converters below return early).
+char* avm1StackAlloc(void)
+{
+	char* stack = (char*) malloc(INITIAL_STACK_SIZE + AVM1_STACK_GUARD);
+	if (stack == NULL) return NULL;
+	memset(stack + INITIAL_SP, 0, AVM1_STACK_GUARD);
+	stack[INITIAL_SP] = ACTION_STACK_VALUE_UNDEFINED;
+	VAL(u32, &stack[INITIAL_SP + 4]) = INITIAL_SP;
+	return stack;
+}
+
 ActionStackValueType convertString(SWFAppContext* app_context, char* var_str)
 {
 	(void)var_str; // var_str is unused now; all paths produce UTF-16 directly
+	if (SP >= INITIAL_STACK_SIZE) return ACTION_STACK_VALUE_STRING;  // empty: leave the guard slot
 	switch (STACK_TOP_TYPE)
 	{
 		case ACTION_STACK_VALUE_F32:
@@ -42748,6 +42861,7 @@ static inline int isVarTruthy(ActionVar* var)
 
 ActionStackValueType convertFloat(SWFAppContext* app_context)
 {
+	if (SP >= INITIAL_STACK_SIZE) return ACTION_STACK_VALUE_F64;  // empty: leave the guard slot
 	switch (STACK_TOP_TYPE)
 	{
 		case ACTION_STACK_VALUE_STRING:
@@ -44188,65 +44302,93 @@ void actionTargetPath(SWFAppContext* app_context, char* str_buffer)
 }
 
 /**
- * Helper structure to track enumerated property names
- * Used to prevent duplicates when walking the prototype chain
+ * The names a for..in has met so far: used to prevent duplicates when walking the
+ * prototype chain. A hash set (open addressing), so that a large object costs one probe
+ * per name. The names are borrowed. The order of the enumeration is the order of the
+ * pushes and does not depend on the set. NULL is the empty set.
  */
+typedef struct { const char* name; u32 name_length; u32 hash; } EnumeratedSlot;
 typedef struct EnumeratedName {
-	const char* name;
-	u32 name_length;
-	struct EnumeratedName* next;
+	u32 count;
+	u32 capacity;  // a power of two
+	EnumeratedSlot slots[];
 } EnumeratedName;
 
-/**
- * Check if a property name has already been enumerated
- */
-static int isPropertyEnumerated(EnumeratedName* head, const char* name, u32 name_length)
+// Case-folded for every version, so that equal names hash alike in SWF 6 and below as well.
+static u32 enumeratedHash(const char* name, u32 name_length)
+{
+	u32 h = 2166136261u;
+	for (u32 i = 0; i < name_length && name[i] != '\0'; i++) {
+		u8 c = (u8) name[i];
+		if (c >= 'A' && c <= 'Z') c += 32;
+		h = (h ^ c) * 16777619u;
+	}
+	return h ^ (h >> 15);
+}
+
+// The slot that holds the name, or the free slot where it belongs.
+static EnumeratedSlot* enumeratedSlot(EnumeratedName* set, const char* name, u32 name_length, u32 hash)
 {
 	// In SWF<=6, property names are case-insensitive, so "MixEdcase" and
 	// "MIXEDcase" refer to the same slot. Enumerate dedup must match that.
 	int case_insensitive = (g_swf_version <= 6);
-	EnumeratedName* current = head;
-	while (current != NULL)
-	{
-		if (current->name_length == name_length &&
+	u32 mask = set->capacity - 1;
+	for (u32 i = hash & mask; ; i = (i + 1) & mask) {
+		EnumeratedSlot* e = &set->slots[i];
+		if (e->name == NULL) return e;
+		if (e->hash == hash && e->name_length == name_length &&
 		    (case_insensitive
-		     ? strncasecmp(current->name, name, name_length) == 0
-		     : strncmp(current->name, name, name_length) == 0))
-		{
-			return 1; // Found - property was already enumerated
-		}
-		current = current->next;
+		     ? strncasecmp(e->name, name, name_length) == 0
+		     : strncmp(e->name, name, name_length) == 0))
+			return e;
 	}
-	return 0; // Not found
 }
 
 /**
- * Add a property name to the enumerated list
+ * Check if a property name has already been enumerated
+ */
+static int isPropertyEnumerated(EnumeratedName* set, const char* name, u32 name_length)
+{
+	return set != NULL &&
+	       enumeratedSlot(set, name, name_length, enumeratedHash(name, name_length))->name != NULL;
+}
+
+/**
+ * Add a property name to the enumerated names
  */
 static void addEnumeratedName(EnumeratedName** head, const char* name, u32 name_length)
 {
-	EnumeratedName* node = (EnumeratedName*) malloc(sizeof(EnumeratedName));
-	if (node == NULL)
-	{
-		return; // Out of memory, skip this property
+	EnumeratedName* set = *head;
+	if (set == NULL || (set->count + 1) * 2 > set->capacity) {
+		u32 cap = set != NULL ? set->capacity * 2 : 16;
+		EnumeratedName* grown = (EnumeratedName*) calloc(1, sizeof(EnumeratedName) + cap * sizeof(EnumeratedSlot));
+		if (grown == NULL) return; // Out of memory, skip this property
+		grown->capacity = cap;
+		for (u32 i = 0; set != NULL && i < set->capacity; i++) {
+			if (set->slots[i].name == NULL) continue;
+			u32 k = set->slots[i].hash & (cap - 1);
+			while (grown->slots[k].name != NULL) k = (k + 1) & (cap - 1);
+			grown->slots[k] = set->slots[i];
+			grown->count++;
+		}
+		free(set);
+		*head = set = grown;
 	}
-	node->name = name;
-	node->name_length = name_length;
-	node->next = *head;
-	*head = node;
+	u32 hash = enumeratedHash(name, name_length);
+	EnumeratedSlot* e = enumeratedSlot(set, name, name_length, hash);
+	if (e->name != NULL) return;
+	e->name = name;
+	e->name_length = name_length;
+	e->hash = hash;
+	set->count++;
 }
 
 /**
- * Free the enumerated names list
+ * Free the enumerated names
  */
-static void freeEnumeratedNames(EnumeratedName* head)
+static void freeEnumeratedNames(EnumeratedName* set)
 {
-	while (head != NULL)
-	{
-		EnumeratedName* next = head->next;
-		free(head);
-		head = next;
-	}
+	free(set);
 }
 
 // Callback for ng_enumerateChildren — pushes a child instance name onto the AS stack,
@@ -44286,15 +44428,10 @@ static int enum_varmap_callback(const void *key, size_t ksize, uintptr_t value, 
 	// for-in over _root must still hide DONTENUM properties (e.g. tabIndex).
 	extern MovieClip root_movieclip;
 	if (root_movieclip.dynamic_props != NULL) {
-		ASObject* _rdp = (ASObject*) root_movieclip.dynamic_props;
-		for (u32 _vi = propNext(_rdp, 0); _vi < _rdp->num_slots; _vi = propNext(_rdp, _vi + 1)) {
-			if (_rdp->properties[_vi].name_length == (u32)ksize &&
-			    memcmp(_rdp->properties[_vi].name, key, ksize) == 0) {
-				if (!(_rdp->properties[_vi].flags & PROPERTY_FLAG_ENUMERABLE))
-					return 0;
-				break;
-			}
-		}
+		ASProperty* _rp = findPropertyRaw((ASObject*) root_movieclip.dynamic_props, (const char*)key, (u32)ksize);
+		if (_rp != NULL && _rp->name_length == (u32)ksize && memcmp(_rp->name, key, ksize) == 0 &&
+		    !(_rp->flags & PROPERTY_FLAG_ENUMERABLE))
+			return 0;
 	}
 	addEnumeratedName(st->head, (const char*)key, (u32)ksize);
 	SWFAppContext* app_context = st->ctx;
@@ -48739,7 +48876,7 @@ void actionFirePendingLoadInits(SWFAppContext* app_context)
             childDLSwapOut(&_p2_sw);
 
             // Restore transform_data
-            if (_p2_saved_td != NULL) {
+            if (loads[i].entry->transform_data_ptr != NULL) {
                 extern float (*g_active_transform_data)[16];
                 g_active_transform_data = _p2_saved_td;
             }
@@ -54587,12 +54724,32 @@ static void initAsBroadcasterPrototype(SWFAppContext* app_context, ASFunction* c
 	setObjectProto(app_context, ctor->prototype_obj);
 }
 
+// Every native function that setupNativeFuncOwnProps gave an own_props. Most are static, and
+// the collector learns of those from _global or a prototype, which ensureGlobalInit fills at
+// the movie's first property read; but a text field or a button makes some at frame 1.
+static ASFunction** g_native_funcs = NULL;
+static u32 g_native_func_count = 0;
+static u32 g_native_func_cap = 0;
+
+static void nativeFuncRemember(ASFunction* func)
+{
+	if (g_native_func_count == g_native_func_cap) {
+		u32 cap = g_native_func_cap ? g_native_func_cap * 2 : 128;
+		ASFunction** grown = (ASFunction**) realloc(g_native_funcs, cap * sizeof(ASFunction*));
+		if (grown == NULL) return;
+		g_native_funcs = grown;
+		g_native_func_cap = cap;
+	}
+	g_native_funcs[g_native_func_count++] = func;
+}
+
 /// Helper: set up own_props on a native function with __proto__ + constructor (no prototype).
 // Insertion: constructor, __proto__ → LIFO enum: __proto__, constructor
 void setupNativeFuncOwnProps(SWFAppContext* app_context, ASFunction* func)
 {
 	ASObject* obj_proto = getObjectPrototype(app_context);
 	func->no_lazy_prototype = 1;
+	if (func->own_props == NULL) nativeFuncRemember(func);
 	func->own_props = allocObject(app_context, 4);
 	retainObject(func->own_props);
 	// constructor → global Function (every function's `constructor` is Function).
@@ -63750,6 +63907,16 @@ static int arrayForinOwnsName(ASArray* arr, const char* name, u32 len)
 	if (len > 1 && name[0] == '0') return 0;
 	return (int32_t)arr->length > 0 && idx < arr->length && idx < arr->capacity &&
 	       arr->elements[(u32)idx].type != ACTION_STACK_VALUE_HOLE;
+}
+
+// Object.prototype.isPropertyEnumerable on an array: an element is, unless ASSetPropFlags hid
+// it; a named property says so itself; `length` and what the array only inherits are not.
+static int arrayOwnNameEnumerable(ASArray* arr, const char* name, u32 len)
+{
+	ASProperty* p = arr->props != NULL ? findPropertyRaw(arr->props, name, len) : NULL;
+	if (p != NULL)
+		return (p->flags & PROPERTY_FLAG_ENUMERABLE) && !(p->flags & PROPERTY_FLAG_PERM_DONTENUM);
+	return arrayForinOwnsName(arr, name, len);
 }
 
 // s30 w2-array-forin-proto: with enum_keys present, the ARRAY arm used to list
@@ -87778,7 +87945,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			if (method_name_len == 11 && strncasecmp(method_name, "addProperty", 11) == 0) _mcm_is_object_method = 1;
 			else if (method_name_len == 14 && strncasecmp(method_name, "hasOwnProperty", 14) == 0) _mcm_is_object_method = 1;
 			else if (method_name_len == 13 && strncasecmp(method_name, "isPrototypeOf", 13) == 0) _mcm_is_object_method = 1;
-			else if (method_name_len == 19 && strncasecmp(method_name, "isPropertyEnumerable", 19) == 0) _mcm_is_object_method = 1;
+			else if (method_name_len == 20 && strncasecmp(method_name, "isPropertyEnumerable", 20) == 0) _mcm_is_object_method = 1;
 			else if (method_name_len == 8 && strncasecmp(method_name, "toString", 8) == 0) _mcm_is_object_method = 1;
 			else if (method_name_len == 7 && strncasecmp(method_name, "valueOf", 7) == 0) _mcm_is_object_method = 1;
 			else if (method_name_len == 5 && strncasecmp(method_name, "watch", 5) == 0) _mcm_is_object_method = 1;
@@ -97277,6 +97444,8 @@ void actionGcMarkRoots(void)
 		swfGcMarkFunctionPtr(function_registry[i]);
 	for (ASFunction* f = g_gc_fn_head; f != NULL; f = f->gc_next)
 		swfGcMarkFunctionPtr(f);
+	for (u32 i = 0; i < g_native_func_count; i++)
+		swfGcMarkFunctionPtr(g_native_funcs[i]);
 	// SharedObject cache + NetConnection queues (avm1_amf.c file-scope tables).
 	{
 		extern void avm1AmfGcMarkRoots(void);
@@ -97337,6 +97506,8 @@ void actionGcMarkRoots(void)
 		swfGcMarkObject(g_filter_subclass_protos[i]);
 	}
 	swfGcMarkObject(g_filter_protos_by_type[9]);
+	swfGcMarkObject(g_file_reference_prototype);
+	swfGcMarkObject(g_xml_proto_node);
 
 	// --- MovieClip registry: every cached MC's dynamic_props (conservative:
 	// tombstoned entries included — a non-NULL dprops is still owned by the

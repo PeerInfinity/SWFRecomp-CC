@@ -1967,7 +1967,7 @@ void swfStart(SWFAppContext* app_context)
 	actionTextFieldCxSetApp(app_context);  // s26 w2-text-cx-jpeg3: EditText colour transform
 
 	// Allocate stack into app_context (use system malloc, not heap - stack is allocated before heap_init)
-	app_context->stack = (char*) malloc(INITIAL_STACK_SIZE);
+	app_context->stack = avm1StackAlloc();
 	app_context->sp = INITIAL_SP;
 	app_context->oldSP = 0;
 

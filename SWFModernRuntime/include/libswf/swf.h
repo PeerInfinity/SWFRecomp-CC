@@ -152,6 +152,7 @@ typedef struct Character
 			// disagree with both counts above (Flash reports it unchanged —
 			// see avm2_display.c total_frames() for the AVM2 twin).
 			size_t sprite_declared_frames;
+			float (*sprite_td)[16];             // the transform table of the defining movie
 		};
 		// DefineButton
 		struct
