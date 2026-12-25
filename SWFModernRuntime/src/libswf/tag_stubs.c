@@ -2328,7 +2328,9 @@ int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
 {
 	for (size_t i = 1; i <= dl_max; i++) {
 		DisplayObject* child = &dl[i];
-		if (child->char_id == 0) continue;
+		// A clip attachMovie put here has no place in this copy of its entry; action.c
+		// (mcAddContentBounds) counts it with its own matrix.
+		if (child->char_id == 0 || child->attach_registration) continue;
 		// Use cached transform values (stored at placement time by ng_cache_transform).
 		// This ensures correct transforms for child SWFs whose transform_data
 		// is a different array than the main SWF's.
@@ -2347,8 +2349,8 @@ int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
 		float fmtx = (float)mtx, fmty = (float)mty;
 		double na = (double)(fma*ca + fmc*cb), nb = (double)(fmb*ca + fmd*cb);
 		double nc = (double)(fma*cc + fmc*cd), nd = (double)(fmb*cc + fmd*cd);
-		double ntx = (double)(fma*ctxf + fmc*ctyf + fmtx);
-		double nty = (double)(fmb*ctxf + fmd*ctyf + fmty);
+		double ntx = round((double)(fma*ctxf + fmc*ctyf + fmtx));   // whole twips
+		double nty = round((double)(fmb*ctxf + fmd*ctyf + fmty));
 
 		if (child->sprite_display_list != NULL && child->sprite_max_depth > 0) {
 			ng_computeBoundsFromDL_matrix(child->sprite_display_list, child->sprite_max_depth,

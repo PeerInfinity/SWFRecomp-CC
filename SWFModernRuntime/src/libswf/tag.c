@@ -3551,6 +3551,20 @@ static int dyn_mc_chain_has_xform(const MovieClip* mc)
 	return 0;
 }
 
+// At LOW a clip that a script has cached stands on a whole px before what it holds is
+// placed in it (FP32, regression/avm1_cached_drawn_snap_low): m[12], m[13] in twips.
+static void cached_holder_snap(const MovieClip* mc, float m[16])
+{
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	if (!mc->cached_bitmap || fabsf(m[12]) > 1e8f || fabsf(m[13]) > 1e8f) return;
+	const float k = 20.0f / ((context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f);
+	m[12] = nearbyintf(m[12] / k) * k;
+	m[13] = nearbyintf(m[13] / k) * k;
+#else
+	(void) mc; (void) m;
+#endif
+}
+
 // world = parent_world * local, for each dynamic ancestor with an AS-set
 // transform (column-major 4x4; a=[0] b=[1] c=[4] d=[5] tx=[12] ty=[13]).
 static void dyn_mc_compose_parent_chain(float xform[16], const MovieClip* mc)
@@ -3567,6 +3581,7 @@ static void dyn_mc_compose_parent_chain(float xform[16], const MovieClip* mc)
 			0.0f, 0.0f, 0.0f, 1.0f,
 		};
 		if (p->as_set_flags & (1|2|4|8|16)) apply_as_transform(P, p, (u8)(1|2|4|8|16));
+		cached_holder_snap(p, P);
 		Avm1ScrollRect sr;
 		if (scroll_rect_of_mc(p, &sr)) scroll_rect_translate(&sr, P, 1, NULL);
 		float a = xform[0], b = xform[1], c = xform[4], d = xform[5];
@@ -4134,13 +4149,13 @@ static int obj_live_cm_only(const DisplayObject* obj)
 // The composed world of a live CM-only entry, noted where compose_children
 // writes its slot (the renderer's xform mirror is not always allocated). One
 // row per entry (latest wins); a row is used only while its slot is current.
-#define CM_WORLD_NOTES 32
+#define CM_WORLD_NOTES 128
 static struct { const DisplayObject* obj; u32 slot; float m[16]; } g_cm_world[CM_WORLD_NOTES];
 static int g_cm_world_next = 0;
 static void cm_world_note(const DisplayObject* obj, const float composed[16])
 {
-	// + cached entries with an opaqueBackground (cab_bg_rect_local).
-	if (!obj_live_cm_only(obj) && !(obj->cache_as_bitmap && obj->opaque_bg_set)) return;
+	// + entries with an opaqueBackground (draw_entry_opaque_background).
+	if (!obj_live_cm_only(obj) && !obj->opaque_bg_set) return;
 	int k;
 	for (k = 0; k < CM_WORLD_NOTES; k++)
 		if (g_cm_world[k].obj == obj) break;
@@ -5214,6 +5229,35 @@ static int attached_mc_local_cxform(float out[20], const MovieClip* mc);
 // (NULL = identity). Passing values rather than the parent's GPU slot id is
 // what lets this compose instead of inherit — the slot itself can't be read
 // back from the GPU.
+// The entry that stands for an attached clip in its parent's list draws with the blend mode
+// and the filters that scripts gave the clip's own entry.
+static void attached_entry_take_look(DisplayObject* obj, const DisplayObject* own)
+{
+	if (own == NULL || own == obj) return;
+	obj->blend_mode = own->blend_mode;
+	obj->opaque_bg_set = own->opaque_bg_set;
+	obj->opaque_bg_rgb = own->opaque_bg_rgb;
+	obj->filter_chain = own->filter_chain;
+	obj->cm_live = own->cm_live;
+	obj->filter_type = own->filter_type;
+	if (own->filter_type == 0) return;
+	obj->filter_blur_x = own->filter_blur_x;
+	obj->filter_blur_y = own->filter_blur_y;
+	obj->filter_quality = own->filter_quality;
+	obj->filter_flags = own->filter_flags;
+	obj->filter_color_r = own->filter_color_r;
+	obj->filter_color_g = own->filter_color_g;
+	obj->filter_color_b = own->filter_color_b;
+	obj->filter_color_a = own->filter_color_a;
+	obj->filter_strength = own->filter_strength;
+	obj->filter_angle = own->filter_angle;
+	obj->filter_distance = own->filter_distance;
+	obj->filter_highlight_r = own->filter_highlight_r;
+	obj->filter_highlight_g = own->filter_highlight_g;
+	obj->filter_highlight_b = own->filter_highlight_b;
+	obj->filter_highlight_a = own->filter_highlight_a;
+}
+
 static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 	size_t dl_max_depth, const float parent_composed[16],
 	const float* parent_cx, u32 parent_cxform_id)
@@ -5262,6 +5306,7 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 		MovieClip* attached_mc = NULL;
 		if (build_attached_mc_local_xform(obj, attached_xform, &attached_mc)) {
 			local_xform = attached_xform;
+			attached_entry_take_look(obj, (const DisplayObject*) attached_mc->display_obj);
 		} else if (obj->transform_id >= (u32)(app_context->transform_data_size / (16 * sizeof(float)))) {
 			// Dynamic GPU transform slot (transform_id >= the number of
 			// recompiler-baked slots): allocated at runtime for a clip that has
@@ -5306,7 +5351,7 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 			// silently never reached the screen (s21 w2-px-a). Render-only:
 			// the composed matrix lands in a per-frame GPU slot; the CPU
 			// transform tables that hit tests read are untouched.
-			if (obj->instance_name != NULL) {
+			if (obj->instance_name != NULL || obj->attach_standalone) {
 				extern MovieClip* child_mc_cache[];
 				for (int _ci = clipEntryNext(obj, -1); _ci >= 0; _ci = clipEntryNext(obj, _ci)) {
 					MovieClip* _nmc = child_mc_cache[_ci];
@@ -5689,7 +5734,10 @@ static void draw_mc_mask_geometry(SWFAppContext* app_context, MovieClip* masker)
 static int avm1_mc_owns_entry(const MovieClip* mc, const DisplayObject* obj)
 {
 	if (mc == NULL || obj == NULL) return 0;
-	if (mc->display_obj != NULL) return mc->display_obj == (const void*)obj;
+	if (mc->display_obj != NULL)
+		return mc->display_obj == (const void*)obj
+		    || (obj->attach_registration && obj->sprite_display_list != NULL   // stands for an attached clip
+		        && obj->sprite_display_list == ((const DisplayObject*) mc->display_obj)->sprite_display_list);
 	if (obj->instance_name == NULL || mc->name[0] == '\0') return 0;
 	return strcmp(obj->instance_name, mc->name) == 0;
 }
@@ -5813,13 +5861,13 @@ static int opaque_bg_local_bounds(DisplayObject* obj, float* b)
 // floor(min)..floor(max) inclusive (FP32 visual/cache_as_bitmap/avm2_button:
 // bounds 12.5..112.5, solid 12..112), the rect cm_cache_rect_px derives for the
 // ColorMatrix pass. Returns the rect in the entry's local twips; axis-aligned
-// matrices only. SWF_CAB_BG_RECT=0 restores the antialiased rect.
+// matrices only. Uncached entries too (FP32 regression/avm1_clip_backgrounds_high). SWF_CAB_BG_RECT=0 restores the antialiased rect.
 static int cm_cache_rect_px(SWFAppContext* app_context, DisplayObject* obj, int r[4]);
 static int cab_bg_rect_local(SWFAppContext* app_context, DisplayObject* obj, float b[4])
 {
 	static int on = -1;
 	if (on < 0) { const char* e = getenv("SWF_CAB_BG_RECT"); on = !(e != NULL && e[0] == '0'); }
-	if (!on || !obj->cache_as_bitmap || obj_filter_routed(obj)) return 0;
+	if (!on || obj_filter_routed(obj)) return 0;
 	const float* w = entry_world_matrix(app_context, obj);
 	int r[4];
 	if (w == NULL || w[1] != 0.0f || w[4] != 0.0f || w[0] == 0.0f || w[5] == 0.0f) return 0;
@@ -5833,6 +5881,9 @@ static int cab_bg_rect_local(SWFAppContext* app_context, DisplayObject* obj, flo
 }
 #endif
 
+#ifdef OFFSCREEN_RENDER
+static int draw_clip_background(MovieClip* mc, DisplayObject* d, const float world[16], u32 rgb);
+#endif
 static void draw_entry_opaque_background(SWFAppContext* app_context,
                                          DisplayObject* obj)
 {
@@ -5840,6 +5891,33 @@ static void draw_entry_opaque_background(SWFAppContext* app_context,
 	if (obj == NULL || !obj->opaque_bg_set) return;
 	if (g_clip_mask_capture) return;
 	float b[4];
+#ifdef OFFSCREEN_RENDER
+	const float* world = entry_world_matrix(app_context, obj);
+	int moved = 0;   // a cached one at LOW whose snap is known: below, where it is taken off
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	if (obj->cache_as_bitmap)
+	{
+		Avm1ScrollRect sr;
+		const MovieClip* mc = (const MovieClip*) actionFindMCForDisplayObj(obj);
+		world = NULL;
+		moved = !(mc != NULL && scroll_rect_of_mc(mc, &sr)) && opaque_bg_local_bounds(obj, b)
+		        && cab_bg_unsnap(app_context, obj, b) == 2;
+	}
+#endif
+	if (world == NULL && !moved)   // a root entry in its snapped slot
+	{
+		const u32 id = ng_get_original_transform_id(obj);
+		if (id < app_context->transform_data_size / (16 * sizeof(float)))
+			world = (const float*) app_context->transform_data + (size_t) id * 16;
+	}
+	if (world != NULL)
+	{
+		float m[16];
+		memcpy(m, world, sizeof(m));
+		m[10] = m[15] = 1.0f;
+		if (draw_clip_background((MovieClip*) actionFindMCForDisplayObj(obj), obj, m, obj->opaque_bg_rgb)) return;
+	}
+#endif
 	if (!opaque_bg_local_bounds(obj, b)) return;
 #if !defined(MSAA_SAMPLES) || MSAA_SAMPLES > 1
 	(void) cab_bg_rect_local(app_context, obj, b);
@@ -5929,9 +6007,14 @@ static void render_single_object(SWFAppContext* app_context, DisplayObject* obj)
 #else
 #define render_single_object_in render_single_object
 #endif
+// An attached clip drawn as one group: what else the attached pass holds of its subtree
+// paints inside the group.
+static const DisplayObject* g_group_entry;
+static void draw_group_members(SWFAppContext* app_context);
 static void render_single_object_in(SWFAppContext* app_context, DisplayObject* obj)
 {
 	if (cxform_forces_invisible(app_context, obj->cxform_id)) return;
+	if (obj_filter_routed(obj)) draw_entry_opaque_background(app_context, obj);   // part of what is filtered
 #ifndef NO_GRAPHICS
 	// Before the type switch: a DefineEditText with no initial text never
 	// receives a tagDefineText, so its dictionary type is not CHAR_TYPE_TEXT.
@@ -6018,6 +6101,7 @@ static void render_single_object_in(SWFAppContext* app_context, DisplayObject* o
 				actionRenderMCDrawingsInlineEntryCx(actionFindMCForDisplayObj(obj), drawing_render_cb, NULL, obj->cxform_id);
 			if (obj->sprite_display_list != NULL)
 				render_display_list(app_context, obj->sprite_display_list, obj->sprite_max_depth);
+			if (obj == g_group_entry) draw_group_members(app_context);
 			break;
 		case CHAR_TYPE_BUTTON:
 			if (obj->sprite_display_list != NULL)
@@ -7005,6 +7089,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			if (!obj_filter_routed(obj)
 			    && renderer_blend_mode_is_layered(context, lga_group_mode(obj)))
 			{
+				draw_entry_opaque_background(app_context, obj);   // not blended (FP32, avm1_clip_backgrounds_low)
 				renderer_suspend_pass(context);
 				renderer_capture_backdrop(context, lga_group_mode(obj));
 				renderer_begin_offscreen_pass(context);
@@ -7109,9 +7194,6 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 #endif
 
 		// setMask maskee: push the masker's stencil around this entry's paint.
-		// opaqueBackground: painted under this entry and OUTSIDE its own
-		// mask / scrollRect, exactly where Ruffle's render_base emits it.
-		draw_entry_opaque_background(app_context, obj);
 		u32 avm1_mask_saved_clip = 0;
 		if (avm1_masker != NULL)
 			avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
@@ -7135,6 +7217,9 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 		// scrollRect, not an accident.
 		u32 scroll_crop_saved_clip = 0;
 		const int pushed_scroll_crop = scroll_crop_push(scroll_crop_for_entry(obj), &scroll_crop_saved_clip);
+		// opaqueBackground: under this entry, cropped by its own mask and scrollRect
+		// (FP32, regression/avm1_clip_backgrounds_low).
+		if (!obj_filter_routed(obj)) draw_entry_opaque_background(app_context, obj);
 
 		Character* ch = &dictionary[obj->char_id];
 
@@ -7526,6 +7611,9 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 						tag_store_walk_mc(obj, sprite_mc);
 					}
 				}
+
+				actionScrollForMouse(sprite_mc, 0, app_context->mouse.stage_x,
+					app_context->mouse.stage_y, child_parent_xf);
 
 				// In browser-WASM (USE_WEBGPU, no OFFSCREEN_RENDER), process_sprite_needs_init
 				// isn't called from tagShowFrame, so sprite-named MCs created lazily by
@@ -11531,12 +11619,14 @@ static void draw_mc_mask_geometry(SWFAppContext* app_context, MovieClip* masker)
 // Callback for actionIterateMaskedDrawings: stencil-masked rendering.
 static void masked_drawing_render_cb(const DrawingMCInfo* masked, const DrawingMCInfo* mask, void* user_data)
 {
-	(void)user_data;
+	SWFAppContext* app_context = (SWFAppContext*) user_data;
 
 	// 1. Write mask shape into stencil buffer — fill geometry only (Flash
 	//    masks ignore the mask clip's stroke).
 	renderer_begin_clip_mask(context);
-	render_drawing_mc_paths_fill_only(mask);
+	MovieClip* masker = masked->path_count > 0 ? (MovieClip*) actionAvm1MaskerForMC(masked->paths[0].mc) : NULL;
+	if (masker != NULL && masker->display_obj != NULL) draw_mc_mask_geometry(app_context, masker);
+	else render_drawing_mc_paths_fill_only(mask);
 	renderer_end_clip_mask(context);
 
 	// 2. Render masked MC content with stencil test
@@ -11773,6 +11863,8 @@ static int attached_mc_local_cxform(float out[20], const MovieClip* mc)
 	return !cx_is_identity(out);
 }
 
+static const MovieClip* g_group_alpha_clip;   // draw_holder_group
+
 // World colour of attached clip `mc` (its own, composed under every
 // non-root ancestor's AS-set one: a standalone nested attach is drawn by its
 // own render_attached_child call, not through the parent's compose), minted
@@ -11792,6 +11884,7 @@ static int attached_mc_world_cxform(const MovieClip* mc, float out[20], u32* slo
 	{
 		float P[20], t[20];
 		if (!attached_mc_local_cxform(P, p)) continue;
+		if (p == g_group_alpha_clip) P[15] = 1.0f;   // the group's composite applies it
 		compose_cxform20(t, P, out);
 		memcpy(out, t, sizeof(t));
 		any = 1;
@@ -11939,23 +12032,112 @@ static int script_clip_bounds(MovieClip* mc, float b[4], int depth)
 	return found;
 }
 
-// opaqueBackground of a clip a script made: floor(min) .. ceil(max) px of its box, as
-// draw_entry_opaque_background (FP32, regression/avm1_script_cached_low).
+// The whole px an opaqueBackground fills, by what stands at the edge (FP32,
+// regression/avm1_clip_backgrounds_{low,high}, avm1_script_cached_low,
+// visual/opaque_background). `b`: the box in the clip's own twips, `m`: its matrix.
+// px[] = first and one past the last, x then y.
+enum { BG_SYMBOL, BG_SYMBOL_STROKE, BG_DRAWN, BG_DRAWN_STROKE };
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+#define BG_KIND(d) (bg_fill_only(d) ? BG_SYMBOL : BG_SYMBOL_STROKE)
+#else
+#define BG_KIND(d) BG_SYMBOL
+#endif
+static void bg_px_add(int px[4], int* found, const float b[4], const float m[16], int kind)
+{
+	float d[4];
+	int has = 0;
+	bounds_add(d, &has, b, m);
+	const double q = 20.0 / (context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0), e = 1.0 / 64.0;
+	for (int k = 0; k < 2; k++)
+	{
+		double lo = d[2 * k] / q, hi = d[2 * k + 1] / q;
+		if (kind >= BG_DRAWN)   // a drawing: the clip's own place goes to whole px first
+		{
+			const double t = m[12 + k] / q, r = nearbyint(t) - t;
+			lo += r; hi += r;
+		}
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+		if (kind == BG_DRAWN_STROKE) { lo -= 0.55; hi += 0.55; }
+		const int a = (int) (kind == BG_SYMBOL_STROKE ? floor(lo + e) : lowq_whole_px(lo));
+		const int z = (int) (kind == BG_SYMBOL_STROKE ? ceil(hi - e) + 1.0
+			: kind == BG_SYMBOL ? floor(hi + 0.5 + e) : lowq_whole_px(hi));
+#else
+		const int a = (int) floor(lo + e), z = (int) (kind >= BG_DRAWN ? ceil(hi - e) : floor(hi + e)) + 1;
+#endif
+		if (!*found || a < px[2 * k]) px[2 * k] = a;
+		if (!*found || z > px[2 * k + 1]) px[2 * k + 1] = z;
+	}
+	*found = 1;
+}
+
+static int script_clip_px(MovieClip* mc, DisplayObject* d, const float world[16], int px[4], int depth)
+{
+	extern MovieClip* child_mc_cache[];
+	extern int child_mc_count;
+	int found = 0;
+	float c[4];
+	if (d != NULL && opaque_bg_local_bounds(d, c)) bg_px_add(px, &found, c, world, BG_KIND(d));
+	if (mc == NULL) return found;
+	if (mc->draw_has_bounds)
+	{
+		const float e[4] = { mc->draw_xmin * 20.0f, mc->draw_xmax * 20.0f, mc->draw_ymin * 20.0f, mc->draw_ymax * 20.0f };
+		bg_px_add(px, &found, e, world, actionDrawingHasStroke(mc) ? BG_DRAWN_STROKE : BG_DRAWN);
+	}
+	for (int i = 0; depth < 32 && i < child_mc_count; i++)
+	{
+		MovieClip* k = child_mc_cache[i];
+		if (k == NULL || k == mc || k->parent != mc || k->unloaded) continue;
+		if (d != NULL && d->sprite_display_list != NULL && k->display_obj != NULL
+		    && (uintptr_t) k->display_obj >= (uintptr_t) d->sprite_display_list
+		    && (uintptr_t) k->display_obj < (uintptr_t) (d->sprite_display_list + d->sprite_dl_capacity)) continue;   // content
+		float loc[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }, m[16];
+		apply_as_transform(loc, k, (u8)(1|2|4|8|16));
+		hit_test_mat4_multiply(m, world, loc);
+		int p[4];
+		if (!script_clip_px(k, mc_content_dobj(k), m, p, depth + 1)) continue;
+		for (int e = 0; e < 4; e++)
+			if (!found || (e & 1 ? p[e] > px[e] : p[e] < px[e])) px[e] = p[e];
+		found = 1;
+	}
+	return found;
+}
+
+// The background of a clip (`mc` or its entry `d`, or both): `world` has its scrollRect's
+// shift. 0 = nothing drawn.
+static int draw_clip_background(MovieClip* mc, DisplayObject* d, const float world[16], u32 rgb)
+{
+	static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+	float b[4], m[16];
+	if (g_clip_mask_capture || g_next_dynamic_xform_slot >= g_xform_slot_capacity) return 0;
+	Avm1ScrollRect sr;
+	memcpy(m, world, sizeof(m));
+	if (mc != NULL && scroll_rect_of_mc(mc, &sr))   // all of the crop, whatever the clip holds
+	{
+		b[0] = (float) sr.xmin - 20.0f; b[1] = (float) sr.xmax + 20.0f;
+		b[2] = (float) sr.ymin - 20.0f; b[3] = (float) sr.ymax + 20.0f;
+	}
+	else if (world[1] == 0.0f && world[4] == 0.0f)
+	{
+		const float q = 20.0f / (context->stage_scale > 0.0f ? context->stage_scale : 1.0f);
+		int px[4];
+		if (!script_clip_px(mc, d, world, px, 0) || px[1] <= px[0] || px[3] <= px[2]) return 0;
+		for (int k = 0; k < 4; k++) b[k] = (float) px[k] * q;
+		memcpy(m, ident, sizeof(m));
+	}
+	else if (!(mc != NULL ? script_clip_bounds(mc, b, 0) : opaque_bg_local_bounds(d, b)) || b[1] <= b[0] || b[3] <= b[2]) return 0;
+	const u32 slot = g_next_dynamic_xform_slot++;
+	renderer_write_transform(context, slot, m);
+	const float R = (float) ((rgb >> 16) & 0xFF) / 255.0f, G = (float) ((rgb >> 8) & 0xFF) / 255.0f, B = (float) (rgb & 0xFF) / 255.0f;
+	if (world[1] != 0.0f || world[4] != 0.0f)   // turned: its corners as any path's
+		renderer_draw_rect(context, b[0], b[2], b[1] - b[0], b[3] - b[2], R, G, B, 1.0f, slot, 0);
+	else
+		renderer_draw_rect_nolowq(context, b[0], b[2], b[1] - b[0], b[3] - b[2], R, G, B, 1.0f, slot, 0);
+	return 1;
+}
+
 static void draw_script_clip_background(MovieClip* mc, const float world[16])
 {
-	float b[4], m[16];
-	if (!mc->opaque_bg_set || g_clip_mask_capture || g_next_dynamic_xform_slot >= g_xform_slot_capacity
-	    || !script_clip_bounds(mc, b, 0) || b[1] <= b[0] || b[3] <= b[2]) return;
-	memcpy(m, world, sizeof(m));
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
-	const double k = 20.0 / (context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0);
-	m[12] = (float) (lowq_tsnap_round(m[12] / k) * k);   // whole px, cached or not
-	m[13] = (float) (lowq_tsnap_round(m[13] / k) * k);
-#endif
-	const u32 slot = g_next_dynamic_xform_slot++, rgb = mc->opaque_bg_rgb;
-	renderer_write_transform(context, slot, m);
-	renderer_draw_rect_centre(context, b[0], b[2], b[1] - b[0], b[3] - b[2], (float) ((rgb >> 16) & 0xFF) / 255.0f,
-	                          (float) ((rgb >> 8) & 0xFF) / 255.0f, (float) (rgb & 0xFF) / 255.0f, 1.0f, slot, 0);
+	if (mc->opaque_bg_set) (void) draw_clip_background(mc, mc_content_dobj(mc), world, mc->opaque_bg_rgb);
 }
 
 // The same for a clip that holds only drawings.
@@ -12008,6 +12190,91 @@ static int offscreen_attached_pass_member(MovieClip* mc)
 		if (a == NULL || a->depth == INT_MIN) return 0;
 	}
 	return 1;
+}
+#endif
+
+#ifndef NO_GRAPHICS
+static int draw_attached_as_entry(SWFAppContext* app_context, MovieClip* mc, DisplayObject* d);
+static int draw_attached_from(SWFAppContext* app_context, void (*draw)(SWFAppContext*, MovieClip*),
+                              MovieClip** order, int n, int i);
+static void compose_attached_maskers(SWFAppContext* app_context);
+#endif
+
+#ifdef OFFSCREEN_RENDER
+// One clip of the capture's attached pass (tagRerenderFrame).
+static void rerender_attached_clip(SWFAppContext* app_context, MovieClip* mc)
+{
+	extern MovieClip root_movieclip;
+	if (mc->display_obj == NULL && mc->loaded_dl_shell == NULL) {
+		// s27 prototype: drawing-only holder, as render_attached_child.
+		u32 saved = 0;
+		const int cropped = scroll_chain_push(mc, 1, &saved);
+		draw_holder_background(app_context, mc);
+		actionRenderHolderDrawingsInline(mc, drawing_render_cb, NULL);
+		if (cropped) renderer_restore_clip(context, saved);
+		return;
+	}
+	// AS-set _visible=false: tagShowFrame's pass skips it inside
+	// render_attached_child; this capture pass drew it anyway, so a
+	// hidden root-attached clip showed up in every captured image.
+	if (!mc->visible) return;
+	uintptr_t dl_lo = (uintptr_t)display_list;
+	uintptr_t dl_hi = dl_lo + display_list_capacity * sizeof(DisplayObject);
+	DisplayObject* d = mc->display_obj ? (DisplayObject*)mc->display_obj
+	                                   : (DisplayObject*)mc->loaded_dl_shell;
+	uintptr_t dobj = (uintptr_t)d;
+	if (dobj >= dl_lo && dobj < dl_hi) return;
+
+	if (d->sprite_display_list == NULL || d->sprite_max_depth == 0)
+		return;
+	if (draw_attached_as_entry(app_context, mc, d)) return;
+	float mc_xform[16] = {
+		1.0f, 0.0f, 0.0f, 0.0f,
+		0.0f, 1.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 1.0f, 0.0f,
+		0.0f, 0.0f, 0.0f, 1.0f,
+	};
+	if (mc->parent != &root_movieclip) {
+		// Unaliased nested attach (offscreen_attached_pass_member):
+		// world = parent chain x own AS transform, as
+		// render_attached_child; hidden ancestors hide it.
+		int hidden = 0;
+		for (MovieClip* a = mc->parent; a != &root_movieclip; a = a->parent)
+			if (!a->visible) { hidden = 1; break; }
+		if (hidden) return;
+		float pw[16];
+		compute_mc_world_xform(app_context, mc->parent, pw, 1);
+		float loc[16];
+		memcpy(loc, mc_xform, sizeof(loc));
+		apply_as_transform(loc, mc, (u8)(1|2|4|8|16));
+		hit_test_mat4_multiply(mc_xform, pw, loc);
+	} else if (mc->as_set_flags != 0) {
+		apply_as_transform(mc_xform, mc, (u8)(1|2|4|8|16));
+	}
+	Avm1ScrollRect sr;
+	const int own_crop = scroll_rect_of_mc(mc, &sr);
+	if (own_crop) scroll_rect_enter(d, &sr, mc_xform, g_tsnap_seed_acc);
+	float att_cx[20];
+	u32 att_cx_slot = 0;
+	int att_has_cx = attached_mc_world_cxform(mc, att_cx, &att_cx_slot);
+	float bg_world[16];   // the background does not follow the cached content
+	memcpy(bg_world, mc_xform, sizeof(bg_world));
+	attached_cached_xform(mc, d, mc_xform);
+	lga_enter(d);
+	compose_children(app_context, d->sprite_display_list,
+		d->sprite_max_depth, mc_xform,
+		att_has_cx ? att_cx : NULL, att_cx_slot);
+	lga_leave(d);
+	u32 anc_saved = 0, own_saved = 0;
+	const int anc_cropped = scroll_chain_push(mc, 0, &anc_saved);
+	const int own_cropped = own_crop && scroll_crop_push(scroll_crop_for_entry(d), &own_saved);
+	draw_script_clip_background(mc, bg_world);
+	actionRenderMCDrawingsInlineEntryCx(mc, drawing_render_cb, NULL,
+		att_has_cx ? att_cx_slot : 0);
+	render_display_list(app_context, d->sprite_display_list,
+		d->sprite_max_depth);
+	if (own_cropped) renderer_restore_clip(context, own_saved);
+	if (anc_cropped) renderer_restore_clip(context, anc_saved);
 }
 #endif
 
@@ -12261,6 +12528,7 @@ void tagRerenderFrame(SWFAppContext* app_context)
 	// EditText boxes/glyphs are painted at their own depth from here on
 	// (tf_draw_at_root_depth); depth 0 is a legal PlaceObject depth that the
 	// loop below never visits, so it is flushed first.
+	compose_attached_maskers(app_context);
 	actionBeginTextFieldDepthPass((int) max_depth);
 	tf_draw_at_root_depth(app_context, 0, (int) max_depth);
 	actionDrawingInlineReset();
@@ -12343,14 +12611,14 @@ void tagRerenderFrame(SWFAppContext* app_context)
 			&& renderer_blend_mode_is_layered(context, lga_group_mode(obj));   // s27 w2b
 		// setMask maskee: the masker's geometry becomes the stencil for this
 		// entry's paint, restored (not ended) afterwards.
-		// opaqueBackground: painted under this entry and OUTSIDE its own
-		// mask / scrollRect, exactly where Ruffle's render_base emits it.
-		draw_entry_opaque_background(app_context, obj);
 		u32 avm1_mask_saved_clip = 0;
 		if (avm1_masker != NULL)
 			avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
 		u32 scroll_saved_clip = 0;
 		const int scroll_cropped = scroll_crop_push(scroll_crop_for_entry(obj), &scroll_saved_clip);
+		// opaqueBackground: under this entry, cropped by its own mask and scrollRect
+		// (FP32, regression/avm1_clip_backgrounds_low).
+		if (!obj_filter_routed(obj)) draw_entry_opaque_background(app_context, obj);
 		if (obj->blend_mode > 1 && !blend_layered && !blend_skip)
 			renderer_set_blend_mode(context, obj->blend_mode);
 		if (blend_skip) {
@@ -12406,86 +12674,11 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		if (order != NULL) attached_sort_render_order(order, order_n);
 		if (order != NULL) actionTextFieldAnchorsBuild((void**) order, order_n);
 		int pass_n = (order != NULL) ? order_n : child_mc_count;
-		for (int i = 0; i < pass_n; i++) {
+		for (int i = 0; i < pass_n; ) {
 			MovieClip* mc = (order != NULL) ? order[i] : child_mc_cache[i];
-			if (mc == NULL) continue;
-			if (mc->depth == INT_MIN) continue;
-			if (!offscreen_attached_pass_member(mc)) continue;
-			// s27 w2-holder-drawing-full: the clip's body runs inside a
-			// do/while(0) so each `continue` below ends the body only, and the
-			// clip's anchored text fields are flushed after it either way.
-			do {
-			if (mc->display_obj == NULL && mc->loaded_dl_shell == NULL) {
-				// s27 prototype: drawing-only holder, as render_attached_child.
-				u32 saved = 0;
-				const int cropped = scroll_chain_push(mc, 1, &saved);
-				draw_holder_background(app_context, mc);
-				actionRenderHolderDrawingsInline(mc, drawing_render_cb, NULL);
-				if (cropped) renderer_restore_clip(context, saved);
-				continue;
-			}
-			// AS-set _visible=false: tagShowFrame's pass skips it inside
-			// render_attached_child; this capture pass drew it anyway, so a
-			// hidden root-attached clip showed up in every captured image.
-			if (!mc->visible) continue;
-			uintptr_t dl_lo = (uintptr_t)display_list;
-			uintptr_t dl_hi = dl_lo + display_list_capacity * sizeof(DisplayObject);
-			DisplayObject* d = mc->display_obj ? (DisplayObject*)mc->display_obj
-			                                   : (DisplayObject*)mc->loaded_dl_shell;
-			uintptr_t dobj = (uintptr_t)d;
-			if (dobj >= dl_lo && dobj < dl_hi) continue;
-
-			if (d->sprite_display_list == NULL || d->sprite_max_depth == 0)
-				continue;
-			float mc_xform[16] = {
-				1.0f, 0.0f, 0.0f, 0.0f,
-				0.0f, 1.0f, 0.0f, 0.0f,
-				0.0f, 0.0f, 1.0f, 0.0f,
-				0.0f, 0.0f, 0.0f, 1.0f,
-			};
-			if (mc->parent != &root_movieclip) {
-				// Unaliased nested attach (offscreen_attached_pass_member):
-				// world = parent chain x own AS transform, as
-				// render_attached_child; hidden ancestors hide it.
-				int hidden = 0;
-				for (MovieClip* a = mc->parent; a != &root_movieclip; a = a->parent)
-					if (!a->visible) { hidden = 1; break; }
-				if (hidden) continue;
-				float pw[16];
-				compute_mc_world_xform(app_context, mc->parent, pw, 1);
-				float loc[16];
-				memcpy(loc, mc_xform, sizeof(loc));
-				apply_as_transform(loc, mc, (u8)(1|2|4|8|16));
-				hit_test_mat4_multiply(mc_xform, pw, loc);
-			} else if (mc->as_set_flags != 0) {
-				apply_as_transform(mc_xform, mc, (u8)(1|2|4|8|16));
-			}
-			Avm1ScrollRect sr;
-			const int own_crop = scroll_rect_of_mc(mc, &sr);
-			if (own_crop) scroll_rect_enter(d, &sr, mc_xform, g_tsnap_seed_acc);
-			float att_cx[20];
-			u32 att_cx_slot = 0;
-			int att_has_cx = attached_mc_world_cxform(mc, att_cx, &att_cx_slot);
-			float bg_world[16];   // the background does not follow the cached content
-			memcpy(bg_world, mc_xform, sizeof(bg_world));
-			attached_cached_xform(mc, d, mc_xform);
-			lga_enter(d);
-			compose_children(app_context, d->sprite_display_list,
-				d->sprite_max_depth, mc_xform,
-				att_has_cx ? att_cx : NULL, att_cx_slot);
-			lga_leave(d);
-			u32 anc_saved = 0, own_saved = 0;
-			const int anc_cropped = scroll_chain_push(mc, 0, &anc_saved);
-			const int own_cropped = own_crop && scroll_crop_push(scroll_crop_for_entry(d), &own_saved);
-			draw_script_clip_background(mc, bg_world);
-			actionRenderMCDrawingsInlineEntryCx(mc, drawing_render_cb, NULL,
-				att_has_cx ? att_cx_slot : 0);
-			render_display_list(app_context, d->sprite_display_list,
-				d->sprite_max_depth);
-			if (own_cropped) renderer_restore_clip(context, own_saved);
-			if (anc_cropped) renderer_restore_clip(context, anc_saved);
-			} while (0);
-			tf_draw_for_attached_unit(app_context, mc);
+			if (mc == NULL || mc->depth == INT_MIN || !offscreen_attached_pass_member(mc)) i++;
+			else if (order != NULL) i = draw_attached_from(app_context, rerender_attached_clip, order, order_n, i);
+			else i += (rerender_attached_clip(app_context, mc), tf_draw_for_attached_unit(app_context, mc), 1);
 		}
 	}
 
@@ -12504,7 +12697,7 @@ void tagRerenderFrame(SWFAppContext* app_context)
 	actionSetDynamicFilterRootHook(dyn_filter_root_cb, app_context);
 	actionIterateDrawings(drawing_render_cb, app_context);
 	actionSetDynamicFilterRootHook(NULL, NULL);
-	actionIterateMaskedDrawings(masked_drawing_render_cb, NULL);
+	actionIterateMaskedDrawings(masked_drawing_render_cb, app_context);
 
 	// Attached bitmaps (from attachBitmap on dynamic MCs)
 	actionIterateAttachedBitmaps(attached_bitmap_render_cb, app_context);
@@ -12551,7 +12744,7 @@ static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, fl
 	uintptr_t lo = (uintptr_t)display_list;
 	uintptr_t hi = lo + display_list_capacity * sizeof(DisplayObject);
 	int in_root_dl = (d != NULL) && (uintptr_t)d >= lo && (uintptr_t)d < hi;
-	if (d != NULL && (in_root_dl || d->transform_id != 0)) {
+	if (d != NULL && (in_root_dl || (d->transform_id != 0 && !d->attach_standalone))) {
 		// Timeline-placed (root or nested): its transform_data slot holds the
 		// stage-space matrix — for root entries the raw placement, for nested
 		// entries the matrix compose_children already composed to world this
@@ -12575,6 +12768,7 @@ static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, fl
 	memcpy(local, identity, sizeof(identity));
 	apply_as_transform(local, mc, (u8)(1|2|4|8|16));
 	hit_test_mat4_multiply(out, parent_world, local);
+	cached_holder_snap(mc, out);
 	if (scrolled && scroll_rect_of_mc(mc, &sr)) scroll_rect_translate(&sr, out, 1, NULL);
 }
 
@@ -12684,6 +12878,7 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 	// Skip clips whose parent chain is hidden.
 	for (MovieClip* _a = mc->parent; _a != NULL && _a != &root_movieclip; _a = _a->parent)
 		if (!_a->visible) return;
+	if (draw_attached_as_entry(app_context, mc, d)) return;
 
 	float parent_world[16];
 	compute_mc_world_xform(app_context, mc->parent, parent_world, 1);
@@ -12710,14 +12905,8 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 		d->sprite_max_depth, mc_xform,
 		att_has_cx ? att_cx : NULL, att_cx_slot);
 	lga_leave(d);
-	// setMask maskee: dynamic clips with display-list content get the same
-	// stencil push/restore as timeline entries (mask defect B).
 	u32 anc_saved = 0;
 	const int anc_cropped = scroll_chain_push(mc, 0, &anc_saved);
-	MovieClip* avm1_masker = (MovieClip*)actionAvm1MaskerForMC(mc);
-	u32 avm1_mask_saved_clip = 0;
-	if (avm1_masker != NULL)
-		avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
 	u32 own_saved = 0;
 	const int own_cropped = own_crop && scroll_crop_push(scroll_crop_for_entry(d), &own_saved);
 	draw_script_clip_background(mc, bg_world);
@@ -12727,10 +12916,211 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 		d->sprite_max_depth);
 	if (own_cropped)
 		renderer_restore_clip(context, own_saved);
-	if (avm1_masker != NULL)
-		renderer_restore_clip(context, avm1_mask_saved_clip);
 	if (anc_cropped)
 		renderer_restore_clip(context, anc_saved);
+}
+
+// ---------------------------------------------------------------------------
+// Clips made by scripts that carry a mask, a blend mode or filters
+// ---------------------------------------------------------------------------
+// The attached pass paints each clip of a subtree on its own, in depth order. A clip
+// with one of these needs its whole subtree in one group: draw_attached_from finds the
+// run of clips that belong to it.
+typedef void (*AttachedDraw)(SWFAppContext* app_context, MovieClip* mc);
+static struct { AttachedDraw draw; MovieClip** order; MovieClip* mc; int from, to; } g_group;
+static int draw_attached_from(SWFAppContext* app_context, AttachedDraw draw, MovieClip** order, int n, int i);
+
+// The content the pass holds of the open group below its top clip, text first.
+static void draw_group_members(SWFAppContext* app_context)
+{
+	const DisplayObject* entry = g_group_entry;
+	const int to = g_group.to;
+	MovieClip** order = g_group.order;
+	const AttachedDraw draw = g_group.draw;
+	const int xforms = g_xform_override_count, cxforms = g_cxform_override_count, texts = g_text_glyph_override_count;
+	g_group_entry = NULL;
+	tf_draw_for_attached_unit(app_context, g_group.mc);
+	for (int i = g_group.from; i < to; ) i = draw_attached_from(app_context, draw, order, to, i);
+	g_group_entry = entry;
+	// A filter draws its source twice, and what is placed once cannot be placed again.
+	while (g_xform_override_count > xforms)
+	{
+		const int k = --g_xform_override_count;
+		g_xform_overrides[k].obj->transform_id = g_xform_overrides[k].original_id;
+		g_xform_override_head[xform_override_bucket(g_xform_overrides[k].obj)] = g_xform_override_next[k];
+	}
+	while (g_cxform_override_count > cxforms)
+	{
+		const int k = --g_cxform_override_count;
+		g_cxform_overrides[k].obj->cxform_id = g_cxform_overrides[k].original_id;
+	}
+	while (g_text_glyph_override_count > texts)
+		g_text_glyph_overrides[--g_text_glyph_override_count]->text_glyph_xform_base = 0;
+}
+
+// An attached clip with a mask, a blend mode or filters goes through the walk that draws a
+// clip on the timeline, as a list of one entry. 0: nothing asks for it.
+static int draw_attached_as_entry(SWFAppContext* app_context, MovieClip* mc, DisplayObject* d)
+{
+	if (d->blend_mode <= 1 && d->filter_chain == NULL && !obj_filter_routed(d)
+	    && actionAvm1MaskerForMC(mc) == NULL) return 0;
+	float parent_world[16], cx[20];
+	u32 cx_slot = 0;
+	compute_mc_world_xform(app_context, mc->parent, parent_world, 1);
+	const int has_cx = attached_mc_world_cxform(mc, cx, &cx_slot);
+	const u8 overridden = d->cx_overridden;   // `cx` has the clip's own colour already
+	d->cx_overridden = 0;
+	compose_children(app_context, d, 0, parent_world, has_cx ? cx : NULL, cx_slot);
+	d->cx_overridden = overridden;
+	u32 saved = 0;
+	const int cropped = scroll_chain_push(mc, 0, &saved);
+	render_display_list(app_context, d, 0);
+	if (cropped) renderer_restore_clip(context, saved);
+	return 1;
+}
+
+// Maskers that scripts attached are never painted, so nothing else puts their content in
+// place. Runs before anything can be masked by them.
+static void compose_attached_maskers(SWFAppContext* app_context)
+{
+	void* maskees[AVM1_MASK_PAINT_MAX];
+	void* maskers[AVM1_MASK_PAINT_MAX];
+	const int n = actionAvm1MaskPairCount() ? actionAvm1GetMaskPairs(maskees, maskers, AVM1_MASK_PAINT_MAX) : 0;
+	for (int i = 0; i < n; i++)
+	{
+		MovieClip* mc = (MovieClip*) maskers[i];
+		DisplayObject* d = (DisplayObject*) mc->display_obj;
+		if (d == NULL || !d->attach_standalone || attached_entry_of(mc) != NULL) continue;
+		float parent_world[16];
+		compute_mc_world_xform(app_context, mc->parent, parent_world, 1);
+		compose_children(app_context, d, 0, parent_world, NULL, 0);
+	}
+}
+
+static int clip_is_under(const MovieClip* mc, const MovieClip* top)
+{
+	for (int up = 0; mc != NULL && up < 256; mc = mc->parent, up++)
+		if (mc == top) return 1;
+	return 0;
+}
+
+// The group of a clip with no entry of its own (createEmptyMovieClip).
+static void draw_holder_members(SWFAppContext* app_context, void* mc)
+{
+	g_group.draw(app_context, (MovieClip*) mc);
+	draw_group_members(app_context);
+}
+static void draw_holder_filter_source(SWFAppContext* app_context, void* mc)
+{
+	draw_holder_members(app_context, mc);
+	actionIterateDynamicSubtreeBitmaps(mc, attached_bitmap_render_cb, NULL);
+}
+
+static void draw_holder_group(SWFAppContext* app_context, MovieClip* mc)
+{
+	const FilterListData* filters = (const FilterListData*) actionClipLayerFilters(mc);
+	const u8 mode = mc->blend_mode == 15 ? 1 : mc->blend_mode;
+	if ((mode == 11 || mode == 12) && g_layer_group_depth == 0)   // no layer above: nothing shows
+	{
+		actionDrawingInlineSkip(mc);
+		for (int i = g_group.from; i < g_group.to; i++) actionDrawingInlineSkip(g_group.order[i]);
+		return;
+	}
+	MovieClip* masker = (MovieClip*) actionAvm1MaskerForMC(mc);
+	u32 saved = 0;
+	if (masker != NULL) saved = avm1_mask_push(app_context, masker);
+	const int main_layer = mode > 1 && filters == NULL && renderer_blend_mode_is_layered(context, mode);
+	const int child_layer = mode > 1 && filters == NULL && !main_layer && renderer_begin_child_layer(context, mode);
+	if (filters != NULL && g_filter_capture_depth == 0)
+	{
+		FilteredSource src;
+		src.list = filters;
+		src.draw = draw_holder_filter_source;
+		src.ctx = mc;
+		src.group_alpha = actionDynamicFilterGroupAlpha(mc);
+		src.have_cx = dyn_mc_world_cxform(src.cx, mc, 1);
+		if (src.group_alpha > 0.0f)
+		{
+			void* outer = actionSetGroupAlphaClip(mc);
+			g_group_alpha_clip = mc;
+			actionSetFilterGroupClip(mc);
+			render_filtered_core(app_context, NULL, &src);
+			actionSetFilterGroupClip(NULL);
+			g_group_alpha_clip = NULL;
+			actionSetGroupAlphaClip(outer);
+		}
+		actionDrawingInlineSkip(mc);
+	}
+	else if (main_layer || child_layer)
+	{
+		const float alpha = actionDynamicFilterGroupAlpha(mc);
+		void* outer = actionSetGroupAlphaClip(mc);
+		const MovieClip* outer_clip = g_group_alpha_clip;
+		g_group_alpha_clip = mc;
+		if (main_layer)
+		{
+			renderer_suspend_pass(context);
+			renderer_capture_backdrop(context, mode);
+			renderer_begin_offscreen_pass(context);
+		}
+		if (mode == 2) g_layer_group_depth++;
+		draw_holder_members(app_context, mc);
+		if (mode == 2) g_layer_group_depth--;
+		g_group_alpha_clip = outer_clip;
+		actionSetGroupAlphaClip(outer);
+		if (main_layer)
+		{
+			renderer_end_offscreen_pass(context);
+			renderer_resume_pass(context);
+		}
+		renderer_set_group_alpha(context, alpha);
+		if (main_layer) renderer_composite_blend(context, mode, renderer_clip_ref(context) != 0);
+		else renderer_end_child_layer(context, mode);
+	}
+	else
+		draw_holder_members(app_context, mc);
+	if (masker != NULL) renderer_restore_clip(context, saved);
+}
+
+// Draws clip `i` of the pass, with the clips below it when it is a group. Returns the next.
+static int draw_attached_from(SWFAppContext* app_context, AttachedDraw draw, MovieClip** order, int n, int i)
+{
+	MovieClip* mc = order[i];
+	int end = i + 1;
+	const DisplayObject* d = mc_content_dobj(mc);
+	const int masked = actionAvm1MaskerForMC(mc) != NULL;
+	const int masker = actionAvm1IsLiveMasker(mc);
+	const void* filters = d == NULL ? actionClipLayerFilters(mc) : NULL;
+	const int layer = d == NULL ? mc->blend_mode > 1 && mc->blend_mode != 15
+	                            : d->blend_mode > 1 || obj_filter_routed(d);
+	if (masked || masker || layer || filters != NULL)
+		while (end < n && clip_is_under(order[end], mc)) end++;
+	if (masker) return end;   // seen only through the clip it masks
+	int content = 0;   // clips below that hold more than drawings
+	for (int k = i + 1; k < end; k++) content |= mc_content_dobj(order[k]) != NULL;
+	// A clip of drawings alone keeps its own passes for masks and filters.
+	const int holder = d == NULL && ((layer && filters == NULL) || (masked && end > i + 1) || (filters != NULL && content));
+	if (!holder && (d == NULL || end == i + 1))
+	{
+		draw(app_context, mc);
+		tf_draw_for_attached_unit(app_context, mc);
+		return i + 1;
+	}
+	if (d == NULL)
+		for (const MovieClip* a = mc; a != NULL; a = a->parent)
+			if (!a->visible && a->parent != NULL) return end;
+	const DisplayObject* outer_entry = g_group_entry;
+	const struct { AttachedDraw draw; MovieClip** order; MovieClip* mc; int from, to; } outer =
+		{ g_group.draw, g_group.order, g_group.mc, g_group.from, g_group.to };
+	g_group.draw = draw; g_group.order = order; g_group.mc = mc;
+	g_group.from = i + 1; g_group.to = end;
+	g_group_entry = d;
+	if (d == NULL) draw_holder_group(app_context, mc);
+	else draw(app_context, mc);
+	g_group_entry = outer_entry;
+	g_group.draw = outer.draw; g_group.order = outer.order; g_group.mc = outer.mc;
+	g_group.from = outer.from; g_group.to = outer.to;
+	return end;
 }
 
 #endif // !NO_GRAPHICS (compute_mc_world_xform / render_attached_child)
@@ -12752,6 +13142,7 @@ static void btn_attached_world_xform(SWFAppContext* app_context, MovieClip* mc, 
 	extern void actionMCStageMatrix16(MovieClip* mc, float out[16]);
 	actionMCStageMatrix16(mc, out);
 #endif
+	actionScrollForMouse(mc, 1, app_context->mouse.stage_x, app_context->mouse.stage_y, out);
 }
 
 // Update DefineButton2 hover/press/release state for buttons that live inside
@@ -13439,6 +13830,7 @@ void tagShowFrame(SWFAppContext* app_context)
 	// EditText boxes/glyphs are painted at their own depth from here on
 	// (tf_draw_at_root_depth); depth 0 is a legal PlaceObject depth that the
 	// loop below never visits, so it is flushed first.
+	compose_attached_maskers(app_context);
 	actionBeginTextFieldDepthPass((int) max_depth);
 	tf_draw_at_root_depth(app_context, 0, (int) max_depth);
 	actionDrawingInlineReset();
@@ -13542,14 +13934,14 @@ void tagShowFrame(SWFAppContext* app_context)
 			&& renderer_blend_mode_is_layered(context, lga_group_mode(obj));   // s27 w2b
 
 		// setMask maskee: push the masker's geometry as this entry's stencil.
-		// opaqueBackground: painted under this entry and OUTSIDE its own
-		// mask / scrollRect, exactly where Ruffle's render_base emits it.
-		draw_entry_opaque_background(app_context, obj);
 		u32 avm1_mask_saved_clip = 0;
 		if (avm1_masker != NULL)
 			avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
 		u32 scroll_saved_clip = 0;
 		const int scroll_cropped = scroll_crop_push(scroll_crop_for_entry(obj), &scroll_saved_clip);
+		// opaqueBackground: under this entry, cropped by its own mask and scrollRect
+		// (FP32, regression/avm1_clip_backgrounds_low).
+		if (!obj_filter_routed(obj)) draw_entry_opaque_background(app_context, obj);
 
 		// Set blend mode if non-default
 		if (obj->blend_mode > 1 && !blend_layered && !blend_skip)
@@ -13666,10 +14058,8 @@ void tagShowFrame(SWFAppContext* app_context)
 			// s27 w2-holder-drawing-full: each clip's anchored text fields
 			// follow it (tf_draw_for_attached_unit).
 			actionTextFieldAnchorsBuild((void**) order, order_n);
-			for (int i = 0; i < order_n; i++) {
-				render_attached_child(app_context, order[i]);
-				tf_draw_for_attached_unit(app_context, order[i]);
-			}
+			for (int i = 0; i < order_n; )
+				i = draw_attached_from(app_context, render_attached_child, order, order_n, i);
 		}
 	}
 
@@ -13689,7 +14079,7 @@ void tagShowFrame(SWFAppContext* app_context)
 	actionSetDynamicFilterRootHook(dyn_filter_root_cb, app_context);
 	actionIterateDrawings(drawing_render_cb, app_context);
 	actionSetDynamicFilterRootHook(NULL, NULL);
-	actionIterateMaskedDrawings(masked_drawing_render_cb, NULL);
+	actionIterateMaskedDrawings(masked_drawing_render_cb, app_context);
 
 	// --- Render attached bitmaps (from attachBitmap on dynamic MCs) ---
 	actionIterateAttachedBitmaps(attached_bitmap_render_cb, app_context);
@@ -13942,6 +14332,9 @@ static int find_drop_target_in_dl(DisplayObject* dl, size_t dl_max,
 				if (_entry_mc->as_set_flags & 2) {
 					entry_stage_y = parent_stage_y + (float)_entry_mc->y * 20.0f;
 				}
+				float m[16] = { sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, entry_stage_x, entry_stage_y, 0, 1 };
+				actionScrollForMouse(_entry_mc, 0, mouse_x, mouse_y, m);
+				entry_stage_x = m[12]; entry_stage_y = m[13];
 			}
 		}
 
@@ -16293,6 +16686,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	display_list[depth].clip_depth = clip_depth;
 	display_list[depth].ratio = 0;
 	display_list[depth].blend_mode = 0;
+	display_list[depth].blend_zero = 0;
 	dlSetList(&display_list[depth], NULL);
 	display_list[depth].sprite_max_depth = 0;
 	display_list[depth].sprite_dl_capacity = 0;
@@ -16884,6 +17278,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	display_list[depth].clip_depth = clip_depth;
 	display_list[depth].ratio = ratio;
 	display_list[depth].blend_mode = 0;
+	display_list[depth].blend_zero = 0;
 	dlSetList(&display_list[depth], NULL);
 	display_list[depth].sprite_max_depth = 0;
 	display_list[depth].sprite_dl_capacity = 0;
@@ -19314,6 +19709,7 @@ void tagPlaceObject3(SWFAppContext* app_context, size_t depth, size_t char_id,
 {
 	tagPlaceObject2(app_context, depth, char_id, transform_id, cxform_id, clip_depth, is_replace);
 	display_list[depth].blend_mode = blend_mode;
+	display_list[depth].blend_zero = 0;
 }
 
 void tagSetFilter(SWFAppContext* app_context, size_t depth,
@@ -19342,6 +19738,12 @@ void tagSetFilter(SWFAppContext* app_context, size_t depth,
 // PlaceObject3 BackgroundColor. Ruffle display_object.rs:2543 gates this on
 // swf_version >= 11 and drops a colour whose alpha is 0; the recompiler applies
 // both rules, so this only ever records what survived them.
+void tagSetBlendZero(SWFAppContext* app_context, size_t depth)
+{
+	(void)app_context;
+	if (depth <= max_depth) display_list[depth].blend_zero = 1;
+}
+
 void tagSetOpaqueBackground(SWFAppContext* app_context, size_t depth,
     u8 set, u32 rgb)
 {

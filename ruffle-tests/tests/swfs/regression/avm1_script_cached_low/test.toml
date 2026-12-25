@@ -1,10 +1,10 @@
-# Flash Player 32 (Linux). Left over: the opaqueBackground of the two drawn clips is one column and one row too large (402 px), and
+# Flash Player 32 (Linux). Left over:
 # 4 px at the top of each disc (2 px of those cached). See regression/README.md.
 num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 0
-max_outliers = 856
+max_outliers = 454
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

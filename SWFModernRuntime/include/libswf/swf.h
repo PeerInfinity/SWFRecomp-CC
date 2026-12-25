@@ -329,6 +329,7 @@ typedef struct DisplayObject
 	// a PlaceObject3 colour whose alpha is 0, so only the RGB is stored.
 	// The renderer paints a filled box of the entry's bounds UNDER it.
 	u8 opaque_bg_set;
+	u8 blend_zero;   // a PlaceObject3 gave blend mode 0: AVM1 blendMode reads undefined
 	u32 opaque_bg_rgb;
 	// DisplayObject.cacheAsBitmap (s17). Sources: PlaceObject3's BitmapCache
 	// field (via tagSetCacheAsBitmap) and AVM1 `mc.cacheAsBitmap = true`.

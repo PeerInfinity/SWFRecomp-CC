@@ -12257,6 +12257,14 @@ static void mcMirrorCacheAsBitmap(MovieClip* mc, int on)
 	if (e != NULL) e->cache_as_bitmap = on ? 1 : 0;
 }
 
+// Where the timeline's PlaceObject3 put a clip's blend mode, cache flag and background:
+// a script reads them too (Ruffle's getters; regression/avm1_clip_readback).
+static void cloneCopyLook(MovieClip* src, MovieClip* clone);
+static const DisplayObject* mcPlacedEntry(MovieClip* mc)
+{
+	return mc->display_obj != NULL ? (const DisplayObject*) mc->display_obj : resolveMCDisplayEntry(mc);
+}
+
 int actionMCScriptCached(const MovieClip* mc)
 {
 	for (; mc != NULL; mc = mc->parent)
@@ -12662,6 +12670,8 @@ static void setLocalCTRaw(MovieClip* mc,
 // device coordinates are 2x stage coordinates.  verify_output.py already divides input
 // coords by scale_factor, so app_context->mouse gives stage pixels. We need to convert
 // back to device pixels for the matrix composition to match Ruffle exactly.
+static int g_sr_shown_any;
+static void mcScrolledMatrix(MovieClip* mc, double m[6], int own);
 static void mc_get_local_mouse(SWFAppContext* app_context, MovieClip* mc,
     double* out_x, double* out_y)
 {
@@ -12699,6 +12709,12 @@ static void mc_get_local_mouse(SWFAppContext* app_context, MovieClip* mc,
 		int32_t ntx = (int32_t)rintf(pa * mtxf + pc * mtyf) + ptx;
 		int32_t nty = (int32_t)rintf(pb * mtxf + pd * mtyf) + pty;
 		wa = na; wb = nb; wc = nc; wd = nd; wtx = ntx; wty = nty;
+	}
+
+	if (g_sr_shown_any) {
+		double m[6];
+		mcScrolledMatrix(mc, m, 1);
+		wtx = (int32_t) rint(m[4] * 20.0); wty = (int32_t) rint(m[5] * 20.0);
 	}
 
 	// Step 2: Compose world matrix with virtual_to_device * TWIPS_TO_PIXELS.
@@ -12813,6 +12829,119 @@ static void getConcatMatrixForMC(MovieClip* mc,
 
 static int g_avm1_scroll_rect_count = 0;   // clips with a scrollRect (g_avm1_scroll_rect_mcs)
 
+// ---- What bounds, hit tests and the mouse make of a scrollRect (FP32,
+// regression/avm1_scrolled_hits, avm1_scrolled_mouse). It counts from the frame after
+// it was drawn. What the clip holds is moved by it (mcScrollOffset); the mouse and
+// hitTest meet only what the rect shows; getBounds and _width give a box of the rect's
+// size, moved the same way.
+static int g_sr_shown_any = 0;
+extern MovieClip* child_mc_cache[];
+extern int child_mc_count;
+
+static void commitScrollRects(void)
+{
+	if (g_avm1_scroll_rect_count == 0 && !g_sr_shown_any) return;
+	g_sr_shown_any = 0;
+	for (int i = 0; i < child_mc_count; i++) {
+		MovieClip* mc = child_mc_cache[i];
+		if (mc == NULL) continue;
+		mc->sr_shown = mc->has_scroll_rect;
+		if (!mc->sr_shown) continue;
+		mc->srs_xmin = mc->sr_xmin; mc->srs_ymin = mc->sr_ymin;
+		mc->srs_w = mc->sr_xmax - mc->sr_xmin; mc->srs_h = mc->sr_ymax - mc->sr_ymin;
+		g_sr_shown_any = 1;
+	}
+}
+
+#ifndef NO_GRAPHICS
+double tag_scroll_offset_twips(double d);   // tag.c
+#else
+static double tag_scroll_offset_twips(double d) { return ceil(nearbyint(d / 20.0 * 4.0) / 4.0) * 20.0; }
+#endif
+
+// How far (twips, the clip's own space) a clip whose world is `m` (a..d) moves what it
+// holds: the offset snaps on the stage, and is whole twips in the clip.
+static void mcScrollOffset(const MovieClip* mc, const double m[4], double* ox, double* oy)
+{
+	const double x = -mc->srs_xmin, y = -mc->srs_ymin, det = m[0] * m[3] - m[1] * m[2];
+	*ox = x; *oy = y;
+	if (fabs(det) < 1e-12) return;
+	const double gx = tag_scroll_offset_twips(m[0] * x + m[2] * y), gy = tag_scroll_offset_twips(m[1] * x + m[3] * y);
+	*ox = round((m[3] * gx - m[2] * gy) / det);
+	*oy = round((m[0] * gy - m[1] * gx) / det);
+}
+
+// getConcatMatrixForMC with the scrollRects of the clips above, and with `own` the clip's.
+static void mcScrolledMatrix(MovieClip* mc, double m[6], int own)
+{
+	if (!g_sr_shown_any) {
+		getConcatMatrixForMC(mc, &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]);
+		return;
+	}
+	MovieClip* chain[32];
+	int n = 0;
+	for (MovieClip* c = mc; c != NULL && n < 32; c = c->parent) chain[n++] = c;
+	m[0] = m[3] = 1.0; m[1] = m[2] = m[4] = m[5] = 0.0;
+	while (n-- > 0) {
+		double l[6], w[6];
+		getLocalMatrixForMC(chain[n], &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]);
+		composeMat2D(m[0], m[1], m[2], m[3], m[4], m[5], l[0], l[1], l[2], l[3], l[4], l[5],
+		             &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+		if (chain[n]->sr_shown && (own || n > 0)) {
+			double ox, oy;
+			mcScrollOffset(chain[n], w, &ox, &oy);
+			w[4] += (w[0] * ox + w[2] * oy) / 20.0;
+			w[5] += (w[1] * ox + w[3] * oy) / 20.0;
+		}
+		memcpy(m, w, sizeof(w));
+	}
+}
+
+// Does the rect of `mc`, whose own place is `m`, show stage point (x, y) px?
+static int mcScrollWindowHas(const MovieClip* mc, const double m[6], double x, double y)
+{
+	const double det = m[0] * m[3] - m[1] * m[2], dx = x - m[4], dy = y - m[5];
+	if (det == 0.0) return 0;
+	const double lx = (m[3] * dx - m[2] * dy) / det * 20.0, ly = (m[0] * dy - m[1] * dx) / det * 20.0;
+	return lx >= 0.0 && ly >= 0.0 && lx < mc->srs_w && ly < mc->srs_h;
+}
+
+// The same of all the clips `mc` is in, and with `own` its own.
+static int mcScrollShows(MovieClip* mc, double x, double y, int own)
+{
+	if (!g_sr_shown_any) return 1;
+	int n = 0;
+	for (MovieClip* c = own ? mc : mc->parent; c != NULL && n < 32; c = c->parent, n++) {
+		double m[6];
+		if (!c->sr_shown) continue;
+		mcScrolledMatrix(c, m, 0);
+		if (!mcScrollWindowHas(c, m, x, y)) return 0;
+	}
+	return 1;
+}
+
+void actionScrollForMouse(void* clip, int chain, double sx, double sy, float xf[16])
+{
+	MovieClip* mc = (MovieClip*) clip;
+	if (!g_sr_shown_any || mc == NULL) return;
+	if (chain) {
+		double m[6], p[6];
+		mcScrolledMatrix(mc, m, 1);
+		getConcatMatrixForMC(mc, &p[0], &p[1], &p[2], &p[3], &p[4], &p[5]);
+		xf[12] += (float) ((m[4] - p[4]) * 20.0);
+		xf[13] += (float) ((m[5] - p[5]) * 20.0);
+		if (!mcScrollShows(mc, sx / 20.0, sy / 20.0, 1)) xf[12] = xf[13] = 1e9f;
+		return;
+	}
+	if (!mc->sr_shown) return;
+	const double m[6] = { xf[0], xf[1], xf[4], xf[5], xf[12] / 20.0, xf[13] / 20.0 };
+	double ox, oy;
+	mcScrollOffset(mc, m, &ox, &oy);
+	xf[12] += (float) (m[0] * ox + m[2] * oy);
+	xf[13] += (float) (m[1] * ox + m[3] * oy);
+	if (!mcScrollWindowHas(mc, m, sx / 20.0, sy / 20.0)) xf[12] = xf[13] = 1e9f;
+}
+
 // s25 w1-pixel-drawing PROTOTYPE: world matrix (a,b,c,d in units, tx/ty in
 // TWIPS) of the nearest timeline-placed (display_obj != NULL), non-root
 // ancestor of a dynamic clip, crossing only dynamic intermediate parents.
@@ -12834,9 +12963,6 @@ int actionGetPlacedAncestorWorldMatrix(void* mc_v, double out[6])
 // scrollRect moves what it holds, and with `own` the clip's own does too.
 // A clip inside a setMask mask is not scrolled (tag.c avm1_scroll_rect_for_entry).
 // `below_root` leaves out _root's matrix, which the stage transform carries.
-#ifndef NO_GRAPHICS
-double tag_scroll_offset_twips(double d);   // tag.c
-#endif
 int actionMCRenderMatrixTwips(const void* mc_v, double out[6], int own, int below_root)
 {
 	MovieClip* mc = (MovieClip*) mc_v;
@@ -41366,6 +41492,39 @@ int actionRenderMCDrawingsInlineEntryCx(void* mc_v, DrawingRenderCallback cb, vo
 }
 void* actionGetRootMC(void) { return &root_movieclip; }
 
+// For tag.c's group of a clip made by a script (draw_holder_group). The clip's runtime
+// filters, NULL when none needs a layer.
+const void* actionClipLayerFilters(const void* mc)
+{
+	return avm1McHasRuntimeFilters((const MovieClip*) mc) ? ((const MovieClip*) mc)->as_filters : NULL;
+}
+// The clip whose _alpha the group's composite applies: its drawings leave it out.
+void* actionSetGroupAlphaClip(void* mc)
+{
+	MovieClip* saved = g_dyn_alpha_root;
+	g_dyn_alpha_root = (MovieClip*) mc;
+	return saved;
+}
+// The filtered clip whose drawings paint in the attached pass, not in actionIterateDrawings.
+static const MovieClip* g_filter_group_clip = NULL;
+void actionSetFilterGroupClip(const void* mc) { g_filter_group_clip = (const MovieClip*) mc; }
+// The late pass leaves this clip's drawings (and a filter layer rooted at it) alone.
+// 1 when a line drawn into `mc` is part of its picture.
+int actionDrawingHasStroke(const MovieClip* mc)
+{
+	const DrawingState* ds = (const DrawingState*) mc->drawing_state;
+	if (ds == NULL) return 0;
+	if (ds->has_line && ds->cmd_count > 0) return 1;
+	for (u32 p = 0; p < ds->path_count; p++)
+		if (ds->paths[p].has_line) return 1;
+	return 0;
+}
+
+void actionDrawingInlineSkip(void* mc)
+{
+	if (g_draw_inline_count < DRAW_INLINE_MAX && !drawingInlineDone((MovieClip*) mc)) drawingInlineNote((MovieClip*) mc);
+}
+
 int actionIterateDrawings(DrawingRenderCallback cb, void* user_data)
 {
 	int count = 0;
@@ -41383,7 +41542,7 @@ int actionIterateDrawings(DrawingRenderCallback cb, void* user_data)
 		{
 			MovieClip* fr = dynFilterRootOf(mc);
 			if (fr != NULL) {
-				if (fr == mc && dynSubtreeHasDrawings(mc))
+				if (fr == mc && !drawingInlineDone(mc) && dynSubtreeHasDrawings(mc))
 					g_dyn_filter_hook(mc, mc->as_filters, g_dyn_filter_hook_ud);
 				continue;
 			}
@@ -41420,7 +41579,10 @@ int actionRenderHolderDrawingsInline(void* mc_v, DrawingRenderCallback cb, void*
 	MovieClip* mc = (MovieClip*) mc_v;
 	if (mc == NULL || mc->drawing_state == NULL) return 0;
 	if (mc->display_obj != NULL || mc->loaded_dl_shell != NULL) return 0;
-	if (g_avm1_runtime_filter_mcs > 0 && dynFilterRootOf(mc) != NULL) return 0;
+	if (g_avm1_runtime_filter_mcs > 0) {
+		const MovieClip* fr = dynFilterRootOf(mc);
+		if (fr != NULL && fr != g_filter_group_clip) return 0;
+	}
 	// s27 w2-holder-drawing-full: every drawing-only clip the attached pass
 	// visits paints here, at its sorted position (the s27 narrow variant gated
 	// this on live attached children because sprite-nested text was still
@@ -41567,13 +41729,101 @@ int actionIterateAttachedBitmaps(AttachedBitmapCallback cb, void* user_data)
 
 static void mcGetEffectiveSize(MovieClip* mc, double* eff_w, double* eff_h);
 
+// The display list of what a clip holds, for bounds and hit tests; NULL if it has none.
+// _root's is the global one, whatever its display_obj says.
+static DisplayObject* mcContentList(MovieClip* mc, size_t* max)
+{
+	extern DisplayObject* display_list;
+	extern size_t max_depth;
+	DisplayObject* dl = NULL;
+	*max = 0;
+	if (mc == &root_movieclip) { *max = max_depth; return display_list; }
+	if (!resolveMCDisplayList(mc, &dl, max) && mc->loaded_dl_shell != NULL) {
+		dl = ((DisplayObject*) mc->loaded_dl_shell)->sprite_display_list;
+		*max = ((DisplayObject*) mc->loaded_dl_shell)->sprite_max_depth;
+	}
+	return dl;
+}
+
+// The box (xmin, ymin, xmax, ymax, twips) of all that a clip holds, in its own space:
+// its display list, its drawings, and what scripts put into it or into the clips below
+// it, which stands in no display list (regression/avm1_fresh_child_bounds). `m` maps
+// the clip to the space asked for (tx, ty in twips). `listed`: its list is counted already.
+static void mcAddContentBounds(MovieClip* mc, const double m[6], int listed, int* has, double b[4], int nest)
+{
+	extern int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
+		double ma, double mb, double mc, double md, double mtx, double mty,
+		int* has, double* gxmin, double* gymin, double* gxmax, double* gymax);
+	if (mc->sr_shown) {
+		if (listed) return;
+		double w[6], ox, oy;
+		getConcatMatrixForMC(mc, &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+		mcScrollOffset(mc, w, &ox, &oy);
+		for (int k = 0; k < 4; k++) {
+			const double px = ox + ((k & 1) ? mc->srs_w : 0), py = oy + ((k & 2) ? mc->srs_h : 0);
+			const double x = m[0]*px + m[2]*py + m[4], y = m[1]*px + m[3]*py + m[5];
+			if (!*has || x < b[0]) b[0] = x;
+			if (!*has || y < b[1]) b[1] = y;
+			if (!*has || x > b[2]) b[2] = x;
+			if (!*has || y > b[3]) b[3] = y;
+			*has = 1;
+		}
+		return;
+	}
+	size_t max;
+	DisplayObject* dl = mcContentList(mc, &max);
+	if (!listed && dl != NULL)
+		ng_computeBoundsFromDL_matrix(dl, max, m[0], m[1], m[2], m[3], m[4], m[5],
+			has, &b[0], &b[1], &b[2], &b[3]);
+	const int image = mc->loaded_image_width > 0, field = mc->ng_textfield_idx == -2;
+	if (mc->draw_has_bounds || image || field) {
+		const double w = image ? mc->loaded_image_width : mc->width, h = image ? mc->loaded_image_height : mc->height;
+		const double px[2] = { mc->draw_has_bounds ? mc->draw_xmin * 20.0 : 0.0, mc->draw_has_bounds ? mc->draw_xmax * 20.0 : round(w * 20.0) };
+		const double py[2] = { mc->draw_has_bounds ? mc->draw_ymin * 20.0 : 0.0, mc->draw_has_bounds ? mc->draw_ymax * 20.0 : round(h * 20.0) };
+		for (int k = 0; k < 4; k++) {
+			const double x = m[0]*px[k & 1] + m[2]*py[k >> 1] + m[4], y = m[1]*px[k & 1] + m[3]*py[k >> 1] + m[5];
+			if (!*has || x < b[0]) b[0] = x;
+			if (!*has || y < b[1]) b[1] = y;
+			if (!*has || x > b[2]) b[2] = x;
+			if (!*has || y > b[3]) b[3] = y;
+			*has = 1;
+		}
+	}
+	if (field || nest > 32) return;
+	for (int i = clipChildNext(mc, -1); i >= 0; i = clipChildNext(mc, i)) {
+		MovieClip* c = child_mc_cache[i];
+		if (c == NULL || c->parent != mc || c->depth == INT_MIN || c->unloaded || c->avm1_removed || c->pending_removal) continue;
+		const int made = c->as_created || c->ng_textfield_idx == -2;
+		DisplayObject* e = made ? (DisplayObject*) c->display_obj : resolveMCDisplayEntry(c);
+		if (!made && e == NULL) continue;
+		const int in_list = !made || (dl != NULL && e >= dl && e <= dl + max && !e->attach_registration);
+		double l[6], w[6];
+		getLocalMatrixForMC(c, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]);
+		composeMat2D(m[0], m[1], m[2], m[3], m[4], m[5], l[0], l[1], l[2], l[3], l[4] * 20.0, l[5] * 20.0,
+		             &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+		w[4] = round(w[4]); w[5] = round(w[5]);   // whole twips at every level
+		mcAddContentBounds(c, w, in_list, has, b, nest + 1);
+	}
+}
+
+static int mcContentBounds(MovieClip* mc, double b[4])
+{
+	static const double ident[6] = { 1, 0, 0, 1, 0, 0 };
+	int has = 0;
+	b[0] = b[1] = b[2] = b[3] = 0.0;
+	if (mc != NULL) mcAddContentBounds(mc, ident, 0, &has, b, 0);
+	return has;
+}
+
 // Get the original (unscaled, unrotated) content bounds for an MC, in pixels.
 // Returns 1 if bounds found, 0 if not.
 static int mcGetOriginalBounds(MovieClip* mc, double* out_nat_w, double* out_nat_h)
 {
-	extern MovieClip root_movieclip;
-	float gxmin, gxmax, gymin, gymax;
-
+	if (mc->sr_shown) {   // the scrollRect's size, whatever it holds
+		*out_nat_w = mc->srs_w / 20.0;
+		*out_nat_h = mc->srs_h / 20.0;
+		return 1;
+	}
 	// For image-loaded MCs, return image dimensions directly
 	if (mc->loaded_image_width > 0) {
 		*out_nat_w = (double)mc->loaded_image_width;
@@ -41668,53 +41918,13 @@ static int mcGetOriginalBounds(MovieClip* mc, double* out_nat_w, double* out_nat
 		return (*out_nat_w > 0.0 || *out_nat_h > 0.0) ? 1 : 0;
 	}
 
-	// For sprites/shapes, use display entry bounds (these are unscaled by AS xscale/yscale).
-	// Children-composed local bounds (twips) via the unified full-matrix engine,
-	// converted to pixel floats; the final round((max-min)*20)/20 below recovers
-	// the exact twip extent from the float storage. resolveMCDisplayList handles
-	// root / attached / nested (arbitrary depth) — superseding the old root-only
-	// ng_findDisplayEntryIdx, which is what pegged nested MCs' _width/_height.
-	int has_static = 0;
 	{
-		DisplayObject* _ob_dl = NULL; size_t _ob_dl_max = 0;
-		double _ob_xmin, _ob_ymin, _ob_xmax, _ob_ymax;
-		if (resolveMCDisplayList(mc, &_ob_dl, &_ob_dl_max)
-		    && ng_localBoundsOfDL(_ob_dl, _ob_dl_max, &_ob_xmin, &_ob_ymin, &_ob_xmax, &_ob_ymax)
-		    && (_ob_xmax > _ob_xmin || _ob_ymax > _ob_ymin)) {
-			// Non-degenerate static bounds. A zero-extent result is ignored so the
-			// child_mc_cache fallback below fires instead: dynamically-attached
-			// child entries (ng_attachMovie) lack cached place_* transforms, so the
-			// full-matrix engine collapses them to the origin — the fallback honours
-			// their AS-set _x/_y and matches the legacy path. (issue_2084)
-			gxmin = (float)(_ob_xmin / 20.0); gxmax = (float)(_ob_xmax / 20.0);
-			gymin = (float)(_ob_ymin / 20.0); gymax = (float)(_ob_ymax / 20.0);
-			has_static = 1;
+		double b[4];
+		if (mcContentBounds(mc, b) && (b[2] > b[0] || b[3] > b[1])) {
+			*out_nat_w = round(b[2] - b[0]) / 20.0;
+			*out_nat_h = round(b[3] - b[1]) / 20.0;
+			return 1;
 		}
-	}
-
-	// Union with Drawing API bounds if present
-	if (mc->draw_has_bounds) {
-		float dxmin = mc->draw_xmin, dxmax = mc->draw_xmax;
-		float dymin = mc->draw_ymin, dymax = mc->draw_ymax;
-		if (has_static) {
-			if (dxmin < gxmin) gxmin = dxmin;
-			if (dxmax > gxmax) gxmax = dxmax;
-			if (dymin < gymin) gymin = dymin;
-			if (dymax > gymax) gymax = dymax;
-		} else {
-			gxmin = dxmin; gxmax = dxmax;
-			gymin = dymin; gymax = dymax;
-			has_static = 1;
-		}
-	}
-
-	if (has_static) {
-		// Re-round to twips to recover exact pixel value from float bounds —
-		// otherwise a 1202-twip / 60.1-pixel bounds round-trips through float as
-		// 60.0999984741... and propagates precision loss into _width/_height.
-		*out_nat_w = round((double)(gxmax - gxmin) * 20.0) / 20.0;
-		*out_nat_h = round((double)(gymax - gymin) * 20.0) / 20.0;
-		return 1;
 	}
 
 	// Fallback: use stored width/height (set by ng_attachMovie for dynamically attached clips)
@@ -41809,23 +42019,20 @@ static void mcGetEffectiveSize(MovieClip* mc, double* eff_w, double* eff_h)
 		double bxmin_t = 0.0, bymin_t = 0.0;
 		double bxmax_t = nat_w * 20.0, bymax_t = nat_h * 20.0;
 		if (!MC_IS_TEXTFIELD(mc) && !mc->is_button_mc && mc->loaded_image_width <= 0) {
-			// Children-composed local bounds straight in twips (the engine's
-			// per-corner rounding already yields integer twips, matching the old
-			// round(px*20) conversion bit-for-bit on axis-aligned content while
-			// being correct for rotated/skewed children).
-			DisplayObject* _es_dl = NULL; size_t _es_dl_max = 0;
-			double _es_xmin, _es_ymin, _es_xmax, _es_ymax;
-			if (resolveMCDisplayList(mc, &_es_dl, &_es_dl_max)
-			    && ng_localBoundsOfDL(_es_dl, _es_dl_max, &_es_xmin, &_es_ymin, &_es_xmax, &_es_ymax)
-			    && (_es_xmax > _es_xmin || _es_ymax > _es_ymin)
-			    // Not when the natural size has more in it (a runtime drawing).
-			    && fabs((_es_xmax - _es_xmin) - bxmax_t) < 1.5
-			    && fabs((_es_ymax - _es_ymin) - bymax_t) < 1.5) {
-				// Skip degenerate (zero-extent) results — see mcGetOriginalBounds
-				// (issue_2084); the default (0,0,nat_w,nat_h) box from the
-				// fallback-derived nat_w/nat_h is used instead.
-				bxmin_t = _es_xmin; bymin_t = _es_ymin;
-				bxmax_t = _es_xmax; bymax_t = _es_ymax;
+			double _es[4];
+			// The same with each content's place rounded to twips first (FP32,
+			// regression/avm1_fresh_child_bounds "turned").
+			const double _em[6] = { a, b, c, d, 0, 0 };
+			int _eh = 0;
+			if (b != 0.0 || c != 0.0) mcAddContentBounds(mc, _em, 0, &_eh, _es, 0);
+			if (_eh) {
+				*eff_w = (round(_es[2]) - round(_es[0])) / 20.0;
+				*eff_h = (round(_es[3]) - round(_es[1])) / 20.0;
+				return;
+			}
+			if (mcContentBounds(mc, _es) && (_es[2] > _es[0] || _es[3] > _es[1])) {
+				bxmin_t = _es[0]; bymin_t = _es[1];
+				bxmax_t = _es[2]; bymax_t = _es[3];
 			}
 		}
 		// Transform 4 corners by (a, b, c, d), round only at min/max (translation-invariant).
@@ -46701,8 +46908,10 @@ int actionFindDynamicDropTarget(float stage_x_twips, float stage_y_twips,
 		if (skip_base && ch->name[0] && strcmp(ch->name, skip_base) == 0) continue;
 		if (!ch->draw_has_bounds) continue;
 		// Compute world matrix for ch
-		double wa=1, wb=0, wc=0, wd=1, wtx=0, wty=0;
-		getConcatMatrixForMC(ch, &wa, &wb, &wc, &wd, &wtx, &wty);
+		double w[6];
+		mcScrolledMatrix(ch, w, 1);
+		const double wa = w[0], wb = w[1], wc = w[2], wd = w[3], wtx = w[4], wty = w[5];
+		if (!mcScrollShows(ch, test_px, test_py, 1)) continue;
 		// Inverse-transform stage point to ch's local pixel space
 		double det = wa*wd - wb*wc;
 		if (det == 0.0) continue;
@@ -68299,8 +68508,8 @@ void actionSetMember(SWFAppContext* app_context)
 				// Mirror onto the display-list entry — that is the only blend_mode the
 				// renderer reads (tagPlaceObject3 writes the same field). Without this
 				// a script-set mc.blendMode is a pixel no-op.
-				if (mc->display_obj != NULL)
-					((DisplayObject*) mc->display_obj)->blend_mode = (mc->blend_mode == 15) ? 1 : mc->blend_mode;
+				DisplayObject* _bme = (DisplayObject*) mcPlacedEntry(mc);
+				if (_bme != NULL) _bme->blend_mode = (mc->blend_mode == 15) ? 1 : mc->blend_mode;
 				return;
 			}
 			// opaqueBackground setter (Ruffle avm1/globals/movie_clip.rs
@@ -68311,13 +68520,15 @@ void actionSetMember(SWFAppContext* app_context)
 			// enumeration tests see (same discipline as scrollRect below).
 			if (!_v8_hidden && prop_name_len == 16 && strncmp(prop_name, "opaqueBackground", 16) == 0)
 			{
-				// FP32 (observers.v8/v9/v10): a string that is not a number clears it too.
-				const int _ob_was_string = (value_var.type == ACTION_STACK_VALUE_STRING);
+				// FP32 (observers.v8/v9/v10, regression/avm1_clip_readback): a string or a
+				// boolean clears it too, "0x112233" and "255" included.
+				const int _ob_was_string = (value_var.type == ACTION_STACK_VALUE_STRING
+					|| value_var.type == ACTION_STACK_VALUE_BOOLEAN);
 				if (_ob_was_string)
 					value_var = makeF64(varToDoubleSWF(app_context, &value_var, g_swf_version));
 				if (value_var.type == ACTION_STACK_VALUE_NULL
 				    || value_var.type == ACTION_STACK_VALUE_UNDEFINED
-				    || (_ob_was_string && isnan(varToDouble(&value_var))))
+				    || _ob_was_string)
 				{
 					mc->opaque_bg_set = 0;
 					mc->opaque_bg_rgb = 0;
@@ -72351,10 +72562,13 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			    && strncmp(prop_name, "transform", 9) == 0
 			    && prop->type == ACTION_STACK_VALUE_UNDEFINED)
 				prop = NULL;
-			// The same for a scrollRect the clip has (regression/avm1_scrollrect_made_clips).
-			if (prop != NULL && g_swf_version >= 8 && mc->has_scroll_rect && prop_name_len == 10
-			    && strncmp(prop_name, "scrollRect", 10) == 0
-			    && prop->type == ACTION_STACK_VALUE_UNDEFINED)
+			// The same for the other SWF 8 accessors that are answered below
+			// (regression/avm1_scrollrect_made_clips, avm1_clip_readback).
+			if (prop != NULL && g_swf_version >= 8 && prop->type == ACTION_STACK_VALUE_UNDEFINED
+			    && ((mc->has_scroll_rect && prop_name_len == 10 && strncmp(prop_name, "scrollRect", 10) == 0)
+			        || (prop_name_len == 9 && strncmp(prop_name, "blendMode", 9) == 0)
+			        || (prop_name_len == 13 && strncmp(prop_name, "cacheAsBitmap", 13) == 0)
+			        || (prop_name_len == 16 && strncmp(prop_name, "opaqueBackground", 16) == 0)))
 				prop = NULL;
 			if (prop != NULL)
 			{
@@ -72881,7 +73095,12 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 				"darken", "difference", "add", "subtract", "invert",
 				"alpha", "erase", "overlay", "hardlight"
 			};
-			int bm = mc->blend_mode;
+			const DisplayObject* _bme = mc->blend_mode == 0 ? mcPlacedEntry(mc) : NULL;
+			if (_bme != NULL && _bme->blend_zero && _bme->blend_mode == 0) {   // placed with blend mode 0 (FP32)
+				pushUndefined(app_context);
+				return;
+			}
+			int bm = _bme != NULL ? _bme->blend_mode : mc->blend_mode;
 			const char* name = (bm >= 0 && bm <= 14) ? blend_mode_names[bm] : (bm == 15) ? "" : "normal";
 			PUSH_STR((char*)name, strlen(name));
 			return;
@@ -72891,19 +73110,24 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			// A filter makes it true, whatever was set (FP32, regression/avm1_script_cached_low).
 			ActionVar* _f = mc->dynamic_props != NULL ? getProperty((ASObject*) mc->dynamic_props, "filters", 7) : NULL;
 			const int _filtered = _f != NULL && _f->type == ACTION_STACK_VALUE_ARRAY && ((ASArray*) _f->data.numeric_value)->length > 0;
-			PUSH(ACTION_STACK_VALUE_BOOLEAN, (u64) (mc->cached_bitmap || _filtered));
+			const DisplayObject* _ce = mcPlacedEntry(mc);
+			const int _placed = _ce != NULL && (_ce->cache_as_bitmap || _ce->filter_type != 0);
+			PUSH(ACTION_STACK_VALUE_BOOLEAN, (u64) (mc->cached_bitmap || _filtered || _placed));
 			return;
 		}
-		// opaqueBackground: 0xRRGGBB once set, otherwise fall through to the
+		// opaqueBackground: 0xRRGGBB once set (here or by the timeline), otherwise fall through to the
 		// MovieClip.prototype stub, which answers `undefined` — which is what
 		// movieclip_default_state / movieclip_library_state_values assert.
 		if (mc != NULL && !_v8_hidden_get && prop_name_len == 16
-		    && strncmp(prop_name, "opaqueBackground", 16) == 0
-		    && mc->opaque_bg_set)
+		    && strncmp(prop_name, "opaqueBackground", 16) == 0)
 		{
-			ActionVar _obg = makeF64((double) (mc->opaque_bg_rgb & 0xFFFFFFu));
-			pushVar(app_context, &_obg);
-			return;
+			const DisplayObject* _obe = mc->opaque_bg_set ? NULL : mcPlacedEntry(mc);
+			if (mc->opaque_bg_set || (_obe != NULL && _obe->opaque_bg_set))
+			{
+				ActionVar _obg = makeF64((double) ((mc->opaque_bg_set ? mc->opaque_bg_rgb : _obe->opaque_bg_rgb) & 0xFFFFFFu));
+				pushVar(app_context, &_obg);
+				return;
+			}
 		}
 		// scrollRect: a FRESH Rectangle per read (Ruffle `new_rectangle`), or
 		// fall through when unset so the MovieClip.prototype stub answers
@@ -76303,6 +76527,7 @@ void actionCloneSprite(SWFAppContext* app_context)
 			clone_mc = ng_cloneSpriteFromMC(app_context, resolved_src,
 			                                new_name, depth_int);
 		}
+		cloneCopyLook(resolved_src, clone_mc);
 
 		// ng_cloneSpriteFromMC's setVariableByName(new_name, clone) lands in
 		// root's var_map, but actionGetVariable enforces scope isolation: a
@@ -84944,68 +85169,22 @@ static int mcArmVersionHidden(SWFAppContext* app_context, MovieClip* mc, const c
 // bounds snapshot that shared it is gone (2026-11-29 stale-matrix model below).
 extern DisplayObject* display_list;
 extern size_t max_depth;
-extern int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
-	double ma, double mb, double mc, double md, double mtx, double mty,
-	int* has, double* gxmin, double* gymin, double* gxmax, double* gymax);
-// Helper: compute global AABB for a MovieClip (in _root twips space)
-// This finds the MC's sprite_display_list, computes local bounds,
-// then transforms by the MC's world matrix.
+// Helper: the global AABB of a MovieClip (in _root twips space): the box of what it
+// holds, through its world matrix.
 #define COMPUTE_GLOBAL_AABB(the_mc, out_has, out_xmin, out_ymin, out_xmax, out_ymax) do { \
-	out_has = 0; \
-	/* Find MC's sprite_display_list */ \
-	DisplayObject* _hmc_dl = NULL; size_t _hmc_max = 0; \
-	if (the_mc == &root_movieclip) { \
-		_hmc_dl = display_list; _hmc_max = max_depth; \
-	} \
-	else if (the_mc != NULL && the_mc->display_obj != NULL) { \
-		DisplayObject* _hdobj = (DisplayObject*)the_mc->display_obj; \
-		if (_hdobj->sprite_display_list != NULL) { \
-			_hmc_dl = _hdobj->sprite_display_list; _hmc_max = _hdobj->sprite_max_depth; \
-		} \
-	} \
-	if (_hmc_dl == NULL && the_mc != NULL && the_mc->name[0] != '\0') { \
-		MovieClip* _hch[16]; int _hcl = 0; \
-		for (MovieClip* _hcur = the_mc; _hcur && _hcur != &root_movieclip && _hcl < 16; _hcur = _hcur->parent) \
-			_hch[_hcl++] = _hcur; \
-		DisplayObject* _hdl = display_list; size_t _hm = max_depth; \
-		for (int _hi = _hcl - 1; _hi >= 0; _hi--) { \
-			size_t _hfd = SIZE_MAX; \
-			for (size_t _hd = 1; _hd <= _hm; _hd++) { \
-				if (_hdl[_hd].char_id == 0) continue; \
-				if (_hdl[_hd].instance_name && strcmp(_hdl[_hd].instance_name, _hch[_hi]->name) == 0) \
-					{ _hfd = _hd; break; } \
-			} \
-			if (_hfd == SIZE_MAX) break; \
-			if (_hi == 0) { \
-				if (_hdl[_hfd].sprite_display_list) { \
-					_hmc_dl = _hdl[_hfd].sprite_display_list; _hmc_max = _hdl[_hfd].sprite_max_depth; \
-				} \
-			} else { \
-				if (!_hdl[_hfd].sprite_display_list) break; \
-				_hm = _hdl[_hfd].sprite_max_depth; _hdl = _hdl[_hfd].sprite_display_list; \
-			} \
-		} \
-	} \
-	/* Compute local bounds */ \
-	double _hlxmin=0, _hlymin=0, _hlxmax=0, _hlymax=0; \
-	if (_hmc_dl != NULL) { \
-		ng_computeBoundsFromDL_matrix(_hmc_dl, _hmc_max, \
-			1.0, 0.0, 0.0, 1.0, 0.0, 0.0, \
-			&out_has, &_hlxmin, &_hlymin, &_hlxmax, &_hlymax); \
-	} \
-	/* Include drawing bounds */ \
-	if (the_mc != NULL && the_mc->draw_has_bounds) { \
-		double _hdxmin = the_mc->draw_xmin * 20.0, _hdxmax = the_mc->draw_xmax * 20.0; \
-		double _hdymin = the_mc->draw_ymin * 20.0, _hdymax = the_mc->draw_ymax * 20.0; \
-		if (!out_has) { _hlxmin=_hdxmin; _hlxmax=_hdxmax; _hlymin=_hdymin; _hlymax=_hdymax; out_has=1; } \
-		else { if (_hdxmin<_hlxmin) _hlxmin=_hdxmin; if (_hdxmax>_hlxmax) _hlxmax=_hdxmax; \
-			   if (_hdymin<_hlymin) _hlymin=_hdymin; if (_hdymax>_hlymax) _hlymax=_hdymax; } \
-	} \
+	double _hl[4]; \
+	if (the_mc != NULL && (the_mc)->sr_shown) {   /* what its scrollRect shows */ \
+		_hl[0] = _hl[1] = 0.0; _hl[2] = (the_mc)->srs_w; _hl[3] = (the_mc)->srs_h; \
+		out_has = _hl[2] > 0.0 && _hl[3] > 0.0; \
+	} else out_has = mcContentBounds(the_mc, _hl); \
+	const double _hlxmin = _hl[0], _hlymin = _hl[1], _hlxmax = _hl[2], _hlymax = _hl[3]; \
 	/* Transform through world matrix to global (stage) space */ \
 	/* Uses getConcatMatrixForMC which handles AS-set _x/_y/etc. */ \
 	if (out_has) { \
-		double _hwa=1, _hwb=0, _hwc=0, _hwd=1, _hwtx=0, _hwty=0; \
-		getConcatMatrixForMC(the_mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty); \
+		double _hw[6]; \
+		mcScrolledMatrix(the_mc, _hw, 0); \
+		const double _hwa = _hw[0], _hwb = _hw[1], _hwc = _hw[2], _hwd = _hw[3]; \
+		double _hwtx = _hw[4], _hwty = _hw[5]; \
 		/* getConcatMatrixForMC returns tx/ty in pixels; convert to twips */ \
 		_hwtx *= 20.0; _hwty *= 20.0; \
 		double _hcorners[4][2] = { \
@@ -85051,6 +85230,19 @@ extern int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
 // query, and snapshotting them would need a display-entry lookup per clip per
 // tick. Priced on N in the closeout section of the doc above.
 static u32 g_ht_epoch = 1;
+
+// Whether a script put a clip into `mc` or into one below it. Such clips stand in no
+// display list, so the shape test has to walk the clips as well.
+static int htHoldsMadeClip(const MovieClip* mc, int nest)
+{
+	for (int i = clipChildNext(mc, -1); i >= 0 && nest < 32; i = clipChildNext(mc, i)) {
+		const MovieClip* c = child_mc_cache[i];
+		if (c == NULL || c->parent != mc || c->depth == INT_MIN || c->avm1_removed || c->pending_removal) continue;
+		if (c->as_created || c->ng_textfield_idx == -2 || htHoldsMadeClip(c, nest + 1)) return 1;
+	}
+	return 0;
+}
+static int htMadeClipsCover(MovieClip* mc, const double w[6], double x, double y);
 
 static inline void htSaveFields(MovieClip* mc)
 {
@@ -85111,6 +85303,7 @@ static int htClipDrawn(MovieClip* mc)
 
 void actionRefreshHitTestSnapshots(void)
 {
+	commitScrollRects();
 	g_ht_epoch++;
 	if (htClipDrawn(&root_movieclip)) htSaveFields(&root_movieclip);
 	for (int lv = 1; lv <= g_levels_high_water; lv++)
@@ -85132,19 +85325,43 @@ static void htPrevWorldMatrix(MovieClip* mc,
 		int n = 0;
 		for (MovieClip* cur = mc; cur != NULL && n < 32; cur = cur->parent)
 			if (cur->ht_render_epoch == g_ht_epoch) { htSwapFields(cur); swapped[n++] = cur; }
-		getConcatMatrixForMC(mc, a, b, c, d, tx, ty);
+		double w[6];
+		mcScrolledMatrix(mc, w, 1);
+		*a = w[0]; *b = w[1]; *c = w[2]; *d = w[3]; *tx = w[4]; *ty = w[5];
 		for (int i = 0; i < n; i++) htSwapFields(swapped[i]);
 		return;
 	}
 	if (mc->ht_query_epoch != g_ht_epoch) {
-		getConcatMatrixForMC(mc, &mc->ht_query_world[0], &mc->ht_query_world[1],
-			&mc->ht_query_world[2], &mc->ht_query_world[3],
-			&mc->ht_query_world[4], &mc->ht_query_world[5]);
+		mcScrolledMatrix(mc, mc->ht_query_world, 1);
 		mc->ht_query_epoch = g_ht_epoch;
 	}
 	*a = mc->ht_query_world[0]; *b = mc->ht_query_world[1];
 	*c = mc->ht_query_world[2]; *d = mc->ht_query_world[3];
 	*tx = mc->ht_query_world[4]; *ty = mc->ht_query_world[5];
+}
+
+// What a copy takes of the source's look besides its place and colour. FP32: nothing at
+// SWF 8, all of blendMode, cacheAsBitmap and opaqueBackground from SWF 9 on, whoever set
+// them (regression/avm1_clip_readback, avm1_clip_readback_swf9, avm1_clip_readback_swf11).
+static void cloneCopyLook(MovieClip* src, MovieClip* clone)
+{
+	if (g_swf_version < 9 || src == NULL || clone == NULL || clone == src) return;
+	const DisplayObject* e = mcPlacedEntry(src);
+	DisplayObject* d = (DisplayObject*) mcPlacedEntry(clone);
+	const u8 blend = src->blend_mode != 0 || e == NULL ? src->blend_mode : e->blend_mode;
+	const ActionVar* f = src->dynamic_props != NULL ? getProperty((ASObject*) src->dynamic_props, "filters", 7) : NULL;
+	const int filtered = f != NULL && f->type == ACTION_STACK_VALUE_ARRAY && ((ASArray*) f->data.numeric_value)->length > 0;
+	if (blend > 1) {
+		clone->blend_mode = blend;
+		if (d != NULL) d->blend_mode = blend == 15 ? 1 : blend;
+	}
+	if (src->cached_bitmap || filtered || (e != NULL && (e->cache_as_bitmap || e->filter_type != 0)))
+		mcMirrorCacheAsBitmap(clone, 1);
+	if (src->opaque_bg_set || (e != NULL && e->opaque_bg_set)) {
+		clone->opaque_bg_set = 1;
+		clone->opaque_bg_rgb = src->opaque_bg_set ? src->opaque_bg_rgb : e->opaque_bg_rgb;
+		if (d != NULL) { d->opaque_bg_set = 1; d->opaque_bg_rgb = clone->opaque_bg_rgb; }
+	}
 }
 
 // s31 w1-rm-avm1-gnash: a duplicated Button is a Button (typeof "object", Button.prototype), and
@@ -89079,6 +89296,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					// Source not in ng_display (script-created MC): direct clone via MC
 					clone_mc = ng_cloneSpriteFromMC(app_context, mc, tgt_name, depth_val);
 				}
+				cloneCopyLook(mc, clone_mc);
 				int _dmc_button = mc->is_button_mc && clone_mc != NULL;
 				if (_dmc_button) buttonCloneFinish(app_context, clone_mc);
 				const char* _dmc_class = cloneRegisteredClassName(clone_mc);
@@ -90600,76 +90818,14 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			{
 				extern DisplayObject* display_list;
 				extern size_t max_depth;
-				extern int ng_computeBoundsFromDL(DisplayObject* dl, size_t dl_max,
-					int32_t* out_xmin, int32_t* out_ymin, int32_t* out_xmax, int32_t* out_ymax);
-
-				// Find the sprite_display_list for this MC by navigating the display tree
-				DisplayObject* mc_dl = NULL;
-				size_t mc_dl_max = 0;
-
-				// 1. Check MC's own display_obj (for attached clips)
-				if (mc != NULL && mc->display_obj != NULL) {
-					DisplayObject* dobj = (DisplayObject*)mc->display_obj;
-					if (dobj->sprite_display_list != NULL) {
-						mc_dl = dobj->sprite_display_list;
-						mc_dl_max = dobj->sprite_max_depth;
-					}
-				}
-
-				// 2. Root MC: use global display list
-				if (mc_dl == NULL && mc == &root_movieclip) {
-					mc_dl = display_list;
-					mc_dl_max = max_depth;
-				}
-
-				// 3. Navigate display list tree to find MC's sprite entry
-				if (mc_dl == NULL && mc != NULL && mc->name[0] != '\0') {
-					MovieClip* chain[16];
-					int chain_len = 0;
-					for (MovieClip* cur = mc; cur != NULL && cur != &root_movieclip && chain_len < 16; cur = cur->parent) {
-						chain[chain_len++] = cur;
-					}
-					DisplayObject* cur_dl = display_list;
-					size_t cur_max = max_depth;
-					for (int ci = chain_len - 1; ci >= 0; ci--) {
-						size_t found_d = SIZE_MAX;
-						for (size_t d = 1; d <= cur_max; d++) {
-							if (cur_dl[d].char_id == 0) continue;
-							if (cur_dl[d].instance_name && strcmp(cur_dl[d].instance_name, chain[ci]->name) == 0) {
-								found_d = d; break;
-							}
-						}
-						if (found_d == SIZE_MAX) break;
-						if (ci == 0) {
-							// Found the MC's display entry — use its sprite children
-							if (cur_dl[found_d].sprite_display_list != NULL) {
-								mc_dl = cur_dl[found_d].sprite_display_list;
-								mc_dl_max = cur_dl[found_d].sprite_max_depth;
-							}
-						} else {
-							if (cur_dl[found_d].sprite_display_list == NULL) break;
-							size_t next_max = cur_dl[found_d].sprite_max_depth;
-							cur_dl = cur_dl[found_d].sprite_display_list;
-							cur_max = next_max;
-						}
-					}
-				}
-
-				// (world matrix computation is inline in cross-target section below)
-
-				// Step 1: Compute local bounds AABB in MC's own coordinate space.
-				// Uses double precision (composing child transforms to leaf shapes).
+				double _lb[4];
+				int has_bounds = mcContentBounds(mc, _lb);
+				double lxmin = _lb[0], lymin = _lb[1], lxmax = _lb[2], lymax = _lb[3];
+				DisplayObject* mc_dl = NULL; size_t mc_dl_max = 0;
+				(void) resolveMCDisplayList(mc, &mc_dl, &mc_dl_max);
 				extern int ng_computeBoundsFromDL_matrix(DisplayObject* dl, size_t dl_max,
 					double ma, double mb, double mc, double md, double mtx, double mty,
 					int* has, double* gxmin, double* gymin, double* gxmax, double* gymax);
-				int has_bounds = 0;
-				double lxmin = 0, lymin = 0, lxmax = 0, lymax = 0;
-
-				if (mc_dl != NULL) {
-					ng_computeBoundsFromDL_matrix(mc_dl, mc_dl_max,
-						1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
-						&has_bounds, &lxmin, &lymin, &lxmax, &lymax);
-				}
 
 				// Fallback for loaded child SWFs: content is on root display_list
 				// (not in MC's sprite_display_list). Scan root DL for entries in the
@@ -90691,95 +90847,6 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					}
 				}
 
-				// Include drawing bounds
-				if (mc != NULL && mc->draw_has_bounds) {
-					double dxmin = mc->draw_xmin * 20.0;
-					double dxmax = mc->draw_xmax * 20.0;
-					double dymin = mc->draw_ymin * 20.0;
-					double dymax = mc->draw_ymax * 20.0;
-					if (!has_bounds) {
-						lxmin=dxmin; lxmax=dxmax; lymin=dymin; lymax=dymax; has_bounds=1;
-					} else {
-						if (dxmin<lxmin) lxmin=dxmin; if (dxmax>lxmax) lxmax=dxmax;
-						if (dymin<lymin) lymin=dymin; if (dymax>lymax) lymax=dymax;
-					}
-				}
-
-				// Include drawing bounds of AS-created child MovieClips
-				// (createEmptyMovieClip children that drew via the Drawing API).
-				// These live only in child_mc_cache (not in mc's
-				// sprite_display_list), so ng_computeBoundsFromDL_matrix above
-				// never sees them. Transform each child's local draw AABB by the
-				// child's local matrix (scale/rotation/skew + _x/_y translation)
-				// into mc's own coordinate space and union it in. Only dynamic
-				// children (display_obj == NULL) are considered, so timeline
-				// children already counted via the display-list walk aren't
-				// double-counted.
-				if (mc != NULL) {
-					extern int child_mc_count;
-					for (int ci = 0; ci < child_mc_count; ci++) {
-						MovieClip* child = child_mc_cache[ci];
-						if (child == NULL || child->parent != mc) continue;
-						if (child->display_obj != NULL) continue;       // timeline child, already counted
-						if (MC_IS_TEXTFIELD(child)) continue;           // handled separately below
-						if (!child->draw_has_bounds) continue;
-						if (child->avm1_removed || child->pending_removal) continue;
-						// Child-local draw AABB in twips
-						double cpx[2] = { child->draw_xmin * 20.0, child->draw_xmax * 20.0 };
-						double cpy[2] = { child->draw_ymin * 20.0, child->draw_ymax * 20.0 };
-						// Child local matrix from struct fields
-						double ca, cb, cc, cd;
-						mcFieldsMatrix(child, &ca, &cb, &cc, &cd);
-						double ctx = (double)child->x * 20.0;
-						double cty = (double)child->y * 20.0;
-						for (int corner = 0; corner < 4; corner++) {
-							double px = cpx[corner & 1];
-							double py = cpy[(corner >> 1) & 1];
-							double ox = ca * px + cc * py + ctx;
-							double oy = cb * px + cd * py + cty;
-							if (!has_bounds) {
-								lxmin = lxmax = ox; lymin = lymax = oy;
-								has_bounds = 1;
-							} else {
-								if (ox < lxmin) lxmin = ox; if (ox > lxmax) lxmax = ox;
-								if (oy < lymin) lymin = oy; if (oy > lymax) lymax = oy;
-							}
-						}
-					}
-				}
-
-				// Include child MovieClip bounds (text fields created via createTextField)
-				if (mc != NULL && !has_bounds) {
-					extern int child_mc_count;
-					for (int ci = 0; ci < child_mc_count; ci++) {
-						MovieClip* child = child_mc_cache[ci];
-						if (child == NULL || child->parent != mc) continue;
-						if (!MC_IS_TEXTFIELD(child)) continue;
-						double cxmin = round((double)child->x * 20.0);
-						double cymin = round((double)child->y * 20.0);
-						double cxmax = round((double)child->x * 20.0) + round((double)child->width * 20.0);
-						double cymax = round((double)child->y * 20.0) + round((double)child->height * 20.0);
-						if (!has_bounds) {
-							lxmin = cxmin; lymin = cymin;
-							lxmax = cxmax; lymax = cymax;
-							has_bounds = 1;
-						} else {
-							if (cxmin < lxmin) lxmin = cxmin;
-							if (cymin < lymin) lymin = cymin;
-							if (cxmax > lxmax) lxmax = cxmax;
-							if (cymax > lymax) lymax = cymax;
-						}
-					}
-				}
-
-				// Image-loaded MC: use image dimensions as bounds (in twips)
-				if (!has_bounds && mc != NULL && mc->loaded_image_width > 0) {
-					lxmin = 0; lymin = 0;
-					lxmax = (double)mc->loaded_image_width * 20.0;
-					lymax = (double)mc->loaded_image_height * 20.0;
-					has_bounds = 1;
-				}
-
 				if (!has_bounds) {
 					// Empty clip: return sentinel values
 					// Flag already checked/flipped above based on g_swf_version >= 8
@@ -90790,11 +90857,24 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					} else {
 						sentinel = use_new ? (134217728.0 / 20.0) : (134217727.0 / 20.0);
 					}
+					// Seen from another clip it moves with the clip, in float twips:
+					// 6710936 at (50, 50) (FP32, regression/avm1_fresh_child_bounds).
+					double at_x = sentinel, at_y = sentinel;
+					if (!target_is_self && use_new) {
+						double m[6], t[6];
+						getConcatMatrixForMC(mc, &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]);
+						getConcatMatrixForMC(target_mc, &t[0], &t[1], &t[2], &t[3], &t[4], &t[5]);
+						if (memcmp(m, t, 4 * sizeof(double)) == 0 && t[0] == 1.0 && t[3] == 1.0 && t[1] == 0.0 && t[2] == 0.0) {
+							at_x = (double) (float) (134217728.0 + round((m[4] - t[4]) * 20.0)) / 20.0;
+							at_y = (double) (float) (134217728.0 + round((m[5] - t[5]) * 20.0)) / 20.0;
+						}
+					}
 					ASObject* bounds = allocObject(app_context, 8);
 					ActionVar v = {0}; v.type = ACTION_STACK_VALUE_F64;
-					VAL(double, &v.data.numeric_value) = sentinel;
+					VAL(double, &v.data.numeric_value) = at_x;
 					setProperty(app_context, bounds, "xMin", 4, &v);
 					setProperty(app_context, bounds, "xMax", 4, &v);
+					VAL(double, &v.data.numeric_value) = at_y;
 					setProperty(app_context, bounds, "yMin", 4, &v);
 					setProperty(app_context, bounds, "yMax", 4, &v);
 					PUSH(ACTION_STACK_VALUE_OBJECT, (u64)bounds);
@@ -90862,8 +90942,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 								} \
 								double _na = wa*_la + wc*_lb, _nb = wb*_la + wd*_lb; \
 								double _nc = wa*_lc + wc*_ld, _nd = wb*_lc + wd*_ld; \
-								double _ntx = wa*_ltx + wc*_lty + wtx; \
-								double _nty = wb*_ltx + wd*_lty + wty; \
+								/* whole twips at every level (FP32, regression/avm1_scrolled_hits) */ \
+								double _ntx = round(wa*_ltx + wc*_lty + wtx); \
+								double _nty = round(wb*_ltx + wd*_lty + wty); \
 								wa=_na; wb=_nb; wc=_nc; wd=_nd; wtx=_ntx; wty=_nty; \
 								if (_wd != SIZE_MAX && _wi < _nlen - 1 && _wdl[_wd].sprite_display_list) { \
 									_wmax = _wdl[_wd].sprite_max_depth; _wdl = _wdl[_wd].sprite_display_list; \
@@ -91132,6 +91213,16 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 								hit = (dlx >= mc->draw_xmin && dlx <= mc->draw_xmax &&
 								       dly >= mc->draw_ymin && dly <= mc->draw_ymax);
 							}
+						}
+						if (!hit && htHoldsMadeClip(mc, 0)) {
+							double _hw[6];
+							htPrevWorldMatrix(mc, &_hw[0], &_hw[1], &_hw[2], &_hw[3], &_hw[4], &_hw[5]);
+							hit = htMadeClipsCover(mc, _hw, snap_px, snap_py);
+						}
+						if (hit && mc != NULL && mc->sr_shown) {   // only what its scrollRect shows
+							double _hw[6];
+							mcScrolledMatrix(mc, _hw, 0);
+							hit = mcScrollWindowHas(mc, _hw, snap_px, snap_py);
 						}
 						// setMask masking: if MC has a mask, point must also hit mask
 						// shape. Mirrors Ruffle's masker gate at
@@ -93244,6 +93335,7 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 // videos count with their box. Everything runs under the current matrices.
 // ---------------------------------------------------------------------------
 #define PICK_SKIP_INVISIBLE 1
+#define PICK_SCROLLED 2   // the matrix has the picked clip's own scrollRect already
 #define PICK_MAX_NEST 32
 typedef struct { double x, y; int flags; } PickPoint;   // stage px
 static u32 g_pick_epoch = 0;   // MovieClip.pick_epoch: walked through a display list
@@ -93409,6 +93501,16 @@ static int pickClip(MovieClip* mc, DisplayObject* dl, size_t max, const double m
 			if (!pickClip(masker, mdl, mmax, w, pt, nest + 1)) return 0;
 		}
 	}
+	double scrolled[6];
+	if (mc != NULL && mc->sr_shown && !(nest == 0 && (pt->flags & PICK_SCROLLED))) {
+		if (!mcScrollWindowHas(mc, m, pt->x, pt->y)) return 0;
+		double ox, oy;
+		mcScrollOffset(mc, m, &ox, &oy);
+		memcpy(scrolled, m, sizeof(scrolled));
+		scrolled[4] += (m[0] * ox + m[2] * oy) / 20.0;
+		scrolled[5] += (m[1] * ox + m[3] * oy) / 20.0;
+		m = scrolled;
+	}
 	if (dl == NULL && mc != NULL && mc->loaded_dl_shell != NULL) {
 		DisplayObject* shell = (DisplayObject*) mc->loaded_dl_shell;
 		dl = shell->sprite_display_list; max = shell->sprite_max_depth;
@@ -93435,6 +93537,17 @@ static int pickClip(MovieClip* mc, DisplayObject* dl, size_t max, const double m
 	return pickScriptChildren(mc, m, pt, nest);
 }
 
+// hitTest(x, y, true) of a clip that holds clips made by scripts: its shapes and
+// theirs, seen or not, under the world matrix `w`.
+static int htMadeClipsCover(MovieClip* mc, const double w[6], double x, double y)
+{
+	const PickPoint pt = { x, y, PICK_SCROLLED };
+	size_t max;
+	DisplayObject* dl = mcContentList(mc, &max);
+	pickBegin();
+	return pickClip(mc, dl, max, w, &pt, 0);
+}
+
 // Does the clip, picked as a unit, cover stage pixel (mx, my)? A button wrapper
 // is picked on its hit area in every state, a text field on its box.
 static int mc_pick_covers_ng(MovieClip* mc, float mx, float my, int flags)
@@ -93447,7 +93560,8 @@ static int mc_pick_covers_ng(MovieClip* mc, float mx, float my, int flags)
 		    && mx >= x1 && mx <= x2 && my >= y1 && my <= y2;
 	}
 	double w[6];
-	getConcatMatrixForMC(mc, &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+	mcScrolledMatrix(mc, w, 0);
+	if (!mcScrollShows(mc, mx, my, 0)) return 0;
 	const DisplayObject* d = (const DisplayObject*) mc->display_obj;
 	if (mc->is_button_mc && d != NULL && d->char_id != 0) {
 		const double tw[6] = { w[0], w[1], w[2], w[3], w[4] * 20.0, w[5] * 20.0 };

@@ -1162,3 +1162,11 @@ regression/cached_groups_high                       # exact, HIGH               
 regression/avm1_script_cached_low                   # discs, LOW                   1 cmp
 visual/cache_as_bitmap/scroll_rect_scaled           # a nested cached clip with a scrollRect  1 cmp
 visual/cache_as_bitmap/color_transform              # the cut of a colour transform, LOW     1 cmp
+# s33 w5-clip-properties: opaqueBackground, blendMode, setMask and filters of clips made by scripts (tag.c draw_clip_background, draw_attached_as_entry).
+# tier=1
+regression/avm1_clip_backgrounds_low                # whole px, 18 kinds of clip   1 cmp
+regression/avm1_clip_backgrounds_high               # the same, HIGH               1 cmp
+regression/avm1_clip_blends_low                     # made clips as placed ones    1 cmp
+regression/avm1_clip_blends_high                    # the same, HIGH               1 cmp
+regression/avm1_cached_drawn_snap_low               # cached clips on fractions    1 cmp
+regression/avm1_cached_drawn_snap_high              # the same, HIGH               1 cmp

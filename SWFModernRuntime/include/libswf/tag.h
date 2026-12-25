@@ -118,6 +118,7 @@ void tagSetFilter(SWFAppContext* app_context, size_t depth,
     double angle, double distance);
 // PlaceObject3 BackgroundColor -> DisplayObject.opaqueBackground.
 // `rgb` is 0xRRGGBB; `set` 0 clears (Ruffle drops an alpha==0 colour).
+void tagSetBlendZero(SWFAppContext* app_context, size_t depth);
 void tagSetOpaqueBackground(SWFAppContext* app_context, size_t depth,
     u8 set, u32 rgb);
 // PlaceObject3 BitmapCache -> DisplayObject.cacheAsBitmap.

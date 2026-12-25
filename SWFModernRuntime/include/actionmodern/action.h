@@ -115,6 +115,10 @@ struct MovieClip {
 	// Read by tag.c's compose/render walks; see the scrollRect registry below.
 	u8 has_scroll_rect;
 	s32 sr_xmin, sr_ymin, sr_xmax, sr_ymax;
+	// The scrollRect of the last frame drawn: the one bounds, hit tests and the mouse
+	// know (FP32, regression/avm1_scrolled_hits). action.c commitScrollRects.
+	u8 sr_shown;
+	s32 srs_xmin, srs_ymin, srs_w, srs_h;   // twips
 	// AS2 event dispatch state
 	u8 mc_mouse_inside;    // 1 if mouse is currently inside this MC's hit area
 	u8 scroller_pending;   // 1 while a script-made `scroll` change still has its onScroller call queued
@@ -974,6 +978,16 @@ typedef void (*DynamicFilterRootCallback)(void* mc, const void* filter_list, voi
 void actionSetDynamicFilterRootHook(DynamicFilterRootCallback cb, void* user_data);
 int actionIterateDynamicSubtreeDrawings(void* root_mc, DrawingRenderCallback cb, void* user_data);
 float actionDynamicFilterGroupAlpha(void* root_mc);
+// A clip made by a script whose whole subtree draws as one group (tag.c draw_holder_group).
+const void* actionClipLayerFilters(const void* mc);
+void* actionSetGroupAlphaClip(void* mc);
+void actionSetFilterGroupClip(const void* mc);
+// World matrix `xf` (16 floats, twips) of what clip `mc` holds, for the mouse at (sx, sy)
+// twips: moved by the clip's scrollRect, or out of reach where the rect crops the point.
+// `chain`: the rects of the clips it is in too.
+void actionScrollForMouse(void* mc, int chain, double sx, double sy, float xf[16]);
+int actionDrawingHasStroke(const MovieClip* mc);
+void actionDrawingInlineSkip(void* mc);
 
 // Masked MC iteration: callback receives (masked_mc_paths, mask_mc_paths) pairs
 typedef struct {

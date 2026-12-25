@@ -5554,6 +5554,10 @@ namespace SWFRecomp
 				// PlaceObject3 BackgroundColor -> DisplayObject.opaqueBackground.
 				// Emitted as its own call (like tagSetFilter) so none of the
 				// eight tagPlaceObject* signatures has to grow a parameter.
+				if (is_po3 && has_blend_mode && blend_mode_val == 0)
+				{
+					context.tag_main << "\t" << "tagSetBlendZero(app_context, " << to_string(depth) << ");" << endl;
+				}
 				if (is_po3 && has_opaque_background)
 				{
 					context.tag_main << "\t" << "tagSetOpaqueBackground(app_context, "
@@ -7070,6 +7074,10 @@ namespace SWFRecomp
 
 							// PlaceObject3 BackgroundColor -> DisplayObject.opaqueBackground.
 							// Twin of the root arm's emission (~:4805).
+							if (is_sprite_po3 && sp_has_blend_mode && sp_blend_mode_val == 0)
+							{
+								sprite_definitions << "\t" << "tagSetBlendZero(app_context, " << to_string(depth) << ");" << endl;
+							}
 							if (is_sprite_po3 && sp_has_opaque_background)
 							{
 								sprite_definitions << "\t" << "tagSetOpaqueBackground(app_context, "

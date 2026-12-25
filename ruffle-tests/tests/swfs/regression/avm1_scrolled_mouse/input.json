@@ -1,0 +1,1976 @@
+[
+{
+"type": "Wait"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+25,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+25,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+25,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+45,
+35
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+45,
+35
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+45,
+35
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+35,
+45
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+35,
+45
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+35,
+45
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+55,
+55
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+55,
+55
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+55,
+55
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+57,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+57,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+57,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+65,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+65,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+65,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+290,
+200
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+125,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+125,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+125,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+145,
+35
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+145,
+35
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+145,
+35
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+135,
+45
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+135,
+45
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+135,
+45
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+155,
+55
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+155,
+55
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+155,
+55
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+157,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+157,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+157,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+165,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+165,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+165,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+290,
+200
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+225,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+225,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+225,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+245,
+35
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+245,
+35
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+245,
+35
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+235,
+45
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+235,
+45
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+235,
+45
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+255,
+55
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+255,
+55
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+255,
+55
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+257,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+257,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+257,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+265,
+25
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+265,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+265,
+25
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+290,
+200
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+25,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+25,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+25,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+45,
+135
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+45,
+135
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+45,
+135
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+35,
+145
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+35,
+145
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+35,
+145
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+55,
+155
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+55,
+155
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+55,
+155
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+57,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+57,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+57,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+65,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+65,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+65,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+290,
+200
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+125,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+125,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+125,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+145,
+135
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+145,
+135
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+145,
+135
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+135,
+145
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+135,
+145
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+135,
+145
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+155,
+155
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+155,
+155
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+155,
+155
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+157,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+157,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+157,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+165,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+165,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+165,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+290,
+200
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+225,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+225,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+225,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+245,
+135
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+245,
+135
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+245,
+135
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+235,
+145
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+235,
+145
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+235,
+145
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+255,
+155
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+255,
+155
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+255,
+155
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+257,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+257,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+257,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+265,
+125
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+265,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+265,
+125
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+290,
+200
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+290,
+290
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+290,
+290
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+25,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+25,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+25,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+25,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+45,
+235
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+45,
+235
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+45,
+235
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+45,
+235
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+35,
+245
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+35,
+245
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+35,
+245
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+35,
+245
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+55,
+255
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+55,
+255
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+55,
+255
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+55,
+255
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+57,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+57,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+57,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+57,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+65,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+65,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+65,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+65,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+125,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+125,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+125,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+125,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+145,
+235
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+145,
+235
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+145,
+235
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+145,
+235
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+135,
+245
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+135,
+245
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+135,
+245
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+135,
+245
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+155,
+255
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+155,
+255
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+155,
+255
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+155,
+255
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+157,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+157,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+157,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+157,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+165,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+165,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+165,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+165,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+225,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+225,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+225,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+225,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+245,
+235
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+245,
+235
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+245,
+235
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+245,
+235
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+235,
+245
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+235,
+245
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+235,
+245
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+235,
+245
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+255,
+255
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+255,
+255
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+255,
+255
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+255,
+255
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+257,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+257,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+257,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseDown",
+"pos": [
+257,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseMove",
+"pos": [
+265,
+225
+]
+},
+{
+"type": "Wait"
+},
+{
+"type": "MouseUp",
+"pos": [
+265,
+225
+],
+"btn": "Left"
+},
+{
+"type": "Wait"
+}
+]
