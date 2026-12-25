@@ -2460,3 +2460,19 @@ A pixel exactly between two entries of the ramp reads the upper or the lower one
 span's first pixel rounded to the nearest, the step per pixel cut. This gives all 1,612 ties of `regression/avm2_gradient_ties` (FP32, Linux and Windows, HIGH and LOW). The spread wraps the entry number, not the position.
 The golden of `regression/avm2_graphics_runtime` (`grad_mid`) was our own old value and is Flash's now. **Open:** AVM1's readback (`bd1_gradient_flush`) uses 18 bits with the start rounded up. That rule misses 17 of 806 ties of
 the probe, but gnash `GradientFillTest` has a turned gradient that only it gets right; no probe has turned boxes yet.
+
+## s33 AVM2 errors #1009 and #1010 do not name the member (2026-12-25)
+
+Flash: `TypeError: Error #1009: Cannot access a property or method of a null object reference.` Ruffle adds ` (accessing field: name)` to both messages, and so did
+we. **Decision:** match Flash (`avm2_error.c`, `avm2_throw_null_or_undefined`).
+
+- **Evidence:** `avm2/sprite_dropTarget`, FP32 Linux:
+  `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/drop_target.lnx.txt`. No golden in the downloaded suites has the suffix.
+
+## s33 AVM1 `nextFrame()` on the last frame and `prevFrame()` on the first one stop the clip (2026-12-25)
+
+Flash Player 32 stops the clip where it stands, for the root and for sprites, as a method and as an opcode, in handlers and in frame scripts. Ruffle
+(`MovieClip::next_frame`, `prev_frame`) does nothing there, so the clip plays on. **Decision:** match Flash (`action.c`, `mcStopInPlace`).
+
+- **Evidence:** FP32 Linux, `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-trace-small/` (`edge/`, `sprite/`). Fixtures:
+  `regression/avm1_root_nav_past_end`, `avm1_sprite_nav_past_end`, `avm1_sprite_nav_past_end_prev`.

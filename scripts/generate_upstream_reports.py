@@ -353,6 +353,10 @@ def method_text(kind, evidence):
                 "pinned to the stage size), `flashlog.txt` taken as written, `mm.cfg` as in Ruffle's "
                 "`tests/src/flashplayer/` (`TraceOutputFileEnable=1`; `ErrorReportingEnable=1` only for `log_warnings` "
                 "tests), `LC_ALL=C`.")
+    if kind == "input":
+        return ("The correction is to `input.json`, not to the golden: the recording got other mouse or key events than the "
+                "file holds. The finding above names the events; `tools/flash-oracle/run_trace.py --mouse` replays the "
+                "mouse events of a file (Linux, direct mode, pinned window).")
     return ("The correction is to `test.toml` (the test's host or harness assumptions), not to the golden. The golden was "
             "checked with `tools/flash-oracle/run_trace.py` (direct mode, pinned window); the host property the golden "
             "depends on (time zone, capture instant, or ErrorReportingEnable) is named in the finding above.")
@@ -387,9 +391,9 @@ def fix_report(test, entries, finding_out):
         if sha(up) != e["upstream_sha256"]:
             sys.exit(f"STALE upstream for {test}/{e['file']}: re-run apply_flash_fixes.py --check")
         L += [f"### `{e['file']}`", ""]
-        cfg = e["kind"] == "toml"
-        L += [f"- **Ruffle's {'test config' if cfg else 'golden'}:** [`{e['file']}`]({UPSTREAM_BLOB}{test}/{e['file']}) (sha256 `{e['upstream_sha256'][:16]}…`)",
-              f"- **{'Corrected test config' if cfg else 'FP32 capture'}:** [`flash_fixes/{e['fix']}`]({rel(d, fix)})"]
+        cfg = {"toml": "test config", "input": "test input"}.get(e["kind"])
+        L += [f"- **Ruffle's {cfg or 'golden'}:** [`{e['file']}`]({UPSTREAM_BLOB}{test}/{e['file']}) (sha256 `{e['upstream_sha256'][:16]}…`)",
+              f"- **{f'Corrected {cfg}' if cfg else 'FP32 capture'}:** [`flash_fixes/{e['fix']}`]({rel(d, fix)})"]
         if e["kind"] == "image":
             tol, maxo = image_tolerance(toml, e["file"])
             m = compare(up, fix, tol)
@@ -406,7 +410,7 @@ def fix_report(test, entries, finding_out):
             lines, changed, na, nb = text_diff(up, fix, f"a/{e['file']} ({an})", f"b/{e['file']} ({bn})")
             L.append(f"- **Diff:** {changed} lines ({an} {na} lines, {bn} {nb} lines).")
             L += ["", fence(lines)]
-            findings.append(("test.toml " if e["kind"] == "toml" else "") + f"{changed} lines")
+            findings.append(({"toml": "test.toml ", "input": "input.json "}.get(e["kind"], "")) + f"{changed} lines")
         L += ["", "**Capture evidence:** " + link_evidence(e["evidence"], d), "",
               "**Why the golden is not FP32:** " + e["reason"], ""]
         if e.get("rvf"):
@@ -607,7 +611,8 @@ def main():
          "nondeterministic).",
          "",
          "By kind: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + ". `config` means the correction is to "
-         "`test.toml` (time zone, capture instant, or warnings), not to the golden.",
+         "`test.toml` (time zone, capture instant, or warnings), not to the golden."
+         + (" `input` means it is to `input.json`: the recording got other events." if any("input" in k for k in kinds) else ""),
          "",
          "Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about "
          "([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).",

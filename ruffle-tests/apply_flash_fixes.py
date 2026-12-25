@@ -12,6 +12,8 @@ Manifest: `flash_fixes/fixes.json`, a list of entries:
   file             file inside the test dir to replace, e.g. "output.expected.png" or "output.txt"
   upstream_sha256  sha256 of the upstream file the fix was made against
   fix              path of the replacement, relative to flash_fixes/
+  kind             "trace", "image", "toml" (the test's settings) or "input" (its input.json, where the recording got
+                   other events than the file holds). An "input" fix must be a list of Ruffle input events
   evidence, reason, rvf, added   provenance (Flash capture path, why, RUFFLE_VS_FLASH_DIFFERENCES anchor, date)
 
 Per entry, depending on the file currently on disk:
@@ -20,6 +22,7 @@ Per entry, depending on the file currently on disk:
   UPSTREAMED  upstream now ships the fix byte for byte -> retire the entry
   STALE       upstream changed the file since the fix was made -> NOT applied; re-check against Flash
   MISSING     the test or file is absent (category not downloaded, or removed upstream)
+  INVALID     an "input" fix that is not a list of input events -> NOT applied, and the run fails
 A STALE or UPSTREAMED entry never fails the run. It is printed so the next session re-derives it.
 
 Usage: apply_flash_fixes.py [--check] [--categories avm1 avm2 ...]
@@ -35,6 +38,33 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FIXES = os.path.join(HERE, "flash_fixes")
 SWFS = os.path.join(HERE, "tests", "swfs")
 REPORTS = os.path.join(HERE, "upstream-reports")
+
+# tests/input-format/src/format.rs in the Ruffle repository: every event type and the fields it needs.
+INPUT_EVENTS = {
+    "Wait": (), "MouseMove": ("pos",), "MouseDown": ("pos", "btn"), "MouseUp": ("pos", "btn"),
+    "MouseWheel": (), "KeyDown": ("key",), "KeyUp": ("key",), "TextInput": ("codepoint",),
+    "TextControl": ("code",), "SetClipboardText": ("text",), "FocusGained": (), "FocusLost": (),
+    "ImePreedit": ("text",), "ImeCommit": ("text",),
+}
+
+
+def input_problem(path):
+    """Why `path` is not a usable input.json, or None. A bad file would silently grade the row without input."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            events = json.load(f)
+    except (OSError, ValueError) as ex:
+        return f"not JSON ({ex})"
+    if not isinstance(events, list) or not events:
+        return "not a list of events"
+    for i, e in enumerate(events):
+        t = e.get("type") if isinstance(e, dict) else None
+        if t not in INPUT_EVENTS:
+            return f"event {i} has no known type"
+        lost = [k for k in INPUT_EVENTS[t] if k not in e]
+        if lost:
+            return f"event {i} ({t}) lacks {', '.join(lost)}"
+    return None
 
 
 def sha(path):
@@ -122,7 +152,8 @@ def main():
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--categories", nargs="*")
     a = ap.parse_args()
-    entries = json.load(open(os.path.join(FIXES, "fixes.json")))
+    with open(os.path.join(FIXES, "fixes.json")) as f:
+        entries = json.load(f)
     counts = {}
     for e in entries:
         cat = e["test"].split("/", 1)[0]
@@ -131,7 +162,14 @@ def main():
         fix = os.path.join(FIXES, e["fix"])
         dest = os.path.join(SWFS, e["test"], e["file"])
         fix_sha = sha(fix)
-        if not os.path.exists(dest):
+        why = None
+        if (e.get("kind") == "input") != (os.path.basename(e["file"]) == "input.json"):
+            why = 'kind "input" and the file input.json go together'
+        elif e.get("kind") == "input":
+            why = input_problem(fix)
+        if why:
+            st = "INVALID"
+        elif not os.path.exists(dest):
             st = "MISSING"
         else:
             cur = sha(dest)
@@ -147,7 +185,7 @@ def main():
                 st = "STALE"
         counts[st] = counts.get(st, 0) + 1
         loud = st in ("STALE", "UPSTREAMED")
-        print(f"flash-fix {st:10s} {e['test']}/{e['file']}" + ("   <-- re-check against Flash" if loud else ""))
+        print(f"flash-fix {st:10s} {e['test']}/{e['file']}" + ("   <-- re-check against Flash" if loud else f"   <-- {why}" if why else ""))
     print("flash-fixes: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + (" (check only)" if a.check else ""))
     if a.check:
         probs = check_reports(entries)
@@ -155,8 +193,8 @@ def main():
             print(f"upstream-reports FAIL  {p}")
         print("upstream-reports: " + (f"{len(probs)} problem(s); re-run scripts/generate_upstream_reports.py"
                                       if probs else "coverage OK"))
-        return 1 if probs else 0
-    return 0
+        return 1 if probs or counts.get("INVALID") else 0
+    return 1 if counts.get("INVALID") else 0
 
 
 if __name__ == "__main__":

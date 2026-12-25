@@ -325,6 +325,47 @@ void ng_runPendingRootGotoFromEvent(SWFAppContext* app_context)
 	ng_runPendingRootGoto(app_context);
 }
 
+// The end of an inline root goto: queue the target frame's script (and the first
+// scripts of the sprites on it) for the caller's drain.
+static void ng_queueGotoTargetScript(SWFAppContext* app_context, size_t target)
+{
+	frame_func* funcs = g_frame_funcs;
+	if (target >= g_frame_count || !funcs[target]) return;
+	int saved_defer_phase_f = g_defer_sprite_init;
+	g_defer_sprite_init = 0;
+	ng_run_deferred_sprite_init_before(app_context, target);
+	int saved_tag_skip_phase_e = g_tag_skip_mode;
+	g_tag_skip_mode = 1;
+	actionDrainSuppressEnter();
+	{ extern int g_goto_inline_tagorder; extern size_t g_goto_inline_target;
+	  int _sv_to = g_goto_inline_tagorder; size_t _sv_tt = g_goto_inline_target;
+	  g_goto_inline_tagorder = 1; g_goto_inline_target = target;
+	  funcs[target](app_context);
+	  g_goto_inline_tagorder = _sv_to; g_goto_inline_target = _sv_tt; }
+	actionDrainSuppressLeave();
+	NG_NOTE_ROOT_DOACTION_RAN(target);
+	g_tag_skip_mode = saved_tag_skip_phase_e;
+	ng_run_deferred_sprite_init_on_or_after(app_context, target);
+	g_defer_sprite_init = saved_defer_phase_f;
+	g_goto_inlined_in_caller_frame = 1;
+}
+
+// A second root goto in one script (`_root.gotoAndStop(2); _root.nextFrame();`): the
+// first one, whose tags ng_executeGotoTagsOnly ran, still waits for the main loop, and
+// the second would overwrite it. Flash runs the scripts of both targets, in order
+// (FP32 regression/avm1_root_goto_enterframe, tick 16). Move the playhead and queue the
+// first target's script now.
+void ng_settlePendingRootGoto(SWFAppContext* app_context)
+{
+	if (!g_deferred_root_goto || !goto_from_action || !manual_next_frame) return;
+	size_t target = next_frame;
+	g_deferred_root_goto = 0;
+	goto_from_action = 0;
+	manual_next_frame = 0;
+	current_frame = target;
+	ng_queueGotoTargetScript(app_context, target);
+}
+
 void ng_executeGotoCatchUp(SWFAppContext* app_context)
 {
 	actionAQSettleLate();  // s31 w1-exec-order
@@ -415,26 +456,7 @@ void ng_executeGotoCatchUp(SWFAppContext* app_context)
 
 	int skip_inline = g_skip_inline_target_script;
 	g_skip_inline_target_script = 0;
-	if (!skip_inline && target < g_frame_count && funcs[target])
-	{
-		int saved_defer_phase_f = g_defer_sprite_init;
-		g_defer_sprite_init = 0;
-		ng_run_deferred_sprite_init_before(app_context, target);
-		int saved_tag_skip_phase_e = g_tag_skip_mode;
-		g_tag_skip_mode = 1;
-		actionDrainSuppressEnter();
-		{ extern int g_goto_inline_tagorder; extern size_t g_goto_inline_target;
-		  int _sv_to = g_goto_inline_tagorder; size_t _sv_tt = g_goto_inline_target;
-		  g_goto_inline_tagorder = 1; g_goto_inline_target = target;
-		  funcs[target](app_context);
-		  g_goto_inline_tagorder = _sv_to; g_goto_inline_target = _sv_tt; }
-		actionDrainSuppressLeave();
-		NG_NOTE_ROOT_DOACTION_RAN(target);
-		g_tag_skip_mode = saved_tag_skip_phase_e;
-		ng_run_deferred_sprite_init_on_or_after(app_context, target);
-		g_defer_sprite_init = saved_defer_phase_f;
-		g_goto_inlined_in_caller_frame = 1;
-	}
+	if (!skip_inline) ng_queueGotoTargetScript(app_context, target);
 }
 
 void ng_executeGotoTagsOnly(SWFAppContext* app_context)
@@ -511,6 +533,29 @@ static int exec_order_nested_early(void)
 		s_v = (ev != NULL && ev[0] == '0') ? 0 : 1;
 	}
 	return s_v;
+}
+
+// A root that plays ON its last frame after that frame's script ran: play() or
+// gotoAndPlay() from a handler, or a goto that skipped the frame's own wrap (the
+// recompiler emits `next_frame = 0` only for a root that is playing at that moment).
+// Flash goes on to frame 1. quit_swf marks a movie whose last frame does not loop.
+static int ng_lateRootWrap(void)
+{
+#ifdef SWF_BYTES_LOADED
+	return 0;  // a root that is still loading never wraps
+#else
+	extern int g_force_quit;
+	return is_playing && !manual_next_frame && !quit_swf && !g_force_quit
+	    && g_frame_count > 1 && current_frame + 1 == g_frame_count;
+#endif
+}
+
+// 1 when a clip placed after the wrap's target frame is still on the stage.
+static int ng_wrapLeavesStale(void)
+{
+	for (size_t d = 1; d <= max_depth && d < 16384; d++)
+		if (display_list[d].char_id != 0 && display_list[d].placed_at_frame > next_frame) return 1;
+	return 0;
 }
 
 void tagMain(SWFAppContext* app_context)
@@ -1457,15 +1502,7 @@ void tagMain(SWFAppContext* app_context)
 		    && current_frame + 1 == g_frame_count
 		    && !g_force_quit)
 		{
-			int has_stale = 0;
-			for (size_t d = 1; d <= max_depth && d < 16384; d++) {
-				if (display_list[d].char_id != 0
-				    && display_list[d].placed_at_frame > next_frame) {
-					has_stale = 1;
-					break;
-				}
-			}
-			if (has_stale) {
+			if (ng_wrapLeavesStale()) {
 				// DEFERRED BY ONE TICK (see g_pending_natural_wrap_promote).
 				// Setting goto_from_action here made the catch-up loop below
 				// run frame_funcs[0] inside THIS tick, before
@@ -1636,6 +1673,12 @@ void tagMain(SWFAppContext* app_context)
 			ng_promote_attached_playheads();
 		}
 #endif
+		if (ng_lateRootWrap())
+		{
+			next_frame = 0;
+			manual_next_frame = 1;
+			if (ng_wrapLeavesStale()) g_pending_natural_wrap_promote = 1;
+		}
 		if (manual_next_frame)
 		{
 			// Natural backward wrap (recompiler-emitted at end of last frame
