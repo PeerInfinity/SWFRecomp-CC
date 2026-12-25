@@ -2898,8 +2898,8 @@ static uint32_t* s3g_read_back_buffer(S3dBackend* be)
 #ifdef __EMSCRIPTEN__
 	cb.mode = WGPUCallbackMode_AllowSpontaneous;
 	wgpuBufferMapAsync(buf, WGPUMapMode_Read, 0, d.size, cb);
-	for (double t0 = emscripten_get_now(); !st.done && emscripten_get_now() - t0 < 3000.0; )
-		emscripten_sleep(1);
+	for (double t0 = emscripten_get_now(); !st.done && emscripten_get_now() - t0 < 20000.0; )
+		emscripten_sleep(1);   // the first read also waits for the pipelines to be compiled
 #else
 	cb.mode = WGPUCallbackMode_AllowProcessEvents;
 	wgpuBufferMapAsync(buf, WGPUMapMode_Read, 0, d.size, cb);
@@ -2915,6 +2915,8 @@ static uint32_t* s3g_read_back_buffer(S3dBackend* be)
 				memcpy(out + (size_t) y * w, m + (size_t) y * stride, (size_t) w * 4);
 		wgpuBufferUnmap(buf);
 	}
+	else
+		fprintf(stderr, "Stage3D: the back buffer could not be read (%s)\n", st.done ? "map failed" : "time limit");
 	wgpuBufferRelease(buf);
 	return out;
 }
