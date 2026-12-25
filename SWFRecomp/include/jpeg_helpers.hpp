@@ -96,3 +96,10 @@ inline bool appendTrailingEoiIfMissing(unsigned char* data, size_t& len, size_t 
 }
 
 }  // namespace SWFRecomp
+
+// A straight colour of a PNG or GIF in a JPEG tag as Flash stores it: times alpha, over
+// 256 and cut; an opaque one as it is (FP32 traces: regression/avm*_translucent_bitmap_*).
+inline unsigned straight_level(unsigned c, unsigned a)
+{
+	return a == 255 ? c : c * a >> 8;
+}

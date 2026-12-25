@@ -1,4 +1,12 @@
+# Golden: Flash Player 32 Linux capture (SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/
+# wave-3-captures/fill_paints/avm1_translucent_bitmap_low.png).
+# Exact.
+# See regression/README.md.
 num_ticks = 2
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

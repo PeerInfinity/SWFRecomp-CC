@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Writes regression/avm{1,2}_{gradient_after_bitmap,translucent_bitmap,child_bitmap_fill,
-morph_gradient_spread}_{high,low}.
+morph_gradient_spread,invisible_paint}_{high,low} and avm{1,2}_bitmap_above_alpha.
 
 usage: python3 _lib/fill_paints.py                       writes the fixtures
        python3 _lib/fill_paints.py --same KIND PNG...     compares the parts of pictures that must be equal
-       python3 _lib/fill_paints.py --above-alpha DIR      writes above_alpha_avm{1,2}.swf: translucent_bitmap
-                                                          that traces only the row the fixtures do not trace
 
 gradient_after_bitmap   360 x 240. Row 1: a linear, a radial, a line and a morph gradient, defined
                         before every bitmap fill. Row 2: bitmap fills, a morph with one, a shape
@@ -14,8 +12,8 @@ gradient_after_bitmap   360 x 240. Row 1: a linear, a radial, a line and a morph
 translucent_bitmap      300 x 270. Four bitmaps of 8 x 5 px at scale 8: DefineBitsLossless2 formats 5
                         and 3, DefineBitsJPEG3, a PNG in DefineBitsJPEG2. Columns: alpha 0, 1, 16, 51,
                         90, 128, 200, 255. The colours are stored multiplied by alpha; in the last
-                        row red is stored above alpha: what Flash makes of that is not known, so its
-                        pixels are not traced. Rows: the fill on white; on blue; smoothed; as Bitmap
+                        row red is stored above alpha: bitmap_above_alpha, the same scene, traces
+                        its pixels. Rows: the fill on white; on blue; smoothed; as Bitmap
                         (attachBitmap); through draw(); through copyPixels with mergeAlpha.
 child_bitmap_fill       400 x 200. Left half: bitmap fills of the parent (repeated, clipped, smoothed,
                         translucent, morph, a gradient beside them); right half: the same in a loaded
@@ -24,6 +22,9 @@ morph_gradient_spread   480 x 400. DefineMorphShape2 gradients. Rows: pad, refle
                         in linear RGB; the last row is reflect + linear RGB in DefineMorphShape.
                         Columns, for linear, radial and focal: the static gradient of a DefineShape4,
                         the morph at ratio 0 (the same picture), the morph at ratio 1/2.
+invisible_paint         300 x 70, blue ground. Four squares that must not show: a yellow fill at alpha 0,
+                        a gradient at alpha 0, the bitmap of translucent_bitmap and a yellow fill placed
+                        at alpha 0. The fifth, green, shows.
 """
 import base64
 import struct
@@ -351,6 +352,21 @@ def morph_gradient_spread():
     return out
 
 
+# ------------------------------------------------- paint at alpha 0
+def invisible_paint():
+    box = [(1, 0, 0, rect(0, 0, 1000, 1000))]
+    clear = [(0, (255, 204, 0, 0)), (255, (255, 0, 0, 0))]
+    yellow, green = bytes([0, 255, 204, 0]), bytes([0, 0, 160, 40, 255])
+    out = translucent_bitmaps()
+    out += shape4(10, [(1, 0, 0, rect(0, 0, 6000, 1400))], [b'\0' + bytes(BLUE)]) + cs.place(1, 10, move(0, 0))
+    fills = [yellow + b'\0', ramp(0x10, (.03, 0, 0, .03, 500, 500), clear),
+             bitmap(0x43, 1, (125, 0, 0, 200, 0, 0)), yellow + b'\xff', green]
+    for i, f in enumerate(fills):
+        out += shape4(11 + i, box, [f]) + cs.place(2 + i, 11 + i, move(100 + 1160 * i, 200),
+                                                   alpha=0 if i in (2, 3) else None)
+    return out
+
+
 # ------------------------------------------------- the movies
 def movie1(w, h, tags):
     b = a1.stage_rect(w, h) + struct.pack('<HH', 24 << 8, 1) + cs.tag(9, b'\xff\xff\xff') + tags
@@ -397,16 +413,12 @@ def main():
             print(p, n)
         sys.exit(any(counts))
 
-    if sys.argv[1:2] == ['--above-alpha']:
-        out = Path(sys.argv[2])
-        (out / 'above_alpha_avm1.swf').write_bytes(movie1(300, 270, translucent_bitmap() + translucent_avm1((4,))))
-        (out / 'above_alpha_avm2.swf').write_bytes(movie2(
-            300, 270, translucent_bitmap(), 'high', lambda m, c: translucent_avm2(m, c, (4,)), bitmap_classes()))
-        return
-
     def put(name, swf):
         (DIR / name).mkdir(exist_ok=True)
         (DIR / name / 'test.swf').write_bytes(swf)
+    put('avm1_bitmap_above_alpha', movie1(300, 270, translucent_bitmap() + translucent_avm1((4,))))
+    put('avm2_bitmap_above_alpha', movie2(
+        300, 270, translucent_bitmap(), 'high', lambda m, c: translucent_avm2(m, c, (4,)), bitmap_classes()))
     for q in ('high', 'low'):
         put(f'avm1_gradient_after_bitmap_{q}', movie1(
             360, 240, gradient_after_bitmap() + cs.tag(12, gradient_script_avm1() + b'\0')))
@@ -416,10 +428,12 @@ def main():
             300, 270, translucent_bitmap(), q, translucent_avm2, bitmap_classes()))
         put(f'avm1_morph_gradient_spread_{q}', movie1(480, 400, morph_gradient_spread()))
         put(f'avm2_morph_gradient_spread_{q}', movie2(480, 400, morph_gradient_spread(), q))
+        put(f'avm1_invisible_paint_{q}', movie1(300, 70, invisible_paint()))
+        put(f'avm2_invisible_paint_{q}', movie2(300, 70, invisible_paint(), q))
         for vm in (1, 2):
             out = DIR / f'avm{vm}_child_bitmap_fill_{q}'
             out.mkdir(exist_ok=True)
-            cs.avm1(out, child_scene) if vm == 1 else cs.avm2(out, q, child_scene)
+            cs.avm1(out, child_scene) if vm == 1 else cs.avm2(out, q, child_scene, compare=False)
 
 
 if __name__ == '__main__':

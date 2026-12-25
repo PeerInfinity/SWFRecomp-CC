@@ -1115,3 +1115,10 @@ regression/avm1_morph_masks_low                     # root clip mask, LOW       
 # tier=1
 regression/avm1_draw_text                           # exact                        1 cmp
 regression/avm2_draw_text                           # exact                        1 cmp
+# s33 w3-fill-paints: matrices of gradients after bitmap fills, premultiplied bitmaps, smoothing in 8-bit steps (render_webgpu.c fill_level, bilinear_cut).
+# tier=1
+regression/avm2_gradient_after_bitmap_low           # the matrix table, LOW        1 cmp
+regression/avm1_translucent_bitmap_low              # exact                        1 cmp
+regression/avm2_translucent_bitmap_high             # levels above alpha, HIGH     1 cmp
+regression/avm2_child_bitmap_fill_high              # enlarged, turned, smoothed   1 cmp
+regression/avm1_morph_gradient_spread_high          # spread, matrix at 1/2        1 cmp

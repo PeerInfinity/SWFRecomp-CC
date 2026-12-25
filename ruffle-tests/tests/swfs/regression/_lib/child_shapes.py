@@ -233,7 +233,7 @@ def avm1(d, scene=scene):
                                          + tag(1, b'') + tag(0, b'')))
 
 
-def avm2(d, quality, scene=scene):
+def avm2(d, quality, scene=scene, compare=True):
     attrs = tag(69, struct.pack('<I', 8))
     m = abcasm.Movie(version=15, base='flash.display.MovieClip', name='Test')
     for s in ('loader', 'ticks'):
@@ -267,7 +267,8 @@ def avm2(d, quality, scene=scene):
     t.trace('child is there')
     # At HIGH draw() of one shape at two places 200 px apart is not equal either
     # (a float in the CPU rasteriser, no matter of loading): LOW alone asks.
-    if quality == 'low':
+    # compare: the halves of draw() are equal in Flash (not with bitmap fills).
+    if quality == 'low' and compare:
         bitmap(W, 2)
         t.get(2).get(0).op('callpropvoid', 'draw', 1)
         for reg, x in ((3, 0), (4, 200)):

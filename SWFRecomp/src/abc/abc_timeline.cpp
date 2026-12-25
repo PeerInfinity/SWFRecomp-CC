@@ -640,7 +640,7 @@ bool decodeJpegCharacter(const uint8_t* img, size_t img_len,
 		// A JPEG's colour is premultiplied, and Flash clamps it to the alpha
 		// (Ruffle decode_define_bits_jpeg); a PNG or GIF is straight.
 		for (int c = 0; c < 3; c++)
-			out[i * 4 + c] = channels == 4 ? (uint8_t) ((px[c] * a + 127) / 255) : std::min(px[c], a);
+			out[i * 4 + c] = channels == 4 ? (uint8_t) straight_level(px[c], a) : std::min(px[c], a);
 		out[i * 4 + 3] = a;
 	}
 	stbi_image_free(pixels);

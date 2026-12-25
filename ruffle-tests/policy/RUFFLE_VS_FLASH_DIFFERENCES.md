@@ -2634,4 +2634,16 @@ The goldens of gnash `misc-ming.all/KeyEventOrder` and `DefineTextTest` are Flas
 - **Ruffle** rounds the interpolated point to whole twips and cuts the colour (`morph_shape.rs`).
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-3-captures/morph/`: `regression/avm1_morph_ties_*` exact; `avm1_morph_paints_low` 10 channels off, 2,587 with whole twips; `avm1_morph_shapes_low` 45 channels off by more than 2, 1,368 with whole twips.
 - **Unverified:** why a crossing at exactly half a px goes up in the SWF 8 captures and to the even px in the SWF 15 ones (`render_webgpu.c` `lqs_morph`).
+## s33 Bitmap levels above their alpha, and the colours of a PNG in a JPEG tag (2026-12-25)
+
+Flash keeps a bitmap's colours multiplied by alpha. `DefineBitsLossless2` can hold a level above its alpha, and Flash does not correct it. What Ruffle does was not run, and is unknown but where it is named.
+
+- **`getPixel32` of such a level:** `c * 255 / a`, rounded, is not limited; what does not fit in 8 bits is OR-ed into the channel above. Red 111, green 51 at alpha 51 reads `332bff00` (555 = 0x22B; 0x33 | 2 = 0x33).
+- **On the stage** the level is added to what is left of the ground: red 60 at alpha 0 turns (20, 40, 160) into (80, 40, 160). At LOW the sum stops at 255.
+- **`copyPixels` with `mergeAlpha`** stops at 255 in both VMs (`ffffd023`). Ruffle's `blend_over`, which `avm2_bitmap.c` copied until now, wraps (`ff03d023`).
+- **A PNG in a DefineBitsJPEG2 tag** is multiplied as `c * a >> 8`, an opaque pixel left as it is: 200 at alpha 51 is stored as 39 and reads 195 (`c3`).
+- **`perlinNoise`** in a transparent bitmap reads `ff` where a channel lies above the alpha and leaves the alpha alone (`regression/avm2_bitmap_points`). We take that as: the noise is limited to its alpha when it is stored.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-3-captures/fill_paints/`: `above_alpha_avm1.trace.txt`, `above_alpha_avm2.trace.txt`, `avm*_translucent_bitmap_*.trace.txt` and `.png`.
+- **Not matched:** at HIGH a partly covered pixel of such a paint wraps past 255 in Flash; ours stops there.
+- **Unverified:** a GIF in a JPEG tag, a PNG in DefineBitsJPEG3, and images loaded at run time (AVM1 cuts `c * a / 255`, from a golden; AVM2 as before).
 - **Decision:** match Flash.

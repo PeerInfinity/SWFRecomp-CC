@@ -6524,17 +6524,7 @@ static inline uint32_t premultiplyAlpha(uint32_t color)
 
 static inline uint32_t unpremultiplyAlpha(uint32_t color)
 {
-    uint32_t a = (color >> 24) & 0xFF;
-    if (a == 255) return color;
-    if (a == 0) return 0;
-    uint32_t factor = FLASH_PREMUL_FACTOR[a];
-    uint32_t r = (color >> 16) & 0xFF;
-    uint32_t g = (color >> 8) & 0xFF;
-    uint32_t b = color & 0xFF;
-    uint32_t ur = (r * factor + 0x8000) >> 16; if (ur > 255) ur = 255;
-    uint32_t ug = (g * factor + 0x8000) >> 16; if (ug > 255) ug = 255;
-    uint32_t ub = (b * factor + 0x8000) >> 16; if (ub > 255) ub = 255;
-    return (a << 24) | (ur << 16) | (ug << 8) | ub;
+    return (color >> 24) == 255 ? color : flash_unmul_pixel(color);
 }
 
 // Coerce Math arguments to f64 via the stack (calls valueOf on objects).
@@ -16661,7 +16651,7 @@ static ActionVar bitmapDataPerlinNoise(SWFAppContext* app_context, ActionVar* ar
             // Stored without premultiplication, matching Ruffle's set_pixel32_raw:
             // the renderer treats these as premultiplied, as Flash does.
             uint32_t argb = perlin_pixel(&state, &p, (double)px, (double)py);
-            bmp->pixels[py * bmp->width + px] = bmp->transparent ? argb : (argb | 0xFF000000u);
+            bmp->pixels[py * bmp->width + px] = bmp->transparent ? flash_limit_to_alpha(argb) : (argb | 0xFF000000u);
         }
     }
 

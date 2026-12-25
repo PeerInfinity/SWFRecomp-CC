@@ -748,7 +748,7 @@ static void hqm_replay(WebGPURenderContext* ctx);
 // - Mip texel = floor(sum of 2 x 2 texels / 4) per channel, level by level;
 //   built at upload (bitmap_write_mips).
 // - LOW, and unsmoothed bitmaps at HIGH: the nearest texel of the level. HIGH
-//   smoothed: bilinear inside the level, cut to 8 bits.
+//   smoothed: bilinear inside the level (bilinear_cut).
 // - The origin is the object's translation as the display list snapped it: whole
 //   px at LOW, 1/4 px at HIGH, level by level.
 // - Each step (texels per px) is rounded to 16.16 at full size, then divided by
@@ -760,12 +760,10 @@ static void hqm_replay(WebGPURenderContext* ctx);
 //   likewise in v; by (wu - ||A| - |C||) / 2 where A and C are both negative (the
 //   200-degree cells of avm2_turned_bitmap_*). That is 0 for an axis-aligned bitmap.
 // - Edge rules of Bitmap objects: see BITMAP_OBJ_FNS.
-// This path serves draws whose slot.z has bit 8. Enlarged smoothed ones at HIGH (but
-// for a turned Bitmap object) and enlarged Bitmap objects read level 0 through the plain samplers; video keeps
-// slot.z = 0 (no capture). Kill switch: SWF_BITMAP_MIP=0.
-// Enlarged fills take the integer path where they are nearest (the plain sampler
-// loses exact ties to f32 noise, x1.5 in avm2_bitmap_objects_*); HIGH smoothed ones
-// have no ties to lose. Bitmap objects decide on the CPU (draw_bitmap_object).
+// This path serves draws whose slot.z has bit 8, enlarged or not (enlarged smoothed fills
+// too: regression/avm1_child_bitmap_fill_high, avm1_morph_paints_high). An enlarged,
+// unsmoothed AVM2 Bitmap that is not turned reads level 0 through the plain sampler
+// (draw_bitmap_object); video keeps slot.z = 0 (no capture). Kill switch: SWF_BITMAP_MIP=0.
 // LOW: bits 20 to 27 of a solid fill's style word = 255 - the level of its pixel
 // ("advanced" text, lowq_scan_advanced). v_mip_size is free for solid fills.
 #if MSAA_SAMPLES == 1
@@ -776,10 +774,8 @@ static void hqm_replay(WebGPURenderContext* ctx);
 #define LOWQ_LOST_FS ""
 #endif
 #if MSAA_SAMPLES == 1
-#define BITMAP_MIP_ENLARGED "true"
 #define BITMAP_MIP_BIAS "0.0"
 #else
-#define BITMAP_MIP_ENLARGED "(out.v_style_type & 2u) != 0u || (slot.z & 0x400u) != 0u"
 // In 1/65536 texel. Fitted on one cell of ties (avm2_minified_bitmap_timeline_high,
 // 0x42 at .45 px), which accepts 1.2 to 1.8; every other capture is indifferent.
 #define BITMAP_MIP_BIAS "1.5"
@@ -804,7 +800,7 @@ static void hqm_replay(WebGPURenderContext* ctx);
 "        let jy = (im[1].xy * ax.x - im[0].xy * ay.x) / md;\n" \
 "        let wmin = min(length(vec2f(jx.x, jy.x)), length(vec2f(jx.y, jy.y))) * 1.0001;\n" \
 "        let reach = (abs(jx) * mip_wh.x + abs(jy) * mip_wh.y) * 2.0 + abs(im[3].xy);\n" \
-"        if ((wmin >= 1.0 || " BITMAP_MIP_ENLARGED ") && max(reach.x, reach.y) < 32000.0) {\n" \
+"        if (max(reach.x, reach.y) < 32000.0) {\n" \
 "          let lv = min(u32(max(floor(log2(wmin)), 0.0)), slot.z & 0xFu);\n" \
 /* Device px per texel along u and v, in 1/80 of a 16.16 unit: placement and \
    twip-scaled fill matrices are whole there, so f32 noise is snapped away. */ \
@@ -960,15 +956,23 @@ static void hqm_replay(WebGPURenderContext* ctx);
 #define BITMAP_OBJ_BLACK_FS ""
 #define BITMAP_OBJ_OUT ""
 #endif
+// Flash's blend of 2 x 2 texels: weights of 8 bits, cut after each of the two passes.
+// Measured on turned, shrunk and enlarged bitmaps (regression/avm*_child_bitmap_fill_high,
+// avm2_turned_bitmap_high): 4 % of the channels are still one level off.
+// bilinear_once: the first and last texels of a turned Bitmap object or of a shrunk bitmap
+// that does not repeat, where Flash does something else that is not known; this comes
+// closest (avm2_turned_bitmap_high, from_shumway/acid/acid-bitmap-fill).
 #define BITMAP_MIP_FNS \
+"fn bilinear_once(pool: u32, i0: vec2i, i1: vec2i, f: vec2f, layer: i32, lv: u32) -> vec4f {\n" \
+"  let a = pool_texel_lv(pool, i0, layer, lv); let b = pool_texel_lv(pool, vec2i(i1.x, i0.y), layer, lv);\n" \
+"  let c = pool_texel_lv(pool, vec2i(i0.x, i1.y), layer, lv); let d = pool_texel_lv(pool, i1, layer, lv);\n" \
+"  return floor(mix(mix(a, b, f.x), mix(c, d, f.x), f.y) * 255.0 + 0.01) / 255.0;\n" \
+"}\n" \
 "fn bilinear_cut(pool: u32, i0: vec2i, i1: vec2i, f: vec2f, layer: i32, lv: u32) -> vec4f {\n" \
-"  var a = pool_texel_lv(pool, i0, layer, lv); var b = pool_texel_lv(pool, vec2i(i1.x, i0.y), layer, lv);\n" \
-"  var c = pool_texel_lv(pool, vec2i(i0.x, i1.y), layer, lv); var d = pool_texel_lv(pool, i1, layer, lv);\n" \
-"  if (pool < 8u) { a = vec4f(a.rgb * a.a, a.a); b = vec4f(b.rgb * b.a, b.a); c = vec4f(c.rgb * c.a, c.a); d = vec4f(d.rgb * d.a, d.a); }\n" \
-"  let r = floor(mix(mix(a, b, f.x), mix(c, d, f.x), f.y) * 255.0 + 0.01) / 255.0;\n" \
-"  if (pool >= 8u) { return r; }\n" \
-"  if (r.a <= 0.0) { return vec4f(0.0); }\n" \
-"  return vec4f(r.rgb / r.a, r.a);\n" \
+"  let a = vec4u(pool_texel_lv(pool, i0, layer, lv) * 255.0 + 0.5); let b = vec4u(pool_texel_lv(pool, vec2i(i1.x, i0.y), layer, lv) * 255.0 + 0.5);\n" \
+"  let c = vec4u(pool_texel_lv(pool, vec2i(i0.x, i1.y), layer, lv) * 255.0 + 0.5); let d = vec4u(pool_texel_lv(pool, i1, layer, lv) * 255.0 + 0.5);\n" \
+"  let k = min(vec2u(f * 256.0), vec2u(255u)); let j = 256u - k;\n" \
+"  return vec4f((((a * j.x + b * k.x) >> vec4u(8u)) * j.y + ((c * j.x + d * k.x) >> vec4u(8u)) * k.y) >> vec4u(8u)) / 255.0;\n" \
 "}\n" \
 HQ_REPEAT_FN \
 "fn mip_index(i: vec2i, n: vec2i, rep: bool) -> vec2i {\n" \
@@ -985,7 +989,9 @@ BITMAP_OBJ_FNS \
 "  if (" BITMAP_MIP_SMOOTH ") {\n" \
 "    let w = u - vec2i(32768); let i = w >> vec2u(16u);\n" \
 "    if ((style & 0x600000u) != 0u && (any(i <= vec2i(0)) || any(i >= n - vec2i(1)))) { return obj_border(in, w, n, pool, layer, lv); }\n" \
-"    return bilinear_cut(pool, mip_index(i, n, rep), mip_index(i + vec2i(1), n, rep), vec2f(w & vec2i(65535)) / 65536.0, layer, lv);\n" \
+"    let i0 = mip_index(i, n, rep); let i1 = mip_index(i + vec2i(1), n, rep); let f = vec2f(w & vec2i(65535)) / 65536.0;\n" \
+"    if (((style & 0x40000u) != 0u || (lv > 0u && !rep)) && (any(i <= vec2i(0)) || any(i >= n - vec2i(1)))) { return bilinear_once(pool, i0, i1, f, layer, lv); }\n" \
+"    return bilinear_cut(pool, i0, i1, f, layer, lv);\n" \
 "  }\n" \
 "  let t = u >> vec2u(16u);\n" \
 "  if ((style & 0x100000u) != 0u && (any(t < vec2i(0)) || any(t >= n))) { return vec4f(0.0, 0.0, 0.0, 1.0); }\n" \
@@ -1230,6 +1236,35 @@ HQS_VS_BAND
 "  return spread_index(round(sse_rcp(sse_rsqrt(r2))), 0.0);\n" \
 "}\n"
 
+// A level above its alpha (DefineBitsLossless2 can hold one) adds its excess to the
+// ground (Flash Player 32: regression/avm*_translucent_bitmap_*). Straight colours cannot
+// say that to the blend unit, so a drawing with such a bitmap is blended premultiplied.
+#if MSAA_SAMPLES != 1
+#define FILL_PREMUL 1
+#define FILL_PREMUL_FS \
+"@fragment\n" \
+"fn fs_fill_premul(in: FragmentInput) -> @location(0) vec4f {\n" \
+"  let c = shade_main(in);\n" \
+"  if ((in.v_style_type & 0xF0u) == 0x40u) {\n" \
+"    if ((in.v_style_id >> 16u) >= 8u) { return c; }\n" \
+"    if (c.a <= 0.0) { return " FILL_PREMUL_CUT "; }\n" \
+"  }\n" \
+"  return vec4f(c.rgb * c.a, c.a);\n" \
+"}\n"
+#if HQM
+#define FILL_PREMUL_CUT "c * hqm_at(vec2i(in.position.xy))"
+#else
+#define FILL_PREMUL_CUT "c"
+#endif
+static struct
+{
+	WGPURenderPipeline pipeline[2];   // [stencil test]
+	int wanted;                       // a static bitmap has a level above its alpha
+} g_fill_premul;
+#else
+#define FILL_PREMUL 0
+#define FILL_PREMUL_FS ""
+#endif
 static const char* fragment_wgsl =
 HQM_WGSL("3")
 "@group(0) @binding(4) var<storage, read> cxforms: array<vec4f>;\n"
@@ -1295,7 +1330,12 @@ GRAD_WALK_FN
 "  let ci = cxform_id * 5u;\n"
 "  let mult = mat4x4f(cxforms[ci], cxforms[ci+1u], cxforms[ci+2u], cxforms[ci+3u]);\n"
 "  let add = cxforms[ci+4u];\n"
-"  return clamp(mult * color + add, vec4f(0.0), vec4f(1.0));\n"
+"  return clamp(mult * color + add, vec4f(0.0), max(color, vec4f(1.0)));\n"   // see fill_level
+"}\n"
+// The level of a texel stored at alpha 0: no offset, only the factors, that of alpha too.
+"fn cxform_level(c: vec3f, cxform_id: u32) -> vec3f {\n"
+"  let ci = cxform_id * 5u;\n"
+"  return clamp(c * vec3f(cxforms[ci].x, cxforms[ci+1u].y, cxforms[ci+2u].z) * cxforms[ci+3u].w, vec3f(0.0), vec3f(1.0));\n"
 "}\n"
 "\n"
 "// Read a gradient ramp (256x1) stored as `row` of the packed 256xN gradient\n"
@@ -1308,11 +1348,9 @@ GRAD_WALK_FN
 // Sample one bitmap pool at (uv, layer). WGSL cannot index a binding by a
 // runtime value, so this is a switch; textureSampleLevel with an explicit LOD
 // has no uniformity requirement, so being inside a non-uniform branch is fine.
-// s27 w1-render-bitmap-leads PROTOTYPE (premultiplied sampling, static pools):
-// static bitmaps are stored STRAIGHT alpha, so the hardware LINEAR filter
-// blends colour unweighted by alpha (dark/transparent texels bleed into the
-// edge). Flash and Ruffle filter PREMULTIPLIED texels. Where the hardware
-// sample is translucent, redo the 2x2 bilinear by hand with alpha weights.
+// Every pool holds premultiplied texels and every sampler returns them so. Where the
+// hardware sample of a static bitmap is translucent, the 2 x 2 bilinear is done by
+// hand: the hardware's weights are too coarse for it.
 "fn static_texel(pool: u32, ij: vec2i, layer: i32) -> vec4f {\n"
 "  switch (pool) {\n"
 "    case 0u: { return textureLoad(bitmap_pool0, ij, layer, 0); }\n"
@@ -1339,7 +1377,7 @@ GRAD_WALK_FN
 "    default: { return vec2i(1, 1); }\n"
 "  }\n"
 "}\n"
-"fn static_premul_bilinear(pool: u32, uv: vec2f, layer: i32) -> vec4f {\n"
+"fn static_bilinear(pool: u32, uv: vec2f, layer: i32) -> vec4f {\n"
 "  let dim = static_dims(pool);\n"
 "  let p = uv * vec2f(dim) - vec2f(0.5);\n"
 "  let i0 = vec2i(floor(p));\n"
@@ -1349,11 +1387,7 @@ GRAD_WALK_FN
 "  let b = static_texel(pool, clamp(i0 + vec2i(1, 0), vec2i(0), mx), layer);\n"
 "  let c = static_texel(pool, clamp(i0 + vec2i(0, 1), vec2i(0), mx), layer);\n"
 "  let d = static_texel(pool, clamp(i0 + vec2i(1, 1), vec2i(0), mx), layer);\n"
-"  let pa = vec4f(a.rgb * a.a, a.a); let pb = vec4f(b.rgb * b.a, b.a);\n"
-"  let pc = vec4f(c.rgb * c.a, c.a); let pd = vec4f(d.rgb * d.a, d.a);\n"
-"  let r = mix(mix(pa, pb, f.x), mix(pc, pd, f.x), f.y);\n"
-"  if (r.a <= 0.0) { return vec4f(0.0); }\n"
-"  return vec4f(r.rgb / r.a, r.a);\n"
+"  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n"
 "}\n"
 // s27 w2b-jpeg-refine: NON-smoothed bitmap fills (0x42 / 0x43) take the
 // texel floor(coord + TIE) by textureLoad instead of the hardware Nearest
@@ -1447,7 +1481,7 @@ BITMAP_MIP_FNS
 "      default: {}\n"
 "    }\n"
 "  }\n"
-"  if (smoothed && pool < 8u && c.a < 0.999) { c = static_premul_bilinear(pool, uv, layer); }\n"
+"  if (smoothed && pool < 8u && c.a < 0.999) { c = static_bilinear(pool, uv, layer); }\n"
 "  return c;\n"
 "}\n"
 "\n"
@@ -1498,6 +1532,8 @@ HQ_CLAMP_FS
 "  } else {\n"
 "    color = vec4f(0.0);\n"
 "  }\n"
+// The straight colour of a static bitmap's fill. A level above its alpha gives more than 1.
+"  if ((in.v_style_type & 0xF0u) == 0x40u && (in.v_style_id >> 16u) < 8u && color.a > 0.0) { color = vec4f(color.rgb / color.a, color.a); }\n"
 "  // Ruffle's bitmap shader (render/wgpu/shaders/bitmap.wgsl) guards the whole\n"
 "  // colour-transform step with `if (color.a > 0.0)`: a FULLY TRANSPARENT texel\n"
 "  // is left exactly as it is, so an additive alpha term cannot conjure ink out\n"
@@ -1506,8 +1542,10 @@ HQ_CLAMP_FS
 "  // whose last column is alpha 0 under a ColorTransform with alphaOffset 64 —\n"
 "  // without the guard that column masked at 25 percent instead of 0.\n"
 BITMAP_OBJ_BLACK_FS
-"  if ((in.v_style_type & 0xF0u) == 0x40u && color.a <= 0.0) { return color; }\n"
+"  if ((in.v_style_type & 0xF0u) == 0x40u && color.a <= 0.0) { return vec4f(cxform_level(color.rgb, " HQS_CXFORM_ID "), color.a); }\n"
 "  color = apply_cxform(color, " HQS_CXFORM_ID ");\n"
+// Only a texel stored at alpha 0 has a level there (above); any other paint has none.
+"  if (color.a <= 0.0 && ((in.v_style_type & 0xF0u) != 0x40u || (in.v_style_id >> 16u) < 8u)) { color = vec4f(0.0); }\n"
 LOWQ_LOST_FS
 HQS_FS
 LOWQ_PREMUL_FS
@@ -1519,6 +1557,7 @@ HQM_FS
 "@fragment\n"
 "fn fs_main(in: FragmentInput) -> @location(0) vec4f { return shade_main(in); }\n"
 "\n"
+FILL_PREMUL_FS
 // s25 layer groups: ruffle's alpha/erase blend shaders (render/wgpu/shaders/blend/{alpha,erase}.wgsl) `discard` where the
 // child's (8-bit) layer alpha is 0, leaving the group untouched there.
 "@fragment\n"
@@ -1549,13 +1588,19 @@ static const char* over_wgsl =
 "  let d = vec4u(round(textureLoad(over_tex, vec2i(at.xy), 0) * 255.0));\n"
 "  return vec4f(min(vec4u(p, a) + ((d * (256u - a)) >> vec4u(8u)), vec4u(255u))) / 255.0;\n"
 "}\n"
+// The stored level of a solid paint or of a bitmap's texel. More than 1 = the texel's level
+// is above its alpha, and is taken as it is; at alpha 0 the colour is still that level.
+"fn fill_level(c: vec4f, k: vec3u, a: u32) -> vec3u {\n"
+"  if (a == 0u) { return select(vec3u(0u), k, c.a <= 0.0); }\n"
+"  return select((k * a + 127u) / 255u, vec3u(round(c.rgb * c.a * 255.0)), k > vec3u(255u));\n"
+"}\n"
 "@fragment\n"
 "fn fs_over(in: FragmentInput) -> @location(0) vec4f {\n"
 "  let c = shade_main(in);\n"
 "  let a = u32(round(c.a * 255.0));\n"
 "  let k = vec3u(round(c.rgb * 255.0));\n"
 "  if ((in.v_style_type & 0xF0u) == 0x10u && (in.v_style_type & 0x800u) == 0u) { return flash_over((k * (a + 1u)) >> vec3u(8u), a, in.position); }\n"
-"  return flash_over((k * a + 127u) / 255u, a, in.position);\n"
+"  return flash_over(fill_level(c, k, a), a, in.position);\n"
 "}\n"
 // In a layer, which starts transparent, solid paint is stored as a ramp entry is (Flash
 // Player 32, regression/blend_levels: exact in all ten modes; on the stage it is rounded).
@@ -1564,7 +1609,7 @@ static const char* over_wgsl =
 "  let c = shade_main(in);\n"
 "  let a = u32(round(c.a * 255.0));\n"
 "  let k = vec3u(round(c.rgb * 255.0));\n"
-"  if ((in.v_style_type & 0xF0u) == 0x40u) { return flash_over((k * a + 127u) / 255u, a, in.position); }\n"
+"  if ((in.v_style_type & 0xF0u) == 0x40u) { return flash_over(fill_level(c, k, a), a, in.position); }\n"
 "  return flash_over((k * (a + 1u)) >> vec3u(8u), a, in.position);\n"
 "}\n"
 // The same for the blend unit, when no more copies are taken: the ground is rounded.
@@ -2671,21 +2716,14 @@ static int bitmap_mip_on(void)
 }
 
 // Build levels 1..levels of a w x h RGBA8 image and upload them to one layer.
-// `row` = texels per source row (the +1 edge column is skipped). Straight-alpha
-// texels (static pools) are averaged premultiplied, like Flash's, and stored
-// straight again.
+// `row` = texels per source row (the +1 edge column is skipped).
 static void bitmap_write_mips(WebGPURenderContext* ctx, BitmapPool* p, u32 layer,
-                              const u32* rgba, u32 row, u32 w, u32 h, u32 levels,
-                              int straight)
+                              const u32* rgba, u32 row, u32 w, u32 h, u32 levels)
 {
 	if (levels == 0) return;
 	u8* cur = (u8*) malloc((size_t) w * h * 4);
-	u8* out = straight ? (u8*) malloc((size_t) (w / 2) * (h / 2) * 4) : NULL;
-	if (cur == NULL || (straight && out == NULL)) { free(cur); free(out); return; }
+	if (cur == NULL) return;
 	for (u32 y = 0; y < h; y++) memcpy(cur + (size_t) y * w * 4, rgba + (size_t) y * row, (size_t) w * 4);
-	if (straight)
-		for (size_t i = 0; i < (size_t) w * h * 4; i += 4)
-			for (int c = 0; c < 3; c++) cur[i + c] = (u8) ((cur[i + c] * cur[i + 3] + 127) / 255);
 	for (u32 l = 1; l <= levels; l++)
 	{
 		const u32 nw = w >> 1, nh = h >> 1;
@@ -2699,17 +2737,6 @@ static void bitmap_write_mips(WebGPURenderContext* ctx, BitmapPool* p, u32 layer
 				for (int c = 0; c < 4; c++) d[c] = (u8) ((a[c] + a[c + 4] + b[c] + b[c + 4]) >> 2);
 			}
 		w = nw; h = nh;
-		const u8* up = cur;
-		if (straight)
-		{
-			for (size_t i = 0; i < (size_t) w * h * 4; i += 4)
-			{
-				const u32 al = cur[i + 3];
-				for (int c = 0; c < 3; c++) out[i + c] = al ? (u8) ((cur[i + c] * 255u + al / 2) / al) : 0;
-				out[i + 3] = (u8) al;
-			}
-			up = out;
-		}
 		WGPUTexelCopyTextureInfo dest = {0};
 		dest.texture = p->tex;
 		dest.mipLevel = l;
@@ -2718,10 +2745,9 @@ static void bitmap_write_mips(WebGPURenderContext* ctx, BitmapPool* p, u32 layer
 		layout.bytesPerRow = w * 4;
 		layout.rowsPerImage = h;
 		WGPUExtent3D extent = {w, h, 1};
-		wgpuQueueWriteTexture(ctx->queue, &dest, up, (size_t) w * h * 4, &layout, &extent);
+		wgpuQueueWriteTexture(ctx->queue, &dest, cur, (size_t) w * h * 4, &layout, &extent);
 	}
 	free(cur);
-	free(out);
 }
 
 // --- Kept layers -------------------------------------------------------------
@@ -3008,21 +3034,6 @@ int render_webgpu_fit_dynamic_bitmap(WebGPURenderContext* ctx, u32 src_w, u32 sr
 	return 1;
 }
 
-// The bitmap tables hold premultiplied levels, as Flash keeps them; the static pools
-// hold straight ones. Rounded, so that c * a / 255, rounded, gives every level back.
-static u32 bitmap_straight(u32 px)
-{
-	const u32 a = px >> 24;
-	u32 out = px & 0xFF000000u;
-	if (a == 255) return px;
-	for (int k = 0; k < 24 && a != 0; k += 8)
-	{
-		const u32 c = (px >> k) & 0xFF;
-		out |= (c >= a ? 255u : (c * 255u + a / 2) / a) << k;
-	}
-	return out;
-}
-
 // Group static bitmaps into size-class pools, allocate them, upload every
 // bitmap to its layer and publish the slot table. Called from
 // render_webgpu_finalize_bitmaps (and defensively from open_pass).
@@ -3148,7 +3159,7 @@ static void build_static_bitmap_pools(WebGPURenderContext* ctx)
 			for (u32 x = 0; x < up_w; x++)
 			{
 				u32 sx = (x < width) ? x : width - 1;
-				temp[y * up_w + x] = bitmap_straight(src[sy * width + sx]);
+				temp[y * up_w + x] = src[sy * width + sx];
 			}
 		}
 		WGPUTexelCopyTextureInfo dest = {0};
@@ -3159,9 +3170,16 @@ static void build_static_bitmap_pools(WebGPURenderContext* ctx)
 		layout.rowsPerImage = up_h;
 		WGPUExtent3D extent = {up_w, up_h, 1};
 		wgpuQueueWriteTexture(ctx->queue, &dest, temp, up_bytes, &layout, &extent);
+#if FILL_PREMUL
+		for (size_t k = 0; k < (size_t) width * height && !g_fill_premul.wanted; k++)
+		{
+			const u32 a = src[k] >> 24;
+			g_fill_premul.wanted = ((src[k] >> 16) & 0xFF) > a || ((src[k] >> 8) & 0xFF) > a || (src[k] & 0xFF) > a;
+		}
+#endif
 		u32 mips = bitmap_mip_cap(width, height);
 		if (mips > p->levels - 1) mips = p->levels - 1;
-		if (bitmap_mip_on()) bitmap_write_mips(ctx, p, layer, temp, up_w, width, height, mips, 1);
+		if (bitmap_mip_on()) bitmap_write_mips(ctx, p, layer, temp, up_w, width, height, mips);
 		free(temp);
 
 		ctx->bitmap_sizes[8 * i + 2] = p->w;
@@ -4136,11 +4154,26 @@ static WGPURenderPipeline draw_pipeline(const WebGPURenderContext* ctx, int sten
 // What the bound pipeline does with colour: 0 = something else (a blend mode, a
 // mask), 1 = straight over, 2 = premultiplied over.
 static int g_over_kind = 0;
+static void restore_draw_pipeline(WebGPURenderContext* ctx);
+#if FILL_PREMUL
+// Binds it if the n vertices at v paint a bitmap that may need it.
+static int fill_premul_bind(WebGPURenderContext* ctx, const u32* v, size_t n)
+{
+	if (!g_fill_premul.wanted || v == NULL || g_over_kind != 1 || ctx->mask_capture_depth > 0) return 0;
+	if (ctx->child_layer_open > 0 && g_child_layer_mark[ctx->child_layer_open - 1]) return 0;
+	for (size_t i = 0; i < n; i++)
+		if ((v[i * 4 + 2] & 0xF0u) == 0x40u)
+		{
+			wgpuRenderPassEncoderSetPipeline(ctx->render_pass, g_fill_premul.pipeline[ctx->mask_ref != 0]);
+			return 1;
+		}
+	return 0;
+}
+#endif
 #if OVER_ON
 static WGPUTextureView g_pass_view, g_pass_msaa, g_pass_ds;
 static int g_nested_filter_level;
 static int turned_layer_open(void);
-static void restore_draw_pipeline(WebGPURenderContext* ctx);
 static void bind_premul_pipeline(WebGPURenderContext* ctx);
 static void begin_group_pass_on(WebGPURenderContext* ctx, WGPUTextureView view, WGPUTextureView msaa_view, WGPUTextureView ds_view);
 static void over_note_cxform(u32 slot, const float* cx);
@@ -4647,6 +4680,16 @@ static void create_pipelines(WebGPURenderContext* ctx)
 		ctx->blend_premul_stencil_pipeline =
 			wgpuDeviceCreateRenderPipeline(ctx->device, &rp_desc);
 		assert(ctx->blend_premul_stencil_pipeline != NULL);
+#if FILL_PREMUL
+		fs_premul.entryPoint = WGPU_LABEL("fs_fill_premul");
+		for (int k = 0; k < 2; k++)
+		{
+			rp_desc.label = WGPU_LABEL("fill_premul_pipeline");
+			rp_desc.depthStencil = k ? &ds_test : &ds_normal;
+			g_fill_premul.pipeline[k] = wgpuDeviceCreateRenderPipeline(ctx->device, &rp_desc);
+			assert(g_fill_premul.pipeline[k] != NULL);
+		}
+#endif
 		rp_desc.depthStencil = &ds_normal;
 	}
 #if OVER_ON
@@ -9205,7 +9248,9 @@ static void hqs_draw(WebGPURenderContext* ctx, const u32* v, size_t n, const u32
 #endif
 	wgpuRenderPassEncoderSetVertexBuffer(ctx->render_pass, 0, ctx->vertex_buffer,
 	                                     (uint64_t) offset * 16, (uint64_t) n * 16);
+	const int premul = fill_premul_bind(ctx, v, n);
 	wgpuRenderPassEncoderDraw(ctx->render_pass, (u32) n, 1, 0, transform_id | (cxform_id << 16));
+	if (premul) restore_draw_pipeline(ctx);
 }
 
 #if HIGH_SCAN
@@ -10639,7 +10684,16 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 #if OVER_ON
 	if (over_draw(ctx, offset, num_verts, transform_id, cxform_id)) return;
 #endif
+#if FILL_PREMUL
+	const u32* fill_v = offset >= ctx->dynamic_vertex_base
+	                    ? (ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4 : NULL)
+	                    : ctx->shape_data != NULL ? (const u32*) ctx->shape_data + offset * 4 : NULL;
+	const int premul = fill_premul_bind(ctx, fill_v, num_verts);
+#endif
 	wgpuRenderPassEncoderDraw(ctx->render_pass, (u32)num_verts, 1, 0, packed_id);
+#if FILL_PREMUL
+	if (premul) restore_draw_pipeline(ctx);
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -11308,7 +11362,7 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 		WGPUExtent3D extent = {up_w, up_h, 1};
 		wgpuQueueWriteTexture(ctx->queue, &dest, temp, up_bytes, &layout, &extent);
 
-		bitmap_write_mips(ctx, pool, bmp_layer, dst, up_w, src_w, src_h, mips, 0);
+		bitmap_write_mips(ctx, pool, bmp_layer, dst, up_w, src_w, src_h, mips);
 
 		free(temp);
 	}
@@ -11485,9 +11539,10 @@ static int bitmap_obj_in_range(const WebGPURenderContext* ctx, double a, double 
 // avm1_loaded_image_*, avm2_turned_bitmap_*):
 // - A loaded image follows the AVM2 Bitmap, never smoothed, but always reads the
 //   full-size image, however much it is shrunk.
-// - An attachBitmap that is not turned has no antialiased edge at HIGH. At 1:1 it is
-//   copied unchanged to the nearest whole pixel; scaled, a pixel is painted whole if
-//   its centre lies in the area. Turned ones are antialiased.
+// - An opaque attachBitmap that is not turned has no antialiased edge at HIGH: scaled,
+//   a pixel is painted whole if its centre lies in the area. Turned and transparent
+//   ones are antialiased (avm1_translucent_bitmap_high). At 1:1 an attachBitmap is
+//   copied unchanged to the nearest whole pixel (a transparent one: not captured).
 // - Where an unsmoothed attachBitmap reads past the bitmap it is black. Seen on an
 //   opaque bitmap only; a transparent one keeps repeating its last texel.
 void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
@@ -11541,7 +11596,7 @@ void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
 				word = 0x100u | mips | (!high && !straight ? 0x200u : 0u);
 			}
 			// The plain sampler loses exact ties to f32 noise (x1.5).
-			if (kind != BITMAP_KIND_AVM2 && !smooth) word |= 0x100u;
+			if (kind != BITMAP_KIND_AVM2 || smooth) word |= 0x100u;
 			if (smooth && shrunk)
 			{
 				if (attached) word |= BITMAP_OBJ_POINT;
@@ -11549,7 +11604,7 @@ void render_webgpu_draw_bitmap_object(WebGPURenderContext* ctx,
 				// more (an odd size has no mip level to read) was never captured.
 				else if ((straight || quarter) && fmax(wu, wv) / (double) (1u << mips) < 3.0) word |= BITMAP_OBJ_MEAN;
 			}
-			if (high && attached && straight)
+			if (high && kind == BITMAP_KIND_ATTACHED_OPAQUE && straight)
 			{
 				if (black) word |= BITMAP_OBJ_OUTSIDE;
 				// Whole pixels: those whose centre lies in the area, its edges
@@ -11653,7 +11708,7 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 		WGPUExtent3D extent = {up_w, up_h, 1};
 		wgpuQueueWriteTexture(ctx->queue, &dest, dst, up_bytes, &layout, &extent);
 
-		bitmap_write_mips(ctx, pool, bmp_layer, dst, up_w, src_w, src_h, mips, 0);
+		bitmap_write_mips(ctx, pool, bmp_layer, dst, up_w, src_w, src_h, mips);
 
 		free(dst);
 	}
@@ -16470,6 +16525,10 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 	{
 		if (g_alpha_mark_pipeline[i]) wgpuRenderPipelineRelease(g_alpha_mark_pipeline[i]);
 		g_alpha_mark_pipeline[i] = NULL;
+#if FILL_PREMUL
+		if (g_fill_premul.pipeline[i]) wgpuRenderPipelineRelease(g_fill_premul.pipeline[i]);
+		g_fill_premul.pipeline[i] = NULL;
+#endif
 	}
 	if (ctx->blend_premul_pipeline)
 		wgpuRenderPipelineRelease(ctx->blend_premul_pipeline);

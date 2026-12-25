@@ -2045,15 +2045,17 @@ namespace SWFRecomp
 
 				size_t bitmap_start = current_bitmap_pixel;
 
+				bool translucent = false;
 				for (size_t i = 0; i < (size_t)(w * h); ++i)
 				{
 					const u8* px = decompressed + (size_t) i * decoded_channels;
 					u8 a = (decoded_channels == 4) ? px[3] : 0xFF;
-					// A PNG or GIF is straight; bitmap_data is premultiplied.
+					translucent |= a != 0xFF;
+					// A PNG or GIF is straight; bitmap_data is premultiplied (straight_level).
 					payloadSink(bitmap_data) << std::hex << std::uppercase << std::setw(2)
-								<< "\t0x" << (px[0] * a + 127u) / 255u << "," << endl
-								<< "\t0x" << (px[1] * a + 127u) / 255u << "," << endl
-								<< "\t0x" << (px[2] * a + 127u) / 255u << "," << endl
+								<< "\t0x" << straight_level(px[0], a) << "," << endl
+								<< "\t0x" << straight_level(px[1], a) << "," << endl
+								<< "\t0x" << straight_level(px[2], a) << "," << endl
 								<< "\t0x" << (u32) a << "," << endl;
 
 					current_bitmap_pixel += 1;
@@ -2081,8 +2083,9 @@ namespace SWFRecomp
 							 << to_string(h) << ", "
 							 << charId(char_id)
 							 << ");";
-					tag_init << endl
-							 << "\tdefineBitmapNoAlpha(" << charId(char_id) << ");";
+					if (!translucent)
+						tag_init << endl
+								 << "\tdefineBitmapNoAlpha(" << charId(char_id) << ");";
 				}
 
 				current_bitmap += 1;
@@ -2222,10 +2225,10 @@ namespace SWFRecomp
 					else if (decoded_channels == 4) a = px[3];
 					else                       a = 0xFF;
 
-					// bitmap_data holds premultiplied levels, as Flash keeps them; the
-					// renderer makes them straight when it uploads them. The colour of a
-					// JPEG with an alpha plane is premultiplied, and Flash clamps it to
-					// the alpha (Ruffle decode_define_bits_jpeg). A PNG or GIF is straight.
+					// bitmap_data holds premultiplied levels, as Flash keeps them. The
+					// colour of a JPEG with an alpha plane is premultiplied, and Flash
+					// clamps it to the alpha (Ruffle decode_define_bits_jpeg). A PNG or GIF
+					// is straight (straight_level).
 					u32 c0 = px[0], c1 = px[1], c2 = px[2];
 					if (have_alpha)
 					{
@@ -2235,9 +2238,9 @@ namespace SWFRecomp
 					}
 					else
 					{
-						c0 = (c0 * a + 127) / 255;
-						c1 = (c1 * a + 127) / 255;
-						c2 = (c2 * a + 127) / 255;
+						c0 = straight_level(c0, a);
+						c1 = straight_level(c1, a);
+						c2 = straight_level(c2, a);
 					}
 
 					payloadSink(bitmap_data) << std::hex << std::uppercase << std::setw(2)

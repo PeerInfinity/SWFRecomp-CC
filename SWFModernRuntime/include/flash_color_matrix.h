@@ -81,6 +81,36 @@ static inline int flash_cm_is_identity(const float m[20])
 	return 1;
 }
 
+// A premultiplied pixel as getPixel32 gives it. A level above its alpha is not limited:
+// c * 255 / a, rounded, does not fit in 8 bits and is OR-ed into the channel above
+// (Flash Player 32: regression/avm*_translucent_bitmap_*, red = alpha + 60).
+static inline uint32_t flash_unmul_pixel(uint32_t c)
+{
+	const uint32_t a = c >> 24;
+	if (a == 0) return 0;
+	uint32_t out = c & 0xFF000000u;
+	for (int k = 0; k < 24; k += 8)
+	{
+		const uint32_t v = (c >> k) & 0xFF;
+		out |= (v > a ? (v * 255u + a / 2) / a : (v * FLASH_PREMUL_FACTOR[a] + 0x8000) >> 16) << k;
+	}
+	return out;
+}
+
+// perlinNoise in a transparent bitmap: each channel limited to the alpha. getPixel32 gives
+// ff for those above it and leaves the alpha alone (FP32: regression/avm2_bitmap_points).
+static inline uint32_t flash_limit_to_alpha(uint32_t c)
+{
+	const uint32_t a = c >> 24;
+	uint32_t out = c & 0xFF000000u;
+	for (int k = 0; k < 24; k += 8)
+	{
+		const uint32_t v = (c >> k) & 0xFF;
+		out |= (v < a ? v : a) << k;
+	}
+	return out;
+}
+
 static inline uint32_t flash_cm_unmul(uint32_t p, uint32_t factor)
 {
 	const uint32_t s = (uint32_t) (((uint64_t) p * factor + 0xFFFF) >> 16);

@@ -1,4 +1,16 @@
+# Golden: Flash Player 32 Linux capture (SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/
+# wave-3-captures/fill_paints/avm1_gradient_after_bitmap_high.png).
+# Left over: the outline of the gradient line, which Flash draws unlike AVM2's (that one is exact).
+# See regression/README.md.
 num_ticks = 2
+
+[[image_comparisons.output.checks]]
+tolerance = 1
+max_outliers = 694
+
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

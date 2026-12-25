@@ -1,4 +1,12 @@
+# Golden: Flash Player 32 Linux capture (SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/
+# wave-3-captures/fill_paints/avm1_child_bitmap_fill_low.png).
+# Left over: edge px of the morph at ratio 1/3 and one px of an outline.
+# See regression/README.md.
 num_ticks = 12
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 151
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

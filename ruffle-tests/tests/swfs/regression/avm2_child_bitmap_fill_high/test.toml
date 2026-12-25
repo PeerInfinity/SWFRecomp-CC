@@ -1,4 +1,16 @@
+# Golden: Flash Player 32 Linux capture (SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/
+# wave-3-captures/fill_paints/avm2_child_bitmap_fill_high.png).
+# Left over: one level in the smoothed fills.
+# See regression/README.md.
 num_ticks = 12
+
+[[image_comparisons.output.checks]]
+tolerance = 1
+max_outliers = 136
+
+[[image_comparisons.output.checks]]
+tolerance = 3
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

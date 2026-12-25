@@ -86,16 +86,7 @@ static uint32_t premul(uint32_t c, int transparency)
 
 static uint32_t unmul(uint32_t c)
 {
-	uint32_t f = FLASH_PREMUL_FACTOR[CA(c)];
-	uint32_t r = (CR(c) * f + 0x8000) >> 16;
-	uint32_t g = (CG(c) * f + 0x8000) >> 16;
-	uint32_t b = (CB(c) * f + 0x8000) >> 16;
-	// perlinNoise stores channels above their alpha; those read 255, they do not
-	// wrap (FP32 capture, regression/avm2_bitmap_points).
-	if (r > 255) r = 255;
-	if (g > 255) g = 255;
-	if (b > 255) b = 255;
-	return CMK(r, g, b, CA(c));
+	return flash_unmul_pixel(c);
 }
 
 static uint32_t with_alpha(uint32_t c, uint32_t a)
@@ -112,14 +103,19 @@ static uint32_t with_alpha(uint32_t c, uint32_t a)
 // 0 mismatches against Flash over a 1024-row sweep. The two forms agree only
 // where the truncations happen to land on the same byte (68 of 256 alphas
 // differ on a mid-grey destination).
+// A sum above 255 (a level above its alpha) reads 255 in Flash (FP32 capture,
+// regression/avm2_translucent_bitmap_*); Ruffle's wraps.
+static uint32_t blend_sat(uint32_t s, uint32_t d, uint32_t inv)
+{
+	const uint32_t v = s + ((d * inv) >> 8);
+	return v > 255 ? 255 : v;
+}
+
 static uint32_t blend_over(uint32_t dest, uint32_t src)
 {
-	uint32_t inv = 256u - CA(src);
-	uint8_t r = (uint8_t) (CR(src) + (uint8_t) ((CR(dest) * inv) >> 8));
-	uint8_t g = (uint8_t) (CG(src) + (uint8_t) ((CG(dest) * inv) >> 8));
-	uint8_t b = (uint8_t) (CB(src) + (uint8_t) ((CB(dest) * inv) >> 8));
-	uint8_t a = (uint8_t) (CA(src) + (uint8_t) ((CA(dest) * inv) >> 8));
-	return CMK(r, g, b, a);
+	const uint32_t inv = 256u - CA(src);
+	return CMK(blend_sat(CR(src), CR(dest), inv), blend_sat(CG(src), CG(dest), inv),
+	           blend_sat(CB(src), CB(dest), inv), blend_sat(CA(src), CA(dest), inv));
 }
 
 // BitmapData.draw() blend modes beyond normal/layer. Values >0 route the CPU
@@ -267,7 +263,7 @@ static uint32_t blend_mode_apply(int mode, uint32_t dst, uint32_t src)
 // is a contiguous span dispatched to one of these.
 //
 // Byte-exactness is the hard constraint: the SIMD lanes reproduce blend_over's
-// `(dst_c * (256 - sa)) >> 8` + uint8 wrap EXACTLY. The products stay in 16-bit
+// `(dst_c * (256 - sa)) >> 8` limited to 255 EXACTLY. The products stay in 16-bit
 // lanes (max 255*256 = 65280 < 65536), so this is a plain u16 multiply and a
 // logical shift — no magic-multiply trick is needed any more (the old /255 form
 // used (x*32897)>>23). Guard with the scalar fallback for native/verify gcc
@@ -275,7 +271,7 @@ static uint32_t blend_mode_apply(int mode, uint32_t dst, uint32_t src)
 // divergence; -DSWF_NO_BLIT_SIMD forces the scalar path (A/B baseline).
 // ---------------------------------------------------------------------------
 
-// out_c = (uint8)(src_c + ((dst_c*(256-sa))>>8)) per channel; `opaque` forces the
+// out_c = min(src_c + ((dst_c*(256-sa))>>8), 255) per channel; `opaque` forces the
 // dest alpha to 0xFF afterwards (with_alpha(...,0xFF)).
 static void blend_over_span_scalar(uint32_t* d, const uint32_t* s, uint32_t n,
                                    int opaque)
@@ -304,7 +300,6 @@ static void blend_over_span_simd(uint32_t* d, const uint32_t* s, uint32_t n,
 {
 	const v128_t amask = wasm_i32x4_const(0xFF000000, 0xFF000000, 0xFF000000,
 	                                      0xFF000000);
-	const v128_t lo255 = wasm_i16x8_splat(0x00FF);
 	const v128_t v256 = wasm_i16x8_splat(256);
 	uint32_t i = 0;
 	for (; i + 4 <= n; i += 4)
@@ -321,14 +316,13 @@ static void blend_over_span_simd(uint32_t* d, const uint32_t* s, uint32_t n,
 		v128_t fac_lo = wasm_i16x8_sub(v256, wasm_u16x8_extend_low_u8x16(sa));
 		v128_t t_lo = wasm_i16x8_mul(wasm_u16x8_extend_low_u8x16(vd), fac_lo);
 		v128_t div_lo = wasm_u16x8_shr(t_lo, 8);
-		v128_t o_lo = wasm_v128_and(
-			wasm_i16x8_add(wasm_u16x8_extend_low_u8x16(vs), div_lo), lo255);
+		v128_t o_lo = wasm_i16x8_add(wasm_u16x8_extend_low_u8x16(vs), div_lo);
 		// high 8 bytes (pixels 2,3)
 		v128_t fac_hi = wasm_i16x8_sub(v256, wasm_u16x8_extend_high_u8x16(sa));
 		v128_t t_hi = wasm_i16x8_mul(wasm_u16x8_extend_high_u8x16(vd), fac_hi);
 		v128_t div_hi = wasm_u16x8_shr(t_hi, 8);
-		v128_t o_hi = wasm_v128_and(
-			wasm_i16x8_add(wasm_u16x8_extend_high_u8x16(vs), div_hi), lo255);
+		v128_t o_hi = wasm_i16x8_add(wasm_u16x8_extend_high_u8x16(vs), div_hi);
+		// The narrowing limits a sum to 255.
 		v128_t out = wasm_u8x16_narrow_i16x8(o_lo, o_hi);
 		if (opaque) out = wasm_v128_or(out, amask);
 		wasm_v128_store(d + i, out);
@@ -1180,8 +1174,7 @@ static Avm2Value bd_noise(Avm2Activation* act)
 // perlinNoise(baseX, baseY, numOctaves, randomSeed, stitch, fractalNoise,
 // channelOptions = 7, grayScale = false, offsets = null). The generator is the
 // AVM1 one (include/perlin_noise.h). A transparent bitmap stores the values as
-// they are, so getPixel32 un-multiplies raw noise, as in Flash (FP32 capture,
-// regression/avm2_bitmap_points).
+// they are but for flash_limit_to_alpha, so getPixel32 un-multiplies raw noise.
 static Avm2Value bd_perlin_noise(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
@@ -1220,7 +1213,7 @@ static Avm2Value bd_perlin_noise(Avm2Activation* act)
 		for (uint32_t x = 0; x < bd->width; x++)
 		{
 			uint32_t c = perlin_pixel(st, &p, (double) x, (double) y);
-			bd_set_raw(bd, x, y, bd->transparency ? c : with_alpha(c, 0xFF));
+			bd_set_raw(bd, x, y, bd->transparency ? flash_limit_to_alpha(c) : with_alpha(c, 0xFF));
 		}
 	free(st);
 	return avm2_undefined();
