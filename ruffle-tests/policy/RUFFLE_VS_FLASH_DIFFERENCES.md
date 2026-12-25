@@ -1579,8 +1579,8 @@ upstream golden keeps the glyph; ours copies that (`render_webgpu.c` `fs_alpha_e
 layer_alpha's 4268 channels vs FP32 at s30 launch (3772 after w2-lowq-land A + C; the 2186 is untouched). ERASE is
 unaffected (a = 0 is a no-op there).
 
-**Decision:** match Flash. Done at quality LOW in s32 (`render_webgpu.c` `fs_alpha_mark`: painted pixels leave a mark in the child layer); HIGH keeps
-Ruffle's result until a capture at HIGH shows the same (s32 `w1-lowq-scenes`). Prune criterion: Ruffle's alpha blend
+**Decision:** match Flash. Done in s32 (`render_webgpu.c` `fs_alpha_mark`: painted pixels leave a mark in the child layer), at LOW and
+at HIGH (`regression/avm2_layer_group_alpha`, `_high`). Prune criterion: Ruffle's alpha blend
 stops discarding painted alpha-0 texels.
 
 ## s30 LOW DefineFont2 advances round UP to a whole px, SWF 7+ only (w2-lowq-land → w2b-lowq-text, 2026-11-27)

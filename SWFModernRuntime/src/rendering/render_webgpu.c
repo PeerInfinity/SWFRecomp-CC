@@ -984,7 +984,6 @@ BITMAP_OBJ_OUT
 "  if (c.a * 255.0 < 0.5) { discard; }\n"
 "  return c;\n"
 "}\n"
-#if MSAA_SAMPLES == 1
 // An ALPHA child layer (child_layer_wgsl fs_alpha): red = 1 where the child
 // painted something of alpha 0. A bitmap's transparent texels do not count.
 "@fragment\n"
@@ -993,7 +992,6 @@ BITMAP_OBJ_OUT
 "  if (c.a * 255.0 < 0.5 && (in.v_style_type & 0xF0u) != 0x40u) { return vec4f(1.0, 0.0, 0.0, 0.0); }\n"
 "  return c;\n"
 "}\n"
-#endif
 ;
 
 static const char* compute_wgsl =
@@ -3298,18 +3296,14 @@ static const char* stencil_clear_wgsl =
 "  return vec4f(0.0, 0.0, 0.0, 0.0);\n"
 "}\n";
 
-// quality=LOW: the pipelines that also mark paint of alpha 0, used while the
+// The pipelines that also mark paint of alpha 0, used while the
 // innermost open child layer is an ALPHA one (render_webgpu_begin_child_layer).
-#if MSAA_SAMPLES == 1
 static WGPURenderPipeline g_alpha_mark_pipeline[2];   // [1] = stencil test
 static u8 g_child_layer_mark[sizeof(((WebGPURenderContext*) 0)->child_layers) / sizeof(((WebGPURenderContext*) 0)->child_layers[0])];
-#endif
 static WGPURenderPipeline draw_pipeline(const WebGPURenderContext* ctx, int stencil)
 {
-#if MSAA_SAMPLES == 1
 	if (ctx->child_layer_open > 0 && g_child_layer_mark[ctx->child_layer_open - 1])
 		return g_alpha_mark_pipeline[stencil];
-#endif
 	return stencil ? ctx->stencil_test_pipeline : ctx->render_pipeline;
 }
 
@@ -3514,7 +3508,6 @@ static void create_pipelines(WebGPURenderContext* ctx)
 
 	ctx->stencil_test_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rp_desc);
 	assert(ctx->stencil_test_pipeline != NULL);
-#if MSAA_SAMPLES == 1
 	{
 		WGPUFragmentState fs_mark = frag_state;
 		fs_mark.entryPoint.data = "fs_alpha_mark";
@@ -3534,7 +3527,6 @@ static void create_pipelines(WebGPURenderContext* ctx)
 		g_alpha_mark_pipeline[0] = wgpuDeviceCreateRenderPipeline(ctx->device, &rp_desc);
 		rp_desc.fragment = &frag_state;
 	}
-#endif
 
 	// --- Stencil clear pipeline: lowers the clip level, no color output ---
 	// ruffle MaskState::ClearMaskStencil (render/wgpu/src/pipelines.rs:406-414). Drawn as the
@@ -9274,17 +9266,15 @@ static const char* child_layer_wgsl =
 	"  if (c.a <= 0.0) { discard; }\n"
 	"  return c;\n"
 	"}\n"
-#if MSAA_SAMPLES == 1
 	// Flash Player 32: paint of alpha 0 in an ALPHA child erases the group
 	// (visual/blend_modes/layer_alpha, golden, x 116..124: the clear end of a
 	// gradient); only where the child painted nothing is the group kept.
-	// fs_alpha_mark marks such paint in red. Checked at quality=LOW only.
+	// fs_alpha_mark marks such paint in red. Checked at LOW and at HIGH.
 	"@fragment fn fs_alpha(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  let c = textureSample(in_tex, in_samp, uv);\n"
 	"  if (c.a <= 0.0 && c.r <= 0.0) { discard; }\n"
 	"  return c;\n"
 	"}\n"
-#endif
 	"@fragment fn fs_over(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  return textureSample(in_tex, in_samp, uv);\n"
 	"}\n";
@@ -9364,9 +9354,7 @@ static int ensure_child_layer_resources(WebGPURenderContext* ctx, int level)
 		bs.alpha = bs.color;
 		ct.blend = &bs;
 		fs.entryPoint = k == 2 ? WGPU_LABEL("fs_over") : WGPU_LABEL("fs_alpha_erase");
-#if MSAA_SAMPLES == 1
 		if (k == 0) fs.entryPoint = WGPU_LABEL("fs_alpha");
-#endif
 		rpd.label = WGPU_LABEL(k == 0 ? "child_layer_alpha" : k == 1 ? "child_layer_erase" : "child_layer_over");
 		ctx->child_layer_pipeline[k] = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
 	}
@@ -9405,12 +9393,8 @@ int render_webgpu_begin_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	render_webgpu_begin_offscreen_pass(ctx);   // clears; offscreen_depth -> 2; parks clip
 	ctx->filter_pad_request = saved_pad_request;
 	ctx->child_layer_open = level + 1;
-#if MSAA_SAMPLES == 1
 	g_child_layer_mark[level] = blend_mode == 11;
 	restore_draw_pipeline(ctx);
-#else
-	(void) blend_mode;
-#endif
 	return 1;
 }
 
@@ -9588,9 +9572,7 @@ int render_webgpu_begin_nested_filter(WebGPURenderContext* ctx)
 	ctx->render_pass = NULL;
 	child_layer_swap(ctx, level);       // slot `level` now holds the GROUP's set
 	ctx->child_layer_open = level + 1;
-#if MSAA_SAMPLES == 1
 	g_child_layer_mark[level] = 0;
-#endif
 	g_nested_filter_level = level;
 	return 1;
 }
@@ -11726,13 +11708,11 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 		wgpuRenderPipelineRelease(ctx->stencil_write_pipeline);
 	if (ctx->stencil_test_pipeline)
 		wgpuRenderPipelineRelease(ctx->stencil_test_pipeline);
-#if MSAA_SAMPLES == 1
 	for (int i = 0; i < 2; i++)
 	{
 		if (g_alpha_mark_pipeline[i]) wgpuRenderPipelineRelease(g_alpha_mark_pipeline[i]);
 		g_alpha_mark_pipeline[i] = NULL;
 	}
-#endif
 	if (ctx->blend_premul_pipeline)
 		wgpuRenderPipelineRelease(ctx->blend_premul_pipeline);
 	for (int bm = 0; bm < 15; bm++)
