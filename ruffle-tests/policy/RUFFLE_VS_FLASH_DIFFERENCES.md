@@ -2029,7 +2029,7 @@ Ruffle's output is the `output.fp13-17.ruffle.txt` next to each golden. Line num
   replaces the range: by nothing, or by `undefined` when a SWF 7+ call has no argument.
 - **`_parent = x` on the root timeline** (1199, there through `with (field)`) makes a variable that `_root._parent` then reads. Ruffle drops it.
 - **Width of an input field with `autoSize`** (1016, 1020): 2.5 px for the caret, as in Ruffle, but a device-font field gets a whole number of pixels, from the
-  unrounded advances: 63 in Noto Sans, 56 in Times New Roman. Ruffle: 62.5. The exact rounding is fitted to these two values.
+  unrounded advances: 63 in Noto Sans, 56 in Times New Roman. Ruffle: 62.5. The rule is in the s32 `w2-embedded-text` entry: a quarter of the line height.
 - **A word broken by characters, SWF 8 and up** (972) keeps its trailing space on its last line: `textWidth` 10, the width of `"o "`. Ruffle: 9.
 
 **Decision for all:** match Flash. Prune criterion: Ruffle passes the three rows.
@@ -2263,3 +2263,27 @@ calls unverified. Ruffle was not run on them. **Decision for all:** match Flash.
 - **A centred `TextField` with `autoSize`** rounds its left edge half up to the twip: seven widths, both parities (`regression/avm2_autosize_center_tie` is one).
 - **A `Timer` listener's stack trace shows `Timer/_timerDispatch` and `Timer/tick`**, and a `timerComplete` listener's `dispatchEventFunction`, `dispatchEvent` and `Timer/tick`
   (`regression/avm2_timer_stack_trace`): Flash's `Timer` is AS3 code. Ruffle was not run on it.
+
+## s32 Embedded text: imported fonts, SmallText advances, caret room, cut words, late layout (s32 w2-embedded-text, 2026-12-24)
+
+Captures, FP32 Linux: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/tf_v{6,7,8}.lnx.txt`, graded as `regression/avm1_textfield_layout_v{6,7,8}`.
+**Decision for all:** match Flash. Prune criterion: Ruffle passes the named rows.
+
+- **`TextFormat.getTextExtent` finds an imported font** (gnash `TextFormat-v7`, `-v8`: Bitstream Vera Sans from `Dejagnu.swf`). The width argument is a
+  field's: the two gutters come off before the text wraps. Below SWF 8 every number of the answer is cut to a whole pixel. From SWF 8 a 26 px word is cut
+  in 26 px of room; that last twip is known from one word and does not hold in fields (`avm2/edittext_wordwrap_word`).
+- **A SmallText font measures and paints in whole pixels, SWF 7 and up**: each advance is cut to a twip and then rounded up (12 px Bitstream Vera Sans "H",
+  9.02 px, is 9). It holds for `textWidth`, `autoSize` and `getTextExtent` (gnash `EmbeddedFontTest`; the captures). Ruffle uses the exact advance.
+- **The caret's room in an input field with `autoSize`** is a quarter of the line height: 3.45 px for a 13.9 px line, 2.5 for 10
+  (`avm2/edittext_autosize_height_input`), and in device text the nearest pixel, 4 for 14 and 3 for 12. Ruffle always adds 2.5.
+  A `type` set after `autoSize` does not resize the field.
+- **A centred `autoSize` field in AVM1** (SWF 6 to 8) spans the floor of half its width to each side, so an odd width loses a twip (captures: 40.4 for 40.45).
+- **Words cut by characters**: from SWF 8 all trailing spaces stay on the word's last line, and a cut that uses up the text starts no further line. Below
+  SWF 8 one trailing space may hang over the edge.
+- **`width = x` on an AVM2 field lays it out later** (`from_shumway/flash_text_TextField2`, golden = FP32 Windows): `numLines`, `getLineText` and
+  `getLineLength` answer for the old width until `textWidth` or `text =` (the same text too) runs, or the frame ends. Ruffle lays out at once. Which other members force the layout
+  is unverified.
+- **Right-aligned embedded text in AVM2** ends one twip short of the right gutter (`avm2/edittext_device_transform_layout`).
+- **`getLineMetrics` gives the leading of the line's first span**, 2 for spans of 2 and 4 (`from_shumway/flash_text_TextField`). The hit tests use the largest
+  (`avm2/edittext_get_line_index_at_point`), as Ruffle does for both.
+- **`clip._parent = x`** stores a value that `clip._parent` then reads, as on a text field (captures, SWF 6 to 8). Ruffle drops it.

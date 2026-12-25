@@ -60,7 +60,7 @@
 #
 # PER-NAME REASONS ADDED 2026-08-18 (s17 `tooling-hygiene`, board T9 / §5d).
 # The bucket header above explicitly declined to give one, which meant these
-# five headed every regeneration with nothing to triage against. All five carry
+# five (four since s32) headed every regeneration with nothing to triage against. All five carry
 # `known_failure = true` upstream (verified), so they were *backed* — but a
 # flag is not a reason. Statuses at `aeebf9ede` (run 31877239992):
 #   MaskTest-3              `ruffle_matched` 3/4 — one line of four. Ruffle and
@@ -68,9 +68,6 @@
 #   avm1movie               `ruffle_matched` 1/13 — an AVM1Movie loaded into an
 #                           AVM2 stage; 12 of 13 lines diverge, i.e. the whole
 #                           body of the test. The largest of the five.
-#   flash_text_TextField2   `ruffle_matched` 9/18, and we emit 14 lines to
-#                           Flash's 18 — a TextField metrics/line-count
-#                           divergence, not a crash.
 #   getobjectsunderpoint    `ruffle_matched` 29/34, and we emit 38 lines to
 #                           Flash's 34 — we report MORE objects under the point
 #                           than Flash does. Hit-test containment breadth, the
@@ -80,9 +77,9 @@
 #                           runtime ESC compile + `loadBytes` of generated ABC:
 #                           AOT ceiling (Cat 13 class). The #1009 in its script
 #                           init is a robustness lead only; fixing it caps at 1/2.
+# flash_text_TextField2 left the list in s32: it passes.
 # None is an accepted diff. Prune each the moment it reaches `pass`.
 MaskTest-3
 avm1movie
 esc
-flash_text_TextField2
 getobjectsunderpoint

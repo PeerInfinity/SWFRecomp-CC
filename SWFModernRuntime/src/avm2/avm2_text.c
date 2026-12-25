@@ -838,6 +838,8 @@ struct Avm2EditTextExt
 	// y scale (turned by 90 degrees), laid out at the 2 px minimum size.
 	float lay_sx, lay_k;
 	uint8_t lay_tiny;
+	// `width` was set and the lines are still those of the old width.
+	uint8_t width_stale;
 };
 typedef struct Avm2EditTextExt Avm2EditTextExt;
 
@@ -3337,6 +3339,7 @@ typedef struct LLine
 	uint32_t start, end;
 	int32_t x, y, w, h;
 	int32_t ascent, descent, leading;
+	int32_t first_leading;  // the first span's, for getLineMetrics
 	LBox* boxes;
 	uint32_t box_count;
 } LLine;
@@ -3364,6 +3367,7 @@ typedef struct LCtx
 	int32_t cursor_x, cursor_y;
 	LFont font;
 	int32_t max_font_size, max_ascent, max_descent, max_leading;
+	int32_t first_leading;  // of the line's first span
 
 	LLine* lines; uint32_t line_count, line_cap;
 	LBox* boxes; uint32_t box_count, box_cap;
@@ -3563,6 +3567,7 @@ static void lc_flush_line(LCtx* lc, uint32_t end)
 	line->ascent = lc->max_ascent;
 	line->descent = lc->max_descent;
 	line->leading = lc->max_leading;
+	line->first_leading = lc->first_leading;
 	line->boxes = lc->boxes;
 	line->box_count = lc->box_count;
 	lc->current_line_index++;
@@ -3619,6 +3624,8 @@ static void lc_fixup_line(LCtx* lc, int last_line, int final_line_of_para,
 		if (lc->et->device_font)
 			align_adjustment -= lc->et->lay_k > 0.0f
 				? (int32_t) nearbyintf(20.0f / lc->et->lay_k) : 20;
+		// ... and one twip at the right of embedded text (same golden).
+		else align_adjustment -= 1;
 	}
 	if (align_adjustment < 0) align_adjustment = 0;
 	int32_t interim_adjustment = 0;
@@ -3687,6 +3694,7 @@ static void lc_newline(LCtx* lc, uint32_t end, const Avm2TextFormatFields* span,
 	lc->max_ascent = font_ascent(&lc->font, font_size);
 	lc->max_descent = font_descent(&lc->font, font_size);
 	lc->max_leading = twips_from_px(span->leading);
+	lc->first_leading = lc->max_leading;
 }
 
 // Flash's default tab stops (no TextFormat.tabStops) are multiples of
@@ -3735,6 +3743,7 @@ static void lc_newspan(LCtx* lc, const Avm2TextFormatFields* span)
 		lc->max_ascent = ascent;
 		lc->max_descent = descent;
 		lc->max_leading = leading;
+		lc->first_leading = leading;
 	}
 	else
 	{
@@ -3911,6 +3920,14 @@ static int64_t wrap_line(Avm2Context* ctx, const LFont* font,
 				else if (line_end <= 1)
 				{
 					{ heap_free(ctx->app, breaks); return -1; }
+				}
+				if (swf8 && line_end > 0)
+				{
+					// When only spaces are left of the cut word they stay on
+					// its last line, as behind a whole word.
+					uint32_t p = word_start + line_end;
+					while (p < word_end && u[p] == ' ') p++;
+					if (p == word_end) line_end = word_end - word_start;
 				}
 			}
 			{ heap_free(ctx->app, breaks); return (int64_t) line_end; }
@@ -4223,6 +4240,16 @@ static int32_t layout_x_to_local_x(int32_t x, float scale_x)
 	return (int32_t) nearbyintf(v);
 }
 
+// Room an autoSize input field gets for the caret: a quarter of the line height
+// (10 px lines give 2.5, avm2/edittext_autosize_height_input; the AVM1 captures
+// behind ng_caretRoomTwips give the rule), in whole pixels for device text.
+static int32_t layout_caret_room(const Avm2EditTextExt* et, const LLayout* layout)
+{
+	if (layout->line_count == 0) return 0;
+	int32_t room = (layout->lines[0].ascent + layout->lines[0].descent) / 4;
+	return et->device_font ? round_to_pixel(room) : room;
+}
+
 // EditText::relayout.
 static void et_relayout(Avm2Context* ctx, Avm2EditTextExt* et)
 {
@@ -4261,6 +4288,7 @@ static void et_relayout(Avm2Context* ctx, Avm2EditTextExt* et)
 	}
 	et_free_layout(ctx, et->layout);
 	et->layout = layout;
+	et->width_stale = 0;
 	et->hscroll = 0;
 	et->scroll = 1;
 
@@ -4272,7 +4300,7 @@ static void et_relayout(Avm2Context* ctx, Avm2EditTextExt* et)
 		{
 			int32_t width = layout_w_to_local_w(layout->text_w, scale_x)
 			                + padding;
-			if (is_input) width += twips_from_px(2.5);
+			if (is_input) width += layout_caret_room(et, layout);
 			switch (et->autosize)
 			{
 				case 1: break;  // left: x unchanged
@@ -4311,29 +4339,42 @@ static void et_apply_lazy_bounds(Avm2EditTextExt* et)
 
 static LLayout* et_layout(Avm2Context* ctx, Avm2EditTextExt* et)
 {
-	if (et->layout == NULL)
-	{
-		et_relayout(ctx, et);
-	}
-	else if (et->device_font)
+	int stale = et->layout == NULL || et->width_stale;
+	if (!stale && et->device_font)
 	{
 		// Device text is measured at its size on the screen, so a new scale
-		// (its own or a parent's) lays it out again. The view stays.
+		// (its own or a parent's) lays it out again.
 		float sx, k;
 		uint8_t tiny;
 		et_dev_state(ctx, et, &sx, &k, &tiny);
-		if (sx != et->lay_sx || k != et->lay_k || tiny != et->lay_tiny)
-		{
-			int32_t scroll = et->scroll;
-			double hscroll = et->hscroll;
-			et_relayout(ctx, et);
-			et->hscroll = hscroll;
-			if (scroll > (int32_t) et->layout->line_count)
-				scroll = (int32_t) et->layout->line_count;
-			et->scroll = scroll > 1 ? scroll : 1;
-		}
+		stale = sx != et->lay_sx || k != et->lay_k || tiny != et->lay_tiny;
+	}
+	if (stale && et->layout == NULL)
+	{
+		et_relayout(ctx, et);
+	}
+	else if (stale)
+	{
+		// The view stays.
+		int32_t scroll = et->scroll;
+		double hscroll = et->hscroll;
+		et_relayout(ctx, et);
+		et->hscroll = hscroll;
+		if (scroll > (int32_t) et->layout->line_count)
+			scroll = (int32_t) et->layout->line_count;
+		et->scroll = scroll > 1 ? scroll : 1;
 	}
 	return et->layout;
+}
+
+// The lines as numLines, getLineText and getLineLength see them. Flash does not
+// lay the text out when `width` is set, and these three do not make it: they
+// answer from the old lines until something else does (drawing, textWidth, a new
+// text). from_shumway/flash_text_TextField2 (Flash golden, both platforms) reads
+// the old lines; avm2/edittext_wordwrap_word reads textWidth first and sees the new.
+static LLayout* et_line_layout(Avm2Context* ctx, Avm2EditTextExt* et)
+{
+	return et->width_stale && et->layout != NULL ? et->layout : et_layout(ctx, et);
 }
 
 // ===========================================================================
@@ -4811,7 +4852,12 @@ static Avm2Value txt_set_text(Avm2Activation* act)
 	et->force_next_text_update = 0;
 	if (str_eq(et->text, s))
 	{
-		if (!force_update && !et->selection_replaced) return avm2_undefined();
+		if (!force_update && !et->selection_replaced)
+		{
+			// The same text still lays the field out (avm2/edittext_wrap_breaks).
+			if (et->width_stale) et_layout(act->ctx, et);
+			return avm2_undefined();
+		}
 	}
 	else
 	{
@@ -9215,6 +9261,14 @@ void avm2_text_apply_pending_bounds(Avm2Context* ctx, Avm2Object* obj)
 	if (et != NULL) et_apply_lazy_bounds(et);
 }
 
+// End of the frame: Flash draws the field, which lays it out at its new width.
+// Called whether or not this build draws.
+void avm2_text_frame_layout(Avm2Context* ctx, Avm2Object* obj)
+{
+	Avm2EditTextExt* et = edittext_of(ctx, obj);
+	if (et != NULL && et->width_stale) et_layout(ctx, et);
+}
+
 double avm2_text_get_width_px(Avm2Context* ctx, Avm2Object* obj)
 {
 	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
@@ -9241,6 +9295,13 @@ void avm2_text_set_width_px(Avm2Context* ctx, Avm2Object* obj, double value)
 	Avm2EditTextExt* et = ext->edittext;
 	et_apply_lazy_bounds(et);
 	et->bounds_w = isnan(value) ? 0 : twips_from_px(value);
+	if (et->autosize == 0 && et->layout != NULL)
+	{
+		et->width_stale = 1;  // see et_line_layout
+		et->hscroll = 0;
+		et->scroll = 1;
+		return;
+	}
 	et_relayout(ctx, et);
 }
 
@@ -9306,7 +9367,7 @@ static Avm2Value txt_get_num_lines(Avm2Activation* act)
 {
 	Avm2EditTextExt* et = this_et(act);
 	if (et == NULL) return avm2_undefined();
-	LLayout* l = et_layout(act->ctx, et);
+	LLayout* l = et_line_layout(act->ctx, et);
 	return avm2_integer((int32_t) l->line_count);
 }
 
@@ -9468,7 +9529,7 @@ static Avm2Value txt_get_line_length(Avm2Activation* act)
 	Avm2EditTextExt* et = this_et(act);
 	if (et == NULL) return avm2_undefined();
 	int32_t n = avm2_coerce_to_i32(act->ctx, arg_or_undef(act, 0));
-	LLayout* l = et_layout(act->ctx, et);
+	LLayout* l = et_line_layout(act->ctx, et);
 	if (n < 0 || (uint32_t) n >= l->line_count) throw_2006(act->ctx);
 	return avm2_integer((int32_t) (l->lines[n].end - l->lines[n].start));
 }
@@ -9478,7 +9539,7 @@ static Avm2Value txt_get_line_text(Avm2Activation* act)
 	Avm2EditTextExt* et = this_et(act);
 	if (et == NULL) return avm2_undefined();
 	int32_t n = avm2_coerce_to_i32(act->ctx, arg_or_undef(act, 0));
-	LLayout* l = et_layout(act->ctx, et);
+	LLayout* l = et_line_layout(act->ctx, et);
 	if (n < 0 || (uint32_t) n >= l->line_count) throw_2006(act->ctx);
 	uint32_t sb2 = u16_to_byte(et->text, l->lines[n].start);
 	uint32_t eb = u16_to_byte(et->text, l->lines[n].end);
@@ -9675,13 +9736,17 @@ static Avm2Value txt_get_line_metrics(Avm2Activation* act)
 	}
 	int32_t lx = layout_x_to_local_x(line->x, sx);
 	int32_t lw = layout_x_to_local_x(line->x + line->w, sx) - lx;
+	// The leading of the line's first span, 2 for 2 then 4 (golden of
+	// from_shumway/flash_text_TextField), not the largest, which the hit tests
+	// use (avm2/edittext_get_line_index_at_point).
+	int32_t leading = line->first_leading;
 	Avm2Value args[6];
 	args[0] = avm2_number((nearbyint(left) + (double) (lx + GUTTER)) / 20.0);
 	args[1] = avm2_number((double) lw / 20.0);
-	args[2] = avm2_number((double) layout_x_to_local_x(line->h + line->leading, sx) / 20.0);
+	args[2] = avm2_number((double) layout_x_to_local_x(line->h + leading, sx) / 20.0);
 	args[3] = avm2_number((double) layout_x_to_local_x(line->ascent, sx) / 20.0);
 	args[4] = avm2_number((double) layout_x_to_local_x(line->descent, sx) / 20.0);
-	args[5] = avm2_number((double) layout_x_to_local_x(line->leading, sx) / 20.0);
+	args[5] = avm2_number((double) layout_x_to_local_x(leading, sx) / 20.0);
 	return avm2_class_construct(ctx, g_textlinemetrics_class, args, 6);
 }
 

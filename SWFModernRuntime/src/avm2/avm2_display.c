@@ -3705,7 +3705,9 @@ static void render_apply_text_bounds(Avm2Context* ctx, Avm2Object* obj,
 	if (!ext->is_stage && !ext->visible) visible = 0;
 	if (visible && ext->edittext != NULL)
 	{
+		extern void avm2_text_frame_layout(Avm2Context* ctx, Avm2Object* obj);
 		avm2_text_apply_pending_bounds(ctx, obj);
+		avm2_text_frame_layout(ctx, obj);
 	}
 	// A SimpleButton's state child is not in render_list; a TextField inside
 	// the painted state still needs its lazy autosize flushed before the

@@ -712,6 +712,12 @@ void ng_record_font_small_text(u16 font_id)
 	}
 }
 
+int ng_font_small_text(int font_idx)
+{
+	return font_idx >= 0 && (size_t)font_idx < ng_font_count
+	    && ng_fonts[font_idx].small_text && !ng_fonts[font_idx].is_builtin;
+}
+
 // Kerning adjustment (EM units) for the (left, right) code-point pair, 0 when
 // the font has no such pair. Ruffle font.rs GlyphSource::get_kerning_offset.
 s32 ng_font_kerning_by_idx(int font_idx, u16 left, u16 right)
@@ -1672,15 +1678,25 @@ static u16 ng_decode_utf8_char(const char* text, size_t text_len, size_t* pos)
 
 static int ng_device_font_mode = 0;
 void ng_setDeviceFontMode(int mode) { ng_device_font_mode = mode; }
-// s30 w2-rm-avm1-gnash-land: set by the AVM1 textWidth getter only
-// (computeTextFieldDimension). FP32 measures a SmallText embedded font's
-// textWidth as the sum of ceil(advance x size / em) whole pixels per glyph
-// (gnash misc-ming.all/EmbeddedFontTest golden: all 12 widths exact); with
-// SmallText cleared it gives the unrounded sum, truncated (FP32
-// embeddedfont_smalltext_probe off.lnx.txt). Autosize, wrapping, textHeight
-// and rendering are untouched.
+// On for measurements of a SWF 7+ movie. FP32 measures an embedded font that has
+// the SmallText flag in whole pixels: each advance is cut to a twip, then rounded
+// UP to a pixel (12 px Bitstream Vera Sans "H": 9.02 px is 180 twips, so 9 px and
+// not 10; gnash EmbeddedFontTest and TextFormat-v7/-v8 goldens, and
+// regression/avm1_textfield_layout_v7 and _v8). It holds for textWidth, autoSize and
+// getTextExtent, wrapped text included. With SmallText cleared, and below SWF 7,
+// the sum is not rounded. The painter follows (textfield_glyph_render_cb).
 static int ng_small_text_ceil_mode = 0;
 void ng_setSmallTextCeilMode(int mode) { ng_small_text_ceil_mode = mode; }
+
+// Advance of `adv` em units in twips, before letter spacing, for text that is
+// not measured as device text.
+static int ng_outline_advance_twips(int font_idx, s32 adv, u16 font_height, int em)
+{
+	int raw = (int)((float)adv * (float)font_height / (float)em);
+	if (ng_small_text_ceil_mode && ng_fonts[font_idx].small_text && !ng_fonts[font_idx].is_builtin && raw > 0)
+		raw = (raw + 19) / 20 * 20;
+	return raw;
+}
 
 static int ng_round_to_pixel(int twips) {
 	double px = (double)twips / 20.0;
@@ -1782,6 +1798,7 @@ static int ng_measure_substr_twips(int font_idx, int em, u16 font_height,
 					glyph_twips = unspaced;
 				}
 			} else {
+				raw = ng_outline_advance_twips(font_idx, adv, font_height, em);
 				glyph_twips = raw + letter_spacing_twips;
 				if (glyph_twips <= 0 && letter_spacing_twips < 0)
 					glyph_twips = raw;
@@ -1792,6 +1809,38 @@ static int ng_measure_substr_twips(int font_idx, int em, u16 font_height,
 		w += glyph_twips;
 	}
 	return w;
+}
+
+// Ascent and descent of a line in twips. A device face the test declares is laid
+// out in whole pixels: 12 px Times New Roman (10.7 / 2.6) is 11 + 3 = 14 high
+// (FP32, regression/avm1_textfield_layout_v6..v8) and 12 px Noto Sans (9.2 / 2.9)
+// 9 + 3 = 12 (gnash TextField.as:942). FP32 on Linux rounds the ascent up, which
+// gives 13 for the second; the goldens follow the other platform. The built-in
+// face stands in for an unknown host font and keeps its twip metrics.
+static void ng_line_metrics_twips(int font_idx, int em, u16 font_height, int* ascent, int* descent)
+{
+	*ascent = (int)((float)ng_fonts[font_idx].ascent * (float)font_height / (float)em);
+	*descent = (int)((float)ng_fonts[font_idx].descent * (float)font_height / (float)em);
+	if (ng_device_font_mode && ng_fonts[font_idx].is_builtin
+	    && ng_fonts[font_idx].font_id >= NG_DEVICE_FONT_ID_BASE) {
+		*ascent = ng_round_to_pixel(*ascent);
+		*descent = ng_round_to_pixel(*descent);
+	}
+}
+
+// Room Flash adds to the width of an autoSize input field for the caret: a
+// quarter of the line height. Embedded text: 13.9 px gives 3.45, 10 px gives 2.5
+// (avm2/edittext_autosize_height_input); device text rounds to a pixel: 14 px
+// gives 4, 12 px gives 3 (gnash TextField.as:1016).
+int ng_caretRoomTwips(u16 font_id, u16 font_height)
+{
+	int fi = ng_find_font_with_metrics(font_id);
+	if (fi < 0) return 0;
+	int em = ng_fonts[fi].em_square > 0 ? ng_fonts[fi].em_square : 1024;
+	int asc, desc;
+	ng_line_metrics_twips(fi, em, font_height, &asc, &desc);
+	int room = (asc + desc) / 4;
+	return ng_device_font_mode ? ng_round_to_pixel(room) : room;
 }
 
 // SWF 8 and up: a word broken by characters keeps its trailing spaces on its
@@ -1908,9 +1957,13 @@ static int ng_wrap_count_lines(int font_idx, int em, u16 font_height,
 				trimmed_end--;
 			if (trimmed_end < seg_end)
 				seg_trimmed_w = ng_measure_substr_twips(font_idx, em, font_height, text, seg_start, trimmed_end, letter_spacing_twips);
+		} else if (seg_end > seg_start && text[seg_end - 1] == ' ') {
+			// Below SWF 8 one trailing space may hang over (FP32, regression/avm1_textfield_layout_v6, _v7:
+			// "o " is one line in the room of "o", "o   " is two).
+			seg_trimmed_w = ng_measure_substr_twips(font_idx, em, font_height, text, seg_start, seg_end - 1, letter_spacing_twips);
 		}
 
-		int test_w = cur_line_w + (is_swf8 ? seg_trimmed_w : seg_w);
+		int test_w = cur_line_w + seg_trimmed_w;
 		if (test_w <= cur_avail) {
 			cur_line_w += seg_w;
 			if (is_swf8) {
@@ -1926,25 +1979,10 @@ static int ng_wrap_count_lines(int font_idx, int em, u16 font_height,
 			int char_w = 0;
 			int last_fitting_pos = seg_start;
 			int last_fitting_w = 0;
-			int _wr_ls = ng_device_font_mode ? ng_round_ls_to_pixel(letter_spacing_twips) : 0;
 			while (char_pos < seg_end) {
 				size_t next_pos = char_pos;
-				u16 cp = ng_decode_utf8_char(text, seg_end, &next_pos);
-				s32 adv = ng_font_glyph_advance(font_idx, cp);
-				int gw = 0;
-				if (adv >= 0) {
-					int raw = (int)((float)adv * (float)font_height / (float)em);
-					if (ng_device_font_mode) {
-						int unsp = ng_round_to_pixel(raw);
-						if (_wr_ls != 0) { int sp = unsp + _wr_ls; gw = (sp > 0) ? sp : unsp; }
-						else gw = unsp;
-					} else {
-						gw = raw + letter_spacing_twips;
-						if (gw <= 0 && letter_spacing_twips < 0) gw = raw;
-					}
-				} else if (ng_device_font_mode ? (_wr_ls > 0) : (letter_spacing_twips > 0)) {
-					gw = ng_device_font_mode ? _wr_ls : letter_spacing_twips;
-				}
+				ng_decode_utf8_char(text, seg_end, &next_pos);
+				int gw = ng_measure_substr_twips(font_idx, em, font_height, text, char_pos, next_pos, letter_spacing_twips);
 				if (char_w + gw > cur_avail && last_fitting_pos > (int)seg_start) {
 					break;
 				}
@@ -1996,7 +2034,8 @@ static int ng_wrap_count_lines(int font_idx, int em, u16 font_height,
 				}
 			}
 			if (last_fitting_w > max_line_w_full) max_line_w_full = last_fitting_w;
-			line_count++;
+			// A cut that uses up the text starts no further line.
+			if ((size_t)last_fitting_pos < text_len) line_count++;
 			cur_line_w = 0;
 			trimmed_line_w = 0;
 			cur_avail = base_avail;
@@ -2037,8 +2076,6 @@ int ng_computeTextWidth(u16 font_id, u16 font_height, const char* text, size_t t
 		int cur_width_twips = 0;
 		int cur_trimmed_twips = 0;
 		int _tw_ls_r = ng_device_font_mode ? ng_round_ls_to_pixel(letter_spacing_twips) : 0;
-		int _tw_st_ceil = ng_small_text_ceil_mode && !ng_device_font_mode &&
-		    ng_fonts[fi].small_text && !ng_fonts[fi].is_builtin;
 		for (size_t i = 0; i < text_len; ) {
 			unsigned char c = (unsigned char)text[i];
 			if (c == '\r' || c == '\n') {
@@ -2063,13 +2100,7 @@ int ng_computeTextWidth(u16 font_id, u16 font_height, const char* text, size_t t
 			int glyph_twips = 0;
 			if (adv >= 0) {
 				int raw = (int)((float)adv * (float)font_height / (float)em);
-				if (_tw_st_ceil) {
-					long long num = (long long)adv * (long long)font_height;
-					long long den = (long long)em * 20;
-					glyph_twips = (int)(((num + den - 1) / den) * 20) + letter_spacing_twips;
-					if (glyph_twips <= 0 && letter_spacing_twips < 0)
-						glyph_twips = raw;
-				} else if (ng_device_font_mode) {
+				if (ng_device_font_mode) {
 					int unspaced = ng_round_to_pixel(raw);
 					if (_tw_ls_r != 0) {
 						int spaced = unspaced + _tw_ls_r;
@@ -2078,6 +2109,7 @@ int ng_computeTextWidth(u16 font_id, u16 font_height, const char* text, size_t t
 						glyph_twips = unspaced;
 					}
 				} else {
+					raw = ng_outline_advance_twips(fi, adv, font_height, em);
 					glyph_twips = raw + letter_spacing_twips;
 					if (glyph_twips <= 0 && letter_spacing_twips < 0)
 						glyph_twips = raw;
@@ -2128,8 +2160,8 @@ int ng_computeTextHeight(u16 font_id, u16 font_height, s16 leading_twips, const 
 	int em = ng_fonts[fi].em_square;
 	if (em <= 0) em = 1024;
 
-	int ascent_twips = (int)((float)ng_fonts[fi].ascent * (float)font_height / (float)em);
-	int descent_twips = (int)((float)ng_fonts[fi].descent * (float)font_height / (float)em);
+	int ascent_twips, descent_twips;
+	ng_line_metrics_twips(fi, em, font_height, &ascent_twips, &descent_twips);
 
 	if (text == NULL || text_len == 0) return 0;
 
@@ -2262,6 +2294,7 @@ static int ng_measure_substr_mixed_twips(int font_idx, int em,
 					glyph_twips = unspaced;
 				}
 			} else {
+				raw = ng_outline_advance_twips(font_idx, adv, fh, em);
 				glyph_twips = raw + letter_spacing_twips;
 				if (glyph_twips <= 0 && letter_spacing_twips < 0)
 					glyph_twips = raw;
@@ -2320,16 +2353,6 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 	#define LAYOUT_LINE_ROOM(i) ((i) < layout_cap || ng_layout_lines_grow(&line_offsets, &line_extents, &layout_cap, line_offsets_inline, line_extents_inline))
 	int total_visual_lines = 0;
 
-	#define GET_FONT_HEIGHT_AT(pos) ({ \
-		u16 _fh = base_font_height; \
-		for (int _r = 0; _r < run_count; _r++) { \
-			if ((pos) >= run_starts[_r] && (pos) < run_starts[_r] + run_lengths[_r]) { \
-				_fh = run_font_heights[_r]; break; \
-			} \
-		} \
-		_fh; \
-	})
-
 	int cursor_y = 0;
 	size_t line_start = 0;
 	int last_line_was_empty = 0;
@@ -2365,8 +2388,8 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 			}
 			if (terminator_fh > max_fh) max_fh = terminator_fh;
 			if (max_fh == 0) max_fh = base_font_height;
-			int asc = (int)((float)ng_fonts[fi].ascent * (float)max_fh / (float)em);
-			int desc = (int)((float)ng_fonts[fi].descent * (float)max_fh / (float)em);
+			int asc, desc;
+			ng_line_metrics_twips(fi, em, max_fh, &asc, &desc);
 			int lh = asc + desc;
 
 			if (total_visual_lines == 0) {
@@ -2389,6 +2412,7 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 
 			size_t seg_start = 0;
 			int cur_line_w = 0;
+			int cut_at_end = 0;  // the last word was cut and nothing is left over
 			u16 cur_line_max_fh = 0;
 			int is_first_visual_line_in_para = 1;
 			(void)is_first_visual_line_in_para;
@@ -2431,12 +2455,13 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 
 				size_t trim_end = seg_end;
 				if (is_swf8) { while (trim_end > seg_start && hline[trim_end-1] == ' ') trim_end--; }
+				else if (trim_end > seg_start && hline[trim_end-1] == ' ') trim_end--;
 				int seg_trimmed_w = (trim_end < seg_end) ?
 					ng_measure_substr_mixed_twips(fi, em,
 						text, line_start + seg_start, line_start + trim_end, letter_spacing_twips,
 						run_starts, run_lengths, run_font_heights, run_count, base_font_height) : seg_w;
 
-				int test_w = cur_line_w + (is_swf8 ? seg_trimmed_w : seg_w);
+				int test_w = cur_line_w + seg_trimmed_w;
 
 				if (test_w <= cur_avail) {
 					cur_line_w += seg_w;
@@ -2449,13 +2474,10 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 					size_t last_fitting_pos = seg_start;
 					while (char_pos < seg_end) {
 						size_t next_pos = char_pos;
-						u16 cp = ng_decode_utf8_char(hline, seg_end, &next_pos);
-						s32 adv = ng_font_glyph_advance(fi, cp);
-						int gw = 0;
-						if (adv >= 0) {
-							u16 cfh = GET_FONT_HEIGHT_AT(line_start + char_pos);
-							gw = (int)((float)adv * (float)cfh / (float)em);
-						}
+						ng_decode_utf8_char(hline, seg_end, &next_pos);
+						int gw = ng_measure_substr_mixed_twips(fi, em,
+							text, line_start + char_pos, line_start + next_pos, letter_spacing_twips,
+							run_starts, run_lengths, run_font_heights, run_count, base_font_height);
 						if (char_w + gw > cur_avail && last_fitting_pos > seg_start) break;
 						char_w += gw;
 						last_fitting_pos = next_pos;
@@ -2502,8 +2524,8 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 					}
 
 					u16 fh = cur_line_max_fh > 0 ? cur_line_max_fh : base_font_height;
-					int asc = (int)((float)ng_fonts[fi].ascent * (float)fh / (float)em);
-					int desc = (int)((float)ng_fonts[fi].descent * (float)fh / (float)em);
+					int asc, desc;
+					ng_line_metrics_twips(fi, em, fh, &asc, &desc);
 					int lh = asc + desc;
 					if (total_visual_lines == 0) lh += (int)leading_twips;
 					if (LAYOUT_LINE_ROOM(total_visual_lines)) {
@@ -2518,10 +2540,11 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 					cur_avail = base_avail;
 					if (is_swf8) last_fitting_pos = ng_hang_spaces_after_break(hline, last_fitting_pos, seg_end);
 					seg_start = last_fitting_pos;
+					cut_at_end = (seg_start >= hline_len);
 				} else {
 					u16 fh = cur_line_max_fh > 0 ? cur_line_max_fh : base_font_height;
-					int asc = (int)((float)ng_fonts[fi].ascent * (float)fh / (float)em);
-					int desc = (int)((float)ng_fonts[fi].descent * (float)fh / (float)em);
+					int asc, desc;
+					ng_line_metrics_twips(fi, em, fh, &asc, &desc);
 					int lh = asc + desc;
 					if (total_visual_lines == 0) lh += (int)leading_twips;
 					if (LAYOUT_LINE_ROOM(total_visual_lines)) {
@@ -2537,10 +2560,11 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 				}
 			}
 
+			if (cut_at_end) { line_start = i + 1; continue; }
 			if (terminator_fh > cur_line_max_fh) cur_line_max_fh = terminator_fh;
 			u16 fh = cur_line_max_fh > 0 ? cur_line_max_fh : base_font_height;
-			int asc = (int)((float)ng_fonts[fi].ascent * (float)fh / (float)em);
-			int desc = (int)((float)ng_fonts[fi].descent * (float)fh / (float)em);
+			int asc, desc;
+			ng_line_metrics_twips(fi, em, fh, &asc, &desc);
 			int lh = asc + desc;
 			if (total_visual_lines == 0) lh += (int)leading_twips;
 			if (LAYOUT_LINE_ROOM(total_visual_lines)) {
@@ -2618,7 +2642,17 @@ void ng_computeScrollMixedFont(u16 font_id, u16 base_font_height, s16 leading_tw
 	#undef MAX_LAYOUT_LINES
 	#undef LAYOUT_LINE_ROOM
 	#undef LAYOUT_LINES_INLINE
-	#undef GET_FONT_HEIGHT_AT
+}
+
+// Below SWF 8 every number getTextExtent answers is cut to a whole pixel (gnash
+// TextFormat-v7: ascent 11 of 11.1, height 152 of 152.9). Known for embedded
+// fonts only.
+static void ng_extent_whole_pixels(int embedded, double* a, double* d, double* w, double* h, double* tfh, double* tfw)
+{
+	extern int g_swf_version;
+	if (!embedded || g_swf_version >= 8) return;
+	double* v[6] = { a, d, w, h, tfh, tfw };
+	for (int i = 0; i < 6; i++) if (v[i]) *v[i] = floor(*v[i]);
 }
 
 void ng_getTextExtent(u16 font_id, double font_size_px, const char* text, size_t text_len,
@@ -2642,6 +2676,16 @@ void ng_getTextExtent(u16 font_id, double font_size_px, const char* text, size_t
 	if (out_descent) *out_descent = descent_px;
 
 	u16 font_height_twips = (u16)(font_size_px * 20.0);
+	// An embedded font's ascent and descent are whole twips, as everywhere else
+	// (gnash TextFormat.as:338-481: 11.1 / 2.8 at 12 px, 18.55 / 4.7 at 20 px).
+	if (!ng_fonts[fi].is_builtin) {
+		int asc, desc;
+		ng_line_metrics_twips(fi, em, font_height_twips, &asc, &desc);
+		ascent_px = asc / 20.0;
+		descent_px = desc / 20.0;
+		if (out_ascent) *out_ascent = ascent_px;
+		if (out_descent) *out_descent = descent_px;
+	}
 	double line_height_px = ascent_px + descent_px;
 
 	if (text == NULL || text_len == 0) {
@@ -2649,11 +2693,26 @@ void ng_getTextExtent(u16 font_id, double font_size_px, const char* text, size_t
 		if (out_height) *out_height = line_height_px;
 		if (out_tf_height) *out_tf_height = line_height_px + 4.0;
 		if (out_tf_width) *out_tf_width = 4.0;
+		ng_extent_whole_pixels(!ng_fonts[fi].is_builtin, out_ascent, out_descent, out_width, out_height, out_tf_height, out_tf_width);
 		return;
 	}
 
 	int has_wrap = (width_px > 0);
+	// The width is the field's, so its two gutters come off (gnash
+	// TextFormat.as:360-428: "Hello" at 10 is five lines from SWF 8). From SWF 8 a
+	// word cut to fit also stays a twip short of what is left: "new" (26 px) is cut
+	// in the 26 px of TextFormat.as:422, and is not in the SWF 7 build. That last
+	// twip is known here only; in a field an exact fit fits
+	// (avm2/edittext_wordwrap_word). Unmeasured in Flash for device text, which
+	// keeps the whole width.
+	extern int g_swf_version;
+	const int embedded = !ng_fonts[fi].is_builtin;
+	const int wrap_swf = embedded ? g_swf_version : 8;
 	int field_width_twips = has_wrap ? (int)(width_px * 20.0) : 0;
+	if (has_wrap && embedded) {
+		field_width_twips -= wrap_swf >= 8 ? 81 : 80;
+		if (field_width_twips < 0) field_width_twips = 0;
+	}
 
 	int max_w_twips = 0;
 	int line_count = 1;
@@ -2674,7 +2733,7 @@ void ng_getTextExtent(u16 font_id, double font_size_px, const char* text, size_t
 				int line_max_w = 0;
 				line_count += ng_wrap_count_lines(fi, em, font_height_twips,
 				    text + line_start, i - line_start,
-				    field_width_twips, 8, 0, 0, 0, &line_max_w, NULL, 0);
+				    field_width_twips, wrap_swf, 0, 0, 0, &line_max_w, NULL, 0);
 				if (line_max_w > max_w_twips) max_w_twips = line_max_w;
 				line_start = i + 1;
 			}
@@ -2683,7 +2742,9 @@ void ng_getTextExtent(u16 font_id, double font_size_px, const char* text, size_t
 	}
 
 	double text_width_px = (double)max_w_twips / 20.0;
-	double text_height_px = line_count * line_height_px;
+	// In twips for an embedded font, so that 11 lines of 13.9 are 152.9 exactly.
+	double text_height_px = !embedded ? line_count * line_height_px
+		: line_count * (int)(line_height_px * 20.0 + 0.5) / 20.0;
 
 	if (out_width) *out_width = text_width_px;
 	if (out_height) *out_height = text_height_px;
@@ -2692,6 +2753,7 @@ void ng_getTextExtent(u16 font_id, double font_size_px, const char* text, size_t
 	// (Flash AutoSize::Left + word_wrap preserves the assigned width). Without
 	// wrap, AutoSize::Left expands to fit content + 4px gutter.
 	if (out_tf_width) *out_tf_width = has_wrap ? width_px : (text_width_px + 4.0);
+	ng_extent_whole_pixels(embedded, out_ascent, out_descent, out_width, out_height, out_tf_height, out_tf_width);
 }
 
 int ng_getCharIndexAtPoint(int tf_idx, float local_x_px, float local_y_px,

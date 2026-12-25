@@ -660,7 +660,10 @@ void ng_record_font_metrics(SWFAppContext* app_context, u16 font_id,
 void ng_record_font_glyph_base(u16 font_id, size_t glyph_base);
 void ng_record_font_kerning(u16 font_id, const s32* pairs, size_t count);
 void ng_record_font_small_text(u16 font_id);
+void ng_setDeviceFontMode(int mode);
 void ng_setSmallTextCeilMode(int mode);
+int ng_font_small_text(int font_idx);
+int ng_caretRoomTwips(u16 font_id, u16 font_height);
 s32 ng_font_kerning_by_idx(int font_idx, u16 left, u16 right);
 int ng_find_font_with_metrics(u16 font_id);
 // One TEXTRECORD of a DefineText: the style shared by `count` static-text

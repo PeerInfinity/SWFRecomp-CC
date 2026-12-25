@@ -1,0 +1,13 @@
+num_frames = 10
+
+[player_options]
+with_renderer = { optional = false }
+
+# The device lines need a face with the metrics of Times New Roman, which the
+# capture used. This is Liberation Serif (SIL OFL 1.1) cut to ASCII and renamed.
+[default_fonts]
+serif = ["Times New Roman"]
+
+[fonts.tnr]
+family = "Times New Roman"
+path = "../avm1_textfield_layout_v8/SerifMetricSubset.ttf"

@@ -22153,6 +22153,17 @@ static ASObject* createTextFormatFromFieldImpl(SWFAppContext* app_context, int t
 	return tf_obj;
 }
 
+// Font getTextExtent measures with: a font of that name, or one another movie
+// exports under it (ImportAssets; gnash TextFormat.as imports Bitstream Vera Sans
+// from Dejagnu.swf as "dejafont"), else 0, the builtin device face.
+static u16 textFormatExtentFontId(const char* name)
+{
+	extern int ng_findEmbeddedFontId(const char* name, int bold, int italic, u16* out_id);
+	u16 id = ng_findFontIdByName(name);
+	if (id == 0 && !ng_findEmbeddedFontId(name, 0, 0, &id)) id = 0;
+	return id;
+}
+
 static ActionVar textFormatGetTextExtent(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
 	(void)registers;
@@ -22173,8 +22184,10 @@ static ActionVar textFormatGetTextExtent(SWFAppContext* app_context, ActionVar* 
 	if (font_prop != NULL && font_prop->type == ACTION_STACK_VALUE_STRING && font_prop->str_size > 0) {
 		char font_buf[256];
 		int flen = varToStringBuf(app_context, font_prop, font_buf, sizeof(font_buf));
-		if (flen > 0) font_id = ng_findFontIdByName(font_buf);
+		if (flen > 0) font_id = textFormatExtentFontId(font_buf);
 	}
+	ng_setDeviceFontMode(0);
+	ng_setSmallTextCeilMode(g_swf_version >= 7);
 
 	// Get font size from TextFormat "size" property (default 12)
 	double font_size = 12.0;
@@ -22198,6 +22211,7 @@ static ActionVar textFormatGetTextExtent(SWFAppContext* app_context, ActionVar* 
 	double ascent, descent, width, height, tf_height, tf_width;
 	ng_getTextExtent(font_id, font_size, text_buf, (size_t)text_len, width_px,
 	    &ascent, &descent, &width, &height, &tf_height, &tf_width);
+	ng_setSmallTextCeilMode(0);
 
 	// Create result object (no prototype per Ruffle)
 	ASObject* res = allocObject(app_context, 8);
@@ -66137,12 +66151,13 @@ void actionSetMember(SWFAppContext* app_context)
 					}
 					return;
 				}
-				// TextField only: tf._parent silently stores the assigned value as an
-				// own property override. mc->parent and mc->target are not touched.
-				// The getter checks dynamic_props before the native _parent getter.
-				// Gnash TextField.as:475-476, Flash quirk; MovieClip._parent stays a
-				// pure virtual read so AVM1 movieclip tests are unaffected.
-				if (strcasecmp(prop_name, "_parent") == 0 && MC_IS_TEXTFIELD(mc))
+				// `x._parent = v` silently stores v as an own property of the text
+				// field or clip, and the getter reads it before the native _parent.
+				// mc->parent and mc->target are not touched. Gnash
+				// TextField.as:475-476; for a clip, FP32 at SWF 6 to 8
+				// (regression/avm1_textfield_layout_v6..v8, "clip member"). The root
+				// has no parent to hide: its write below makes a variable.
+				if (strcasecmp(prop_name, "_parent") == 0 && mc->parent != NULL)
 				{
 					if (mc->dynamic_props == NULL) {
 						mc->dynamic_props = (void*) allocDynamicProps(app_context, 4);
@@ -68217,6 +68232,14 @@ static u16 tfDefaultDeviceFontId(void)
 	return id != 0 ? id : ng_resolveDeviceFontId("_serif", 0, 0);
 }
 
+// 1 for a field drawn in the movie's own fonts (embedFonts = true).
+static int tfUsesEmbeddedFont(MovieClip* mc)
+{
+	if (mc == NULL || mc->dynamic_props == NULL) return 0;
+	ActionVar* ef = getProperty((ASObject*) mc->dynamic_props, "embedFonts", 10);
+	return ef != NULL && ef->type == ACTION_STACK_VALUE_BOOLEAN && ef->data.numeric_value != 0;
+}
+
 static __attribute__((noinline)) int computeTextFieldDimension(
 	SWFAppContext* app_context, MovieClip* mc,
 	const char* prop_name, u32 prop_name_len, double* out_result)
@@ -68304,9 +68327,10 @@ static __attribute__((noinline)) int computeTextFieldDimension(
 		leading = (s16)ld;
 	} else if (mc->ng_textfield_idx >= 0) {
 		leading = ng_getTextFieldLeading(mc->ng_textfield_idx);
-	} else if (dyn_device_face) {
-		// Real device face: createTextField's default TextFormat leading is 0
-		// (Ruffle EditText::new; gnash TextField.as:942 textHeight 12).
+	} else if (dyn_device_face || tfUsesEmbeddedFont(mc)) {
+		// createTextField's default TextFormat leading is 0 (gnash
+		// TextField.as:942 textHeight 12; 13 for embedded 13.9 px text in the
+		// FP32 of regression/avm1_textfield_layout_v6..v8).
 		leading = 0;
 	} else {
 		// Dynamic text fields (createTextField) default to 40 twips (2px) leading
@@ -68397,12 +68421,10 @@ static __attribute__((noinline)) int computeTextFieldDimension(
 		}
 		int ls_twips = getLetterSpacingTwips(mc);
 		setDeviceFontModeForMC(mc);
-		ng_setSmallTextCeilMode(g_swf_version >= 7);  // SmallText ceil: SWF 7 and up
 		utf8_len = tf_drop_missing_runs(mc, utf8, utf8_len);
 		int tw_twips = ng_computeTextWidth(font_id, font_height, utf8, utf8_len,
 		    word_wrap, field_width_twips, g_swf_version,
 		    left_margin_twips, right_margin_twips, indent_twips, align, ls_twips);
-		ng_setSmallTextCeilMode(0);
 		// SWF 6 and below: an embedded-font field's textWidth includes the left
 		// margin and the indent (Flash 32, regression/avm1_embed_smalltext_textwidth_v6:
 		// all 12 fields; the SWF 7 build of that movie does not). Unwrapped text
@@ -68616,14 +68638,8 @@ static int tf_runs_font_style_missing(const TFRunTable* table)
 // Device fonts (embedFonts=false) round per-glyph advances to pixel boundaries.
 static void setDeviceFontModeForMC(MovieClip* mc)
 {
-	extern void ng_setDeviceFontMode(int mode);
-	int embed = 0;
-	if (mc && mc->dynamic_props) {
-		ActionVar* ef = getProperty((ASObject*)mc->dynamic_props, "embedFonts", 10);
-		if (ef && ef->type == ACTION_STACK_VALUE_BOOLEAN && ef->data.numeric_value)
-			embed = 1;
-	}
-	ng_setDeviceFontMode(!embed);
+	ng_setDeviceFontMode(!tfUsesEmbeddedFont(mc));
+	ng_setSmallTextCeilMode(g_swf_version >= 7);
 }
 
 // Extract font/text/wrap parameters from a textfield MC into provided vars.
@@ -68747,27 +68763,6 @@ static size_t extractTextFieldParams(SWFAppContext* app_context, MovieClip* mc,
 	return utf8_len;
 }
 
-// autoSize width in twips of an input field: Flash adds 2.5 px for the caret
-// (Flash golden avm2/edittext_autosize_height_input). A device-font field is
-// sized from the unrounded advances, not from the whole-pixel ones textWidth
-// sums, and its box is a whole number of pixels: "single line" at 12 px gives 63
-// in Noto Sans (Flash golden, gnash TextField.as:1016) and 56 in Times New Roman
-// (FP32 capture of the same line). Fitted to those two; floor of the exact sum
-// fits them as well. `text_twips` is the width a dynamic field would use.
-static int tfInputAutoSizeWidth(MovieClip* mc, int text_twips, u16 font_id, u16 font_height,
-	const char* utf8, size_t len, int align, int ls_twips)
-{
-	extern void ng_setDeviceFontMode(int mode);
-	ActionVar* ef = getProperty((ASObject*) mc->dynamic_props, "embedFonts", 10);
-	if (ef != NULL && ef->type == ACTION_STACK_VALUE_BOOLEAN && ef->data.numeric_value)
-		return text_twips + 80 + 50;
-	ng_setDeviceFontMode(0);
-	int natural = ng_computeTextWidth(font_id, font_height, utf8, len, 0, 0, g_swf_version,
-		0, 0, 0, align, ls_twips);
-	setDeviceFontModeForMC(mc);
-	return (natural + 80 + 50 + 10) / 20 * 20;
-}
-
 // Apply autoSize: recalculate field width/height/x based on text content.
 // Called when text, textFormat, or autoSize property changes.
 // skip_if_empty: when set, an empty (zero-length) text leaves the field's
@@ -68851,8 +68846,7 @@ static void applyAutoSize(SWFAppContext* app_context, MovieClip* mc, int skip_if
 	// Padding: 2px gutter on each side = 80 twips total
 	int new_width_twips = tw_twips + 80;
 	if (!_as_ww && tf_is_input_type((ASObject*)mc->dynamic_props))
-		new_width_twips = tfInputAutoSizeWidth(mc, tw_twips, _as_fid, _as_fh,
-			_as_utf8, _as_len, _as_align, getLetterSpacingTwips(mc));
+		new_width_twips += ng_caretRoomTwips(_as_fid, _as_fh);
 	int new_height_twips = th_twips + 80;
 
 	// Convert twips to pixels via double (preserving Twips precision)
@@ -68875,9 +68869,12 @@ static void applyAutoSize(SWFAppContext* app_context, MovieClip* mc, int skip_if
 	int final_width_twips = (int)(mc->width * 20.0f);
 	int width_change_twips = final_width_twips - orig_width_twips;
 	if (mode == 2) {
-		// Center: split the width change equally on both sides
-		int new_x_twips = orig_x_twips - width_change_twips / 2;
+		// Center: the field reaches half its width, a whole number of twips, to
+		// each side of the old centre, so an odd width loses a twip (FP32,
+		// regression/avm1_textfield_layout_v6..v8: 34.25 px wide at "left", 34.2 here).
+		int new_x_twips = orig_x_twips + orig_width_twips / 2 - final_width_twips / 2;
 		mc->x = (float)((double)new_x_twips / 20.0);
+		if (!_as_ww) mc->width = (float)((double)(final_width_twips / 2 * 2) / 20.0);
 	} else if (mode == 3) {
 		// Right: right edge stays fixed, x moves left
 		int new_x_twips = orig_x_twips - width_change_twips;
@@ -70208,10 +70205,10 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			// `tf._ROOT` is not `_root` (gnash TextField.as:461).
 			#define GM_PATH_PROP_EQ(lit) (g_swf_version >= 7 ? strcmp(prop_name, lit) == 0 : strcasecmp(prop_name, lit) == 0)
 			if (GM_PATH_PROP_EQ("_parent")) {
-				// TextField only: own _parent override in dynamic_props wins over the
-				// native getter. Prototype._parent loses to the native getter (handled
-				// by this getter returning before falling through to the prototype walk).
-				if (MC_IS_TEXTFIELD(mc) && mc->dynamic_props != NULL) {
+				// An own _parent (see the setter) wins over the native getter.
+				// Prototype._parent loses to it (this getter returns before the
+				// prototype walk).
+				if (mc->dynamic_props != NULL) {
 					ActionVar* _po = getProperty((ASObject*) mc->dynamic_props, "_parent", 7);
 					if (_po != NULL) {
 						pushVar(app_context, _po);

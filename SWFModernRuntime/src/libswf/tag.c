@@ -9010,7 +9010,14 @@ static int tf_ww_wrap_line(const u16* cp, const float* adv, int n,
 					lfe = f;
 				}
 				line_end = lfe;
-				if (swf8) { if (line_end < 1) line_end = 1; }
+				if (swf8) {
+					if (line_end < 1) line_end = 1;
+					// Only spaces left of the cut word: they stay on its last
+					// line (ng_hang_spaces_after_break is the layout's copy).
+					int p = line_end;
+					while (p < word_end && cp[p] == ' ') p++;
+					if (p == word_end) line_end = p;
+				}
 				else if (line_end <= 1) return -1;
 			}
 			return line_end;
@@ -9477,6 +9484,15 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			const float dsc = (context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f;
 			g_tf_low_adv_ceil_q = 20.0f / dsc;
 		}
+	}
+#elif !defined(TF_NO_SMALLTEXT_PEN) && defined(MSAA_SAMPLES) && MSAA_SAMPLES > 1
+	{	// At HIGH the same whole-pixel pens, for a SmallText font, in the pixels
+		// textWidth counts (ng_outline_advance_twips): FP32's picture of
+		// regression/avm1_textfield_layout_v8 ends the right-aligned "Hello" at the
+		// field's right gutter, 2.75 px past the unrounded pens.
+		extern int g_swf_version;
+		if (g_swf_version >= 7 && !info->device_font && !info->csm_advanced && ng_font_small_text(font_idx))
+			g_tf_low_adv_ceil_q = 20.0f;
 	}
 #endif
 

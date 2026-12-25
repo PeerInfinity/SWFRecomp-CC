@@ -1,0 +1,20 @@
+num_frames = 10
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }
+
+# Golden: FP32 (Linux). Guards the whole-pixel advances of the embedded SmallText
+# font at HIGH. The budget is ours: 1,995 channels, nearly all from the device
+# text, which we do not draw for a declared face; 2,274 with exact advances.
+[image_comparisons.output]
+tolerance = 16
+max_outliers = 2100
+
+# The device lines need a face with the metrics of Times New Roman, which the
+# capture used. This is Liberation Serif (SIL OFL 1.1) cut to ASCII and renamed.
+[default_fonts]
+serif = ["Times New Roman"]
+
+[fonts.tnr]
+family = "Times New Roman"
+path = "SerifMetricSubset.ttf"
