@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T03:00:43.182192+00:00",
-    "old_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
-    "new_timestamp": "2026-12-25T04:56:27.951856+00:00",
-    "new_git_sha": "c7f7391740a8a54a28dc86503ce94ffa42acbe20",
+    "old_timestamp": "2026-12-25T04:56:27.951856+00:00",
+    "old_git_sha": "c7f7391740a8a54a28dc86503ce94ffa42acbe20",
+    "new_timestamp": "2026-12-25T06:31:48.127500+00:00",
+    "new_git_sha": "d69e2afb55d14b2d1ae4ce28538c4731413c8926",
     "partial": false,
     "same_commit": false
   },
@@ -18,49 +18,16 @@
     "new_effective_pass": 1387,
     "new_total": 1391,
     "new_pass_rate": 99.4,
-    "old_mismatched_lines": 255,
+    "old_mismatched_lines": 244,
     "new_mismatched_lines": 244,
     "increased_mismatches": 0,
-    "decreased_mismatches": 11,
+    "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 1389,
+    "unchanged": 1391,
     "added": 0,
     "removed": 0
   },
-  "changes": [
-    {
-      "test": "avm1_root",
-      "change_type": "changed",
-      "old_status": "output_mismatch",
-      "new_status": "output_mismatch",
-      "old_lines": {
-        "actual_lines": 34,
-        "expected_lines": 58,
-        "matching_lines": 18
-      },
-      "new_lines": {
-        "actual_lines": 52,
-        "expected_lines": 58,
-        "matching_lines": 18
-      }
-    },
-    {
-      "test": "sprite_dropTarget",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
-      "old_lines": {
-        "actual_lines": 21,
-        "expected_lines": 19,
-        "matching_lines": 7
-      },
-      "new_lines": {
-        "actual_lines": 21,
-        "expected_lines": 21,
-        "matching_lines": 20
-      }
-    }
-  ]
+  "changes": []
 }
