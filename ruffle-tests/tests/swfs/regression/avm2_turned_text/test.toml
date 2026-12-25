@@ -2,12 +2,8 @@ num_ticks = 1
 
 # The golden is Flash's picture. The flat field is exact; the turned ones differ by a few
 # levels where the painted field is stretched. The budgets are the measured distance.
-[[image_comparisons.output.checks]]
-tolerance = 16
-max_outliers = 3
-
-[[image_comparisons.output.checks]]
-tolerance = 64
+[image_comparisons.output]
+tolerance = 8
 max_outliers = 0
 
 [player_options]

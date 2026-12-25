@@ -6,9 +6,10 @@ num_ticks = 1
 # glyph diagonals and borders, which 4x MSAA cannot reproduce (s28
 # w1-text-glyph-aa report sec. 3-4). At tolerance 128 ours leaves 12 channels
 # (before the s28 border pen model: 219); L1 vs Flash 59857 -> 40220.
+# Equal to Flash in every pixel since s33 (scene sub-pixels, borders as strokes); the budgets above are history.
 [image_comparisons.output]
-tolerance = 128
-max_outliers = 24
+tolerance = 0
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false }

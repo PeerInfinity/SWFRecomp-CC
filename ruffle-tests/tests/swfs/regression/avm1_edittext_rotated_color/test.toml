@@ -11,9 +11,10 @@ num_ticks = 1
 # The 90-degree fields stay on the MSAA path: their glyph interior is
 # 203,51,0 (Ruffle's Fixed8 colour multiply) vs Flash's 204,51,0, 1 off,
 # under this tolerance.
+# Equal to Flash in every pixel since s33 (scene sub-pixels, borders as strokes); the budgets above are history.
 [image_comparisons.output]
-tolerance = 16
-max_outliers = 144
+tolerance = 0
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false }

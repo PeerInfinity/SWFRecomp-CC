@@ -22426,6 +22426,16 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 	};
 	if (has_bg) avm2_draw_quad(p, bg, alpha);
 	if (!has_border) return;
+	if (renderer_high_scene(context))
+	{
+		const double ox = world->a * bb[0] + world->c * bb[1] + world->tx, oy = world->b * bb[0] + world->d * bb[1] + world->ty;
+		const double ax = world->a * wpx * 20.0, ay = world->b * wpx * 20.0, cx = world->c * hpx * 20.0, cy = world->d * hpx * 20.0;
+		const float q[8] = { (float) ox, (float) oy, (float) (ox + ax), (float) (oy + ay),
+		                     (float) (ox + ax + cx), (float) (oy + ay + cy), (float) (ox + cx), (float) (oy + cy) };
+		renderer_draw_border(context, q, (float) ((bc >> 16) & 0xFF) / 255.0f, (float) ((bc >> 8) & 0xFF) / 255.0f,
+		                     (float) (bc & 0xFF) / 255.0f, (float) alpha, 0, 0);
+		return;
+	}
 	if (fabs(bbm) < 1e-6 && fabs(bcm) < 1e-6 && ba >= 0.0 && bd >= 0.0)
 	{
 		// draw_line_rect draws the box outline as a CLOSED 1px line strip
@@ -22503,15 +22513,6 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 		// the tolerance-0 rows that depend on it (edittext_border_transform
 		// .01-.03) are untouched.
 		double corner_ext = dtw / 2.0;
-		// Flash inks 3 x 3 of the 4 x 4 sub-pixels (111), which the scan can show; more of
-		// them for a field between two pixels (tag.c textfield_render_cb).
-		const double fx = (world->a * bb[0] + world->c * bb[1] + world->tx - bx) / dtw;
-		const double fy = (world->b * bb[0] + world->d * bb[1] + world->ty - by) / dtw;
-		if (!corner_missing && fabs(fx) < 0.06 && fabs(fy) < 0.06 && bw > 0.0 && renderer_high_scene(context))
-		{
-			avm2_border_rect(bx + bw, by + bh, dtw * 0.75, dtw * 0.75, bc, alpha);
-			corner_missing = 1;
-		}
 #endif
 		if (bw == 0.0 && bh > 0.0)
 		{
@@ -23794,12 +23795,8 @@ static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
 	int saved_active = g_avm2_filter_active;
 	g_avm2_filter_active = 1;
 
-	// Ruffle's filter-implied cacheAsBitmap (recheck_cache_as_bitmap) blits
-	// the cache with PixelSnapping::Always: the whole subtree moves by
-	// round(bounds.x_min) - bounds.x_min in DEVICE pixels (the bounds are
-	// taken under the stage view matrix). The cache's draw_offset is an
-	// integer, so on our device-aligned stage-sized filter layer this source
-	// translation is the whole effect (see tag.c cab_snap_delta).
+	// Flash LOW puts a filtered object's bitmap on whole px. At HIGH the object stays at its
+	// sub-pixel place (tag.c cab_snap_delta; regression/scene_edges_high).
 	Mat snapped_world = *parent_world;
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 	{
@@ -23815,26 +23812,6 @@ static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
 		snapped_world.ty += Y * q - w.ty;
 		renderer_filter_surface(renderer_filter_surface_at(X, Y));
 		renderer_lowq_box(avm2_bitmap_box(ctx, obj, ext, parent_world));   // before the snap
-	}
-#else
-	{
-		Mat own = avm2_drawn_matrix(obj, ext);
-		Mat w = mat_mul(parent_world, &own);
-		Rect acc = { 0, 0, 0, 0, 0 };
-		bounds_with_transform(ctx, obj, &w, &acc);
-		if (acc.valid)
-		{
-			double vs = (context->stage_scale > 0.0f)
-			          ? (double) context->stage_scale : 1.0;
-			double xpx = acc.xmin / 20.0 * vs, ypx = acc.ymin / 20.0 * vs;
-			// Ruffle rounds bounds.min + draw_offset (the integer floor of the
-			// filter-grown cache rect's corner); only an x.5 tie can tell the
-			// difference (tag.c filter_draw_offset_px has the derivation).
-			double ox = 0.0, oy = 0.0;
-			avm2_filter_draw_offset_px(list, n, vs, &ox, &oy);
-			snapped_world.tx += (round(xpx + ox) - ox - xpx) * 20.0 / vs;
-			snapped_world.ty += (round(ypx + oy) - oy - ypx) * 20.0 / vs;
-		}
 	}
 #endif
 	parent_world = &snapped_world;
@@ -24160,6 +24137,17 @@ static void avm2_draw_opaque_background(Avm2Context* ctx, Avm2Object* obj,
 	float w = (float) (acc.xmax - acc.xmin);
 	float h = (float) (acc.ymax - acc.ymin);
 	if (w <= 0.0f || h <= 0.0f) return;
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES > 1
+	// At HIGH Flash fills whole px, from the one that holds the least corner to the one that
+	// holds the greatest: bounds 30..203.5 x 30..370 fill 30..203 x 30..370
+	// (avm2/displayobject_getbounds_shape); a cached clip alike (tag.c cab_bg_rect_local).
+	const double q = 20.0 / (context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0);
+	const double x1 = (floor(acc.xmax / q + 1.0 / 1024.0) + 1.0) * q, y1 = (floor(acc.ymax / q + 1.0 / 1024.0) + 1.0) * q;
+	acc.xmin = floor(acc.xmin / q + 1.0 / 1024.0) * q;
+	acc.ymin = floor(acc.ymin / q + 1.0 / 1024.0) * q;
+	w = (float) (x1 - acc.xmin);
+	h = (float) (y1 - acc.ymin);
+#endif
 	uint32_t rgb = ext->opaque_bg_rgb;
 	// Transform slot 0 is identity, so these world-twips rects go straight
 	// through stage_to_ndc (same convention as avm2_render_highlight).

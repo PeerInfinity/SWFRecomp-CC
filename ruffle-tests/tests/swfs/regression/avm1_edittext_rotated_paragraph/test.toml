@@ -5,8 +5,9 @@
 # (max diff 112): the budget stays 0.
 num_ticks = 1
 
+# Equal to Flash in every pixel since s33 (scene sub-pixels, borders as strokes); the budgets above are history.
 [image_comparisons.output]
-tolerance = 128
+tolerance = 0
 max_outliers = 0
 
 [player_options]

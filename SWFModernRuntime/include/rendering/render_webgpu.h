@@ -478,6 +478,8 @@ void render_webgpu_draw_selection_box(WebGPURenderContext* context, float x, flo
 int render_webgpu_high_scan(const WebGPURenderContext* context);
 // 1 = also, the objects of a scene share their sub-pixels (HIGH_SCENE, scn_*).
 int render_webgpu_high_scene(const WebGPURenderContext* context);
+// A text field's border as Flash strokes it: p = the 4 corners of its box in twips.
+void render_webgpu_draw_border(WebGPURenderContext* context, const float p[8], float r, float g, float b, float a, u32 transform_id, u32 cxform_id);
 void render_webgpu_high_text_clip(const WebGPURenderContext* context, double scale, double t, float* v, float* size);
 void render_webgpu_hq_cached(int add);
 void render_webgpu_lowq_stroke_path(WebGPURenderContext* context, const float (*path)[3], u32 n, double decl_twips, u32 flags, u32 style, u32 vertex_count);

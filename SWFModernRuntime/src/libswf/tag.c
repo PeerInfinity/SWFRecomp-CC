@@ -4444,7 +4444,9 @@ static int cab_snap_delta(DisplayObject* obj, const float world[16],
 	// Flash-golden scroll_rect needs it. (MSAA_SAMPLES is only defaulted
 	// further down this file, hence the !defined arm.) Kill switch:
 	// SWF_CAB_HIGH_SNAP=1 restores the HIGH snap.
-	if (obj->filter_type == 0) {
+	// A FILTERED object too stays where it is: Flash blurs it at its sub-pixel place
+	// (regression/scene_edges_high; snapped, the blur was up to 18 levels off at its rim).
+	{
 		static int cab_high_snap = -1;
 		if (cab_high_snap < 0) {
 			const char* e = getenv("SWF_CAB_HIGH_SNAP");
@@ -9275,8 +9277,7 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 	// straddled rows 37/38 at half coverage). The snapped box is a stage-
 	// twip box, so it continues below as an identity-matrix field.
 	TextFieldRenderInfo tf_snapped;
-	int whole = 0;   // the box starts on a whole pixel by itself
-	(void) whole;
+	const TextFieldRenderInfo* const field = info;
 	if (info->has_matrix && !info->device_font
 	    && info->m_b == 0.0f && info->m_c == 0.0f
 	    && info->m_a > 0.0f && info->m_d > 0.0f) {
@@ -9290,7 +9291,6 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 		int unit = (info->m_a == 1.0f && info->m_d == 1.0f);
 		float stx = info->m_tx + rintf(info->m_a * info->x * 20.0f);
 		float sty = info->m_ty + rintf(info->m_d * info->y * 20.0f);
-		whole = fabsf(stx / 20.0f - rintf(stx / 20.0f)) < 0.06f && fabsf(sty / 20.0f - rintf(sty / 20.0f)) < 0.06f;
 		stx = truncf((stx + 2.0f) / 20.0f) * 20.0f;
 		sty = truncf((sty + 2.0f) / 20.0f) * 20.0f;
 		tf_snapped = *info;
@@ -9424,14 +9424,6 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 		// The background is exactly the field's bounds — Ruffle's
 		// `draw_rect(bg, create_box(width, height, x_min, y_min))`. The extra
 		// edge pixel belongs to the BORDER polyline only.
-		// A slanted border is laid over it by whole pixels (tf_border_skewed_line_rect):
-		// there it stays a pair of triangles, whose edges that rule was fitted to.
-		if (info->has_border && xform_slot != 0 && renderer_high_scene(context)
-		    && !(info->m_b == 0.0f && info->m_c == 0.0f)
-		    && !(info->m_a == 0.0f && info->m_d == 0.0f)) {
-			const float v[12] = { x, y, x + w, y, x, y + h, x + w, y, x + w, y + h, x, y + h };
-			renderer_draw_tris(context, v, 6, r, g, b, 1.0f, xform_slot, 0);
-		} else
 		renderer_draw_rect(context, x, y, w, h, r, g, b, 1.0f, xform_slot, 0);
 	}
 
@@ -9490,7 +9482,17 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 		float r = ((info->border_color >> 16) & 0xFF) / 255.0f;
 		float g = ((info->border_color >> 8) & 0xFF) / 255.0f;
 		float b = (info->border_color & 0xFF) / 255.0f;
-		if (!device_box && info->has_matrix && xform_slot != 0
+		if (!device_box && renderer_high_scene(context)) {
+			const float x0 = field->x * 20.0f, y0 = field->y * 20.0f;
+			const float x1 = x0 + field->w * 20.0f, y1 = y0 + field->h * 20.0f;
+			float p[8] = { x0, y0, x1, y0, x1, y1, x0, y1 };
+			for (int i = 0; field->has_matrix && i < 8; i += 2) {
+				const float px = p[i], py = p[i + 1];
+				p[i] = field->m_a * px + field->m_c * py + field->m_tx;
+				p[i + 1] = field->m_b * px + field->m_d * py + field->m_ty;
+			}
+			renderer_draw_border(context, p, r, g, b, 1.0f, 0, 0);
+		} else if (!device_box && info->has_matrix && xform_slot != 0
 		    && tf_border_skewed_line_rect(info, dscale, r, g, b)) {
 			// s21 w2-px-b: rotated / sheared embedded-font box — four
 			// device-space line segments, see tf_border_skewed_line_rect.
@@ -9532,14 +9534,6 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 #if MSAA_SAMPLES > 1
 			bot_w = w - bl * 0.5f;
 			rgt_h = h - 2*bt + bt * 0.5f;
-			// Flash inks 3 x 3 of the corner's 4 x 4 sub-pixels (111 of 255: Flash Player 32,
-			// avm2/edittext_autosize_align), which the scan can show. More of them for a
-			// field between two pixels: 10 to 16 (regression/avm1_edittext_border_subpixel).
-			if (whole && renderer_high_scene(context)) {
-				bot_w = w - bl;
-				rgt_h = h - 2*bt;
-				renderer_draw_rect(context, x + w - bl, y + h - bt, bl * 0.75f, bt * 0.75f, r, g, b, 1.0f, xform_slot, 0);
-			}
 #endif
 			renderer_draw_rect(context, x, y, w, bt, r, g, b, 1.0f, xform_slot, 0);            // top
 			renderer_draw_rect(context, x, y + h - bt, bot_w, bt, r, g, b, 1.0f, xform_slot, 0);   // bottom

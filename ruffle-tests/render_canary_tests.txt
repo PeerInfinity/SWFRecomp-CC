@@ -735,7 +735,7 @@ visual/filters/blur_fractional                         # 6-bit size truncation, 
 regression/avm1_attached_clip_holder_render           # h.m2 under an unaliased holder        1 cmp
 # s26 w2-edittext-border-cx: EditText under a placement cxform (corner-budgeted exporter golden); integer-twip centring.
 # tier=1
-regression/avm1_edittext_placed_cxform                 # EditText cxform, 19-ch corner budget  1 cmp
+regression/avm1_edittext_placed_cxform                 # EditText cxform, 8-ch corner budget  1 cmp
 
 # s27 w2-layer-alpha-group: LAYER clip alpha as a transparency group (alpha applied
 # once at the group composite; Flash Player 32 golden). Covers the composite-time
@@ -1048,6 +1048,7 @@ import_assets/avm1_imports_avm1                     # an imported shape, HIGH   
 regression/avm1_child_shapes_high                   # equal halves                  1 cmp
 regression/avm1_child_shapes_low                    # equal halves                  1 cmp
 regression/avm2_child_shapes_high                   # equal halves                  1 cmp
+regression/scene_edges_high                         # sub-pixels shared by objects   1 cmp
 regression/avm2_child_shapes_low                    # equal halves                  1 cmp
 regression/lowq_wide_joins_probe                    # wide round joins, LOW         1 cmp
 regression/avm1_stroke_turned_curves                # turned right angles, HIGH     1 cmp

@@ -29,10 +29,7 @@ Two SWFs from this generator (same content):
                     s3.s.f) and traces its text, so they get TextField
                     MovieClip wrappers (actionIterateTextFields / ...Glyphs)
 
-Expected PNG: Ruffle exporter 0ddd12b6a render (output.expected.png, landed
-by s26 w2-edittext-border-cx). Its 9 TL/TR/BL border-corner pixels are 3/4
-covered (Ruffle's Dx12-only emulate_line_rect); the corpus-golden rule we
-render inks them solid, so test.toml budgets exactly those 19 channels.
+Expected PNG: Flash Player 32 (s33 w4-scene-subpixels; see test.toml).
 """
 import pathlib, struct, sys
 

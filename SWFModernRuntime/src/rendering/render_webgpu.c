@@ -7393,7 +7393,7 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		LQS_ST(path[i][1], path[i][2], nx, ny);
 		if (cmd == 3.0f) { cx = nx; cy = ny; continue; }
 		double o1[2] = { 0.0, 0.0 };
-		if (lqs_snap && cmd == 2.0f && (x == nx) != (y == ny))
+		if (lqs_snap && cmd == 2.0f && (x == nx) != (y == ny) && fabs(nx - x) + fabs(ny - y) > 12.0)
 		{
 			// Exactly horizontal or vertical: the band goes to whole px.
 			if (x == nx) o1[0] = lqs_band(x) - x;
@@ -9103,9 +9103,11 @@ static int scn_soup = 0;               // it has parts that were not scanned: no
 #define SCN_RECORD scn_rec
 #define SCN_RECORD_SIZE scn_record_size()
 static int scn_on(void);
+static int scn_blur_ran = 0, scn_blurred = 0;   // a blur is in the filter layer; the next draw is that picture
 static int scn_cached = 0;             // an AVM2 or AVM1 cacheAsBitmap group is open
 static void scn_cache_open(void);
 static void scn_merge(void);
+static void scn_break(WebGPURenderContext* ctx, int first);
 static struct { const u32* rec; size_t n; int set; } scn_next;   // render_webgpu_draw_shape's draw is a scanned one
 static void scn_before(WebGPURenderContext* ctx, const u32* rec, size_t rn, u32 transform_id, u32 cxform_id);
 static void scn_after(WebGPURenderContext* ctx, const u32* rec, size_t rn, size_t offset, size_t n, u32 transform_id, u32 cxform_id);
@@ -9970,7 +9972,7 @@ void render_webgpu_hq_cached(int add)
 {
 #if MSAA_SAMPLES != 1
 #if SCN
-	if (hqs_cached == 0 && add > 0) { scn_cached = 1; scn_cache_open(); }
+	if (hqs_cached == 0 && add > 0) { if (scn_ctx != NULL) scn_break(scn_ctx, 0); scn_cached = 1; scn_cache_open(); }
 	else if (hqs_cached > 0 && hqs_cached + add <= 0) { scn_merge(); scn_cached = 0; }
 #endif
 	hqs_cached += add;
@@ -10714,15 +10716,21 @@ static void hqm_bind_draw(WebGPURenderContext* ctx)
 // ---------------------------------------------------------------------------
 enum { SCN_ONE = 0, SCN_CELL = 1, SCN_UNKNOWN = 2, SCN_KIND = 3, SCN_WRONG = 4, SCN_HELD = 8 };
 // unknown: one bit per sub-pixel. held: those show what scn_hold copied, and nothing else.
-typedef struct { u32 c[16]; u16 unknown; u8 held; } ScnCell;
+// late: c is what was painted since the target's break (scn_break) or, where the ground is not
+// known, since then; 0 = nothing yet. It lies over `base`; unknown is 0 or 0xFFFF, for the base.
+typedef struct { u32 c[16]; u32 base; u16 unknown; u8 held, late; } ScnCell;
 typedef struct
 {
 	int w, h, pad;            // px; the stage's origin is at (pad, pad)
 	int stage, dead;          // the stage, not a layer; nothing is known about it
 	u32 fill;                 // the colour it starts with
 	int foreign;              // some pixels are SCN_UNKNOWN
+	int late;                 // after the break (scn_break)
 	int mark;                 // an ALPHA child: paint of alpha 0 counts, and is stored as red 1
 	u32* px;                  // premultiplied RGBA, or the number of the cell
+	u32 *top, *base;          // late, for pixels without a cell: what was painted since the break, and the colour before it
+	int fresh[4];             // where that was
+	                          // SCN_UNKNOWN and held: base = the first of those paints, px = the later ones
 	u8* st;                   // SCN_*
 	int (*wrong)[2];          // per row: where SCN_WRONG may be set
 	int box[4];               // what was painted
@@ -10752,10 +10760,13 @@ static ScnTarget* scn_top(void) { return scn_level >= 0 && scn_level < SCN_LEVEL
 
 static void scn_box_add(ScnTarget* t, int x0, int y0, int x1, int y1)
 {
-	if (x0 < t->box[0]) t->box[0] = x0;
-	if (y0 < t->box[1]) t->box[1] = y0;
-	if (x1 > t->box[2]) t->box[2] = x1;
-	if (y1 > t->box[3]) t->box[3] = y1;
+	for (int* b = t->box; b != NULL; b = b == t->box ? t->fresh : NULL)
+	{
+		if (x0 < b[0]) b[0] = x0;
+		if (y0 < b[1]) b[1] = y0;
+		if (x1 > b[2]) b[2] = x1;
+		if (y1 > b[3]) b[3] = y1;
+	}
 }
 
 // Starts a target of w x h px. Only what was painted since the last start is cleared,
@@ -10766,14 +10777,16 @@ static void scn_start(ScnTarget* t, int w, int h, int pad, int stage)
 	const u32 c = stage ? scn_ground : 0;
 	const int same = t->px != NULL && t->w == w && t->h == h && t->fill == c;
 	t->dead = 1;
-	if (w <= 0 || h <= 0 || w > 0xFFFF || h > 0xFFFF) return;
+	if (w <= 0 || h <= 0 || w > 0x7FFF || h > 0xFFFF) return;
 	if (n > t->cap)
 	{
 		u32* p = (u32*) realloc(t->px, n * sizeof(u32));
 		if (p != NULL) t->px = p;
 		u8* s = (u8*) realloc(t->st, n);
 		if (s != NULL) t->st = s;
-		if (p == NULL || s == NULL) { t->w = 0; return; }
+		u32* o = stage ? (u32*) realloc(t->top, 2 * n * sizeof(u32)) : NULL;
+		if (o != NULL) { t->top = o; t->base = o + n; }
+		if (p == NULL || s == NULL || (stage && o == NULL)) { t->w = 0; return; }
 		t->cap = n;
 	}
 	if ((size_t) h > t->row_cap)
@@ -10799,9 +10812,10 @@ static void scn_start(ScnTarget* t, int w, int h, int pad, int stage)
 	t->w = w; t->h = h; t->pad = pad;
 	t->fill = c;
 	t->stage = stage;
-	t->mark = t->foreign = 0;
+	t->mark = t->foreign = t->late = 0;
 	t->cell_n = 0;
 	t->box[0] = w; t->box[1] = h; t->box[2] = t->box[3] = 0;
+	memcpy(t->fresh, t->box, sizeof(t->fresh));
 	t->dead = 0;
 }
 
@@ -10817,6 +10831,24 @@ static u32 scn_average(const ScnCell* e)
 	u32 lo = 0, hi = 0;   // two channels each, 12 bits are enough for a sum
 	for (int i = 0; i < 16; i++) { lo += e->c[i] & 0xFF00FFu; hi += (e->c[i] >> 8) & 0xFF00FFu; }
 	return ((lo >> 4) & 0xFF00FFu) | ((hi >> 4) & 0xFF00FFu) << 8;
+}
+
+// The one colour of a cell with a known ground.
+static u32 scn_flat(const ScnCell* e)
+{
+	const u32 c = scn_average(e);
+	return e->late ? scn_over(e->base, c, c >> 24) : c;
+}
+
+// n pixels from i on are not known any more.
+static void scn_lose(ScnTarget* t, size_t i, size_t n)
+{
+	memset(t->st + i, SCN_UNKNOWN, n);
+	t->foreign = 1;
+	if (!t->stage) return;
+	memset(t->px + i, 0, n * sizeof(u32));
+	memset(t->top + i, 0, n * sizeof(u32));
+	memset(t->base + i, 0, n * sizeof(u32));
 }
 
 static inline void scn_wrong(ScnTarget* t, int x0, int x1, int y)
@@ -10841,7 +10873,9 @@ static ScnCell* scn_cell(ScnTarget* t, size_t i)
 		t->cell = q;
 	}
 	ScnCell* e = &t->cell[t->cell_n];
-	for (int s = 0; s < 16; s++) e->c[s] = t->px[i];
+	e->late = t->late || (kind == SCN_UNKNOWN && t->stage);
+	e->base = e->late ? t->base[i] : t->px[i];
+	for (int s = 0; s < 16; s++) e->c[s] = e->late ? t->top[i] : t->px[i];
 	e->unknown = kind == SCN_UNKNOWN ? 0xFFFFu : 0;
 	e->held = (t->st[i] & SCN_HELD) != 0;
 	t->px[i] = (u32) t->cell_n++;
@@ -10854,21 +10888,25 @@ static void scn_paint_px(ScnTarget* t, int x, int y, u32 mask, ScnPaint c)
 	const size_t i = (size_t) y * t->w + x;
 	u8* st = &t->st[i];
 	const int kind = *st & SCN_KIND;
-	if (kind == SCN_UNKNOWN && (!c.solid || c.a != 255)) return;
+	if (kind == SCN_UNKNOWN && (!c.solid || (c.a != 255 && !t->stage)))
+	{
+		if (!scn_probe) scn_lose(t, i, 1);   // a copy of it is out of date
+		return;
+	}
 	if (scn_probe) { scn_probe |= kind == SCN_UNKNOWN && !(*st & SCN_HELD) ? 2 : 0; return; }
 	// The shader's cut is exact for one opaque paint over the stage's colour.
-	const int right = kind == SCN_ONE && *st == SCN_ONE && t->stage && t->px[i] == scn_ground && c.a == 255;
+	const int right = kind == SCN_ONE && *st == SCN_ONE && t->stage && t->px[i] == scn_ground && c.a == 255 && !t->late;
 	ScnCell* e = scn_cell(t, i);
 	if (e == NULL) return;
 	if (!c.solid) { e->unknown |= (u16) mask; e->held = 0; }
 	else if (c.a == 255)
 	{
-		e->unknown &= (u16) ~mask;
+		if (!e->late) e->unknown &= (u16) ~mask;
 		for (u32 m = mask; m != 0; m &= m - 1) e->c[__builtin_ctz(m)] = c.p;
 	}
 	else
 	{
-		if (e->unknown & mask) e->held = 0;
+		if (!e->late && (e->unknown & mask)) e->held = 0;
 		for (u32 m = mask; m != 0; m &= m - 1)
 		{
 			const int s = __builtin_ctz(m);
@@ -10882,13 +10920,24 @@ static void scn_paint_px(ScnTarget* t, int x, int y, u32 mask, ScnPaint c)
 // Paints the whole pixels [x0, x1) of row y.
 static void scn_paint_run(ScnTarget* t, int x0, int x1, int y, ScnPaint c)
 {
-	if (x1 <= x0 || scn_probe) return;
+	if (x1 <= x0) return;
 	u32* px = t->px + (size_t) y * t->w;
 	u8* st = t->st + (size_t) y * t->w;
-	if (!c.solid) { memset(st + x0, SCN_UNKNOWN, (size_t) (x1 - x0)); t->foreign = 1; return; }
+	if (scn_probe)
+	{
+		if (t->stage && c.solid && c.a != 255)
+			for (int x = x0; x < x1; x++) if ((st[x] & (SCN_KIND | SCN_HELD)) == SCN_UNKNOWN) { scn_probe |= 2; return; }
+		return;
+	}
+	if (!c.solid)
+	{
+		scn_lose(t, (size_t) y * t->w + x0, (size_t) (x1 - x0));
+		return;
+	}
 	if (c.a == 255)
 	{
 		for (int x = x0; x < x1; x++) px[x] = c.p;
+		if (t->late) memcpy(t->top + (size_t) y * t->w + x0, px + x0, (size_t) (x1 - x0) * sizeof(u32));
 		memset(st + x0, SCN_ONE, (size_t) (x1 - x0));
 		return;
 	}
@@ -10896,8 +10945,19 @@ static void scn_paint_run(ScnTarget* t, int x0, int x1, int y, ScnPaint c)
 	for (int x = x0; x < x1; x++)
 	{
 		const int kind = st[x] & SCN_KIND;
-		if (kind == SCN_UNKNOWN) continue;
+		if (kind == SCN_UNKNOWN && !t->stage) continue;
 		if (kind == SCN_CELL) { scn_paint_px(t, x, y, 0xFFFFu, c); continue; }
+		if (t->late || kind == SCN_UNKNOWN)
+		{
+			if (kind == SCN_UNKNOWN && !(st[x] & SCN_HELD)) continue;
+			u32* o = t->top + (size_t) y * t->w + x;
+			*o = scn_over(*o, c.p, c.a);
+			u32* b = t->base + (size_t) y * t->w + x;
+			if (kind == SCN_UNKNOWN && *b == 0) *b = c.p;
+			else px[x] = scn_over(px[x], c.p, c.a);
+			st[x] |= SCN_WRONG;
+			continue;
+		}
 		if (px[x] != from) { from = px[x]; to = scn_over(from, c.p, c.a); }
 		px[x] = to;
 		st[x] = SCN_ONE | SCN_WRONG;
@@ -11095,24 +11155,73 @@ static void scn_paint_item(ScnTarget* t, const u32* v, ScnPaint c, const HqmMask
 	if (box[2] > box[0] && !scn_probe) scn_box_add(t, box[0], box[1], box[2], box[3]);
 }
 
+// Up to the first object with a BlurFilter the sub-pixels are added up over the stage's
+// colour. From there on what is painted is added up by itself, from nothing, and laid over the
+// picture, and each bitmap (a filter's, cacheAsBitmap) ends the sum before it: what comes
+// next starts from nothing again. A layer with a blend mode does not end it. That is one level at
+// an edge. regression/scene_edges_high, Flash Player 32 (first = 1: a blur). No other
+// trigger is known: after a cached object or a glow from_shumway/acid/acid-mask,
+// visual/cache_as_bitmap/masks and visual/edittext/edittext_selection_color go on over the
+// stage's colour.
+static void scn_break(WebGPURenderContext* ctx, int first)
+{
+	ScnTarget* t = scn_top();
+	if (t == NULL || !t->stage || (!first && !t->late)) return;
+	scn_flush(ctx);
+	const size_t n = (size_t) t->w * t->h;
+	first = !t->late;
+	if (first) { memset(t->top, 0, n * sizeof(u32)); memcpy(t->base, t->px, n * sizeof(u32)); t->late = 1; }
+	const int x0 = t->fresh[0] > 0 ? t->fresh[0] : 0, x1 = t->fresh[2] < t->w ? t->fresh[2] : t->w;
+	for (int y = t->fresh[1] > 0 ? t->fresh[1] : 0; y < t->fresh[3] && y < t->h; y++)
+		for (int x = x0; x < x1; x++)
+		{
+			const size_t i = (size_t) y * t->w + x;
+			if ((t->st[i] & SCN_KIND) == SCN_CELL)
+			{
+				const ScnCell* e = &t->cell[t->px[i]];
+				if (e->unknown != 0) { scn_lose(t, i, 1); continue; }
+				t->px[i] = scn_flat(e);
+				t->st[i] = SCN_ONE;
+			}
+			else if ((t->st[i] & SCN_KIND) == SCN_UNKNOWN)
+			{
+				if (first || t->top[i] != 0) scn_lose(t, i, 1);   // the copy is older than that
+				continue;
+			}
+			t->base[i] = t->px[i];
+			t->top[i] = 0;
+		}
+	t->fresh[0] = t->w; t->fresh[1] = t->h; t->fresh[2] = t->fresh[3] = 0;
+	t->cell_n = 0;
+}
+
 // Lays the cached object over the target and starts it again.
 static void scn_merge(void)
 {
 	ScnTarget *t = scn_top(), *s = &scn_cache;
 	if (t == NULL || s->dead || s->box[2] <= s->box[0]) return;
+	const int late = t->late;
+	t->late = 0;   // the bitmap is ground (scn_break came before it)
 	for (int y = s->box[1]; y < s->box[3]; y++)
 		for (int x = s->box[0]; x < s->box[2]; x++)
 		{
 			const size_t i = (size_t) y * s->w + x;
 			const int kind = s->st[i] & SCN_KIND;
 			const ScnCell* e = kind == SCN_CELL ? &s->cell[s->px[i]] : NULL;
-			const u32 p = e != NULL ? scn_average(e) : s->px[i];
+			const u32 p = e != NULL ? scn_flat(e) : s->px[i];
 			ScnPaint c = { p, p >> 24, kind != SCN_UNKNOWN && (e == NULL || e->unknown == 0) };
 			if (c.solid && c.a == 0) continue;
 			scn_paint_run(t, x, x + 1, y, c);
 			if (c.solid && c.a == 255 && (s->st[i] & SCN_WRONG)) { t->st[i] |= SCN_WRONG; scn_wrong(t, x, x + 1, y); }
 		}
+	t->late = late;
 	scn_box_add(t, s->box[0], s->box[1], s->box[2], s->box[3]);
+	for (int y = s->box[1]; late && y < s->box[3]; y++)
+		for (int x = s->box[0]; x < s->box[2]; x++)
+		{
+			const size_t i = (size_t) y * t->w + x;
+			if ((t->st[i] & SCN_KIND) == SCN_UNKNOWN) scn_lose(t, i, 1); else t->base[i] = t->px[i];
+		}
 	scn_start(s, s->w, s->h, s->pad, 0);
 }
 
@@ -11130,6 +11239,40 @@ static void scn_cache_open(void)
 static struct { WGPUBindGroup bg; WGPUTexture t; int w, h, level, copies; } scn_held;
 
 // Sets the pixels whose colour the GPU has wrong. The pass has to be open.
+// What fs_set needs to set pixel i: its colour, over = 0; two = 1: what lies over the
+// copy, and what lies over that.
+static u32 scn_set_word(const ScnTarget* t, size_t i, u32* over, u32* two)
+{
+	*over = *two = 0;
+	const int kind = t->st[i] & SCN_KIND;
+	if (kind == SCN_UNKNOWN) { *two = 1; *over = t->px[i]; return t->base[i]; }
+	if (kind == SCN_ONE) return t->px[i];
+	const ScnCell* e = &t->cell[t->px[i]];
+	if (e->unknown == 0) return scn_flat(e);
+	if (e->late)
+	{
+		// Without a break the sub-pixels are added up over the ground's own. { red, green,
+		// bare sub-pixels }, { blue, alpha, sub-pixels of that alpha, 3 }: one alpha at a time
+		u32 r = 0, g = 0, b = 0, bare = 0, m = 0, al = 0, more = t->late != 0;
+		for (int k = 0; k < 16; k++)
+		{
+			const u32 c = e->c[k], a = c >> 24;
+			r += c & 0xFFu; g += c >> 8 & 0xFFu; b += c >> 16 & 0xFFu;
+			if (a == 0) bare++;
+			else if (a != 255) { more |= m != 0 && a != al; al = a; m++; }
+		}
+		if (!more) { *over = b | al << 12 | m << 20 | 3u << 30; return r | g << 12 | bare << 24; }
+		*two = 1;
+		return scn_average(e);
+	}
+	// { red, green, sub-pixels of the ground }, { blue, alpha, 1 }
+	u32 sum[4] = { 0 };
+	for (int k = 0; k < 16; k++)
+		if (!(e->unknown >> k & 1)) for (int j = 0; j < 4; j++) sum[j] += e->c[k] >> (8 * j) & 0xFFu;
+	*over = sum[2] | sum[3] << 12 | 1u << 31;
+	return sum[0] | sum[1] << 12 | (u32) __builtin_popcount(e->unknown) << 24;
+}
+
 static void scn_flush(WebGPURenderContext* ctx)
 {
 	static u32 (*q)[4] = NULL; static size_t cap = 0;
@@ -11144,34 +11287,26 @@ static void scn_flush(WebGPURenderContext* ctx)
 		if (x1 <= t->wrong[y][0]) continue;
 		const size_t from = n;
 		size_t p = y == last + 1 ? a : b;
-		const u32* px = t->px + (size_t) y * t->w;
 		u8* st = t->st + (size_t) y * t->w;
 		for (int x = t->wrong[y][0]; x < x1;)
 		{
 			if (!(st[x] & SCN_WRONG)) { x++; continue; }
-			const ScnCell* o = (st[x] & SCN_KIND) == SCN_CELL ? &t->cell[px[x]] : NULL;
-			u32 c = o != NULL ? scn_average(o) : px[x], over = 0;
-			if (o != NULL && o->unknown != 0)
-			{
-				// { red, green, sub-pixels of the ground }, { blue, alpha, 1 }: fs_set
-				u32 sum[4] = { 0 };
-				for (int k = 0; k < 16; k++)
-					if (!(o->unknown >> k & 1)) for (int j = 0; j < 4; j++) sum[j] += o->c[k] >> (8 * j) & 0xFFu;
-				c = sum[0] | sum[1] << 12 | (u32) __builtin_popcount(o->unknown) << 24;
-				over = sum[2] | sum[3] << 12 | 1u << 31;
-				held = 1;
-			}
+			const size_t i0 = (size_t) y * t->w;
+			u32 over, two, o2, t2;
+			const u32 c = scn_set_word(t, i0 + x, &over, &two);
+			const int same = two || over == 0;   // the same for a run
+			held |= (over | two) != 0;
 			int e = x;
 			do st[e++] &= (u8) ~SCN_WRONG;
-			while (over == 0 && e < x1 && (st[e] & SCN_WRONG) && ((st[e] & SCN_KIND) != SCN_CELL || t->cell[px[e]].unknown == 0) && ((st[e] & SCN_KIND) == SCN_CELL ? scn_average(&t->cell[px[e]]) : px[e]) == c);
+			while (same && e < x1 && (st[e] & SCN_WRONG) && scn_set_word(t, i0 + e, &o2, &t2) == c && o2 == over && t2 == two);
 			const u32 at = (u32) x | (u32) y << 16;
 			while (p < b && (q[p][0] & 0xFFFFu) < (u32) x) p++;
 			u32 (*r)[4] = hqs_grow(q, &cap, n + 1, sizeof(*q));
 			if (r == NULL) { t->dead = 1; return; }
 			q = r;
-			q[n][0] = at; q[n][1] = (u32) (e - x) | 1u << 16; q[n][2] = c; q[n][3] = over;
+			q[n][0] = at; q[n][1] = (u32) (e - x) | two << 15 | 1u << 16; q[n][2] = c; q[n][3] = over;
 			// The same as above it: that run gets longer, and goes on in this row's place.
-			if (p < b && (q[p][0] & 0xFFFFu) == (u32) x && (q[p][1] & 0xFFFFu) == (u32) (e - x) && q[p][2] == c && over == 0 && q[p][3] == 0)
+			if (p < b && (q[p][0] & 0xFFFFu) == (u32) x && (q[p][1] & 0xFFFFu) == ((u32) (e - x) | two << 15) && q[p][2] == c && same && q[p][3] == over)
 			{
 				q[n][0] = q[p][0]; q[n][1] = q[p][1] + 0x10000u;
 				q[p][1] = 0;
@@ -11239,7 +11374,8 @@ static void scn_forget(const int* box)
 			if (i < 2 ? box[i] > b[i] : box[i] < b[i]) b[i] = box[i];
 	if (b[2] <= b[0] || b[3] <= b[1]) return;
 	t->foreign = 1;
-	for (int y = b[1]; y < b[3]; y++) memset(t->st + (size_t) y * t->w + b[0], SCN_UNKNOWN, (size_t) (b[2] - b[0]));
+	for (int y = b[1]; y < b[3]; y++)
+		scn_lose(t, (size_t) y * t->w + b[0], (size_t) (b[2] - b[0]));
 	scn_box_add(t, b[0], b[1], b[2], b[3]);
 }
 
@@ -11307,8 +11443,10 @@ static void scn_hold(WebGPURenderContext* ctx)
 	scn_held.copies++;
 	for (size_t i = 0, n = (size_t) t->w * t->h; i < n; i++)
 	{
-		if ((t->st[i] & SCN_KIND) == SCN_CELL && t->cell[t->px[i]].unknown != 0) t->st[i] = SCN_UNKNOWN;   // set already
-		if ((t->st[i] & SCN_KIND) == SCN_UNKNOWN) t->st[i] = SCN_UNKNOWN | SCN_HELD;
+		if ((t->st[i] & SCN_KIND) == SCN_CELL && t->cell[t->px[i]].unknown != 0) scn_lose(t, i, 1);   // set already
+		if ((t->st[i] & SCN_KIND) != SCN_UNKNOWN) continue;
+		if (t->stage && t->top[i] != 0) scn_lose(t, i, 1);   // the copy has it
+		t->st[i] = SCN_UNKNOWN | SCN_HELD;
 	}
 }
 
@@ -11427,9 +11565,18 @@ static void scn_lay(WebGPURenderContext* ctx)
 			u32 m = 0xFFFFu;
 			if (mask != NULL) m = scn_mask_px(t, mask, x, y);
 			if (m == 0) continue;
-			if (lk == SCN_UNKNOWN || tk == SCN_UNKNOWN) { t->st[i] = SCN_UNKNOWN; t->foreign = 1; continue; }
+			if (lk == SCN_UNKNOWN || tk == SCN_UNKNOWN || (tk == SCN_CELL && t->cell[t->px[i]].late && t->cell[t->px[i]].unknown != 0)) { scn_lose(t, i, 1); continue; }
 			if (x < hit0) hit0 = x;
 			hit1 = x + 1;
+			if (e == NULL && tk == SCN_ONE && m == 0xFFFFu && t->late)
+			{
+				const u32 s = scn_row_alpha(l->px[j]);
+				if (s >> 24 == 0 && scn_how.mode != 11) continue;
+				t->px[i] = scn_blend(scn_how.mode, s, t->px[i]);
+				t->top[i] = scn_how.mode <= 2 ? scn_blend(scn_how.mode, s, t->top[i]) : t->px[i];
+				t->st[i] = SCN_ONE | SCN_WRONG;
+				continue;
+			}
 			if (e == NULL && tk == SCN_ONE && m == 0xFFFFu)
 			{
 				if (l->px[j] != s0 || t->px[i] != d0) { s0 = l->px[j]; d0 = t->px[i]; r0 = scn_blend(scn_how.mode, scn_row_alpha(s0), d0); }
@@ -11439,6 +11586,18 @@ static void scn_lay(WebGPURenderContext* ctx)
 			}
 			ScnCell* c = scn_cell(t, i);
 			if (c == NULL) return;
+			if (c->late)
+			{
+				if (e != NULL && e->unknown != 0) { scn_lose(t, i, 1); continue; }
+				for (int k = 0; k < 16; k++)
+				{
+					const u32 s = scn_row_alpha(e != NULL ? e->c[k] : l->px[j]);
+					if (!(m >> k & 1u) || (s >> 24 == 0 && scn_how.mode != 11)) continue;
+					c->c[k] = scn_blend(scn_how.mode, s, scn_how.mode <= 2 ? c->c[k] : scn_over(c->base, c->c[k], c->c[k] >> 24));
+				}
+				t->st[i] = SCN_CELL | SCN_WRONG;
+				continue;
+			}
 			for (int k = 0; k < 16; k++)
 				if (m >> k & 1u) c->c[k] = scn_blend(scn_how.mode, scn_row_alpha(e != NULL ? e->c[k] : l->px[j]), c->c[k]);
 			if ((c->unknown | (e != NULL ? e->unknown : 0)) & m) c->held = 0;
@@ -11467,7 +11626,7 @@ static void scn_before(WebGPURenderContext* ctx, const u32* rec, size_t rn, u32 
 		for (size_t i = 0; scn_probe == 1 && i < rn; i += SCN_HEAD + rec[i + 1] + 2 * (size_t) rec[i + 4])
 		{
 			const ScnPaint c = scn_paint(ctx, rec[i + 2], rec[i + 3], cxform_id);
-			if (c.solid && c.a == 255) scn_paint_item(t, rec + i, c, scn_now.mask);
+			if (c.solid && (c.a == 255 || (t->stage && c.a != 0))) scn_paint_item(t, rec + i, c, scn_now.mask);
 		}
 		const int hold = scn_probe & 2;
 		scn_probe = 0;
@@ -11488,7 +11647,7 @@ static void scn_after(WebGPURenderContext* ctx, const u32* rec, size_t rn, size_
 		return;
 	}
 	const int cached = !scn_cached && hairline_xform[(size_t) transform_id * 16 + 11] == 1.0f;
-	if (cached) scn_cache_open();
+	if (cached) { scn_break(ctx, 0); scn_cache_open(); }
 	if (cached || scn_cached) t = &scn_cache;
 	if (t->dead) { scn_target[scn_level].dead = 1; return; }
 	for (size_t i = 0; i < rn; i += SCN_HEAD + rec[i + 1] + 2 * (size_t) rec[i + 4])
@@ -11509,7 +11668,11 @@ static void scn_note_draw(WGPURenderPassEncoder p)
 	if (scn_top() == NULL || ctx->mask_capture_depth > 0) return;
 	scn_flush(ctx);
 	if (scn_last_ok == 2) scn_lay(ctx);
-	else scn_forget(scn_scissor_on ? scn_scissor : NULL);
+	else
+	{
+		if (scn_blurred) scn_break(ctx, 1);
+		scn_forget(scn_scissor_on ? scn_scissor : NULL);
+	}
 	scn_last_ok = 0;
 }
 
@@ -11555,7 +11718,7 @@ static void scn_free(void)
 	for (int i = 0; i <= SCN_LEVELS; i++)
 	{
 		ScnTarget* t = i < SCN_LEVELS ? &scn_target[i] : &scn_cache;
-		free(t->px); free(t->st); free(t->wrong); free(t->cell);
+		free(t->px); free(t->top); free(t->st); free(t->wrong); free(t->cell);
 		memset(t, 0, sizeof(*t));
 	}
 	scn_level = -1;
@@ -11574,17 +11737,27 @@ static void scn_create_pipeline(WebGPURenderContext* ctx, WGPURenderPipelineDesc
 	"@group(0) @binding(5) var<storage, read> q: array<vec4u>;\n"
 	"@group(1) @binding(0) var<uniform> stage: mat4x4f;\n"
 	"@group(3) @binding(0) var ground: texture_2d<f32>;\n"
-	"struct Out { @builtin(position) at: vec4f, @location(0) @interpolate(flat) c: vec2u };\n"
+	"struct Out { @builtin(position) at: vec4f, @location(0) @interpolate(flat) c: vec3u };\n"
 	"@vertex fn vs_set(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Out {\n"
 	"  let r = q[i];\n"
 	"  let corner = vec2u(u32(v == 1u || v == 3u || v == 4u), u32(v == 2u || v == 4u || v == 5u));\n"
-	"  let p = vec2f(vec2u(r.x & 0xFFFFu, r.x >> 16u) + corner * vec2u(r.y & 0xFFFFu, r.y >> 16u)) / stage[2].xy;\n"
-	"  return Out(vec4f(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0), r.zw);\n"
+	"  let p = vec2f(vec2u(r.x & 0xFFFFu, r.x >> 16u) + corner * vec2u(r.y & 0x7FFFu, r.y >> 16u)) / stage[2].xy;\n"
+	"  return Out(vec4f(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0), vec3u(r.zw, r.y & 0x8000u));\n"
+	"}\n"
+	"fn over(d: vec4u, c: u32) -> vec4u {\n"
+	"  let p = vec4u(c, c >> 8u, c >> 16u, c >> 24u) & vec4u(0xFFu);\n"
+	"  return select(p + ((d * (256u - p.w)) >> vec4u(8u)), d, p.w == 0u);\n"
 	"}\n"
 	"@fragment fn fs_set(in: Out) -> @location(0) vec4f {\n"
-	"  if (in.c.y == 0u) { return unpack4x8unorm(in.c.x); }\n"
-	"  let sum = vec4u(in.c.x & 0xFFFu, (in.c.x >> 12u) & 0xFFFu, in.c.y & 0xFFFu, (in.c.y >> 12u) & 0xFFFu);\n"
+	"  if (in.c.y == 0u && in.c.z == 0u) { return unpack4x8unorm(in.c.x); }\n"
 	"  let d = vec4u(round(textureLoad(ground, vec2i(in.at.xy), 0) * 255.0));\n"
+	"  if (in.c.z != 0u) { return vec4f(over(over(d, in.c.x), in.c.y)) / 255.0; }\n"
+	"  if (in.c.y >> 30u == 3u) {\n"
+	"    let p = vec3u(in.c.x & 0xFFFu, (in.c.x >> 12u) & 0xFFFu, in.c.y & 0xFFFu);\n"
+	"    let cut = (d.rgb * (256u - ((in.c.y >> 12u) & 0xFFu))) >> vec3u(8u);\n"
+	"    return vec4f(vec3f((p + d.rgb * (in.c.x >> 24u) + cut * ((in.c.y >> 20u) & 31u)) >> vec3u(4u)) / 255.0, 1.0);\n"
+	"  }\n"
+	"  let sum = vec4u(in.c.x & 0xFFFu, (in.c.x >> 12u) & 0xFFFu, in.c.y & 0xFFFu, (in.c.y >> 12u) & 0xFFFu);\n"
 	"  return vec4f((sum + d * (in.c.x >> 24u)) >> vec4u(4u)) / 255.0;\n"
 	"}\n";
 	WGPUShaderModule module = create_shader(ctx->device, wgsl, "scene_set");
@@ -12126,6 +12299,43 @@ void render_webgpu_draw_selection_box(WebGPURenderContext* ctx, float x, float y
 #endif
 	render_webgpu_draw_rect(ctx, x, y, w, h, r, g, b, 1.0f, transform_id, cxform_id);
 	g_lowq_next.path = NULL;
+}
+
+// The border of a text field, p = the corners of its box (top left, top right, bottom right,
+// bottom left) in twips. Flash strokes the box itself, 1 device px wide, round joins, clockwise
+// from the bottom left, and the stroke snaps to whole px like any other (lqs_snap). The snapped
+// legs part at the bottom right, where a round join inks 9 of 16 sub-pixels, more for a box
+// between two px (regression/avm1_edittext_border_subpixel, _rotated_color, _scaled_glyphs,
+// Flash Player 32: nothing is left of any of them).
+void render_webgpu_draw_border(WebGPURenderContext* ctx, const float p[8], float r, float g, float b, float a,
+                               u32 transform_id, u32 cxform_id)
+{
+#if MSAA_SAMPLES != 1
+	static float paths[16][5][3];   // an open group (hqs_flush) reads the path later
+	static u32 at = 0;
+	float (*path)[3] = paths[at++ % 16];
+	float soup[24][2];              // what is drawn where the scan does not take the stroke
+	const float px = 20.0f / (ctx->stage_scale > 0.0f ? ctx->stage_scale : 1.0f);
+	for (int i = 0; i < 5; i++)
+	{
+		const float* c = p + 2 * ((i + 3) & 3);
+		path[i][0] = i == 0 ? 5.0f : 2.0f;
+		path[i][1] = c[0]; path[i][2] = c[1];
+	}
+	for (int i = 0; i < 4; i++)
+	{
+		const float *f = path[i], *t = path[i + 1];
+		const float dx = t[1] - f[1], dy = t[2] - f[2], len = sqrtf(dx * dx + dy * dy);
+		const float ux = len > 0.0f ? 0.5f * px * dx / len : 0.0f, uy = len > 0.0f ? 0.5f * px * dy / len : 0.0f;
+		const float x0 = f[1] + 0.5f * px - ux, y0 = f[2] + 0.5f * px - uy, x1 = t[1] + 0.5f * px + ux, y1 = t[2] + 0.5f * px + uy;
+		const float q[6][2] = { { x0 + uy, y0 - ux }, { x1 + uy, y1 - ux }, { x1 - uy, y1 + ux },
+		                        { x0 + uy, y0 - ux }, { x1 - uy, y1 + ux }, { x0 - uy, y0 + ux } };
+		memcpy(soup[6 * i], q, sizeof(q));
+	}
+	render_webgpu_lowq_stroke_path(ctx, (const float (*)[3]) path, 5, 20.0, STROKE_FLAG_NO_HSCALE | STROKE_FLAG_NO_VSCALE, 0, 24);
+	render_webgpu_draw_tris(ctx, soup[0], 24, r, g, b, a, transform_id, cxform_id);
+	g_lowq_next.path = NULL;
+#endif
 }
 
 void render_webgpu_draw_rect_ex(WebGPURenderContext* ctx,
@@ -16098,6 +16308,9 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 	float blur_x, float blur_y, u8 quality,
 	float strength, float r, float g, float b, float a, int colorize)
 {
+#if SCN
+	scn_blur_ran = g_ext.full || !g_ext.empty;
+#endif
 	if (!ctx->renderer_ok) return;
 
 	// blur_x/blur_y arrive in the filtered object's own coordinate space, and
@@ -16269,7 +16482,13 @@ static void composite_filtered_impl(WebGPURenderContext* ctx,
 	// offset_x/y are in NDC space; tint rgba = 0 means passthrough
 	float has_tint = (tint_r != 0 || tint_g != 0 || tint_b != 0 || tint_a != 0) ? 1.0f : 0.0f;
 	float params[8] = {offset_x, offset_y, has_tint, group_alpha, tint_r, tint_g, tint_b, tint_a};
+#if SCN
+	scn_blurred = scn_blur_ran;
+#endif
 	composite_filtered_params(ctx, params);
+#if SCN
+	scn_blurred = scn_blur_ran = 0;
+#endif
 }
 
 #if MSAA_SAMPLES == 1
@@ -16394,6 +16613,9 @@ static void composite_filtered_params(WebGPURenderContext* ctx, const float para
 // copy cannot be encoded inside a render pass).
 void render_webgpu_snapshot_filter_source(WebGPURenderContext* ctx)
 {
+#if SCN
+	scn_blur_ran = 0;   // a mask's or a shadow's, not a picture
+#endif
 	if (!ctx->renderer_ok) return;
 	render_webgpu_ensure_filter_resources(ctx);
 	if (!g_ext.full)
@@ -16423,6 +16645,9 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	float c2r, float c2g, float c2b, float c2a,
 	float strength, int variant, int knockout, int composite_source)
 {
+#if SCN
+	scn_blur_ran = 0;
+#endif
 	if (!ctx->renderer_ok) return;
 	filter_ext_spoil();
 	const double gx = ceil(fabs((double) blur_off_x) * ctx->width) + 1.0, gy = ceil(fabs((double) blur_off_y) * ctx->height) + 1.0;

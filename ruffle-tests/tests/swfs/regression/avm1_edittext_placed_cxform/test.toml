@@ -1,18 +1,16 @@
 num_ticks = 1
 
-# Golden = Ruffle exporter 0ddd12b6a (HIGH quality). Every box/text/border
-# pixel is graded at tolerance 2. The 19 allowed outlier CHANNELS are 9
-# EditText border corner pixels (TL/TR/BL of each of the 3 boxes) that the
-# oracle machine drew 3/4-covered: that is Ruffle's `emulate_line_rect`
-# line-as-rect path (render/src/lines.rs; wgpu uses it on Dx12 only), whereas
-# the corpus goldens (LineStrip backends) ink those three corners solid and
-# only the bottom-right one partially — the rule tag.c::textfield_render_cb
-# follows (s20, edittext_caret_empty & 10 more at 0 outliers). Independent of
-# the colour transform; see
-# SWFRecomp-CC-history:SWFRecompDocs/plans/session26-fanout-reports/w2-edittext-border-cx-report.md.
+# Every box, text and border pixel is graded at tolerance 2.
+# Golden = Flash Player 32, HIGH, captured with the movie as the projector's root
+# (direct_shot.py; AVM1 and AVM2 give the same picture). The 8 allowed outlier CHANNELS are the
+# bottom-right border corner of the 3 boxes: Flash inks 10 of its 16 sub-pixels (95 of 255),
+# we ink 9 (111). 9 is what Flash inks when the movie runs in the capture wrapper, which the
+# goldens of avm1_edittext_{border_subpixel,scaled_glyphs,rotated_color} come from. The same
+# eight corners of gnash's shape_test are 9 there and 10 as a root (s33 w4-scene-subpixels),
+# so this is not fitted until one movie is captured both ways.
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 19
+max_outliers = 8
 
 [player_options]
 with_renderer = { optional = false }
