@@ -7227,14 +7227,15 @@ static void lowq_scan_verts(u32* dst, size_t a, size_t b, const double k[7], u32
 		}
 	}
 }
+#endif
 
+#if MSAA_SAMPLES == 1 || HIGH_SCAN
 static int lowq_scan_on(void)
 {
 	static int on = -1;
 	if (on < 0) on = lowq_scan_opt("SWF_LOWQ_SCAN", 1);
 	return on;
 }
-
 #endif
 // Device width in px of a scaled stroke. Flash works it out in whole quarter px:
 // the declared width along x and along y of v = M*(1,1), the length of that, and
@@ -7263,14 +7264,16 @@ static double lowq_scan_run_width(u32 r, const double k[7], double scale)
 	return (double) hairline_runs[r][3] * s / 20.0;
 }
 
-#if MSAA_SAMPLES == 1
+#if MSAA_SAMPLES == 1 || HIGH_SCAN
 static int lowq_scan_stroke_on(void)
 {
 	static int on = -1;
 	if (on < 0) on = lowq_scan_opt("SWF_LOWQ_SCAN_STROKE", 1);
 	return on;
 }
+#endif
 
+#if MSAA_SAMPLES == 1
 typedef struct { size_t vs, vn, a, b; } LowqItem;   // vertex run -> spans [a, b)
 
 // render_webgpu_draw_shape's pass: replaces the fill and stroke runs of a
@@ -7673,11 +7676,20 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 }
 #endif
 
-#if MSAA_SAMPLES == 1
-// BitmapData.draw() at stage quality LOW is not antialiased either (Flash
-// Player 32, avm2/bitmapdata_opaque and avm2/blend_scroll). It is painted on
-// the CPU (avm2_cpu_raster.c), which takes its spans from the same scan. The
+#if MSAA_SAMPLES == 1 || HIGH_SCAN
+// BitmapData.draw() scans as the stage does (Flash Player 32: at LOW
+// avm2/bitmapdata_opaque and avm2/blend_scroll, at both qualities
+// regression/avm2_draw_blurred_brush), at the quality the movie has set, which
+// need not be the build's. It is painted on the CPU (avm2_cpu_raster.c), which
+// takes its spans from here: whole px at LOW, quarter px with `high`. The
 // target's own pixels are the device pixels; w = local twips -> target twips.
+static int draw_scan_on(int high)
+{
+	static int on = -1;
+	if (on < 0) on = lowq_scan_opt("SWF_HIGH_SCAN", 1) != 0;
+	return lowq_scan_on() && (!high || on);
+}
+
 static void lowq_draw_begin(const double w[6], int W, int H, double k[7], double* scale)
 {
 	k[0] = w[0] / 20.0; k[1] = w[2] / 20.0; k[2] = w[4] / 20.0;
@@ -7700,19 +7712,52 @@ static int lowq_draw_pen(double w_px)
 	return W < 1 ? 1 : W;
 }
 
+// k and the clip on the 4 x 4 grid of HIGH.
+static void high_draw_grid(double k[7])
+{
+	for (int i = 0; i < 6; i++) k[i] *= 4.0;
+	lqs_x1 *= 4;
+	lqs_y1 *= 4;
+	lqs_high = 1;
+}
+
+// A stroke of w_px px; the pen of HIGH is hqs_stroke's.
+static int draw_scan_stroke(const float (*path)[3], u32 n, double x0, double y0, double w_px, int hinted, u32 style, const double k[7])
+{
+	if (!lqs_high) return lqs_stroke(path, n, x0, y0, lowq_draw_pen(w_px), style, k) && lqs_fill(1);
+	const int u = (int) floor(4.0 * w_px + 0.5);
+	int W = 0;
+	if (hinted) W = u / 4 < 1 ? 1 : u / 4;
+	else if (u <= 4) W = 1;
+	else if (u == 8) W = 2;
+	else if (u == 12) W = 3;
+	int pen = W ? 4 * W : 2 * (u / 2);
+	if (pen < 4) pen = 4;
+	lqs_snap = W;
+	lqs_snap_pts = hinted;
+	const int ok = lqs_stroke(path, n, x0, y0, pen, style & ~LQS_FULL_JOIN, k) && lqs_fill(1);
+	lqs_snap = lqs_snap_pts = 0;
+	return ok;
+}
+
 _Static_assert(sizeof(LowqSpan) == 5 * sizeof(int), "avm2_cpu_raster.c reads spans as int[5]");
 
 // The rects {x0, y0, x1, y1, 0} of a drawing-API fill (decl_twips < 0) or stroke,
-// arguments as render_webgpu_lowq_{fill,stroke}_path. -1 = keep the triangles.
-int render_webgpu_lowq_draw_path(const float (*path)[3], u32 n, int nonzero, double decl_twips, u32 flags, u32 style,
-                                 const double w[6], int W, int H, const int (**rects)[5])
+// arguments as render_webgpu_lowq_{fill,stroke}_path; high: in quarter px.
+// -1 = keep the triangles.
+int render_webgpu_draw_scan_path(const float (*path)[3], u32 n, int nonzero, double decl_twips, u32 flags, u32 style,
+                                 const double w[6], int W, int H, int high, const int (**rects)[5])
 {
 	double k[7], scale;
-	if (!lowq_scan_on() || path == NULL || n == 0 || path[0][0] != 5.0f) return -1;
+	if (!draw_scan_on(high) || path == NULL || n == 0 || path[0][0] != 5.0f) return -1;
 	lowq_draw_begin(w, W, H, k, &scale);
 	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return -1;
 	int ok;
-	if (decl_twips < 0.0) ok = lqs_path(path, n, -1, 0, k) && lqs_fill(nonzero);
+	if (decl_twips < 0.0)
+	{
+		if (high) high_draw_grid(k);
+		ok = lqs_path(path, n, -1, 0, k) && lqs_fill(nonzero);
+	}
 	else
 	{
 		const u32 f = flags & 6u;
@@ -7720,9 +7765,11 @@ int render_webgpu_lowq_draw_path(const float (*path)[3], u32 n, int nonzero, dou
 		if (f == 6u) s = k[6];
 		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
 		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
+		const double w_px = f == 0 ? stroke_scaled_px(decl_twips, k) : decl_twips * s / 20.0;
+		if (high) high_draw_grid(k);
 		ok = lowq_scan_stroke_on()
-		     && lqs_stroke(path, n, path[0][1], path[0][2], lowq_draw_pen(f == 0 ? stroke_scaled_px(decl_twips, k) : decl_twips * s / 20.0), style, k)
-		     && lqs_fill(1);
+		     && draw_scan_stroke(path, n, path[0][1], path[0][2], w_px,
+		                         (flags & STROKE_FLAG_PIXEL_HINTING) != 0, style, k);
 	}
 	if (!ok) return -1;
 	*rects = (const int (*)[5]) lqs_span;
@@ -7730,12 +7777,14 @@ int render_webgpu_lowq_draw_path(const float (*path)[3], u32 n, int nonzero, dou
 }
 
 // The same for the timeline fill or stroke run that starts at vertex `vert` of
-// the joined shape table; *run_n = its vertex count. -1 = no such run.
-int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, int H, const int (**rects)[5])
+// the joined shape table; *run_n = its vertex count, *layer = its style layer
+// (-1 = a stroke). -1 = no such run.
+int render_webgpu_draw_scan_run(u32 vert, u32* run_n, int* layer, const double w[6], int W, int H, int high,
+                                const int (**rects)[5])
 {
 #ifndef DYNAMIC_HOST
 	double k[7], scale;
-	if (!lowq_scan_on() || scan_fills == NULL) return -1;
+	if (!draw_scan_on(high) || scan_fills == NULL) return -1;
 	lowq_draw_begin(w, W, H, k, &scale);
 	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return -1;
 	int ok = 0;
@@ -7750,6 +7799,8 @@ int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, 
 	{
 		const u32* d = scan_fills[lo];
 		*run_n = d[1];
+		*layer = (int) (d[4] >> 16);
+		if (high) high_draw_grid(k);
 		ok = lqs_path(scan_paths + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) && lqs_fill((int) d[5]);
 	}
 	else if (lowq_scan_stroke_on() && hairline_run_n != 0 && scan_stroke_paths != NULL)
@@ -7764,16 +7815,19 @@ int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, 
 		if (lo >= hairline_run_n || hairline_runs[lo][0] != vert) return -1;
 		const u32* d = scan_stroke_paths[lo];
 		*run_n = hairline_runs[lo][1];
+		*layer = -1;
 		union { float f; u32 u; } x, y;
 		x.u = d[2]; y.u = d[3];
-		ok = lqs_stroke(scan_paths + d[0], d[1], x.f, y.f,
-		                lowq_draw_pen(lowq_scan_run_width(lo, k, scale)), d[4], k) && lqs_fill(1);
+		const double w_px = lowq_scan_run_width(lo, k, scale);
+		if (high) high_draw_grid(k);
+		ok = draw_scan_stroke(scan_paths + d[0], d[1], x.f, y.f, w_px,
+		                      hairline_run_flags != NULL && (hairline_run_flags[lo] & 1u), d[4], k);
 	}
 	if (!ok) return -1;
 	*rects = (const int (*)[5]) lqs_span;
 	return (int) lqs_span_n;
 #else
-	(void) vert; (void) run_n; (void) w; (void) W; (void) H; (void) rects;
+	(void) vert; (void) run_n; (void) layer; (void) w; (void) W; (void) H; (void) high; (void) rects;
 	return -1;
 #endif
 }

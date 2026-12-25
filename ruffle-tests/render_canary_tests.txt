@@ -1075,3 +1075,6 @@ regression/avm2_text_high                           # sizes, pens, turned, scale
 regression/avm2_arc_joins_high                      # exact, HIGH                   1 cmp
 regression/avm2_arc_joins_low                       # exact, LOW                    1 cmp
 regression/avm1_turned_widths_high                  # plain and hinted, HIGH        1 cmp
+# s33 w2-stage3d-tail: BitmapData.draw on Flash's 4 x 4 grid (avm2_cpu_raster.c cpu_high_flush).
+# tier=1
+regression/avm2_draw_blurred_brush                  # LOW and HIGH, six blurs      1 cmp

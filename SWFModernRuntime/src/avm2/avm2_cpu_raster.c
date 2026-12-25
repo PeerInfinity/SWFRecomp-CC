@@ -30,6 +30,7 @@
 
 #include "avm2/avm2_cpu_raster.h"
 #include "../../include/gradient_ramp.h"
+#include "../../include/stroke_snap.h"
 #ifdef SWF_AVM2
 #include <avm2/avm2_abc.h>
 #include <zlib.h>
@@ -307,7 +308,9 @@ static void cpu_spans_add(const double x[3], const double y[3])
 // pixel's top-left corner as Flash does at every quality (Flash Player 32, the map
 // of visual/filters/displacement_map and BitmapData.draw of linear, radial and focal
 // ramps; render_webgpu.c GRADIENT_INDEX_FNS).
-static uint32_t grad_color(RasterCtx* R, int px, int py)
+// part = a pixel covered in part, at HIGH: there Flash cuts the distance of a padded
+// radial ramp, the SSE one is for whole spans (regression/avm2_draw_blurred_brush).
+static uint32_t grad_color(RasterCtx* R, int px, int py, int part)
 {
 	double u;
 	int x0 = R->by_row ? g_spans.x0[py] : R->span_x0;
@@ -320,7 +323,7 @@ static uint32_t grad_color(RasterCtx* R, int px, int py)
 		gradient_radial_seek(&R->radial, x0, py, px);
 		const float D = R->radial.D > 0.0f ? R->radial.D : 0.0f, r2 = 4.0f * D;
 		if (R->style_type == 0x12 && R->spread == 0)
-			u = rint(sse_rcp(sse_rsqrt(r2 < 64.0f ? 64.0 : r2 > 1.0e6f ? 1.0e6 : r2)));
+			u = part ? floor(sqrt(r2)) : rint(sse_rcp(sse_rsqrt(r2 < 64.0f ? 64.0 : r2 > 1.0e6f ? 1.0e6 : r2)));
 		else
 		{
 			const float t = R->radial.B + sqrtf(D);
@@ -693,7 +696,7 @@ static void raster_tri_aa(RasterCtx* R,
 				straight = R->solid_argb;
 			else
 			{
-				uint32_t sampled = grad_color(R, px, py);
+				uint32_t sampled = grad_color(R, px, py, 0);
 				if (R->node_alpha < 0.999)
 				{
 					uint32_t sa = (uint32_t) (((sampled >> 24) & 0xFF)
@@ -770,7 +773,7 @@ static void raster_tri(RasterCtx* R,
 			}
 			else
 			{
-				uint32_t sampled = grad_color(R, px, py);
+				uint32_t sampled = grad_color(R, px, py, 0);
 				if (R->node_alpha < 0.999)
 				{
 					uint32_t sa = (uint32_t) (((sampled >> 24) & 0xFF)
@@ -787,13 +790,13 @@ static void raster_tri(RasterCtx* R,
 // ---------------------------------------------------------------------------
 // Entry point.
 // ---------------------------------------------------------------------------
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1 && !defined(NO_GRAPHICS)
+#if ((defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN) && !defined(NO_GRAPHICS)
 #define CPU_LOWQ_SCAN 1
-extern int render_webgpu_lowq_draw_path(const float (*path)[3], uint32_t n, int nonzero, double decl_twips,
-                                        uint32_t flags, uint32_t style, const double w[6], int W, int H,
+extern int render_webgpu_draw_scan_path(const float (*path)[3], uint32_t n, int nonzero, double decl_twips,
+                                        uint32_t flags, uint32_t style, const double w[6], int W, int H, int high,
                                         const int (**rects)[5]);
-extern int render_webgpu_lowq_draw_run(uint32_t vert, uint32_t* run_n, const double w[6], int W, int H,
-                                       const int (**rects)[5]);
+extern int render_webgpu_draw_scan_run(uint32_t vert, uint32_t* run_n, int* layer, const double w[6], int W, int H,
+                                       int high, const int (**rects)[5]);
 #endif
 
 static struct { const float (*path)[3]; unsigned n, flags, style; int nonzero; double decl; } g_lowq_path;
@@ -810,6 +813,171 @@ void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
 }
 
 #ifdef CPU_LOWQ_SCAN
+// ---------------------------------------------------------------------------
+// draw() at HIGH: render_webgpu.c's hqs_* on the CPU. The spans are on the 4 x 4
+// grid. Inside one object each of a pixel's 16 sub-pixels belongs to the topmost
+// path; the 16 premultiplied colours are averaged and cut to a whole level, and
+// the result goes over the target (Flash Player 32, regression/
+// avm2_draw_blurred_brush). A translucent path over earlier ones starts anew.
+// ---------------------------------------------------------------------------
+typedef struct { RasterCtx R; double inv[6]; size_t a, b; int run_x0, run_x1; uint32_t pm; } HighItem;
+static struct
+{
+	int open;
+	HighItem* it; int n, cap;
+	int (*rect)[4]; size_t rn, rcap;    // quarter px
+	uint16_t* own; size_t own_cap;      // the owner of each sub-pixel of a band, + 1
+} g_high;
+#define HIGH_BAND 32   // px rows composed at once
+
+// The premultiplied colour of an item at a pixel, painted as raster_tri_aa does;
+// part = other paths, or none, have some of its sub-pixels.
+static uint32_t cpu_high_shade(HighItem* e, int px, int py, int part)
+{
+	RasterCtx* R = &e->R;
+	if (R->bmp == NULL && !R->is_gradient) return e->pm;
+	if (R->bmp != NULL)
+	{
+		const double dx = 20.0 * (px + 0.5) - e->inv[4], dy = 20.0 * (py + 0.5) - e->inv[5];
+		const double sx = e->inv[0] * dx + e->inv[2] * dy, sy = e->inv[1] * dx + e->inv[3] * dy;
+		return cpu_premul(bmp_sample(R, R->ia * sx + R->ic * sy + R->itx, R->ib * sx + R->id * sy + R->ity));
+	}
+	// A span counts from its own first pixel.
+	if (e->run_x1 != px) e->run_x0 = px;
+	e->run_x1 = px + 1;
+	R->by_row = 0;
+	R->span_x0 = e->run_x0;
+	uint32_t c = grad_color(R, px, py, part);
+	if (R->node_alpha < 0.999)
+		c = (c & 0x00FFFFFFu) | (uint32_t) ((c >> 24) * R->node_alpha + 0.5) << 24;
+	return cpu_premul_ramp(c);
+}
+
+// Paints what waits.
+static void cpu_high_flush(void)
+{
+	const int n = g_high.n;
+	g_high.n = 0;
+	if (n == 0) return;
+	uint32_t* buf = g_high.it[0].R.buf;
+	const int W = g_high.it[0].R.W;
+	int x0 = INT_MAX, y0 = INT_MAX, x1 = 0, y1 = 0;
+	for (size_t i = 0; i < g_high.rn; i++)
+	{
+		const int* r = g_high.rect[i];
+		if (r[0] < x0) x0 = r[0];
+		if (r[1] < y0) y0 = r[1];
+		if (r[2] > x1) x1 = r[2];
+		if (r[3] > y1) y1 = r[3];
+	}
+	g_high.rn = 0;
+	if (x1 <= x0 || y1 <= y0) return;
+	x0 >>= 2; y0 >>= 2; x1 = (x1 + 3) >> 2; y1 = (y1 + 3) >> 2;
+	const size_t w = (size_t) (x1 - x0), stride = 4 * w, need = stride * 4 * HIGH_BAND;
+	if (g_high.own_cap < need)
+	{
+		uint16_t* p = (uint16_t*) realloc(g_high.own, need * sizeof(uint16_t));
+		if (p == NULL) return;
+		g_high.own = p;
+		g_high.own_cap = need;
+	}
+	for (int band = y0; band < y1; band += HIGH_BAND)
+	{
+		const int rows = y1 - band < HIGH_BAND ? y1 - band : HIGH_BAND;
+		memset(g_high.own, 0, stride * 4 * (size_t) rows * sizeof(uint16_t));
+		for (int i = 0; i < n; i++)
+			for (size_t j = g_high.it[i].a; j < g_high.it[i].b; j++)
+			{
+				const int* r = g_high.rect[j];
+				const int a = r[1] > 4 * band ? r[1] : 4 * band, b = r[3] < 4 * (band + rows) ? r[3] : 4 * (band + rows);
+				for (int y = a; y < b; y++)
+				{
+					uint16_t* o = g_high.own + stride * (size_t) (y - 4 * band) - 4 * x0;
+					for (int x = r[0]; x < r[2]; x++) o[x] = (uint16_t) (i + 1);
+				}
+			}
+		for (int y = 0; y < rows; y++)
+		{
+			const uint16_t* o = g_high.own + stride * 4 * (size_t) y;
+			uint32_t* row = buf + (size_t) (band + y) * W;
+			for (int i = 0; i < n; i++) g_high.it[i].run_x1 = INT_MIN;
+			for (int x = x0; x < x1; x++, o += 4)
+			{
+				uint32_t sum[4] = { 0, 0, 0, 0 };
+				uint16_t left[16];
+				int any = 0;
+				for (int s = 0; s < 4; s++) memcpy(left + 4 * s, o + stride * (size_t) s, 4 * sizeof(uint16_t));
+				for (int s = 0; s < 16; s++)
+				{
+					const uint16_t who = left[s];
+					if (who == 0) continue;
+					uint32_t k = 0;
+					for (int q = s; q < 16; q++) if (left[q] == who) { k++; left[q] = 0; }
+					const uint32_t c = cpu_high_shade(&g_high.it[who - 1], x, band + y, k < 16);
+					for (int ch = 0; ch < 4; ch++) sum[ch] += k * ((c >> (8 * ch)) & 0xFF);
+					any = 1;
+				}
+				if (!any) continue;
+				const uint32_t c = sum[0] >> 4 | sum[1] >> 4 << 8 | sum[2] >> 4 << 16 | sum[3] >> 4 << 24;
+				if (c != 0) row[x] = cpu_paint_over(row[x], c);
+			}
+		}
+	}
+}
+
+static int cpu_high_opaque(const RasterCtx* R)
+{
+	if (R->bmp != NULL || R->node_alpha < 0.999) return 0;
+	if (!R->is_gradient) return R->solid_argb >> 24 == 255;
+	const uint8_t* ramp = R->ramp != NULL ? R->ramp : cpu_gradient_table()[R->style_id * 256];
+	for (int i = 0; i < 256; i++) if (ramp[4 * i + 3] != 255) return 0;
+	return 1;
+}
+
+// Takes a path's spans; over = they may lie on those of the paths before.
+// 0 = no memory, or a singular matrix.
+static int cpu_high_add(const RasterCtx* R, const int (*rects)[5], int n, const double w[6], int over)
+{
+	const double det = w[0] * w[3] - w[1] * w[2];
+	if (det == 0.0) return 0;
+	if (g_high.n != 0 && (g_high.n == 0xFFFE || g_high.it[0].R.buf != R->buf || (over && !cpu_high_opaque(R)))) cpu_high_flush();
+	if (g_high.n == g_high.cap)
+	{
+		const int cap = g_high.cap ? 2 * g_high.cap : 16;
+		HighItem* p = (HighItem*) realloc(g_high.it, (size_t) cap * sizeof(HighItem));
+		if (p == NULL) return 0;
+		g_high.it = p;
+		g_high.cap = cap;
+	}
+	if (g_high.rcap < g_high.rn + (size_t) n)
+	{
+		const size_t cap = 2 * (g_high.rn + (size_t) n);
+		void* p = realloc(g_high.rect, cap * sizeof(*g_high.rect));
+		if (p == NULL) return 0;
+		g_high.rect = p;
+		g_high.rcap = cap;
+	}
+	HighItem* e = &g_high.it[g_high.n];
+	e->R = *R;
+	e->inv[0] = w[3] / det; e->inv[1] = -w[1] / det;
+	e->inv[2] = -w[2] / det; e->inv[3] = w[0] / det;
+	e->inv[4] = w[4]; e->inv[5] = w[5];
+	e->pm = R->bmp == NULL && !R->is_gradient ? cpu_premul(R->solid_argb) : 0;
+	e->a = g_high.rn;
+	for (int i = 0; i < n; i++)
+	{
+		int* r = g_high.rect[g_high.rn];
+		r[0] = rects[i][0] > 0 ? rects[i][0] : 0;
+		r[1] = rects[i][1] > 0 ? rects[i][1] : 0;
+		r[2] = rects[i][2] < 4 * R->W ? rects[i][2] : 4 * R->W;
+		r[3] = rects[i][3] < 4 * R->H ? rects[i][3] : 4 * R->H;
+		if (r[2] > r[0] && r[3] > r[1]) g_high.rn++;
+	}
+	e->b = g_high.rn;
+	g_high.n++;
+	return 1;
+}
+
 // Paints pixel rects {x0, y0, x1, y1, unused} with R; w maps local twips -> target twips.
 static void cpu_lowq_rects(RasterCtx* R, const int (*rects)[5], int n, const double w[6])
 {
@@ -851,17 +1019,22 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 	const float (*cd)[4] = cpu_color_table();
 	uint32_t span_style = 0, span_packed = 0;
 	int span_rows = 0;
+	double bb[4] = { 1e30, 1e30, -1e30, -1e30 };
 	if (g_cpu_aa)
 	{
-		double bb[4] = { 1e30, 1e30, -1e30, -1e30 };
 		for (uint32_t j = vert_offset; j < vert_offset + vert_count; j++)
 		{
 			double x = (double) bits_to_f(sd[j][0]), y = (double) bits_to_f(sd[j][1]);
 			double d[2] = { (wa * x + wc * y + wtx) / 20.0, (wb * x + wd * y + wty) / 20.0 };
 			cpu_aa_grow_pt(bb, d[0], d[1]);
 		}
+#ifndef CPU_LOWQ_SCAN
 		cpu_aa_begin(buf, W, H, bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0);
+#endif
 	}
+#ifdef CPU_LOWQ_SCAN
+	int last_layer = -1;
+#endif
 	for (uint32_t t = 0; t + 3 <= vert_count; t += 3)
 	{
 		uint32_t i0 = vert_offset + t;
@@ -876,15 +1049,23 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 		if (style_type != 0x00u && !is_grad && !is_bmp) continue;
 
 #ifdef CPU_LOWQ_SCAN
-		// A LOW draw() paints the whole run that starts here from its path.
+		// The whole run that starts here is painted from its path.
 		const double w[6] = { wa, wb, wc, wd, wtx, wty };
 		const int (*rects)[5] = NULL;
 		uint32_t run_n = 0;
-		int rect_n = g_cpu_aa ? -1 : render_webgpu_lowq_draw_run(i0, &run_n, w, W, H, &rects);
+		int layer = -1;
+		int rect_n = render_webgpu_draw_scan_run(i0, &run_n, &layer, w, W, H, g_cpu_aa, &rects);
 		if (t + run_n > vert_count) rect_n = -1;
 		#define CPU_PAINT() do { \
-			if (rect_n >= 0) { cpu_lowq_rects(&R, rects, rect_n, w); t += run_n - 3; } \
-			else raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2]); } while (0)
+			if (rect_n >= 0 && !g_cpu_aa) { cpu_lowq_rects(&R, rects, rect_n, w); t += run_n - 3; } \
+			else if (rect_n >= 0 && (cpu_aa_end(), cpu_high_add(&R, rects, rect_n, w, layer < 0 || layer != last_layer))) \
+			{ last_layer = layer; t += run_n - 3; } \
+			else \
+			{ \
+				if (g_cpu_aa && g_aa_plane.samples == NULL) \
+				{ cpu_high_flush(); cpu_aa_begin(buf, W, H, bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0); } \
+				raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2]); \
+			} } while (0)
 #else
 		#define CPU_PAINT() raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2])
 #endif
@@ -1024,6 +1205,9 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 	}
 	#undef CPU_PAINT
 	cpu_aa_end();
+#ifdef CPU_LOWQ_SCAN
+	cpu_high_flush();
+#endif
 }
 
 // T4 Part B — rasterize an explicit runtime triangle list with a fill
@@ -1079,20 +1263,26 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 	}
 
 #ifdef CPU_LOWQ_SCAN
-	if (!g_cpu_aa && g_lowq_path.path != NULL)
+	if (g_lowq_path.path != NULL)
 	{
 		const double w[6] = { wa, wb, wc, wd, wtx, wty };
 		const int (*rects)[5] = NULL;
-		const int n = render_webgpu_lowq_draw_path(g_lowq_path.path, g_lowq_path.n, g_lowq_path.nonzero,
+		const int n = render_webgpu_draw_scan_path(g_lowq_path.path, g_lowq_path.n, g_lowq_path.nonzero,
 		                                           g_lowq_path.decl, g_lowq_path.flags, g_lowq_path.style,
-		                                           w, W, H, &rects);
+		                                           w, W, H, g_cpu_aa, &rects);
 		g_lowq_path.path = NULL;
-		if (n >= 0)
+		if (n >= 0 && !g_cpu_aa)
 		{
 			cpu_lowq_rects(&R, rects, n, w);
 			return;
 		}
+		if (n >= 0 && cpu_high_add(&R, rects, n, w, 1))
+		{
+			if (!g_high.open) cpu_high_flush();
+			return;
+		}
 	}
+	cpu_high_flush();
 #endif
 	g_lowq_path.path = NULL;
 	if (g_cpu_aa)
@@ -1297,4 +1487,14 @@ void avm2_cpu_raster_textbox(uint32_t* buf, int W, int H, int transparent,
 			if (lx < x || lx >= x + w || ly < y || ly >= y + h) continue;
 			cpu_box_px(buf, W, H, transparent, px, py, bg_pm);
 		}
+}
+
+void avm2_cpu_raster_group(int open)
+{
+#ifdef CPU_LOWQ_SCAN
+	if (!open) cpu_high_flush();
+	g_high.open = open;
+#else
+	(void) open;
+#endif
 }

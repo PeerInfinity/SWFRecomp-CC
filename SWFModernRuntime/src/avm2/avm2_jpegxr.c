@@ -367,9 +367,9 @@ done:
 	return rgba;
 }
 
-// render/src/atf.rs ATFTexture::from_bytes, reading face 0 / mip 0 only.
+// render/src/atf.rs ATFTexture::from_bytes, reading one level of face 0.
 int avm2_atf_jxr_decode(const uint8_t* b, size_t len, uint32_t w, uint32_t h,
-                        uint8_t** out_rgba)
+                        uint32_t level, uint8_t** out_rgba)
 {
 	*out_rgba = NULL;
 	if (b == NULL || len < 3 || memcmp(b, "ATF", 3) != 0) return 0;
@@ -394,10 +394,11 @@ int avm2_atf_jxr_decode(const uint8_t* b, size_t len, uint32_t w, uint32_t h,
 	// (u24 | u32be length, payload) records.
 	const uint8_t* rec[4];
 	size_t rec_n[4];
-	int want = (format == 0 || format == 1) ? 1 : (format == 4) ? 4 : 0;
+	const uint32_t want = (format == 0 || format == 1) ? 1 : (format == 4) ? 4 : 0;
 	if (want == 0) return 0;
-	for (int r = 0; r < want; r++)
+	for (uint32_t i = 0; i < want * (level + 1); i++)
 	{
+		const int r = (int) (i % want);
 		size_t n;
 		if (version == 0)
 		{
@@ -418,6 +419,8 @@ int avm2_atf_jxr_decode(const uint8_t* b, size_t len, uint32_t w, uint32_t h,
 		p += n;
 	}
 
+	w = (w >> level) > 0 ? w >> level : 1;
+	h = (h >> level) > 0 ? h >> level : 1;
 	uint8_t* rgba = (want == 1)
 		? atf_jxr_rgba(rec[0], rec_n[0], w, h)
 		: atf_compressed_alpha(rec[0], rec_n[0], rec[1], rec_n[1],
@@ -438,9 +441,9 @@ int avm2_jxr_decode_rgba(const uint8_t* data, size_t len,
 }
 
 int avm2_atf_jxr_decode(const uint8_t* atf, size_t len, uint32_t w, uint32_t h,
-                        uint8_t** out_rgba)
+                        uint32_t level, uint8_t** out_rgba)
 {
-	(void) atf; (void) len; (void) w; (void) h;
+	(void) atf; (void) len; (void) w; (void) h; (void) level;
 	*out_rgba = NULL;
 	return 0;
 }

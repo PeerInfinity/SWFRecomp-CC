@@ -53,6 +53,7 @@
 #ifndef AVM2_BITMAP_KERNELS_ONLY
 #include <perlin_noise.h>
 #include <pixel_dissolve.h>
+#include "../../include/stroke_snap.h"   // HIGH_SCAN
 #endif
 
 #include <avm2/avm2_gc.h>
@@ -3092,19 +3093,24 @@ static int bd_draw_turned(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Object* 
 	return 1;
 }
 
-// draw() at quality=LOW moves every level of the display list to whole pixels,
-// as the stage does (avm2_lowq_tsnap). n = the child's world matrix (twips), w =
-// its parent's, NULL for the object drawn.
-static void bd_lowq_tsnap(double n[6], const double* w)
+// draw() at LOW moves every level of the display list to whole pixels, as the stage
+// does (tag.c lowq_tsnap_delta_px, whose LOW arm this is: here the quality is known
+// only at run time). n = the child's world matrix (twips), w = its parent's, NULL for
+// the object drawn. Not at HIGH: a gradient's place is cut there, not rounded
+// (gradient_object_snap), and what Flash does to the outline is not captured.
+static void bd_tsnap(double n[6], const double* w)
 {
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1 && !defined(NO_GRAPHICS)
+#if ((defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN) && !defined(NO_GRAPHICS)
 	extern int lowq_tsnap_on(void);   // tag.c
-	extern double lowq_tsnap_delta_px(double t, double o, int have_o);
 	const int aa = avm2_cpu_raster_set_aa(0);
 	avm2_cpu_raster_set_aa(aa);
 	if (aa || !lowq_tsnap_on()) return;
 	for (int i = 4; i < 6; i++)
-		n[i] += 20.0 * lowq_tsnap_delta_px(n[i] / 20.0, w != NULL ? w[i] / 20.0 : 0.0, 1);
+	{
+		if (!(fabs(n[i]) < 1.0e8)) continue;
+		const double o = w != NULL ? nearbyint(w[i]) / 20.0 : 0.0, at = o == nearbyint(o) ? o : 0.0;
+		n[i] = 20.0 * (at + nearbyint(nearbyint((n[i] / 20.0 - at) * 1280.0) / 1280.0));
+	}
 #else
 	(void) n; (void) w;
 #endif
@@ -3163,7 +3169,7 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 			double n[6] = { wa * sa + wc * sb, wb * sa + wd * sb,
 			                wa * sc + wc * sd, wb * sc + wd * sd,
 			                wa * stx + wc * sty + wtx, wb * stx + wd * sty + wty };
-			bd_lowq_tsnap(n, world);
+			bd_tsnap(n, world);
 			const Avm2W3 saved_w3 = g_bd_w3;
 			if (g_bd_w3.on || sext->is_3d) bd_3d_child(sext, world, n);
 			bd_draw_shape_walk(ctx, dst, bst, n[0], n[1], n[2], n[3], n[4], n[5],
@@ -3188,7 +3194,7 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		double n[6] = { wa * ca + wc * cb, wb * ca + wd * cb,
 		                wa * cc + wc * cd, wb * cc + wd * cd,
 		                wa * ctx_ + wc * cty + wtx, wb * ctx_ + wd * cty + wty };
-		bd_lowq_tsnap(n, world);
+		bd_tsnap(n, world);
 		const Avm2W3 saved_w3 = g_bd_w3;
 		if (g_bd_w3.on || cext->is_3d) bd_3d_child(cext, world, n);
 		double calpha = alpha * ((double) cext->alpha_fixed8 / 256.0);
@@ -3451,8 +3457,8 @@ static Avm2Value bd_draw(Avm2Activation* act)
 	{
 		// draw() renders at the stage's quality at that moment, aliased at LOW;
 		// drawWithQuality's 7th arg names its own.
-		extern int avm2_stage_quality_is_low(void);   // avm2_display.c
-		int draw_aa = !avm2_stage_quality_is_low();
+		extern int avm2_stage_draws_low(void);   // avm2_display.c
+		int draw_aa = !avm2_stage_draws_low();
 		if (arg_present(act, 6) && act->args[6].kind != AVM2_VALUE_NULL)
 		{
 			const Avm2String* qs = avm2_coerce_to_string(ctx, act->args[6]);
@@ -3480,7 +3486,7 @@ static Avm2Value bd_draw(Avm2Activation* act)
 			g_bd_cx.a[2] = bo; g_bd_cx.a[3] = ao;
 		}
 		double root[6] = { ma, mb, mc, md, mtx * 20.0, mty * 20.0 };
-		bd_lowq_tsnap(root, NULL);
+		bd_tsnap(root, NULL);
 		// At LOW the matrix's own translation is cut toward zero to a whole px for the
 		// paint (regression/avm2_gradient_focal_steps: 0.9 and -0.9 both paint as 0).
 		if (!draw_aa) avm2_cpu_raster_set_paint_shift(trunc(mtx) - root[4] / 20.0, trunc(mty) - root[5] / 20.0);

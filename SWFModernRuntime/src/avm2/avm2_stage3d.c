@@ -287,7 +287,10 @@ typedef struct Avm2Context3DExt
 	// setRenderToTexture's target, as a GC-visible edge: S3dBackend.rtt_tex
 	// points into this object's ext, so it must outlive the RTT pass.
 	Avm2Object* rtt_obj;
+	uint8_t disposed;
 } Avm2Context3DExt;
+
+#define S3D_MIPS 16   // more than a texture of 16384 px has
 
 // TextureBase and its three concrete subclasses share one ext (the display-ext
 // "one struct for the whole ladder" idiom). `format` is the *original*
@@ -306,13 +309,20 @@ typedef struct Avm2Texture3DExt
 	// black, which is what a freshly created wgpu texture samples as.
 	uint32_t* texels;
 	uint32_t layers;
+	// Levels 1, 2, ... of all layers, one after the other (s3d_mip_at); bit f of
+	// mip_have[k]: level k of face f was uploaded. The GPU backend samples them.
+	uint32_t* mips;
+	uint8_t mip_have[S3D_MIPS];
+	uint32_t res_slot;                  // s3d_res_add
 	// GPU backend (s3g_sync_texture): the texture, a 2D view of layer 0, a cube
-	// view; the encoder that last used it; a number no other texture has.
+	// view; the encoder that last used it; a number no other view has.
 	void* g_tex;
 	void* g_view;
 	void* g_cube;
 	uint32_t g_serial, g_id;
 	uint8_t g_dirty;                    // `texels` is newer than g_tex
+	uint8_t g_room, g_levels;           // levels g_tex has, levels the views show
+	uint16_t g_mip_dirty;               // bit k: level k is newer than g_tex
 } Avm2Texture3DExt;
 
 typedef struct Avm2Buffer3DExt
@@ -329,6 +339,8 @@ typedef struct Avm2Buffer3DExt
 	void* g_buf;
 	uint32_t g_words, g_serial;
 	uint32_t g_lo, g_hi;
+	uint32_t res_slot;         // s3d_res_add
+	uint8_t disposed;
 } Avm2Buffer3DExt;
 
 typedef struct Avm2Program3DExt
@@ -347,11 +359,14 @@ typedef struct Avm2Program3DExt
 	uint8_t fs_have[8];
 	uint8_t fs_wrap[8];
 	uint8_t fs_filter[8];
+	uint8_t fs_mip[8];
 	// Bit i = the VERTEX program reads va<i> (directly or as an indirect index
 	// register): naga_agal builder.rs get_vertex_input, whose
 	// MissingVertexAttributeData makes drawTriangles skip the draw.
 	uint8_t va_read_mask;
 	void* g_prog;              // GPU backend: S3gProgram, built at the first draw
+	uint32_t res_slot;         // s3d_res_add
+	uint8_t disposed;
 } Avm2Program3DExt;
 
 static Avm2Class* g_stage3d_class;
@@ -485,6 +500,10 @@ int avm2_geom_matrix3d_read(Avm2Object* o, double* out);
 #define S3D_WRAP_REPEAT_U_CLAMP_V 3
 #define S3D_FILTER_NEAREST 0
 #define S3D_FILTER_LINEAR  1
+// The mipmap field of an AGAL sampler (Adobe's AGALMiniAssembler).
+#define S3D_MIP_NONE    0
+#define S3D_MIP_NEAREST 1
+#define S3D_MIP_LINEAR  2
 
 // The two string tables spell these in their own orders; translate once.
 static const uint8_t S3D_WRAP_FROM_SPELLING[4] =
@@ -529,8 +548,8 @@ struct S3dBackend
 	float* depth;               // w*h*samples
 	uint32_t* front;            // w*h ARGB8888, resolved at present()
 
-	// Ruffle defers a clear to the render pass opened by the NEXT draw, and
-	// present() drops an unconsumed one (mod.rs:206-227, 1221-1242).
+	// A clear waits for the render pass of the next draw. s3d_land_clear does it
+	// when there is none. (Ruffle drops it: mod.rs:206-227, 1221-1242.)
 	uint8_t pending_clear;
 	float clear_rgba[4];
 	float clear_depth;
@@ -574,6 +593,7 @@ struct S3dBackend
 	// BOTH setSamplerStateAt and setProgram (see s3d_apply_program_samplers).
 	uint8_t samp_wrap[S3D_ATTRS];
 	uint8_t samp_filter[S3D_ATTRS];
+	uint8_t samp_mip[S3D_ATTRS];
 
 	// ---- render-to-texture (context_3d mod.rs SetRenderToTexture) --------
 	// While rtt_tex != NULL the draw target fields above (w/h/samples/color/
@@ -634,6 +654,7 @@ static S3dBackend* s3d_backend(Avm2Context* ctx, Avm2Context3DExt* e)
 {
 	if (e == NULL) return NULL;
 	if (e->be != NULL) return e->be;
+	if (e->disposed) return NULL;
 	S3dBackend* be = (S3dBackend*) heap_alloc(ctx->app, sizeof(S3dBackend));
 	if (be == NULL) return NULL;
 	memset(be, 0, sizeof(*be));
@@ -670,11 +691,60 @@ static S3dBackend* s3d_backend(Avm2Context* ctx, Avm2Context3DExt* e)
 
 // Back the buffer with `words` 32-bit words, zeroed. A buffer big enough to
 // be implausible is left unbacked (the draw then renders nothing).
+// The size of level k, and where it starts in `mips` for a face.
+static uint32_t s3d_mip_size(uint32_t n, uint32_t k) { return (n >> k) > 0 ? n >> k : 1; }
+
+static size_t s3d_mip_at(const Avm2Texture3DExt* t, uint32_t k, uint32_t face)
+{
+	size_t at = 0;
+	for (uint32_t i = 1; i < k; i++)
+		at += (size_t) s3d_mip_size(t->width, i) * s3d_mip_size(t->height, i) * (t->is_cube ? 6 : 1);
+	return at + (size_t) face * s3d_mip_size(t->width, k) * s3d_mip_size(t->height, k);
+}
+
+// The number of levels down to 1 x 1.
+static uint32_t s3d_mip_count(const Avm2Texture3DExt* t)
+{
+	uint32_t n = 1, m = t->width > t->height ? t->width : t->height;
+	while (n < S3D_MIPS && (m >> n) > 0) n++;
+	return n;
+}
+
+// Storage for level k >= 1 of a face, marked as uploaded; NULL = no such level.
+static uint32_t* s3d_mip_texels(Avm2Context* ctx, Avm2Texture3DExt* t, uint32_t k, uint32_t face)
+{
+	const uint32_t n = s3d_mip_count(t);
+	if (t->width == 0 || t->height == 0 || k < 1 || k >= n || face >= (t->is_cube ? 6u : 1u)) return NULL;
+	if (t->mips == NULL)
+	{
+		const size_t all = s3d_mip_at(t, n, 0);
+		if (all > (1u << 26)) return NULL;
+		t->mips = (uint32_t*) heap_alloc(ctx->app, all * 4);
+		if (t->mips == NULL) return NULL;
+		memset(t->mips, 0, all * 4);
+	}
+	t->mip_have[k] |= (uint8_t) (1u << face);
+	t->g_mip_dirty |= (uint16_t) (1u << k);
+	return t->mips + s3d_mip_at(t, k, face);
+}
+
+// The levels a sampler may use: the unbroken run from level 0. Flash wants the
+// whole chain (error #3700, "All miplevels are required when mipmapping is
+// enabled"); a movie that leaves it out gets what there is.
+static uint32_t s3d_mip_ready(const Avm2Texture3DExt* t)
+{
+	const uint8_t all = t->is_cube ? 0x3F : 1;
+	uint32_t n = 1;
+	while (n < S3D_MIPS && t->mip_have[n] == all) n++;
+	return n;
+}
+
 static void s3d_buffer_alloc(Avm2Context* ctx, Avm2Buffer3DExt* e,
                              uint64_t words)
 {
 	if (e->words != NULL) { heap_free(ctx->app, e->words); e->words = NULL; }
 	e->word_count = 0;
+	if (e->disposed) return;
 	if (words == 0 || words > (1u << 26)) return;
 	e->words = (uint32_t*) heap_alloc(ctx->app, (size_t) words * 4);
 	if (e->words == NULL) return;
@@ -1586,12 +1656,22 @@ static void s3d_raster_draw(S3dBackend* be, const uint8_t* fcode,
 	}
 }
 
+// A clear that no draw has followed, before the target changes or is shown. Adobe:
+// present() "makes the results of all rendering operations since the last
+// present() call visible"; a movie that only clears and presents shows the colour
+// in Flash (community.openfl.org/t/1929). No capture: the oracle has no Stage3D.
+static void s3d_land_clear(S3dBackend* be)
+{
+	if (be->pending_clear && be->w != 0 && be->h != 0) s3d_apply_pending_clear(be);
+}
+
 // present(): resolve the back buffer to the front one. Per sample, store
 // round(clamp(c,0,1)*255); the resolve is floor(mean) (w1 report §4.4). The
 // composite is opaque (ColorWrites::COLOR), so the front buffer's alpha is
 // forced to 255 and the RGB is left un-premultiplied-equivalent.
 static void s3d_present(S3dBackend* be)
 {
+	s3d_land_clear(be);
 #if defined(USE_WEBGPU)
 	if (be->gpu != NULL) { s3g_present(be); return; }
 #endif
@@ -1681,7 +1761,7 @@ typedef struct S3gState
 	uint32_t uused;
 	uint32_t vc_off, vc_regs, fc_off, fc_regs;   // the newest uploaded constants
 
-	WGPUSampler samplers[4][6];
+	WGPUSampler samplers[4][6][3];               // wrap, filter, mipmap
 	WGPUTexture none_tex;                        // six 1x1 transparent layers
 	WGPUTextureView none_2d, none_cube;
 
@@ -1987,8 +2067,10 @@ static void s3g_body(S3gText* t, const uint8_t* b, uint32_t len, const S3gScan* 
 		case 0x28:
 		{
 			uint32_t reg = (uint32_t) (s2 & 0xFFFF);
-			snprintf(e, sizeof e, "textureSample(x%u, s%u, (%s).%s)", reg, reg, A,
-			         (s->texcube & (1u << reg)) ? "xyz" : "xy");
+			const char* at = (s->texcube & (1u << reg)) ? "xyz" : "xy";
+			const int bias = (int8_t) ((s2 >> 16) & 0xFF);   // the LOD bias, in eighths
+			if (bias == 0) snprintf(e, sizeof e, "textureSample(x%u, s%u, (%s).%s)", reg, reg, A, at);
+			else snprintf(e, sizeof e, "textureSampleBias(x%u, s%u, (%s).%s, %.3f)", reg, reg, A, at, bias / 8.0);
 			break;
 		}
 		case 0x29: cmp = ">="; break;
@@ -2132,30 +2214,42 @@ static WGPUCommandEncoder s3g_encoder(S3gState* g)
 static void s3g_retire(S3gState* g, uint32_t last_use)
 { if (g->enc != NULL && last_use == g->serial) s3g_flush(g); }
 
-static WGPUTexture s3g_make_texture(S3gState* g, uint32_t w, uint32_t h, uint32_t layers,
-                                    uint32_t samples, WGPUTextureFormat fmt, WGPUTextureUsage usage)
+// Textures, buffers and programs of the movie that hold GPU objects
+// (SWF_STAGE3D_LIVE=1 prints them at each present).
+static int g_s3g_live[3];
+
+static WGPUTexture s3g_make_mip_texture(S3gState* g, uint32_t w, uint32_t h, uint32_t layers, uint32_t levels,
+                                        uint32_t samples, WGPUTextureFormat fmt, WGPUTextureUsage usage)
 {
 	WGPUTextureDescriptor d = { 0 };
 	d.label = S3G_LABEL("stage3d");
 	d.dimension = WGPUTextureDimension_2D;
 	d.size = (WGPUExtent3D){ w, h, layers };
 	d.format = fmt;
-	d.mipLevelCount = 1;
+	d.mipLevelCount = levels;
 	d.sampleCount = samples;
 	d.usage = usage;
 	return wgpuDeviceCreateTexture(g->dev, &d);
 }
 
-static WGPUTextureView s3g_make_view(WGPUTexture tex, WGPUTextureViewDimension dim,
-                                     uint32_t base, uint32_t layers)
+static WGPUTexture s3g_make_texture(S3gState* g, uint32_t w, uint32_t h, uint32_t layers,
+                                    uint32_t samples, WGPUTextureFormat fmt, WGPUTextureUsage usage)
+{ return s3g_make_mip_texture(g, w, h, layers, 1, samples, fmt, usage); }
+
+static WGPUTextureView s3g_make_mip_view(WGPUTexture tex, WGPUTextureViewDimension dim,
+                                         uint32_t base, uint32_t layers, uint32_t levels)
 {
 	WGPUTextureViewDescriptor d = { 0 };
 	d.dimension = dim;
 	d.baseArrayLayer = base;
 	d.arrayLayerCount = layers;
-	d.mipLevelCount = 1;
+	d.mipLevelCount = levels;
 	return wgpuTextureCreateView(tex, &d);
 }
+
+static WGPUTextureView s3g_make_view(WGPUTexture tex, WGPUTextureViewDimension dim,
+                                     uint32_t base, uint32_t layers)
+{ return s3g_make_mip_view(tex, dim, base, layers, 1); }
 
 static void s3g_drop_view(WGPUTextureView* v)
 { if (*v != NULL) { wgpuTextureViewRelease(*v); *v = NULL; } }
@@ -2205,11 +2299,12 @@ static void s3g_target_make(S3gState* g, S3gTarget* t, uint32_t w, uint32_t h, u
 	}
 }
 
-static WGPUSampler s3g_sampler(S3gState* g, uint8_t wrap, uint8_t filter)
+static WGPUSampler s3g_sampler(S3gState* g, uint8_t wrap, uint8_t filter, uint8_t mip)
 {
 	if (wrap > 3) wrap = 0;
 	if (filter > 5) filter = S3D_FILTER_LINEAR;
-	WGPUSampler* s = &g->samplers[wrap][filter];
+	if (mip > S3D_MIP_LINEAR) mip = S3D_MIP_NONE;
+	WGPUSampler* s = &g->samplers[wrap][filter][mip];
 	if (*s == NULL)
 	{
 		const int ru = wrap == S3D_WRAP_REPEAT || wrap == S3D_WRAP_REPEAT_U_CLAMP_V;
@@ -2221,9 +2316,10 @@ static WGPUSampler s3g_sampler(S3gState* g, uint8_t wrap, uint8_t filter)
 		d.addressModeV = rv ? WGPUAddressMode_Repeat : WGPUAddressMode_ClampToEdge;
 		d.addressModeW = WGPUAddressMode_ClampToEdge;
 		d.magFilter = d.minFilter = near ? WGPUFilterMode_Nearest : WGPUFilterMode_Linear;
-		d.mipmapFilter = filter > S3D_FILTER_LINEAR ? WGPUMipmapFilterMode_Linear
-		                                            : WGPUMipmapFilterMode_Nearest;
-		d.lodMaxClamp = 32.0f;
+		// WebGPU wants every filter linear in an anisotropic sampler.
+		d.mipmapFilter = filter > S3D_FILTER_LINEAR || mip == S3D_MIP_LINEAR ? WGPUMipmapFilterMode_Linear
+		                                                                    : WGPUMipmapFilterMode_Nearest;
+		d.lodMaxClamp = mip == S3D_MIP_NONE ? 0.0f : 32.0f;
 		d.maxAnisotropy = (uint16_t) (filter > S3D_FILTER_LINEAR ? 1u << (filter - 1) : 1u);
 		*s = wgpuDeviceCreateSampler(g->dev, &d);
 	}
@@ -2232,46 +2328,87 @@ static WGPUSampler s3g_sampler(S3gState* g, uint8_t wrap, uint8_t filter)
 
 static uint32_t g_s3g_texture_id;
 
+static void s3g_write_level(S3gState* g, const Avm2Texture3DExt* t, uint32_t k, const uint32_t* px)
+{
+	const uint32_t w = s3d_mip_size(t->width, k), h = s3d_mip_size(t->height, k), layers = t->is_cube ? 6 : 1;
+	WGPUTexelCopyTextureInfo dst = { 0 };
+	dst.texture = (WGPUTexture) t->g_tex;
+	dst.mipLevel = k;
+	WGPUTexelCopyBufferLayout lay = { 0 };
+	lay.bytesPerRow = w * 4;
+	lay.rowsPerImage = h;
+	WGPUExtent3D ext = { w, h, layers };
+	wgpuQueueWriteTexture(g->queue, &dst, px, (size_t) w * h * layers * 4, &lay, &ext);
+}
+
 // Bring the GPU copy of a texture up to date with its texels.
 static void s3g_sync_texture(S3gState* g, Avm2Texture3DExt* t)
 {
-	const uint32_t layers = t->is_cube ? 6 : 1;
-	if (t->g_tex == NULL)
+	const uint32_t layers = t->is_cube ? 6 : 1, levels = s3d_mip_ready(t);
+	if (t->g_tex == NULL || t->g_room < levels)
 	{
-		t->g_tex = s3g_make_texture(g, t->width, t->height, layers, 1, WGPUTextureFormat_RGBA8Unorm,
+		// Room for levels only once a movie uploads some.
+		WGPUTexture old = (WGPUTexture) t->g_tex;
+		t->g_room = (uint8_t) (levels > 1 ? s3d_mip_count(t) : 1);
+		t->g_tex = s3g_make_mip_texture(g, t->width, t->height, layers, t->g_room, 1, WGPUTextureFormat_RGBA8Unorm,
 			WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst
 			| WGPUTextureUsage_CopySrc | WGPUTextureUsage_RenderAttachment);
-		t->g_view = s3g_make_view((WGPUTexture) t->g_tex, WGPUTextureViewDimension_2D, 0, 1);
+		if (old == NULL)
+		{
+			t->g_dirty = t->texels != NULL;
+			g_s3g_live[0]++;
+		}
+		else
+		{
+			if (!t->g_dirty)   // it may have been drawn into
+			{
+				s3g_end_pass(g);
+				WGPUTexelCopyTextureInfo a = { 0 }, b = { 0 };
+				a.texture = old;
+				b.texture = (WGPUTexture) t->g_tex;
+				WGPUExtent3D ext = { t->width, t->height, layers };
+				wgpuCommandEncoderCopyTextureToTexture(s3g_encoder(g), &a, &b, &ext);
+				t->g_serial = g->serial;
+			}
+			wgpuTextureRelease(old);
+		}
+		t->g_levels = 0;
+		for (uint32_t k = 1; k < S3D_MIPS; k++)
+			if (t->mip_have[k]) t->g_mip_dirty |= (uint16_t) (1u << k);
+	}
+	if (t->g_levels != levels)
+	{
+		if (t->g_view != NULL) wgpuTextureViewRelease((WGPUTextureView) t->g_view);
+		if (t->g_cube != NULL) wgpuTextureViewRelease((WGPUTextureView) t->g_cube);
+		t->g_cube = NULL;
+		t->g_view = s3g_make_mip_view((WGPUTexture) t->g_tex, WGPUTextureViewDimension_2D, 0, 1, levels);
 		if (t->is_cube)
-			t->g_cube = s3g_make_view((WGPUTexture) t->g_tex, WGPUTextureViewDimension_Cube, 0, 6);
-		t->g_dirty = t->texels != NULL;
+			t->g_cube = s3g_make_mip_view((WGPUTexture) t->g_tex, WGPUTextureViewDimension_Cube, 0, 6, levels);
+		t->g_levels = (uint8_t) levels;
 		t->g_id = ++g_s3g_texture_id;
 	}
-	if (!t->g_dirty) return;
-	t->g_dirty = 0;
-	if (t->texels == NULL) return;
+	const uint16_t some = t->g_room > 1 ? t->g_mip_dirty : 0;
+	if (!t->g_dirty && some == 0) return;
 	s3g_retire(g, t->g_serial);
-	WGPUTexelCopyTextureInfo dst = { 0 };
-	dst.texture = (WGPUTexture) t->g_tex;
-	WGPUTexelCopyBufferLayout lay = { 0 };
-	lay.bytesPerRow = t->width * 4;
-	lay.rowsPerImage = t->height;
-	WGPUExtent3D ext = { t->width, t->height, layers };
-	wgpuQueueWriteTexture(g->queue, &dst, t->texels, (size_t) t->width * t->height * layers * 4,
-	                      &lay, &ext);
+	if (t->g_dirty && t->texels != NULL) s3g_write_level(g, t, 0, t->texels);
+	for (uint32_t k = 1; k < t->g_room; k++)
+		if (some >> k & 1) s3g_write_level(g, t, k, t->mips + s3d_mip_at(t, k, 0));
+	t->g_dirty = 0;
+	if (t->g_room > 1) t->g_mip_dirty = 0;
 }
 
 static void s3g_texture_free(Avm2Texture3DExt* t)
 {
 	if (t->g_view != NULL) wgpuTextureViewRelease((WGPUTextureView) t->g_view);
 	if (t->g_cube != NULL) wgpuTextureViewRelease((WGPUTextureView) t->g_cube);
-	if (t->g_tex != NULL) wgpuTextureRelease((WGPUTexture) t->g_tex);
+	if (t->g_tex != NULL) { wgpuTextureRelease((WGPUTexture) t->g_tex); g_s3g_live[0]--; }
 	t->g_tex = t->g_view = t->g_cube = NULL;
+	t->g_room = t->g_levels = 0;
 }
 
 static void s3g_buffer_free(Avm2Buffer3DExt* e)
 {
-	if (e->g_buf != NULL) wgpuBufferRelease((WGPUBuffer) e->g_buf);
+	if (e->g_buf != NULL) { wgpuBufferRelease((WGPUBuffer) e->g_buf); g_s3g_live[1]--; }
 	e->g_buf = NULL;
 	e->g_words = 0;
 }
@@ -2289,6 +2426,7 @@ static WGPUBuffer s3g_sync_buffer(S3gState* g, Avm2Buffer3DExt* e, WGPUBufferUsa
 		d.size = (uint64_t) e->word_count * 4;
 		d.usage = usage | WGPUBufferUsage_CopyDst;
 		e->g_buf = wgpuDeviceCreateBuffer(g->dev, &d);
+		g_s3g_live[1]++;
 		e->g_words = e->word_count;
 		e->g_lo = 0;
 		e->g_hi = e->word_count;
@@ -2320,6 +2458,7 @@ static void s3g_program_free(Avm2Program3DExt* e)
 	if (p->bgl != NULL) wgpuBindGroupLayoutRelease(p->bgl);
 	free(p);
 	e->g_prog = NULL;
+	g_s3g_live[2]--;
 }
 
 // `f1`: the vertex streams bound as Float1, which an indirect index register
@@ -2332,6 +2471,7 @@ static S3gProgram* s3g_program(S3gState* g, Avm2Program3DExt* e, uint8_t f1)
 	p = (S3gProgram*) calloc(1, sizeof *p);
 	if (p == NULL) return NULL;
 	e->g_prog = p;
+	g_s3g_live[2]++;
 	S3gScan vs = { 0 }, fs = { 0 };
 	fs.is_frag = 1;
 	s3g_scan(e->vcode, e->vlen, &vs);
@@ -2642,7 +2782,7 @@ static void s3g_draw(S3dBackend* be, Avm2Program3DExt* pr, Avm2Buffer3DExt* ib,
 		if (!(p->tex_mask & (1u << i))) continue;
 		const int cube = (p->cube_mask >> i) & 1;
 		Avm2Texture3DExt* te = texb[i];
-		samp[i] = s3g_sampler(g, be->samp_wrap[i], be->samp_filter[i]);
+		samp[i] = s3g_sampler(g, be->samp_wrap[i], be->samp_filter[i], be->samp_mip[i]);
 		view[i] = cube ? g->none_cube : g->none_2d;
 		// Nothing there, or the texture being drawn into: reads as zero.
 		if (te == NULL || te->width == 0 || te->height == 0 || te == be->rtt_tex
@@ -2853,6 +2993,11 @@ static void s3g_present(S3dBackend* be)
 	wgpuRenderPassEncoderRelease(pass);
 	wgpuBindGroupRelease(bg);
 	s3g_flush(g);
+	static int live = -1;
+	if (live < 0) live = getenv("SWF_STAGE3D_LIVE") != NULL;
+	if (live)
+		fprintf(stderr, "[stage3d] live: %d textures, %d buffers, %d programs\n",
+		        g_s3g_live[0], g_s3g_live[1], g_s3g_live[2]);
 	be->presented = 1;
 	be->pending_clear = 0;
 }
@@ -2960,8 +3105,9 @@ static void s3g_free(S3dBackend* be)
 	s3g_drop_view(&g->none_2d);
 	s3g_drop_view(&g->none_cube);
 	s3g_drop_tex(&g->none_tex);
-	for (int i = 0; i < 24; i++)
-		if (g->samplers[i / 6][i % 6] != NULL) wgpuSamplerRelease(g->samplers[i / 6][i % 6]);
+	WGPUSampler* sm = &g->samplers[0][0][0];
+	for (size_t i = 0; i < sizeof g->samplers / sizeof *sm; i++)
+		if (sm[i] != NULL) wgpuSamplerRelease(sm[i]);
 	if (g->blit_bgl != NULL) wgpuBindGroupLayoutRelease(g->blit_bgl);
 	if (g->blit_pipe != NULL) wgpuRenderPipelineRelease(g->blit_pipe);
 	if (g->uniforms != NULL) wgpuBufferRelease(g->uniforms);
@@ -3429,7 +3575,7 @@ static Avm2Value context3d_set_sampler_state_at(Avm2Activation* act)
 	const Avm2String* fi = s3d_arg_string(act, 2, "filter", NULL);
 	s3d_check_enum(ctx, fi, S3D_TEXTURE_FILTER, "filter");
 	// mipfilter is read but never validated (context_3d.rs:772).
-	(void) s3d_arg_string(act, 3, "mipfilter", NULL);
+	const Avm2String* mf = s3d_arg_string(act, 3, "mipfilter", NULL);
 	uint32_t idx = s3d_arg_u32(act, 0, 0);
 	S3dBackend* be = s3d_backend(ctx, context3d_ext(act));
 	if (be != NULL && idx < S3D_ATTRS)
@@ -3438,6 +3584,9 @@ static Avm2Value context3d_set_sampler_state_at(Avm2Activation* act)
 		int f = s3d_enum_index(fi, S3D_TEXTURE_FILTER);
 		if (w >= 0) be->samp_wrap[idx] = S3D_WRAP_FROM_SPELLING[w];
 		if (f >= 0) be->samp_filter[idx] = S3D_FILTER_FROM_SPELLING[f];
+		if (s3d_str_is(mf, "mipnone")) be->samp_mip[idx] = S3D_MIP_NONE;
+		else if (s3d_str_is(mf, "mipnearest")) be->samp_mip[idx] = S3D_MIP_NEAREST;
+		else if (s3d_str_is(mf, "miplinear")) be->samp_mip[idx] = S3D_MIP_LINEAR;
 	}
 	return avm2_undefined();
 }
@@ -3596,9 +3745,8 @@ static Avm2Value context3d_set_scissor_rectangle(Avm2Activation* act)
 static Avm2Value context3d_clear(Avm2Activation* act)
 {
 	// All seven parameters are declared numeric, so they are already coerced;
-	// there is nothing left to validate. The clear itself is DEFERRED to the
-	// render pass the next draw opens (mod.rs:206-227) — a clear with no
-	// following draw never reaches the buffer.
+	// there is nothing left to validate. The clear itself waits for the next
+	// draw, or for whatever else needs the buffer (s3d_land_clear).
 	S3dBackend* be = s3d_backend(act->ctx, context3d_ext(act));
 	if (be == NULL) return avm2_undefined();
 	be->clear_rgba[0] = (float) s3d_arg_number(act, 0, 0.0);
@@ -3619,6 +3767,7 @@ static Avm2Object* s3d_new_child(Avm2Activation* act, Avm2Class* cls)
 	return (v.kind == AVM2_VALUE_OBJECT) ? v.u.obj : NULL;
 }
 
+static void s3d_res_add(Avm2Object* o);
 static Avm2Value context3d_create_index_buffer(Avm2Activation* act)
 {
 	Avm2Context* ctx = act->ctx;
@@ -3634,6 +3783,7 @@ static Avm2Value context3d_create_index_buffer(Avm2Activation* act)
 		e->context3d = s3d_this(act);
 		e->count = num_indices;
 		s3d_buffer_alloc(ctx, e, num_indices);
+		s3d_res_add(o);
 	}
 	return avm2_object_value(o);
 }
@@ -3658,8 +3808,57 @@ static Avm2Value context3d_create_vertex_buffer(Avm2Activation* act)
 		e->count = num_vertices;
 		e->data32_per_vertex = per_vertex;
 		s3d_buffer_alloc(ctx, e, (uint64_t) num_vertices * per_vertex);
+		s3d_res_add(o);
 	}
 	return avm2_object_value(o);
+}
+
+// The Texture, VertexBuffer3D, IndexBuffer3D and Program3D objects that are not
+// disposed, for Context3D.dispose(). Kept outside the collector's heap: the list
+// must not keep an object alive.
+static Avm2Object** g_s3d_res;
+static uint32_t g_s3d_res_n, g_s3d_res_cap;
+
+// Where an object keeps its place in the list, + 1; *c3d = its Context3D.
+static uint32_t* s3d_res_slot(Avm2Object* o, Avm2Object** c3d)
+{
+	void* x = o->native_ext;
+	if (x == NULL) return NULL;
+	if (class_is_a(o->cls, g_texturebase_class))
+	{ *c3d = ((Avm2Texture3DExt*) x)->context3d; return &((Avm2Texture3DExt*) x)->res_slot; }
+	if (class_is_a(o->cls, g_program3d_class))
+	{ *c3d = ((Avm2Program3DExt*) x)->context3d; return &((Avm2Program3DExt*) x)->res_slot; }
+	if (class_is_a(o->cls, g_vertexbuffer_class) || class_is_a(o->cls, g_indexbuffer_class))
+	{ *c3d = ((Avm2Buffer3DExt*) x)->context3d; return &((Avm2Buffer3DExt*) x)->res_slot; }
+	return NULL;
+}
+
+static void s3d_res_add(Avm2Object* o)
+{
+	Avm2Object* c3d;
+	uint32_t* slot = s3d_res_slot(o, &c3d);
+	if (slot == NULL) return;
+	if (g_s3d_res_n == g_s3d_res_cap)
+	{
+		const uint32_t cap = g_s3d_res_cap ? g_s3d_res_cap * 2 : 64;
+		Avm2Object** p = (Avm2Object**) realloc(g_s3d_res, cap * sizeof *p);
+		if (p == NULL) return;
+		g_s3d_res = p;
+		g_s3d_res_cap = cap;
+	}
+	g_s3d_res[g_s3d_res_n++] = o;
+	*slot = g_s3d_res_n;
+}
+
+static void s3d_res_drop(Avm2Object* o)
+{
+	Avm2Object* c3d;
+	uint32_t* slot = s3d_res_slot(o, &c3d);
+	if (slot == NULL || *slot == 0) return;
+	Avm2Object* last = g_s3d_res[--g_s3d_res_n];
+	g_s3d_res[*slot - 1] = last;
+	*s3d_res_slot(last, &c3d) = *slot;
+	*slot = 0;
 }
 
 static Avm2Value context3d_create_program(Avm2Activation* act)
@@ -3668,6 +3867,7 @@ static Avm2Value context3d_create_program(Avm2Activation* act)
 	if (o == NULL) return avm2_null();
 	Avm2Program3DExt* e = (Avm2Program3DExt*) o->native_ext;
 	if (e != NULL) e->context3d = s3d_this(act);
+	s3d_res_add(o);
 	return avm2_object_value(o);
 }
 
@@ -3716,6 +3916,7 @@ static Avm2Value context3d_set_program(Avm2Activation* act)
 			if (!pr->fs_have[i]) continue;
 			be->samp_wrap[i] = pr->fs_wrap[i];
 			be->samp_filter[i] = pr->fs_filter[i];
+			be->samp_mip[i] = pr->fs_mip[i];
 		}
 	}
 	return avm2_undefined();
@@ -4076,6 +4277,14 @@ static uint32_t* s3d_texels(Avm2Context* ctx, Avm2Texture3DExt* t)
 	return t->texels;
 }
 
+// The same for one face at one level. (Ruffle drops every level but 0.)
+static uint32_t* s3d_level_texels(Avm2Context* ctx, Avm2Texture3DExt* t, uint32_t mip, uint32_t face)
+{
+	if (mip != 0) return s3d_mip_texels(ctx, t, mip, face);
+	uint32_t* px = s3d_texels(ctx, t);
+	return px != NULL && face < t->layers ? px + (size_t) face * t->width * t->height : NULL;
+}
+
 // BitmapData stores 0xAARRGGBB; the texel store is byte order R,G,B,A.
 static uint32_t s3d_argb_to_rgba(uint32_t v)
 {
@@ -4090,17 +4299,16 @@ static Avm2Value s3d_upload_bitmapdata(Avm2Activation* act, int side_arg,
 	Avm2Texture3DExt* t = texture_ext(act);
 	Avm2BitmapDataExt* bd = avm2_bitmapdata_ext_of(ctx, s3d_arg(act, 0));
 	if (t == NULL || bd == NULL || bd->pixels == NULL) return avm2_undefined();
-	// miplevel != 0 is a Ruffle stub (texture.rs:22-29) — it warns and drops.
-	if (mip_arg >= 0 && s3d_arg_u32(act, mip_arg, 0) != 0)
-		return avm2_undefined();
 	uint32_t side = (side_arg >= 0) ? s3d_arg_u32(act, side_arg, 0) : 0;
-	uint32_t* tex = s3d_texels(ctx, t);
-	if (tex == NULL || side >= t->layers) return avm2_undefined();
-	uint32_t cw = bd->width < t->width ? bd->width : t->width;
-	uint32_t ch = bd->height < t->height ? bd->height : t->height;
+	const uint32_t mip = (mip_arg >= 0) ? s3d_arg_u32(act, mip_arg, 0) : 0;
+	uint32_t* tex = s3d_level_texels(ctx, t, mip, side);
+	if (tex == NULL) return avm2_undefined();
+	const uint32_t tw = s3d_mip_size(t->width, mip), th = s3d_mip_size(t->height, mip);
+	uint32_t cw = bd->width < tw ? bd->width : tw;
+	uint32_t ch = bd->height < th ? bd->height : th;
 	for (uint32_t y = 0; y < ch; y++)
 		for (uint32_t x = 0; x < cw; x++)
-			tex[((size_t) side * t->height + y) * t->width + x] =
+			tex[(size_t) y * tw + x] =
 				s3d_argb_to_rgba(bd->pixels[(size_t) y * bd->width + x]);
 	return avm2_undefined();
 }
@@ -4114,21 +4322,21 @@ static Avm2Value s3d_upload_bytearray(Avm2Activation* act, int side_arg,
 	Avm2Texture3DExt* t = texture_ext(act);
 	Avm2ByteArrayExt* ba = avm2_bytearray_ext_of(s3d_arg(act, 0));
 	if (t == NULL || ba == NULL || ba->bytes == NULL) return avm2_undefined();
-	if (mip_arg >= 0 && s3d_arg_u32(act, mip_arg, 0) != 0)
-		return avm2_undefined();
 	// Only `bgra` is handled; anything else warns and drops (texture.rs:55-61).
 	if (!t->format_bgra) return avm2_undefined();
 	uint32_t off = s3d_arg_u32(act, 1, 0);
 	uint32_t side = (side_arg >= 0) ? s3d_arg_u32(act, side_arg, 0) : 0;
-	uint32_t* tex = s3d_texels(ctx, t);
-	if (tex == NULL || side >= t->layers) return avm2_undefined();
-	uint64_t need = (uint64_t) 4 * t->width * t->height;
-	if ((uint64_t) off + need > ba->len) return avm2_undefined();
+	const uint32_t mip = (mip_arg >= 0) ? s3d_arg_u32(act, mip_arg, 0) : 0;
+	const uint64_t n = mip < S3D_MIPS
+		? (uint64_t) s3d_mip_size(t->width, mip) * s3d_mip_size(t->height, mip) : 0;
+	if (n == 0 || off + 4 * n > ba->len) return avm2_undefined();
+	uint32_t* tex = s3d_level_texels(ctx, t, mip, side);
+	if (tex == NULL) return avm2_undefined();
 	const uint8_t* b = ba->bytes + off;
-	for (uint64_t i = 0; i < (uint64_t) t->width * t->height; i++)
+	for (uint64_t i = 0; i < n; i++)
 	{
 		const uint8_t* c = b + i * 4;
-		tex[(size_t) side * t->width * t->height + i] =
+		tex[i] =
 			(uint32_t) c[2] | ((uint32_t) c[1] << 8)
 			| ((uint32_t) c[0] << 16) | ((uint32_t) c[3] << 24);
 	}
@@ -4164,6 +4372,7 @@ static Avm2Object* s3d_make_texture(Avm2Activation* act, Avm2Class* cls,
 		e->format_bgra = (uint8_t) s3d_str_is(format, "bgra");
 		e->format_compressed_alpha =
 			(uint8_t) s3d_str_is(format, "compressedAlpha");
+		s3d_res_add(o);
 	}
 	return o;
 }
@@ -4207,6 +4416,7 @@ static Avm2Value context3d_create_cube_texture(Avm2Activation* act)
 static void s3d_rtt_end(Avm2Context* ctx, S3dBackend* be, int resolve)
 {
 	if (be->rtt_tex == NULL) return;
+	if (resolve) s3d_land_clear(be);
 #if defined(USE_WEBGPU)
 	if (be->gpu != NULL)
 	{
@@ -4284,6 +4494,7 @@ static Avm2Value context3d_set_render_to_texture(Avm2Activation* act)
 	s3d_rtt_end(ctx, be, 1);
 	Avm2Texture3DExt* te = (Avm2Texture3DExt*) t->native_ext;
 	if (te == NULL || te->width == 0 || te->height == 0) return avm2_undefined();
+	s3d_land_clear(be);
 	int depth_stencil = s3d_arg_bool(act, 1, 0);
 	uint32_t anti_alias = s3d_arg_u32(act, 2, 0);
 #if defined(USE_WEBGPU)
@@ -4345,6 +4556,57 @@ static Avm2Value context3d_set_render_to_back_buffer(Avm2Activation* act)
 	return avm2_undefined();
 }
 
+// dispose() of a texture, buffer or program: gives the CPU copy and the GPU
+// objects back and takes it off its Context3D. Later calls on it do nothing.
+static void s3d_dispose(Avm2Context* ctx, Avm2Object* o)
+{
+	Avm2Object* c3d = NULL;
+	if (o == NULL || s3d_res_slot(o, &c3d) == NULL) return;
+	Avm2Context3DExt* ce = (Avm2Context3DExt*) s3d_ext_of(c3d, g_context3d_class);
+	S3dBackend* be = ce != NULL ? ce->be : NULL;
+	Avm2Texture3DExt* te = (Avm2Texture3DExt*) s3d_ext_of(o, g_texturebase_class);
+	if (ce != NULL)
+	{
+		if (be != NULL && te != NULL && be->rtt_tex == te) s3d_rtt_end(ctx, be, 0);
+		if (ce->rtt_obj == o) ce->rtt_obj = NULL;
+		if (ce->program == o) ce->program = NULL;
+		for (int i = 0; i < S3D_ATTRS; i++)
+		{
+			if (ce->tex_bound[i] == o) ce->tex_bound[i] = NULL;
+			if (ce->va_buf[i] == o) ce->va_buf[i] = NULL;
+		}
+	}
+	Avm2Buffer3DExt* bu = (Avm2Buffer3DExt*) s3d_ext_of(o, g_vertexbuffer_class);
+	if (bu == NULL) bu = (Avm2Buffer3DExt*) s3d_ext_of(o, g_indexbuffer_class);
+#if defined(USE_WEBGPU)
+	if (be != NULL && be->gpu != NULL)
+	{
+		// Destroy, not only release: a program's bind group may still name a
+		// texture. The recorded draws that use it go out first.
+		if (te != NULL && te->g_tex != NULL)
+		{
+			s3g_retire(be->gpu, te->g_serial);
+			wgpuTextureDestroy((WGPUTexture) te->g_tex);
+		}
+		if (bu != NULL && bu->g_buf != NULL)
+		{
+			s3g_retire(be->gpu, bu->g_serial);
+			wgpuBufferDestroy((WGPUBuffer) bu->g_buf);
+		}
+	}
+#endif
+	avm2_stage3d_gc_free_ext(ctx, o);
+	if (te != NULL) te->width = te->height = 0;
+	else if (bu != NULL) bu->disposed = 1;
+	else ((Avm2Program3DExt*) o->native_ext)->disposed = 1;
+}
+
+static Avm2Value s3d_resource_dispose(Avm2Activation* act)
+{
+	s3d_dispose(act->ctx, s3d_this(act));
+	return avm2_undefined();
+}
+
 static Avm2Value context3d_dispose(Avm2Activation* act)
 {
 	Avm2Context3DExt* e = context3d_ext(act);
@@ -4358,6 +4620,16 @@ static Avm2Value context3d_dispose(Avm2Activation* act)
 		se->context3d = NULL;
 		se->status = S3D_STATUS_NONE;
 	}
+	// Adobe's reference: all buffers, textures and programs that were created
+	// through this Context3D are disposed as if one by one, then its own buffers.
+	for (uint32_t i = g_s3d_res_n; i-- > 0; )
+	{
+		Avm2Object* c3d = NULL;
+		if (i < g_s3d_res_n && s3d_res_slot(g_s3d_res[i], &c3d) != NULL && c3d == s3d_this(act))
+			s3d_dispose(act->ctx, g_s3d_res[i]);
+	}
+	avm2_stage3d_gc_free_ext(act->ctx, s3d_this(act));
+	e->disposed = 1;
 	return avm2_undefined();
 }
 
@@ -4496,7 +4768,7 @@ static int agal_check_source(uint64_t src, uint32_t token, int operand,
 // extract_sampler_configs' result for the fragment program.
 static int agal_validate_cfg(const uint8_t* b, uint32_t len, int check_samplers,
                              AgalErr* err, uint8_t* out_have,
-                             uint8_t* out_wrap, uint8_t* out_filter)
+                             uint8_t* out_wrap, uint8_t* out_filter, uint8_t* out_mip)
 {
 	err->kind = AGAL_OK;
 	if (len == 0)
@@ -4625,6 +4897,7 @@ static int agal_validate_cfg(const uint8_t* b, uint32_t len, int check_samplers,
 			// The bytecode field already carries naga_agal's numbering.
 			out_wrap[i] = (uint8_t) (cfg[i] & 0xF);
 			out_filter[i] = (uint8_t) ((cfg[i] >> 8) & 0xF);
+			out_mip[i] = (uint8_t) ((cfg[i] >> 16) & 0xF);
 		}
 	}
 	return 0;
@@ -4720,7 +4993,7 @@ static _Noreturn void agal_throw(Avm2Context* ctx, const AgalErr* e)
 
 static int agal_validate(const uint8_t* b, uint32_t len, int check_samplers,
                          AgalErr* err)
-{ return agal_validate_cfg(b, len, check_samplers, err, NULL, NULL, NULL); }
+{ return agal_validate_cfg(b, len, check_samplers, err, NULL, NULL, NULL, NULL); }
 
 // Program3D.upload(vertexProgram, fragmentProgram). ShaderPairAgal::new parses
 // the vertex program, then the fragment program, then runs the sampler-config
@@ -4781,15 +5054,15 @@ static Avm2Value program3d_upload(Avm2Activation* act)
 	if (agal_validate(vba != NULL ? vba->bytes : NULL,
 	                  vba != NULL ? vba->len : 0, 0, &err))
 		agal_throw(ctx, &err);
-	uint8_t fs_have[8], fs_wrap[8], fs_filter[8];
+	uint8_t fs_have[8], fs_wrap[8], fs_filter[8], fs_mip[8];
 	if (agal_validate_cfg(fba != NULL ? fba->bytes : NULL,
 	                      fba != NULL ? fba->len : 0, 1, &err,
-	                      fs_have, fs_wrap, fs_filter))
+	                      fs_have, fs_wrap, fs_filter, fs_mip))
 		agal_throw(ctx, &err);
 
 	Avm2Program3DExt* e =
 		(Avm2Program3DExt*) s3d_ext_of(s3d_this(act), g_program3d_class);
-	if (e != NULL)
+	if (e != NULL && !e->disposed)
 	{
 		// S3: retain the validated bytecode for the interpreter. A failed
 		// allocation leaves the program un-drawable rather than throwing.
@@ -4800,6 +5073,7 @@ static Avm2Value program3d_upload(Avm2Activation* act)
 		memcpy(e->fs_have, fs_have, 8);
 		memcpy(e->fs_wrap, fs_wrap, 8);
 		memcpy(e->fs_filter, fs_filter, 8);
+		memcpy(e->fs_mip, fs_mip, 8);
 		e->va_read_mask = (vba != NULL) ? s3d_va_read_mask(vba->bytes, vba->len) : 0;
 		if (e->vcode != NULL) { heap_free(ctx->app, e->vcode); e->vcode = NULL; }
 		if (e->fcode != NULL) { heap_free(ctx->app, e->fcode); e->fcode = NULL; }
@@ -4871,20 +5145,25 @@ static int atf_parse_header(const uint8_t* b, uint32_t len,
 static void s3d_upload_atf_jxr(Avm2Context* ctx, Avm2Texture3DExt* te,
                                const uint8_t* atf, uint32_t len)
 {
-	uint8_t* rgba = NULL;
-	if (!avm2_atf_jxr_decode(atf, len, te->width, te->height, &rgba)) return;
-	uint32_t* tex = s3d_texels(ctx, te);
-	if (tex != NULL)
+	// The levels of face 0 come first. Cube maps keep level 0 alone.
+	const uint32_t levels = te->is_cube ? 1 : s3d_mip_count(te);
+	for (uint32_t k = 0; k < levels; k++)
 	{
-		uint64_t n = (uint64_t) te->width * te->height;
-		for (uint64_t i = 0; i < n; i++)
+		uint8_t* rgba = NULL;
+		if (!avm2_atf_jxr_decode(atf, len, te->width, te->height, k, &rgba)) return;
+		uint32_t* tex = s3d_level_texels(ctx, te, k, 0);
+		if (tex != NULL)
 		{
-			const uint8_t* c = rgba + i * 4;
-			tex[i] = (uint32_t) c[0] | ((uint32_t) c[1] << 8)
-			       | ((uint32_t) c[2] << 16) | ((uint32_t) c[3] << 24);
+			uint64_t n = (uint64_t) s3d_mip_size(te->width, k) * s3d_mip_size(te->height, k);
+			for (uint64_t i = 0; i < n; i++)
+			{
+				const uint8_t* c = rgba + i * 4;
+				tex[i] = (uint32_t) c[0] | ((uint32_t) c[1] << 8)
+				       | ((uint32_t) c[2] << 16) | ((uint32_t) c[3] << 24);
+			}
 		}
+		free(rgba);
 	}
-	free(rgba);
 }
 
 // ATF format 5 (RawCompressedAlpha): each face/mip is four length-prefixed
@@ -4915,35 +5194,40 @@ static int s3d_upload_atf_raw_dxt5(Avm2Context* ctx, Avm2Texture3DExt* te,
 	if (len - p < 4 || (b[p] & 0x7F) != 5) return 0;
 	p += 4;
 
-	uint32_t n;
-	if (version == 0)
+	const uint32_t levels = te->is_cube ? 1 : s3d_mip_count(te);
+	for (uint32_t k = 0; k < levels; k++)
 	{
-		if (len - p < 3) return 0;
-		n = ((uint32_t) b[p] << 16) | ((uint32_t) b[p + 1] << 8) | b[p + 2];
-		p += 3;
+		const uint8_t* blocks = NULL;
+		uint32_t n = 0;
+		for (int rec = 0; rec < (k + 1 < levels ? 4 : 1); rec++)
+		{
+			const uint32_t head = version == 0 ? 3 : 4;
+			uint32_t m = 0;
+			if (len - p < head) { if (rec == 0) return k > 0; break; }
+			for (uint32_t i = 0; i < head; i++) m = m << 8 | b[p + i];
+			if (len - p - head < m) { if (rec == 0) return k > 0; break; }
+			p += head;
+			if (rec == 0) { blocks = b + p; n = m; }
+			p += m;
+		}
+		// The record holds exactly (w/4)*(h/4) 16-byte blocks; Ruffle's
+		// copy_pixels_to_texture rejects any other size, so do we. A level
+		// under 4 px is the corner of one block.
+		const uint32_t w = s3d_mip_size(te->width, k), h = s3d_mip_size(te->height, k);
+		const uint32_t bw = (w + 3) / 4, bh = (h + 3) / 4;
+		if (te->width < 4 || te->height < 4 || (uint64_t) bw * bh * 16 != n) return 1;
+		uint32_t* tex = s3d_level_texels(ctx, te, k, 0);
+		if (tex == NULL) return 1;
+		for (uint32_t by = 0; by < bh; by++)
+			for (uint32_t bx = 0; bx < bw; bx++)
+			{
+				uint32_t px[16];
+				avm2_bc3_decode_block(blocks + ((size_t) by * bw + bx) * 16, (uint8_t*) px, 16);
+				for (uint32_t y = by * 4; y < by * 4 + 4 && y < h; y++)
+					for (uint32_t x = bx * 4; x < bx * 4 + 4 && x < w; x++)
+						tex[(size_t) y * w + x] = px[(y & 3) * 4 + (x & 3)];
+			}
 	}
-	else
-	{
-		if (len - p < 4) return 0;
-		n = ((uint32_t) b[p] << 24) | ((uint32_t) b[p + 1] << 16)
-		  | ((uint32_t) b[p + 2] << 8) | b[p + 3];
-		p += 4;
-	}
-	if (len - p < n) return 0;
-
-	// The record holds exactly (w/4)*(h/4) 16-byte blocks; Ruffle's
-	// copy_pixels_to_texture rejects any other size, so do we.
-	uint32_t w = te->width, h = te->height;
-	if (w < 4 || h < 4 || (uint64_t) (w / 4) * (h / 4) * 16 != n) return 1;
-	uint32_t* tex = s3d_texels(ctx, te);
-	if (tex == NULL) return 1;
-	const uint8_t* blocks = b + p;
-	uint32_t bw = w / 4, bh = h / 4;
-	for (uint32_t by = 0; by < bh; by++)
-		for (uint32_t bx = 0; bx < bw; bx++)
-			avm2_bc3_decode_block(blocks + ((size_t) by * bw + bx) * 16,
-			                      (uint8_t*) (tex + (size_t) by * 4 * w + bx * 4),
-			                      w * 4);
 	return 1;
 }
 
@@ -6536,7 +6820,7 @@ void avm2_register_stage3d(Avm2Context* ctx)
 	g_program3d_class = p3d;
 	p3d->native_ext_size = sizeof(Avm2Program3DExt);
 	avm2_builtin_add_method(ctx, p3d, "upload", program3d_upload);
-	avm2_builtin_add_method(ctx, p3d, "dispose", s3d_noop);
+	avm2_builtin_add_method(ctx, p3d, "dispose", s3d_resource_dispose);
 
 	Avm2Class* vb = s3d_class(ctx, "VertexBuffer3D", b->object_class);
 	g_vertexbuffer_class = vb;
@@ -6545,7 +6829,7 @@ void avm2_register_stage3d(Avm2Context* ctx)
 	                        vertexbuffer_upload_from_byte_array);
 	avm2_builtin_add_method(ctx, vb, "uploadFromVector",
 	                        vertexbuffer_upload_from_vector);
-	avm2_builtin_add_method(ctx, vb, "dispose", s3d_noop);
+	avm2_builtin_add_method(ctx, vb, "dispose", s3d_resource_dispose);
 
 	Avm2Class* ib = s3d_class(ctx, "IndexBuffer3D", b->object_class);
 	g_indexbuffer_class = ib;
@@ -6554,7 +6838,7 @@ void avm2_register_stage3d(Avm2Context* ctx)
 	                        indexbuffer_upload_from_byte_array);
 	avm2_builtin_add_method(ctx, ib, "uploadFromVector",
 	                        indexbuffer_upload_from_vector);
-	avm2_builtin_add_method(ctx, ib, "dispose", s3d_noop);
+	avm2_builtin_add_method(ctx, ib, "dispose", s3d_resource_dispose);
 
 	// flash.display3D.textures.* — one ext for the whole ladder, so the
 	// subclasses inherit native_ext_size from TextureBase.
@@ -6562,7 +6846,7 @@ void avm2_register_stage3d(Avm2Context* ctx)
 	                                   "TextureBase", ed);
 	g_texturebase_class = tb;
 	tb->native_ext_size = sizeof(Avm2Texture3DExt);
-	avm2_builtin_add_method(ctx, tb, "dispose", s3d_noop);
+	avm2_builtin_add_method(ctx, tb, "dispose", s3d_resource_dispose);
 
 	Avm2Class* tex = avm2_builtin_class(ctx, "flash.display3D.textures",
 	                                    "Texture", tb);
@@ -6752,6 +7036,7 @@ int avm2_stage3d_front_buffer(Avm2Context* ctx, uint32_t index,
 void avm2_stage3d_gc_free_ext(Avm2Context* ctx, Avm2Object* o)
 {
 	if (o == NULL || o->native_ext == NULL || o->cls == NULL) return;
+	s3d_res_drop(o);
 	if (g_context3d_class != NULL && class_is_a(o->cls, g_context3d_class))
 	{
 		Avm2Context3DExt* e = (Avm2Context3DExt*) o->native_ext;
@@ -6787,6 +7072,8 @@ void avm2_stage3d_gc_free_ext(Avm2Context* ctx, Avm2Object* o)
 #endif
 		if (e->texels != NULL)
 		{ heap_free(ctx->app, e->texels); e->texels = NULL; }
+		if (e->mips != NULL) { heap_free(ctx->app, e->mips); e->mips = NULL; }
+		memset(e->mip_have, 0, sizeof e->mip_have);
 		e->layers = 0;
 		return;
 	}

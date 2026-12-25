@@ -1,0 +1,10 @@
+# BitmapData.draw of a radial-gradient disc, plain and blurred, at quality LOW and HIGH set at run
+# time. The picture is made of the pixels Flash Player 32 (Linux) traced for the same twelve draws.
+num_ticks = 2
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

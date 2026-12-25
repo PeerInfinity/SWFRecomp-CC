@@ -39,12 +39,16 @@ void avm2_cpu_raster_set_paint_shift(double dx, double dy);
 #define AVM2_CPU_DRAW_AA 1
 #endif
 
-// quality=LOW, inside such a draw() only: LOW scan-converts paths, it does not
-// rasterise triangles (render_webgpu.c lowq_scan). The path the next
+// Flash scan-converts paths, it does not rasterise triangles (render_webgpu.c
+// lowq_scan, draw_scan_*), in graded graphics builds at every quality. The path the next
 // avm2_cpu_raster_tris call holds, arguments as renderer_lowq_*_path
-// (decl_twips < 0 = a fill). A no-op at other qualities and without graphics.
+// (decl_twips < 0 = a fill). A no-op without graphics.
 void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
                                double decl_twips, unsigned flags, unsigned style);
+
+// Between (1) and (0) the avm2_cpu_raster_tris calls are the paths of one object:
+// a HIGH draw() averages their colours together. A no-op without the scan.
+void avm2_cpu_raster_group(int open);
 
 // AVM2 builds only (defined under SWF_AVM2): embedded bitmap `i` as straight
 // RGBA (inflated once and cached); NULL if absent or undecodable.

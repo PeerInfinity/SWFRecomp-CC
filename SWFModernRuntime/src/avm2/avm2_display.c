@@ -11136,6 +11136,7 @@ void avm2_graphics_cpu_composite(Avm2Context* ctx, Avm2Object* obj,
 	Avm2GraphicsExt* g = gfx_node_ext(ctx, obj);
 	if (g == NULL) return;
 	gfx_finalize_path(g);  // commit any pending (un-endFilled) subpath
+	avm2_cpu_raster_group(1);
 	for (uint32_t i = 0; i < g->path_count; i++)
 	{
 		Avm2GfxPath* p = &g->paths[i];
@@ -11172,6 +11173,7 @@ void avm2_graphics_cpu_composite(Avm2Context* ctx, Avm2Object* obj,
 			                     wtx, wty, alpha);
 		}
 	}
+	avm2_cpu_raster_group(0);
 }
 
 static Avm2Value gfx_noop(Avm2Activation* act)
@@ -14539,7 +14541,9 @@ static int avm2_stage_is_low(void)
 	return g_avm2_stage_quality == AVM2_SQ_LOW;
 }
 
-int avm2_stage_quality_is_low(void)
+// BitmapData.draw paints at the quality the movie has set, not at the build's
+// (Flash Player 32, regression/avm2_draw_blurred_brush).
+int avm2_stage_draws_low(void)
 {
 	return avm2_stage_is_low();
 }
@@ -24403,6 +24407,9 @@ static int avm2_render_blend_shader(Avm2Context* ctx, Avm2Object* obj,
 	shift.tx = -(double) x0 * 20.0;
 	shift.ty = -(double) y0 * 20.0;
 
+	// Painted as a draw() of the same objects is.
+	const int saved_aa = avm2_cpu_raster_set_aa(!avm2_stage_draws_low());
+
 	// bg: everything before the node in its target.
 	Avm2Object* root = g_bs_root;
 	if (root == NULL)
@@ -24439,6 +24446,7 @@ static int avm2_render_blend_shader(Avm2Context* ctx, Avm2Object* obj,
 		g_cpu_walk_stop_at = saved_stop;
 		g_cpu_walk_stopped = saved_stopped;
 	}
+	avm2_cpu_raster_set_aa(saved_aa);
 
 	uint64_t stamp = 1469598103934665603ull;
 	{
