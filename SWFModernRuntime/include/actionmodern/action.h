@@ -888,6 +888,9 @@ typedef struct {
 	u32 line_run_count;
 } DrawingState;
 
+// Gives dst a copy of what the Drawing API drew into src (duplicateMovieClip).
+void actionCopyDrawing(MovieClip* dst, const MovieClip* src);
+
 // Drawing render info (used by tag.c in graphics mode)
 typedef struct {
 	const float* fill_verts;  // twips, triangle vertices (x,y pairs)

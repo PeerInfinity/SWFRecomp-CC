@@ -542,6 +542,11 @@ int ng_isScriptableAtDepth(size_t depth);
 // intended parent (the source's timeline owner / caller context); NULL → _root.
 // Returns clone MC, or NULL if non-scriptable/not found.
 MovieClip* ng_cloneSprite(SWFAppContext* app_context, const char* source_name, const char* target_name, int depth, MovieClip* parent);
+// Copy of a clip that shows a library sprite, at AS depth, beside it; NULL when it is
+// no such clip. Made as attachMovie makes one, with the source's clip events.
+MovieClip* ng_cloneLibrarySprite(SWFAppContext* app_context, MovieClip* src, const char* name, int as_depth);
+int ng_cloneQueueUnload(MovieClip* mc);
+int ng_clipInActiveList(MovieClip* mc);
 // Clone a script-created MovieClip (not in ng_display) to target_name at AS depth.
 // The clone is parented under src_mc->parent (AVM1 sibling clone semantics).
 MovieClip* ng_cloneSpriteFromMC(SWFAppContext* app_context, MovieClip* src_mc, const char* target_name, int depth);

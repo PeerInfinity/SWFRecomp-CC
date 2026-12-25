@@ -361,9 +361,11 @@ typedef struct DisplayObject
 	// root enterFrame walk cannot reach the clip's children. The CI modes
 	// (NO_GRAPHICS / OFFSCREEN_RENDER) walk flagged lists explicitly: promotion
 	// (ng_upgrade_attached_standalone_initialized), CLIP_EVENT_ENTER_FRAME
-	// dispatch and hasClipEnterFrameHandlers. Clones' standalone structs are
-	// deliberately NOT flagged — their root registration entry shares the child
-	// list and is already walked (flagging them would double-fire).
+	// dispatch and hasClipEnterFrameHandlers. A copy of a library clip at a
+	// script depth (ng_cloneLibrarySprite) is such a clip too, and its struct also
+	// carries the source's `clip_actions` (tag.c clone_with_events_next). The
+	// other copies (ng_cloneSprite: fields, buttons, timeline depths) have an entry
+	// that shares the child list and is walked; theirs are not flagged.
 	u8 attach_standalone;
 
 	// s26 w2-cm-chain-cab-edge: 1 when this placement's ColorMatrix filter-list

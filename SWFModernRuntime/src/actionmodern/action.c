@@ -26839,6 +26839,14 @@ void mcSetDepth(MovieClip* mc, int depth)
 void mcSetDisplayObj(MovieClip* mc, void* display_obj)
 {
 	if (mc->display_obj == display_obj) return;
+	// An attached clip owns its entry; the one in its parent's list is only an alias
+	// for lookups and drawing. A lookup that meets the alias must not bind it.
+	if (display_obj != NULL && mc->display_obj != NULL) {
+		const DisplayObject* own = (const DisplayObject*)mc->display_obj;
+		const DisplayObject* e = (const DisplayObject*)display_obj;
+		if (e->attach_registration && own->attach_standalone && own->sprite_display_list != NULL
+		    && e->sprite_display_list == own->sprite_display_list) return;
+	}
 	mc->display_obj_rw = display_obj;
 	g_clip_links_gen++;
 	if (mc->cache_slot != 0) crLinkEntry(mc->cache_slot - 1);
@@ -40277,6 +40285,55 @@ static void drawingClear(MovieClip* mc)
 	mc->draw_has_bounds = 0;
 }
 
+static void* drawingDup(const void* p, size_t bytes)
+{
+	void* q = (p != NULL && bytes > 0) ? malloc(bytes) : NULL;
+	if (q != NULL) memcpy(q, p, bytes);
+	return q;
+}
+
+// duplicateMovieClip copies the source's drawing (Ruffle clone_sprite). The
+// tessellated stroke is left out: the renderer rebuilds it from the polyline.
+void actionCopyDrawing(MovieClip* dst, const MovieClip* src)
+{
+	if (dst == NULL || dst == src) return;
+	drawingClear(dst);
+	if (src == NULL) return;
+	dst->draw_has_bounds = src->draw_has_bounds;
+	dst->draw_xmin = src->draw_xmin; dst->draw_xmax = src->draw_xmax;
+	dst->draw_ymin = src->draw_ymin; dst->draw_ymax = src->draw_ymax;
+	const DrawingState* ss = (const DrawingState*)src->drawing_state;
+	if (ss == NULL) return;
+	DrawingState* ds = getOrCreateDrawingState(dst);
+	if (ds == NULL) return;
+	*ds = *ss;
+	ds->cmds = (DrawCmd*)drawingDup(ss->cmds, ss->cmd_count * sizeof(DrawCmd));
+	ds->cmd_capacity = ds->cmd_count = ds->cmds != NULL ? ss->cmd_count : 0;
+	ds->line_runs = drawingDup(ss->line_runs, ss->line_run_count * sizeof(DrawingState));
+	if (ds->line_runs == NULL) ds->line_run_count = 0;
+	ds->paths = (DrawPath*)drawingDup(ss->paths, ss->path_count * sizeof(DrawPath));
+	ds->path_capacity = ds->path_count = ds->paths != NULL ? ss->path_count : 0;
+	for (u32 i = 0; i < ds->path_count; i++) {
+		DrawPath* p = &ds->paths[i];
+		p->fill_verts = (float*)drawingDup(p->fill_verts, p->fill_vert_count * 2 * sizeof(float));
+		if (p->fill_verts == NULL) p->fill_vert_count = 0;
+		p->stroke_poly = (float*)drawingDup(p->stroke_poly, p->stroke_poly_count * 2 * sizeof(float));
+		p->stroke_contours = (u32*)drawingDup(p->stroke_contours, p->stroke_contour_count * sizeof(u32));
+		if (p->stroke_poly == NULL || p->stroke_contours == NULL)
+			p->stroke_poly_count = p->stroke_contour_count = 0;
+		p->stroke_quads = drawingDup(p->stroke_quads, p->stroke_quad_count * sizeof(*p->stroke_quads));
+		if (p->stroke_quads == NULL) p->stroke_quad_count = 0;
+		lowq_raw_dup(&p->raw);
+		p->line_verts = NULL;
+		p->line_vert_count = 0;
+		p->stroke_soup = p->stroke_soup_cen = NULL;
+		p->stroke_soup_sf = NULL;
+		p->stroke_soup_n = 0;
+		memset(&p->stroke_outline, 0, sizeof(p->stroke_outline));
+		p->stroke_built_half_w = -1.0f;
+	}
+}
+
 // AVM1 runtime filters (avm1-runtime-filters): while tag.c draws a dynamic
 // filter root's subtree into its filter layer, the root's own `_alpha` and its
 // ancestors' are the GROUP alpha (Flash caches a filtered clip as one bitmap
@@ -40926,6 +40983,13 @@ void* actionFindMCForDisplayObj(const void* obj)
 	// drawing clips (prototype heuristic; wave 2 should link entry <-> mc).
 	const DisplayObject* d = (const DisplayObject*) obj;
 	if (d->instance_name == NULL) return NULL;
+	// The entry shares the clip's child list, which tells two clips of one name apart.
+	if (d->attach_registration && d->sprite_display_list != NULL)
+		for (int i = clipNameNext(d->instance_name, -1); i >= 0; i = clipNameNext(d->instance_name, i)) {
+			MovieClip* mc = child_mc_cache[i];
+			if (mc != NULL && mc->depth != INT_MIN && mc->display_obj != NULL
+			    && ((const DisplayObject*) mc->display_obj)->sprite_display_list == d->sprite_display_list) return mc;
+		}
 	MovieClip* found = NULL;
 	for (int i = clipNameNext(d->instance_name, -1); i >= 0; i = clipNameNext(d->instance_name, i)) {
 		MovieClip* mc = child_mc_cache[i];
@@ -49680,6 +49744,7 @@ void actionDispatchPlacedOnConstruct(SWFAppContext* app_context, MovieClip* mc)
 // gnash registerclass_test3 `dup1.testvar == 60`; Ruffle
 // construct_as_avm1_object with an AVM instantiator).
 // SWF_DUP_REGISTERED_CLASS=0 (browser -DSWF_DUP_REGISTERED_CLASS_OFF).
+static void cloneInstanceFinish(SWFAppContext* app_context, MovieClip* clone);
 static const char* cloneRegisteredClassName(MovieClip* clone)
 {
 	static int s = -1;
@@ -71535,7 +71600,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			// Case-insensitive comparison for built-in MC properties
 			if (strcasecmp(prop_name, "_x") == 0) {
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
-				if (mc->pending_removal) {
+				if (mc->pending_removal && !(mc->as_set_flags & 1)) {
 					// Pending_removal MC: compute x from last known transform for full double precision
 					GEN_EXTERN_TRANSFORM_DATA;
 					float (*_rtd)[16] = ng_entryTransformData((DisplayObject*)mc->display_obj);
@@ -75583,6 +75648,15 @@ void actionMarkCloneStripped(SWFAppContext* app_context)
 	g_clone_depth_already_unbiased = 1;
 }
 
+// What attachMovie does after the new instance's own constructor: the classes of
+// the clips in its first frame, and its onLoad.
+static void cloneInstanceFinish(SWFAppContext* app_context, MovieClip* clone)
+{
+	extern void ng_fire_child_constructors(SWFAppContext*, MovieClip*);
+	ng_fire_child_constructors(app_context, clone);
+	if (g_swf_version >= 6) actionQueueMCOnLoad(clone);
+}
+
 void actionCloneSprite(SWFAppContext* app_context)
 {
 	// Stack layout: [target_name] [source_name] [depth] <- sp
@@ -75708,7 +75782,11 @@ void actionCloneSprite(SWFAppContext* app_context)
 			} else if (caller_ctx->display_obj != NULL) {
 				DisplayObject* dobj = (DisplayObject*)caller_ctx->display_obj;
 				caller_dl = dobj->sprite_display_list;
-				caller_max = dobj->sprite_max_depth;
+				// The active list's length is only written back when it is swapped out.
+				caller_max = caller_dl == display_list ? max_depth : dobj->sprite_max_depth;
+			} else {
+				// A movie loaded into a clip without an entry: its shell's list.
+				caller_dl = actionHolderShellList(caller_ctx, &caller_max);
 			}
 			if (caller_dl != NULL) {
 				size_t src_name_len = strlen(resolved_src->name);
@@ -75747,8 +75825,14 @@ void actionCloneSprite(SWFAppContext* app_context)
 		// (it runs the source's frame_0 to populate the clone's display list,
 		// which onClipEnterFrame and other timeline-driven semantics depend on);
 		// ng_cloneSpriteFromMC for script-created MCs without a display entry.
+		int clone_is_instance = 0;
 		MovieClip* clone_mc = NULL;
-		if (reachable_via_dl || (has_explicit_target && resolved_src->display_obj != NULL)) {
+		if (g_clone_depth_already_unbiased || depth_int >= 16384)
+			clone_mc = ng_cloneLibrarySprite(app_context, resolved_src, new_name, _check_as);
+		if (clone_mc != NULL) {
+			g_clone_depth_already_unbiased = 0;
+			clone_is_instance = 1;
+		} else if (reachable_via_dl || (has_explicit_target && resolved_src->display_obj != NULL)) {
 			clone_mc = ng_cloneSprite(app_context, resolved_src->name,
 			                          new_name, depth_int, caller_ctx);
 		} else {
@@ -75777,6 +75861,7 @@ void actionCloneSprite(SWFAppContext* app_context)
 		const char* clone_class = cloneRegisteredClassName(clone_mc);
 		if (clone_class != NULL)
 			actionInvokeRegisteredClassConstructor(app_context, clone_class, clone_mc);
+		if (clone_is_instance) cloneInstanceFinish(app_context, clone_mc);
 	}
 }
 
@@ -75800,6 +75885,22 @@ void actionCloneSprite(SWFAppContext* app_context)
  * SWF version: 4+
  * Opcode: 0x25
  */
+static MovieClip* removeSpriteTarget(SWFAppContext* app_context, const char* path)
+{
+	MovieClip* start = g_current_context != NULL ? g_current_context : &root_movieclip;
+	MovieClip* mc = NULL;
+	if (strpbrk(path, "/.:") == NULL) {
+		for (int i = clipNamedChildNext(path, start, -1); i >= 0; i = clipNamedChildNext(path, start, i)) {
+			MovieClip* c = child_mc_cache[i];
+			if (c != NULL && c->parent == start && c->depth != INT_MIN && !c->avm1_removed && !c->pending_removal
+			    && swf_name_match(c->name, path) && (mc == NULL || c->depth < mc->depth)) mc = c;
+		}
+		return mc;
+	}
+	mc = resolveFlashPathToMC(app_context, path, (u32)strlen(path), start, 1, 1);
+	return mc != NULL && mc->depth != INT_MIN && mc->cache_slot != 0 ? mc : NULL;
+}
+
 void actionRemoveSprite(SWFAppContext* app_context)
 {
 	// Peek target's type BEFORE toString coercion so we can short-circuit
@@ -75865,8 +75966,10 @@ void actionRemoveSprite(SWFAppContext* app_context)
 	// because every makeMove tick creates a new head via actionCloneSprite
 	// but the corresponding removeMovieClip on the tail no-ops.
 	{
-		MovieClip* _rs_mc = NULL;
-		for (int _rs_i = 0; _rs_i < child_mc_count; _rs_i++) {
+		// The target is a path from the clip whose code runs (a name of that clip's
+		// child first); two clips can hold children of one name.
+		MovieClip* _rs_mc = _rs_target_mc != NULL ? _rs_target_mc : removeSpriteTarget(app_context, target_name);
+		for (int _rs_i = 0; _rs_mc == NULL && _rs_i < child_mc_count; _rs_i++) {
 			if (child_mc_cache[_rs_i] != NULL &&
 			    strcmp(child_mc_cache[_rs_i]->name, target_name) == 0) {
 				_rs_mc = child_mc_cache[_rs_i];
@@ -75924,7 +76027,7 @@ void actionRemoveSprite(SWFAppContext* app_context)
 			// action defers too (Flash FP32: regression/
 			// avm1_swapdepths_remove_clipevent_unload -- the clip stays
 			// 'movieclip' until its unload runs at the end of the script).
-			if (!_rs_has_unload && _rs_mc->name[0]) {
+			if (!_rs_has_unload && _rs_mc->name[0] && ng_clipInActiveList(_rs_mc)) {
 				extern size_t ng_findDisplayEntryByName(const char* name);
 				extern int ng_compute_has_unload(size_t depth);
 				size_t _rs_cdl = ng_findDisplayEntryByName(_rs_mc->name);
@@ -75933,6 +76036,10 @@ void actionRemoveSprite(SWFAppContext* app_context)
 			}
 			if (!_rs_has_unload)
 				_rs_has_unload = mcOrDescendantHasOnUnload(_rs_mc);
+			if (ng_cloneQueueUnload(_rs_mc)) _rs_has_unload = _rs_self_unload = 1;
+			// A clip below another clip has its entry, if any, in that clip's list; the
+			// lookups by name below may only be used on the list it stands in.
+			const int _rs_by_name = !ng_nestedRemoveDisplayEntry(_rs_mc) && ng_clipInActiveList(_rs_mc);
 
 			if (_rs_has_unload) {
 				// Deferred removal: shift depth into the removed-depth zone and
@@ -75948,7 +76055,7 @@ void actionRemoveSprite(SWFAppContext* app_context)
 				// The MC object itself (and its dynamic_props) stays alive in the cache.
 				{
 					extern size_t ng_findDisplayEntryByName(const char* name);
-					size_t _rs_dl = ng_findDisplayEntryByName(_rs_mc->name);
+					size_t _rs_dl = _rs_by_name ? ng_findDisplayEntryByName(_rs_mc->name) : SIZE_MAX;
 					if (_rs_dl != SIZE_MAX) {
 						extern DisplayObject* display_list;
 						extern void ng_queue_slot_unload_events(SWFAppContext*, size_t, MovieClip*);
@@ -76013,7 +76120,7 @@ void actionRemoveSprite(SWFAppContext* app_context)
 				// Clear display list entry so GetVariable doesn't re-find it
 				{
 					extern size_t ng_findDisplayEntryByName(const char* name);
-					size_t _rs_dl = ng_findDisplayEntryByName(_rs_mc->name);
+					size_t _rs_dl = _rs_by_name ? ng_findDisplayEntryByName(_rs_mc->name) : SIZE_MAX;
 					if (_rs_dl != SIZE_MAX) {
 						extern DisplayObject* display_list;
 						// CLONE_CLIP_EVENT_DISPATCH Phase 5: queue clip-action
@@ -88499,7 +88606,10 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// Parent the clone under the source's parent (mc->parent) — for
 				// nested / script-created sources the clone is a sibling of mc,
 				// not a _root ghost. NULL (mc==_root) → _root inside the callee.
-				MovieClip* clone_mc = ng_duplicateMovieClip(app_context, mc->name, tgt_name, depth_val, mc->parent);
+				MovieClip* clone_mc = ng_cloneLibrarySprite(app_context, mc, tgt_name, depth_val);
+				const int clone_is_instance = clone_mc != NULL;
+				if (clone_mc == NULL)
+					clone_mc = ng_duplicateMovieClip(app_context, mc->name, tgt_name, depth_val, mc->parent);
 				if (clone_mc == NULL) {
 					// Source not in ng_display (script-created MC): direct clone via MC
 					clone_mc = ng_cloneSpriteFromMC(app_context, mc, tgt_name, depth_val);
@@ -88526,6 +88636,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				}
 				if (_dmc_class != NULL)
 					actionInvokeRegisteredClassConstructor(app_context, _dmc_class, clone_mc);
+				if (clone_is_instance) cloneInstanceFinish(app_context, clone_mc);
 
 				if (args != NULL) FREE(args);
 				if (clone_mc != NULL) {
@@ -91205,6 +91316,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				int _rmc_self_unload = _rmc_has_unload;
 				if (!_rmc_has_unload)
 					_rmc_has_unload = mcOrDescendantHasOnUnload(mc);
+				if (ng_cloneQueueUnload(mc)) _rmc_has_unload = _rmc_self_unload = 1;
 
 				// CLONE_CLIP_EVENT_DISPATCH Phase 5: queue clip-action UNLOAD
 				// for the clone's display_list slot, then clear the slot so
@@ -91214,7 +91326,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// there (s30 browser-nested-swapdepths-remove); the by-name
 				// global lookup below never saw it (and could hit a same-named
 				// root clip).
-				if (!ng_nestedRemoveDisplayEntry(mc)) {
+				if (!ng_nestedRemoveDisplayEntry(mc) && ng_clipInActiveList(mc)) {
 					extern size_t ng_findDisplayEntryByName(const char* name);
 					size_t _rmc_dl = (mc->name && mc->name[0]) ? ng_findDisplayEntryByName(mc->name) : SIZE_MAX;
 					if (_rmc_dl != SIZE_MAX) {

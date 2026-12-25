@@ -8223,6 +8223,7 @@ typedef struct {
 	DisplayObject* obj;
 	MovieClip* parent_mc;
 	size_t place_seq;
+	MovieClip* own_mc;   // a copy (its entry is in no list and has no name), or NULL
 } ClipEFEntry;
 
 // The flat dispatch loop below holds gathered DisplayObject* on the C stack
@@ -8249,6 +8250,7 @@ static int gather_clip_ef_entries(SWFAppContext* app_context,
 		out[*n].obj = obj;
 		out[*n].parent_mc = parent_mc;
 		out[*n].place_seq = obj->place_seq;
+		out[*n].own_mc = NULL;
 		(*n)++;
 		// Recurse into nested sprite children
 		if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0) {
@@ -8260,6 +8262,51 @@ static int gather_clip_ef_entries(SWFAppContext* app_context,
 				child_mc ? child_mc : parent_mc, out, n, cap))
 				return 0;
 		}
+	}
+	return 1;
+}
+
+// The holder of a loaded movie's shell above a clip, or NULL.
+static MovieClip* clip_shell_holder(const MovieClip* mc)
+{
+	for (MovieClip* p = mc->parent; p != NULL && p != &root_movieclip; p = p->parent)
+		if (p->display_obj == NULL && p->loaded_dl_shell != NULL) return p;
+	return NULL;
+}
+
+// The live copies (ng_cloneLibrarySprite) that carry clip events of their own: their
+// entry stands in no list, so no list walk meets those events. `i` = -1 to start.
+static int clone_with_events_next(int i)
+{
+	extern MovieClip* child_mc_cache[];
+	extern int child_mc_count;
+	while (++i < child_mc_count) {
+		MovieClip* mc = child_mc_cache[i];
+		if (mc == NULL || mc->display_obj == NULL || mc->depth == INT_MIN) continue;
+		const DisplayObject* d = (const DisplayObject*)mc->display_obj;
+		if (!d->attach_standalone || d->clip_action_count == 0) continue;
+		if (mc->avm1_removed || mc->pending_removal || actionClipOfOtherAvm1Child(mc)) continue;
+		return i;
+	}
+	return -1;
+}
+
+// Adds the copies below `holder` (NULL: those in no loaded movie's shell) that have a
+// clip enterFrame to a gathered list, from the tick after they were made.
+static int gather_clone_ef_entries(MovieClip* holder, ClipEFEntry* out, size_t* n, size_t cap)
+{
+	extern MovieClip* child_mc_cache[];
+	for (int i = clone_with_events_next(-1); i >= 0; i = clone_with_events_next(i)) {
+		MovieClip* mc = child_mc_cache[i];
+		DisplayObject* d = (DisplayObject*)mc->display_obj;
+		if (mc->attached_playable != 2 || clip_shell_holder(mc) != holder) continue;
+		if (*n >= cap) return 0;
+		d->sprite_initialized = 2;
+		out[*n].obj = d;
+		out[*n].parent_mc = mc->parent;
+		out[*n].place_seq = d->place_seq;
+		out[*n].own_mc = mc;
+		(*n)++;
 	}
 	return 1;
 }
@@ -8349,9 +8396,10 @@ static void clip_ef_fire_entry(SWFAppContext* app_context, ClipEFEntry* entries,
 	// see DEFERRED_CLIP_UNLOAD_PLAN, avm1/clip_events.
 	MovieClip* saved_ctx = g_current_context;
 	MovieClip* saved_base = actionGetBaseClip();
-	MovieClip* event_mc = NULL;
-	if (obj->instance_name != NULL) {
-		event_mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, entry_parent);
+	MovieClip* event_mc = entries[e].own_mc;
+	if (event_mc != NULL || obj->instance_name != NULL) {
+		if (event_mc == NULL)
+			event_mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, entry_parent);
 		if (event_mc) {
 			int _ef_skip = 0;
 			for (MovieClip* p = event_mc; p != NULL; p = p->parent) {
@@ -8492,6 +8540,10 @@ static void dispatch_enterframe_clip_actions_impl(SWFAppContext* app_context,
 				g_att_sa_d[k]->sprite_display_list, g_att_sa_d[k]->sprite_max_depth,
 				g_att_sa_mc[k], entries, &n, CLIP_EF_FLAT_CAP);
 		}
+		if (gathered) gathered = gather_clone_ef_entries(NULL, entries, &n, CLIP_EF_FLAT_CAP);
+	} else if (gathered && parent_mc != NULL && parent_mc->display_obj == NULL
+	           && parent_mc->loaded_dl_shell != NULL) {
+		gathered = gather_clone_ef_entries(parent_mc, entries, &n, CLIP_EF_FLAT_CAP);
 	}
 	if (!gathered)
 	{
@@ -13849,6 +13901,66 @@ static int loaded_shell_alive(const LoadedShell* s)
 	return 0;
 }
 
+static void clone_fire_events(SWFAppContext* app_context, MovieClip* mc, uint32_t flag)
+{
+	const DisplayObject* d = (const DisplayObject*)mc->display_obj;
+	const ClipAction* const ca = d->clip_actions;
+	const size_t n = d->clip_action_count;
+	MovieClip* saved_ctx = g_current_context;
+	actionSetCurrentContext(mc);
+	for (size_t a = 0; a < n; a++)
+		if (ca[a].event_flags & flag) clip_action_indexed(app_context, &ca[a]);
+	actionSetCurrentContext(saved_ctx);
+}
+
+static uint32_t clone_event_mask(const DisplayObject* d)
+{
+	uint32_t f = 0;
+	for (size_t a = 0; a < d->clip_action_count; a++) f |= d->clip_actions[a].event_flags;
+	return f;
+}
+
+static int clone_under_mouse(SWFAppContext* app_context, MovieClip* mc)
+{
+	const DisplayObject* d = (const DisplayObject*)mc->display_obj;
+	for (const MovieClip* a = mc; a != NULL && a != &root_movieclip; a = a->parent)
+		if (!a->visible) return 0;
+	if (d->sprite_display_list == NULL || d->sprite_max_depth == 0) return 0;
+	float w[16];
+	btn_attached_world_xform(app_context, mc, w);
+	return ng_hitTestShapeFromDL(d->sprite_display_list, d->sprite_max_depth,
+		w[0], w[1], w[4], w[5], w[12], w[13],
+		app_context->mouse.stage_x, app_context->mouse.stage_y);
+}
+
+// press, release and roll of the copies' own clip events (the walks below handle
+// everything that stands in a list). `kind`: 0 press, 1 release, 2 roll.
+static void dispatch_clone_mouse_events(SWFAppContext* app_context, int kind)
+{
+	for (int i = clone_with_events_next(-1); i >= 0; i = clone_with_events_next(i)) {
+		MovieClip* mc = child_mc_cache[i];
+		DisplayObject* d = (DisplayObject*)mc->display_obj;
+		const uint32_t mask = clone_event_mask(d);
+		if (kind == 0) {
+			if (!(mask & (CLIP_EVENT_PRESS | CLIP_EVENT_RELEASE)) || !clone_under_mouse(app_context, mc)) continue;
+			d->clip_mc_pressed = 1;
+			clone_fire_events(app_context, mc, CLIP_EVENT_PRESS);
+		} else if (kind == 1) {
+			if (!d->clip_mc_pressed) continue;
+			d->clip_mc_pressed = 0;
+			clone_fire_events(app_context, mc, CLIP_EVENT_RELEASE);
+		} else {
+			if (!(mask & (CLIP_EVENT_ROLL_OVER | CLIP_EVENT_ROLL_OUT | CLIP_EVENT_DRAG_OVER | CLIP_EVENT_DRAG_OUT))) continue;
+			const int in = clone_under_mouse(app_context, mc);
+			if (in == d->clip_mouse_inside) continue;
+			d->clip_mouse_inside = (u8)in;
+			const int down = app_context->mouse.button_down;
+			clone_fire_events(app_context, mc, in ? (down ? CLIP_EVENT_DRAG_OVER : CLIP_EVENT_ROLL_OVER)
+			                                      : (down ? CLIP_EVENT_DRAG_OUT : CLIP_EVENT_ROLL_OUT));
+		}
+	}
+}
+
 // Recursive helper for dispatch_clip_event_press — walks into nested sprite
 // display lists to find entries with CLIP_EVENT_PRESS clip actions.
 static void dispatch_clip_event_press_dl(SWFAppContext* app_context,
@@ -13972,6 +14084,7 @@ void dispatch_clip_event_press(SWFAppContext* app_context)
 			w[0], w[1], w[4], w[5], w[12], w[13], mx, my, sh[i].mc);
 	}
 	free(sh);
+	dispatch_clone_mouse_events(app_context, 0);
 	clipIndexEnd(index);
 }
 
@@ -14030,6 +14143,7 @@ void dispatch_clip_event_release(SWFAppContext* app_context)
 			dispatch_clip_event_release_dl(app_context, sh[i].shell->sprite_display_list,
 				sh[i].shell->sprite_max_depth, sh[i].mc);
 	free(sh);
+	dispatch_clone_mouse_events(app_context, 1);
 	clipIndexEnd(index);
 }
 
@@ -14162,6 +14276,7 @@ void dispatch_clip_event_roll(SWFAppContext* app_context)
 			w[0], w[1], w[4], w[5], w[12], w[13], mx, my, btn_down, sh[i].mc);
 	}
 	free(sh);
+	dispatch_clone_mouse_events(app_context, 2);
 	clipIndexEnd(index);
 }
 
@@ -14191,6 +14306,29 @@ typedef struct {
 	size_t n, cap;
 } ClipFlagList;
 
+static int clip_event_flag_add(ClipFlagList* out, MovieClip* mc, const DisplayObject* obj)
+{
+	if (out->n == out->cap)
+	{
+		size_t nc = out->cap ? out->cap * 2 : 16;
+		ClipFlagEntry* nv = realloc(out->v, nc * sizeof(ClipFlagEntry));
+		if (nv == NULL) return 0;
+		out->v = nv;
+		out->cap = nc;
+	}
+	ClipFlagEntry e = { mc, obj->clip_actions, obj->clip_action_count, obj->place_seq };
+	// Insertion keeps the list sorted, newest first. Equal keys (0 = a
+	// clip no placement path stamped) keep their walk order.
+	size_t k = out->n++;
+	while (k > 0 && out->v[k - 1].place_seq < e.place_seq)
+	{
+		out->v[k] = out->v[k - 1];
+		k--;
+	}
+	out->v[k] = e;
+	return 1;
+}
+
 static void clip_event_flag_collect(SWFAppContext* app_context, ClipFlagList* out,
     DisplayObject* dl, size_t dl_max_depth, uint32_t flag, MovieClip* parent_mc)
 {
@@ -14209,27 +14347,7 @@ static void clip_event_flag_collect(SWFAppContext* app_context, ClipFlagList* ou
 		if (obj->instance_name)
 			mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
 
-		if (has_flag)
-		{
-			if (out->n == out->cap)
-			{
-				size_t nc = out->cap ? out->cap * 2 : 16;
-				ClipFlagEntry* nv = realloc(out->v, nc * sizeof(ClipFlagEntry));
-				if (nv == NULL) return;
-				out->v = nv;
-				out->cap = nc;
-			}
-			ClipFlagEntry e = { mc, obj->clip_actions, obj->clip_action_count, obj->place_seq };
-			// Insertion keeps the list sorted, newest first. Equal keys (0 = a
-			// clip no placement path stamped) keep their walk order.
-			size_t k = out->n++;
-			while (k > 0 && out->v[k - 1].place_seq < e.place_seq)
-			{
-				out->v[k] = out->v[k - 1];
-				k--;
-			}
-			out->v[k] = e;
-		}
+		if (has_flag && !clip_event_flag_add(out, mc, obj)) return;
 		if (has_children)
 			clip_event_flag_collect(app_context, out, obj->sprite_display_list,
 			    obj->sprite_max_depth, flag, mc ? mc : parent_mc);
@@ -14248,6 +14366,11 @@ void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag)
 		clip_event_flag_collect(app_context, &list, sh[i].shell->sprite_display_list,
 		    sh[i].shell->sprite_max_depth, flag, sh[i].mc);
 	free(sh);
+	for (int i = clone_with_events_next(-1); i >= 0; i = clone_with_events_next(i))
+	{
+		const DisplayObject* d = (const DisplayObject*)child_mc_cache[i]->display_obj;
+		if (clone_event_mask(d) & flag) clip_event_flag_add(&list, child_mc_cache[i], d);
+	}
 	clipIndexEnd(index);
 	for (size_t i = 0; i < list.n; i++)
 	{
@@ -19419,6 +19542,11 @@ int hasClipEnterFrameHandlers(void)
 			if (hasClipEnterFrameHandlers_impl(g_att_sa_d[k]->sprite_display_list,
 			                                   g_att_sa_d[k]->sprite_max_depth))
 				return 1;
+		for (int i = clone_with_events_next(-1); i >= 0; i = clone_with_events_next(i)) {
+			const DisplayObject* d = (const DisplayObject*)child_mc_cache[i]->display_obj;
+			for (size_t a = 0; a < d->clip_action_count; a++)
+				if (d->clip_actions[a].event_flags & CLIP_EVENT_ENTER_FRAME) return 1;
+		}
 	}
 #endif
 	return 0;
