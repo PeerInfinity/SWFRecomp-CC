@@ -2153,4 +2153,16 @@ u32 swfOnDiskSize(void)
 #endif
 }
 
+// The movie's stage in pixels. Read here for the same reason; *w and *h keep what
+// they hold when the build does not define it.
+void swfMovieSize(double* w, double* h)
+{
+#ifdef FRAME_WIDTH
+	*w = (double) FRAME_WIDTH;
+#endif
+#ifdef FRAME_HEIGHT
+	*h = (double) FRAME_HEIGHT;
+#endif
+}
+
 #endif // !NO_GRAPHICS

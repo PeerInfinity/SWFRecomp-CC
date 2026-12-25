@@ -55164,19 +55164,12 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 		setPropertyWithFlags(app_context, g_stage_obj, "align", 5, &sv, STAGE_RO);
 		sv = makeStringActionVar(app_context, "showAll", 7);
 		setPropertyWithFlags(app_context, g_stage_obj, "scaleMode", 9, &sv, STAGE_RO);
-		// Default Stage dimensions: FRAME_WIDTH/HEIGHT in "showAll" mode.
-		// FRAME_WIDTH/HEIGHT are defined per-test in generated constants.h.
-#ifdef FRAME_HEIGHT
-		sv = makeF64((double)FRAME_HEIGHT);
-#else
-		sv = makeF64(400.0);
-#endif
+		// Default Stage dimensions: the movie's own size in "showAll" mode.
+		double movie_w = 550.0, movie_h = 400.0;
+		swfMovieSize(&movie_w, &movie_h);
+		sv = makeF64(movie_h);
 		setPropertyWithFlags(app_context, g_stage_obj, "height", 6, &sv, STAGE_RO);
-#ifdef FRAME_WIDTH
-		sv = makeF64((double)FRAME_WIDTH);
-#else
-		sv = makeF64(550.0);
-#endif
+		sv = makeF64(movie_w);
 		setPropertyWithFlags(app_context, g_stage_obj, "width", 5, &sv, STAGE_RO);
 		sv = makeStringActionVar(app_context, "normal", 6);
 		setPropertyWithFlags(app_context, g_stage_obj, "displayState", 12, &sv, STAGE_RO);
@@ -64693,12 +64686,7 @@ static void stageReportedSize(ASObject* stage, double* w, double* h)
 	int no_scale = mode != NULL && mode->type == ACTION_STACK_VALUE_STRING && mode->str_size == 7
 	               && ((const uint16_t*)(uintptr_t) mode->data.numeric_value)[0] == 'n'
 	               && ((const uint16_t*)(uintptr_t) mode->data.numeric_value)[2] == 'S';  // "noScale"
-#ifdef FRAME_WIDTH
-	*w = (double) FRAME_WIDTH;
-#endif
-#ifdef FRAME_HEIGHT
-	*h = (double) FRAME_HEIGHT;
-#endif
+	swfMovieSize(w, h);
 	if (!no_scale) return;
 #ifdef VIEWPORT_WIDTH
 	*w = (double) VIEWPORT_WIDTH;
