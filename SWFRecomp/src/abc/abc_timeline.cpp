@@ -19,6 +19,7 @@
 #include <stb_image.h>
 #include <jpeg_helpers.hpp>
 #include <jpeg_flash.hpp>
+#include <font_zones.hpp>
 
 namespace SWFRecomp
 {
@@ -807,6 +808,8 @@ struct FontDef
 	std::vector<std::array<int32_t, 3>> glyph_path;
 	std::vector<uint32_t> glyph_path_start;     // nglyphs+1
 	int zones = 0;   // 1 + CSMTableHint of its DefineFontAlignZones, else 0
+	std::vector<std::array<float, 3>> zone_rows;   // font_zones.hpp
+	std::vector<std::array<int32_t, 3>> kerning;   // left, right, font units; sorted
 };
 
 // One placed glyph of a DefineText/2 (StaticText). Mined from the tag's
@@ -1482,8 +1485,9 @@ struct Scanner
 			{
 				const uint16_t font_id = body.u16();
 				const int hint = body.u8() >> 6;
+				const auto rows = fontZonesParse(body.p, body.end);
 				for (auto& f : fonts)
-					if (f.font_id == font_id) f.zones = 1 + hint;
+					if (f.font_id == font_id) { f.zones = 1 + hint; f.zone_rows = rows; }
 				break;
 			}
 			case TAG_CSM_TEXT_SETTINGS:
@@ -1712,7 +1716,20 @@ struct Scanner
 						{
 							fd.advances.push_back((int32_t) body.u16());
 						}
-						// Glyph bounds + kerning follow; not needed.
+						// Skip the glyph bounds; the kerning table follows them.
+						for (uint16_t i = 0; i < nglyphs && body.p < body.end; i++)
+							body.p += (5 + 4 * (*body.p >> 3) + 7) / 8;
+						const bool wide = wide_codes || code == TAG_DEFINE_FONT3;
+						const uint32_t pairs = body.p < body.end ? body.u16() : 0;
+						for (uint32_t i = 0; i < pairs && body.end - body.p >= (wide ? 6 : 4); i++)
+						{
+							const int32_t l = wide ? body.u16() : body.u8(), r = wide ? body.u16() : body.u8();
+							const int32_t units = (int16_t) body.u16();
+							if (units != 0) fd.kerning.push_back({ l, r, units });
+						}
+						std::stable_sort(fd.kerning.begin(), fd.kerning.end(),
+							[](const std::array<int32_t, 3>& a, const std::array<int32_t, 3>& b)
+							{ return a[0] != b[0] ? a[0] < b[0] : a[1] < b[1]; });
 					}
 				}
 				fonts.push_back(fd);
@@ -2364,6 +2381,16 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			for (auto a : fd.advances) out << a << ", ";
 			out << "};\n";
 		}
+		if (!fd.kerning.empty())
+		{
+			static const char* const part[] = { "uint16_t", "left", "uint16_t", "right", "int16_t", "value" };
+			for (int c = 0; c < 3; c++)
+			{
+				out << "static const " << part[2 * c] << " font_" << i << "_kern_" << part[2 * c + 1] << "[] = { ";
+				for (auto& k : fd.kerning) out << k[c] << ", ";
+				out << "};\n";
+			}
+		}
 		if (!fd.glyph_pts.empty())
 		{
 			out << "static const float font_" << i << "_pts[] = { ";
@@ -2385,7 +2412,14 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			out << "};\n";
 			out << "static const uint32_t font_" << i << "_path_start[] = { ";
 			for (auto v : fd.glyph_path_start) out << v << ", ";
-			out << "};\n#endif\n";
+			out << "};\n";
+			if (!fd.zone_rows.empty())
+			{
+				out << "static const float font_" << i << "_zones[][3] = ";
+				fontZonesEmit(out, fd.zone_rows);
+				out << ";\n";
+			}
+			out << "#endif\n";
 		}
 	}
 	if (!sc.fonts.empty())
@@ -2405,19 +2439,25 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			    << (fd.advances.empty()
 			        ? std::string("NULL")
 			        : ("font_" + std::to_string(i) + "_advances"));
+			const std::string f = "font_" + std::to_string(i) + "_kern_";
+			const std::string kern = fd.kerning.empty() ? "" : ", .kern_left = " + f + "left, .kern_right = " + f + "right, .kern_value = "
+				+ f + "value, .kern_count = " + std::to_string(fd.kerning.size());
 			if (fd.glyph_pts.empty())
 			{
-				out << ", NULL, NULL, NULL, NULL },\n";
+				out << ", NULL, NULL, NULL, NULL" << kern << " },\n";
 			}
 			else
 			{
 				out << ", font_" << i << "_pts, font_" << i << "_pt_start"
 				    << ", font_" << i << "_contour_ends"
-				    << ", font_" << i << "_contour_start\n"
+				    << ", font_" << i << "_contour_start" << kern << "\n"
 				    << "#if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || defined(OFFSCREEN_RENDER) || (HIGH_SCAN + 0)\n"
 				    << "\t, .glyph_path = font_" << i << "_path"
 				    << ", .glyph_path_start = font_" << i << "_path_start"
-				    << ", .zones = " << fd.zones << "\n"
+				    << ", .zones = " << fd.zones;
+				if (!fd.zone_rows.empty())
+					out << ", .zone_rows = font_" << i << "_zones, .zone_count = " << fd.zone_rows.size();
+				out << "\n"
 				    << "#endif\n\t},\n";
 			}
 		}
@@ -2559,7 +2599,8 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 				for (auto& cs : sc.csm)
 				{
 					if (cs.char_id != sd.char_id || !cs.aa_advanced) continue;
-					out << ", .aa_advanced = " << 1 + (int) cs.grid_fit;
+					out << ", .aa_advanced = " << 1 + (int) cs.grid_fit << ", .thickness = " << fmtFloat(cs.thickness)
+					    << ", .sharpness = " << fmtFloat(cs.sharpness);
 					break;
 				}
 				out << " },\n";

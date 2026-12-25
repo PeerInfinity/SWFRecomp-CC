@@ -1,10 +1,10 @@
 num_ticks = 2
 
 # Golden: Flash Player 32 at HIGH (Linux = Windows, 2026-12-25). The budget is that day's distance:
-# the one "advanced" field, whose levels differ at corners and in curves.
+# a few px of the one "advanced" field (s33 w7-align-zones).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 1974
+max_outliers = 45
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

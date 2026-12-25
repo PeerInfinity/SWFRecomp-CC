@@ -508,6 +508,8 @@ static struct ng_font_ent {
 	/* s30 w2-rm-avm1-gnash-land: DefineFont2/3 SmallText flag (0x20). */
 	u8 small_text;
 	u8 zones;   /* 1 + CSMTableHint of its DefineFontAlignZones, else 0 */
+	const float (*zone_rows)[3];   /* its zones per glyph, in place; NULL = empty */
+	size_t zone_count;
 } *ng_fonts;
 static size_t ng_fonts_cap = 0;
 
@@ -723,14 +725,33 @@ void ng_record_font_small_text(u16 font_id)
 	}
 }
 
-void ng_record_font_zones(u16 font_id, int hint)
+void ng_record_font_zones(u16 font_id, int hint, const float (*zones)[3], size_t count)
 {
 	for (size_t i = 0; i < ng_font_count; i++)
-		if (ng_fonts[i].font_id == font_id) { ng_fonts[i].zones = (u8) (1 + hint); return; }
+		if (ng_fonts[i].font_id == font_id)
+		{
+			ng_fonts[i].zones = (u8) (1 + hint);
+			ng_fonts[i].zone_rows = zones;
+			ng_fonts[i].zone_count = zones != NULL ? count : 0;
+			return;
+		}
 }
 
-// The embedded font that owns a glyph of the combined table, -1 if none.
-int ng_font_of_glyph(size_t global_idx, int* zones, int* em_square)
+int ng_font_has_zones(int font_idx)
+{
+	return font_idx >= 0 && (size_t) font_idx < ng_font_count && ng_fonts[font_idx].zone_count != 0;
+}
+
+// The em of a font without a layout (one with a layout has it from its metrics).
+void ng_record_font_em(u16 font_id, int em_square)
+{
+	for (size_t i = 0; i < ng_font_count; i++)
+		if (ng_fonts[i].font_id == font_id) { ng_fonts[i].em_square = em_square; return; }
+}
+
+// The embedded font that owns a glyph of the combined table, -1 if none; *zone = the glyph's row of
+// its DefineFontAlignZones, or NULL; *advance = its advance in em, 0 without a layout.
+int ng_font_of_glyph(size_t global_idx, int* zones, int* em_square, const float** zone, float* advance)
 {
 	int at = -1;
 	for (size_t i = 0; i < ng_font_count; i++)
@@ -738,6 +759,10 @@ int ng_font_of_glyph(size_t global_idx, int* zones, int* em_square)
 		    && (at < 0 || ng_fonts[i].glyph_base > ng_fonts[at].glyph_base)) at = (int) i;
 	*zones = at < 0 ? 0 : ng_fonts[at].zones;
 	*em_square = at < 0 ? 0 : ng_fonts[at].em_square;
+	const size_t own = at < 0 ? 0 : global_idx - ng_fonts[at].glyph_base;
+	*zone = at < 0 || own >= ng_fonts[at].zone_count ? NULL : ng_fonts[at].zone_rows[own];
+	*advance = at < 0 || own >= ng_fonts[at].glyph_count || ng_fonts[at].ext_advances == NULL || ng_fonts[at].em_square <= 0
+		? 0.0f : (float) NG_FONT_ADV(at, own) / (float) ng_fonts[at].em_square;
 	return at;
 }
 

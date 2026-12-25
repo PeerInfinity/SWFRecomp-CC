@@ -1188,3 +1188,12 @@ regression/avm1_glyph_from_origin_low                  # the same, LOW          
 # tier=1
 regression/avm1_field_variable_v8                   # 36 ways to set it            1 cmp
 regression/avm1_field_variable_loaded               # the same in a loaded movie   1 cmp
+
+# s33 w7-align-zones: "advanced" text in fonts with alignment zones; levels and chords of its outlines.
+# tier=1
+regression/avm1_text_zones                             # Flash golden, HIGH            1 cmp
+regression/avm2_text_zones                             # the same, AVM2                1 cmp
+regression/avm1_text_zones_static                      # DefineText                    1 cmp
+regression/avm2_text_zones_static                      # the same, AVM2                1 cmp
+regression/avm2_text_zones_hints                       # 99 channels off by 1          1 cmp
+regression/avm2_text_zones_big                         # 66 channels off by 1          1 cmp

@@ -2702,3 +2702,19 @@ What a field bound to a variable shows, where Ruffle's source (`406411b25`) says
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-field-variables/`.
 - **Unverified:** a clip that the timeline places in a later frame than a field naming its variable. Ours binds it, as Ruffle does.
 - **Decision:** match Flash, except for the device font (see `NO_GO_REGISTER.md` on device fonts), where the embedded glyphs stand in.
+## s33 Alignment zones, curves and levels of "advanced" text (2026-12-25)
+
+This settles the "Not matched" line and three points of the entry on "advanced" text above. Ruffle was not run on any of this.
+
+- **DefineFontAlignZones** holds four numbers per glyph, in em: the left edge, the base line (0), the width from there to the right zone, and the height. A mask byte says which axis counts. The numbers have no hidden bit: m / 1024 * 2^(e - 16).
+- **With `gridFitType` "none"**, and in turned text, the zones do nothing.
+- **"pixel" and "subpixel"** stretch and move the glyph. Its height becomes floor(h + .75) px. The width to its right zone goes to the nearest whole pixel ("pixel") or third of a pixel ("subpixel"), then its left edge does. In a text field with "pixel", what a glyph was moved by and grew by is handed on to the next one; in static text and with "subpixel" each glyph stands for itself.
+- **The half pixel "further right and up"** hangs on the SWF version of the movie that holds the text (12 or less has it), not on the VM or the zones, nor on the version of the root, as edges do (`regression/lowq_static_text`: a movie of version 8 under a root of version 13).
+- **Curves** are cut into the fewest chords that stay within .1 px of the curve: 1 up to a height of .1 px, 2 up to .4, 3 up to .9.
+- **Levels** are floor(255 (d - lo) / (hi - lo)) of 256. There is no stored distance field: the chords explain the levels in curves, and 96 to 100 % of the edge pixels are exact.
+- **Ends of the ramp**, straight between these sizes (pt = 3/4 of the px): thin 6 pt -.53 / .25, 9 pt -.44 / .20, 10 pt -.438 / .238, from 20 pt -.60 / .40; medium 6 pt -.44 / .436, 9 to 13 pt -.42 / .56, from 20 pt -.47 / .61; thick to 12 pt -.42 / .56, from 20 pt -.47 / .61.
+- **Aliased** from 150 px on (140 px is not) in a text field; static text is still "advanced" at 190 px.
+- **Two fonts with the same outlines** share their glyphs: the second one is drawn with the zones of the first. Not matched.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-align-zones/` (nine pictures). Rows: `regression/avm1_text_zones`, `avm2_text_zones` and those that begin with these names.
+- **Not matched:** a few glyphs whose edge lies within .09 px of a tie; `visual/fonts/duplicate_font` has another ramp (-.29 / .78 at 12 px, thick), not explained.
+- **Decision:** match Flash.

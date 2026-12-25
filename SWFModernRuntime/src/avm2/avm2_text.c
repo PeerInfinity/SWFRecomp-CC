@@ -3273,6 +3273,13 @@ static int32_t device_ft_advance_twips(const LFont* f, const Avm2FontData* gf, i
 	return px < 0 ? -1 : (int32_t) nearbyintf((float) px * 20.0f / f->k);
 }
 
+// The kerning of two glyphs of an embedded font, in its units (avm2_glyph_late).
+int32_t avm2_font_glyph_kerning(const Avm2FontData* fd, uint32_t left, uint32_t right)
+{
+	if (fd->codes == NULL || left >= fd->glyph_count || right >= fd->glyph_count) return 0;
+	return kerning_units(fd, fd->codes[left], fd->codes[right]);
+}
+
 // Per-character advance (Ruffle Font::evaluate). `next_cp` is the following
 // codepoint of the same run (0 at the end), used only for kerning. Returns
 // twips.

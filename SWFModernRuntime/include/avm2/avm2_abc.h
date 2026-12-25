@@ -507,8 +507,8 @@ typedef struct Avm2FontData
 	const uint32_t* glyph_contour_ends;   // absolute pair indices
 	const uint32_t* glyph_contour_start;  // glyph_count+1 entries
 	// Kerning pairs from the TTF `kern` table, in character codes (B9). Only
-	// device faces declared in test.toml carry these; SWF-embedded faces leave
-	// them NULL/0. Ruffle reads `kern` ONLY, never GPOS (font.rs:261-269).
+	// device faces declared in test.toml and DefineFont2/3 with a kerning table carry these, else
+	// NULL/0. Ruffle reads `kern` ONLY, never GPOS (font.rs:261-269).
 	const uint16_t* kern_left;
 	const uint16_t* kern_right;
 	const int16_t* kern_value;   // font units
@@ -529,6 +529,10 @@ typedef struct Avm2FontData
 	const uint32_t* glyph_path_start;
 	// With them: 1 + the CSMTableHint of its DefineFontAlignZones, else 0.
 	uint8_t zones;
+	// And, unless all are empty, its zones: glyph g < zone_count has {left edge, width of the zone at
+	// the right, height}, in em (render_webgpu.c lqa_fit).
+	const float (*zone_rows)[3];
+	uint32_t zone_count;
 	// Trailing: DefineFont4 faces only, else NULL.
 	const Avm2CffFace* cff;
 } Avm2FontData;
@@ -643,6 +647,7 @@ typedef struct Avm2StaticTextData
 	// 0, or 1 + CSMTextSettings GridFit when UseFlashType is set: Flash keeps
 	// this text anti-aliased at quality=LOW (lowq_scan_advanced).
 	uint32_t aa_advanced;
+	float thickness, sharpness;   // of the same tag
 } Avm2StaticTextData;
 
 // DefineSceneAndFrameLabelData (root timeline only).

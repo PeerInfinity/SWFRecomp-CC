@@ -22625,13 +22625,22 @@ static uint32_t avm2_glyph_cff_rows(const float (*p)[3], uint32_t n, double scal
 	#undef CFF_ROW
 }
 
+int32_t avm2_font_glyph_kerning(const Avm2FontData* fd, uint32_t left, uint32_t right);   // avm2_text.c
+
 static void avm2_glyph_late(const Avm2GlyphPlacement* gl, uint32_t gi)
 {
 	if (gi == 0 || g_avm2_glyph_adv == 0 || !g_avm2_glyph_field) { g_avm2_glyph_late = 0.0; return; }
 	const Avm2GlyphPlacement* p = &gl[gi - 1];
 	if (p->y_twips != gl[gi].y_twips || gl[gi].x_twips < p->x_twips) { g_avm2_glyph_late = 0.0; return; }
 	if (p->font == NULL || p->font->advances == NULL) return;
-	const double a = (double) p->scale * p->font->advances[p->glyph];
+	// "pixel" on alignment zones: Flash adds up whole twips (acid-text-4; render_webgpu.c lqa_glyph).
+	if (((g_avm2_glyph_adv - 1) & 3) == 1 && p->font->zone_count != 0) return;
+	double a = (double) p->scale * p->font->advances[p->glyph];
+	if (p->font->kern_count != 0 && p->font == gl[gi].font && gl[gi].x_twips - p->x_twips != (int32_t) a)
+	{
+		const double kerned = a + (double) p->scale * avm2_font_glyph_kerning(p->font, p->glyph, gl[gi].glyph);
+		if (gl[gi].x_twips - p->x_twips == (int32_t) kerned) a = kerned;
+	}
 	g_avm2_glyph_late += a - floor(a);
 }
 
@@ -22646,7 +22655,8 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	const uint32_t lead = first && g_avm2_glyph_origin != NULL, adv = g_avm2_glyph_adv != 0;
 	const uint32_t rows = g_avm2_glyph_cff_on ? avm2_glyph_cff_rows(fd->glyph_path + a, b - a, 1.0, 0.0, 0.0, 0.0, NULL) : b - a;
 	const uint32_t units = !g_avm2_glyph_units || adv ? 0 : 2;   // HIGH: the outline as it is, and its matrix
-	const uint32_t need = g_avm2_glyph_raw_n + adv + lead + units + rows + 1;
+	const float* zone = adv && gl->glyph < fd->zone_count ? fd->zone_rows[gl->glyph] : NULL;
+	const uint32_t need = g_avm2_glyph_raw_n + adv + (zone != NULL ? 2 : 0) + lead + units + rows + 1;
 	if (need > g_avm2_glyph_raw_cap)
 	{
 		float (*p)[3] = (float (*)[3]) realloc(g_avm2_glyph_raw, (size_t) need * 2 * sizeof(*p));
@@ -22660,6 +22670,14 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 		(*o)[0] = 10.0f; (*o)[1] = (float) (g_avm2_glyph_adv - 1 + 4 * fd->zones + (g_avm2_glyph_field ? 16 : 0));   // lqa_glyph
 		(*o)[2] = (float) (gl->scale * fd->em_square);
 		o++;
+		if (zone != NULL)
+		{
+			(*o)[0] = 13.0f; (*o)[1] = zone[0]; (*o)[2] = zone[1];
+			o++;
+			(*o)[0] = 14.0f; (*o)[1] = zone[2];
+			(*o)[2] = fd->advances == NULL ? 0.0f : (float) fd->advances[gl->glyph] / (float) fd->em_square;
+			o++;
+		}
 	}
 	if (lead)
 	{
@@ -23083,7 +23101,7 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 		g_avm2_glyph_origin = origin;
 	}
 	g_avm2_glyph_low = edge_scan_on();
-	g_avm2_glyph_adv = (int) st->aa_advanced;
+	g_avm2_glyph_adv = st->aa_advanced != 0 ? textAdvancedCode((int) st->aa_advanced - 1, st->thickness, st->sharpness) : 0;
 #endif
 	renderer_hq_group(context, 1);
 	avm2_render_glyphs(ctx, gl, n, xid, cxid);

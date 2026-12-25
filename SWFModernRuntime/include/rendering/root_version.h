@@ -12,6 +12,16 @@
 // SWF_ROOT_VERSION=n: draw as under a root of version n. run_image.py takes a picture through an
 // AS3 movie of version 13 that loads the test, so Flash drew it as in 13
 // (ruffle-tests/wrapper_goldens.txt).
+static inline int flash_own_version(void)   // of the movie itself, whatever root it is drawn under
+{
+#ifdef SWF_AVM2
+	extern const unsigned char avm2_generated_swf_version;
+	return avm2_generated_swf_version;
+#else
+	extern int g_swf_version;
+	return g_swf_version;
+#endif
+}
 static inline int flash_root_version(void)
 {
 	static int over = -1;
@@ -20,14 +30,7 @@ static inline int flash_root_version(void)
 		const char* e = getenv("SWF_ROOT_VERSION");
 		over = e != NULL ? atoi(e) : 0;
 	}
-	if (over > 0) return over;
-#ifdef SWF_AVM2
-	extern const unsigned char avm2_generated_swf_version;
-	return avm2_generated_swf_version;
-#else
-	extern int g_swf_version;
-	return g_swf_version;
-#endif
+	return over > 0 ? over : flash_own_version();
 }
 static inline int flash_scan_fixed(void) { return flash_root_version() < 13; }
 static inline int flash_place_up(void) { return flash_root_version() < 8; }

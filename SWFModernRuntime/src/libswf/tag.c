@@ -106,15 +106,22 @@ static const LowqGlyphTables* lowq_glyph_tables(size_t* idx)
 		return &t;
 	}
 }
-// The row {10, code, em} of an "advanced" glyph whose outline is baked through a matrix a b c d: grid fit 3
-// = turned already (lqa_glyph sees only the rest of the matrix).
-static void lowq_advanced_row(float o[3], size_t global_idx, int adv, float b, float c, float d)
+// The rows {10, code, em} and, if its font has alignment zones, {13, left edge, right zone} {14, height,
+// advance} of an "advanced" glyph; returns their number. It is one whose outline is baked through a matrix a b c d: grid fit 3
+// = turned already (lqa_glyph sees only the rest of the matrix). field = of a text field, not static text.
+static u32 lowq_advanced_rows(float (*o)[3], size_t global_idx, int adv, int field, float b, float c, float d)
 {
 	int zones, em;
-	ng_font_of_glyph(global_idx, &zones, &em);
+	const float* z;
+	float advance;
+	ng_font_of_glyph(global_idx, &zones, &em, &z, &advance);
 	if (b != 0.0f || c != 0.0f) adv = ((adv - 1) | 3) + 1;
-	o[0] = 10.0f; o[1] = (float) (adv - 1 + 4 * zones);
-	o[2] = (float) em * hypotf(c, d);
+	o[0][0] = 10.0f; o[0][1] = (float) (adv - 1 + 4 * zones + (field ? 16 : 0));
+	o[0][2] = (float) em * hypotf(c, d);
+	if (z == NULL) return 1;
+	o[1][0] = 13.0f; o[1][1] = z[0]; o[1][2] = z[1];
+	o[2][0] = 14.0f; o[2][1] = z[2]; o[2][2] = advance;
+	return 3;
 }
 
 // LOW, and HIGH with HIGH_SCAN: hands glyph `global_idx`'s raw outline, mapped by m (a b c d tx
@@ -139,16 +146,16 @@ static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pe
 	const u32 n = tab->index[own_idx][1];
 	const float (*src)[3] = tab->path + tab->index[own_idx][0];
 	if (n == 0) return;
-	if (n + 6 > cap) {
-		float (*p)[3] = (float (*)[3]) realloc(buf, (n + 6) * sizeof(*p));
+	if (n + 8 > cap) {
+		float (*p)[3] = (float (*)[3]) realloc(buf, (n + 8) * sizeof(*p));
 		if (p == NULL) return;
 		buf = p;
-		cap = n + 6;
+		cap = n + 8;
 	}
 	u32 o = 0;
 	if (pen != NULL) {
 		if (adv != 0) {
-			lowq_advanced_row(buf[o++], global_idx, adv, m[1], m[2], m[3]);
+			o += lowq_advanced_rows(buf + o, global_idx, adv, slot < 0, m[1], m[2], m[3]);
 		}
 		if (slot >= 0) { buf[o][0] = 8.0f; buf[o][1] = (float) slot; buf[o][2] = 0.0f; o++; }
 		buf[o][0] = 9.0f; buf[o][1] = origin[0]; buf[o][2] = origin[1]; o++;
@@ -202,8 +209,8 @@ int actionStaticTextRows(SWFAppContext* app_context, const Character* ch, int hi
 		if (tab == NULL || tab->index == NULL) return 0;
 		const u32 n = tab->index[own][1];
 		const float (*src)[3] = tab->path + tab->index[own][0];
-		if (o + n + 4 > cap) {
-			const size_t c = 2 * (o + n + 4);
+		if (o + n + 6 > cap) {
+			const size_t c = 2 * (o + n + 6);
 			float (*p)[3] = (float (*)[3]) realloc(buf, c * sizeof(*p));
 			if (p == NULL) return 0;
 			buf = p;
@@ -211,7 +218,7 @@ int actionStaticTextRows(SWFAppContext* app_context, const Character* ch, int hi
 		}
 		if (n == 0) continue;
 		if (adv != 0) {
-			lowq_advanced_row(buf[o++], idx, adv, g[1], g[4], g[5]);
+			o += lowq_advanced_rows(buf + o, idx, adv, 0, g[1], g[4], g[5]);
 		}
 		const int units = high && adv == 0;   // the outline as it is, and its matrix
 		if (units) {
@@ -10403,8 +10410,8 @@ static void tf_rows_glyph(size_t global_idx, float scale, float x, float y, u32 
 	const u32 n = tab->index[own][1];
 	const float (*src)[3] = tab->path + tab->index[own][0];
 	if (n == 0 || !g_tf_rows.ok) return;
-	if (g_tf_rows.n + n + 4 > g_tf_rows.cap) {
-		const size_t cap = 2 * (g_tf_rows.n + n + 4);
+	if (g_tf_rows.n + n + 6 > g_tf_rows.cap) {
+		const size_t cap = 2 * (g_tf_rows.n + n + 6);
 		void* p = realloc(g_tf_rows.v, cap * sizeof(*g_tf_rows.v));
 		if (p == NULL) { g_tf_rows.ok = 0; return; }
 		g_tf_rows.v = p;
@@ -10422,11 +10429,7 @@ static void tf_rows_glyph(size_t global_idx, float scale, float x, float y, u32 
 	}
 	float (*o)[3] = g_tf_rows.v + g_tf_rows.n;
 	const int units = g_tf_rows.high && adv == 0;   // the outline as it is, and its matrix
-	if (adv != 0) {
-		int zones, em;
-		ng_font_of_glyph(global_idx, &zones, &em);
-		(*o)[0] = 10.0f; (*o)[1] = (float) (adv - 1 + 4 * zones); (*o++)[2] = (float) em * scale;
-	}
+	if (adv != 0) o += lowq_advanced_rows(o, global_idx, adv, 1, 0.0f, 0.0f, scale);
 	// LOW: a pen at .5 px goes up in a DefineFont2 (tf_glyph_quarter_snap).
 	if (!g_tf_rows.high && adv == 0 && df2) x += 0.05f;
 	if (units) {
@@ -11359,7 +11362,9 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			adv += tf_kern_units(info, run_idx, run_font_idx, cp, pos);
 			const float step = tf_glyph_advance_twips(adv, scale, info->device_font);
 			x_pos += step;
-			if (info->csm_advanced) x_late += (float) adv * scale - step;
+			// "pixel" on alignment zones: Flash adds up whole twips (render_webgpu.c lqa_glyph).
+			if (info->csm_advanced && !(((info->csm_advanced - 1) & 3) == 1 && ng_font_has_zones(run_font_idx)))
+				x_late += (float) adv * scale - step;
 		}
 	}
 	if (!TF_ROWS_ON) {
@@ -20431,10 +20436,18 @@ void tagDefineFontSmallText(u16 font_id)
 	ng_record_font_small_text(font_id);
 }
 
-// DefineFontAlignZones: the font's CSMTableHint (0 thin, 1 medium, 2 thick).
-void tagDefineFontZones(u16 font_id, int hint)
+// DefineFontAlignZones: the font's CSMTableHint (0 thin, 1 medium, 2 thick) and the zones of its
+// glyphs, read in place (NULL = all empty; the numbers: ng_font_of_glyph).
+void tagDefineFontZones(u16 font_id, int hint, const float (*zones)[3], size_t count)
 {
-	ng_record_font_zones(font_id, hint);
+	ng_record_font_zones(font_id, hint, zones, count);
+}
+
+// A font without a layout, which gets no tagDefineFontMetrics and no tagDefineFontGlyphBase.
+void tagDefineFontOutlines(u16 font_id, size_t glyph_base, int em_square)
+{
+	ng_record_font_em(font_id, em_square);
+	tagDefineFontGlyphBase(font_id, glyph_base);
 }
 
 void tagDefineFontGlyphBase(u16 font_id, size_t glyph_base)

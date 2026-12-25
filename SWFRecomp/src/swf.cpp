@@ -17,6 +17,7 @@
 #include <stb_image.h>
 #include <jpeg_helpers.hpp>
 #include <jpeg_flash.hpp>
+#include <font_zones.hpp>
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
@@ -3628,6 +3629,13 @@ namespace SWFRecomp
 								 << to_string(gb_it->second) << ");";
 						}
 					}
+					else if (num_entries > 0)
+					{
+						// Without a layout: whose glyphs these are and their em, for "advanced" text.
+						tag_init << endl << "\t" << "tagDefineFontOutlines(" << charId(font_id) << ", "
+								 << to_string(font_glyph_bases[font_id]) << ", "
+								 << to_string((int) (font_em_square.count(font_id) ? font_em_square[font_id] : 1024.0f)) << ");" << endl;
+					}
 				}
 
 				break;
@@ -6003,12 +6011,19 @@ namespace SWFRecomp
 
 			case SWF_TAG_DEFINE_FONT_ALIGN_ZONES:
 			{
-				// FontID (UI16), CSMTableHint (UB[2]); the zones are not used.
+				// FontID (UI16), CSMTableHint (UB[2]), then the zones of each glyph.
 				if (tag.length >= 3)
 				{
 					const u16 zones_font_id = (u8) cur_pos[0] | ((u8) cur_pos[1] << 8);
-					tag_init << "\ttagDefineFontZones(" << charId(zones_font_id) << ", "
-					         << (int) ((u8) cur_pos[2] >> 6) << ");" << endl;
+					const auto zones = fontZonesParse((const unsigned char*) cur_pos + 3, (const unsigned char*) cur_pos + tag.length);
+					const std::string call = "tagDefineFontZones(" + std::string(charId(zones_font_id)) + ", " + to_string((int) ((u8) cur_pos[2] >> 6)) + ", ";
+					if (zones.empty()) tag_init << "\t" << call << "NULL, 0);" << endl;
+					else
+					{
+						tag_init << "\t{\n\t\tstatic const float zones[][3] = ";
+						fontZonesEmit(tag_init, zones);
+						tag_init << ";\n\t\t" << call << "zones, " << zones.size() << ");\n\t}" << endl;
+					}
 				}
 				cur_pos += tag.length;
 				break;

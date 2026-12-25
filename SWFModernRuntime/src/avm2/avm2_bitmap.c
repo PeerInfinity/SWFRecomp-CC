@@ -50,6 +50,7 @@
 #include <avm2/avm2_jpegxr.h>
 #include <avm2/avm2_main.h>
 #include <memory/heap.h>
+#include <libswf/swf.h>   // textAdvancedCode
 #ifndef AVM2_BITMAP_KERNELS_ONLY
 #include <perlin_noise.h>
 #include <pixel_dissolve.h>
@@ -2459,7 +2460,7 @@ void avm2_cpu_raster_statictext(uint32_t* buf, int W, int H, int transparent,
 		origin[0] = (float) ((wd * (ox - wtx) - wc * (oy - wty)) / det);
 		origin[1] = (float) ((wa * (oy - wty) - wb * (ox - wtx)) / det);
 	}
-	const BdTextScan scan = { (int) st->aa_advanced, 0, st->has_matrix ? origin : NULL, 0 };
+	const BdTextScan scan = { st->aa_advanced != 0 ? textAdvancedCode((int) st->aa_advanced - 1, st->thickness, st->sharpness) : 0, 0, st->has_matrix ? origin : NULL, 0 };
 	text_paint(ctx, buf, W, H, transparent, &scan, gl, n, /*clip=*/NULL,
 	                  wa, wb, wc, wd, wtx / 20.0, wty / 20.0,
 	                  /*has_cxform=*/0, 256, 256, 256, 256, 0, 0, 0, 0,
