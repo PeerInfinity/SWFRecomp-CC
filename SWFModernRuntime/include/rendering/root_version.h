@@ -3,11 +3,11 @@
 
 // The SWF version of the movie Flash Player runs as its ROOT. Its rasteriser depends on it, and
 // on nothing else: not on the VM, not on who set the quality, not on the version of a movie
-// loaded into the root. Flash Player 32, one scene in 14 movies (session 33, w5-version-edges):
+// loaded into the root. Flash Player 32, one scene in 20 movies (session 33, w5-version-edges):
 //   up to 7:  edges in 16.16 fixed point, a tie goes up; LOW places an object at x.5 px up as well
-//   8 to 11:  edges in 16.16, a tie goes up; an object at x.5 px goes to the EVEN px
-//   12 on:    edges in float, a tie goes to even; objects as in 8
-// Seen at 5, 6, 8, 9, 11, 13 and 15; where exactly the borders lie (7? 10? 12?) is open.
+//   8 to 12:  edges in 16.16, a tie goes up; an object at x.5 px goes to the EVEN px
+//   13 on:    edges in float, a tie goes to even; objects as in 8
+// Seen at every version from 5 to 15.
 //
 // SWF_ROOT_VERSION=n: draw as under a root of version n. run_image.py takes a picture through an
 // AS3 movie of version 13 that loads the test, so Flash drew it as in 13
@@ -29,5 +29,5 @@ static inline int flash_root_version(void)
 	return g_swf_version;
 #endif
 }
-static inline int flash_scan_fixed(void) { return flash_root_version() < 12; }
+static inline int flash_scan_fixed(void) { return flash_root_version() < 13; }
 static inline int flash_place_up(void) { return flash_root_version() < 8; }

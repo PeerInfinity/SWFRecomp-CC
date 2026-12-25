@@ -11,6 +11,8 @@ num_ticks = 1
 # s31 w3-low-residues: 183 channels with the LOW scan (render_webgpu.c lowq_scan);
 # the budget was 3152. s32 w1-lowq-caps: 36 channels (round caps and joins).
 # s32 w2-lowq-strokes: every pixel matches.
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 0
 max_outliers = 0

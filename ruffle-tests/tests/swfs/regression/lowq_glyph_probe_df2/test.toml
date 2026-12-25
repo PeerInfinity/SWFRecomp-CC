@@ -14,9 +14,11 @@ num_ticks = 1
 # s31 w3-low-residues: 5673 channels with the LOW scan (render_webgpu.c lowq_scan);
 # the budget was 12891. s31 w3-low-curves: 5316 (lqs_bent); the budget was 5700.
 # s32 w3-pixel-tail: 4767 (outlines round from their pen); the budget was 5350.
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 4800
+max_outliers = 4764
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

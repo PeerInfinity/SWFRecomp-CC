@@ -4,6 +4,8 @@ num_frames = 1
 # s33 w1-high-curves: budgets re-pinned to our outliers; the strokes are scanned as Flash
 # scans them (render_webgpu.c lqs_*), so what is left is named in that report.
 # s33 w2-arc-joins: budgets lowered to our outliers (legs moved apart are joined round, render_webgpu.c lqs_join; nothing is left).
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 2
 max_outliers = 0

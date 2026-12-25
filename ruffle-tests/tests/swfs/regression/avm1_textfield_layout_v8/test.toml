@@ -8,9 +8,11 @@ with_renderer = { optional = false, quality = "high" }
 # font at HIGH, and device text drawn with FreeType: the wrapped lines below the
 # first one (device text alone) match to 1 level. The budget is ours: 669 channels,
 # in the first line, where the embedded HIGH glyphs lie over each other.
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 16
-max_outliers = 700
+max_outliers = 534
 
 # The device lines need a face with the metrics of Times New Roman, which the
 # capture used. This is Liberation Serif (SIL OFL 1.1) cut to ASCII and renamed, with its hinting.

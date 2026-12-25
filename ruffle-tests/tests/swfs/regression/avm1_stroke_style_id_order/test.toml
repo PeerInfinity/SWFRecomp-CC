@@ -3,6 +3,8 @@ num_frames = 2
 # Golden = Flash Player 32 capture (Linux == Windows), swapped in s28 snap-pixel-audit
 # (was a Ruffle-exporter golden). max_outliers = ours vs Flash measured at 00b35fa5e
 # (56 channels; 60 since the s31 HIGH vertex grid); SWF_STROKE_SNAP=0 gives 2004, so a stroke-snap regression still fails.
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 60
+max_outliers = 0

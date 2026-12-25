@@ -12,6 +12,8 @@ num_ticks = 1
 # 203,51,0 (Ruffle's Fixed8 colour multiply) vs Flash's 204,51,0, 1 off,
 # under this tolerance.
 # Equal to Flash in every pixel since s33 (scene sub-pixels, borders as strokes); the budgets above are history.
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 0
 max_outliers = 0

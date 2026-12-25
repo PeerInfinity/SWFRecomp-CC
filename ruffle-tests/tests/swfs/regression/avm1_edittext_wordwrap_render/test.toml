@@ -8,9 +8,11 @@ num_frames = 1
 # snap landed (tag.c tf_glyph_quarter_snap: 597 -> 69 channels > 1). The 69
 # allowed channels are the 23 rectangle-corner pixels where Flash's 16-level
 # coverage differs from 4x MSAA (s28 w1-text-glyph-aa report sec. 1).
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
-tolerance = 1
-max_outliers = 69
+tolerance = 0
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false }

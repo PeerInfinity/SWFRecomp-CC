@@ -6,6 +6,8 @@ num_frames = 1
 # Flash; the residual is sub-pixel glyph-edge AA (max channel delta 64 at
 # 2026-11-23). Before the fix the tabs were skipped: glyphs 20-80 px off,
 # 255-delta outliers. The Ruffle exporter is NOT a golden here (27/54 px stops).
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 64
 max_outliers = 0

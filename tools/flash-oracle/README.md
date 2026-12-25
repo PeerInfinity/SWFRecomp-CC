@@ -79,7 +79,7 @@ python3 tools/flash-oracle/direct_shot.py <test_dir> -o out.png [--marker TEXT] 
 
 - `run_image.py` reads `num_ticks`/`num_frames` and `player_options.with_renderer.quality` from `test.toml`. The default
   quality is `high`.
-- **Its root is a movie of version 13, and Flash draws edges by the version of the root.** A movie of version 11 or less
+- **Its root is a movie of version 13, and Flash draws edges by the version of the root.** A movie of version 12 or less
   comes out with single px (LOW) or sub-pixels (HIGH) that the player does not show for it. Take the goldens of such
   movies with `direct_shot.py` (`ruffle-tests/wrapper_goldens.txt` lists those that were not).
 - The stage size, frame rate and background come from the test SWF header. The wrapper's own header is patched to

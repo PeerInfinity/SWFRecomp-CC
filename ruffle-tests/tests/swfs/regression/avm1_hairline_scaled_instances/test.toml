@@ -4,6 +4,8 @@ num_frames = 3
 # (was a Ruffle-exporter golden). max_outliers = ours vs Flash measured at 00b35fa5e
 # (366 channels); SWF_STROKE_SNAP=0 gives 1551, so a stroke-snap regression still fails.
 # Equal to Flash in every pixel since s33 (scene sub-pixels, borders as strokes); the budgets above are history.
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 0
 max_outliers = 0

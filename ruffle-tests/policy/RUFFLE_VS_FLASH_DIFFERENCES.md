@@ -2670,14 +2670,14 @@ Flash has two ways to walk an edge, and it picks one by the version of the movie
 
 | root | slopes and curve steps | a crossing at exactly half a unit | an object placed at x.5 px, LOW |
 |---|---|---|---|
-| 5, 6 | 16.16 fixed point, cut | goes up | goes up |
-| 8, 9, 11 | 16.16 fixed point, cut | goes up | goes to the even px |
-| 13, 15 | float | goes to the even one | goes to the even px |
+| 5 to 7 | 16.16 fixed point, cut | goes up | goes up |
+| 8 to 12 | 16.16 fixed point, cut | goes up | goes to the even px |
+| 13 to 15 | float | goes to the even one | goes to the even px |
 
 - **Ruffle** has no such difference.
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-5-captures/w5-version-edges/`: one scene as 14 movies. Ours is exact on both pictures taken without the window pin (`avm1_v08_script.nopin`, `avm2_v15_script.nopin`). Rows: `regression/avm1_root_edges_v05_low`, `avm1_root_edges_v08_low`, `avm2_root_edges_v15_low`; `visual/cache_as_bitmap/oversize/swf_9_masks` is an AVM2 movie of version 9.
-- **What it does to captures:** the root of `tools/flash-oracle/run_image.py` is a movie of version 13, so a picture of a movie of version 11 or less taken through it is not what the player shows for that movie. Use `direct_shot.py`. The rows that still have such a golden are in `ruffle-tests/wrapper_goldens.txt` and are drawn as under that root.
-- **Unverified:** roots of version 7, 10, 12 and 14. We put the borders at 8 and at 12.
+- **What it does to captures:** the root of `tools/flash-oracle/run_image.py` is a movie of version 13, so a picture of a movie of version 12 or less taken through it is not what the player shows for that movie. Use `direct_shot.py`. The rows that still have such a golden are in `ruffle-tests/wrapper_goldens.txt` and are drawn as under that root.
+- **Borders:** every root version from 5 to 15 was captured without the window pin (`SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-6-captures/w5-version-edges/`): 5 to 7 are equal, 8 to 12 are equal, 13 to 15 are equal, to the pixel.
 - **Decision:** match Flash (`SWFModernRuntime/include/rendering/root_version.h`).
 ## s33 "Advanced" text, text as a mask, and `_alpha` of AVM1 fields (2026-12-25)
 

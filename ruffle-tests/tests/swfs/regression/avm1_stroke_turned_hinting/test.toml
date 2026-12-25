@@ -5,6 +5,8 @@
 num_ticks = 1
 
 # s33 w2-arc-joins: budgets lowered to our outliers (width and direction of a turned stroke, render_webgpu.c stroke_scaled_px, LqsSeg mid; nothing is left).
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 2
 max_outliers = 0

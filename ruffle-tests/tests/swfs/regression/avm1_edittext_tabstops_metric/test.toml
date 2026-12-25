@@ -2,6 +2,8 @@
 # painter with explicit TextFormat.tabStops / margins / indent (tag.c tf_tab_stop).
 # Goldens = FLASH PLAYER 32 oracle (tools/flash-oracle run_trace.py /
 # run_image.py tick 1). The Ruffle exporter is NOT a golden (2.7 x size stops).
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
 tolerance = 64
 max_outliers = 0

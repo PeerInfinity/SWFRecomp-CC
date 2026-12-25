@@ -6466,8 +6466,8 @@ static const float* lqs_glyph_units = NULL;
 
 // Flash Player 32 walks edges in one of two ways, by the version of the ROOT movie
 // (rendering/root_version.h):
-//   - up to 11: in 16.16 fixed point, slopes and steps cut, an exact half px goes UP;
-//   - from 12 on: in float, an exact half goes to the EVEN px.
+//   - up to 12: in 16.16 fixed point, slopes and steps cut, an exact half px goes UP;
+//   - from 13 on: in float, an exact half goes to the EVEN px.
 // AVM1's draw() always takes the first (regression/avm1_draw_scrollrect_edges).
 int g_draw_scan_fixed = 0;   // 1 = inside AVM1's draw() (render_webgpu_draw_scan_*)
 static inline int lqs_fixed(void)

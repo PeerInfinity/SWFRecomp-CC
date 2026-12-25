@@ -7,9 +7,11 @@ num_ticks = 2
 # Budget: our render vs this golden = 230 channels > 48 (max diff 81, glyph
 # raster only); Ruffle's untinted rect = 5884 channels > 48 (max diff 200),
 # so an untinted regression fails by ~11x the budget.
+# s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
+# session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
 [image_comparisons.output]
-tolerance = 48
-max_outliers = 500
+tolerance = 0
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false }
