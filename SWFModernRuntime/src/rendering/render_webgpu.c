@@ -6581,10 +6581,12 @@ static int lowq_draw_pen(double w_px)
 	return W < 1 ? 1 : W;
 }
 
-// The rects {x0, y0, x1, y1} of a drawing-API fill (decl_twips < 0) or stroke,
+_Static_assert(sizeof(LowqSpan) == 5 * sizeof(int), "avm2_cpu_raster.c reads spans as int[5]");
+
+// The rects {x0, y0, x1, y1, 0} of a drawing-API fill (decl_twips < 0) or stroke,
 // arguments as render_webgpu_lowq_{fill,stroke}_path. -1 = keep the triangles.
 int render_webgpu_lowq_draw_path(const float (*path)[3], u32 n, int nonzero, double decl_twips, u32 flags, u32 style,
-                                 const double w[6], int W, int H, const int (**rects)[4])
+                                 const double w[6], int W, int H, const int (**rects)[5])
 {
 	double k[7], scale;
 	if (!lowq_scan_on() || path == NULL || n == 0 || path[0][0] != 5.0f) return -1;
@@ -6604,13 +6606,13 @@ int render_webgpu_lowq_draw_path(const float (*path)[3], u32 n, int nonzero, dou
 		     && lqs_fill(1);
 	}
 	if (!ok) return -1;
-	*rects = (const int (*)[4]) lqs_span;
+	*rects = (const int (*)[5]) lqs_span;
 	return (int) lqs_span_n;
 }
 
 // The same for the timeline fill or stroke run that starts at vertex `vert` of
 // the root movie's shape table; *run_n = its vertex count. -1 = no such run.
-int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, int H, const int (**rects)[4])
+int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, int H, const int (**rects)[5])
 {
 #ifndef DYNAMIC_HOST
 	double k[7], scale;
@@ -6649,7 +6651,7 @@ int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, 
 		                lowq_draw_pen(lowq_scan_run_width(lo, k, scale)), d[4], k) && lqs_fill(1);
 	}
 	if (!ok) return -1;
-	*rects = (const int (*)[4]) lqs_span;
+	*rects = (const int (*)[5]) lqs_span;
 	return (int) lqs_span_n;
 #else
 	(void) vert; (void) run_n; (void) w; (void) W; (void) H; (void) rects;

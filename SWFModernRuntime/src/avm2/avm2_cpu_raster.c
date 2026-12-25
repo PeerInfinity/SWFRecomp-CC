@@ -796,9 +796,9 @@ static void raster_tri(RasterCtx* R,
 #define CPU_LOWQ_SCAN 1
 extern int render_webgpu_lowq_draw_path(const float (*path)[3], uint32_t n, int nonzero, double decl_twips,
                                         uint32_t flags, uint32_t style, const double w[6], int W, int H,
-                                        const int (**rects)[4]);
+                                        const int (**rects)[5]);
 extern int render_webgpu_lowq_draw_run(uint32_t vert, uint32_t* run_n, const double w[6], int W, int H,
-                                       const int (**rects)[4]);
+                                       const int (**rects)[5]);
 #endif
 
 static struct { const float (*path)[3]; unsigned n, flags, style; int nonzero; double decl; } g_lowq_path;
@@ -815,8 +815,8 @@ void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
 }
 
 #ifdef CPU_LOWQ_SCAN
-// Paints pixel rects with R; w maps local twips -> target twips.
-static void cpu_lowq_rects(RasterCtx* R, const int (*rects)[4], int n, const double w[6])
+// Paints pixel rects {x0, y0, x1, y1, unused} with R; w maps local twips -> target twips.
+static void cpu_lowq_rects(RasterCtx* R, const int (*rects)[5], int n, const double w[6])
 {
 	const double det = w[0] * w[3] - w[1] * w[2];
 	for (int i = 0; i < n; i++)
@@ -879,7 +879,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 #ifdef CPU_LOWQ_SCAN
 		// A LOW draw() paints the whole run that starts here from its path.
 		const double w[6] = { wa, wb, wc, wd, wtx, wty };
-		const int (*rects)[4] = NULL;
+		const int (*rects)[5] = NULL;
 		uint32_t run_n = 0;
 		int rect_n = g_cpu_aa ? -1 : render_webgpu_lowq_draw_run(i0, &run_n, w, W, H, &rects);
 		if (t + run_n > vert_count) rect_n = -1;
@@ -1049,7 +1049,7 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 	if (!g_cpu_aa && g_lowq_path.path != NULL)
 	{
 		const double w[6] = { wa, wb, wc, wd, wtx, wty };
-		const int (*rects)[4] = NULL;
+		const int (*rects)[5] = NULL;
 		const int n = render_webgpu_lowq_draw_path(g_lowq_path.path, g_lowq_path.n, g_lowq_path.nonzero,
 		                                           g_lowq_path.decl, g_lowq_path.flags, g_lowq_path.style,
 		                                           w, W, H, &rects);

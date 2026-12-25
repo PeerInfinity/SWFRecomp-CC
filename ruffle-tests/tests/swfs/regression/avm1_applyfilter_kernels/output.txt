@@ -1,7 +1,7 @@
 start
 blur ret 0
 blur c -13408615
-blur edge a<255 true
+blur edge a<255 false
 glow ret 0
 glow c -65536
 glow far 0

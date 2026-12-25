@@ -1,7 +1,7 @@
 grad placed
 bg=ffffff
-rad_c=ff8400
+rad_c=ff8600
 rad_e=ff0000
 foc_c=ff
-reflect=5f00
+reflect=6000
 repeat=ff00ff

@@ -133,8 +133,7 @@ static void fk_copy_region(Avm2BitmapDataExt* dst, Avm2BitmapDataExt* src,
 // (fb_apply_grown). FP32: regression/avm1_blur_edges_q1 and _q2, nine placements
 // each (at quality 2 the rim is 5: room 4 is too little, room 5 is enough). Those
 // captures have source and target both transparent, avm1_blur_no_pass_and_edges
-// also both opaque; a mixed pair is not measured and keeps the empty outside
-// (regression/avm1_applyfilter_kernels, whose golden is not a capture).
+// also both opaque, avm1_applyfilter_kernels an opaque source and a transparent target.
 // Returns 1 when it did the blur.
 static int fk_blur_in_target(Avm2BitmapDataExt* dst, const Avm2BitmapDataExt* src,
                              const PixelRegion* r, int32_t dx, int32_t dy,
@@ -255,8 +254,7 @@ int avm1_filter_kernels_apply(SWFAppContext* app,
 		pr_clamp(&r, src.width, src.height);
 		if (pr_w(&r) > 0 && pr_h(&r) > 0)
 		{
-			if (!dst_transparent != !src_transparent
-			    || !fk_blur_in_target(&dst, &src, &r, dx, dy, f))
+			if (!fk_blur_in_target(&dst, &src, &r, dx, dy, f))
 				fb_apply_grown(&dst, &src, sx, sy, sw, sh, dx, dy, f);
 		}
 	}

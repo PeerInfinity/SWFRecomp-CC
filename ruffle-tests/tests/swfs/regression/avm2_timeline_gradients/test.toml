@@ -1,4 +1,6 @@
 num_frames = 1
 
+# The image is Flash Player 32's (Linux). The outliers are ours: antialiased edges.
 [image_comparisons.output]
-tolerance = 255
+tolerance = 2
+max_outliers = 1084

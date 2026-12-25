@@ -4392,8 +4392,12 @@ static int lowq_tsnap_delta(const DisplayObject* obj, const float world[16],
 	double rx = 0.0, ry = 0.0;
 	if (TSNAP_GRID == 1.0 && g_tsnap_have_origin)
 	{
-		rx = g_tsnap_raw[0] - (double) world[12];
-		ry = g_tsnap_raw[1] - (double) world[13];
+		// A parent off the twip grid has a turned scrollRect's offset in it: FP32
+		// decides on whole twips there (regression/lowq_scrollrect_crop).
+		int whole = g_tsnap_origin[0] == nearbyintf(g_tsnap_origin[0])
+		         && g_tsnap_origin[1] == nearbyintf(g_tsnap_origin[1]);
+		rx = (whole ? g_tsnap_raw[0] : nearbyint((double) world[12])) - (double) world[12];
+		ry = (whole ? g_tsnap_raw[1] : nearbyint((double) world[13])) - (double) world[13];
 		if (!(fabs(rx) <= 0.5)) rx = 0.0;
 		if (!(fabs(ry) <= 0.5)) ry = 0.0;
 	}

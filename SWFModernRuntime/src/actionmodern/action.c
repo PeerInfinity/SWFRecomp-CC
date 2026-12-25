@@ -16783,11 +16783,10 @@ static ActionVar bitmapDataApplyFilter(SWFAppContext* app_context, ActionVar* ar
     if (!filter_obj) { r = makeF64(0); return r; }
     // Type the filter by its class, not by a `matrix` array: a ConvolutionFilter
     // with >= 20 entries (5x4, 5x5, ...) also has one and was run through the
-    // ColorMatrix arm. Ruffle (avm1 bitmap_data.rs apply_filter ->
-    // bitmap_filter::avm1_to_filter) matches the native filter kind and returns
-    // -1 for a non-filter object such as a bare {matrix: [...]}.
+    // ColorMatrix arm. A non-filter object such as a bare {matrix: [...]} gives -5
+    // (FP32: regression/avm1_applyfilter_convolution_not_cm; Ruffle -1).
     int filter_type = avm1FilterTypeOf(filter_obj);
-    if (filter_type == 0) { r = makeF64(-1); return r; }
+    if (filter_type == 0) { r = makeF64(-5); return r; }
     if (filter_type != 6)
     {
         // s27 w2-applyfilter-cm: Blur / DropShadow / Glow / Bevel / Convolution

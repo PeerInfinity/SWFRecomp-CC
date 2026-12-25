@@ -5,6 +5,6 @@ conv5x4 ret 0
 conv5x4 px -13408615
 cmswap ret 0
 cmswap px -6724045
-plainobj ret -1
+plainobj ret -5
 plainobj px -13408615
 done

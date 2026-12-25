@@ -134,7 +134,7 @@ a += apply_and_trace('conv5x4', 'b2', new('filters', 'ConvolutionFilter', [i(5),
 # 3: control, a real ColorMatrixFilter swapping R and B: 0xFF336699 -> 0xFF996633
 a += uniform_bmd('b3')
 a += apply_and_trace('cmswap', 'b3', new('filters', 'ColorMatrixFilter', [('code', CM_SWAP_ARR)]))
-# 4: a bare object with a 20-entry matrix is not a filter (Ruffle: -1, untouched)
+# 4: a bare object with a 20-entry matrix is not a filter (FP32: -5, untouched; Ruffle -1)
 a += uniform_bmd('b4')
 a += apply_and_trace('plainobj', 'b4', push(s('matrix')) + CM_SWAP_ARR + push(i(1)) + INITOBJ)
 a += trace(push(s('done')))

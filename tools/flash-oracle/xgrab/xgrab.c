@@ -14,6 +14,7 @@
  * Build: gcc -O2 -o xgrab xgrab.c -lX11 -lXtst */
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/keysym.h>
 #include <X11/extensions/XTest.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,7 +62,8 @@ int main(int argc, char **argv) {
         XSync(d, False); usleep(delay * 1000);
         for (const char *c = argv[2]; *c; c++) {
             char name[2] = {*c, 0};
-            KeySym ks = XStringToKeysym(name);
+            /* ESC and newline in TEXT press Escape and Return (file dialogs) */
+            KeySym ks = *c == 27 ? XK_Escape : *c == '\n' ? XK_Return : XStringToKeysym(name);
             KeyCode kc = XKeysymToKeycode(d, ks);
             int shift = (*c >= 'A' && *c <= 'Z');
             KeyCode sk = XKeysymToKeycode(d, XK_Shift_L);
