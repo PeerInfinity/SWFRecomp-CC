@@ -14,7 +14,7 @@ while true; do
   out=""
   for s in $(grep -vFxf $SP/delivered $SP/slugs); do
     git ls-remote --exit-code origin refs/heads/fanout/$s >/dev/null 2>&1 || continue
-    git fetch -q origin fanout/$s:refs/remotes/origin/fanout/$s 2>/dev/null
+    git fetch -q --no-write-fetch-head origin fanout/$s:refs/remotes/origin/fanout/$s 2>/dev/null
     R=origin/fanout/$s:$RD/$s-report.md
     git show $R 2>/dev/null | head -12 | sed "s/interim2//g; s/interim #[0-9]//g" | grep -qiE "status:?[* ]*interim|interim (state|report)|\(interim\)" && continue
     git cat-file -e $R 2>/dev/null || continue
