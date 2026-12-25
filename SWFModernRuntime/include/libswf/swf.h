@@ -292,8 +292,8 @@ typedef struct DisplayObject
 	void* resolved_mc;
 	// The loaded-movie HOLDER whose frame tag created this entry, or NULL when
 	// the main movie placed it. `MovieClip*`, kept as void* so this header does
-	// not pull in action.h; MovieClip structs are immortal (tombstoned at
-	// depth == INT_MIN, never freed) so the pointer can never dangle.
+	// not pull in action.h; the clip sweep (action.c actionSweepClipMemory)
+	// keeps the clip while an entry points at it.
 	//
 	// This is the PLACING movie, not the DEFINING one — the same distinction
 	// `place_transform_data` below draws, and the opposite of
@@ -413,6 +413,13 @@ typedef struct DisplayObject
 // Zeroing an entry with memset is allowed: the indexes may know too much, never
 // too little, because every hit is tested again.
 void dlSetName(DisplayObject* e, char* name);
+// A child list, and an entry that is in no list (an attached or cloned clip's own).
+// Both are known to the clip sweep (tag.c "Clip sweep"), which frees the ones that
+// nothing refers to any more. A list is freed with ng_freeSpriteDL, or with
+// dlFreeList when nothing can point into it.
+DisplayObject* dlNewList(struct SWFAppContext* app_context, size_t cap);
+DisplayObject* dlNewEntry(void);
+void dlFreeList(struct SWFAppContext* app_context, DisplayObject* base);
 void dlEntryListChanged(DisplayObject* e);
 static inline void dlSetList(DisplayObject* e, DisplayObject* list)
 {

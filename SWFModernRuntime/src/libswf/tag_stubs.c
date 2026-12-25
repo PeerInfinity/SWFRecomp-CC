@@ -671,12 +671,12 @@ MovieClip* ng_attachMovie(SWFAppContext* app_context, size_t char_id, const char
 
 		// Create a display object for the attached clip to hold its children
 		if (new_mc->display_obj == NULL) {
-			DisplayObject* dobj = calloc(1, sizeof(DisplayObject));
+			DisplayObject* dobj = dlNewEntry();
 			dobj->char_id = char_id;
 			dobj->attach_standalone = 1;   // see swf.h: walked for clip enterFrame
 			dobj->sprite_dl_capacity = 64;
 			// Use HCALLOC so grow_ptr/ENSURE_SIZE/FREE can operate on it consistently
-			dlSetList(dobj, HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject)));
+			dlSetList(dobj, dlNewList(app_context, dobj->sprite_dl_capacity));
 			dobj->sprite_max_depth = 0;
 			mcSetDisplayObj(new_mc, dobj);
 		} else {
@@ -1262,7 +1262,7 @@ void ng_on_place_object2(SWFAppContext* app_context, size_t depth, size_t char_i
 			if (obj->sprite_display_list == NULL)
 			{
 				obj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-				dlSetList(obj, HCALLOC(obj->sprite_dl_capacity, sizeof(DisplayObject)));
+				dlSetList(obj, dlNewList(app_context, obj->sprite_dl_capacity));
 				obj->sprite_max_depth = 0;
 			}
 			obj->sprite_needs_init = 1;
@@ -1284,7 +1284,7 @@ void ng_on_place_object2(SWFAppContext* app_context, size_t depth, size_t char_i
 		if (obj->sprite_display_list == NULL)
 		{
 			obj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-			dlSetList(obj, HCALLOC(obj->sprite_dl_capacity, sizeof(DisplayObject)));
+			dlSetList(obj, dlNewList(app_context, obj->sprite_dl_capacity));
 			obj->sprite_max_depth = 0;
 		}
 		obj->sprite_needs_init = 1;
@@ -1577,7 +1577,7 @@ int ng_gotoFrameByMC(SWFAppContext* app_context, MovieClip* mc, u16 frame, int p
 		{
 			// Allocate sprite display list if needed
 			obj->sprite_dl_capacity = 32;
-			dlSetList(obj, HCALLOC(obj->sprite_dl_capacity, sizeof(DisplayObject)));
+			dlSetList(obj, dlNewList(app_context, obj->sprite_dl_capacity));
 			display_list = obj->sprite_display_list;
 			display_list_capacity = obj->sprite_dl_capacity;
 		}
@@ -3180,12 +3180,12 @@ MovieClip* ng_cloneSprite(SWFAppContext* app_context, const char* source_name,
 				// their funcs[0] was skipped.)
 				DisplayObject* dobj = (DisplayObject*)clone_mc->display_obj;
 				if (dobj == NULL) {
-					dobj = calloc(1, sizeof(DisplayObject));
+					dobj = dlNewEntry();
 					dobj->sprite_dl_capacity = 64;
 					// HCALLOC (not calloc): growth paths realloc/FREE this buffer on
 					// the custom heap (ng_spriteDLRealloc); a calloc'd buffer would
 					// SIGABRT heap_free's ownership check.
-					dlSetList(dobj, HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject)));
+					dlSetList(dobj, dlNewList(app_context, dobj->sprite_dl_capacity));
 					mcSetDisplayObj(clone_mc, dobj);
 				} else if (dobj->sprite_display_list != NULL) {
 					// Free nested child sprite lists, then zero the entries (mirrors
@@ -3439,11 +3439,11 @@ MovieClip* ng_cloneSpriteFromMC(SWFAppContext* app_context, MovieClip* src_mc,
 				DisplayObject* saved_sprite_obj = g_current_sprite_obj;
 				int            saved_catch_up = catch_up_mode;
 
-				DisplayObject* dobj = calloc(1, sizeof(DisplayObject));
+				DisplayObject* dobj = dlNewEntry();
 				dobj->char_id = src_cid;
 				dobj->sprite_dl_capacity = 64;
 				// HCALLOC (not calloc): see ng_cloneSprite re-clone note above.
-				dlSetList(dobj, HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject)));
+				dlSetList(dobj, dlNewList(app_context, dobj->sprite_dl_capacity));
 				dobj->sprite_max_depth = 0;
 				mcSetDisplayObj(clone_mc, dobj);
 
@@ -3590,13 +3590,13 @@ MovieClip* ng_duplicateMovieClip(SWFAppContext* app_context, const char* source_
 				int            saved_catch_up = catch_up_mode;
 
 				if (clone_mc->display_obj == NULL) {
-					DisplayObject* dobj = calloc(1, sizeof(DisplayObject));
+					DisplayObject* dobj = dlNewEntry();
 					dobj->char_id = cid;
 					dobj->sprite_dl_capacity = 64;
 					// HCALLOC (not calloc): growth paths realloc/FREE this buffer on
 					// the custom heap (ng_spriteDLRealloc); a calloc'd buffer would
 					// SIGABRT heap_free's ownership check.
-					dlSetList(dobj, HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject)));
+					dlSetList(dobj, dlNewList(app_context, dobj->sprite_dl_capacity));
 					dobj->sprite_max_depth = 0;
 					mcSetDisplayObj(clone_mc, dobj);
 				}

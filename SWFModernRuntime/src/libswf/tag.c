@@ -1712,7 +1712,7 @@ static void advance_sprite_frames_impl(SWFAppContext* app_context)
 		if (obj->sprite_display_list == NULL)
 		{
 			obj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-			dlSetList(obj, HCALLOC(obj->sprite_dl_capacity, sizeof(DisplayObject)));
+			dlSetList(obj, dlNewList(app_context, obj->sprite_dl_capacity));
 			obj->sprite_max_depth = 0;
 			obj->sprite_current_frame = 0;
 			just_allocated = 1;
@@ -2234,7 +2234,7 @@ void ng_construct_pending_registerclass_sprites(SWFAppContext* app_context)
 
 		// Allocate the sprite's persistent display list (just_allocated path).
 		obj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-		dlSetList(obj, HCALLOC(obj->sprite_dl_capacity, sizeof(DisplayObject)));
+		dlSetList(obj, dlNewList(app_context, obj->sprite_dl_capacity));
 		obj->sprite_max_depth = 0;
 		obj->sprite_current_frame = 0;
 
@@ -5463,7 +5463,7 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 				if (obj->sprite_display_list == NULL && ch->button_state_funcs != NULL)
 				{
 					obj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-					dlSetList(obj, HCALLOC(obj->sprite_dl_capacity, sizeof(DisplayObject)));
+					dlSetList(obj, dlNewList(app_context, obj->sprite_dl_capacity));
 					obj->sprite_max_depth = 0;
 
 					u8 state = obj->button_state;
@@ -5567,7 +5567,7 @@ static void drawing_render_cb(const DrawingRenderInfo* info, void* user_data);
 // list loops the two halves Ruffle has: a masker is never painted as ordinary
 // content, and a maskee is painted with the masker's geometry in the stencil.
 //
-// The pairing lives entirely on MovieClip (immortal; tombstoned, never freed).
+// The pairing lives entirely on MovieClip (kept by the clip sweep while paired).
 // The only DisplayObject* touched is `mc->display_obj`, RE-READ at every use —
 // storing one would dangle across ng_spriteDLRealloc / ng_freeSpriteDL and
 // silently re-target on depth reuse. Design + the UAF that killed the previous
@@ -7630,7 +7630,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 			if (obj->sprite_display_list == NULL)
 			{
 				obj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-				dlSetList(obj, HCALLOC(obj->sprite_dl_capacity, sizeof(DisplayObject)));
+				dlSetList(obj, dlNewList(app_context, obj->sprite_dl_capacity));
 				obj->sprite_max_depth = 0;
 			}
 
@@ -7766,7 +7766,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				// free to here so the preserved branch could restore it).
 				for (size_t j = 1; j < BTN_STATE_SNAP_MAX; j++) {
 					if (g_btn_state_old_sprite_dl[j] != NULL) {
-						FREE(g_btn_state_old_sprite_dl[j]);
+						dlFreeList(app_context, g_btn_state_old_sprite_dl[j]);
 						g_btn_state_old_sprite_dl[j] = NULL;
 					}
 				}
@@ -13127,7 +13127,7 @@ void tagShowFrame(SWFAppContext* app_context)
 			if (obj->sprite_display_list == NULL && ch->button_state_funcs != NULL)
 			{
 				obj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-				dlSetList(obj, HCALLOC(obj->sprite_dl_capacity, sizeof(DisplayObject)));
+				dlSetList(obj, dlNewList(app_context, obj->sprite_dl_capacity));
 				obj->sprite_max_depth = 0;
 
 				u8 state = obj->button_state;
@@ -17169,7 +17169,7 @@ void ng_spriteDLRealloc(SWFAppContext* app_context, DisplayObject** base_io,
 	size_t old_cap = *cap_io;
 	if (old_base != NULL && new_cap <= old_cap) return;
 
-	DisplayObject* new_base = HCALLOC(new_cap, sizeof(DisplayObject));
+	DisplayObject* new_base = dlNewList(app_context, new_cap);
 	if (new_base == NULL) return;  // OOM: keep the old buffer (HALLOC exits on
 	                               // o1heap OOM, so this only fires in
 	                               // passthrough/sanitizer builds)
@@ -17252,7 +17252,7 @@ void ng_spriteDLRealloc(SWFAppContext* app_context, DisplayObject** base_io,
 	}
 
 	if (!g_dlr_keep_old)
-		FREE(old_base);
+		dlFreeList(app_context, old_base);
 }
 
 // The same for the child list of an entry.
@@ -17391,8 +17391,232 @@ void ng_freeSpriteDL(SWFAppContext* app_context, DisplayObject* base, size_t cap
 		if (ng_pending_finalize_entries[i].queued_dl_array == (void*)base)
 			ng_pending_finalize_entries[i].queued_dl_array = NULL;
 	}
+	dlFreeList(app_context, base);
+}
+
+// ---------------------------------------------------------------------------
+// Clip sweep, the display-list half (the other half is in action.c).
+//
+// Freeing a list frees none of the lists that its entries own, and a removed
+// attachMovie or duplicateMovieClip clip keeps its own entry and list: at the
+// moment of the removal, a script of that very clip can be running on them, and
+// copies of the pointers are on the C stack. So nothing is freed there. Every list
+// and every entry outside a list is recorded here instead, and between two frames
+// actionSweepClipMemory frees those that no clip, entry or global reaches.
+// ---------------------------------------------------------------------------
+typedef struct {
+	DisplayObject* base;
+	size_t cap;    // entries
+	u8 single;     // an entry of its own, from malloc; else a list, from the arena
+	u8 mark;
+} DlBlock;
+static DlBlock* g_dlb = NULL;
+static u32 g_dlb_n = 0, g_dlb_cap = 0;
+static u32* g_dlb_index = NULL;       // address -> 1 + its place in g_dlb; 0 = free
+static u32 g_dlb_index_size = 0;      // a power of two
+static size_t g_sweep_new_bytes = 0;  // allocated since the last sweep
+static size_t g_sweep_due_bytes = 0;  // sweep when that much is
+#define SWEEP_MIN_BYTES ((size_t) 8 << 20)
+#define SWEEP_MAX_BYTES ((size_t) 32 << 20)   // the browser's arena holds 256 MB
+
+static u32 dlbSlot(const DisplayObject* base)
+{
+	const uintptr_t v = (uintptr_t) base >> 4;
+	u32 h = (u32)(v ^ (v >> 16)) * 2654435761u;
+	h ^= h >> 15;
+	u32 s = h & (g_dlb_index_size - 1);
+	while (g_dlb_index[s] != 0 && g_dlb[g_dlb_index[s] - 1].base != base) s = (s + 1) & (g_dlb_index_size - 1);
+	return s;
+}
+// Without memory for the record the block is only never swept.
+static void dlbAdd(DisplayObject* base, size_t cap, int single)
+{
+	g_sweep_new_bytes += cap * sizeof(DisplayObject);
+	if (g_dlb_n == g_dlb_cap) {
+		const u32 ncap = g_dlb_cap ? g_dlb_cap * 2 : 256;
+		DlBlock* n = (DlBlock*) realloc(g_dlb, ncap * sizeof(DlBlock));
+		if (n == NULL) return;
+		g_dlb = n;
+		u32* index = (u32*) calloc((size_t) ncap * 2, sizeof(u32));
+		if (index == NULL) return;
+		free(g_dlb_index);
+		g_dlb_index = index;
+		g_dlb_index_size = ncap * 2;
+		g_dlb_cap = ncap;
+		for (u32 i = 0; i < g_dlb_n; i++) g_dlb_index[dlbSlot(g_dlb[i].base)] = i + 1;
+	}
+	g_dlb[g_dlb_n] = (DlBlock){ base, cap, (u8) single, 0 };
+	g_dlb_index[dlbSlot(base)] = ++g_dlb_n;
+}
+static void dlbRemove(const DisplayObject* base)
+{
+	if (g_dlb_n == 0) return;
+	const u32 mask = g_dlb_index_size - 1;
+	u32 hole = dlbSlot(base);
+	if (g_dlb_index[hole] == 0) return;
+	const u32 i = g_dlb_index[hole] - 1;
+	g_dlb_index[hole] = 0;
+	for (u32 s = (hole + 1) & mask; g_dlb_index[s] != 0; s = (s + 1) & mask) {   // close the gap
+		const u32 k = g_dlb_index[s];
+		g_dlb_index[s] = 0;
+		g_dlb_index[dlbSlot(g_dlb[k - 1].base)] = k;
+	}
+	if (i != --g_dlb_n) {
+		g_dlb_index[dlbSlot(g_dlb[g_dlb_n].base)] = i + 1;
+		g_dlb[i] = g_dlb[g_dlb_n];
+	}
+}
+
+DisplayObject* dlNewList(SWFAppContext* app_context, size_t cap)
+{
+	DisplayObject* base = (DisplayObject*) HCALLOC(cap, sizeof(DisplayObject));
+	if (base != NULL) dlbAdd(base, cap, 0);
+	return base;
+}
+DisplayObject* dlNewEntry(void)
+{
+	DisplayObject* e = (DisplayObject*) calloc(1, sizeof(DisplayObject));
+	if (e != NULL) dlbAdd(e, 1, 1);
+	return e;
+}
+void dlFreeList(SWFAppContext* app_context, DisplayObject* base)
+{
+	dlbRemove(base);
 	FREE(base);
 }
+
+// Per sweep: g_dlb is sorted by address, so that a pointer into a block finds it.
+static u32* g_dlb_work = NULL;
+static u32 g_dlb_work_n = 0;
+
+static int dlbCmp(const void* a, const void* b)
+{
+	const uintptr_t x = (uintptr_t) ((const DlBlock*) a)->base, y = (uintptr_t) ((const DlBlock*) b)->base;
+	return x < y ? -1 : x > y;
+}
+static DlBlock* dlbHolding(const void* p)
+{
+	u32 lo = 0, hi = g_dlb_n;
+	while (lo < hi) {
+		const u32 mid = (lo + hi) / 2;
+		if ((uintptr_t) g_dlb[mid].base <= (uintptr_t) p) lo = mid + 1; else hi = mid;
+	}
+	if (lo == 0) return NULL;
+	DlBlock* b = &g_dlb[lo - 1];
+	return (uintptr_t) p < (uintptr_t)(b->base + b->cap) ? b : NULL;
+}
+// Marks the block that holds *p. Returns 0 if p is not in a block.
+int dlSweepMark(const void* p)
+{
+	DlBlock* b = p != NULL ? dlbHolding(p) : NULL;
+	if (b == NULL) return 0;
+	if (!b->mark) { b->mark = 1; g_dlb_work[g_dlb_work_n++] = (u32)(b - g_dlb); }
+	return 1;
+}
+// What an entry holds. An entry or a list in no block is walked at once.
+void dlSweepEntry(const DisplayObject* e, int level)
+{
+	extern void actionSweepMarkClip(const void* clip);
+	extern void actionSweepMarkFilters(const void* filters);
+	for (; e != NULL && level < 64; e = e->ng_under, level++) {
+		if (e->resolved_mc != NULL) actionSweepMarkClip(e->resolved_mc);
+		if (e->placed_by_holder != NULL) actionSweepMarkClip(e->placed_by_holder);
+		if (e->filter_chain != NULL) actionSweepMarkFilters(e->filter_chain);
+		const DisplayObject* dl = e->sprite_display_list;
+		if (dl == NULL || dlSweepMark(dl)) continue;
+		for (size_t d = 0; d <= e->sprite_max_depth && d < e->sprite_dl_capacity; d++)
+			dlSweepEntry(&dl[d], level + 1);
+	}
+}
+// Returns 0 if the marking found nothing more to walk.
+int dlSweepDrain(void)
+{
+	if (g_dlb_work_n == 0) return 0;
+	while (g_dlb_work_n > 0) {
+		const DlBlock b = g_dlb[g_dlb_work[--g_dlb_work_n]];
+		for (size_t d = 0; d < b.cap; d++) dlSweepEntry(&b.base[d], 0);
+	}
+	return 1;
+}
+static void dlSweepForget(DisplayObject** p)
+{
+	const DlBlock* b = *p != NULL ? dlbHolding(*p) : NULL;
+	if (b != NULL && !b->mark) *p = NULL;
+}
+
+// 0: not due, or something queued still points at clips or entries.
+int dlSweepBegin(void)
+{
+	static int every = -1;   // SWF_CLIP_SWEEP: 0 = off, 1 = before every frame
+	if (every < 0) {
+		const char* e = getenv("SWF_CLIP_SWEEP");
+		every = e == NULL ? 0 : e[0] == '0' ? 2 : 1;
+#ifdef SWF_CLIP_SWEEP_OFF
+		every = 2;
+#endif
+	}
+	if (every == 2 || (!every && g_sweep_new_bytes < (g_sweep_due_bytes ? g_sweep_due_bytes : SWEEP_MIN_BYTES))) return 0;
+	if (ng_pending_finalize_count > 0 || g_rewind_shadow_n > 0 || g_sprite_init_depth > 0
+	    || g_clip_ef_rebase_head != NULL || g_dlb_n == 0) return 0;
+	g_dlb_work = (u32*) malloc(g_dlb_n * sizeof(u32));
+	if (g_dlb_work == NULL) return 0;
+	g_dlb_work_n = 0;
+	qsort(g_dlb, g_dlb_n, sizeof(DlBlock), dlbCmp);
+	memset(g_dlb_index, 0, g_dlb_index_size * sizeof(u32));
+	for (u32 i = 0; i < g_dlb_n; i++) {
+		g_dlb[i].mark = 0;
+		g_dlb_index[dlbSlot(g_dlb[i].base)] = i + 1;
+	}
+	return 1;
+}
+void dlSweepRoots(void)
+{
+	extern void actionSweepMarkClip(const void* clip);
+	extern void* ng_get_root_display_obj(void);
+	const DisplayObject root = { .sprite_display_list = display_list, .sprite_max_depth = max_depth,
+	                             .sprite_dl_capacity = display_list_capacity };
+	dlSweepEntry(&root, 0);
+	dlSweepMark(g_root_dl_backup);
+	dlSweepMark(g_rootdl_stash);
+	for (int j = 0; j < BTN_STATE_SNAP_MAX; j++) dlSweepMark(g_btn_state_old_sprite_dl[j]);
+	actionSweepMarkClip(g_attached_advance_mc);
+	actionSweepMarkClip(g_btn_pick_sprite);
+	actionSweepMarkClip(g_btn_last_pick_sprite);
+}
+// Frees what was not marked. `clip_bytes`: what the clips that stay take up.
+void dlSweepEnd(SWFAppContext* app_context, int ok, size_t clip_bytes)
+{
+	free(g_dlb_work);
+	g_dlb_work = NULL;
+	if (!ok) return;
+	dlSweepForget(&g_current_sprite_obj);
+	dlSweepForget(&g_btn_transient_dobj);
+	dlSweepForget(&g_btn_pick_obj);
+	dlSweepForget(&g_btn_last_pick_obj);
+	dlSweepForget(&g_attached_advance_obj);
+	dlSweepForget(&g_exec_eager_built_obj);
+	for (size_t i = 0; i < g_self_goto_count; i++) dlSweepForget(&g_self_goto_objs[i]);
+#ifdef SWF_CLIP_SWEEP_AUDIT
+	extern void clipSweepAudit(int kind, void* p, size_t size);
+	for (u32 i = 0; i < g_dlb_n; i++)
+		if (!g_dlb[i].mark) clipSweepAudit(1 + g_dlb[i].single, g_dlb[i].base, g_dlb[i].cap * sizeof(DisplayObject));
+	clipSweepAudit(3, NULL, 0);
+#endif
+	size_t live = clip_bytes;
+	u32 n = 0;
+	for (u32 i = 0; i < g_dlb_n; i++) {
+		const DlBlock b = g_dlb[i];
+		if (b.mark) { live += b.cap * sizeof(DisplayObject); g_dlb[n++] = b; continue; }
+		if (b.single) free(b.base); else FREE(b.base);
+	}
+	g_dlb_n = n;
+	memset(g_dlb_index, 0, g_dlb_index_size * sizeof(u32));
+	for (u32 i = 0; i < n; i++) g_dlb_index[dlbSlot(g_dlb[i].base)] = i + 1;
+	g_sweep_new_bytes = 0;
+	g_sweep_due_bytes = live / 2 > SWEEP_MAX_BYTES ? SWEEP_MAX_BYTES
+	                  : live / 2 > SWEEP_MIN_BYTES ? live / 2 : SWEEP_MIN_BYTES;
+}
+void dlSweepCount(size_t bytes) { g_sweep_new_bytes += bytes; }
 
 // ENSURE_SIZE-style doubling wrapper for the global display_list (root, or a
 // sprite's list while swapped in). Replaces the raw ENSURE_SIZE/grow_ptr at

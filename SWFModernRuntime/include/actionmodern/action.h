@@ -100,7 +100,8 @@ struct MovieClip {
 	// Inverse of mask_mc: the MovieClip* this MC masks (Ruffle's masker->maskee
 	// link). Set/cleared only through the setMask pair registry in action.c.
 	// NEVER store a DisplayObject* for mask pairing — MovieClip structs are
-	// immortal (tombstoned at depth == INT_MIN, never freed), display-list
+	// tombstoned at depth == INT_MIN and stay while something known to the
+	// clip sweep (action.c actionSweepClipMemory) holds them, display-list
 	// entries are relocatable and reclaimable. See
 	// SWFRecomp-CC-history:SWFRecompDocs/plans/session13-fanout-reports/wave1-gfx-maskB.md §2/§3.
 	void* maskee_mc;
@@ -156,7 +157,7 @@ struct MovieClip {
 	// fillDrawingInfos' hairline-stroke scale reads this instead.
 	float dyn_xform_lin[4];
 	// AVM1 runtime `mc.filters = [...]` lowered to the render chain
-	// (`FilterListData*`, malloc'd on first assignment, owned by this immortal
+	// (`FilterListData*`, malloc'd on first assignment, owned by this
 	// MovieClip, kept as void* so this header does not pull in tag.h). Written
 	// by the filters setter at ASSIGNMENT time (Flash value semantics: later
 	// mutation of the AS array changes nothing until reassigned). A placed
@@ -224,6 +225,7 @@ struct MovieClip {
 	// 1 + the clip's slot in child_mc_cache, 0 = in none. Written by clipSlotSet.
 	int cache_slot;
 	int hit_area_idx;   // action.c ng_hit_area_of
+	int all_idx;        // slot in g_clips_all, the clips the clip sweep can free
 };
 
 static inline int mc_same_number(double a, double b)
@@ -977,7 +979,7 @@ int actionGetMCDrawingPathsByName(const char* instance_name, DrawingRenderInfo* 
 
 // --- AVM1 setMask pairing (mask defect B) -----------------------------------
 // The registry of live `maskee.setMask(masker)` pairs. All state lives on
-// MovieClip (immortal); no DisplayObject* is ever stored. tag.c's paint loops
+// MovieClip (roots of the clip sweep); no DisplayObject* is ever stored. tag.c's paint loops
 // use these to (a) suppress a live masker as ordinary content and (b) push the
 // masker's geometry into the stencil around the maskee.
 //
@@ -996,7 +998,7 @@ void* actionAvm1MaskerForMC(const void* mc_ptr);
 // Same shape as the setMask registry above, and for the same reason: the
 // renderer works in display-list entries, but a DisplayObject* stored across
 // frames is a use-after-free (ng_spriteDLRealloc / ng_freeSpriteDL / depth
-// reuse). Only immortal MovieClip*s are registered; tag.c re-reads
+// reuse). Only MovieClip*s (roots of the clip sweep) are registered; tag.c re-reads
 // `mc->display_obj` at the point of use.
 typedef struct Avm1ScrollRect {
 	s32 xmin, ymin, xmax, ymax;   // twips

@@ -849,7 +849,9 @@ void tagMain(SWFAppContext* app_context)
 		// actionReclaimDeadChildMCSlots).
 		{
 			extern void actionReclaimDeadChildMCSlots(void);
+			extern void actionSweepClipMemory(SWFAppContext* app_context);
 			actionReclaimDeadChildMCSlots();
+			actionSweepClipMemory(app_context);
 		}
 
 		// Promote pending MCL loads queued during the previous tick into
@@ -1993,7 +1995,7 @@ void swfStart(SWFAppContext* app_context)
 	// pointer" entry that heap_shutdown traversal hits at exit — surfaces as
 	// "SIGSEGV (output matches)" on any test that grows the display list.
 	dictionary = HCALLOC(INITIAL_DICTIONARY_CAPACITY, sizeof(Character));
-	display_list = HCALLOC(INITIAL_DISPLAYLIST_CAPACITY, sizeof(DisplayObject));
+	display_list = dlNewList(app_context, INITIAL_DISPLAYLIST_CAPACITY);
 	if (!dictionary || !display_list) {
 		fprintf(stderr, "Failed to allocate display state\n");
 		return;

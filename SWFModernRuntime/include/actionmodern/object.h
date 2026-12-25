@@ -431,6 +431,7 @@ void swfGcMarkFunctionPtr(void* fn);
 // ALWAYS drains pending destroys first (see swfDrainPendingDestroys), so it is
 // not a no-op even with the collector off.
 void swfGcMaybeCollect(SWFAppContext* app_context);
+int swfGcVisitClips(SWFAppContext* app_context, void (*visit)(const void* clip));
 
 // Destroy everything that reached refcount 0 since the last call. Safe ONLY at
 // a tick boundary, where the VM is quiescent (eval stack reset, no script frame

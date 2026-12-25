@@ -1097,7 +1097,7 @@ void swfStart(SWFAppContext* app_context)
 	// Allocate display state (in GRAPHICS mode these come from swf.c)
 	// Must use HCALLOC (heap allocator) so grow_ptr can FREE them without SIGABRT
 	dictionary = HCALLOC(INITIAL_DICTIONARY_CAPACITY, sizeof(Character));
-	display_list = HCALLOC(INITIAL_DISPLAYLIST_CAPACITY, sizeof(DisplayObject));
+	display_list = dlNewList(app_context, INITIAL_DISPLAYLIST_CAPACITY);
 	if (!dictionary || !display_list) {
 		fprintf(stderr, "Failed to allocate display state\n");
 		return;
@@ -1287,7 +1287,9 @@ void swfStart(SWFAppContext* app_context)
 		// lacked it.)
 		{
 			extern void actionReclaimDeadChildMCSlots(void);
+			extern void actionSweepClipMemory(SWFAppContext* app_context);
 			actionReclaimDeadChildMCSlots();
+			actionSweepClipMemory(app_context);
 		}
 
 		// Promote pending MCL loads queued during the previous tick into the

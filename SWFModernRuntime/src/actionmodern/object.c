@@ -1995,7 +1995,8 @@ static void setArrayElementImpl(SWFAppContext* app_context, ASArray* arr, u32 in
  * Tracing rules (plan §Stage 3): follow OBJECT/ARRAY ActionVars in
  * properties/elements/arr->props/interfaces; FUNCTION values are traced via
  * their prototype_obj/own_props/captured_scope (functions are immortal);
- * MOVIECLIP values are non-owning and never dereferenced.
+ * MOVIECLIP values are non-owning and never dereferenced (the clip sweep in
+ * action.c uses the same mark phase to find the removed clips they name).
  */
 
 // --- configuration + stats ---
@@ -2024,6 +2025,10 @@ static int g_gc_mark_failed = 0;   // worklist OOM → abort collection, sweep n
 // gc_epoch == g_gc_fn_epoch. Epochs start at 1 so zero-initialized statics
 // (BSS) read as unmarked without any clear pass.
 static u32 g_gc_fn_epoch = 0;
+
+// Set while the clip sweep marks (action.c actionSweepClipMemory): called with every
+// MovieClip* that a reachable value or function holds. The pointer may be stale.
+static void (*g_gc_visit_clip)(const void* clip) = NULL;
 
 static void gcPush(void* p, u8 is_array)
 {
@@ -2072,6 +2077,11 @@ void swfGcMarkFunctionPtr(void* fp)
 	if (n > 8) n = 8;
 	for (u32 i = 0; i < n; i++)
 		swfGcMarkObject(f->captured_scope[i]);
+	if (g_gc_visit_clip != NULL) {
+		g_gc_visit_clip(f->base_clip);
+		for (u32 i = 0; i < n; i++)
+			g_gc_visit_clip(f->captured_scope_mc[i]);
+	}
 }
 
 void swfGcMarkVar(ActionVar* v)
@@ -2087,8 +2097,13 @@ void swfGcMarkVar(ActionVar* v)
 		case ACTION_STACK_VALUE_FUNCTION:
 			swfGcMarkFunctionPtr((void*)(uintptr_t)v->data.numeric_value);
 			break;
+		case ACTION_STACK_VALUE_MOVIECLIP:
+			// Does not own the clip and is not traced; the clip sweep wants to know it.
+			if (g_gc_visit_clip != NULL)
+				g_gc_visit_clip((const void*)(uintptr_t)v->data.numeric_value);
+			break;
 		default:
-			break;  // MOVIECLIP is non-owning (may dangle) — never traced
+			break;
 	}
 }
 
@@ -2310,11 +2325,9 @@ static void gcParseConfig(void)
 // builds link object.c without the avm2 sources.
 void (*g_avm2_gc_mark_roots)(void) = NULL;
 
-static void gcCollect(SWFAppContext* app_context)
+// The mark phase. Returns 0 if it ran out of memory: then nothing may be swept.
+static int gcMarkAll(void)
 {
-	g_gc_collections++;
-	gcQuarantineFlush(0);
-
 	// Clear marks + stamp the enrollment bit (bit 1) on the live sets; bump
 	// the function epoch (skipping 0, which means "never marked" for
 	// zero-initialized statics). Marking requires the enrollment bit, so
@@ -2335,7 +2348,28 @@ static void gcCollect(SWFAppContext* app_context)
 	dateGcMarkRoots();
 	if (g_avm2_gc_mark_roots != NULL) g_avm2_gc_mark_roots();
 	gcDrainWorklist();
-	if (g_gc_mark_failed) {
+	return !g_gc_mark_failed;
+}
+
+// Calls `visit` with every MovieClip* that script can still reach. Returns 0 when that
+// cannot be told now: the collector is off, script is running, or memory ran out.
+int swfGcVisitClips(SWFAppContext* app_context, void (*visit)(const void* clip))
+{
+	if (!g_gc_config_parsed) gcParseConfig();
+	if (g_gc_mode == SWF_GC_MODE_OFF || g_avm2_gc_mark_roots != NULL) return 0;
+	if (!actionGcRootsEnumerable() || !actionGcVmQuiescent(app_context)) return 0;
+	g_gc_visit_clip = visit;
+	const int ok = gcMarkAll();
+	g_gc_visit_clip = NULL;
+	return ok;
+}
+
+static void gcCollect(SWFAppContext* app_context)
+{
+	g_gc_collections++;
+	gcQuarantineFlush(0);
+
+	if (!gcMarkAll()) {
 		fprintf(stderr, "[swf-gc] mark worklist OOM — collection #%u aborted (nothing swept)\n",
 			g_gc_collections);
 		return;
