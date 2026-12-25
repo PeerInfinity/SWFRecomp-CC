@@ -18,7 +18,7 @@ while true; do
     R=origin/fanout/$s:$RD/$s-report.md
     git show $R 2>/dev/null | head -12 | sed "s/interim2//g; s/interim #[0-9]//g" | grep -qiE "status:?[* ]*interim|interim (state|report)|\(interim\)" && continue
     git cat-file -e $R 2>/dev/null || continue
-    git show $R | grep -qE "__[A-Z_]{4,}__|_PLACEHOLDER" && continue
+    git show $R | sed "s/__EMSCRIPTEN__//g" | grep -qE "__[A-Z_]{4,}__|_PLACEHOLDER" && continue   # the C macro is not a placeholder
     case $s in w2*|w3*) git cat-file -e origin/fanout/$s:$RD/$s.patch 2>/dev/null || continue;; esac
     out="$out $s"
   done
