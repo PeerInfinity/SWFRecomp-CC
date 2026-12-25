@@ -1,105 +1,45 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T11:19:36.813132+00:00",
-    "old_git_sha": "0b350c182684f990e9097a1594ab9f49bf14fe57",
-    "new_timestamp": "2026-12-25T12:38:24.359348+00:00",
-    "new_git_sha": "e89027e44f8af87dd4421bc693c2d34cd674a0dc",
+    "old_timestamp": "2026-12-25T12:38:24.359348+00:00",
+    "old_git_sha": "e89027e44f8af87dd4421bc693c2d34cd674a0dc",
+    "new_timestamp": "2026-12-25T13:22:36.540997+00:00",
+    "new_git_sha": "cfe44c85ab1a76a799181a410414bfaf387c95be",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 562,
+    "old_pass": 568,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 562,
-    "old_total": 562,
+    "old_effective_pass": 568,
+    "old_total": 568,
     "old_pass_rate": 100.0,
     "new_pass": 568,
     "new_ruffle_matched": 0,
     "new_effective_pass": 568,
-    "new_total": 568,
-    "new_pass_rate": 100.0,
+    "new_total": 569,
+    "new_pass_rate": 99.8,
     "old_mismatched_lines": 0,
-    "new_mismatched_lines": 0,
+    "new_mismatched_lines": 16,
     "increased_mismatches": 0,
     "decreased_mismatches": 0,
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 562,
-    "added": 6,
+    "unchanged": 568,
+    "added": 1,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm1_turned_widths_high",
+      "test": "avm2_gradient_radial_spread",
       "change_type": "added",
       "old_status": null,
-      "new_status": "pass",
+      "new_status": "output_mismatch",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm2_arc_joins_high",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
-      }
-    },
-    {
-      "test": "avm2_arc_joins_low",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
-      }
-    },
-    {
-      "test": "avm2_gradient_spread_ties",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 2017,
-        "expected_lines": 2017,
-        "matching_lines": 2017
-      }
-    },
-    {
-      "test": "avm2_gradient_wide_ties",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 361,
-        "expected_lines": 361,
-        "matching_lines": 361
-      }
-    },
-    {
-      "test": "avm2_text_high",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
+        "actual_lines": 385,
+        "expected_lines": 385,
+        "matching_lines": 369
       }
     }
   ]
