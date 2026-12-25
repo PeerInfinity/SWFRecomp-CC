@@ -1,27 +1,23 @@
 # Ruffle Test Results Diff
 
-**Previous:** `c7f7391740a8` (2026-12-25T05:15:29.207090+00:00)
-**Current:** `d69e2afb55d1` (2026-12-25T06:25:25.214521+00:00)
+**Previous:** `d69e2afb55d1` (2026-12-25T06:25:25.214521+00:00)
+**Current:** `e30d52b7d747` (2026-12-25T09:12:00.510509+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 533 | 536 | +3 |
-| Total | 535 | 536 | +1 |
-| Pass rate | 99.6% | 100.0% | +0.4% |
-| Mismatched lines | 2 | 0 | -2 |
-|   Decreased | | | -2 |
+| Passing | 536 | 541 | +5 |
+| Total | 536 | 541 | +5 |
+| Pass rate | 100.0% | 100.0% | 0% |
+| Mismatched lines | 0 | 0 | 0 |
 
-## Newly Passing (2)
-
-| Test | Previous Status | Lines (prev) | Lines (now) |
-|------|----------------|--------------|-------------|
-| `avm2_graphics_runtime` | output_mismatch | 6/7 | 7/7 |
-| `avm2_timeline_gradients` | output_mismatch | 6/7 | 7/7 |
-
-## Added Tests (1)
+## Added Tests (5)
 
 | Test | Status | Lines |
 |------|--------|-------|
-| `avm2_gradient_ties` | pass | 324/324 |
+| `avm1_child_shapes_high` | pass | 1/1 |
+| `avm1_child_shapes_low` | pass | 1/1 |
+| `avm2_child_shapes_high` | pass | 1/1 |
+| `avm2_child_shapes_low` | pass | 2/2 |
+| `cached_button_low` | pass | 0/0 |
