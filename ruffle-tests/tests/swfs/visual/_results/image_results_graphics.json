@@ -1,25 +1,25 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T10:30:28.892822+00:00",
+    "timestamp": "2026-12-25T11:19:39.974989+00:00",
     "suite": "visual",
     "stem": "results_graphics",
-    "git_sha": "3a8fbcfd0679d2bda6e557b4dc9ccad7d9d7eaeb",
+    "git_sha": "0b350c182684f990e9097a1594ab9f49bf14fe57",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51765437653",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51765437653",
+    "run_id": "51771155180",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51771155180",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 154,
   "comparisons": 262,
   "ignored": 2,
-  "pass": 233,
-  "fail": 29,
+  "pass": 240,
+  "fail": 22,
   "skip": 0,
-  "no_render": 8,
+  "no_render": 0,
   "fail_known_failure": 0,
   "ruffle_matched_fail": 0,
-  "pass_rate": 88.9,
+  "pass_rate": 91.6,
   "results": [
     {
       "suite": "visual",
@@ -1066,19 +1066,19 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 32 (2 checks)",
-      "max_diff": 32,
+      "message": "Image check passed: 0 outliers (limit 0), max difference 1 (2 checks)",
+      "max_diff": 1,
       "expected_source": "repo",
       "width": 80,
       "height": 40,
       "total_channels": 12800,
-      "diff_channels": 120,
-      "mean_diff": 0.2206,
+      "diff_channels": 52,
+      "mean_diff": 0.0041,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 200,
-          "outliers": 120,
+          "outliers": 52,
           "passed": true
         },
         {
@@ -2190,29 +2190,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 15975 outliers exceed limit of 0, max difference 255",
+      "message": "Image comparison failed: 3474 outliers exceed limit of 0, max difference 255",
       "reason": "pixel_mismatch",
       "max_diff": 255,
       "expected_source": "repo",
       "width": 443,
       "height": 150,
       "total_channels": 265800,
-      "diff_channels": 15975,
-      "mean_diff": 15.3259,
+      "diff_channels": 3474,
+      "mean_diff": 3.3328,
       "checks": [
         {
           "tolerance": 1,
           "max_outliers": 0,
-          "outliers": 15975,
+          "outliers": 3474,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 15975,
+      "outliers": 3474,
       "max_outliers": 0,
       "tolerance": 1,
-      "excess_outliers": 15975
+      "excess_outliers": 3474
     },
     {
       "suite": "visual",
@@ -3550,9 +3550,29 @@
       "known_failure": false,
       "subtest": "air",
       "png_name": "air.focused_1",
-      "status": "fail",
-      "message": "No actual image produced for air__air.focused_1",
-      "reason": "no_render"
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
+      "max_diff": 4,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 430,
+      "total_channels": 688000,
+      "diff_channels": 16022,
+      "mean_diff": 0.0238,
+      "checks": [
+        {
+          "tolerance": 4,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 4,
+      "excess_outliers": 0
     },
     {
       "suite": "visual",
@@ -3562,9 +3582,29 @@
       "known_failure": false,
       "subtest": "air",
       "png_name": "air.focused_2",
-      "status": "fail",
-      "message": "No actual image produced for air__air.focused_2",
-      "reason": "no_render"
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
+      "max_diff": 4,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 430,
+      "total_channels": 688000,
+      "diff_channels": 16070,
+      "mean_diff": 0.0239,
+      "checks": [
+        {
+          "tolerance": 4,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 4,
+      "excess_outliers": 0
     },
     {
       "suite": "visual",
@@ -3574,9 +3614,29 @@
       "known_failure": false,
       "subtest": "air",
       "png_name": "air.focused_3",
-      "status": "fail",
-      "message": "No actual image produced for air__air.focused_3",
-      "reason": "no_render"
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
+      "max_diff": 4,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 430,
+      "total_channels": 688000,
+      "diff_channels": 15998,
+      "mean_diff": 0.0238,
+      "checks": [
+        {
+          "tolerance": 4,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 4,
+      "excess_outliers": 0
     },
     {
       "suite": "visual",
@@ -3586,9 +3646,29 @@
       "known_failure": false,
       "subtest": "air",
       "png_name": "air.focused_4",
-      "status": "fail",
-      "message": "No actual image produced for air__air.focused_4",
-      "reason": "no_render"
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
+      "max_diff": 4,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 430,
+      "total_channels": 688000,
+      "diff_channels": 16118,
+      "mean_diff": 0.024,
+      "checks": [
+        {
+          "tolerance": 4,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 4,
+      "excess_outliers": 0
     },
     {
       "suite": "visual",
@@ -3598,9 +3678,29 @@
       "known_failure": false,
       "subtest": "air",
       "png_name": "air.focused_5",
-      "status": "fail",
-      "message": "No actual image produced for air__air.focused_5",
-      "reason": "no_render"
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
+      "max_diff": 4,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 430,
+      "total_channels": 688000,
+      "diff_channels": 14114,
+      "mean_diff": 0.0211,
+      "checks": [
+        {
+          "tolerance": 4,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 4,
+      "excess_outliers": 0
     },
     {
       "suite": "visual",
@@ -3610,9 +3710,29 @@
       "known_failure": false,
       "subtest": "air",
       "png_name": "air.focused_6",
-      "status": "fail",
-      "message": "No actual image produced for air__air.focused_6",
-      "reason": "no_render"
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
+      "max_diff": 4,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 430,
+      "total_channels": 688000,
+      "diff_channels": 8576,
+      "mean_diff": 0.013,
+      "checks": [
+        {
+          "tolerance": 4,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 4,
+      "excess_outliers": 0
     },
     {
       "suite": "visual",
@@ -3622,9 +3742,29 @@
       "known_failure": false,
       "subtest": "air",
       "png_name": "air.focused_7",
-      "status": "fail",
-      "message": "No actual image produced for air__air.focused_7",
-      "reason": "no_render"
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
+      "max_diff": 4,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 430,
+      "total_channels": 688000,
+      "diff_channels": 19718,
+      "mean_diff": 0.0292,
+      "checks": [
+        {
+          "tolerance": 4,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 4,
+      "excess_outliers": 0
     },
     {
       "suite": "visual",
@@ -3634,9 +3774,29 @@
       "known_failure": false,
       "subtest": "air",
       "png_name": "air.unfocused",
-      "status": "fail",
-      "message": "No actual image produced for air__air.unfocused",
-      "reason": "no_render"
+      "status": "pass",
+      "message": "Image check passed: 0 outliers (limit 0), max difference 4",
+      "max_diff": 4,
+      "expected_source": "repo",
+      "width": 400,
+      "height": 430,
+      "total_channels": 688000,
+      "diff_channels": 15950,
+      "mean_diff": 0.0237,
+      "checks": [
+        {
+          "tolerance": 4,
+          "max_outliers": 0,
+          "outliers": 0,
+          "passed": true
+        }
+      ],
+      "applicable_checks": 1,
+      "failed_checks": 0,
+      "outliers": 0,
+      "max_outliers": 0,
+      "tolerance": 4,
+      "excess_outliers": 0
     },
     {
       "suite": "visual",
@@ -4645,29 +4805,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 45 outliers exceed limit of 0, max difference 230",
+      "message": "Image comparison failed: 27 outliers exceed limit of 0, max difference 230",
       "reason": "pixel_mismatch",
       "max_diff": 230,
       "expected_source": "repo",
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 5419,
-      "mean_diff": 0.014,
+      "diff_channels": 5401,
+      "mean_diff": 0.011,
       "checks": [
         {
           "tolerance": 3,
           "max_outliers": 0,
-          "outliers": 45,
+          "outliers": 27,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 45,
+      "outliers": 27,
       "max_outliers": 0,
       "tolerance": 3,
-      "excess_outliers": 45
+      "excess_outliers": 27
     },
     {
       "suite": "visual",
@@ -4772,29 +4932,30 @@
       "comparison": "output",
       "trace_status": "pass",
       "known_failure": false,
-      "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
-      "max_diff": 1,
+      "status": "fail",
+      "message": "Image comparison failed: 2609 outliers exceed limit of 0, max difference 255",
+      "reason": "pixel_mismatch",
+      "max_diff": 255,
       "expected_source": "repo",
       "width": 800,
       "height": 400,
       "total_channels": 1280000,
-      "diff_channels": 12570,
-      "mean_diff": 0.0098,
+      "diff_channels": 14647,
+      "mean_diff": 0.3621,
       "checks": [
         {
           "tolerance": 4,
           "max_outliers": 0,
-          "outliers": 0,
-          "passed": true
+          "outliers": 2609,
+          "passed": false
         }
       ],
       "applicable_checks": 1,
-      "failed_checks": 0,
-      "outliers": 0,
+      "failed_checks": 1,
+      "outliers": 2609,
       "max_outliers": 0,
       "tolerance": 4,
-      "excess_outliers": 0
+      "excess_outliers": 2609
     },
     {
       "suite": "visual",

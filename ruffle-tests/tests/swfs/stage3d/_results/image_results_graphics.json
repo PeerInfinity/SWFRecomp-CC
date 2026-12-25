@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T10:30:28.897525+00:00",
+    "timestamp": "2026-12-25T11:19:39.979620+00:00",
     "suite": "stage3d",
     "stem": "results_graphics",
-    "git_sha": "3a8fbcfd0679d2bda6e557b4dc9ccad7d9d7eaeb",
+    "git_sha": "0b350c182684f990e9097a1594ab9f49bf14fe57",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51765437653",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51765437653",
+    "run_id": "51771155180",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51771155180",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 6,
@@ -64,8 +64,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 585388,
-      "mean_diff": 0.6652,
+      "diff_channels": 3,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 1,

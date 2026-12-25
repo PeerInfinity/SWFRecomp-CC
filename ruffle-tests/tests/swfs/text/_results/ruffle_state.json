@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-25T10:30:52.249791+00:00",
+"generated": "2026-12-25T11:24:14.884495+00:00",
 "suite": "text",
 "ruffle_commit": "8ac301c9348f11229d988b301eec4727d758e2fe",
 "tests": 12
@@ -53,7 +53,10 @@
 "style_changes_in_html": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "text_caret_placement_align": {
 "toml": true,
