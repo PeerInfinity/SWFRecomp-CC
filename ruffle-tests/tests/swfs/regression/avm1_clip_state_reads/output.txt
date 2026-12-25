@@ -1,0 +1,35 @@
+in em emv em
+in dup dupv dup
+in a av bv rootv bv emv
+a 100 39.84375 0
+dup 100 59.765625 0
+b 100 69.921875 0
+q -16383
+depths -16383 -16379 20 30
+fs 90 7 false
+a2 12 50 a2
+m 200 50 0 60
+tell m 200 -16384
+m 141.42135623731 141.42135623731 45 80
+swapped -16379 -16383
+a 50 100 0 12
+m 150 150 0 90
+_level0.o.in s1
+_level0.o o1
+f6
+_level0.o.in s2
+_level0.o o2
+f7
+f10
+_level0.o.in s3
+_level0.o o3
+_level0.o.in s4
+_level0.o o4
+_level0.o.in s5
+_level0.o o5
+_level0.o.in s6
+_level0.o o6
+_level0.o.in s7
+_level0.o o7
+_level0.o.in s8
+_level0.o o8

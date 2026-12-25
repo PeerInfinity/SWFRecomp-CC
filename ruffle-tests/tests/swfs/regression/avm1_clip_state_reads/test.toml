@@ -1,0 +1,4 @@
+num_frames = 18
+
+# Properties written bare inside tellTarget and in a sprite, timeline scale read
+# back, a goto past playing sprites. GOLDEN: Flash Player 32 (LNX).

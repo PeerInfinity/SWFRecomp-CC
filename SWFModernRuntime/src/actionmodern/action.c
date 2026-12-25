@@ -60173,6 +60173,23 @@ void actionSetVariable(SWFAppContext* app_context)
 			g_event_this_mc = saved_event_this;
 			return;
 		}
+		// A built-in property is the clip's own, not a variable on it (FP32:
+		// regression/avm1_clip_state_reads).
+		if (var_name[0] == '_' && setMCBuiltinProperty(app_context, _uq_target, var_name, var_name_len, &value_var))
+		{
+			POP_2();
+			return;
+		}
+		if (var_name_len == 5 && strcasecmp(var_name, "_name") == 0)
+		{
+			// The rename lives in actionSetMember.
+			POP_2();
+			PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64) _uq_target);
+			PUSH_STR("_name", 5);
+			pushVar(app_context, &value_var);
+			actionSetMember(app_context);
+			return;
+		}
 		setProperty(app_context, clip_props, var_name, var_name_len, &value_var);
 		POP_2();
 		return;
@@ -75606,6 +75623,15 @@ static int setMCBuiltinProperty(SWFAppContext* app_context, MovieClip* mc, const
 		else if (_a_fx > 32767.0) _a_fx = 32767.0;
 		mc->alpha = (float)((double)(int16_t) _a_fx / 256.0 * 100.0);
 		mc->as_set_flags |= 32;  // _alpha set by AS — placement/timeline cxform alpha must not clobber it (see syncTransformIfNeeded)
+		mc->cx_aa = (float)quantifyColorMult(_a_in);  // read back by Color.getTransform
+		mcSyncAlphaToDisplayObj(mc);
+#ifdef NO_GRAPHICS
+		{
+			extern size_t ng_findDisplayEntryByName(const char* name);
+			size_t dep = ng_findDisplayEntryByName(mc->name);
+			if (dep != SIZE_MAX) ng_setCTAlpha(dep, (double)mc->cx_aa);
+		}
+#endif
 		return 1;
 	}
 	if (strcasecmp(name, "_visible") == 0) {
