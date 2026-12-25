@@ -2241,6 +2241,7 @@ static void bd_scan_glyphs(uint32_t* buf, int W, int H, int transparent, const B
 	}
 	avm2_cpu_raster_group(0);
 	if (to == buf) return;
+	avm2_cpu_raster_sync();
 	if (turned && blend_mode != BM_NORMAL)   // the clip first, then the blend
 	{
 		uint32_t* cut = (uint32_t*) calloc((size_t) W * (size_t) H, sizeof(uint32_t));
@@ -2275,9 +2276,10 @@ static void text_paint(Avm2Context* ctx, uint32_t* buf, int W, int H, int transp
 	if (g_bd_text_scan && t != NULL)
 		bd_scan_glyphs(buf, W, H, transparent, t, gl, n, &from, clip, ma, mb, mc, md, mtx, mty,
 		               has_cxform, rm, gm, bmul, am, ro, go, bo, ao, blend_mode, node_alpha);
-	if (from < n)
-		glyph_raster_core(ctx, buf, W, H, transparent, gl + from, n - from, clip, ma, mb, mc, md, mtx, mty,
-		                  has_cxform, rm, gm, bmul, am, ro, go, bo, ao, blend_mode, node_alpha);
+	if (from >= n) return;
+	avm2_cpu_raster_sync();
+	glyph_raster_core(ctx, buf, W, H, transparent, gl + from, n - from, clip, ma, mb, mc, md, mtx, mty,
+	                  has_cxform, rm, gm, bmul, am, ro, go, bo, ao, blend_mode, node_alpha);
 }
 
 // EditText/TextField entry: collect the field's laid-out glyphs (+ its clip
@@ -2567,6 +2569,7 @@ static void bd_draw_bitmap_node(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 	double det = wa * wd - wc * wb;
 	if (det == 0.0 || !isfinite(det) || !isfinite(wtx) || !isfinite(wty)) return;
 
+	avm2_cpu_raster_sync();
 	int bw = (int) src->width, bh = (int) src->height;
 	// Self-draw (the walked subtree holds `dst` itself — exactly the shape of
 	// avm2/bitmapdata_draw_self_via_graphic): Ruffle renders the source into its
@@ -2602,8 +2605,9 @@ static void bd_draw_bitmap_node(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 	if (px1 > (int) dst->width) px1 = (int) dst->width;
 	if (py1 > (int) dst->height) py1 = (int) dst->height;
 
-	double ia = wd / det, ic = -wc / det;
-	double ib = -wb / det, id = wa / det;
+	// In 16.16, as Flash: it decides where a pixel centre is on the border of two texels.
+	const double ia = nearbyint(wd / det * 65536.0) / 65536.0, ic = nearbyint(-wc / det * 65536.0) / 65536.0;
+	const double ib = nearbyint(-wb / det * 65536.0) / 65536.0, id = nearbyint(wa / det * 65536.0) / 65536.0;
 	int opaque = !dst->transparency;
 	for (int dy = py0; dy < py1; dy++)
 	{
@@ -2613,8 +2617,9 @@ static void bd_draw_bitmap_node(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 			double ty = (dy + 0.5) * 20.0 - wty;
 			double lx = ia * tx + ic * ty;
 			double ly = ib * tx + id * ty;
-			int spx = (int) floor(lx / 20.0);
-			int spy = (int) floor(ly / 20.0);
+			// Exactly on the border is the first (regression/avm2_draw_scrollrect, H).
+			int spx = (int) floor(lx / 20.0 - 1e-6);
+			int spy = (int) floor(ly / 20.0 - 1e-6);
 			if (spx < 0 || spy < 0 || spx >= bw || spy >= bh) continue;
 			uint32_t s = sp[(size_t) spy * (size_t) bw + (size_t) spx];
 			if (alpha < 0.999) s = bd_scale_premul(s, alpha);
@@ -2808,6 +2813,7 @@ static void bd_draw_masked(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		free(cov);
 		return;
 	}
+	avm2_cpu_raster_sync();
 	memcpy(snap, dst->pixels, n * sizeof(uint32_t));
 
 	double g[6], mm[6] = { 1.0, 0.0, 0.0, 1.0, 0.0, 0.0 };
@@ -2848,6 +2854,7 @@ static void bd_draw_masked(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 	g_bd_cx = saved_cx;
 	bd_draw_shape_walk(ctx, dst, obj, wa, wb, wc, wd, wtx, wty, alpha, depth);
 	ext->mask = saved_mask;
+	avm2_cpu_raster_sync();
 
 	for (size_t i = 0; i < n; i++)
 	{
@@ -2963,6 +2970,7 @@ static void bd_draw_cm_filtered(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 	g_bd_cm_skip = obj;
 	bd_draw_shape_walk(ctx, &ldst, obj, wa, wb, wc, wd, wtx, wty, 1.0, depth);
 	g_bd_cm_skip = saved_skip;
+	avm2_cpu_raster_sync();
 	for (uint32_t k = 0; k < ext->filter_count; k++)
 	{
 		const Avm2FilterVal* f = &ext->filters[k];
@@ -3098,6 +3106,7 @@ static void bd_draw_own_content(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 	                            sdst->transparency);
 	if (cxlayer != NULL)
 	{
+		avm2_cpu_raster_sync();
 		bd_cx_compose_layer(dst, cxlayer);
 		free(cxlayer);
 	}
@@ -3182,6 +3191,7 @@ static int bd_draw_turned(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Object* 
 	g_bd_w3 = saved_w3;
 	g_bd_flat_root = saved_root;
 	g_bd_flat_own = saved_own;
+	avm2_cpu_raster_sync();
 	const int opaque_dst = !dst->transparency;
 	for (uint32_t y = 0; y < dst->height; y++)
 		for (uint32_t x = 0; x < dst->width; x++)
@@ -3205,14 +3215,21 @@ static int bd_draw_turned(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Object* 
 // draw() at LOW moves every level of the display list to whole pixels, as the stage
 // does (tag.c lowq_tsnap_delta_px, whose LOW arm this is: here the quality is known
 // only at run time). n = the child's world matrix (twips), w = its parent's. The object
-// drawn has only draw()'s own matrix, which is cut (avm2_cpu_raster_cut). Not at HIGH:
-// a child's fraction stays there (FF and SF cells of regression/avm2_draw_text).
+// drawn has only draw()'s own matrix, which is cut (avm2_cpu_raster_cut). Above
+// LOW: to the 1/2 px of MEDIUM and the 1/4 px of HIGH (regression/avm2_draw_scrollrect).
 static void bd_tsnap(double n[6], const double* w)
 {
 #if ((defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN) && !defined(NO_GRAPHICS)
 	extern int lowq_tsnap_on(void);   // tag.c
 	const int aa = avm2_cpu_raster_set_aa(0);
 	avm2_cpu_raster_set_aa(aa);
+	if (aa && w != NULL)
+	{
+		const double z = aa == 2 ? 2.0 : 4.0;
+		for (int i = 4; i < 6; i++)
+			if (fabs(n[i]) < 1.0e8) n[i] = 20.0 * nearbyint(n[i] / 20.0 * z) / z;
+		return;
+	}
 	if (aa || !lowq_tsnap_on()) return;
 	for (int i = 4; i < 6; i++)
 	{
@@ -3241,6 +3258,7 @@ static int bd_draw_aa(Avm2Context* ctx, Avm2Activation* act)
 	return aa;
 }
 
+static const Avm2Object* g_bd_sr_skip;   // its scrollRect is applied already
 static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
                                Avm2Object* obj,
                                double wa, double wb, double wc, double wd,
@@ -3268,6 +3286,26 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 	if (ext->mask != NULL && !(mext != NULL && mext->is_3d) && dst->pixels != NULL)
 	{
 		bd_draw_masked(ctx, dst, obj, ext, wa, wb, wc, wd, wtx, wty, alpha, depth);
+		return;
+	}
+
+	// Its scrollRect, also that of the object drawn itself, moves and crops what it
+	// holds. A turned object has none (as on the stage).
+	if (ext->has_scroll_rect && !ext->is_3d && !ext->is_stage && obj != g_bd_sr_skip && dst->pixels != NULL)
+	{
+		CpuRasterCrop crop;
+		const double sx = -(double) ext->sr_xmin, sy = -(double) ext->sr_ymin;
+		double n[6] = { wa, wb, wc, wd,
+		                wtx + 20.0 * avm2_cpu_raster_scroll((wa * sx + wc * sy) / 20.0),
+		                wty + 20.0 * avm2_cpu_raster_scroll((wb * sx + wd * sy) / 20.0) };
+		bd_tsnap(n, world);
+		const int cropped = avm2_cpu_raster_crop_begin(&crop, dst->pixels, (int) dst->width, (int) dst->height, world,
+		                                               ext->sr_xmax - ext->sr_xmin, ext->sr_ymax - ext->sr_ymin);
+		const Avm2Object* saved_skip = g_bd_sr_skip;
+		g_bd_sr_skip = obj;
+		bd_draw_shape_walk(ctx, dst, obj, n[0], n[1], n[2], n[3], n[4], n[5], alpha, depth);
+		g_bd_sr_skip = saved_skip;
+		if (cropped) avm2_cpu_raster_crop_end(&crop, dst->pixels, (int) dst->width, (int) dst->height);
 		return;
 	}
 
@@ -3419,7 +3457,7 @@ static Avm2Value bd_draw(Avm2Activation* act)
 	{
 		Avm2Object* so = (src_val.kind == AVM2_VALUE_OBJECT) ? src_val.u.obj : NULL;
 		Avm2DisplayObjectExt* sde = so ? avm2_display_ext_of(ctx, so) : NULL;
-		if (sde != NULL && sde->is_bitmap && sde->bitmap_data != NULL)
+		if (sde != NULL && sde->is_bitmap && sde->bitmap_data != NULL && !sde->has_scroll_rect)
 		{
 			src = avm2_bitmapdata_ext_of(ctx, avm2_object_value(sde->bitmap_data));
 			if (sde->mtx_a != 1.0f || sde->mtx_b != 0.0f

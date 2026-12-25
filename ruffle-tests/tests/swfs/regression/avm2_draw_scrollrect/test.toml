@@ -1,0 +1,9 @@
+num_ticks = 1
+
+# Golden = Flash Player 32 (README.md). What is left: as in avm1_draw_scrollrect_edges.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 2991
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

@@ -5106,6 +5106,16 @@ static int scroll_chain_push(const MovieClip* mc, int own, u32* saved)
 	return pushed;
 }
 
+int tag_field_crop_push(const void* mc, u32* saved)   // action.c, around a text field
+{
+	return scroll_chain_push((const MovieClip*) mc, 0, saved);
+}
+
+void tag_field_crop_pop(u32 saved)
+{
+	renderer_restore_clip(context, saved);
+}
+
 #ifndef NO_GRAPHICS
 static int attached_mc_local_cxform(float out[20], const MovieClip* mc);
 #endif

@@ -35,6 +35,10 @@ int avm2_cpu_raster_set_aa(int on);
 // the grid of the quality, a px at LOW, 1/2 at MEDIUM, 1/4 at HIGH. Everything drawn moves
 // with it, paint too (regression/avm*_draw_text; avm2_gradient_focal_steps: 0.9 and -0.9 are 0).
 double avm2_cpu_raster_cut(double px);
+// What the scroll of a scrollRect adds to the place (px) of a clip's content above LOW, as
+// on the stage (tag.c tag_scroll_offset_twips): rounded to the grid of the quality, then
+// taken up to a whole px (FP32, regression/avm{1,2}_draw_scrollrect*).
+double avm2_cpu_raster_scroll(double px);
 // 1 = what Flash does in AVM1's draw() only: the scan steps edges in 16.16, and a colour is
 // premultiplied as c * (a + 1) >> 8. Reset it after the draw.
 void avm2_cpu_raster_set_avm1(int on);
@@ -49,6 +53,9 @@ void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
 // Between (1) and (0) the avm2_cpu_raster_tris calls are the paths of one object:
 // a HIGH draw() averages their colours together. A no-op without the scan.
 void avm2_cpu_raster_group(int open);
+// Inside a crop (avm2_cpu_raster_crop_begin) every such path waits for the next, whatever
+// object it is of. This paints what waits: before the pixels are used in another way.
+void avm2_cpu_raster_sync(void);
 
 // draw() of text: one run of glyphs in the renderer's format (render_webgpu.c
 // lowq_scan_glyphs), painted with the straight colour argb at the quality of
@@ -152,5 +159,14 @@ void avm2_cpu_raster_textbox(uint32_t* buf, int W, int H, int transparent,
                              int has_bg, uint32_t bg_rgb,
                              int has_border, uint32_t border_rgb,
                              double node_alpha);
+
+// A scrollRect inside draw(): what is painted between begin and end stays only within the
+// rect (0, 0)-(w, h) twips under m (its space -> target twips), scanned like a fill at the
+// quality of avm2_cpu_raster_set_aa. FP32: regression/avm1_draw_scrollrect. 0 = no memory;
+// then there is nothing to end.
+typedef struct { uint32_t* keep; uint32_t* cover; } CpuRasterCrop;
+int avm2_cpu_raster_crop_begin(CpuRasterCrop* crop, const uint32_t* buf, int W, int H,
+                               const double m[6], double w, double h);
+void avm2_cpu_raster_crop_end(CpuRasterCrop* crop, uint32_t* buf, int W, int H);
 
 #endif // AVM2_CPU_RASTER_H

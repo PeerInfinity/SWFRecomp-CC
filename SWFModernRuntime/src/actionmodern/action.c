@@ -16863,13 +16863,17 @@ static int bd1_draw_aa(void)
 #define BD1_SCAN 1   // draw() scans paths as the stage does (render_webgpu_draw_scan_*)
 #endif
 
-// draw() at LOW moves every level of the display list to whole px, as the stage does
-// (avm2_bitmap.c bd_tsnap, the same rule). t = the translation of a child in target px,
+// draw() at LOW moves every level of the display list to whole px, as the stage does, above
+// LOW to 1/2 or 1/4 px (avm2_bitmap.c bd_tsnap, the same rule). t = the translation of a child in target px,
 // w = its parent's; the object drawn has only the cut matrix (avm2_cpu_raster_cut).
 static double bd1_tsnap(double t, const double* w)
 {
 #ifdef BD1_SCAN
 	extern int lowq_tsnap_on(void);   // tag.c
+	if (bd1_draw_aa() && w != NULL && fabs(t) < 5.0e6) {
+		const double z = bd1_draw_aa() == 2 ? 2.0 : 4.0;
+		return nearbyint(t * z) / z;
+	}
 	if (bd1_draw_aa() || !lowq_tsnap_on() || !(fabs(t) < 5.0e6)) return t;
 	const double o = w != NULL ? nearbyint(20.0 * *w) / 20.0 : 0.0, at = o == nearbyint(o) ? o : 0.0;
 	return at + nearbyint(nearbyint((t - at) * 1280.0) / 1280.0);
@@ -16886,13 +16890,17 @@ static uint32_t* bd1_keep_begin(const BitmapDataNative* dest, int dx0, int dy0, 
 	if (stencil == NULL && dx0 <= 0 && dy0 <= 0 && dx1 >= dest->width && dy1 >= dest->height) return NULL;
 	const size_t n = (size_t) dest->width * dest->height * sizeof(uint32_t);
 	uint32_t* keep = (uint32_t*) malloc(n);
-	if (keep != NULL) memcpy(keep, dest->pixels, n);
+	if (keep != NULL) {
+		avm2_cpu_raster_sync();
+		memcpy(keep, dest->pixels, n);
+	}
 	return keep;
 }
 
 static void bd1_keep_end(BitmapDataNative* dest, uint32_t* keep, int dx0, int dy0, int dx1, int dy1, const uint8_t* stencil)
 {
 	if (keep == NULL) return;
+	avm2_cpu_raster_sync();
 	for (int y = 0; y < dest->height; y++)
 		for (int x = 0; x < dest->width; x++)
 		{
@@ -16921,6 +16929,7 @@ static void bd1_apply_cx_over(BitmapDataNative* dest, const uint32_t* scr,
                               const uint8_t* stencil, uint8_t stencil_write_value,
                               uint8_t* stencil_out)
 {
+	avm2_cpu_raster_sync();
 	int w = dest->width;
 	for (int y = dy0; y < dy1; y++) {
 		for (int x = dx0; x < dx1; x++) {
@@ -17026,7 +17035,7 @@ static void bd1_scan_drawing(BitmapDataNative* dest, DrawingState* ds, double ma
 			avm2_cpu_raster_lowq_path((const float (*)[3]) path->raw.v, path->raw.n, 0, -1.0, 0, 0);
 			avm2_cpu_raster_tris(dest->pixels, dest->width, dest->height, dest->transparent, path->fill_verts,
 			                     path->fill_vert_count, &f, ma, mb, mc, md, 20.0 * mtx, 20.0 * mty, 1.0);
-			if (path->has_gradient) avm2_cpu_raster_group(0), avm2_cpu_raster_group(1);   // the ramp is reused
+			if (path->has_gradient) avm2_cpu_raster_sync();   // the ramp is reused
 		}
 		if (path->has_line && path->line_vert_count >= 3) {
 			bd1_scan_fill(&f, ramp, (const double[4]) { path->line_r, path->line_g, path->line_b, path->line_a }, cx,
@@ -17037,7 +17046,7 @@ static void bd1_scan_drawing(BitmapDataNative* dest, DrawingState* ds, double ma
 			                          draw_path_raw_style(path) | 0x40u);
 			avm2_cpu_raster_tris(dest->pixels, dest->width, dest->height, dest->transparent, path->line_verts,
 			                     path->line_vert_count, &f, ma, mb, mc, md, 20.0 * mtx, 20.0 * mty, 1.0);
-			if (path->has_line_gradient) avm2_cpu_raster_group(0), avm2_cpu_raster_group(1);
+			if (path->has_line_gradient) avm2_cpu_raster_sync();
 		}
 	}
 	avm2_cpu_raster_group(0);
@@ -17203,6 +17212,14 @@ static void bd1_draw_textfield_box(BitmapDataNative* dest, MovieClip* mc,
 		by += ymin / 20.0;
 	}
 	size_t n = (size_t) dest->width * dest->height;
+	if (stencil == NULL && stencil_out == NULL && (cx == NULL || !embed)
+	    && dx0 <= 0 && dy0 <= 0 && dx1 >= dest->width && dy1 >= dest->height) {
+		avm2_cpu_raster_textbox(dest->pixels, dest->width, dest->height, dest->transparent,
+		                        ma, mb, mc_, md, mtx, mty,
+		                        bx, by, (double) mc->width, (double) mc->height,
+		                        has_bg, bg & 0xFFFFFFu, has_border, bc & 0xFFFFFFu, 1.0);
+		return;
+	}
 	if (g_bd1_scratch_n < n) {
 		free(g_bd1_scratch);
 		g_bd1_scratch = (uint32_t*) malloc(n * sizeof(uint32_t));
@@ -17432,6 +17449,19 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
     if (dx1 > w) dx1 = w;
     if (dy1 > h) dy1 = h;
     if (dx0 >= dx1 || dy0 >= dy1) return;
+
+    // Its scrollRect, also that of the clip drawn itself, moves and crops what it holds;
+    // one of a parent of that clip does not (FP32, regression/avm1_draw_scrollrect).
+    CpuRasterCrop crop;
+    int cropped = 0;
+    if (mc->has_scroll_rect && stencil_out == NULL && dest->pixels != NULL) {
+        cropped = avm2_cpu_raster_crop_begin(&crop, dest->pixels, w, h,
+            (const double[6]) { ma, mb, mc_, md, 20.0 * mtx, 20.0 * mty },
+            mc->sr_xmax - mc->sr_xmin, mc->sr_ymax - mc->sr_ymin);
+        const double sx = -mc->sr_xmin / 20.0, sy = -mc->sr_ymin / 20.0, ox = mtx, oy = mty;
+        mtx = bd1_tsnap(avm2_cpu_raster_scroll(ma * sx + mc_ * sy) + ox, &ox);
+        mty = bd1_tsnap(avm2_cpu_raster_scroll(mb * sx + md * sy) + oy, &oy);
+    }
 
     // s27 w2-draw-cx-text: a TextField clip (MC_IS_TEXTFIELD, defined later in
     // this file) paints its box (device font: untinted; s27 w2b: embedded
@@ -17670,6 +17700,7 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
                                    dx0, dy0, dx1, dy1,
                                    stencil, stencil_write_value, stencil_out, ccx);
     }
+    if (cropped) avm2_cpu_raster_crop_end(&crop, dest->pixels, w, h);
 }
 
 // The blendMode argument of draw() as a SWF blend id: a name or a number, as
@@ -36412,6 +36443,34 @@ static void tf_world_matrix(MovieClip* mc,
 	*out_tx = (float)wtx; *out_ty = (float)wty;
 }
 
+// How far the scrollRects a field is inside move it, in stage twips. 0 = none does.
+static int tf_scroll_offset(MovieClip* mc, float* dx, float* dy)
+{
+	double scrolled[6], a, b, c, d, tx, ty;
+	*dx = *dy = 0.0f;
+	if (g_avm1_scroll_rect_count == 0 || mc->parent == NULL
+	    || !actionMCRenderMatrixTwips(mc->parent, scrolled, 1, 0)) return 0;
+	getConcatMatrixForMC(mc->parent, &a, &b, &c, &d, &tx, &ty);
+	if (fabs(scrolled[4] - tx * 20.0) < 1e-6 && fabs(scrolled[5] - ty * 20.0) < 1e-6) return 0;
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1 && !defined(NO_GRAPHICS)
+	// At LOW what it holds stands on whole px.
+	scrolled[4] = tag_scroll_offset_twips(scrolled[4]);
+	scrolled[5] = tag_scroll_offset_twips(scrolled[5]);
+#endif
+	*dx = (float) (scrolled[4] - tx * 20.0);
+	*dy = (float) (scrolled[5] - ty * 20.0);
+	return 1;
+}
+
+// Around the painting of a field: the crops of the scrollRects it is inside.
+#ifndef NO_GRAPHICS
+int tag_field_crop_push(const void* mc, u32* saved);   // tag.c
+void tag_field_crop_pop(u32 saved);
+#else
+static int tag_field_crop_push(const void* mc, u32* saved) { (void) mc; (void) saved; return 0; }
+static void tag_field_crop_pop(u32 saved) { (void) saved; }
+#endif
+
 // 4x4 column-major stage (twips) matrix of an MC for tag.c's NO_GRAPHICS
 // attached-clip button walk (ng_update_button_states_attached).
 void actionMCStageMatrix16(MovieClip* mc, float out[16])
@@ -36941,6 +37000,11 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		// LOCAL, unscaled size — the matrix supplies the scale.
 		float wm_a, wm_b, wm_c, wm_d, wm_tx, wm_ty;
 		tf_world_matrix(mc, &wm_a, &wm_b, &wm_c, &wm_d, &wm_tx, &wm_ty);
+		float scroll_x, scroll_y;
+		if (tf_scroll_offset(mc, &scroll_x, &scroll_y)) {
+			wm_tx += scroll_x;
+			wm_ty += scroll_y;
+		}
 
 		// Device-font cull (Ruffle edit_text.rs:2698). embedFonts defaults to
 		// false, i.e. device font, so a rotated/sheared/reflected field draws
@@ -36991,7 +37055,10 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		info.m_a = wm_a; info.m_b = wm_b; info.m_c = wm_c; info.m_d = wm_d;
 		info.m_tx = wm_tx; info.m_ty = wm_ty;
 
+		u32 crop_saved;
+		const int cropped = tag_field_crop_push(mc, &crop_saved);
 		cb(&info, user_data);
+		if (cropped) tag_field_crop_pop(crop_saved);
 		count++;
 	}
 	return count;
@@ -37705,6 +37772,13 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		{
 			float _wa, _wb, _wc, _wd, _wtx, _wty;
 			tf_world_matrix(mc, &_wa, &_wb, &_wc, &_wd, &_wtx, &_wty);
+			float scroll_x, scroll_y;
+			if (only == NULL && tf_scroll_offset(mc, &scroll_x, &scroll_y)) {
+				_wtx += scroll_x;
+				_wty += scroll_y;
+				info.x += scroll_x / 20.0f;   // used without a matrix
+				info.y += scroll_y / 20.0f;
+			}
 			ActionVar* _ef = TF_PROP(props, "embedFonts", 10);
 			int _dev = !(_ef && varToDoubleSimple(_ef) != 0.0);
 			if (only != NULL) {
@@ -37751,7 +37825,10 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 			}
 		}
 
+		u32 crop_saved;
+		const int cropped = only == NULL && tag_field_crop_push(mc, &crop_saved);
 		cb(&info, user_data);
+		if (cropped) tag_field_crop_pop(crop_saved);
 		count++;
 	}
 	return count;

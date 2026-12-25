@@ -1,0 +1,10 @@
+num_ticks = 1
+
+# Golden = Flash Player 32 (README.md). What is left: turned text and half-pixel ties at LOW,
+# and pixels on the border of a crop above LOW.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 2881
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

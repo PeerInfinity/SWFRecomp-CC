@@ -1130,3 +1130,9 @@ regression/avm2_translucent_bitmap_high             # levels above alpha, HIGH  
 regression/avm2_child_bitmap_fill_high              # enlarged, turned, smoothed   1 cmp
 regression/avm1_morph_gradient_spread_high          # spread, matrix at 1/2        1 cmp
 regression/avm2_invisible_paint_low                 # nothing at alpha 0, LOW      1 cmp
+# s33 w1-clip-masks, second delivery: scrollRect in BitmapData.draw() and around text fields.
+# tier=1
+regression/avm1_draw_scrollrect_edges               # crops in draw(), AVM1        1 cmp
+regression/avm2_draw_scrollrect                     # the same, AVM2               1 cmp
+regression/avm1_scrollrect_text_low                 # fields in scrolled clips     1 cmp
+regression/avm1_scrollrect_text_high                # the same at HIGH             1 cmp

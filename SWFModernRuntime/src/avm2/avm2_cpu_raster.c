@@ -854,7 +854,7 @@ void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
 typedef struct { RasterCtx R; double inv[6]; size_t a, b; int run_x0, run_x1; uint32_t pm; } HighItem;
 static struct
 {
-	int open;
+	int open, crops;                    // crops = scrollRects open: what they hold is one object
 	HighItem* it; int n, cap;
 	int (*rect)[4]; size_t rn, rcap;    // quarter px
 	uint16_t* own; size_t own_cap;      // the owner of each sub-pixel of a band, + 1
@@ -1037,6 +1037,12 @@ static void cpu_lowq_rects(RasterCtx* R, const int (*rects)[5], int n, const dou
 }
 #endif
 
+double avm2_cpu_raster_scroll(double px)
+{
+	const double z = g_cpu_aa == 2 ? 2.0 : 4.0;
+	return g_cpu_aa == 0 ? px : ceil(nearbyint(px * z) / z);
+}
+
 double avm2_cpu_raster_cut(double px)
 {
 	const double z = g_cpu_aa == 0 ? 1.0 : g_cpu_aa == 2 ? 2.0 : 4.0;
@@ -1074,6 +1080,7 @@ int avm2_cpu_raster_text_box(const double w[6], const double field[4], int W, in
 void avm2_cpu_raster_text_layer(uint32_t* buf, const uint32_t* layer, int W, int H, const double w[6], const double field[4])
 {
 	const double det = w[0] * w[3] - w[1] * w[2];
+	avm2_cpu_raster_sync();
 	if (det == 0.0) return;
 	for (int y = 0; y < H; y++)
 		for (int x = 0; x < W; x++)
@@ -1459,6 +1466,7 @@ void avm2_cpu_raster_morph(uint32_t* buf, int W, int H, int transparent,
                            double wa, double wb, double wc, double wd,
                            double wtx, double wty, double node_alpha)
 {
+	avm2_cpu_raster_sync();
 	(void) transparent;
 	if (buf == NULL || W <= 0 || H <= 0 || vert_count < 3) return;
 	if (node_alpha <= 0.0) return;
@@ -1564,6 +1572,28 @@ void avm2_cpu_raster_textbox(uint32_t* buf, int W, int H, int transparent,
 		double fx1 = ma * (x + w) + mtx, fy1 = md * (y + h) + mty;
 		int iw = (int) nearbyint(fx1 - fx0), ih = (int) nearbyint(fy1 - fy0);
 		int x0 = (int) nearbyint(fx0), y0 = (int) nearbyint(fy0);
+#ifdef CPU_LOWQ_SCAN
+		if (g_high.crops > 0 && g_cpu_aa && iw >= 0 && ih >= 0)   // the same pixels, one object with the rest
+		{
+			const int rects[5][5] = { { x0, y0, x0 + iw, y0 + ih }, { x0, y0, x0 + iw + 1, y0 + 1 }, { x0, y0 + ih, x0 + iw, y0 + ih + 1 },
+			                          { x0, y0 + 1, x0 + 1, y0 + ih + 1 }, { x0 + iw, y0 + 1, x0 + iw + 1, y0 + ih } };
+			const double id[6] = { 1, 0, 0, 1, 0, 0 };
+			int ok = 1;
+			for (int i = has_bg ? 0 : 1; ok && i < (has_border ? 5 : 1); i++)
+			{
+				RasterCtx R;
+				int q[1][5] = { { 0 } };
+				memset(&R, 0, sizeof(R));
+				R.buf = buf; R.W = W; R.H = H;
+				R.node_alpha = 1.0;
+				R.solid_argb = (a8 << 24) | ((i == 0 ? bg_rgb : border_rgb) & 0xFFFFFFu);
+				for (int j = 0; j < 4; j++) q[0][j] = 4 * rects[i][j];
+				ok = cpu_high_add(&R, (const int (*)[5]) q, 1, id, 1);
+			}
+			if (ok) return;
+		}
+#endif
+		avm2_cpu_raster_sync();
 		if (has_bg)
 		{
 			int ya = y0 < 0 ? 0 : y0, yb = y0 + ih > H ? H : y0 + ih;
@@ -1586,6 +1616,7 @@ void avm2_cpu_raster_textbox(uint32_t* buf, int W, int H, int transparent,
 		return;
 	}
 	if (!has_bg) return;
+	avm2_cpu_raster_sync();
 	double det = ma * md - mb * mc;
 	if (det == 0.0) return;
 	double ia = md / det, ib = -mb / det, ic = -mc / det, id = ma / det;
@@ -1616,12 +1647,83 @@ void avm2_cpu_raster_textbox(uint32_t* buf, int W, int H, int transparent,
 		}
 }
 
+void avm2_cpu_raster_sync(void)
+{
+#ifdef CPU_LOWQ_SCAN
+	cpu_high_flush();
+#endif
+}
+
 void avm2_cpu_raster_group(int open)
 {
 #ifdef CPU_LOWQ_SCAN
+	if (g_high.crops > 0) return;   // one object, all of it
 	if (!open) cpu_high_flush();
 	g_high.open = open;
 #else
 	(void) open;
 #endif
+}
+
+// Paints what waits, and opens (1) or closes (-1) a crop.
+static void cpu_crop_flush(int d)
+{
+#ifdef CPU_LOWQ_SCAN
+	cpu_high_flush();
+	g_high.crops += d;
+	g_high.open = g_high.crops > 0;
+#else
+	(void) d;
+#endif
+}
+
+int avm2_cpu_raster_crop_begin(CpuRasterCrop* crop, const uint32_t* buf, int W, int H,
+                               const double m[6], double w, double h)
+{
+	const size_t n = (size_t) W * (size_t) H;
+	cpu_crop_flush(0);
+	crop->keep = (uint32_t*) malloc(n * sizeof(uint32_t));
+	crop->cover = (uint32_t*) calloc(n, sizeof(uint32_t));
+	if (crop->keep == NULL || crop->cover == NULL)
+	{
+		free(crop->keep);
+		free(crop->cover);
+		return 0;
+	}
+	memcpy(crop->keep, buf, n * sizeof(uint32_t));
+	if (w > 0.0 && h > 0.0)
+	{
+		const float x1 = (float) w, y1 = (float) h;
+		const float path[5][3] = { { 5, 0, 0 }, { 2, x1, 0 }, { 2, x1, y1 }, { 2, 0, y1 }, { 2, 0, 0 } };
+		const float tris[12] = { 0, 0, x1, 0, x1, y1, 0, 0, x1, y1, 0, y1 };
+		Avm2GfxFill f;
+		memset(&f, 0, sizeof(f));
+		f.kind = 1;
+		f.r = f.g = f.b = f.a = 1.0f;
+		avm2_cpu_raster_lowq_path(path, 5, 0, -1.0, 0, 6);
+		avm2_cpu_raster_tris(crop->cover, W, H, 1, tris, 6, &f, m[0], m[1], m[2], m[3], m[4], m[5], 1.0);
+	}
+	cpu_crop_flush(1);
+	return 1;
+}
+
+void avm2_cpu_raster_crop_end(CpuRasterCrop* crop, uint32_t* buf, int W, int H)
+{
+	cpu_crop_flush(-1);
+	for (size_t i = 0, n = (size_t) W * (size_t) H; i < n; i++)
+	{
+		// Flash cuts each of a pixel's 16 sub-pixels and averages: whole levels, floored.
+		const int k = ((int) (crop->cover[i] >> 24) * 16 + 127) / 255;
+		if (k == 16) continue;
+		const uint32_t o = crop->keep[i], c = buf[i];
+		uint32_t out = 0;
+		for (int sh = 0; sh < 32; sh += 8)
+		{
+			const int ov = (int) (o >> sh & 0xFF), cv = (int) (c >> sh & 0xFF);
+			out |= (uint32_t) ((ov * (16 - k) + cv * k) >> 4) << sh;
+		}
+		buf[i] = out;
+	}
+	free(crop->keep);
+	free(crop->cover);
 }
