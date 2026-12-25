@@ -1,10 +1,10 @@
 # `from_shumway/flash_text_TextField`
 
 - **Upstream test:** [`tests/tests/swfs/from_shumway/flash_text_TextField`](https://github.com/ruffle-rs/ruffle/tree/master/tests/tests/swfs/from_shumway/flash_text_TextField) in `ruffle-rs/ruffle`
-- **Kind:** config
+- **Kind:** image/toml
 - **Marked known_failure by Ruffle:** yes (`known_failure` in upstream `test.toml`)
 - **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
-- **Date added:** 2026-12-24
+- **Date added:** 2026-12-24, 2026-12-25
 - **SWFRecomp-CC handling:** the FP32 file is stored in `ruffle-tests/flash_fixes/` and replaces the downloaded golden on every run ([`fixes.json`](../../flash_fixes/fixes.json)).
 
 ## Finding
@@ -13,28 +13,47 @@
 
 - **Ruffle's test config:** [`test.toml`](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/from_shumway/flash_text_TextField/test.toml) (sha256 `02f9d50e8221f060…`)
 - **Corrected test config:** [`flash_fixes/from_shumway/flash_text_TextField/test.toml`](../../flash_fixes/from_shumway/flash_text_TextField/test.toml)
-- **Diff:** +6 / −0 lines (Ruffle 9 lines, corrected 15 lines).
+- **Diff:** +7 / −2 lines (Ruffle 9 lines, corrected 14 lines).
 
 ```diff
 --- a/test.toml (Ruffle)
 +++ b/test.toml (corrected)
-@@ -7,3 +7,9 @@
+@@ -1,9 +1,14 @@
+ num_ticks = 1
+-known_failure = true
+ 
+ [image_comparisons.output]
+-known_failure = true
+ tolerance = 3
  
  [player_options]
++device_font_renderer = "freetype"
  with_renderer = { optional = false, quality = "low" }
 +
 +# The three getLineMetrics lines hold Arial's ascent and descent at 14 px. This is Liberation Sans
 +# (SIL OFL 1.1), which has Arial's metrics, cut to ASCII and renamed.
 +[fonts.arial]
 +family = "Arial"
-+path = "../../../../flash_fixes/from_shumway/flash_text_TextField/SansMetricSubset.ttf"
++path = "../../../../flash_fixes/fonts/MetricSansSubset.ttf"
 ```
 
 **Capture evidence:** The upstream output.txt is the Flash recording and stays: its height 21, ascent 14.95 and descent 4.05 are Arial's metrics, and Liberation Sans has the same
 
-**Why the golden is not FP32:** The test asks for the device font Arial, which cannot be shipped. This names a face with the same metrics beside the fix: Liberation Sans 2.1.5, cut to ASCII and renamed as its licence (SIL Open Font License 1.1, `OFL.txt` there) asks. Nothing else in the file changes. Ruling of the maintainer, 2026-12-24, for exactly this row.
+**Why the golden is not FP32:** The test asks for the device font Arial, which cannot be shipped. This names a face with the same metrics, Liberation Sans, cut to ASCII and renamed as its licence asks (flash_fixes/fonts/LICENSES.txt), and draws it with FreeType, as Flash on Linux does. The two `known_failure` lines are gone. Rulings of the maintainer, 2026-12-24 and 2026-12-25.
 
 **Cross-reference:** `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` §s32 Expected outputs replaced by a ruling.
+
+### `output.expected.png`
+
+- **Ruffle's golden:** [`output.expected.png`](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/from_shumway/flash_text_TextField/output.expected.png) (sha256 `870ddfbe54e286c6…`)
+- **FP32 capture:** [`flash_fixes/from_shumway/flash_text_TextField/output.expected.png`](../../flash_fixes/from_shumway/flash_text_TextField/output.expected.png)
+- **Diff (golden vs FP32, Ruffle's metric):** 639 channel outliers (213 pixels) over tolerance 3 (test's `max_outliers` 0); max channel delta 15; image 600x600.
+
+**Capture evidence:** Flash Player 32 (Linux) capture [`SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/from_shumway__flash_text_TextField__output.direct-pinned.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/from_shumway__flash_text_TextField__output.direct-pinned.png)
+
+**Why the golden is not FP32:** Device text: the picture depends on the face the host has. This is FP32 with the faces that the test.toml beside it declares. Added by the ruling of the maintainer of 2026-12-25, for exactly seven rows.
+
+**Cross-reference:** `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` §s33 Device text.
 
 ## Capture method
 

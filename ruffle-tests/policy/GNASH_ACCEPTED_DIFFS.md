@@ -586,7 +586,7 @@ were in this list and are now FIXED, s20 w2-arraysort M1/M4.)
 
 ## Category 3: Native-Object Enumeration Divergence
 
-### argstest-v6 / argstest-v7 / argstest-v8 (actionscript.all): 2 lines each
+### argstest-v8 (actionscript.all): 2 lines (argstest-v6 and -v7 pass since 2026-12-25)
 
 **Source:** `gnash/testsuite/actionscript.all/argstest.as` walks `_global` and every member of every native object, over 2,000 lines.
 The large divergence of earlier sessions is gone (native-object table s30, constructor rules s32); all three rows are `ruffle_matched`.
@@ -597,9 +597,8 @@ The large divergence of earlier sessions is gone (native-object table s30, const
   because the imported `Dejagnu.swf` is SWF 5 and runs first, so `_global` was built by the rules of version 5. (An earlier version of this entry blamed a value on
   Flash's stack; that was wrong.)
 
-**Decision:** accept against the Windows golden. `argstest-v6` and `-v7` pass in graphics against the Linux captures
-(`SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/`, `native-table/from_gnash__actionscript.all__argstest-v{6,7}.lnx.txt`); changing the goldens is
-the maintainer's decision. `-v8` has no complete Linux capture.
+**Decision:** `argstest-v6` and `-v7` are graded against Flash on Linux since 2026-12-25 (`flash_fixes`, ruling of the maintainer) and pass; the Windows recordings are kept beside the fixes as
+`output.recorded-on-another-host.txt`. `-v8` stays accepted against the Windows golden: its Linux capture stops at a file dialog.
 
 ---
 
@@ -741,6 +740,6 @@ means reimplementing Flash hairline hinting at disproportionate risk.
 | ~~Error-v8~~ | ~~4~~ | ~~RESOLVED~~ | NOW PASS | Fixed 2026-04-10 |
 | ~~sound (misc-swfc)~~ RESOLVED s26 | 5 | Interactive Flash session trace; expected output truncates mid-test waiting for sound playback. We have no audio backend, so the frame-6 loop exits immediately. | No audio simulation; test design assumes wall-clock playback | gnash/testsuite/misc-swfc.all/sound.sc |
 | opcode_guard_test (misc-ming) | 8 | Gnash's expected output omits the `Target not found` warning on a failed `setTarget`; we and Ruffle both emit it. We are MORE correct than Ruffle on the test's mc1 event-handler assertions, so the resulting line shift puts our diff indices outside Ruffle's diff set — the verify_output.py subset_match cannot promote us. | Match Flash/Ruffle (warning emitted); cannot suppress without breaking AVM1 tell_target_invalid / path_string etc. | Ruffle source `core/src/avm1/globals/movie_clip.rs` set_target trace |
-| argstest-v6, -v7, -v8 (actionscript.all) | 2 each | Position of `System.capabilities.manufacturer` (Windows golden) | Host order | Category 3 above |
+| argstest-v8 (actionscript.all) | 2 | Position of `System.capabilities.manufacturer` (Windows golden) | Host order | Category 3 above |
 | matrix_accuracy_test1 (misc-swfc) | 0 (was 6) | RESOLVED s31: the 16.16 matrix rebuild reproduces the Flash 10 capture (`output.fp10.txt`) exactly | — | No longer ignored |
 | register_class/RegisterClassTest4 (misc-ming) | 25 | Flash-quirky construct/load/unload cycle. Ruffle itself diverges from Flash by 33+ lines (continues the cycle past the dejagnu summary). Both we and Ruffle reorder `load` differently from Flash, but at different indices, so subset_match cannot promote. Multiple structural attempts at the underlying sprite-rewind / inter-tag UNLOAD machinery have regressed RCT4 itself by ~10 lines with no plan-target gain (see `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md` and `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md` 2026-05-03 entries). | Differently-divergent from Ruffle (load ordering opposite direction; we additionally lose per-cycle counter and drop the trailing post-summary block) | `gnash/testsuite/misc-ming.all/RegisterClassTest4.c` |

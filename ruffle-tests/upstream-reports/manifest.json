@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 191,
+ "fixes_entries": 212,
  "reports": [
   {
    "test": "avm1/asnative_instrument",
@@ -264,6 +264,14 @@
    "kind": "image",
    "strength": "image",
    "report": "avm2/graphics_draw_path.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/loader_events",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "avm2/loader_events.md",
    "fixes_entries": 1
   },
   {
@@ -643,6 +651,22 @@
    "fixes_entries": 2
   },
   {
+   "test": "from_gnash/actionscript.all/argstest-v6",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/argstest-v6.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/actionscript.all/argstest-v7",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/actionscript.all/argstest-v7.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_gnash/actionscript.all/getvariable-v6",
    "source": "flash_fixes",
    "kind": "trace",
@@ -675,11 +699,27 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_gnash/misc-ming.all/DefineTextTest",
+   "source": "flash_fixes",
+   "kind": "input",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/DefineTextTest.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_gnash/misc-ming.all/GradientFillTest",
    "source": "flash_fixes",
    "kind": "trace",
    "strength": "host-dependent or trivial",
    "report": "from_gnash/misc-ming.all/GradientFillTest.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/KeyEventOrder",
+   "source": "flash_fixes",
+   "kind": "input",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/KeyEventOrder.md",
    "fixes_entries": 1
   },
   {
@@ -777,6 +817,14 @@
    "strength": "image",
    "report": "from_shumway/MaskTest.md",
    "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/MaskTest-2",
+   "source": "flash_fixes",
+   "kind": "image/toml",
+   "strength": "host-dependent or trivial",
+   "report": "from_shumway/MaskTest-2.md",
+   "fixes_entries": 2
   },
   {
    "test": "from_shumway/acid/acid-bitmap-draw_quality_low",
@@ -883,6 +931,14 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_shumway/captions",
+   "source": "flash_fixes",
+   "kind": "image/toml",
+   "strength": "host-dependent or trivial",
+   "report": "from_shumway/captions.md",
+   "fixes_entries": 2
+  },
+  {
    "test": "from_shumway/doubleAndRegister",
    "source": "flash_fixes",
    "kind": "image",
@@ -901,10 +957,10 @@
   {
    "test": "from_shumway/flash_text_TextField",
    "source": "flash_fixes",
-   "kind": "config",
+   "kind": "image/toml",
    "strength": "host-dependent or trivial",
    "report": "from_shumway/flash_text_TextField.md",
-   "fixes_entries": 1
+   "fixes_entries": 2
   },
   {
    "test": "from_shumway/gradient",
@@ -923,12 +979,28 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_shumway/hardwrap",
+   "source": "flash_fixes",
+   "kind": "image/toml",
+   "strength": "host-dependent or trivial",
+   "report": "from_shumway/hardwrap.md",
+   "fixes_entries": 2
+  },
+  {
    "test": "from_shumway/invalidClipDepth",
    "source": "flash_fixes",
    "kind": "image",
    "strength": "image",
    "report": "from_shumway/invalidClipDepth.md",
    "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/stylesheet",
+   "source": "flash_fixes",
+   "kind": "image/toml",
+   "strength": "host-dependent or trivial",
+   "report": "from_shumway/stylesheet.md",
+   "fixes_entries": 2
   },
   {
    "test": "from_shumway/timeline/nav/clipDepth",
@@ -1195,6 +1267,14 @@
    "fixes_entries": 1
   },
   {
+   "test": "visual/filters/blur_scales_with_screen",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/blur_scales_with_screen.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/filters/blur_size_grows",
    "source": "flash_fixes",
    "kind": "image",
@@ -1219,6 +1299,14 @@
    "fixes_entries": 1
   },
   {
+   "test": "visual/filters/displacement_map_scales_with_screen",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/displacement_map_scales_with_screen.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/filters/displacement_map_through_filters",
    "source": "flash_fixes",
    "kind": "image",
@@ -1240,6 +1328,14 @@
    "kind": "image",
    "strength": "image",
    "report": "visual/filters/drop_shadow_angles.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/drop_shadow_scales_with_screen",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/drop_shadow_scales_with_screen.md",
    "fixes_entries": 1
   },
   {
@@ -1273,6 +1369,22 @@
    "strength": "image",
    "report": "visual/filters/glow_without_composite_source.md",
    "fixes_entries": 1
+  },
+  {
+   "test": "visual/fonts/device-font",
+   "source": "flash_fixes",
+   "kind": "image/toml",
+   "strength": "host-dependent or trivial",
+   "report": "visual/fonts/device-font.md",
+   "fixes_entries": 2
+  },
+  {
+   "test": "visual/fonts/font_lookup_as3",
+   "source": "flash_fixes",
+   "kind": "image/toml",
+   "strength": "host-dependent or trivial",
+   "report": "visual/fonts/font_lookup_as3.md",
+   "fixes_entries": 2
   },
   {
    "test": "visual/fonts/glyph",

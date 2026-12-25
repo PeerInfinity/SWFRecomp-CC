@@ -158,7 +158,7 @@ _HOST = ("both files are real Flash Player 32 output, from different machines; R
 WEAK = {
     **{f"from_gnash/actionscript.all/{t}": _HOST for t in (
         "Camera-v6", "Camera-v7", "Camera-v8", "Microphone-v6", "Microphone-v7", "Microphone-v8", "Math-v5", "Math-v6",
-        "Math-v7", "Math-v8", "ASnative-v5", "ASnative-v6", "ASnative-v7", "ASnative-v8")},
+        "Math-v7", "Math-v8", "ASnative-v5", "ASnative-v6", "ASnative-v7", "ASnative-v8", "argstest-v6", "argstest-v7")},
     "from_avmplus/as3/Types/Number/cos": _HOST,
     "avm2/error_1034_debug_string": "capture-host time zone in one `Date` line",
     "from_gnash/misc-ming.all/GradientFillTest": "the golden is a Flash 10 recording; Flash 32 gives one gradient pixel another value",
@@ -201,7 +201,13 @@ WEAK = {
     "avm1/file_reference_list_browse_cancel": "the golden comes from the test harness's own dialog, not from a recording",
     "avm1/file_reference_list_browse_select": "only line 1 is from a Flash recording; the other lines are upstream's and were not recorded",
     "avm2/sprite_dropTarget": "two debug-player error lines, recorded with one extra script in the SWF that prints `ready`",
-    "from_shumway/flash_text_TextField": "harness config: names a free font with Arial's metrics (SIL OFL 1.1); the golden is unchanged",
+    "from_shumway/flash_text_TextField": "device text: the picture is Flash's on a Linux host with free fonts, which `test.toml` names (SIL OFL 1.1); the trace golden is unchanged",
+    **{f"from_shumway/{t}": "device text: Flash's picture on a Linux host with free fonts, which `test.toml` names" for t in (
+        "MaskTest-2", "captions", "hardwrap", "stylesheet")},
+    **{f"visual/fonts/{t}": "device text: Flash's picture on a Linux host with free fonts, which `test.toml` names" for t in (
+        "device-font", "font_lookup_as3")},
+    "from_gnash/misc-ming.all/KeyEventOrder": "test input: the first key of `input.json` comes before the movie listens; the golden is unchanged",
+    "from_gnash/misc-ming.all/DefineTextTest": "test input: `input.json` holds five clicks more than the golden counts; the golden is unchanged",
 }
 
 

@@ -35,10 +35,11 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
    pass → fail when it only ever matched Ruffle; that is the honest residual (Flash over Ruffle), not a regression.
 4. **Fix only what Flash proves.** Platform- or host-dependent goldens (device fonts, ClearType text) stay as they
    are. Give them a disposition instead. Exception by ruling (the maintainer, 2026-12-24): the 15 rows of the s32
-   host batch below, where Linux Flash without devices is the machine we imitate.
+   host batch below, where Linux Flash without devices is the machine we imitate; and, by a second ruling (2026-12-25), the seven
+   device-text rows and `argstest-v6`, `-v7` of the s33 batch.
 
 An entry can also replace a test's `input.json` (`kind: "input"`, s33): for a golden that is Flash's while the input file is not the recording's. The file must be a
-list of known events; if it is not, the entry prints `INVALID`, is not applied, and the script exits 1. There is no such entry yet. Tests:
+list of known events; if it is not, the entry prints `INVALID`, is not applied, and the script exits 1. Two rows use it, by a ruling for each. Tests:
 `python3 ruffle-tests/test_apply_flash_fixes.py`.
 
 ## Entries
@@ -94,6 +95,10 @@ reports any drift from a fresh generation in its job summary. The table below gr
 | `visual/filters/glow_pass_scaling`, `displacement_map_through_filters`, `blur_pass_scaling` | `output.expected.png` | 2026-12-24 | s32 `w2-filters` (Linux == Windows, quality low) | pass → pass; ours equals Flash exactly | [index](../upstream-reports/README.md) |
 | gnash `getvariable-v6..8` | `output.fp10.txt` | 2026-12-24 | FP32, Linux (s28) == Windows (s32 `wave-1-captures/w2-avm1-paths/`) | one or two debug lines more than Flash 10 printed; stays pass (ruling of the maintainer, 2026-12-24) | [index](../upstream-reports/README.md) |
 | gnash `path_format_test` | `output.txt` | 2026-12-24 | FP32, Linux (s28) == Windows (s32, same folder) | one debug line missing from the golden; stays pass | [path_format_test](../upstream-reports/from_gnash/misc-ming.all/path_format_test.md) |
+| device text: `visual/fonts/{device-font,font_lookup_as3}`, `from_shumway/{flash_text_TextField,hardwrap,MaskTest-2,stylesheet,captions}` | `output.expected.png`, `test.toml` | 2026-12-25 | FP32 Linux captures of s27, s28 and s32, named per entry | drawn with the free faces in `fonts/`. 7 × picture fail → pass (ruling of the maintainer, 2026-12-25, for exactly these) | [index](../upstream-reports/README.md) |
+| `visual/filters/{drop_shadow,displacement_map,blur}_scales_with_screen`, `avm2/loader_events` | `output.expected.png` | 2026-12-25 | FP32 Linux, s33 `wave-1-captures/w1-pixel-tail/` | 4 × fail → pass (two rulings of the maintainer, 2026-12-25, for exactly these) | [index](../upstream-reports/README.md) |
+| gnash `argstest-v6`, `-v7` | `output.fp32.txt` | 2026-12-25 | FP32 Linux, s30 `pre-launch-oracles/native-table/` | 2 × `ruffle_matched` → pass; the Windows recordings are kept as `output.recorded-on-another-host.txt` (ruling of the maintainer, 2026-12-25) | [index](../upstream-reports/README.md) |
+| gnash `KeyEventOrder`, `DefineTextTest` | `input.json` (`kind: "input"`) | 2026-12-25 | FP32 Linux prints the goldens with such input, s33 `wave-1-captures/w1-trace-small/` | 2 × `ruffle_matched` → pass (ruling of the maintainer, 2026-12-25, for exactly these two) | [index](../upstream-reports/README.md) |
 
 **Graded** in run `45547012629` at `7c3cfdcb7` (results `e1425f417`) vs `cb14cd063`: 0 status moves in either axis.
 Excess channels vs the new Flash goldens:

@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 2 that Ruffle already knows about. The other 176 are not worth filing one by one: 80 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 96 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 2 that Ruffle already knows about. The other 190 are not worth filing one by one: 90 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 100 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -22,17 +22,17 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 
 ## The rest, by kind
 
-- **Host-dependent or trivial** (80): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
-- **Image** (96): pixel goldens that FP32 renders differently. They are judged separately from trace output.
+- **Host-dependent or trivial** (90): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
+- **Image** (100): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**181 reports:**
-- 174 tests with a `flash_fixes` correction (191 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**195 reports:**
+- 188 tests with a `flash_fixes` correction (212 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 5 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 31, image 96, image/toml 1, nondeterministic 2, toml/trace 5, trace 46. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 30, image 100, image/toml 8, input 2, nondeterministic 2, toml/trace 5, trace 48. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden. `input` means it is to `input.json`: the recording got other events.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -75,6 +75,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `avm2/error_1034_debug_string` | config | host-dependent or trivial (capture-host time zone in one `Date` line) | flash_fixes ×1 | test.toml +2 / −0 lines |  | [report](avm2/error_1034_debug_string.md) |
 | `avm2/graphics_bad_direct_commands` | image | image | flash_fixes ×1 | 588 ch over tol 1 (max Δ 255) |  | [report](avm2/graphics_bad_direct_commands.md) |
 | `avm2/graphics_draw_path` | image | image | flash_fixes ×1 | 56 ch over tol 0 (max Δ 255) |  | [report](avm2/graphics_draw_path.md) |
+| `avm2/loader_events` | image | image | flash_fixes ×1 | 188 ch over tol 0 (max Δ 255) |  | [report](avm2/loader_events.md) |
 | `avm2/loader_loadbytes_events` | image | image | flash_fixes ×1 | 188 ch over tol 0 (max Δ 255) |  | [report](avm2/loader_loadbytes_events.md) |
 | `avm2/mouse_pick_dobj_mask` | image | image | flash_fixes ×1 | 177 ch over tol 1 (max Δ 255) |  | [report](avm2/mouse_pick_dobj_mask.md) |
 | `avm2/mouse_pick_non_interactive_dobj_mask` | image | image | flash_fixes ×1 | 168 ch over tol 1 (max Δ 255) |  | [report](avm2/mouse_pick_non_interactive_dobj_mask.md) |
@@ -122,11 +123,15 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_gnash/actionscript.all/Stage-v6` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v6.md) |
 | `from_gnash/actionscript.all/Stage-v7` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v7.md) |
 | `from_gnash/actionscript.all/Stage-v8` | toml/trace | host-dependent or trivial (both recordings are real Flash; the upstream one holds another host's screen size and window manager) | flash_fixes ×2 | +2 / −4 lines; test.toml +2 / −0 lines |  | [report](from_gnash/actionscript.all/Stage-v8.md) |
+| `from_gnash/actionscript.all/argstest-v6` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +1 / −1 lines |  | [report](from_gnash/actionscript.all/argstest-v6.md) |
+| `from_gnash/actionscript.all/argstest-v7` | trace | host-dependent or trivial (both files are real Flash Player 32 output, from different machines; Ruffle's golden is not wrong. We grade against the Linux recording because that is the machine we imitate) | flash_fixes ×1 | +1 / −1 lines |  | [report](from_gnash/actionscript.all/argstest-v7.md) |
 | `from_gnash/actionscript.all/getvariable-v6` | trace | host-dependent or trivial (the golden is a Flash 10 recording; Flash 32 prints a debug line more) | flash_fixes ×1 | +1 / −0 lines |  | [report](from_gnash/actionscript.all/getvariable-v6.md) |
 | `from_gnash/actionscript.all/getvariable-v7` | trace | host-dependent or trivial (the golden is a Flash 10 recording; Flash 32 prints a debug line more) | flash_fixes ×1 | +2 / −0 lines |  | [report](from_gnash/actionscript.all/getvariable-v7.md) |
 | `from_gnash/actionscript.all/getvariable-v8` | trace | host-dependent or trivial (the golden is a Flash 10 recording; Flash 32 prints a debug line more) | flash_fixes ×1 | +2 / −0 lines |  | [report](from_gnash/actionscript.all/getvariable-v8.md) |
 | `from_gnash/misc-ming.all/ButtonEventsTest` | trace | host-dependent or trivial (trailing blanks on three lines) | flash_fixes ×1 | +3 / −3 lines |  | [report](from_gnash/misc-ming.all/ButtonEventsTest.md) |
+| `from_gnash/misc-ming.all/DefineTextTest` | input | host-dependent or trivial (test input: `input.json` holds five clicks more than the golden counts; the golden is unchanged) | flash_fixes ×1 | input.json +0 / −80 lines |  | [report](from_gnash/misc-ming.all/DefineTextTest.md) |
 | `from_gnash/misc-ming.all/GradientFillTest` | trace | host-dependent or trivial (the golden is a Flash 10 recording; Flash 32 gives one gradient pixel another value) | flash_fixes ×1 | +6 / −6 lines |  | [report](from_gnash/misc-ming.all/GradientFillTest.md) |
+| `from_gnash/misc-ming.all/KeyEventOrder` | input | host-dependent or trivial (test input: the first key of `input.json` comes before the movie listens; the golden is unchanged) | flash_fixes ×1 | input.json +3 / −0 lines |  | [report](from_gnash/misc-ming.all/KeyEventOrder.md) |
 | `from_gnash/misc-ming.all/NetStream-SquareTest` | toml/trace | host-dependent or trivial (one trailing space, and `num_ticks` 100 ends inside the second playback) | flash_fixes ×2 | test.toml +1 / −1 lines; +1 / −1 lines |  | [report](from_gnash/misc-ming.all/NetStream-SquareTest.md) |
 | `from_gnash/misc-ming.all/action_order/ActionOrderTest3` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest3.md) |
 | `from_gnash/misc-ming.all/action_order/ActionOrderTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/action_order/ActionOrderTest4.md) |
@@ -139,6 +144,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_gnash/misc-ming.all/place_object_test2` | config | host-dependent or trivial (harness convention: this gnash golden was recorded with ErrorReporting off (`log_warnings = false`)) | flash_fixes ×1 | test.toml +3 / −0 lines |  | [report](from_gnash/misc-ming.all/place_object_test2.md) |
 | `from_gnash/misc-ming.all/register_class/RegisterClassTest4` | config | host-dependent or trivial (harness config: `num_ticks` does not match the length of a looping movie's recording) | flash_fixes ×1 | test.toml +1 / −1 lines |  | [report](from_gnash/misc-ming.all/register_class/RegisterClassTest4.md) |
 | `from_shumway/MaskTest` | image | image | flash_fixes ×1 | 187 ch over tol 0 (max Δ 255) |  | [report](from_shumway/MaskTest.md) |
+| `from_shumway/MaskTest-2` | image/toml | host-dependent or trivial (device text: Flash's picture on a Linux host with free fonts, which `test.toml` names) | flash_fixes ×2 | 8,377 ch over tol 3 (max Δ 253); test.toml +10 / −1 lines |  | [report](from_shumway/MaskTest-2.md) |
 | `from_shumway/acid/acid-bitmap-draw_quality_low` | image | image | flash_fixes ×1 | 66,861 ch over tol 5 (max Δ 149) |  | [report](from_shumway/acid/acid-bitmap-draw_quality_low.md) |
 | `from_shumway/acid/acid-bitmap-fill` | image/toml | strong | flash_fixes ×2 | 49,166 ch over tol 12 (max Δ 154); test.toml +6 / −14 lines |  | [report](from_shumway/acid/acid-bitmap-fill.md) |
 | `from_shumway/acid/acid-blend` | image | image | flash_fixes ×1 | 10,161 ch over tol 11 (max Δ 255) |  | [report](from_shumway/acid/acid-blend.md) |
@@ -152,12 +158,15 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_shumway/acid/acid-text-6` | image | image | flash_fixes ×1 | 13,110 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-text-6.md) |
 | `from_shumway/acid/acid-text-escape` | image | image | flash_fixes ×1 | 13,844 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-text-escape.md) |
 | `from_shumway/acid/acid-text-x` | image | image | flash_fixes ×1 | 21,534 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-text-x.md) |
+| `from_shumway/captions` | image/toml | host-dependent or trivial (device text: Flash's picture on a Linux host with free fonts, which `test.toml` names) | flash_fixes ×2 | 6,834 ch over tol 3 (max Δ 255); test.toml +7 / −1 lines |  | [report](from_shumway/captions.md) |
 | `from_shumway/doubleAndRegister` | image | image | flash_fixes ×1 | 772 ch over tol 0 (max Δ 255) |  | [report](from_shumway/doubleAndRegister.md) |
 | `from_shumway/flash_net_SharedObject` | trace | strong | flash_fixes ×1 | +1 / −1 lines | none found; possibly related: [PR #12081](https://github.com/ruffle-rs/ruffle/pull/12081) | [report](from_shumway/flash_net_SharedObject.md) |
-| `from_shumway/flash_text_TextField` | config | host-dependent or trivial (harness config: names a free font with Arial's metrics (SIL OFL 1.1); the golden is unchanged) | flash_fixes ×1 | test.toml +6 / −0 lines |  | [report](from_shumway/flash_text_TextField.md) |
+| `from_shumway/flash_text_TextField` | image/toml | host-dependent or trivial (device text: the picture is Flash's on a Linux host with free fonts, which `test.toml` names (SIL OFL 1.1); the trace golden is unchanged) | flash_fixes ×2 | test.toml +7 / −2 lines; 639 ch over tol 3 (max Δ 15) |  | [report](from_shumway/flash_text_TextField.md) |
 | `from_shumway/gradient` | image | image | flash_fixes ×1 | 15,897 ch over tol 3 (max Δ 9) |  | [report](from_shumway/gradient.md) |
 | `from_shumway/gradientTransform` | image | image | flash_fixes ×1 | 9 ch over tol 3 (max Δ 15) |  | [report](from_shumway/gradientTransform.md) |
+| `from_shumway/hardwrap` | image/toml | host-dependent or trivial (device text: Flash's picture on a Linux host with free fonts, which `test.toml` names) | flash_fixes ×2 | 3,891 ch over tol 3 (max Δ 255); test.toml +10 / −1 lines |  | [report](from_shumway/hardwrap.md) |
 | `from_shumway/invalidClipDepth` | image | image | flash_fixes ×1 | 1,800 ch over tol 0 (max Δ 1) |  | [report](from_shumway/invalidClipDepth.md) |
+| `from_shumway/stylesheet` | image/toml | host-dependent or trivial (device text: Flash's picture on a Linux host with free fonts, which `test.toml` names) | flash_fixes ×2 | 3,345 ch over tol 5 (max Δ 255); test.toml +10 / −1 lines |  | [report](from_shumway/stylesheet.md) |
 | `from_shumway/timeline/nav/clipDepth` | config | host-dependent or trivial (harness config: `num_ticks` 3 cuts a 4-tick golden) | flash_fixes ×1 | test.toml +1 / −1 lines | already tracked: [#12142](https://github.com/ruffle-rs/ruffle/issues/12142) | [report](from_shumway/timeline/nav/clipDepth.md) |
 | `mixed_avm/avm2_loads_avm1` | trace | known upstream | flash_fixes ×1 | +5 / −5 lines | known upstream: [its test.toml](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/mixed_avm/avm2_loads_avm1/test.toml) | [report](mixed_avm/avm2_loads_avm1.md) |
 | `text/auto_size/height` | image | image | flash_fixes ×1 | 7,797 ch over tol 0 (max Δ 255) |  | [report](text/auto_size/height.md) |
@@ -191,16 +200,21 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `visual/filters/bevel_outer` | image | image | flash_fixes ×1 | 126,477 ch over tol 3 (max Δ 255) |  | [report](visual/filters/bevel_outer.md) |
 | `visual/filters/blur_pass_scaling` | image | image | flash_fixes ×1 | 0 ch over tol 3 (max Δ 2) |  | [report](visual/filters/blur_pass_scaling.md) |
 | `visual/filters/blur_quality` | image | image | flash_fixes ×1 | 205,332 ch over tol 6 (max Δ 9) |  | [report](visual/filters/blur_quality.md) |
+| `visual/filters/blur_scales_with_screen` | image | image | flash_fixes ×1 | 59,192 ch over tol 2 (max Δ 30) |  | [report](visual/filters/blur_scales_with_screen.md) |
 | `visual/filters/blur_size_grows` | image | image | flash_fixes ×1 | 99,011 ch over tol 3 (max Δ 230) |  | [report](visual/filters/blur_size_grows.md) |
 | `visual/filters/color_matrix` | image | image | flash_fixes ×1 | 16,717 ch over tol 0 (max Δ 255) |  | [report](visual/filters/color_matrix.md) |
 | `visual/filters/displacement_map` | image | image | flash_fixes ×1 | 38,375 ch over tol 20 (max Δ 254) |  | [report](visual/filters/displacement_map.md) |
+| `visual/filters/displacement_map_scales_with_screen` | image | image | flash_fixes ×1 | 2,609 ch over tol 4 (max Δ 255) |  | [report](visual/filters/displacement_map_scales_with_screen.md) |
 | `visual/filters/displacement_map_through_filters` | image | image | flash_fixes ×1 | 0 ch over tol 4 (max Δ 2) |  | [report](visual/filters/displacement_map_through_filters.md) |
 | `visual/filters/drop_shadow` | image | image | flash_fixes ×1 | 49,187 ch over tol 2 (max Δ 255) |  | [report](visual/filters/drop_shadow.md) |
 | `visual/filters/drop_shadow_angles` | image | image | flash_fixes ×1 | 68,725 ch over tol 2 (max Δ 255) |  | [report](visual/filters/drop_shadow_angles.md) |
+| `visual/filters/drop_shadow_scales_with_screen` | image | image | flash_fixes ×1 | 1,200 ch over tol 2 (max Δ 255) |  | [report](visual/filters/drop_shadow_scales_with_screen.md) |
 | `visual/filters/glow` | image | image | flash_fixes ×1 | 31,905 ch over tol 2 (max Δ 255) |  | [report](visual/filters/glow.md) |
 | `visual/filters/glow_pass_scaling` | image | image | flash_fixes ×1 | 0 ch over tol 100 (max Δ 100) |  | [report](visual/filters/glow_pass_scaling.md) |
 | `visual/filters/glow_with_alpha_strength` | image | image | flash_fixes ×1 | 67,343 ch over tol 4 (max Δ 254) |  | [report](visual/filters/glow_with_alpha_strength.md) |
 | `visual/filters/glow_without_composite_source` | image | image | flash_fixes ×1 | 30,907 ch over tol 3 (max Δ 255) |  | [report](visual/filters/glow_without_composite_source.md) |
+| `visual/fonts/device-font` | image/toml | host-dependent or trivial (device text: Flash's picture on a Linux host with free fonts, which `test.toml` names) | flash_fixes ×2 | 10,611 ch over tol 0 (max Δ 255); test.toml +7 / −0 lines |  | [report](visual/fonts/device-font.md) |
+| `visual/fonts/font_lookup_as3` | image/toml | host-dependent or trivial (device text: Flash's picture on a Linux host with free fonts, which `test.toml` names) | flash_fixes ×2 | 65,163 ch over tol 1 (max Δ 255); test.toml +53 / −2 lines |  | [report](visual/fonts/font_lookup_as3.md) |
 | `visual/fonts/glyph` | image | image | flash_fixes ×1 | 1,656 ch over tol 0 (max Δ 255) |  | [report](visual/fonts/glyph.md) |
 | `visual/opaque_background` | image | image | flash_fixes ×1 | 6,248 ch over tol 1 (max Δ 255) |  | [report](visual/opaque_background.md) |
 | `visual/simple_shapes/gradients/focal_radial` | image | image | flash_fixes ×1 | 10,366 ch over tol 13 (max Δ 204) |  | [report](visual/simple_shapes/gradients/focal_radial.md) |
@@ -226,7 +240,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 191 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 212 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -421,3 +435,24 @@ All 191 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 189 | `avm1/bitmapdata_applyfilter_colormatrix` | `output.expected.png` | image | 2026-12-25 | [report](avm1/bitmapdata_applyfilter_colormatrix.md) |
 | 190 | `text/style_changes_in_html` | `output.expected.png` | image | 2026-12-25 | [report](text/style_changes_in_html.md) |
 | 191 | `visual/cache_as_bitmap/morph` | `output.expected.png` | image | 2026-12-25 | [report](visual/cache_as_bitmap/morph.md) |
+| 192 | `visual/fonts/device-font` | `output.expected.png` | image | 2026-12-25 | [report](visual/fonts/device-font.md) |
+| 193 | `visual/fonts/device-font` | `test.toml` | toml | 2026-12-25 | [report](visual/fonts/device-font.md) |
+| 194 | `from_shumway/flash_text_TextField` | `output.expected.png` | image | 2026-12-25 | [report](from_shumway/flash_text_TextField.md) |
+| 195 | `from_shumway/stylesheet` | `output.expected.png` | image | 2026-12-25 | [report](from_shumway/stylesheet.md) |
+| 196 | `from_shumway/stylesheet` | `test.toml` | toml | 2026-12-25 | [report](from_shumway/stylesheet.md) |
+| 197 | `from_shumway/captions` | `output.expected.png` | image | 2026-12-25 | [report](from_shumway/captions.md) |
+| 198 | `from_shumway/captions` | `test.toml` | toml | 2026-12-25 | [report](from_shumway/captions.md) |
+| 199 | `from_shumway/hardwrap` | `output.expected.png` | image | 2026-12-25 | [report](from_shumway/hardwrap.md) |
+| 200 | `from_shumway/hardwrap` | `test.toml` | toml | 2026-12-25 | [report](from_shumway/hardwrap.md) |
+| 201 | `from_shumway/MaskTest-2` | `output.expected.png` | image | 2026-12-25 | [report](from_shumway/MaskTest-2.md) |
+| 202 | `from_shumway/MaskTest-2` | `test.toml` | toml | 2026-12-25 | [report](from_shumway/MaskTest-2.md) |
+| 203 | `visual/fonts/font_lookup_as3` | `output.expected.png` | image | 2026-12-25 | [report](visual/fonts/font_lookup_as3.md) |
+| 204 | `visual/fonts/font_lookup_as3` | `test.toml` | toml | 2026-12-25 | [report](visual/fonts/font_lookup_as3.md) |
+| 205 | `visual/filters/drop_shadow_scales_with_screen` | `output.expected.png` | image | 2026-12-25 | [report](visual/filters/drop_shadow_scales_with_screen.md) |
+| 206 | `visual/filters/displacement_map_scales_with_screen` | `output.expected.png` | image | 2026-12-25 | [report](visual/filters/displacement_map_scales_with_screen.md) |
+| 207 | `avm2/loader_events` | `output.expected.png` | image | 2026-12-25 | [report](avm2/loader_events.md) |
+| 208 | `from_gnash/actionscript.all/argstest-v6` | `output.fp32.txt` | trace | 2026-12-25 | [report](from_gnash/actionscript.all/argstest-v6.md) |
+| 209 | `from_gnash/actionscript.all/argstest-v7` | `output.fp32.txt` | trace | 2026-12-25 | [report](from_gnash/actionscript.all/argstest-v7.md) |
+| 210 | `from_gnash/misc-ming.all/KeyEventOrder` | `input.json` | input | 2026-12-25 | [report](from_gnash/misc-ming.all/KeyEventOrder.md) |
+| 211 | `from_gnash/misc-ming.all/DefineTextTest` | `input.json` | input | 2026-12-25 | [report](from_gnash/misc-ming.all/DefineTextTest.md) |
+| 212 | `visual/filters/blur_scales_with_screen` | `output.expected.png` | image | 2026-12-25 | [report](visual/filters/blur_scales_with_screen.md) |

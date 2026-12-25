@@ -2386,7 +2386,7 @@ covers exactly the tests named here. The captures are named in `ruffle-tests/fla
   `avm1/movieclip_begin_gradient_fill`, `visual/simple_shapes/gradients/radial`); eleven of `visual/filters` (`bevel`, `bevel_full`, `bevel_inner`, `bevel_outer`, `glow`,
   `glow_with_alpha_strength`, `glow_without_composite_source`, `drop_shadow`, `drop_shadow_angles`, `displacement_map`, `blur_size_grows`); `avm2/bitmapdata_applyfilter_blur`.
   The platforms differ mostly in the font of the labels and in how a ramp entry is chosen.
-- **`DefineTextTest` stays as it is**: it would need a change to the test's input, and it is Ruffle's test.
+- **`DefineTextTest` stayed as it was** until 2026-12-25; see "s33 Two Gnash input files".
 
 A second ruling of the same day covers these:
 
@@ -2513,7 +2513,8 @@ Captures below are Flash Player 32 on Linux; `golden-provenance/` is `SWFRecomp-
 - **`embedFonts` and the movie has no such face:** nothing is drawn (`visual/fonts/font_lookup_as3`, the right column's first four lines). Ruffle falls back to a device face.
 - **The empty line behind a paragraph under a style sheet** has the paragraph's own font: 15 px in `from_shumway/captions`, on Linux and on Windows. Ruffle uses the field's default format, 12 px, and puts the field 4 px too low.
 
-**Decision:** match Flash. Prune criterion: Ruffle renders device text with FreeType, or changes the named rule.
+**Decision:** match Flash. Seven rows are graded against the Linux captures since 2026-12-25, with free faces from `flash_fixes/fonts/` named in their `test.toml` (ruling of the maintainer, an exception to rule 4 of `flash_fixes/README.md`):
+`visual/fonts/{device-font,font_lookup_as3}`, `from_shumway/{flash_text_TextField,hardwrap,MaskTest-2,stylesheet,captions}`. Prune criterion: Ruffle renders device text with FreeType, or changes the named rule.
 
 ## s33 Text is painted in its exact colour byte (2026-12-25)
 
@@ -2531,7 +2532,7 @@ We do both for a DefineFont4 face of the movie. The `ideographic*` baselines sti
 
 `visual/filters/displacement_map_scales_with_screen`: when the window scales the stage by `s`, FP32 stretches a map `w` px wide over `w * s + 1` device px, Ruffle over `w * s`. Known at scale 2 only, on Linux only. Capture:
 `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-pixel-tail/displacement_map_scales_with_screen.lnx.png` (window resized just before the grab, quality low).
-Ours has 0 channels off it; the golden, Ruffle's, has 2,615 above the test's tolerance, so the row fails until its golden is replaced. **Decision:** match Flash.
+Ours has 0 channels off it; the old golden, Ruffle's, had 2,615 above the test's tolerance. **Decision:** match Flash; the golden is the Linux capture since 2026-12-25 (ruling of the maintainer).
 
 ## s33 Embedded text at quality=HIGH (2026-12-25)
 
@@ -2602,3 +2603,24 @@ Ruffle's side is read from its source (`3901ab5e4`: `e4x.rs`, `object/xml_object
 - **`toXMLString` never prints `xmlns=""`.** Ruffle prints it when the source text declares it.
 - **Evidence for these four (FP32, Linux):** `wave-3-captures/xml/default_ns_names.trace.txt` there (`regression/avm2_xml_default_ns_names`, all 167 lines).
 - **Decision:** match Flash.
+
+## s33 Three pictures recorded on Linux only (2026-12-25)
+
+`visual/filters/drop_shadow_scales_with_screen` (1,200 channels between Ruffle's golden and Flash), `avm2/loader_events` (188) and `visual/filters/displacement_map_scales_with_screen` (entry above) are graded against
+Flash Player 32 on Linux; ours has 0 channels off all three. Windows is not captured, because that needs a picture of the whole desktop. Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-pixel-tail/`.
+**Decision:** match Flash (ruling of the maintainer, 2026-12-25, for exactly these three).
+
+`visual/filters/blur_scales_with_screen` followed by a ruling of the same day: 63,106 channels between Ruffle's golden and Flash, and ours is at most one level off Flash (1,060 channels, within the test's tolerance).
+Outlines in a scaled window have whole-pixel widths, and a cached or blurred object is cut at its bounds: `session33-fanout-reports/w3-scaled-window-report.md` there.
+
+## s33 argstest-v6 and -v7 on Linux (2026-12-25)
+
+Gnash `actionscript.all/argstest-v6` and `-v7` list the members of `System.capabilities`; `manufacturer` comes after `language` on Linux and after `os` on Windows. Both files are Flash's.
+The rows are graded against the Linux recordings `SWFRecomp-CC-history:SWFRecompDocs/plans/session30-fanout-reports/pre-launch-oracles/native-table/from_gnash__actionscript.all__argstest-v{6,7}.lnx.txt`, and the Windows ones are kept beside them
+(ruling of the maintainer, 2026-12-25). `argstest-v8` stays: its Linux capture is not complete.
+
+## s33 Two Gnash input files (2026-12-25)
+
+The goldens of gnash `misc-ming.all/KeyEventOrder` and `DefineTextTest` are Flash's, but Ruffle's `input.json` is not what was played for them. In `KeyEventOrder` the first key comes before the movie listens (one `Wait` added);
+`DefineTextTest` has five clicks more than the golden counts (the last ten events removed). With such input Flash Player 32 on Linux prints both goldens exactly
+(`SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-1-captures/w1-trace-small/`). **Decision:** corrected input files through `flash_fixes` (ruling of the maintainer, 2026-12-25, for exactly these two).

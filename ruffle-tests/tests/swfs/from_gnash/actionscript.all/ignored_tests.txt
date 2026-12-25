@@ -22,12 +22,11 @@
 # match Gnash's expected output in full). The remaining 4 were re-confirmed
 # still `output_mismatch`.
 
-# argstest-v6/v7/v8: 3 differing lines each since s32, all ruffle_matched. Two are the position of
+# argstest-v6 and -v7 pass since 2026-12-25 against the Linux recordings (flash_fixes); -v8 has no complete one.
+# argstest-v8: 3 differing lines each since s32, all ruffle_matched. Two are the position of
 # System.capabilities.manufacturer (Windows golden, Linux differs: ACCEPTED_DIFFS.md Category 15); one is a
 # second visit of _global.o that Flash makes from a value left on its stack.
 # See ruffle-tests/policy/GNASH_ACCEPTED_DIFFS.md Category 3.
-argstest-v6
-argstest-v7
 argstest-v8
 
 # (getvariable-v5/v7/v8 removed 2026-08-01 — all three now `pass`. The entry

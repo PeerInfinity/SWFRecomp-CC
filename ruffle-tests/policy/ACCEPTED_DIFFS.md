@@ -1153,7 +1153,9 @@ Category 14 NO-GO documented here — is untouched and unaffected.
 
 ## Category 15: Host-Dependent FP32 Member Order (`System.capabilities` host strings)
 
-### `global_proto_decls_delete`, gnash `argstest-v6` / `argstest-v7` — `System.capabilities.manufacturer` position (2 diff lines each)
+### `global_proto_decls_delete` — `System.capabilities.manufacturer` position (2 diff lines)
+
+The gnash rows `argstest-v6` and `-v7` had the same two lines; they are graded against the Linux recordings since 2026-12-25 and pass.
 
 <!-- image-axis: none -->
 
@@ -1221,5 +1223,5 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | `from_avmplus/ecma3/Statements/eforin_002` | Implementation-defined `for...in` order (Category 12) | 10 of 10 | Accept; ours IS insertion order (the ES2015+ rule); `ruffle_matched` unreachable because Ruffle's order differs from ours too |
 | `avm2/swz`, `avm2/loader_applicationDomain` | Signed `.swz` loadBytes (Category 13) | all lines match | **RESOLVED s31**: CMS unwrap plus the inner SWF as a recompiled child movie |
 | `avm2/number_tostring` | Corrupt upstream oracle: 31 impossible base-N digits in the Flash capture; upstream `ignore = true` (Category 14) | 168 of 1050 | **RESOLVED s28** (w2b-avm2-d2a): the "impossible digits" ARE Flash's base-N printer, and the exact avmplus D2A port reproduces them: passes (168 → 0). Ignore entry pruned |
-| `global_proto_decls_delete`, gnash `argstest-v6/v7` | Host-dependent FP32 member order: `System.capabilities.manufacturer` (Category 15) | 2 each | Accept; WIN golden ≠ LNX (3/3 fresh LNX captures agree with ours); swapped for `global_proto_decls_delete` on 2026-12-24, 2 warning lines left |
+| `global_proto_decls_delete` | Host-dependent FP32 member order: `System.capabilities.manufacturer` (Category 15) | 2 each | Accept; WIN golden ≠ LNX (3/3 fresh LNX captures agree with ours); swapped for `global_proto_decls_delete` on 2026-12-24, 2 warning lines left |
 | `avm2/displayobjectcontainer_stopallmovieclips_nonconstructed` | Flash Player crashes on the SWF; the golden stops there (Category 4) | 15 extra | Accept; ours equals Ruffle; never replicate a crash |

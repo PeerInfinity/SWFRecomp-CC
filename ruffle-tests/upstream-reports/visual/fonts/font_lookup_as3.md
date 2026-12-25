@@ -1,0 +1,111 @@
+# `visual/fonts/font_lookup_as3`
+
+- **Upstream test:** [`tests/tests/swfs/visual/fonts/font_lookup_as3`](https://github.com/ruffle-rs/ruffle/tree/master/tests/tests/swfs/visual/fonts/font_lookup_as3) in `ruffle-rs/ruffle`
+- **Kind:** image/toml
+- **Marked known_failure by Ruffle:** no
+- **Player:** Flash Player 32 debug projector, version 32,0,0,465 (Linux `flashplayerdebugger`; Windows `flashplayer_32_sa_debug.exe` where a Windows run is named)
+- **Date added:** 2026-12-25
+- **SWFRecomp-CC handling:** the FP32 file is stored in `ruffle-tests/flash_fixes/` and replaces the downloaded golden on every run ([`fixes.json`](../../../flash_fixes/fixes.json)).
+
+## Finding
+
+### `output.expected.png`
+
+- **Ruffle's golden:** [`output.expected.png`](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/visual/fonts/font_lookup_as3/output.expected.png) (sha256 `b0962bb372cc9e97…`)
+- **FP32 capture:** [`flash_fixes/visual/fonts/font_lookup_as3/output.expected.png`](../../../flash_fixes/visual/fonts/font_lookup_as3/output.expected.png)
+- **Diff (golden vs FP32, Ruffle's metric):** 65,163 channel outliers (21,721 pixels) over tolerance 1 (test's `max_outliers` 72); max channel delta 255; image 550x400.
+
+**Capture evidence:** Flash Player 32 (Linux) capture [`SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/interim6-low/visual__fonts__font_lookup_as3.low.png`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/SWFRecompDocs/plans/session28-fanout-reports/w1-local-oracles/interim6-low/visual__fonts__font_lookup_as3.low.png)
+
+**Why the golden is not FP32:** Device text: the picture depends on the face the host has. This is FP32 with the faces that the test.toml beside it declares. Added by the ruling of the maintainer of 2026-12-25, for exactly seven rows.
+
+**Cross-reference:** `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` §s33 Device text.
+
+### `test.toml`
+
+- **Ruffle's test config:** [`test.toml`](https://github.com/ruffle-rs/ruffle/blob/master/tests/tests/swfs/visual/fonts/font_lookup_as3/test.toml) (sha256 `ea89d0a8ea04bdac…`)
+- **Corrected test config:** [`flash_fixes/visual/fonts/font_lookup_as3/test.toml`](../../../flash_fixes/visual/fonts/font_lookup_as3/test.toml)
+- **Diff:** +53 / −2 lines (Ruffle 10 lines, corrected 61 lines).
+
+```diff
+--- a/test.toml (Ruffle)
++++ b/test.toml (corrected)
+@@ -5,6 +5,57 @@
+ max_outliers = 72
+ 
+ [player_options]
++device_font_renderer = "freetype"
+ with_renderer = { optional = false, quality = "low" }
+-# TODO Fix this test. It shouldn't depend on the default font.
+-with_default_font = true
++
++[default_fonts]
++sans = ["Host Sans"]
++serif = ["Times New Roman"]
++
++[fonts.flash0]
++family = "Times New Roman"
++path = "../../../../../flash_fixes/fonts/MetricSerifSubset.ttf"
++bold = false
++italic = false
++
++[fonts.flash1]
++family = "Times New Roman"
++path = "../../../../../flash_fixes/fonts/MetricSerifItalicSubset.ttf"
++bold = false
++italic = true
++
++[fonts.flash2]
++family = "Times New Roman"
++path = "../../../../../flash_fixes/fonts/MetricSerifBoldSubset.ttf"
++bold = true
++italic = false
++
++[fonts.flash3]
++family = "Times New Roman"
++path = "../../../../../flash_fixes/fonts/MetricSerifBoldItalicSubset.ttf"
++bold = true
++italic = true
++
++[fonts.flash4]
++family = "Host Sans"
++path = "../../../../../flash_fixes/fonts/HostSansSubset.ttf"
++bold = false
++italic = false
++
++[fonts.flash5]
++family = "Host Sans"
++path = "../../../../../flash_fixes/fonts/HostSansSubset.ttf"
++bold = false
++italic = true
++
++[fonts.flash6]
++family = "Host Sans"
++path = "../../../../../flash_fixes/fonts/HostSansBoldSubset.ttf"
++bold = true
++italic = false
++
++[fonts.flash7]
++family = "Host Sans"
++path = "../../../../../flash_fixes/fonts/HostSansBoldSubset.ttf"
++bold = true
++italic = true
+```
+
+**Capture evidence:** The faces of the capture: Liberation and DejaVu, cut to ASCII and renamed as their licences ask (flash_fixes/fonts/LICENSES.txt)
+
+**Why the golden is not FP32:** Declares the capture's faces and `device_font_renderer = "freetype"`. Tolerances and limits are unchanged.
+
+**Cross-reference:** `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md` §s33 Device text.
+
+## Capture method
+
+`tools/flash-oracle/validate_images.py` / `run_image.py`: the SWF is loaded in an AS3 wrapper and the stage is captured with `BitmapData.draw()` at the tick and quality named in `test.toml` (here quality `low`, as the test runs). Linux runs under Xvfb, `LC_ALL=C`; the projector window is pinned to the stage size.
+
+## Reproduce
+
+1. Download the test from `ruffle-rs/ruffle` (`ruffle-tests/download_tests.sh <suite>`).
+2. Run it in Flash Player 32 with the method above (`tools/flash-oracle/README.md` has the setup; the projectors are Adobe's own downloads and are not redistributed).
+3. Compare the output with the upstream golden and with the FP32 file linked above.
+
+_Generated by `scripts/generate_upstream_reports.py`. Nothing has been filed at `ruffle-rs/ruffle`._
