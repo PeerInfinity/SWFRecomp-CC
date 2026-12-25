@@ -1,0 +1,4 @@
+# output.txt is Flash Player 32's own output (Linux debug projector, US Pacific host):
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/gb_identity_v8root_v6child.lnx.txt
+num_ticks = 12
+mock_timezone = "PST8PDT,M3.2.0,M11.1.0"

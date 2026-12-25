@@ -178,19 +178,10 @@ shared_object_self_ref
 # (globals_swf5 removed 2026-11-26, s29 w2-disposition-land: LocalConnection/NetConnection/Video
 #  are now visible in SWF5 as FP32 shows; the gnash -v5 rows assert Equals2, not visibility, and
 #  stay pass. Now pass 304/304.)
-# Global decls tests: the goldens ARE Flash (s28 trace-provenance: pinned FP32 byte-identical for
-# global_proto_decls; _delete differs only on the host-dependent System.capabilities.manufacturer
-# position; global_instance_decls only on 1 host-timezone Date line). Real gaps, NO-GO (L) of record:
-# per-native-function `.prototype` presence (~470 lines), READ_ONLY flags (~90), missing native
-# members (~700). (_global builtins are DONT_ENUM since s29 w2-disposition-land.) Reopen: build the
-# native-object table from the FP32 golden (s29 w1-disposition-audit §1 item 1).
-# s30 w1-native-table + w2-native-table-land: the table landed (avm1NativeTableApply), plus the
-# singleton / identity cleanups: 2593 -> 678 / 2215 -> 557 / 1073 -> 767 diff lines. Residue owners:
-# ARRAY for..in proto walk (_listeners, ~500), instance layout, Error/TextField/Button prototype
-# members; the manufacturer position is ACCEPTED Category 15.
-global_proto_decls
+# (global_proto_decls and global_instance_decls removed 2026-12-24: both pass.)
+# _delete equals Flash on Linux and differs from its Windows golden only in the position of
+# System.capabilities.manufacturer: ACCEPTED_DIFFS.md Category 15.
 global_proto_decls_delete
-global_instance_decls
 
 # --- Execution timeout / image comparison tests ---
 # (timeout removed — 0 expected lines, vacuous pass is fine to track)

@@ -586,69 +586,16 @@ were in this list and are now FIXED, s20 w2-arraysort M1/M4.)
 
 ## Category 3: Native-Object Enumeration Divergence
 
-### argstest-v6 / argstest-v7 / argstest-v8 (actionscript.all) — recursive native-object property walk diverges 5000+ lines
+### argstest-v6 / argstest-v7 / argstest-v8 (actionscript.all): 3 lines each
 
-**Source:** `gnash/testsuite/actionscript.all/argstest.as`. The test
-recursively walks `_global` and every property of every native object —
-`for (m in obj) { trace("Testing " + m + "()"); ... }` then descends into
-each member — emitting one trace line per (object, method) pair. Expected
-output is ~2100–2400 lines.
+**Source:** `gnash/testsuite/actionscript.all/argstest.as` walks `_global` and every member of every native object, over 2,000 lines.
+The large divergence of earlier sessions is gone (native-object table s30, constructor rules s32); all three rows are `ruffle_matched`.
 
-**Example diff (argstest-v6, starting at line 28 — PrintJob's prototype walk):**
-```
-- Testing send()
-- Testing addPage()
-- Testing start()
-+ Testing toString()
-+ Testing 4()
-+ Testing 3()
-+ Testing 2()
-+ Testing 1()
-+ Testing 3()
-+ Testing 2()
-  ... (triangular numeric-key cascade) ...
-```
+- `testing _global.System.capabilities.manufacturer(string)`, 2 lines: the golden is a Windows recording, and Flash on Linux lists the member where we do
+  (`ACCEPTED_DIFFS.md` Category 15).
+- `testing _global.o(null)`, 1 line, missing in ours: Flash visits `_global.o` a second time after `new Number()`, from a value left on its stack.
 
-**Root cause:** Several native objects that the test walks (`PrintJob`,
-`MovieClipLoader`, `LocalConnection`, `textRenderer`, `System.IME`, …) are
-**stub classes** — entries in `g_stub_ctors[18]`
-(`SWFModernRuntime/src/actionmodern/action.c:32573`) that exist as globals
-with a real-but-incomplete prototype whose methods point at the no-op
-`builtin_stub_method`. Their enumerable property set does not match Flash's.
-
-Worked example — `PrintJob` (`initPrintJobPrototype`, `action.c:32701`):
-- The five enumerable properties `orientation`/`pageWidth`/`pageHeight`/
-  `paperWidth`/`paperHeight` are installed on the prototype and **match**.
-- The methods `send`/`addPage`/`start` are installed only behind
-  `if (g_swf_version >= 7)`. argstest-v6 is a SWF *version 6* file, so they
-  are never installed — but Flash exposes them anyway (the expected output,
-  resolved to the `fp32` `[subtests]` variant, lists all three). The
-  SWF-version gate is the wrong gate for this test.
-- The `Testing 4()/3()/2()/1()` triangular numeric-key cascade is **not**
-  from the prototype (it has no numeric keys); it appears only when the
-  test enumerates the constructed *instance* of a stub class. Not fully
-  root-caused — likely constructor arguments stored as numeric-indexed own
-  properties on the instance.
-
-The recursive descent then multiplies every divergence: our actual output
-is **2644 lines** (argstest-v6), 2644 (v7), 3006 (v8) versus expected 2192 /
-2061 / 2434 — a ~1.2–1.3× blow-up (s26 recount; was 7731/7731/8093).
-
-**Why not RM-eligible:** all three are `known_failure = true` upstream with
-`output.fpN.ruffle.txt` sidecars, but Ruffle's own output is only ~1298
-lines (it *under*-emits, diverging ~1650 lines from expected). Our diff set
-(5000+ lines) is nowhere near a subset of Ruffle's, so verify_output.py's
-`subset_match` cannot promote the tests.
-
-**Decision:** Accept. A real fix would require fully implementing every
-native object the test enumerates *and* replicating Flash's
-implementation-defined native-object iteration order (undocumented,
-version-specific per ECMA-262 §12.6.4 — "the mechanics and order of
-enumerating the properties is not specified"). The tests exercise
-enumeration order/coverage, not callable-API semantics, and are
-`known_failure` upstream. Added to
-`from_gnash/actionscript.all/ignored_tests.txt`. See
-`SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/complete/ARGSTEST_VN_DECISION.md` for the decision path.
+**Decision:** accept. The first pair cannot match on Linux, so copying Flash's stack state for the last line would not make a row pass.
 
 ---
 
@@ -790,8 +737,6 @@ means reimplementing Flash hairline hinting at disproportionate risk.
 | ~~Error-v8~~ | ~~4~~ | ~~RESOLVED~~ | NOW PASS | Fixed 2026-04-10 |
 | ~~sound (misc-swfc)~~ RESOLVED s26 | 5 | Interactive Flash session trace; expected output truncates mid-test waiting for sound playback. We have no audio backend, so the frame-6 loop exits immediately. | No audio simulation; test design assumes wall-clock playback | gnash/testsuite/misc-swfc.all/sound.sc |
 | opcode_guard_test (misc-ming) | 8 | Gnash's expected output omits the `Target not found` warning on a failed `setTarget`; we and Ruffle both emit it. We are MORE correct than Ruffle on the test's mc1 event-handler assertions, so the resulting line shift puts our diff indices outside Ruffle's diff set — the verify_output.py subset_match cannot promote us. | Match Flash/Ruffle (warning emitted); cannot suppress without breaking AVM1 tell_target_invalid / path_string etc. | Ruffle source `core/src/avm1/globals/movie_clip.rs` set_target trace |
-| argstest-v6 (actionscript.all) | 5000+ | Native objects walked by the test (PrintJob, MovieClipLoader, …) are unimplemented / carry placeholder prototypes; recursive for-in descent multiplies the divergence (2644 actual vs 2192 expected). Ruffle under-emits (~1298 lines), so our diff is not a subset. | Enumeration coverage/order divergence, not a callable-API bug | ECMA-262 §12.6.4 (enumeration order unspecified) |
-| argstest-v7 (actionscript.all) | 5000+ | Same as argstest-v6 (2644 actual vs 2061 expected). | Same | Same |
-| argstest-v8 (actionscript.all) | 5000+ | Same as argstest-v6 (8093 actual vs 2434 expected). | Same | Same |
+| argstest-v6, -v7, -v8 (actionscript.all) | 3 each | Position of `System.capabilities.manufacturer` (Windows golden) and one repeated visit of `_global.o` | Host order; a value left on Flash's stack | Category 3 above |
 | matrix_accuracy_test1 (misc-swfc) | 0 (was 6) | RESOLVED s31: the 16.16 matrix rebuild reproduces the Flash 10 capture (`output.fp10.txt`) exactly | — | No longer ignored |
 | register_class/RegisterClassTest4 (misc-ming) | 25 | Flash-quirky construct/load/unload cycle. Ruffle itself diverges from Flash by 33+ lines (continues the cycle past the dejagnu summary). Both we and Ruffle reorder `load` differently from Flash, but at different indices, so subset_match cannot promote. Multiple structural attempts at the underlying sprite-rewind / inter-tag UNLOAD machinery have regressed RCT4 itself by ~10 lines with no plan-target gain (see `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/INTER_TAG_UNLOAD_PLAN.md` and `SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_gnash/_investigation/blocked/SPRITE_REWIND_IDENTITY_PLAN.md` 2026-05-03 entries). | Differently-divergent from Ruffle (load ordering opposite direction; we additionally lose per-cycle counter and drop the trailing post-summary block) | `gnash/testsuite/misc-ming.all/RegisterClassTest4.c` |

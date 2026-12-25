@@ -893,7 +893,11 @@ void initDatePrototype(SWFAppContext* app_context) {
 		ActionVar fv = {0};
 		fv.type = ACTION_STACK_VALUE_FUNCTION;
 		VAL(u64, &fv.data.numeric_value) = (u64)&g_date_funcs[i];
+		// All hidden, toString and valueOf too: an instance does not list them (avm1/global_instance_decls).
+		// (The flags go on the slot just added: a second lookup per method is not needed at start-up.)
+		u32 slot = g_date_prototype->num_used;
 		setProperty(app_context, g_date_prototype, date_methods[i].name, date_methods[i].name_len, &fv);
+		if (g_date_prototype->num_used > slot) g_date_prototype->properties[slot].flags = PROPERTY_FLAGS_DONTENUM;
 	}
 
 	// Register Date.UTC as a static method on the constructor
