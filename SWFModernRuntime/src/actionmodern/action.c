@@ -25786,11 +25786,13 @@ static void tracePathHitPrimitive(void)
 }
 
 // The same for GetVariable, whose target is on the stack ("a.s.t" with a string
-// a.s). Not while SetVariable or another path resolves a target through it.
+// a.s). Not while another path resolves a target through it, but SetVariable's own
+// target counts ("a.s.t.u" = x; FP32: avm1/get_variable_in_scope).
+static int g_set_variable_target = 0;
 static void tracePathTopPrimitive(SWFAppContext* app_context)
 {
 	ActionStackValueType t = STACK_TOP_TYPE;
-	if (g_path_walk_no_resolve || g_swf_version < 6) return;
+	if ((g_path_walk_no_resolve && !g_set_variable_target) || g_swf_version < 6) return;
 	g_path_hit_primitive = (t == ACTION_STACK_VALUE_STRING || t == ACTION_STACK_VALUE_BOOLEAN ||
 	                        t == ACTION_STACK_VALUE_F32 || t == ACTION_STACK_VALUE_F64);
 	tracePathHitPrimitive();
@@ -59502,8 +59504,10 @@ void actionSetVariable(SWFAppContext* app_context)
 					{
 						// s27 w2 item 3: the target path never calls __resolve.
 						int _pw_nr_saved = g_path_walk_no_resolve; g_path_walk_no_resolve = 1;
+						int _sv_target_saved = g_set_variable_target; g_set_variable_target = 1;
 						PUSH_STR(target_ptr, target_len);
 						actionGetVariable(app_context);
+						g_set_variable_target = _sv_target_saved;
 						g_path_walk_no_resolve = _pw_nr_saved;
 					}
 					PUSH_STR(prop_name, prop_len);
