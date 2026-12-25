@@ -2633,7 +2633,7 @@ The goldens of gnash `misc-ming.all/KeyEventOrder` and `DefineTextTest` are Flas
 - **Mitres** are not cut at the limit of a DefineMorphShape2 line. Seen up to 3.8 with a limit of 3; longer ones were not tried.
 - **Ruffle** rounds the interpolated point to whole twips and cuts the colour (`morph_shape.rs`).
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-3-captures/morph/`: `regression/avm1_morph_ties_*` exact; `avm1_morph_paints_low` 10 channels off, 2,587 with whole twips; `avm1_morph_shapes_low` 45 channels off by more than 2, 1,368 with whole twips.
-- **Unverified:** why a crossing at exactly half a px goes up in the SWF 8 captures and to the even px in the SWF 15 ones (`render_webgpu.c` `lqs_morph`).
+- A crossing at exactly half a px goes up or to the even px by the version of the root movie: see "How an edge is drawn" below.
 
 ## s33 Bitmap levels above their alpha, and the colours of a PNG in a JPEG tag (2026-12-25)
 
@@ -2663,3 +2663,19 @@ Flash keeps a bitmap's colours multiplied by alpha. `DefineBitsLossless2` can ho
 Who rendered the upstream golden is not known. How Flash computes these levels (the result of the transform is cut to a whole level, and the cached bitmap is laid over the stage once) is pinned by `regression/cached_groups_{low,high}`.
 Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-4-captures/cached_low/`. Code: `CXFORM_OUT` in `render_webgpu.c`, graded builds only.
 **Decision:** match Flash; the golden is replaced (`flash_fixes`).
+
+## s33 How an edge is drawn depends on the SWF version of the root movie (2026-12-25)
+
+Flash has two ways to walk an edge, and it picks one by the version of the movie that is the player's ROOT. The VM, the quality and who set it, and the version of a loaded movie do not matter.
+
+| root | slopes and curve steps | a crossing at exactly half a unit | an object placed at x.5 px, LOW |
+|---|---|---|---|
+| 5, 6 | 16.16 fixed point, cut | goes up | goes up |
+| 8, 9, 11 | 16.16 fixed point, cut | goes up | goes to the even px |
+| 13, 15 | float | goes to the even one | goes to the even px |
+
+- **Ruffle** has no such difference.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-5-captures/w5-version-edges/`: one scene as 14 movies. Ours is exact on both pictures taken without the window pin (`avm1_v08_script.nopin`, `avm2_v15_script.nopin`). Rows: `regression/avm1_root_edges_v05_low`, `avm1_root_edges_v08_low`, `avm2_root_edges_v15_low`; `visual/cache_as_bitmap/oversize/swf_9_masks` is an AVM2 movie of version 9.
+- **What it does to captures:** the root of `tools/flash-oracle/run_image.py` is a movie of version 13, so a picture of a movie of version 11 or less taken through it is not what the player shows for that movie. Use `direct_shot.py`. The rows that still have such a golden are in `ruffle-tests/wrapper_goldens.txt` and are drawn as under that root.
+- **Unverified:** roots of version 7, 10, 12 and 14. We put the borders at 8 and at 12.
+- **Decision:** match Flash (`SWFModernRuntime/include/rendering/root_version.h`).

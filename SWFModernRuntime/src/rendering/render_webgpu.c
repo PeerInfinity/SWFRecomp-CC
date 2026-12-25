@@ -12,6 +12,7 @@
 
 #include <common.h>
 #include <render_webgpu.h>
+#include <rendering/root_version.h>
 #include <stroke_snap.h>
 #include <flash_color_matrix.h>
 #include <swf.h>
@@ -6416,15 +6417,13 @@ static size_t lqs_span_n = 0, lqs_span_cap = 0;
 static int lqs_y0, lqs_y1, lqs_x0, lqs_x1;   // clip, device px
 static int lqs_fail;
 static int lqs_strip;   // height of one of Flash's 16 strips, see lqs_bent
+static inline int lqs_strip_row(int r)   // does a strip other than the first start here?
+{
+	return lqs_strip > 0 && r >= 0 && r < 16 * lqs_strip && r % lqs_strip == 0;
+}
 static int lqs_high;    // 1 = the rows are the quarter rows of HIGH, see lqs_bent
 // 1 = the paths are those of ONE morph shape. Its fills lie beside each other, none over
 // another (hqs_scan_path).
-// 2 = also: the slope of a line is cut to 16.16 and a crossing at exactly half a unit goes
-// up, not to the even unit. Flash Player 32 draws the morphs of regression/avm1_morph_*
-// and avm1_child_shapes_low (SWF 8) that way (585 channels off without both, 45 with),
-// those of avm2_morph_paints_low and avm2_child_shapes_low (SWF 15) as plain shapes. Why is
-// not known: plain shapes of avm1_child_shapes_* gain from it too, those of
-// lowq_stroke_probe and avm1_stroke_turned_curves (SWF 8) do not.
 static int lqs_morph = 0;
 
 static int lowq_scan_opt(const char* name, int dflt)
@@ -6465,11 +6464,16 @@ static double lqs_glyph_pen[2], lqs_glyph_px[2];
 // 3 x 48/1024 px units of 1/20 twip come out at 52.500004 quarters, not 52.5.
 static const float* lqs_glyph_units = NULL;
 
-// Set around AVM1's draw(): there Flash steps edges in 16.16, cut toward zero, and an
-// exact half goes up. AVM2's draw() and the stage step in float (regression/avm1_draw_text
-// and avm2_draw_text, the same outlines: the 2 rasters differ by 0 to 13 px a cell. On the
-// stage it is wrong: 2424 px of regression/lowq_flat_probe, 27 of gnash's morph_test1).
-int g_draw_scan_fixed = 0;   // render_webgpu_draw_scan_*
+// Flash Player 32 walks edges in one of two ways, by the version of the ROOT movie
+// (rendering/root_version.h):
+//   - up to 11: in 16.16 fixed point, slopes and steps cut, an exact half px goes UP;
+//   - from 12 on: in float, an exact half goes to the EVEN px.
+// AVM1's draw() always takes the first (regression/avm1_draw_scrollrect_edges).
+int g_draw_scan_fixed = 0;   // 1 = inside AVM1's draw() (render_webgpu_draw_scan_*)
+static inline int lqs_fixed(void)
+{
+	return g_draw_scan_fixed || flash_scan_fixed();
+}
 static inline double lqs_fix(double v)
 {
 	return trunc(v * 65536.0) / 65536.0;
@@ -6485,17 +6489,13 @@ static void lqs_add(int r, double x, int w)
 		lqs_cross = p;
 		lqs_cross_cap = cap;
 	}
-	// An exact half px goes to the even px, but UP in a SWF 5 file: gnash's
-	// place_object_test (SWF 5) and morph_test1 (SWF 6) hold the same text line,
-	// and Flash draws 9 of its pixels differently.
-	extern int g_swf_version;
 	// In whole numbers: this runs once per edge and row.
 	if (!(x > -1.0e9)) x = -1.0e9;
 	else if (x > 1.0e9) x = 1.0e9;
 	int q = (int) x;
 	if (x < q) q--;
 	const double d = x - q;
-	if (fabs(d - 0.5) < 1e-7) q += lqs_morph == 2 ? d >= 0.5 : !g_draw_scan_fixed && g_swf_version > 5 ? q & 1 : 1;
+	if (fabs(d - 0.5) < 1e-7) q += lqs_fixed() ? 1 : q & 1;   // see lqs_fixed
 	else q += d > 0.5;
 	if (q < lqs_x0) q = lqs_x0;
 	if (q > lqs_x1) q = lqs_x1;
@@ -6514,7 +6514,7 @@ static void lqs_line(double x0, double y0, double x1, double y1, int w)
 	const int end = (int) ceil(y1 < lqs_y1 ? y1 : (double) lqs_y1);
 	if (!(y1 > y0) || y0 >= end) return;
 	double sl = y1 - y0 > 1e-9 ? (x1 - x0) / (y1 - y0) : 0.0;
-	if (g_draw_scan_fixed || lqs_morph == 2) sl = lqs_fix(sl);
+	if (lqs_fixed()) sl = lqs_fix(sl);
 	int r = (int) ceil(y0);
 	if (r < lqs_y0) r = lqs_y0;
 	for (; r < end; r++) lqs_add(r, x0 + sl * (r - y0), w);
@@ -6530,15 +6530,26 @@ static double lqs_bend(double ax, double ay)
 	return fabs(floor(ax * 0.5)) + fabs(floor(ay * 0.5));
 }
 
-// lqs_bent's steps in 16.16. dt is cut first: with the exact one, 57 px of
-// regression/avm1_draw_text's F cells are wrong at HIGH, with this one 3.
+// Rounded down, without a call: v is far inside the range of an s64.
+static inline double lqs_down(double v)
+{
+	const double q = (double) (s64) v;
+	return q > v ? q - 1.0 : q;
+}
+
+// lqs_bent's steps in 16.16: a point and its speed per unit of t; each step adds speed x dt,
+// and every product is cut DOWN to 1/65536. dt is finer than that (24 bits or more; with 16
+// or 20 the pictures get worse) and cut as well, so a curve that would reach a row exactly
+// falls short of it and takes one step more. Fitted on the disc and the thick curve of
+// regression/avm1_child_shapes_high; held out: avm1_morph_masks_high, avm1_morph_shapes_*,
+// text_curved_mask_high, avm1_draw_text.
 static void lqs_bent_fixed(double x0, double y0, double cx, double cy, double ex, double ey, int w)
 {
 	const int end = (int) ceil(ey < lqs_y1 ? ey : (double) lqs_y1);
-	const double ax = cx - x0, ay = cy - y0, bx = ex - x0, by = ey - y0;
-	const double dt = lqs_fix(1.0 / (2.0 * by));
-	double dx = 2.0 * ax * dt, dy = 2.0 * ay * dt;
-	const double ddx = lqs_fix(2.0 * (bx - 2.0 * ax) * dt * dt), ddy = lqs_fix(2.0 * (by - 2.0 * ay) * dt * dt);
+	const double ONE = 65536.0, by = ey - y0;
+	const double dt = lqs_down(1073741824.0 / (2.0 * by)) / 1073741824.0;
+	double vx = 2.0 * (cx - x0) * ONE, vy = 2.0 * (cy - y0) * ONE;   // speeds and steps in 1/65536
+	const double ax = lqs_down(2.0 * (ex - 2.0 * cx + x0) * ONE * dt), ay = lqs_down(2.0 * (ey - 2.0 * cy + y0) * ONE * dt);
 	double xa = x0, ya = y0, xb = x0, yb = y0, sl = 0.0;
 	int i = 0;
 	const int n = (int) (2.0 * by) + 2;
@@ -6549,12 +6560,14 @@ static void lqs_bent_fixed(double x0, double y0, double cx, double cy, double ex
 			xa = xb; ya = yb;
 			for (; yb < r && i < n; i++)
 			{
-				xb += dx; yb += dy;
-				dx += ddx; dy += ddy;
+				xb += lqs_down(vx * dt) / ONE; yb += lqs_down(vy * dt) / ONE;
+				vx += ax; vy += ay;
 			}
 			sl = yb > ya ? lqs_fix((xb - xa) / (yb - ya)) : 0.0;
 		}
-		if (r >= lqs_y0) lqs_add(r, lqs_high ? xb : xa + sl * (r - ya), w);
+		if (r < lqs_y0) continue;
+		const double x = lqs_high ? xb : lqs_strip_row(r) && r > y0 && yb > y0 ? x0 + lqs_fix((xb - x0) / (yb - y0)) * (r - y0) : xa + sl * (r - ya);
+		lqs_add(r, x, w);
 	}
 }
 
@@ -6595,7 +6608,7 @@ static void lqs_bent(double x0, double y0, double cx, double cy, double ex, doub
 		lqs_bent(mx, my, rx, ry, ex, ey, w);
 		return;
 	}
-	if (g_draw_scan_fixed) { lqs_bent_fixed(x0, y0, cx, cy, ex, ey, w); return; }
+	if (lqs_fixed()) { lqs_bent_fixed(x0, y0, cx, cy, ex, ey, w); return; }
 	const int end = (int) ceil(ey < lqs_y1 ? ey : (double) lqs_y1);
 	const float X0 = (float) x0, Y0 = (float) y0;
 	const float ax = (float) (cx - x0), ay = (float) (cy - y0);
@@ -6620,7 +6633,7 @@ static void lqs_bent(double x0, double y0, double cx, double cy, double ex, doub
 			sl = yb > ya ? (xb - xa) / (yb - ya) : 0.0f;
 		}
 		if (r < lqs_y0) continue;
-		const int entry = y > Y0 && lqs_strip > 0 && r >= 0 && r < 16 * lqs_strip && r % lqs_strip == 0;
+		const int entry = y > Y0 && lqs_strip_row(r);
 		const float x = lqs_high ? xb : entry && yb > Y0 ? X0 + (xb - X0) * ((y - Y0) / (yb - Y0)) : xa + sl * (y - ya);
 		lqs_add(r, x, w);
 	}
@@ -7631,6 +7644,8 @@ static void lowq_scan_begin(const WebGPURenderContext* ctx)
 	lqs_x0 = -(int) ctx->width; lqs_x1 = 2 * (int) ctx->width;
 	lqs_y0 = -(int) ctx->height; lqs_y1 = 2 * (int) ctx->height;
 	lqs_high = 0;
+	// 200 px: at most 6 strips fit avm1_child_shapes_low and avm2_child_shapes_low, 4 as well
+	// as any. 240 px and more: 16. Nothing measured lies between.
 	lqs_strip = lqs_one_band ? 0 : (int) ctx->height / 16;
 	if (g_filter_surface.on)
 	{
@@ -13451,8 +13466,7 @@ int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, co
 		ok = morph_run_path(m.paths + d[2], d[3], d[4] >> 31, (int) (d[4] & 0x3FFFFFFFu), ratio, &g, &path[i]);
 	}
 	if (ok) render_webgpu_hq_group(ctx, 1);
-	extern int g_swf_version;
-	lqs_morph = g_swf_version < 9 ? 2 : 1;
+	lqs_morph = 1;
 	for (u32 i = 0; ok && i < runs; i++)
 	{
 		const u32* d = m.runs[i];

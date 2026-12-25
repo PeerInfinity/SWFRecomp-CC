@@ -309,6 +309,19 @@ def _quality_to_msaa(q):
     return 1 if q.lower() == "low" else 4
 
 
+def is_wrapper_golden(test_dir):
+    """Was this row's golden photographed through run_image.py, whose root is a movie of version 13?
+    wrapper_goldens.txt says so. Such a row is drawn as under that root (root_version.h)."""
+    global _wrapper_goldens
+    if _wrapper_goldens is None:
+        lines = (Path(__file__).parent / "wrapper_goldens.txt").read_text().splitlines()
+        _wrapper_goldens = {ln.split()[0] for ln in lines if ln.strip() and not ln.startswith("#")}
+    return any("/".join(test_dir.parts[-n:]) in _wrapper_goldens for n in (2, 3, 4))
+
+
+_wrapper_goldens = None
+
+
 def _parse_subtest_image_comparisons(data, subtests, ignored_upstream):
     base = {k: v for k, v in data.items() if k != "subtests"}
 
@@ -5520,6 +5533,8 @@ def main():
             if test_env.exists():
                 run_env.update({str(k): str(v) for k, v in
                                 json.loads(test_env.read_text()).items()})
+            if is_wrapper_golden(test_dir):
+                run_env.setdefault("SWF_ROOT_VERSION", "13")
             socket_json = test_dir / "socket.json"
             if socket_json.exists():
                 socket_script = build_dir / "socket_script.txt"

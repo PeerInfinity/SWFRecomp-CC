@@ -4,7 +4,7 @@ num_ticks = 1
 # is left: single pixels of round corners, which are off at native scale too.
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 321
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

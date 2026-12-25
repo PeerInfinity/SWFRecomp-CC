@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
+#include <rendering/root_version.h>
 #include <stroke_snap.h>  // s28 n-drawapi-stroke-snap
 #include <utils.h>
 #include <heap.h>
@@ -4703,6 +4704,7 @@ double lowq_tsnap_round(double t)
 		half_down = (e != NULL && e[0] == 'd');
 	}
 	double q = nearbyint(t * TSNAP_FINE) / TSNAP_FINE;
+	if (flash_place_up()) return floor(q * TSNAP_GRID + 0.5) / TSNAP_GRID;   // root_version.h
 	return (half_down ? ceil(q * TSNAP_GRID - 0.5) : nearbyint(q * TSNAP_GRID)) / TSNAP_GRID;
 }
 

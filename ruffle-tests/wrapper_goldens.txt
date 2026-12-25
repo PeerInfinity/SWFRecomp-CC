@@ -1,0 +1,47 @@
+# Rows whose golden picture came through tools/flash-oracle/run_image.py (or fits only that): an AS3
+# movie of version 13 loads the test, and Flash draws edges by the version of the ROOT movie
+# (SWFModernRuntime/include/rendering/root_version.h). verify_output.py draws these rows as under a
+# root of version 13 (SWF_ROOT_VERSION), so they test THAT, not the stage of a player that runs the
+# movie itself. All are movies of version 11 or less; from version 13 on there is no difference.
+# To take a row out: photograph the movie as the root (direct_shot.py; run without the window pin where
+# the movie sets its own quality), put that golden in, delete the line.
+#
+# <suite>/<test>   recorded: how the picture was taken is written down | fits: only the picture says so
+regression/avm1_drawapi_stroke_snap fits
+regression/avm1_drawing_stroke_scale fits
+regression/avm1_edittext_border_subpixel recorded
+regression/avm1_edittext_rotated_color recorded
+regression/avm1_edittext_rotated_glyphs fits
+regression/avm1_edittext_rotated_paragraph fits
+regression/avm1_edittext_scaled_glyphs recorded
+regression/avm1_hairline_scaled_instances fits
+regression/avm1_mask_edges_high recorded
+regression/avm1_scrollrect_made_clips recorded
+regression/avm1_scrollrect_text_high fits
+regression/avm1_scrollrect_text_low fits
+regression/avm1_stroke_hinting_caps fits
+regression/avm1_stroke_join_cap_snap fits
+regression/avm1_stroke_noscale_signed fits
+regression/avm1_stroke_pixel_snap fits
+regression/avm1_stroke_pixel_snap_matrix fits
+regression/avm1_stroke_seam_caps fits
+regression/avm1_stroke_style_id_order fits
+regression/avm1_stroke_turned_curves recorded
+regression/avm1_stroke_turned_hinting recorded
+regression/avm1_thick_stroke fits
+regression/avm1_turned_widths_high fits
+regression/avm2_edittext_selection_cxform recorded
+regression/cached_disc_low recorded
+regression/lowq_glyph_probe_df2 fits
+regression/lowq_glyph_probe_df3 fits
+regression/lowq_pen_ties fits
+regression/lowq_sample_point_probe fits
+regression/lowq_scrollrect_crop recorded
+regression/lowq_static_text recorded
+regression/lowq_stroke_probe recorded
+regression/lowq_tsnap_tie_probe recorded
+from_gnash/misc-ming.all/morph_test1 recorded
+regression/avm1_edittext_tab_render fits
+regression/avm1_edittext_tabstops_metric fits
+regression/avm1_edittext_wordwrap_render fits
+regression/avm1_textfield_layout_v8 fits

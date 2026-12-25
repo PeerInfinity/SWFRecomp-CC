@@ -5,7 +5,7 @@ num_ticks = 2
 # in every channel that differs: edges of curves and strokes, a few levels; one mitre. It was 7,167 before
 # a pixel was added up once for the whole scene (s33). Lower it when it gets closer.
 tolerance = 0
-max_outliers = 570
+max_outliers = 324
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

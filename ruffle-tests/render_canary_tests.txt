@@ -1050,6 +1050,9 @@ regression/avm1_child_shapes_low                    # equal halves              
 regression/avm2_child_shapes_high                   # equal halves                  1 cmp
 regression/scene_edges_high                         # sub-pixels shared by objects   1 cmp
 regression/avm2_child_shapes_low                    # equal halves                  1 cmp
+regression/avm1_root_edges_v05_low                  # edges by the root's version, LOW  1 cmp
+regression/avm1_root_edges_v08_low                  # edges by the root's version, LOW  1 cmp
+regression/avm2_root_edges_v15_low                  # edges by the root's version, LOW  1 cmp
 regression/lowq_wide_joins_probe                    # wide round joins, LOW         1 cmp
 regression/avm1_stroke_turned_curves                # turned right angles, HIGH     1 cmp
 regression/avm1_stroke_turned_hinting               # hinted turned strokes         1 cmp

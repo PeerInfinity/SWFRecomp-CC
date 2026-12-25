@@ -1,0 +1,9 @@
+num_frames = 5
+
+[image_comparisons.output]
+# Golden: Flash Player 32 (Linux), the movie as the projector's first root, no window pin.
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, sample_count = 1, quality = "low" }

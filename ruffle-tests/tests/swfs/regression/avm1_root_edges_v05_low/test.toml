@@ -1,0 +1,10 @@
+num_frames = 5
+
+[image_comparisons.output]
+# Golden: Flash Player 32 (Linux, direct_shot.py, through the window pin). The budget is the pin: it moves
+# rows of curves. Under tolerance: the gradient line, up to 2 levels, of a tag that SWF 5 does not have.
+tolerance = 2
+max_outliers = 45
+
+[player_options]
+with_renderer = { optional = false, sample_count = 1, quality = "low" }

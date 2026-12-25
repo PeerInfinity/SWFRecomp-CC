@@ -4,7 +4,7 @@ num_ticks = 1
 # in the turned cells, all where an edge crosses a row at exactly half a px (README.md).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 114
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

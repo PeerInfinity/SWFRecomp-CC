@@ -4,7 +4,7 @@ num_ticks = 1
 # and pixels on the border of a crop above LOW.
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 2881
+max_outliers = 2826
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

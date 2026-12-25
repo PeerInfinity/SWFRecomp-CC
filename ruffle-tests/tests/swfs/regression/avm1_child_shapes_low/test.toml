@@ -4,7 +4,7 @@ num_ticks = 12
 # Golden: Flash Player 32 (Linux, direct_shot.py). The budget is the distance on 2026-12-25; both
 # halves are equally far off (curves and text). Lower it when they get closer.
 tolerance = 2
-max_outliers = 222
+max_outliers = 48
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }
