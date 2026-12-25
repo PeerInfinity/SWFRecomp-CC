@@ -330,6 +330,10 @@ int clipNameNext(const char* name, int i);   // live clips only
 int clipNamedChildNext(const char* name, const MovieClip* parent, int i);
 int clipChildNext(const MovieClip* parent, int i);
 int clipEntryNext(const void* entry, int i);
+int clipListNext(const DisplayObject* list, int i);   // its entry's child list is `list`
+int clipDepthNext(const MovieClip* parent, int depth, int i);
+int clipAnyNameNext(const char* name, int i);   // removed clips too
+int clipSlotOf(const MovieClip* mc);            // or -1
 int* clipSlotsInList(const DisplayObject* base, size_t cap, int* n);
 int clipParentsCached(void);
 int* clipSlotsBelow(const MovieClip* top, int* n);

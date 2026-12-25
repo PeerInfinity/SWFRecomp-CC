@@ -26335,7 +26335,7 @@ int child_mc_count = 0;
 //
 // -DSWF_CLIP_INDEX_VERIFY checks at each step that no slot was passed over.
 // ---------------------------------------------------------------------------
-enum { CR_NAME, CR_NAMED_CHILD, CR_CHILD, CR_ENTRY, CR_KINDS };
+enum { CR_NAME, CR_ANY_NAME, CR_NAMED_CHILD, CR_CHILD, CR_ENTRY, CR_LIST, CR_DEPTH, CR_KINDS };
 #define CR_BUCKETS 16384       // a power of two
 typedef struct {               // slot numbers are stored + 1, so 0 is none
 	u16 head[CR_BUCKETS], tail[CR_BUCKETS], last[CR_BUCKETS];   // last: the newest link
@@ -26415,7 +26415,19 @@ static void crLinkName(int i)
 	g_cr_odd_names += !plain - g_cr_odd_name[i];
 	g_cr_odd_name[i] = !plain;
 	crLink(CR_NAMED_CHILD, i, crBucket(h ^ ciPtrHash(mc->parent)));
+	crLink(CR_ANY_NAME, i, crBucket(h));
 	if (mc->depth != INT_MIN) crLink(CR_NAME, i, crBucket(h)); else crUnlink(CR_NAME, i);
+}
+static u32 crDepthBucket(const MovieClip* parent, int depth)
+{
+	return crBucket(ciPtrHash(parent) ^ ((u32) depth * 0x9E3779B1u));
+}
+static void crLinkDepth(int i)
+{
+	const MovieClip* mc = child_mc_cache[i];
+	const u32 b = crDepthBucket(mc->parent, mc->depth);
+	if (mc->depth == INT_MIN) crUnlink(CR_DEPTH, i);
+	else if (g_cr[CR_DEPTH].bucket[i] != b + 1) crLink(CR_DEPTH, i, b);
 }
 static void crSetStray(int i, int stray)
 {
@@ -26428,10 +26440,19 @@ static void crLinkParent(int i)
 	crLink(CR_CHILD, i, crBucket(ciPtrHash(p)));
 	crSetStray(i, p != NULL && p != &root_movieclip && p->cache_slot == 0);
 }
+static void crLinkList(int i)
+{
+	const DisplayObject* e = (const DisplayObject*) child_mc_cache[i]->display_obj;
+	const DisplayObject* l = e != NULL ? e->sprite_display_list : NULL;
+	const u32 b = crBucket(ciPtrHash(l));
+	if (l == NULL) crUnlink(CR_LIST, i);
+	else if (g_cr[CR_LIST].bucket[i] != b + 1) crLink(CR_LIST, i, b);
+}
 static void crLinkEntry(int i)
 {
 	const void* e = child_mc_cache[i]->display_obj;
 	if (e != NULL) crLink(CR_ENTRY, i, crBucket(ciPtrHash(e))); else crUnlink(CR_ENTRY, i);
+	crLinkList(i);
 }
 static void crMarkChildren(const MovieClip* parent, int stray)
 {
@@ -26465,6 +26486,7 @@ void clipSlotSet(int i, MovieClip* mc)
 	mc->cache_slot = i + 1;
 	crLinkName(i);
 	crLinkParent(i);
+	crLinkDepth(i);
 	crLinkEntry(i);
 	crMarkChildren(mc, 0);
 }
@@ -26490,14 +26512,16 @@ void mcSetParent(MovieClip* mc, MovieClip* parent)
 {
 	mc->parent_rw = parent;
 	g_clip_links_gen++;
-	if (mc->cache_slot != 0) { crLinkName(mc->cache_slot - 1); crLinkParent(mc->cache_slot - 1); }
+	if (mc->cache_slot != 0) { crLinkName(mc->cache_slot - 1); crLinkParent(mc->cache_slot - 1); crLinkDepth(mc->cache_slot - 1); }
 }
 void mcSetDepth(MovieClip* mc, int depth)
 {
 	const int was_dead = mc->depth == INT_MIN;
 	mc->depth_rw = depth;
 	g_clip_links_gen++;
-	if (mc->cache_slot != 0 && was_dead != (depth == INT_MIN)) crLinkName(mc->cache_slot - 1);
+	if (mc->cache_slot == 0) return;
+	crLinkDepth(mc->cache_slot - 1);
+	if (was_dead != (depth == INT_MIN)) crLinkName(mc->cache_slot - 1);
 }
 void mcSetDisplayObj(MovieClip* mc, void* display_obj)
 {
@@ -26554,6 +26578,213 @@ int clipEntryNext(const void* entry, int i)
 	const int r = crNext(CR_ENTRY, crBucket(ciPtrHash(entry)), i);
 	CR_VERIFY("entry", i, r, c->display_obj == entry);
 	return r;
+}
+// ... a clip whose display_obj has `list` as its child list (not NULL).
+int clipListNext(const DisplayObject* list, int i)
+{
+	if (g_cr_off || list == NULL) return crScanNext(i);
+	const int r = crNext(CR_LIST, crBucket(ciPtrHash(list)), i);
+	CR_VERIFY("list", i, r, c->display_obj != NULL && ((const DisplayObject*) c->display_obj)->sprite_display_list == list);
+	return r;
+}
+// ... a live clip of `parent` at `depth`.
+int clipDepthNext(const MovieClip* parent, int depth, int i)
+{
+	if (g_cr_off || depth == INT_MIN) return crScanNext(i);
+	const int r = crNext(CR_DEPTH, crDepthBucket(parent, depth), i);
+	CR_VERIFY("depth", i, r, c->parent == parent && c->depth == depth);
+	return r;
+}
+// ... a clip of the name, removed (depth INT_MIN) or not.
+int clipAnyNameNext(const char* name, int i)
+{
+	if (name == NULL) return crScanNext(i);
+	int plain = 1;
+	const u32 h = ciNameHash(name, &plain);
+	if (g_cr_off || !plain || g_cr_odd_names != 0) return crScanNext(i);
+	const int r = crNext(CR_ANY_NAME, crBucket(h), i);
+	CR_VERIFY("any name", i, r, strcmp(c->name, name) == 0 || swf_name_match(c->name, name));
+	return r;
+}
+// The first slot that holds the clip, or -1.
+int clipSlotOf(const MovieClip* mc)
+{
+	if (!g_cr_off) return mc != NULL ? mc->cache_slot - 1 : -1;
+	for (int i = 0; i < child_mc_count; i++)
+		if (child_mc_cache[i] == mc) return i;
+	return -1;
+}
+
+// ---------------------------------------------------------------------------
+// List names: which entries of a display list have a name.
+//
+// A chain per hash of the name over the depths of one list, in depth order. Only
+// long lists that are searched often get one (dlnFind, dlnNoteScan); the names of
+// an indexed list are kept current by dlSetName and dlEntryCopy, the only writers
+// of DisplayObject.instance_name (it reads as const).
+//
+// A chain can hold an entry that lost its name (memset), never miss one that has
+// it: dlSetName and dlEntryCopy test the ADDRESS of the entry against every
+// index. So an index whose list was freed is harmless too: whatever list is
+// allocated there next starts as zeros, and its names come through the same two
+// functions. Every hit is tested with the full condition of the scan.
+// -DSWF_CLIP_INDEX_VERIFY compares each answer with the scan.
+// ---------------------------------------------------------------------------
+#define DLN_LISTS 16
+#define DLN_MIN 32             // shorter lists are scanned
+#define DLN_MAX (1u << 20)
+typedef struct {
+	const DisplayObject* base;
+	u32 n, cap;                // entries indexed; size of the four arrays by depth
+	u32 buckets, last_use;     // buckets: a power of two
+	u32 *head, *tail, *last;   // by bucket; depths are stored + 1, so 0 is none
+	u32 *next, *prev, *bucket; // by depth; bucket + 1, 0 = not linked
+	u8* odd;                   // the name has non-ASCII bytes (see ciNameHash)
+	u32 odds;
+} DlNames;
+static DlNames g_dln[DLN_LISTS];
+static int g_dln_count = 0;
+static u32 g_dln_clock = 0;
+static struct { const DisplayObject* base; size_t steps; } g_dln_scans[64];
+
+static void dlnUnlink(DlNames* x, u32 d)
+{
+	x->odds -= x->odd[d];
+	x->odd[d] = 0;
+	if (x->bucket[d] == 0) return;
+	const u32 b = x->bucket[d] - 1, n = x->next[d], p = x->prev[d];
+	if (p) x->next[p - 1] = n; else x->head[b] = n;
+	if (n) x->prev[n - 1] = p; else x->tail[b] = p;
+	if (x->last[b] == d + 1) x->last[b] = p ? p : n;
+	x->bucket[d] = 0;
+}
+// Puts depth d in its place in the chain; the search starts at the newest link.
+static void dlnLink(DlNames* x, u32 d)
+{
+	dlnUnlink(x, d);
+	const char* name = x->base[d].instance_name;
+	if (name == NULL) return;
+	int plain = 1;
+	const u32 h = ciNameHash(name, &plain), b = (h ^ (h >> 15)) & (x->buckets - 1);
+	x->odd[d] = !plain;
+	x->odds += !plain;
+	u32 p = x->last[b];
+	if (x->tail[b] && x->tail[b] < d + 1) p = x->tail[b];
+	while (p && p > d + 1) p = x->prev[p - 1];
+	for (u32 n = p ? x->next[p - 1] : x->head[b]; n && n < d + 1; n = x->next[n - 1]) p = n;
+	const u32 n = p ? x->next[p - 1] : x->head[b];
+	x->prev[d] = p; x->next[d] = n;
+	if (p) x->next[p - 1] = d + 1; else x->head[b] = d + 1;
+	if (n) x->prev[n - 1] = d + 1; else x->tail[b] = d + 1;
+	x->last[b] = d + 1;
+	x->bucket[d] = b + 1;
+}
+static void dlnDrop(DlNames* x)
+{
+	free(x->head);
+	free(x->next);
+	*x = g_dln[--g_dln_count];
+}
+// Indexes the depths up to `max`. Returns 0 (and drops the index) without memory.
+static int dlnExtend(DlNames* x, size_t max)
+{
+	if (max >= x->cap) {
+		u32 cap = x->cap ? x->cap : 64;
+		while (cap <= max) cap *= 2;
+		free(x->head);
+		free(x->next);
+		x->head = (u32*) calloc((size_t) cap * 3, sizeof(u32));
+		x->next = (u32*) calloc((size_t) cap * 3 + (cap + 3) / 4, sizeof(u32));
+		if (x->head == NULL || x->next == NULL) { dlnDrop(x); return 0; }
+		x->tail = x->head + cap;
+		x->last = x->tail + cap;
+		x->prev = x->next + cap;
+		x->bucket = x->prev + cap;
+		x->odd = (u8*) (x->bucket + cap);
+		x->odds = 0;
+		x->cap = x->buckets = cap;
+		x->n = 0;
+	}
+	while (x->n <= max) dlnLink(x, x->n++);
+	return 1;
+}
+// Answers from the index of the list, if it has one. Returns 0 if not.
+static int dlnFind(const DisplayObject* dl, size_t from, size_t max, const char* name, int exact, size_t* out)
+{
+	if (g_dln_count == 0 || max < DLN_MIN || max >= DLN_MAX) return 0;
+	DlNames* x = g_dln;
+	while (x->base != dl) if (++x == g_dln + g_dln_count) return 0;
+	int plain = 1;
+	const u32 h = ciNameHash(name, &plain);
+	if (!plain || (max >= x->n && !dlnExtend(x, max)) || x->odds != 0) return 0;
+	x->last_use = ++g_dln_clock;
+	*out = SIZE_MAX;
+	for (u32 k = x->head[(h ^ (h >> 15)) & (x->buckets - 1)]; k && k - 1 <= max; k = x->next[k - 1]) {
+		const DisplayObject* e = &dl[k - 1];
+		if (k - 1 < from || e->char_id == 0 || e->instance_name == NULL) continue;
+		if (exact ? strcmp(e->instance_name, name) == 0 : swf_name_match(e->instance_name, name)) {
+			*out = k - 1;
+			break;
+		}
+	}
+	return 1;
+}
+// A search walked `steps` entries. A list gets an index when its searches have
+// cost as much as a few walks over all of it.
+static void dlnNoteScan(const DisplayObject* dl, size_t max, size_t steps)
+{
+	if (max < DLN_MIN || max >= DLN_MAX) return;
+	const u32 slot = ciPtrHash(dl) & 63;
+	if (g_dln_scans[slot].base != dl) { g_dln_scans[slot].base = dl; g_dln_scans[slot].steps = 0; }
+	if ((g_dln_scans[slot].steps += steps) < 4 * max) return;
+	g_dln_scans[slot].steps = 0;
+	DlNames* x = g_dln;
+	for (int i = 0; i < g_dln_count; i++) {
+		if (g_dln[i].base == dl) return;   // it has one, with a non-ASCII name in it
+		if (g_dln[i].last_use < x->last_use) x = &g_dln[i];
+	}
+	if (g_dln_count == DLN_LISTS) dlnDrop(x);
+	x = &g_dln[g_dln_count++];
+	*x = (DlNames){ .base = dl, .last_use = ++g_dln_clock };
+	dlnExtend(x, max);
+}
+static void dlnNameChanged(const DisplayObject* e)
+{
+	for (int i = 0; i < g_dln_count; i++) {
+		DlNames* x = &g_dln[i];
+		const uintptr_t off = (uintptr_t) e - (uintptr_t) x->base;
+		if (off >= (uintptr_t) x->n * sizeof(DisplayObject) || off % sizeof(DisplayObject) != 0) continue;
+		dlnLink(x, (u32) (off / sizeof(DisplayObject)));
+	}
+}
+void dlSetName(DisplayObject* e, char* name)
+{
+	e->instance_name_rw = name;
+	dlnNameChanged(e);
+}
+// The child list of an entry changed.
+void dlEntryListChanged(DisplayObject* e)
+{
+	for (int i = clipEntryNext(e, -1); i >= 0; i = clipEntryNext(e, i))
+		if (child_mc_cache[i] != NULL && child_mc_cache[i]->display_obj == (const void*) e
+		    && child_mc_cache[i]->cache_slot == i + 1) crLinkList(i);
+}
+void dlEntryCopy(DisplayObject* dst, const DisplayObject* src)
+{
+	const int other_list = dst->sprite_display_list != src->sprite_display_list;
+	memcpy((void*) dst, src, sizeof(DisplayObject));
+	if (g_dln_count > 0) dlnNameChanged(dst);
+	if (other_list) dlEntryListChanged(dst);
+}
+void dlEntriesMove(DisplayObject* dst, const DisplayObject* src, size_t n)
+{
+	memcpy((void*) dst, src, n * sizeof(DisplayObject));
+	for (int i = g_dln_count - 1; i >= 0; i--) {
+		const uintptr_t lo = (uintptr_t) g_dln[i].base, hi = lo + (uintptr_t) g_dln[i].n * sizeof(DisplayObject);
+		if (lo < (uintptr_t)(dst + n) && (uintptr_t) dst < hi) dlnDrop(&g_dln[i]);
+	}
+	for (int i = 0; i < g_dln_count; i++)   // the index moves with its list
+		if (g_dln[i].base == src && g_dln[i].n <= n) g_dln[i].base = dst;
 }
 
 // Every clip's parent is NULL, the root, or in the table itself.
@@ -26747,17 +26978,30 @@ static size_t ciScanNamedEntry(const DisplayObject* dl, size_t from, size_t max,
 	}
 	return SIZE_MAX;
 }
+static size_t ciFindNamedEntry(const DisplayObject* dl, size_t from, size_t max, const char* name, int exact)
+{
+	size_t r;
+	if (dlnFind(dl, from, max, name, exact, &r)) {
+#ifdef SWF_CLIP_INDEX_VERIFY
+		if (r != ciScanNamedEntry(dl, from, max, name, exact)) { fprintf(stderr, "clip index: list names\n"); abort(); }
+#endif
+		return r;
+	}
+	r = ciScanNamedEntry(dl, from, max, name, exact);
+	if (from <= max) dlnNoteScan(dl, max, (r == SIZE_MAX ? max : r) - from + 1);
+	return r;
+}
 // The lowest depth in from..max of `dl` whose entry has the name, or SIZE_MAX.
 // `exact` compares with strcmp, else as names of the SWF version compare.
 size_t clipIndexNamedEntry(const DisplayObject* dl, size_t from, size_t max, const char* name, int exact)
 {
 	int plain = 1;
-	if (!g_ci_open || dl == NULL || max < CI_LIST_MIN) return ciScanNamedEntry(dl, from, max, name, exact);
+	if (!g_ci_open || dl == NULL || max < CI_LIST_MIN) return ciFindNamedEntry(dl, from, max, name, exact);
 	const u32 h = ciNameHash(name, &plain);
-	if (!plain) return ciScanNamedEntry(dl, from, max, name, exact);
+	if (!plain) return ciFindNamedEntry(dl, from, max, name, exact);
 	ciBuild();
 	const CiList* l = ciList(dl, max);
-	if (l == NULL || !l->plain || l->max != max) return ciScanNamedEntry(dl, from, max, name, exact);
+	if (l == NULL || !l->plain || l->max != max) return ciFindNamedEntry(dl, from, max, name, exact);
 	size_t r = SIZE_MAX;
 	for (int k = g_ci_dl_heads[(h ^ ciPtrHash(dl)) & 1023]; k != CI_NONE; k = g_ci_entries[k].next) {
 		const CiEntry* e = &g_ci_entries[k];
@@ -30113,7 +30357,7 @@ DisplayObject* actionChildMovieShell(SWFAppContext* app_context, MovieClip* mc, 
 	if (mc->loaded_dl_shell == NULL && create) {
 		DisplayObject* s = (DisplayObject*)HCALLOC(1, sizeof(DisplayObject));
 		s->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-		s->sprite_display_list = (DisplayObject*)HCALLOC(s->sprite_dl_capacity, sizeof(DisplayObject));
+		dlSetList(s, (DisplayObject*)HCALLOC(s->sprite_dl_capacity, sizeof(DisplayObject)));
 		s->sprite_max_depth = 0;
 		mc->loaded_dl_shell = s;
 	}
@@ -30177,7 +30421,7 @@ static void childDLSwapOut(ChildDLSwap* s)
 	extern size_t max_depth;
 	extern size_t display_list_capacity;
 	if (!s->on) return;
-	s->owner->sprite_display_list = display_list;
+	dlSetList(s->owner, display_list);
 	s->owner->sprite_max_depth = max_depth;
 	s->owner->sprite_dl_capacity = display_list_capacity;
 	display_list = s->dl; max_depth = s->max; display_list_capacity = s->cap;
@@ -30754,7 +30998,7 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 					manual_next_frame = _saved_manual_next;
 					if (_did_swap) {
 						if (dobj != NULL) {
-							dobj->sprite_display_list = display_list;
+							dlSetList(dobj, display_list);
 							dobj->sprite_max_depth = max_depth;
 							dobj->sprite_dl_capacity = display_list_capacity;
 						}
@@ -30785,7 +31029,7 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 
 			if (_did_swap) {
 				if (dobj != NULL) {
-					dobj->sprite_display_list = display_list;
+					dlSetList(dobj, display_list);
 					dobj->sprite_max_depth = max_depth;
 					dobj->sprite_dl_capacity = display_list_capacity;
 				}
@@ -31028,7 +31272,7 @@ static void avm1UnderAvm2RunFrame(SWFAppContext* app_context, Avm1UnderAvm2Child
 
 	if (_did_swap) {
 		if (dobj != NULL) {
-			dobj->sprite_display_list = display_list;
+			dlSetList(dobj, display_list);
 			dobj->sprite_max_depth = max_depth;
 			dobj->sprite_dl_capacity = display_list_capacity;
 		}
@@ -31190,8 +31434,7 @@ MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
 	}
 	if (dobj->sprite_display_list == NULL) {
 		dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-		dobj->sprite_display_list =
-			(DisplayObject*) HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
+		dlSetList(dobj, (DisplayObject*) HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject)));
 		dobj->sprite_max_depth = 0;
 	}
 
@@ -31635,7 +31878,7 @@ static void avm1UnderAvm2RunButtons(SWFAppContext* app_context, int avm2_pick_is
 		if (td != NULL) g_active_transform_data = td;
 		ng_update_button_states_in_level(app_context, display_list, max_depth, r);
 		g_active_transform_data = std;
-		d->sprite_display_list = display_list;
+		dlSetList(d, display_list);
 		d->sprite_max_depth = max_depth;
 		d->sprite_dl_capacity = display_list_capacity;
 		display_list = sdl;
@@ -31997,12 +32240,12 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 			if (dobj == NULL) {
 				dobj = (DisplayObject*)HCALLOC(1, sizeof(DisplayObject));
 				dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-				dobj->sprite_display_list = (DisplayObject*)HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
+				dlSetList(dobj, (DisplayObject*)HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject)));
 				dobj->sprite_max_depth = 0;
 				mcSetDisplayObj(mc, dobj);
 			} else if (dobj->sprite_display_list == NULL) {
 				dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-				dobj->sprite_display_list = (DisplayObject*)HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
+				dlSetList(dobj, (DisplayObject*)HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject)));
 				dobj->sprite_max_depth = 0;
 			}
 			if (dobj->sprite_display_list != NULL) {
@@ -32113,7 +32356,7 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 		if (_did_swap) {
 			DisplayObject* dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : _shell;
 			if (dobj != NULL) {
-				dobj->sprite_display_list = display_list;
+				dlSetList(dobj, display_list);
 				dobj->sprite_max_depth = max_depth;
 				dobj->sprite_dl_capacity = display_list_capacity;
 			}
@@ -32363,7 +32606,7 @@ static int mcOrDescendantHasOnUnload(MovieClip* mc)
 		    && handler->data.numeric_value != 0)
 			return 1;
 	}
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipChildNext(mc, -1); i >= 0; i = clipChildNext(mc, i)) {
 		MovieClip* child = child_mc_cache[i];
 		if (child == NULL || child == mc || child->depth == INT_MIN) continue;
 		if (child->parent != mc) continue;
@@ -71713,7 +71956,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 				u32 _tn_len = prop_name_len < 63 ? prop_name_len : 63;
 				memcpy(_tn_buf, prop_name, _tn_len);
 				_tn_buf[_tn_len] = '\0';
-				for (int _ti = 0; _ti < child_mc_count; _ti++) {
+				for (int _ti = clipNamedChildNext(_tn_buf, mc, -1); _ti >= 0; _ti = clipNamedChildNext(_tn_buf, mc, _ti)) {
 					MovieClip* _tc = child_mc_cache[_ti];
 					if (_tc == NULL) continue;
 					if (_tc->parent != mc) continue;
@@ -71736,7 +71979,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			if (!mc->avm1_removed)
 			{
 				MovieClip* _asf_best = NULL;
-				for (int _asf_i = 0; _asf_i < child_mc_count; _asf_i++) {
+				for (int _asf_i = clipNamedChildNext(child_name_buf, mc, -1); _asf_i >= 0; _asf_i = clipNamedChildNext(child_name_buf, mc, _asf_i)) {
 					MovieClip* _asf_c = child_mc_cache[_asf_i];
 					if (_asf_c == NULL || _asf_c == mc || _asf_c->depth == INT_MIN) continue;
 					if (!_asf_c->as_created || _asf_c->name_displaced) continue;
@@ -79137,7 +79380,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 			int depth_val = ecmaToInt32(varToDouble(&args[1]));
 
 			// Remove existing clip at same depth (depth conflict resolution)
-			for (int _di = 0; _di < child_mc_count; _di++) {
+			for (int _di = clipDepthNext(mc, depth_val, -1); _di >= 0; _di = clipDepthNext(mc, depth_val, _di)) {
 				if (child_mc_cache[_di] != NULL && child_mc_cache[_di]->parent == mc &&
 				    child_mc_cache[_di]->depth == depth_val) {
 					// Invalidate old clip
@@ -79169,7 +79412,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 			// (gnash MovieClip.as:806-812). The new child is not yet cached,
 			// so any live match is a distinct sibling.
 			if (!g_mc_dup_names_seen) {
-				for (int _dn_i = 0; _dn_i < child_mc_count; _dn_i++) {
+				for (int _dn_i = clipNamedChildNext(child->name, mc, -1); _dn_i >= 0; _dn_i = clipNamedChildNext(child->name, mc, _dn_i)) {
 					MovieClip* _dn_c = child_mc_cache[_dn_i];
 					if (_dn_c == NULL || _dn_c->depth == INT_MIN || _dn_c->name_displaced) continue;
 					if (_dn_c->parent != mc) continue;
@@ -87741,7 +87984,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				int depth_val = ecmaToInt32(varToDouble(&args[1]));
 
 				// Remove existing clip at same depth (depth conflict resolution)
-				for (int _dci = 0; _dci < child_mc_count; _dci++) {
+				for (int _dci = clipDepthNext(mc, depth_val, -1); _dci >= 0; _dci = clipDepthNext(mc, depth_val, _dci)) {
 					if (child_mc_cache[_dci] != NULL && child_mc_cache[_dci]->parent == mc &&
 					    child_mc_cache[_dci]->depth == depth_val) {
 						if (mc->dynamic_props != NULL) {
@@ -87774,7 +88017,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// (gnash MovieClip.as:806-812). The new child is not yet cached,
 				// so any live match is a distinct sibling.
 				if (!g_mc_dup_names_seen) {
-					for (int _dn_i = 0; _dn_i < child_mc_count; _dn_i++) {
+					for (int _dn_i = clipNamedChildNext(child->name, mc, -1); _dn_i >= 0; _dn_i = clipNamedChildNext(child->name, mc, _dn_i)) {
 						MovieClip* _dn_c = child_mc_cache[_dn_i];
 						if (_dn_c == NULL || _dn_c->depth == INT_MIN || _dn_c->name_displaced) continue;
 						if (_dn_c->parent != mc) continue;
@@ -90713,12 +90956,10 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					{ extern void ng_clone_forget(const char*, int); ng_clone_forget(mc->name, mc->depth); }
 					mcSetDepth(mc, INT_MIN);
 					// Remove from child_mc_cache
-					for (int _rmc_i = 0; _rmc_i < child_mc_count; _rmc_i++) {
-						if (child_mc_cache[_rmc_i] == mc) {
-							actionDeferDpropsRelease(app_context, mc);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-							clipSlotSet(_rmc_i, NULL);
-							break;
-						}
+					const int _rmc_i = clipSlotOf(mc);
+					if (_rmc_i >= 0) {
+						actionDeferDpropsRelease(app_context, mc);  // evicted from the registry => no longer a GC root (n-collector-uaf)
+						clipSlotSet(_rmc_i, NULL);
 					}
 				}
 			}
@@ -90885,7 +91126,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				if (_ul_dobj != NULL && _ul_dobj->sprite_display_list != NULL) {
 					for (size_t _ud = 0; _ud <= _ul_dobj->sprite_max_depth; _ud++) {
 						_ul_dobj->sprite_display_list[_ud].char_id = 0;
-						_ul_dobj->sprite_display_list[_ud].instance_name = NULL;
+						dlSetName(&_ul_dobj->sprite_display_list[_ud], NULL);
 					}
 					_ul_dobj->sprite_max_depth = 0;
 					_ul_dobj->sprite_current_frame = 0;
@@ -90910,7 +91151,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// opaque editor bounding rectangle behind each radio.
 				if (_ul_dobj != NULL && _ul_content_unplaced) {
 					_ul_dobj->char_id = 0;
-					_ul_dobj->instance_name = NULL;
+					dlSetName(_ul_dobj, NULL);
 				}
 				// Mark the emptied clip unloaded so the hit-test AABB union
 				// (mc_get_pixel_aabb_ng) skips it AND its lingering child

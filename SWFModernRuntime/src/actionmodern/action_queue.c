@@ -31,6 +31,14 @@ int g_aq_catchup_constructs = 0;
 static ActionQueueEntry* g_aq = NULL;
 static size_t g_aq_count = 0;
 static size_t g_aq_cap = 0;
+// Entries taken out leave one hole in the array, g_aq_hole_n slots before the entry
+// with index g_aq_hole_at. Drains take neighbours one after the other, so the hole
+// only grows, and no entry moves. Reach an entry with aq_at.
+static size_t g_aq_hole_at = 0, g_aq_hole_n = 0;
+// No entry of the kind has an index below this.
+static size_t g_aq_from[AQ_KIND_COUNT];
+// How many queued entries have each kind and priority, and how many are unloads.
+static size_t g_aq_kind_n[AQ_KIND_COUNT], g_aq_pri_n[AQ_PRIORITY_COUNT], g_aq_unload_n = 0;
 // s29 browser-attach-order: pops since start (a mark is valid only while no
 // entry was removed) and the order key stamped on every new entry.
 static size_t g_aq_pops = 0;
@@ -80,16 +88,129 @@ static int g_unify_sprite_drain_flag = 1;
 void actionSetUnifySpriteDrain(int v) { g_unify_sprite_drain_flag = v ? 1 : 0; }
 int  actionUnifySpriteDrain(void)     { return g_unify_sprite_drain_flag; }
 
+static inline ActionQueueEntry* aq_at(size_t i)
+{
+	return &g_aq[i < g_aq_hole_at ? i : i + g_aq_hole_n];
+}
+
+static void aq_close_hole(void)
+{
+	if (g_aq_hole_n > 0 && g_aq_hole_at < g_aq_count)
+		memmove(&g_aq[g_aq_hole_at], &g_aq[g_aq_hole_at + g_aq_hole_n],
+		        (g_aq_count - g_aq_hole_at) * sizeof(*g_aq));
+	g_aq_hole_at = g_aq_hole_n = 0;
+}
+
+// Before code that puts entries in another order: g_aq[i] is the entry i after it.
+static void aq_begin_reorder(void)
+{
+	aq_close_hole();
+	memset(g_aq_from, 0, sizeof(g_aq_from));
+}
+
 static int aq_grow(size_t needed)
 {
-	if (needed <= g_aq_cap) return 1;
+	if (needed + g_aq_hole_n <= g_aq_cap) return 1;
+	const int half = g_aq_hole_n >= g_aq_cap / 2;
+	aq_close_hole();
+	if (needed <= g_aq_cap && half) return 1;
 	size_t new_cap = g_aq_cap ? g_aq_cap * 2 : 32;
 	while (new_cap < needed) new_cap *= 2;
 	ActionQueueEntry* p = (ActionQueueEntry*)realloc(g_aq, new_cap * sizeof(*p));
-	if (!p) return 0;
+	if (!p) return needed <= g_aq_cap;
 	g_aq = p;
 	g_aq_cap = new_cap;
 	return 1;
+}
+
+static void aq_count_entry(const ActionQueueEntry* e, int added)
+{
+	const size_t one = added ? 1 : (size_t) -1;
+	g_aq_kind_n[e->kind] += one;
+	g_aq_pri_n[e->priority] += one;
+	if (e->is_unload) g_aq_unload_n += one;
+}
+
+// Takes the entry at `idx` out; the order of the others stays.
+static ActionQueueEntry aq_take(size_t idx)
+{
+	const ActionQueueEntry e = *aq_at(idx);
+	const size_t at = g_aq_hole_at, n = g_aq_hole_n;
+	aq_count_entry(&e, 0);
+	if (n > 0 && idx > at)
+		memmove(&g_aq[at], &g_aq[at + n], (idx - at) * sizeof(*g_aq));
+	else if (n > 0 && idx < at)
+		memmove(&g_aq[idx + 1 + n], &g_aq[idx + 1], (at - idx - 1) * sizeof(*g_aq));
+	g_aq_hole_at = idx;
+	g_aq_hole_n = n + 1;
+	g_aq_count--; g_aq_pops++;
+	if (idx == g_aq_count) g_aq_hole_at = g_aq_hole_n = 0;
+	for (int k = 0; k < AQ_KIND_COUNT; k++)
+		if (g_aq_from[k] > idx) g_aq_from[k]--;
+	return e;
+}
+
+#ifdef SWF_CLIP_INDEX_VERIFY
+#include <stdio.h>
+// Compares the counts and first indexes with a walk over the queue.
+static void aq_verify(void)
+{
+	size_t kinds[AQ_KIND_COUNT] = {0}, pris[AQ_PRIORITY_COUNT] = {0}, unloads = 0;
+	int ok = 1;
+	for (size_t i = 0; i < g_aq_count; i++) {
+		const ActionQueueEntry* e = aq_at(i);
+		ok &= i >= g_aq_from[e->kind];
+		kinds[e->kind]++; pris[e->priority]++; unloads += e->is_unload != 0;
+	}
+	if (!ok || memcmp(kinds, g_aq_kind_n, sizeof(kinds)) != 0
+	    || memcmp(pris, g_aq_pri_n, sizeof(pris)) != 0 || unloads != g_aq_unload_n) {
+		fprintf(stderr, "queue check failed\n"); abort();
+	}
+}
+#else
+#define aq_verify() ((void) 0)
+#endif
+
+// The index of the oldest entry of the kind, or g_aq_count.
+static size_t aq_first_of_kind(int kind)
+{
+	aq_verify();
+	if (g_aq_kind_n[kind] == 0) return g_aq_count;
+	while (g_aq_from[kind] < g_aq_count && (int)aq_at(g_aq_from[kind])->kind != kind) g_aq_from[kind]++;
+	return g_aq_from[kind];
+}
+
+static int aq_top_priority(void)
+{
+	for (int p = AQ_PRIORITY_COUNT - 1; p > 0; p--)
+		if (g_aq_pri_n[p] != 0) return p;
+	return 0;
+}
+
+// The ONLOAD or SCRIPT entry that runs next, from index `floor` on: the highest
+// priority, the oldest first. -1 when there is none.
+static int aq_next_onload_or_script(size_t floor)
+{
+	const size_t onload = aq_first_of_kind(AQ_KIND_ONLOAD), script = aq_first_of_kind(AQ_KIND_SCRIPT);
+	const size_t first = onload < script ? onload : script;
+	const int top = aq_top_priority();
+	int best = -1;
+	int best_pri = -1;
+	for (size_t i = first > floor ? first : floor; i < g_aq_count && best_pri < top; i++) {
+		const ActionQueueEntry* e = aq_at(i);
+		if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
+		if ((int)e->priority > best_pri) {
+			best_pri = (int)e->priority;
+			best = (int)i;
+		}
+	}
+	return best;
+}
+
+static int aq_has_construction(void)
+{
+	return g_aq_kind_n[AQ_KIND_CLIP_INIT] + g_aq_kind_n[AQ_KIND_CLIP_CONSTRUCT]
+	       + g_aq_kind_n[AQ_KIND_REGISTER_CTOR] != 0;
 }
 
 void actionQueueCallbackEx(SWFAppContext* app_context,
@@ -105,7 +226,7 @@ void actionQueueCallbackEx(SWFAppContext* app_context,
 	if (priority >= AQ_PRIORITY_COUNT) priority = AQ_PRIORITY_NORMAL;
 	if (kind >= AQ_KIND_COUNT) kind = AQ_KIND_ONLOAD;
 	if (!aq_grow(g_aq_count + 1)) return;
-	ActionQueueEntry* e = &g_aq[g_aq_count++];
+	ActionQueueEntry* e = aq_at(g_aq_count++);
 	e->fn = fn;
 	e->user = user;
 	e->clip = clip;
@@ -116,6 +237,7 @@ void actionQueueCallbackEx(SWFAppContext* app_context,
 	e->order_key = g_aq_order_key;
 	e->exec_key = 0;
 	e->late = 0;
+	aq_count_entry(e, 1);
 	if (kind == AQ_KIND_CLIP_CONSTRUCT && catch_up_mode) g_aq_catchup_constructs = 1;
 }
 
@@ -137,7 +259,7 @@ void actionAQDrainGotoConstructs(SWFAppContext* app_context)
 // entry; tagShowFrame's actionFlushPendingOnLoads runs it.
 void actionAQMarkLastLate(void)
 {
-	if (g_aq_count > 0) g_aq[g_aq_count - 1].late = 1;
+	if (g_aq_count > 0) aq_at(g_aq_count - 1)->late = 1;
 }
 
 // Moves every entry of `fn` whose user data matches to the back, in order.
@@ -145,6 +267,7 @@ void actionAQMoveMatchingToBack(void (*fn)(SWFAppContext*, void*),
                                 int (*match)(void* user, void* ud), void* ud)
 {
 	size_t n = g_aq_count;
+	aq_begin_reorder();
 	for (size_t i = 0, seen = 0; seen < n; seen++) {
 		if (g_aq[i].fn != fn || !match(g_aq[i].user, ud)) { i++; continue; }
 		ActionQueueEntry t = g_aq[i];
@@ -159,6 +282,7 @@ void actionAQMoveMatchingToBack(void (*fn)(SWFAppContext*, void*),
 void actionAQSettleLate(void)
 {
 	size_t n = g_aq_count;
+	aq_begin_reorder();
 	for (size_t i = 0, seen = 0; seen < n; seen++) {
 		if (!g_aq[i].late) { i++; continue; }
 		ActionQueueEntry t = g_aq[i];
@@ -199,11 +323,13 @@ static int aq_pop_index(int* out_index, const DrainFilter* f)
 	// Ruffle drains highest priority first, FIFO within priority. Scan all
 	// entries; track the earliest index at the highest priority seen,
 	// restricted to entries matching the filter.
+	const int top = aq_top_priority();
 	int best = -1;
 	int best_pri = -1;
-	for (size_t i = 0; i < g_aq_count; i++) {
-		if (!aq_entry_matches(&g_aq[i], f)) continue;
-		int pri = (int)g_aq[i].priority;
+	for (size_t i = f->kind_filter >= 0 ? aq_first_of_kind(f->kind_filter) : 0;
+	     i < g_aq_count && best_pri < top; i++) {
+		if (!aq_entry_matches(aq_at(i), f)) continue;
+		int pri = (int)aq_at(i)->priority;
 		if (pri > best_pri) {
 			best_pri = pri;
 			best = (int)i;
@@ -221,14 +347,7 @@ static void aq_drain(SWFAppContext* app_context, const DrainFilter* f)
 	for (;;) {
 		int idx = 0;
 		if (!aq_pop_index(&idx, f)) break;
-		ActionQueueEntry entry = g_aq[idx];
-		// Remove the entry by sliding tail down (preserves FIFO order within
-		// each priority bucket).
-		if ((size_t)idx + 1 < g_aq_count) {
-			memmove(&g_aq[idx], &g_aq[idx + 1],
-			        (g_aq_count - (size_t)idx - 1) * sizeof(*g_aq));
-		}
-		g_aq_count--; g_aq_pops++;
+		ActionQueueEntry entry = aq_take((size_t)idx);
 
 		// is_unload gating: skip if clip was removed before this entry ran,
 		// unless this entry is itself an unload event.
@@ -355,15 +474,7 @@ void actionDrainAllInPriorityOrder(SWFAppContext* app_context)
 		ng_display_cleanup_unplaced_after(app_context, catch_up_target);
 	}
 	for (;;) {
-		int had_work = 0;
-		for (size_t i = 0; i < g_aq_count; i++) {
-			ActionQueueKind k = g_aq[i].kind;
-			if (k == AQ_KIND_CLIP_INIT || k == AQ_KIND_CLIP_CONSTRUCT
-			    || k == AQ_KIND_REGISTER_CTOR) {
-				had_work = 1;
-				break;
-			}
-		}
+		const int had_work = aq_has_construction();
 		if (had_work) {
 			actionDrainActionQueueByKind(app_context, AQ_KIND_CLIP_INIT);
 			actionDrainActionQueueByKind(app_context, AQ_KIND_CLIP_CONSTRUCT);
@@ -379,15 +490,7 @@ void actionDrainAllInPriorityOrder(SWFAppContext* app_context)
 		// Pop a single ONLOAD/SCRIPT entry, then loop back so any new
 		// CLIP_INIT/CLIP_CONSTRUCT/REGISTER_CTOR entries that the SCRIPT
 		// queued get drained before the next SCRIPT entry.
-		int found_script = 0;
-		for (size_t i = 0; i < g_aq_count; i++) {
-			ActionQueueKind k = g_aq[i].kind;
-			if ((k == AQ_KIND_ONLOAD || k == AQ_KIND_SCRIPT) && !g_aq[i].late) {
-				found_script = 1;
-				break;
-			}
-		}
-		if (!found_script) {
+		if (aq_next_onload_or_script(0) < 0) {
 			if (!had_work) break;
 			else continue;
 		}
@@ -404,24 +507,9 @@ void actionDrainAllInPriorityOrder(SWFAppContext* app_context)
 // to interleave priority-bucket drains between SCRIPT pops.
 static int aq_drain_one_onload_or_script(SWFAppContext* app_context)
 {
-	int best = -1;
-	int best_pri = -1;
-	for (size_t i = 0; i < g_aq_count; i++) {
-		ActionQueueEntry* e = &g_aq[i];
-		if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
-		int pri = (int)e->priority;
-		if (pri > best_pri) {
-			best_pri = pri;
-			best = (int)i;
-		}
-	}
+	const int best = aq_next_onload_or_script(0);
 	if (best < 0) return 0;
-	ActionQueueEntry entry = g_aq[best];
-	if ((size_t)best + 1 < g_aq_count) {
-		memmove(&g_aq[best], &g_aq[best + 1],
-		        (g_aq_count - (size_t)best - 1) * sizeof(*g_aq));
-	}
-	g_aq_count--; g_aq_pops++;
+	ActionQueueEntry entry = aq_take((size_t)best);
 	if (!entry.is_unload && entry.clip) {
 		if (entry.clip->avm1_removed || entry.clip->pending_removal) {
 			return 1;
@@ -430,11 +518,7 @@ static int aq_drain_one_onload_or_script(SWFAppContext* app_context)
 	aq_pre_dispatch(app_context, &entry);
 	entry.fn(app_context, entry.user);
 	if (entry.is_unload) {
-		int has_more_unload = 0;
-		for (size_t i = 0; i < g_aq_count; i++) {
-			if (g_aq[i].is_unload) { has_more_unload = 1; break; }
-		}
-		if (!has_more_unload) {
+		if (g_aq_unload_n == 0) {
 			run_pending_finalize(app_context);
 		}
 	}
@@ -509,6 +593,7 @@ void actionAQOrderSortSince(const ActionQueueOrderMark* m)
 	if (g_aq_pops != m->pops || g_aq_count < m->count) return;
 	size_t n = g_aq_count - m->count;
 	if (n == 0) return;
+	aq_begin_reorder();
 	ActionQueueEntry* b = &g_aq[m->count];
 	// An entry queued with no advancing clip (key 0) rides with the entry before it.
 	for (size_t i = 1; i < n; i++)
@@ -558,9 +643,9 @@ int actionAQExecHasPending(void)
 {
 	if (!actionAQExecEFEnabled()) return 0;
 	for (size_t i = 0; i < g_aq_count; i++)
-		if (g_aq[i].exec_key != 0
-		    && !g_aq[i].late
-		    && (g_aq[i].kind == AQ_KIND_ONLOAD || g_aq[i].kind == AQ_KIND_SCRIPT)) return 1;
+		if (aq_at(i)->exec_key != 0
+		    && !aq_at(i)->late
+		    && (aq_at(i)->kind == AQ_KIND_ONLOAD || aq_at(i)->kind == AQ_KIND_SCRIPT)) return 1;
 	return 0;
 }
 
@@ -576,22 +661,12 @@ void actionAQRunExecNewer(SWFAppContext* app_context, size_t bound)
 	g_inside_enterframe_dispatch = 0;
 	for (;;) {
 		// Mirror actionDrainAllInPriorityOrder: construction kinds first.
-		int ctor = 0;
-		for (size_t i = 0; i < g_aq_count; i++) {
-			ActionQueueKind k = g_aq[i].kind;
-			if (k == AQ_KIND_CLIP_INIT || k == AQ_KIND_CLIP_CONSTRUCT
-			    || k == AQ_KIND_REGISTER_CTOR) { ctor = 1; break; }
-		}
+		const int ctor = aq_has_construction();
 		if (g_unify_sprite_drain_flag)
 			actionFlushPendingSpriteScriptsToScriptQueue(app_context);
 		// The entry the drain pops next (aq_drain_one_onload_or_script).
-		int best = -1, best_pri = -1;
-		for (size_t i = 0; i < g_aq_count; i++) {
-			const ActionQueueEntry* e = &g_aq[i];
-			if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
-			if ((int)e->priority > best_pri) { best_pri = (int)e->priority; best = (int)i; }
-		}
-		if (best < 0 || g_aq[best].exec_key <= bound) break;
+		const int best = aq_next_onload_or_script(0);
+		if (best < 0 || aq_at((size_t)best)->exec_key <= bound) break;
 		if (ctor) {
 			actionDrainActionQueueByKind(app_context, AQ_KIND_CLIP_INIT);
 			actionDrainActionQueueByKind(app_context, AQ_KIND_CLIP_CONSTRUCT);
@@ -619,24 +694,9 @@ void actionDrainOnloadScriptAbove(SWFAppContext* app_context, size_t floor)
 		if (g_unify_sprite_drain_flag) {
 			actionFlushPendingSpriteScriptsToScriptQueue(app_context);
 		}
-		int best = -1;
-		int best_pri = -1;
-		for (size_t i = floor; i < g_aq_count; i++) {
-			ActionQueueEntry* e = &g_aq[i];
-			if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
-			int pri = (int)e->priority;
-			if (pri > best_pri) {
-				best_pri = pri;
-				best = (int)i;
-			}
-		}
+		const int best = aq_next_onload_or_script(floor);
 		if (best < 0) break;
-		ActionQueueEntry entry = g_aq[best];
-		if ((size_t)best + 1 < g_aq_count) {
-			memmove(&g_aq[best], &g_aq[best + 1],
-			        (g_aq_count - (size_t)best - 1) * sizeof(*g_aq));
-		}
-		g_aq_count--; g_aq_pops++;
+		ActionQueueEntry entry = aq_take((size_t)best);
 		if (!entry.is_unload && entry.clip) {
 			if (entry.clip->avm1_removed || entry.clip->pending_removal) {
 				continue;
@@ -645,11 +705,7 @@ void actionDrainOnloadScriptAbove(SWFAppContext* app_context, size_t floor)
 		aq_pre_dispatch(app_context, &entry);
 		entry.fn(app_context, entry.user);
 		if (entry.is_unload) {
-			int has_more_unload = 0;
-			for (size_t i = 0; i < g_aq_count; i++) {
-				if (g_aq[i].is_unload) { has_more_unload = 1; break; }
-			}
-			if (!has_more_unload) {
+			if (g_aq_unload_n == 0) {
 				run_pending_finalize(app_context);
 			}
 		}
@@ -693,24 +749,9 @@ void actionDrainOnloadAndScript(SWFAppContext* app_context)
 			actionFlushPendingSpriteScriptsToScriptQueue(app_context);
 		}
 
-		int best = -1;
-		int best_pri = -1;
-		for (size_t i = 0; i < g_aq_count; i++) {
-			ActionQueueEntry* e = &g_aq[i];
-			if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
-			int pri = (int)e->priority;
-			if (pri > best_pri) {
-				best_pri = pri;
-				best = (int)i;
-			}
-		}
+		const int best = aq_next_onload_or_script(0);
 		if (best < 0) break;
-		ActionQueueEntry entry = g_aq[best];
-		if ((size_t)best + 1 < g_aq_count) {
-			memmove(&g_aq[best], &g_aq[best + 1],
-			        (g_aq_count - (size_t)best - 1) * sizeof(*g_aq));
-		}
-		g_aq_count--; g_aq_pops++;
+		ActionQueueEntry entry = aq_take((size_t)best);
 		if (!entry.is_unload && entry.clip) {
 			if (entry.clip->avm1_removed || entry.clip->pending_removal) {
 				continue;
@@ -722,11 +763,7 @@ void actionDrainOnloadAndScript(SWFAppContext* app_context)
 		// queue, fire pending Mark/Invalidate so the next SCRIPT sees the
 		// MC's pending_removal/avm1_removed flags.
 		if (entry.is_unload) {
-			int has_more_unload = 0;
-			for (size_t i = 0; i < g_aq_count; i++) {
-				if (g_aq[i].is_unload) { has_more_unload = 1; break; }
-			}
-			if (!has_more_unload) {
+			if (g_aq_unload_n == 0) {
 				run_pending_finalize(app_context);
 			}
 		}
@@ -747,7 +784,9 @@ struct AQStash* actionQueueStash(size_t from)
 	struct AQStash* s = (struct AQStash*) malloc(sizeof(*s) + n * sizeof(ActionQueueEntry));
 	if (s == NULL) return NULL;
 	s->count = n;
+	aq_begin_reorder();
 	memcpy(s->entries, &g_aq[from], n * sizeof(ActionQueueEntry));
+	for (size_t i = 0; i < n; i++) aq_count_entry(&s->entries[i], 0);
 	g_aq_count = from; g_aq_pops++;
 	return s;
 }
@@ -756,8 +795,10 @@ void actionQueueUnstash(struct AQStash* s)
 {
 	if (s == NULL) return;
 	if (aq_grow(g_aq_count + s->count)) {
+		aq_close_hole();
 		memcpy(&g_aq[g_aq_count], s->entries, s->count * sizeof(ActionQueueEntry));
 		g_aq_count += s->count;
+		for (size_t i = 0; i < s->count; i++) aq_count_entry(&s->entries[i], 1);
 	}
 	free(s);
 }
@@ -787,29 +828,27 @@ void* actionQueuePopMatching(ActionQueueKind kind_filter,
 	// responsible for dispatching + freeing the user payload.
 	int best = -1;
 	int best_pri = -1;
-	for (size_t i = 0; i < g_aq_count; i++) {
-		if ((int)g_aq[i].kind != (int)kind_filter) continue;
-		if (!pred(g_aq[i].user, ctx)) continue;
-		int pri = (int)g_aq[i].priority;
+	for (size_t i = aq_first_of_kind((int)kind_filter); i < g_aq_count; i++) {
+		if ((int)aq_at(i)->kind != (int)kind_filter) continue;
+		if (!pred(aq_at(i)->user, ctx)) continue;
+		int pri = (int)aq_at(i)->priority;
 		if (pri > best_pri) {
 			best_pri = pri;
 			best = (int)i;
 		}
 	}
 	if (best < 0) return NULL;
-	void* user = g_aq[best].user;
-	if ((size_t)best + 1 < g_aq_count) {
-		memmove(&g_aq[best], &g_aq[best + 1],
-		        (g_aq_count - (size_t)best - 1) * sizeof(*g_aq));
-	}
-	g_aq_count--; g_aq_pops++;
-	return user;
+	return aq_take((size_t)best).user;
 }
 
 void actionResetActionQueue(SWFAppContext* app_context)
 {
 	(void)app_context;
 	g_aq_count = 0; g_aq_pops++;
+	aq_begin_reorder();
+	memset(g_aq_kind_n, 0, sizeof(g_aq_kind_n));
+	memset(g_aq_pri_n, 0, sizeof(g_aq_pri_n));
+	g_aq_unload_n = 0;
 }
 
 size_t actionActionQueuePending(void)
@@ -823,9 +862,9 @@ void* actionQueueFindUserByKind(ActionQueueKind kind,
 {
 	if (pred == NULL) return NULL;
 	if (kind >= AQ_KIND_COUNT) return NULL;
-	for (size_t i = 0; i < g_aq_count; i++) {
-		if (g_aq[i].kind != kind) continue;
-		if (pred(g_aq[i].user, ctx)) return g_aq[i].user;
+	for (size_t i = aq_first_of_kind((int)kind); i < g_aq_count; i++) {
+		if (aq_at(i)->kind != kind) continue;
+		if (pred(aq_at(i)->user, ctx)) return aq_at(i)->user;
 	}
 	return NULL;
 }
@@ -1037,7 +1076,7 @@ void actionQueueSpriteScript(SWFAppContext* app_context,
 void actionQueueGcForEach(void (*cb)(void* fn, void* user))
 {
 	for (size_t i = 0; i < g_aq_count; i++)
-		cb((void*)g_aq[i].fn, g_aq[i].user);
+		cb((void*)aq_at(i)->fn, aq_at(i)->user);
 }
 
 // Sprite display-list realloc rebase (see swf.h ALIASING RULE): queued
@@ -1052,9 +1091,9 @@ void actionQueueRebaseSpriteObjPayloads(void* old_base, size_t old_bytes,
 	uintptr_t lo = (uintptr_t)old_base;
 	uintptr_t hi = lo + old_bytes;
 	for (size_t i = 0; i < g_aq_count; i++) {
-		if (g_aq[i].fn != aq_dispatch_sprite_script || g_aq[i].user == NULL)
+		if (aq_at(i)->fn != aq_dispatch_sprite_script || aq_at(i)->user == NULL)
 			continue;
-		PendingSpriteScript* p = (PendingSpriteScript*)g_aq[i].user;
+		PendingSpriteScript* p = (PendingSpriteScript*)aq_at(i)->user;
 		uintptr_t v = (uintptr_t)p->ctx_sprite_obj;
 		if (v >= lo && v < hi)
 			p->ctx_sprite_obj = new_base

@@ -35,7 +35,7 @@ static DisplayObject ng_root_display_obj;
 
 void ng_sync_root_display_obj(void)
 {
-	ng_root_display_obj.sprite_display_list = display_list;
+	dlSetList(&ng_root_display_obj, display_list);
 	ng_root_display_obj.sprite_max_depth    = max_depth;
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string.h>
 #include <stackvalue.h>
 
 // Forward declaration for o1heap
@@ -199,7 +200,8 @@ typedef struct DisplayObject
 	// freed through — the buffer is aliased by the CI-mode attachMovie
 	// registration entry AND the attached clip's own standalone display_obj,
 	// and freeing through one alias must not leave the other dangling.
-	struct DisplayObject* sprite_display_list;
+	// Read-only here: written with dlSetList (see below the struct).
+	union { struct DisplayObject* const sprite_display_list; struct DisplayObject* sprite_display_list_rw; };
 	size_t sprite_max_depth;
 	size_t sprite_dl_capacity;
 	size_t sprite_current_frame;
@@ -207,7 +209,7 @@ typedef struct DisplayObject
 	u8 attach_registration;       // CI modes: this entry is ng_attachMovie's REGISTRATION copy of a non-root attached clip in its parent's sprite_display_list (lookup/render alias sharing the clip's child-list buffer). Its timeline is owned by ng_advance_attached_clip_playheads, so the timeline advance walks skip it (else its children double-advance). Cleared by tagPlaceObject2.
 	int sprite_manual_next_frame;  // pending manual frame nav
 	size_t sprite_next_frame;      // target frame
-	char* instance_name;           // from PlaceObject2 HasName (or NULL)
+	union { char* const instance_name; char* instance_name_rw; };  // from PlaceObject2 HasName (or NULL); written with dlSetName
 	u8 instance_name_owned;        // 1 if instance_name was malloc'd (auto-assigned), 0 if pointer to static string
 	// Clip actions (PlaceObject2 HasClipActions)
 	ClipAction* clip_actions;
@@ -401,6 +403,30 @@ typedef struct DisplayObject
 	// assigned by the first snapshot that covers it; 0 = none.
 	u32 ts_sel_id;
 } DisplayObject;
+
+// Two indexes (action.c, "List names" and the clip registry) know which entries
+// have a name and which clips' entries hold a list. So these are the only ways to
+// write DisplayObject's two const fields. The const members also make `*a = *b` a
+// compile error, and the macros below do the same for memcpy onto an entry.
+// Zeroing an entry with memset is allowed: the indexes may know too much, never
+// too little, because every hit is tested again.
+void dlSetName(DisplayObject* e, char* name);
+void dlEntryListChanged(DisplayObject* e);
+static inline void dlSetList(DisplayObject* e, DisplayObject* list)
+{
+	if (e->sprite_display_list == list) return;
+	e->sprite_display_list_rw = list;
+	dlEntryListChanged(e);
+}
+void dlEntryCopy(DisplayObject* dst, const DisplayObject* src);
+void dlGrowChildList(SWFAppContext* app_context, DisplayObject* e, size_t new_cap);
+// Copies the first `n` entries of a list to a new one that no clip points at yet.
+void dlEntriesMove(DisplayObject* dst, const DisplayObject* src, size_t n);
+#if !defined(__cplusplus) && !defined(DL_RAW_COPY)
+void dl_copy_entries_with_dlEntryCopy(void);
+#define memcpy(dst, ...)  _Generic((dst), DisplayObject*: dl_copy_entries_with_dlEntryCopy, default: memcpy)(dst, __VA_ARGS__)
+#define memmove(dst, ...) _Generic((dst), DisplayObject*: dl_copy_entries_with_dlEntryCopy, default: memmove)(dst, __VA_ARGS__)
+#endif
 
 typedef struct KeyState {
 	uint8_t down[256];     // 1 if key currently held (indexed by ASCII/keyCode)
