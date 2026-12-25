@@ -6703,15 +6703,16 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			// s25 w2: a LAYER nested in a filter/blend offscreen (where
 			// is_layered refuses) still isolates its subtree: one child layer
 			// in that offscreen, composited premultiplied-over.
-			if ((obj->blend_mode == 2 || lga_fold_group(obj)) && !obj_filter_routed(obj)
-			    && renderer_begin_child_layer(context, 2))
+			// So does a blend mode in there (graded builds only, else begin refuses).
+			if ((obj->blend_mode == 2 || lga_fold_group(obj) || lga_blend_groups(obj->blend_mode))
+			    && !obj_filter_routed(obj) && renderer_begin_child_layer(context, lga_group_mode(obj)))
 			{
 				int real_layer = (obj->blend_mode == 2);
 				if (real_layer) g_layer_group_depth++;
 				render_single_object(app_context, obj);
 				if (real_layer) g_layer_group_depth--;
 				lga_set_for_entry(obj);   // s27 (w2b: alpha row)
-				renderer_end_child_layer(context, 2);
+				renderer_end_child_layer(context, lga_group_mode(obj));
 				continue;
 			}
 		}

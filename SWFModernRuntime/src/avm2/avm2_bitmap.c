@@ -103,7 +103,6 @@ static uint32_t with_alpha(uint32_t c, uint32_t a)
 	return (c & 0x00FFFFFF) | ((a & 0xFF) << 24);
 }
 
-#ifndef AVM2_BITMAP_KERNELS_ONLY
 // blend_over (Ruffle core/src/bitmap/bitmap_data.rs): self = dest, source on top; both premultiplied.
 //
 // The inverse-alpha factor is `256 - sa` scaled by a >>8, NOT `(255 - sa)/255`.
@@ -234,18 +233,17 @@ static uint32_t blend_complex(int mode, uint32_t dst, uint32_t src)
 // transparent:
 //     alpha:  out = (dst.rgb * src.a,       dst.a * src.a)
 //     erase:  out = (dst.rgb * (1 - src.a), dst.a * (1 - src.a))
-// The (v * f + 127) / 255 rounding is the same 8-bit scale premul() uses, and
-// it is what makes the round trip through unmul()'s FLASH_PREMUL_FACTOR table
-// reproduce Flash byte-for-byte (0xFF224466 -alpha(0x44)-> 0x44224365).
+// Flash cuts the product (visual/blend_modes/layer_alpha and layer_erase; the
+// shaders are render_webgpu.c fs_alpha and fs_erase).
 static uint32_t blend_alpha_erase(uint32_t dst, uint32_t src, int erase)
 {
 	uint32_t sa = CA(src);
 	if (sa == 0) return dst;              // shader `discard`
 	uint32_t f = erase ? 255 - sa : sa;
-	uint32_t r = (CR(dst) * f + 127) / 255;
-	uint32_t g = (CG(dst) * f + 127) / 255;
-	uint32_t b = (CB(dst) * f + 127) / 255;
-	uint32_t a = (CA(dst) * f + 127) / 255;
+	uint32_t r = (CR(dst) * f) / 255;
+	uint32_t g = (CG(dst) * f) / 255;
+	uint32_t b = (CB(dst) * f) / 255;
+	uint32_t a = (CA(dst) * f) / 255;
 	return CMK(r, g, b, a);
 }
 
@@ -259,6 +257,7 @@ static uint32_t blend_mode_apply(int mode, uint32_t dst, uint32_t src)
 	return blend_complex(mode, dst, src);
 }
 
+#ifndef AVM2_BITMAP_KERNELS_ONLY
 // ---------------------------------------------------------------------------
 // SIMD span kernels (perf lever: Seedling's FlashPunk Image.render is a per-frame
 // software blit — bd_copy_pixels/bd_draw were ~5.5% of frame self-time; the hot

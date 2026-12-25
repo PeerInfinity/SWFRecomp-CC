@@ -52,6 +52,11 @@ int avm1_filter_kernels_apply(SWFAppContext* app,
                               int32_t sx, int32_t sy, int32_t sw, int32_t sh,
                               int32_t dx, int32_t dy, const Avm1FilterKernelParams* p);
 
+// BitmapData.draw: one source pixel over (or blended into) one target pixel, both
+// premultiplied. `mode` is the SWF blend id (3 multiply .. 14 hardlight); every id
+// without colour arithmetic of its own paints as normal.
+uint32_t avm1_draw_blend(int mode, uint32_t dst, uint32_t src);
+
 // BitmapData.generateFilterRect: `rect` holds the source edges { x_min, y_min,
 // x_max, y_max } in whole pixels and receives the area the filter affects.
 void avm1_filter_kernels_rect(uint32_t bmp_w, uint32_t bmp_h, int32_t rect[4],

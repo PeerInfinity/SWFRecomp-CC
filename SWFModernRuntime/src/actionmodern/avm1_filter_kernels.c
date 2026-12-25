@@ -57,6 +57,17 @@ void* avm1_fk_alloc(Avm2Context* ctx, uint32_t size)
 	return heap_alloc(ctx->app, size > 0 ? size : 1);
 }
 
+uint32_t avm1_draw_blend(int mode, uint32_t dst, uint32_t src)
+{
+	static const uint8_t bm[15] = {
+		[3] = BM_MULTIPLY, [4] = BM_SCREEN, [5] = BM_LIGHTEN, [6] = BM_DARKEN,
+		[7] = BM_DIFFERENCE, [8] = BM_ADD, [9] = BM_SUBTRACT, [10] = BM_INVERT,
+		[13] = BM_OVERLAY, [14] = BM_HARDLIGHT,
+	};
+	int m = mode >= 0 && mode < 15 ? bm[mode] : BM_NORMAL;
+	return m == BM_NORMAL ? blend_over(dst, src) : blend_mode_apply(m, dst, src);
+}
+
 // The params as an Avm2FilterVal, and the displacement map (if any) as a
 // borrowed bitmap in `map`.
 static void fk_from_params(const Avm1FilterKernelParams* p, Avm2FilterVal* out,

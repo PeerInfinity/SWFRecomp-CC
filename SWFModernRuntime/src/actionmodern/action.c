@@ -17066,25 +17066,22 @@ static uint32_t bd1_opaque_src_alpha(double a_unit, const DrawColorTransform* cx
 	return (uint32_t) a;
 }
 
-// src (opaque RGB) over an opaque target pixel at alpha a (0..254).
-static uint32_t bd1_opaque_over(uint32_t dst, uint32_t src, uint32_t a)
+// The colour `rgb` at alpha a, premultiplied.
+static uint32_t bd1_premul(uint32_t rgb, uint32_t a)
 {
-	uint32_t ia = 255u - a, out = 0xFF000000u;
-	for (int sh = 0; sh <= 16; sh += 8) {
-		uint32_t s = (src >> sh) & 0xFFu, d = (dst >> sh) & 0xFFu;
-		uint32_t c = (s * a + 127u) / 255u + (d * ia + 127u) / 255u;
-		out |= (c > 255u ? 255u : c) << sh;
-	}
+	uint32_t out = a << 24;
+	for (int sh = 0; sh <= 16; sh += 8)
+		out |= ((((rgb >> sh) & 0xFFu) * a + 127u) / 255u) << sh;
 	return out;
 }
 
 // A translucent path's triangles overlap on shared edges and stroke joins, so
 // they are first marked into a coverage byte map (RASTER_TRI's `tri_mark`)
 // and composited once per pixel here; returns NULL (plain overwrite) when the
-// source is opaque or the target is transparent (unchanged paths).
+// source is opaque.
 static uint8_t* bd1_tri_mark_begin(const BitmapDataNative* dest, uint32_t a)
 {
-	if (dest->transparent || a >= 255u) return NULL;
+	if (a >= 255u) return NULL;
 	return (uint8_t*) calloc((size_t) dest->width * dest->height, 1);
 }
 
@@ -17093,10 +17090,11 @@ static void bd1_tri_mark_flush(BitmapDataNative* dest, uint8_t* mark,
                                int dx0, int dy0, int dx1, int dy1)
 {
 	if (mark == NULL) return;
+	const uint32_t src = bd1_premul(color, a), solid = dest->transparent ? 0 : 0xFF000000u;
 	for (int y = dy0; y < dy1; y++)
 		for (int x = dx0; x < dx1; x++) {
 			size_t i = (size_t) y * dest->width + x;
-			if (mark[i]) dest->pixels[i] = bd1_opaque_over(dest->pixels[i], color, a);
+			if (mark[i]) dest->pixels[i] = avm1_draw_blend(0, dest->pixels[i], src) | solid;
 		}
 	free(mark);
 }
@@ -17233,8 +17231,8 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
         } \
     } while (0)
 
-    // s27 w2b: < 255 only for a translucent solid fill/stroke on an opaque
-    // target (bd1_opaque_src_alpha); RASTER_TRI then composites over.
+    // s27 w2b: < 255 only for a translucent solid fill/stroke
+    // (bd1_opaque_src_alpha); RASTER_TRI then composites over.
     uint32_t tri_over_a = 255u;
     uint8_t* tri_mark = NULL;
 
@@ -17280,8 +17278,7 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
                     uint32_t fb = (uint32_t)(fb_d + 0.5);
                     uint32_t fa8 = dest->transparent ? (uint32_t)(fa_d + 0.5) : 0xFF;
                     uint32_t color = (fa8 << 24) | (fr << 16) | (fg << 8) | fb;
-                    tri_over_a = dest->transparent ? 255u
-                        : bd1_opaque_src_alpha(path->fill_a, cx);
+                    tri_over_a = bd1_opaque_src_alpha(path->fill_a, cx);
                     if (stencil_out == NULL)
                         tri_mark = bd1_tri_mark_begin(dest, tri_over_a);
                     for (u32 v = 0; v + 5 < path->fill_vert_count * 2; v += 6) {
@@ -17321,8 +17318,7 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
                 uint32_t lb = (uint32_t)(lb_d + 0.5);
                 uint32_t la8 = dest->transparent ? (uint32_t)(la_d + 0.5) : 0xFF;
                 uint32_t color = (la8 << 24) | (lr << 16) | (lg << 8) | lb;
-                tri_over_a = dest->transparent ? 255u
-                    : bd1_opaque_src_alpha(path->line_a, cx);
+                tri_over_a = bd1_opaque_src_alpha(path->line_a, cx);
                 if (stencil_out == NULL)
                     tri_mark = bd1_tri_mark_begin(dest, tri_over_a);
                 for (u32 v = 0; v + 5 < path->line_vert_count * 2; v += 6) {
@@ -17412,6 +17408,32 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
     }
 }
 
+// The blendMode argument of draw() as a SWF blend id: a name or a number, as
+// MovieClip.blendMode takes them; 0 (normal) for anything else.
+static int bd1_draw_mode(ActionVar* args, u32 arg_count)
+{
+    static const char* const names[] = { "normal", "layer", "multiply", "screen", "lighten", "darken",
+        "difference", "add", "subtract", "invert", "alpha", "erase", "overlay", "hardlight" };
+    if (arg_count < 4) return 0;
+    if (args[3].type == ACTION_STACK_VALUE_F64 || args[3].type == ACTION_STACK_VALUE_F32) {
+        double d = varToDouble(&args[3]);
+        return d >= 1.0 && d < 15.0 ? (int) d : 0;
+    }
+    const uint16_t* u16 = args[3].type == ACTION_STACK_VALUE_STRING ? varGetU16Ptr(&args[3]) : NULL;
+    if (u16 == NULL || args[3].str_size == 0) return 0;
+    char name[64];
+    u16_to_utf8(u16, args[3].str_size, name, sizeof(name));
+    for (int i = 0; i < 14; i++)
+        if (strcmp(name, names[i]) == 0) return i + 1;
+    return 0;
+}
+
+// Modes with colour arithmetic of their own (avm1_draw_blend).
+static int bd1_mode_blends(int mode)
+{
+    return (mode >= 3 && mode <= 10) || mode == 13 || mode == 14;
+}
+
 // Draw: BitmapData.draw(source, matrix, colorTransform, blendMode, clipRect, smooth)
 static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
 {
@@ -17444,6 +17466,10 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
         }
         if (src_mc == NULL) { r = makeF64(-2); return r; }
     }
+    // A matrix given as null or undefined: -4, and nothing is drawn (Flash Player 32,
+    // regression/avm1_draw_blend_modes). Left out, it is the identity.
+    const int no_matrix = arg_count >= 2 && (args[1].type == ACTION_STACK_VALUE_NULL || args[1].type == ACTION_STACK_VALUE_UNDEFINED);
+    if (src_mc != NULL && no_matrix) { r = makeF64(-4); return r; }
 
     // MovieClip source: rasterize the MC's drawing-API paths into the dest bitmap.
     if (src_mc != NULL) {
@@ -17531,9 +17557,22 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
             g_bd1_paint_shift[0] = trunc(mtx) - mtx;
             g_bd1_paint_shift[1] = trunc(mty) - mty;
         }
-        rasterizeMovieClipToBitmap(dest_bmp, src_mc, ma, mb, mcc, md, mtx, mty,
+        // With a blend mode the clip is painted on its own first, then blended.
+        const int mode = bd1_draw_mode(args, arg_count);
+        const size_t n_px = (size_t) dest_bmp->width * (size_t) dest_bmp->height;
+        BitmapDataNative layer = *dest_bmp;
+        layer.transparent = 1;
+        layer.pixels = bd1_mode_blends(mode) && n_px > 0 ? (uint32_t*) calloc(n_px, sizeof(uint32_t)) : NULL;
+        rasterizeMovieClipToBitmap(layer.pixels ? &layer : dest_bmp, src_mc, ma, mb, mcc, md, mtx, mty,
                                    dx0, dy0, dx1, dy1,
                                    stencil_buf, 0, NULL, cx_ptr);
+        if (layer.pixels != NULL) {
+            const uint32_t solid = dest_bmp->transparent ? 0 : 0xFF000000u;
+            for (size_t i = 0; i < n_px; i++)
+                if (layer.pixels[i] >> 24)
+                    dest_bmp->pixels[i] = avm1_draw_blend(mode, dest_bmp->pixels[i], layer.pixels[i]) | solid;
+            free(layer.pixels);
+        }
         g_bd1_paint_shift[0] = g_bd1_paint_shift[1] = 0.0;
         avm2_cpu_raster_set_aa(bd1_prev_aa);
         if (stencil_buf) free(stencil_buf);
@@ -17547,6 +17586,7 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
     BitmapDataNative* src_bmp = getBitmapNative(src_obj);
     if (!src_bmp) { r = makeF64(-2); return r; }
     if (src_bmp->disposed) { r = makeF64(-3); return r; }
+    if (no_matrix) { r = makeF64(-4); return r; }
     r = makeF64(0);   // every remaining path is a (possibly empty) draw
 
     // Extract matrix (arg1) — defaults to identity
@@ -17593,6 +17633,10 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
         if (cy0 + ch0 < dy1) dy1 = cy0 + ch0;
     }
 
+    const int mode = bd1_draw_mode(args, arg_count);
+    if (mode == 11 || mode == 12) return r;   // ALPHA and ERASE of a bitmap paint nothing, as in AVM2
+    const uint32_t solid = dest_bmp->transparent ? 0 : 0xFF000000u;
+
     // Iterate destination pixels and sample from source via inverse matrix
     for (int dy = dy0; dy < dy1; dy++) {
         for (int dx = dx0; dx < dx1; dx++) {
@@ -17603,8 +17647,9 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
             int sy = (int)floor(sy_f);
             if (sx < 0 || sx >= src_bmp->width || sy < 0 || sy >= src_bmp->height) continue;
             uint32_t src_px = src_bmp->pixels[sy * src_bmp->width + sx];
-            if (!dest_bmp->transparent) src_px = src_px | 0xFF000000;
-            dest_bmp->pixels[dy * dest_bmp->width + dx] = src_px;
+            uint32_t* out = &dest_bmp->pixels[dy * dest_bmp->width + dx];
+            if (src_bmp->transparent || bd1_mode_blends(mode)) src_px = avm1_draw_blend(mode, *out, src_px);
+            *out = src_px | solid;
         }
     }
     return r;

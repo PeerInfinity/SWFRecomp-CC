@@ -1078,3 +1078,9 @@ regression/avm1_turned_widths_high                  # plain and hinted, HIGH    
 # s33 w2-stage3d-tail: BitmapData.draw on Flash's 4 x 4 grid (avm2_cpu_raster.c cpu_high_flush).
 # tier=1
 regression/avm2_draw_blurred_brush                  # LOW and HIGH, six blurs      1 cmp
+# s33 w3-blend-levels: the whole-level blend formulas (render_webgpu.c compose, hard_mix, fs_screen, fs_layer), Flash goldens.
+# tier=1
+visual/blend_modes/darken                           # exact                        1 cmp
+visual/blend_modes/screen                           # one channel off              1 cmp
+visual/blend_modes/hardlight                        # both halves of hard_mix      1 cmp
+visual/blend_modes/overlay                          # the same, sides swapped      1 cmp

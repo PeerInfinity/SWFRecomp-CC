@@ -642,7 +642,8 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 // neither, and rounds. So the alpha goes up to a whole level, and the paint's share
 // is what is missing over the colour of the stage (stage matrix [2].z, RGB8;
 // high_put_ground): exact there, at most one level off over anything else.
-// Style bit 31 = the target is a transparent layer: there both are cut.
+// Style bit 31 = the target is a transparent layer: there both are cut, and a paint is
+// stored as c * (a + 1) >> 8 (Flash Player 32, regression/blend_levels_high).
 // A dynamic bitmap (pools 8 and up) is premultiplied: all of it is scaled.
 #define HQS_FS_STAGE "@group(1) @binding(0) var<uniform> hq_stage: mat4x4f;\n"
 #define HQS_FS \
@@ -651,12 +652,18 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 "    if ((in.v_style_type & 0xF0u) == 0x40u && (in.v_style_id >> 16u) >= 8u) { return color * cov; }\n" \
 "    let a = floor(color.a * 255.0 + 0.01) * cov;\n" \
 "    let hq_a = max(select(ceil(a - 0.01), floor(a + 0.01), (in.v_cxform_id & 0x8000000u) != 0u), 1.0);\n" \
+"    let hq_p = floor(color.a * 255.0 + 0.01);\n" \
 "    var hq_c = floor(color.rgb * a + 0.01);\n" \
+"    if ((in.v_style_type & 0xF0u) != 0x40u) { hq_c = floor(floor(round(color.rgb * 255.0) * (hq_p + 1.0) / 256.0) * cov + 0.01); }\n" \
 "    if ((in.v_cxform_id & 0x8000000u) == 0u) {\n" \
 "      let g = vec3f((vec3u(u32(hq_stage[2].z)) >> vec3u(16u, 8u, 0u)) & vec3u(255u));\n" \
 "      hq_c = clamp(floor(color.rgb * a + g * (1.0 - a / 255.0) + 0.01) - round(g * (255.0 - hq_a) / 255.0), vec3f(0.0), vec3f(hq_a));\n" \
 "    }\n" \
 "    color = vec4f(hq_c / hq_a, hq_a / 255.0);\n" \
+"  }\n" \
+"  else if ((in.v_cxform_id & 0x18000000u) == 0x18000000u && color.a > 0.0 && (in.v_style_type & 0xF0u) != 0x40u) {\n" \
+"    let hq_p = floor(color.a * 255.0 + 0.01);\n" \
+"    color = vec4f(floor(round(color.rgb * 255.0) * (hq_p + 1.0) / 256.0) / max(hq_p, 1.0), color.a);\n" \
 "  }\n"
 #else
 #define HQS_VS "  out.v_cxform_id = cxform_id;\n"
@@ -1549,6 +1556,25 @@ static const char* over_wgsl =
 "  let k = vec3u(round(c.rgb * 255.0));\n"
 "  if ((in.v_style_type & 0xF0u) == 0x10u && (in.v_style_type & 0x800u) == 0u) { return flash_over((k * (a + 1u)) >> vec3u(8u), a, in.position); }\n"
 "  return flash_over((k * a + 127u) / 255u, a, in.position);\n"
+"}\n"
+// In a layer, which starts transparent, solid paint is stored as a ramp entry is (Flash
+// Player 32, regression/blend_levels: exact in all ten modes; on the stage it is rounded).
+"@fragment\n"
+"fn fs_over_layer(in: FragmentInput) -> @location(0) vec4f {\n"
+"  let c = shade_main(in);\n"
+"  let a = u32(round(c.a * 255.0));\n"
+"  let k = vec3u(round(c.rgb * 255.0));\n"
+"  if ((in.v_style_type & 0xF0u) == 0x40u) { return flash_over((k * a + 127u) / 255u, a, in.position); }\n"
+"  return flash_over((k * (a + 1u)) >> vec3u(8u), a, in.position);\n"
+"}\n"
+// The same for the blend unit, when no more copies are taken: the ground is rounded.
+"@fragment\n"
+"fn fs_layer_paint(in: FragmentInput) -> @location(0) vec4f {\n"
+"  let c = shade_main(in);\n"
+"  let a = u32(round(c.a * 255.0));\n"
+"  let k = vec3u(round(c.rgb * 255.0));\n"
+"  if ((in.v_style_type & 0xF0u) == 0x40u) { return vec4f(c.rgb * c.a, c.a); }\n"
+"  return vec4f(vec4u((k * (a + 1u)) >> vec3u(8u), a)) / 255.0;\n"
 "}\n"
 "@fragment\n"
 "fn fs_over_premul(in: FragmentInput) -> @location(0) vec4f {\n"
@@ -4095,7 +4121,7 @@ static void over_note_cxform(u32 slot, const float* cx);
 #if OVER_ON
 static struct
 {
-	WGPURenderPipeline pipeline[2][2];   // [premultiplied][stencil test]
+	WGPURenderPipeline pipeline[4][2];   // [straight, premultiplied, straight in a layer, that without a copy][stencil test]
 	WGPUBindGroupLayout bgl;
 	WGPUTexture tex;                     // the copy of the target
 	WGPUBindGroup bg;
@@ -4139,9 +4165,13 @@ static void over_create_pipelines(WebGPURenderContext* ctx, WGPURenderPipelineDe
 	fs.targets = &ct;
 	rp.layout = layout;
 	rp.fragment = &fs;
-	for (int k = 0; k < 4; k++)
+	WGPUBlendState over = {0};
+	over.color = (WGPUBlendComponent){ WGPUBlendOperation_Add, WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha };
+	over.alpha = over.color;
+	for (int k = 0; k < 8; k++)
 	{
-		fs.entryPoint = (k >> 1) ? WGPU_LABEL("fs_over_premul") : WGPU_LABEL("fs_over");
+		ct.blend = (k >> 1) == 3 ? &over : NULL;
+		fs.entryPoint = (k >> 1) == 3 ? WGPU_LABEL("fs_layer_paint") : (k >> 1) == 2 ? WGPU_LABEL("fs_over_layer") : (k >> 1) ? WGPU_LABEL("fs_over_premul") : WGPU_LABEL("fs_over");
 		rp.label = WGPU_LABEL("over_pipeline");
 		rp.depthStencil = (k & 1) ? test : normal;
 		g_over.pipeline[k >> 1][k & 1] = wgpuDeviceCreateRenderPipeline(ctx->device, &rp);
@@ -4153,7 +4183,7 @@ static void over_create_pipelines(WebGPURenderContext* ctx, WGPURenderPipelineDe
 
 static void over_free(void)
 {
-	for (int k = 0; k < 4; k++)
+	for (int k = 0; k < 8; k++)
 		if (g_over.pipeline[k >> 1][k & 1]) wgpuRenderPipelineRelease(g_over.pipeline[k >> 1][k & 1]);
 	if (g_over.bg) wgpuBindGroupRelease(g_over.bg);
 	if (g_over.tex) wgpuTextureRelease(g_over.tex);
@@ -10198,7 +10228,7 @@ typedef struct
 	size_t offset, n;
 	u32 id;
 	const double* k;
-	int kind, own;            // own: the pipeline bound is over_wgsl's
+	int kind, own;            // own: the pipeline bound is over_wgsl's (2 = without a copy)
 	int have[4], dirty[4];    // px boxes: copied; painted since
 } OverDraw;
 
@@ -10208,7 +10238,7 @@ static void over_bind(OverDraw* r, int own)
 	r->own = own;
 	if (own)
 	{
-		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, g_over.pipeline[r->kind - 1][ctx->mask_ref != 0]);
+		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, g_over.pipeline[own == 2 ? 3 : r->kind - 1][ctx->mask_ref != 0]);
 		wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 3, g_over.bg, 0, NULL);
 	}
 	else if (r->kind == 2) bind_premul_pipeline(ctx);
@@ -10224,8 +10254,8 @@ static void over_run(OverDraw* r, size_t a, size_t b, int see)
 	if (box[2] <= box[0] || box[3] <= box[1]) return;   // off the target
 	const int inside = box[0] >= have[0] && box[1] >= have[1] && box[2] <= have[2] && box[3] <= have[3];
 	const int clean = box[0] >= dirty[2] || box[1] >= dirty[3] || box[2] <= dirty[0] || box[3] <= dirty[1];
-	if (see && !(inside && clean) && g_over.copies >= OVER_COPIES_MAX) see = 0;
-	if (see && !(inside && clean))
+	if (see && !(inside && clean) && g_over.copies >= OVER_COPIES_MAX) see = r->kind == 3 && g_over.bg != NULL ? 2 : 0;
+	if (see == 1 && !(inside && clean))
 	{
 		// The first copy serves the whole rest of the draw.
 		over_box(ctx, r->v + a * 4, r->n - a, r->k, have);
@@ -10246,7 +10276,7 @@ static void over_run(OverDraw* r, size_t a, size_t b, int see)
 // render_webgpu_draw_shape's draw, paint by paint; 0 = nothing drawn, nothing changed.
 static int over_draw(WebGPURenderContext* ctx, size_t offset, size_t n, u32 transform_id, u32 cxform_id)
 {
-	const int kind = g_over_kind;
+	const int kind = g_over_kind == 1 && g_pass_view != NULL ? 3 : g_over_kind;
 	if (kind == 0 || !over_on() || ctx->mask_capture_depth > 0) return 0;
 	// An ALPHA child layer has a pipeline of its own (draw_pipeline).
 	if (ctx->child_layer_open > 0 && g_child_layer_mark[ctx->child_layer_open - 1]) return 0;
@@ -12736,12 +12766,18 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 // (0,0,0,0) and draws into with SrcAlpha/OneMinusSrcAlpha — so it comes out
 // PREMULTIPLIED, exactly ruffle's layer surface.
 
-static int blend_mode_is_trivial_layer(u8 m) { return (m == 2 && MSAA_SAMPLES > 1) || m == 4 || m == 8 || m == 9; }
+// SCREEN cuts to a whole level, the blend unit rounds: graded builds use the shader,
+// real-time builds keep the blend unit, which needs no copy of the backdrop.
+#define SCREEN_SHADER EXACT_BLEND
+#define LAYER_SHADER (EXACT_BLEND || MSAA_SAMPLES == 1)   // LAYER, for the same reason
+static int blend_mode_is_trivial_layer(u8 m)
+{
+	return (m == 2 && !LAYER_SHADER) || (m == 4 && !SCREEN_SHADER) || m == 8 || m == 9;
+}
 static int blend_mode_is_complex(u8 m)
 {
-#if MSAA_SAMPLES == 1
-	if (m == 2) return 1;   // LAYER, for its rounding (fs_layer)
-#endif
+	if (m == 2) return LAYER_SHADER;
+	if (m == 4) return SCREEN_SHADER;
 	return m == 3 || m == 5 || m == 6 || m == 7 || m == 10 || m == 13 || m == 14;
 }
 
@@ -12778,11 +12814,15 @@ static const char* blend_shader_wgsl_head =
 	// m (0 = 1), .z > 1.5 = with offset tint.a). All zero = untouched.
 	"struct GroupParams { offset_and_mode: vec4f, tint: vec4f }\n"
 	"@group(0) @binding(3) var<uniform> gparams: GroupParams;\n"
-	"fn group_row(raw: vec4f) -> vec4f {\n"
+	// The layer in whole levels with that row applied, cut: a multiplier alone scales
+	// the premultiplied levels, an offset goes through the plain colour (Flash Player 32,
+	// regression/group_alpha_multiply: 255 at 50 % is 127).
+	"fn group_row(raw: vec4f) -> vec4i {\n"
+	"  let c = round(raw * 255.0);\n"
 	"  let ga = select(1.0, gparams.offset_and_mode.w, gparams.offset_and_mode.w > 0.0);\n"
-	"  let a_row = clamp(raw.a * ga + gparams.tint.a, 0.0, 1.0);\n"
-	"  let rowed = select(vec4f(0.0), raw * (a_row / max(raw.a, 1e-6)), raw.a > 0.0);\n"
-	"  return select(raw * ga, rowed, gparams.offset_and_mode.z > 1.5);\n"
+	"  if (gparams.offset_and_mode.z < 1.5 || c.a == 0.0) { return vec4i(floor(c * ga + 0.004)); }\n"
+	"  let a = clamp(floor(c.a * ga + gparams.tint.a * 255.0 + 0.004), 0.0, 255.0);\n"
+	"  return vec4i(vec4f(floor(round(c.rgb * 255.0 / c.a) * a / 255.0 + 0.004), a));\n"
 	"}\n"
 	"\n"
 	"struct VSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }\n"
@@ -12802,61 +12842,79 @@ static const char* blend_shader_wgsl_head =
 	"  return out;\n"
 	"}\n"
 	"\n"
-	"fn compose(src: vec4f, dst: vec4f, b: vec3f) -> vec4f {\n"
-	"  return vec4f(src.rgb * (1.0 - dst.a) + dst.rgb * (1.0 - src.a) + src.a * dst.a * b,\n"
-	"               src.a + dst.a * (1.0 - src.a));\n"
+	// Flash Player 32 works on whole premultiplied levels, over one common divisor,
+	// and cuts: (s * (255 - da) + d * (255 - sa) + t) / 255, where t stands for
+	// sa * da * B(s / sa, d / da). The CPU twin is avm2_bitmap.c blend_complex_channel.
+	"fn compose(s: vec4i, d: vec4i, t: vec3i) -> vec4f {\n"
+	"  let v = (s.rgb * (255 - d.a) + d.rgb * (255 - s.a) + t) / 255;\n"
+	"  return vec4f(vec4i(clamp(v, vec3i(0), vec3i(255)), s.a + d.a * (255 - s.a) / 255)) / 255.0;\n"
 	"}\n"
-	"fn hard_mix(s: vec3f, d: vec3f, sel: vec3<bool>) -> vec3f {\n"
-	"  return select(vec3f(1.0) - 2.0 * (vec3f(1.0) - d) * (vec3f(1.0) - s), 2.0 * s * d, sel);\n"
+	// The - 1: an exact multiple of 255 comes out one lower.
+	"fn hard_mix(s: vec4i, d: vec4i, sel: vec3<bool>) -> vec3i {\n"
+	"  return select(s.a * d.a - 2 * (d.a - d.rgb) * (s.a - s.rgb) - 1, 2 * s.rgb * d.rgb, sel);\n"
 	"}\n";
 
-// %s = entry-point name, %s = blend function over `s` (src) and `d` (dst)
+// %s = entry-point name, %s = t of compose() over the levels `s` (src) and `d` (dst)
 static const char* blend_shader_wgsl_frag =
 	"@fragment fn %s(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  let dst = textureSample(parent_tex, tex_samp, uv);\n"
-	"  let src = group_row(textureSample(current_tex, tex_samp, uv));\n"
-	"  if (src.a > 0.0) {\n"
-	"    if (dst.a > 0.0) {\n"
-	"      let s = src.rgb / src.a;\n"
-	"      let d = dst.rgb / dst.a;\n"
-	"      return " HQM_MIX("compose(src, dst, %s)") ";\n"
-	"    } else {\n"
-	"      return " HQM_CUT("src") ";\n"
-	"    }\n"
-	"  } else {\n"
-	"    discard;\n"
-	"  }\n"
-	"  return dst;\n"
+	"  let s = group_row(textureSample(current_tex, tex_samp, uv));\n"
+	"  if (s.a <= 0) { discard; }\n"
+	"  let d = vec4i(round(dst * 255.0));\n"
+	"  return " HQM_MIX("compose(s, d, %s)") ";\n"
 	"}\n";
 
-#if MSAA_SAMPLES == 1
-// A LAYER group over the stage in Flash's integers: src + dst * (256 - a) / 256
-// rounded down, the backdrop never rounded up (visual/blend_modes/layer_alpha,
-// Flash golden: fixed-function blending left up to 3 levels too much). Checked at
-// quality=LOW only.
+#if LAYER_SHADER
+// The groups in Flash's integers. A LAYER over what is below it: s + (d * (256 - a) >> 8),
+// so the backdrop is never rounded up (visual/blend_modes/layer_alpha, Flash golden:
+// fixed-function blending left up to 3 levels too much). An ALPHA or ERASE child
+// scales the group by its own alpha, cut (layer_alpha and layer_erase); where it painted nothing the group is kept
+// (fs_alpha: paint of alpha 0 counts, fs_alpha_mark marked it in red).
 static const char* blend_layer_wgsl_frag =
 	"@fragment fn fs_layer(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  let dst = textureSample(parent_tex, tex_samp, uv);\n"
-	"  let src = group_row(textureSample(current_tex, tex_samp, uv));\n"
-	"  if (src.a <= 0.0) { discard; }\n"
-	"  let s = floor(src * 255.0 + 0.5);\n"
-	"  let d = floor(dst * 255.0 + 0.5);\n"
-	"  return (s + floor(d * (256.0 - s.a) / 256.0)) / 255.0;\n"
+	"  let s = group_row(textureSample(current_tex, tex_samp, uv));\n"
+	"  if (s.a <= 0) { discard; }\n"
+	"  let d = vec4i(round(dst * 255.0));\n"
+	"  return " HQM_MIX("vec4f(s + d * (256 - s.a) / 256) / 255.0") ";\n"
+	"}\n"
+	"@fragment fn fs_alpha(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+	"  let dst = textureSample(parent_tex, tex_samp, uv);\n"
+	"  let c = textureSample(current_tex, tex_samp, uv);\n"
+	"  if (c.a <= 0.0 && c.r <= 0.0) { discard; }\n"
+	"  let d = vec4i(round(dst * 255.0));\n"
+	"  let f = i32(round(c.a * 255.0));\n"
+	"  return " HQM_MIX("vec4f(d * f / 255) / 255.0") ";\n"
+	"}\n"
+	"@fragment fn fs_erase(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+	"  let dst = textureSample(parent_tex, tex_samp, uv);\n"
+	"  let c = textureSample(current_tex, tex_samp, uv);\n"
+	"  if (c.a <= 0.0) { discard; }\n"
+	"  let d = vec4i(round(dst * 255.0));\n"
+	"  let f = 255 - i32(round(c.a * 255.0));\n"
+	"  return " HQM_MIX("vec4f(d * f / 255) / 255.0") ";\n"
 	"}\n";
 #endif
 
 typedef struct { u8 mode; const char* entry; const char* func; } BlendShaderDef;
 
 static const BlendShaderDef blend_shader_defs[] = {
-	{  3, "fs_multiply",   "s * d" },
-	{  5, "fs_lighten",    "max(s, d)" },
-	{  6, "fs_darken",     "min(s, d)" },
-	{  7, "fs_difference", "abs(d - s)" },
-	{ 10, "fs_invert",     "vec3f(1.0) - d" },
-	{ 13, "fs_overlay",    "hard_mix(s, d, d <= vec3f(0.5))" },
-	{ 14, "fs_hardlight",  "hard_mix(s, d, s <= vec3f(0.5))" },
-#if MSAA_SAMPLES == 1
+	{  3, "fs_multiply",   "s.rgb * d.rgb" },
+	{  5, "fs_lighten",    "max(s.rgb * d.a, d.rgb * s.a)" },
+	{  6, "fs_darken",     "min(s.rgb * d.a, d.rgb * s.a)" },
+	{  7, "fs_difference", "abs(s.rgb * d.a - d.rgb * s.a)" },
+	{ 10, "fs_invert",     "(d.a - d.rgb) * s.a + (s.a - s.rgb) * (255 - d.a)" },
+	{ 13, "fs_overlay",    "hard_mix(s, d, 2 * d.rgb <= vec3i(d.a))" },
+	{ 14, "fs_hardlight",  "hard_mix(s, d, 2 * s.rgb <= vec3i(s.a))" },
+#if SCREEN_SHADER
+	{  4, "fs_screen",     "s.rgb * (d.a - d.rgb) + d.rgb * s.a" },
+#endif
+#if LAYER_SHADER
 	{  2, "fs_layer",      NULL },
+#endif
+#if EXACT_BLEND
+	{ 11, "fs_alpha",      NULL },
+	{ 12, "fs_erase",      NULL },
 #endif
 };
 #define BLEND_SHADER_COUNT ((int)(sizeof(blend_shader_defs) / sizeof(blend_shader_defs[0])))
@@ -12953,7 +13011,10 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 			bs.color.dstFactor = trivial[i].dst;
 			bs.color.operation = trivial[i].op;
 			bs.alpha.srcFactor = WGPUBlendFactor_One;
-			bs.alpha.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
+			// The alphas of ADD and SUBTRACT add up (avm2_bitmap.c blend_add); it
+			// shows inside a LAYER only.
+			bs.alpha.dstFactor = trivial[i].mode == 8 || trivial[i].mode == 9
+				? WGPUBlendFactor_One : WGPUBlendFactor_OneMinusSrcAlpha;
 			bs.alpha.operation = WGPUBlendOperation_Add;
 			ct.blend = &bs;
 			rpd.label = WGPU_LABEL(trivial[i].label);
@@ -13000,7 +13061,7 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 		for (int i = 0; i < BLEND_SHADER_COUNT; i++)
 			cap += strlen(blend_shader_wgsl_frag) + strlen(blend_shader_defs[i].entry)
 			     + (blend_shader_defs[i].func ? strlen(blend_shader_defs[i].func) : 0) + 8;
-#if MSAA_SAMPLES == 1
+#if LAYER_SHADER
 		cap += strlen(blend_layer_wgsl_frag);
 #endif
 		char* src = (char*) malloc(cap);
@@ -13009,7 +13070,7 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 			if (blend_shader_defs[i].func)
 				len += (size_t) snprintf(src + len, cap - len, blend_shader_wgsl_frag,
 					blend_shader_defs[i].entry, blend_shader_defs[i].func);
-#if MSAA_SAMPLES == 1
+#if LAYER_SHADER
 		len += (size_t) snprintf(src + len, cap - len, "%s", blend_layer_wgsl_frag);
 #endif
 
@@ -13379,9 +13440,54 @@ static void child_layer_swap(WebGPURenderContext* ctx, int level)
 	CHILD_SWAP(WGPUTextureView, ctx->filter_ds_view, cs->ds_view);
 }
 
+#if EXACT_BLEND
+// The group a child layer goes into, copied for the shaders that need to read it.
+static WGPUTexture g_child_under_tex;
+static WGPUTextureView g_child_under_view;
+static WGPUDevice g_child_under_dev;
+static u32 g_child_under_w, g_child_under_h;
+static int child_under_copy(WebGPURenderContext* ctx)
+{
+	const u32 w = (u32) ctx->width, h = (u32) ctx->height;
+	if (g_child_under_tex != NULL && (g_child_under_dev != ctx->device || g_child_under_w != w || g_child_under_h != h))
+	{
+		wgpuTextureViewRelease(g_child_under_view);
+		wgpuTextureRelease(g_child_under_tex);
+		g_child_under_tex = NULL;
+	}
+	if (g_child_under_tex == NULL)
+	{
+		WGPUTextureDescriptor td = {0};
+		td.label = WGPU_LABEL("child_under");
+		td.dimension = WGPUTextureDimension_2D;
+		td.size = (WGPUExtent3D){w, h, 1};
+		td.format = ctx->surface_format;
+		td.mipLevelCount = 1;
+		td.sampleCount = 1;
+		td.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
+		g_child_under_tex = wgpuDeviceCreateTexture(ctx->device, &td);
+		if (g_child_under_tex == NULL) return 0;
+		g_child_under_view = wgpuTextureCreateView(g_child_under_tex, NULL);
+		g_child_under_dev = ctx->device;
+		g_child_under_w = w;
+		g_child_under_h = h;
+	}
+	WGPUTexelCopyTextureInfo src = {0}, dst = {0};
+	src.texture = ctx->filter_tex_a;
+	src.aspect = WGPUTextureAspect_All;
+	dst.texture = g_child_under_tex;
+	dst.aspect = WGPUTextureAspect_All;
+	const WGPUExtent3D extent = {w, h, 1};
+	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	return 1;
+}
+#endif
+
 int render_webgpu_begin_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 {
 	if (!ctx->renderer_ok || ctx->render_pass == NULL) return 0;
+	if (!EXACT_BLEND && blend_mode != 2 && blend_mode != 11 && blend_mode != 12) return 0;   // needs a copy of the group
+	if (blend_mode > 14) return 0;   // no pipeline: the tables end at HARDLIGHT
 	int level = ctx->child_layer_open;
 	// The open offscreen must be the outermost one or a child layer of ours:
 	// any other nesting (a filter/blend offscreen opened INSIDE a child layer)
@@ -13412,6 +13518,9 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	int level = --ctx->child_layer_open;
 	render_webgpu_end_offscreen_pass(ctx);      // offscreen_depth -> parent; un-parks clip
 	child_layer_swap(ctx, level);
+#if EXACT_BLEND
+	const int exact = child_under_copy(ctx);
+#endif
 
 	// Resume the parent offscreen (its colour AND its stencil: begin_offscreen
 	// stores the stencil so a clip open around this child survives the break).
@@ -13454,7 +13563,7 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	// blend_layer_pipeline[2] (composite_wgsl, which reads params.w): the
 	// same premultiplied-over blend, layout and stencil as child_layer_over.
 	WGPURenderPipeline pl = ctx->child_layer_pipeline[k];
-	if (k == 2 && group_row_active(group_alpha, group_off)
+	if (blend_mode != 11 && blend_mode != 12 && group_row_active(group_alpha, group_off)
 	    && ctx->blend_layer_pipeline[2] != NULL)
 	{
 		group_alpha_row_params(ctx, group_alpha, group_off, &e[2]);
@@ -13464,6 +13573,20 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	bd.layout = ctx->composite_bgl;
 	bd.entryCount = 3;
 	bd.entries = e;
+#if EXACT_BLEND
+	WGPUBindGroupEntry x[4] = {0};   // blend_shader_wgsl's layout: the group as it was, the child
+	if (blend_mode == 8 || blend_mode == 9) pl = ctx->blend_layer_pipeline[blend_mode];   // the blend unit is exact
+	else if (exact && ctx->blend_shader_pipeline[blend_mode] != NULL)
+	{
+		x[0].binding = 0;
+		x[0].textureView = g_child_under_view;
+		for (int i = 0; i < 3; i++) { x[i + 1] = e[i]; x[i + 1].binding = (u32) i + 1; }
+		bd.layout = ctx->blend_shader_bgl;
+		bd.entryCount = 4;
+		bd.entries = x;
+		pl = ctx->blend_shader_pipeline[blend_mode];
+	}
+#endif
 	WGPUBindGroup bg = wgpuDeviceCreateBindGroup(ctx->device, &bd);
 	if (bg != NULL && pl != NULL)
 	{

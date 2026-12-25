@@ -24739,20 +24739,21 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 			renderer_composite_blend(context, bm,
 				renderer_clip_ref(context) > 0 ? 1 : 0);
 		}
-		else if ((bm == 11 || bm == 12 || (bm == 2 && ext->filter_count == 0))
+		else if ((bm == 11 || bm == 12 || ext->filter_count == 0)
 		         && renderer_begin_child_layer(context, (u8) bm))
 		{
 			// s25 w2 exact layer groups (tag.c render_display_list twin): an
 			// ALPHA / ERASE node inside a group, or a LAYER nested in a
 			// filter/blend offscreen, renders into its own child layer and
-			// composites once (alpha/erase.wgsl, or premultiplied over).
+			// composites once (alpha/erase.wgsl, or premultiplied over). So does
+			// any other mode in there (graded builds only, else begin refuses).
 			float lga = 1.0f, lga_o = 0.0f;
-			if (bm == 2)
+			if (bm != 11 && bm != 12)
 			{
-				g_avm2_layer_group_depth++;
+				if (bm == 2) g_avm2_layer_group_depth++;
 				lga = avm2_render_layer_group(ctx, obj, ext, parent_world,
 					parent_alpha, parent_cx, &lga_o);   // s27 transparency group
-				g_avm2_layer_group_depth--;
+				if (bm == 2) g_avm2_layer_group_depth--;
 			}
 			else
 				avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
