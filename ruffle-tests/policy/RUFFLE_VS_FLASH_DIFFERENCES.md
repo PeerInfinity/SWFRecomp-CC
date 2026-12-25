@@ -2370,6 +2370,7 @@ Captures: Flash Player 32, Linux and Windows, at each test's own quality:
   the outer composite floors. An inner glow blurs the inverted alpha. A bevel reads the blurred alpha at 1/256 px.
 - **A filtered object at quality LOW** (`drop_shadow_angles`) is rasterised in its own bitmap, placed at its translation rounded to whole pixels, ties
   to even, and laid over the stage with `src + (dst * (256 - alpha) >> 8)` (`from_shumway/acid/acid-filter`).
+  A span end that ties goes to the even column of that bitmap, whose left edge is an odd number of px from the object.
 - **A group alpha on a filtered bitmap** is `c * floor(256 * alpha) >> 8` (`empty_child_filter_bounds`; its golden is Flash's).
 
 ## s32 Expected outputs replaced by a ruling (⚖ the maintainer 2026-12-24)

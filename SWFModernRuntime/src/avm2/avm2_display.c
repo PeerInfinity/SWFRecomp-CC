@@ -23401,7 +23401,7 @@ static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
 	{
 		// Flash LOW: the object's own translation, rounded to whole px (tag.c
 		// cab_snap_delta), and the raster in the bitmap's own frame.
-		Mat own = ext_matrix(ext);
+		Mat own = avm2_drawn_matrix(obj, ext);
 		Mat w = mat_mul(parent_world, &own);
 		const double q = 20.0 / (context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0);
 		const double x = w.tx / q, y = w.ty / q;

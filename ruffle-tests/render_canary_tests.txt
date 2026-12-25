@@ -1017,3 +1017,6 @@ regression/lowq_scrollrect_crop                     # AVM1 scrollRect crop      
 # s32 w4-high-raster: fills and strokes at HIGH.
 # tier=1
 avm2/graphics_draw_triangles                        # hqs_fill                      1 cmp
+# s32 w2-filters: column ties in a filtered object's own bitmap, LOW (render_webgpu.c g_filter_surface).
+# tier=1
+from_shumway/acid/acid-filter                       # exact against Flash Player 32  1 cmp

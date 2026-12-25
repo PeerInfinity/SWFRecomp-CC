@@ -6105,16 +6105,18 @@ static void lowq_cab_unsnap(const WebGPURenderContext* ctx, u32 transform_id, do
 	k[5] += 0.5 * (double) ctx->height * ((double) p[1] * dx + (double) p[5] * dy);
 }
 
-// Flash rasterises a filtered object into its own bitmap, whose origin is a
-// whole number of px from the object's rounded translation. Two parts of the
-// raster depend on that frame, not on the stage's:
-//   - the point arithmetic: a tie goes to even in the BITMAP's coordinates, and
-//     a curve is walked in float from there (lqs_bent). The bitmap's margin
-//     does not show (even margins of 0 to 24 px give the same pixels);
+// Flash rasterises a filtered object into its own bitmap, and two parts of the
+// raster depend on that bitmap, not on the stage:
+//   - a span end that ties goes to the even column of the BITMAP, whose left edge
+//     is an odd number of px from the object's rounded translation. Only the
+//     parity shows (origins of -1, 1, 3, 21 and 257 px give the same pixels). Odd
+//     in all eight rows tried, the object's left edge at 0 or at -0.5 px, blurs of
+//     5 to 50 px. No row shows a parity in y;
 //   - the bitmap is one band: a curve is not entered again at the stage's 16
-//     strips.
-// Flash Player 32 LOW, visual/filters/drop_shadow_angles: five copies of one
-// shape at translations of both parities are the same pixels.
+//     strips (with strips: 456 and 483 wrong px for 245).
+// Flash Player 32 LOW, wrong px with an even and an odd origin:
+// visual/filters/drop_shadow_angles 1,168 and 245, bevel 4,541 and 2,380,
+// from_shumway/acid/acid-filter 8 and 0.
 static FilterSurface g_filter_surface;   // on = 0: the stage's own frame
 #endif
 
@@ -6135,7 +6137,7 @@ FilterSurface render_webgpu_filter_surface_at(double x, double y)
 #if MSAA_SAMPLES == 1
 	if (fabs(x) < 1.0e6 && fabs(y) < 1.0e6)
 	{
-		s.on = 1; s.x = (int) lqs_rhe(x); s.y = (int) lqs_rhe(y);
+		s.on = 1; s.x = (int) lqs_rhe(x) - 1; s.y = (int) lqs_rhe(y);
 	}
 #else
 	(void) x; (void) y;
@@ -11016,7 +11018,7 @@ void render_webgpu_resume_pass_filtered(WebGPURenderContext* ctx)
 {
 #if MSAA_SAMPLES == 1
 	if (ctx->renderer_ok && ctx->render_pass == NULL && ctx->offscreen_depth == 0
-	    && g_nested_filter_level < 0 && ctx->main_color_texture != NULL)
+	    && g_nested_filter_level < 0 && !turned_layer_open() && ctx->main_color_texture != NULL)
 	{
 		pad_finish(ctx);
 		render_webgpu_ensure_filter_resources(ctx);
@@ -12545,6 +12547,7 @@ static struct
 	u32 mask_ref;
 	int mask_capture_depth;
 	int filters, offscreen_depth, child_layer_open, nested_level, filter_pad;
+	FilterSurface surface;
 } g_turned;
 
 static void turned_layers_new_frame(void)
@@ -12921,6 +12924,11 @@ int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u
 
 	render_webgpu_suspend_pass(ctx);
 	g_turned.open = l;
+#if MSAA_SAMPLES == 1
+	// Painted in the bitmap's own frame, not in that of a filtered parent.
+	g_turned.surface = g_filter_surface;
+	g_filter_surface.on = 0;
+#endif
 	g_turned.filters = filters;
 	g_turned.offscreen_depth = ctx->offscreen_depth;
 	g_turned.width = ctx->width;
@@ -13010,6 +13018,9 @@ void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world
 	TurnedLayer* l = g_turned.open;
 	if (l == NULL) return;
 	g_turned.open = NULL;
+#if MSAA_SAMPLES == 1
+	g_filter_surface = g_turned.surface;
+#endif
 	render_webgpu_suspend_pass(ctx);
 	ctx->width = g_turned.width;
 	ctx->height = g_turned.height;
