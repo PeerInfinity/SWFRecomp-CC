@@ -58872,14 +58872,12 @@ check_special_vars:
 				// changed g_current_context, use the saved pre-SetTarget context.
 				extern MovieClip root_movieclip;
 				MovieClip* ctx = g_base_clip;
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				if (ctx == NULL) {
 					extern int g_settarget_context_changed;
 					extern MovieClip* g_settarget_saved_context;
 					if (g_settarget_context_changed && g_settarget_saved_context != NULL)
 						ctx = g_settarget_saved_context;
 				}
-#endif
 				if (ctx == NULL) ctx = g_current_context;
 				if (ctx == NULL) ctx = &root_movieclip;
 				PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)ctx);
@@ -70861,19 +70859,13 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 					PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &dy)); return;
 				} }
 			if (strcasecmp(prop_name, "_xscale") == 0) {
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				syncTransformIfNeeded(mc);
-#endif
 				double v = mcReadScaleRotation(mc, 4); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(prop_name, "_yscale") == 0) {
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				syncTransformIfNeeded(mc);
-#endif
 				double v = mcReadScaleRotation(mc, 8); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(prop_name, "_rotation") == 0) {
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				syncTransformIfNeeded(mc);
-#endif
 				double v = mcReadScaleRotation(mc, 16); PUSH(ACTION_STACK_VALUE_F64, VAL(u64, &v)); return; }
 			if (strcasecmp(prop_name, "_alpha") == 0) { float v = mcReadAlpha(mc); PUSH(ACTION_STACK_VALUE_F32, VAL(u32, &v)); return; }
 			if (strcasecmp(prop_name, "_visible") == 0) { u64 v = mc->visible ? 1 : 0; PUSH(ACTION_STACK_VALUE_BOOLEAN, v); return; }
