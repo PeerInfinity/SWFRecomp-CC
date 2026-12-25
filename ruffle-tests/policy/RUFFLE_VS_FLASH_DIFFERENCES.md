@@ -2691,3 +2691,14 @@ Flash has two ways to walk an edge, and it picks one by the version of the movie
 - **Not matched:** the alignment zones themselves (`acid-text-4` stands half a pixel further right in Flash); levels at corners and in curves, up to 25 of 255: Flash samples a stored distance field.
 - **Unverified:** how the place of a text object is rounded at LOW between .40 and .45 px (from three rows); above which size "advanced" text is aliased (not up to 144 px); the medium and thick ramps in AVM1; `_alpha` of a clip around a field, and of the box of a field.
 - **Decision:** match Flash.
+
+## s33 Variables of AVM1 text fields (2026-12-25)
+
+What a field bound to a variable shows, where Ruffle's source (`406411b25`) says something else. Ruffle itself was not run.
+
+- **`addProperty` on the variable:** Flash Player 32 writes `undefined` to it, so the field reads "undefined" in SWF 8 and is empty in SWF 6; the getter is not asked for the field. Ruffle's `add_property` tells the field nothing, which leaves the old text. Pinned by `regression/avm1_field_variable_values_v6` and `_v8`, case `getter`.
+- **A clip that a script makes in a later frame than the field:** a field that was never bound stays unbound (`regression/avm1_edittext_path_variable_scope`, `s.t5.text=L`). Ruffle binds it on the next frame (`bind_variables`).
+- **A field without "use outlines"** draws with the font of the machine as long as its `embedFonts` is false, and with the embedded glyphs once a script sets it, also when that comes later. Capture `avm1_field_outlines`; no fixture, because the picture depends on the installed fonts.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-field-variables/`.
+- **Unverified:** a clip that the timeline places in a later frame than a field naming its variable. Ours binds it, as Ruffle does.
+- **Decision:** match Flash, except for the device font (see `NO_GO_REGISTER.md` on device fonts), where the embedded glyphs stand in.

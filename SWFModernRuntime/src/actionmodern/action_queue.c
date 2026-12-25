@@ -1017,9 +1017,16 @@ static void aq_dispatch_script(SWFAppContext* app_context, void* user)
 	PendingScript* p = (PendingScript*)user;
 	MovieClip* saved_script_clip = g_aq_script_clip;
 	g_aq_script_clip = actionChildMovieAdvancing();
+	// A script of a loaded movie's own timeline: tellTarget("") comes back to that movie,
+	// not to the root (FP32, regression/avm1_field_variable_loaded).
+	extern void actionSetBaseClip(MovieClip* mc);
+	extern MovieClip* actionGetBaseClip(void);
+	MovieClip* saved_base = actionGetBaseClip();
+	if (saved_base == NULL && g_aq_script_clip != NULL) actionSetBaseClip(g_aq_script_clip);
 	g_aq_script_depth++;
 	if (p && p->fn) p->fn(app_context);
 	g_aq_script_depth--;
+	actionSetBaseClip(saved_base);
 	g_aq_script_clip = saved_script_clip;
 	free(p);
 }

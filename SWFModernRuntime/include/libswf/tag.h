@@ -488,25 +488,12 @@ int ng_localBoundsOfDL(DisplayObject* dl, size_t dl_max,
 // TextField variable binding — called from tag_stubs.c at placement time
 void actionInitTextFieldVariable(SWFAppContext* app_context, const char* var_name, const char* init_text);
 
-// Phase B (textfield-variable-binding-plan.md): try to bind a placed
-// TextField's variable to its parent's scope.
-//   set_initial_value=1: at placement / wrapper creation. Initial-value
-//     direction matches Flash: variable wins if defined, else TF.text seeds
-//     the variable.
-//   set_initial_value=0: retry from the unbound queue (variable was already
-//     handled when the TF was first queued; just confirm the path resolves).
-// Returns 1 if binding resolved (or no variable to bind); 0 if the path
-// can't be resolved yet (caller queues the TF for retry).
-int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc, int set_initial_value);
-
-// Retry every TF in the unbound queue. Drains those whose path now resolves.
-// Called per-tick from the frame loop, mirroring Ruffle's bind_variables
-// invocation from MovieClip::run_frame_avm1.
-int actionRetryUnboundTextFields(SWFAppContext* app_context);
-
-// Push a TF MC onto the unbound queue (called from placement when the bind
-// path can't be resolved yet). Idempotent.
+// Bind a placed text field to the variable its tag names. 1: bound, or it names none.
+// 0: there is no such clip yet; hand the field to actionUnboundTextFieldsPush, and the clip
+// that comes to stand there takes it when the variable is written.
+int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc);
 void actionUnboundTextFieldsPush(MovieClip* mc);
+void actionBindWaitingTextFields(void);
 
 // Drop a freed/unloaded MC from the unbound queue (called from MC destruction
 // sites to avoid retrying dangling pointers).
@@ -516,7 +503,7 @@ void actionUnboundTextFieldsDrop(MovieClip* mc);
 // actionRegisterTextFieldBinding records (tf, var_name) on the container;
 // actionNotifyPropertyChange propagates a property write to bound TFs;
 // actionUnregisterTextFieldBindings drains all bindings on container unload
-// (and pushes the TFs back to the unbound retry queue).
+// (and pushes the TFs back to the waiting fields).
 void actionRegisterTextFieldBinding(MovieClip* container, MovieClip* tf_mc, const char* variable_name);
 int  actionNotifyPropertyChange(SWFAppContext* app_context, MovieClip* container,
 	const char* prop_name, u32 prop_name_len, ActionVar* value);

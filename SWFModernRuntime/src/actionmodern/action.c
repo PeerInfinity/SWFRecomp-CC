@@ -27203,6 +27203,8 @@ void mcSetDepth(MovieClip* mc, int depth)
 {
 	const int was_dead = mc->depth == INT_MIN;
 	mc->depth_rw = depth;
+	// A clip that is gone lets go of the text fields its variables were shown in.
+	if (depth == INT_MIN && mc->avm1_text_field_bindings != NULL) actionUnregisterTextFieldBindings(mc);
 	g_clip_links_gen++;
 	if (mc->cache_slot == 0) return;
 	crLinkDepth(mc->cache_slot - 1);
@@ -27887,6 +27889,8 @@ static size_t extractTextFieldParams(SWFAppContext* app_context, MovieClip* mc,
 	int* out_word_wrap, int* out_field_width_twips,
 	int* out_left_margin_twips, int* out_right_margin_twips, int* out_indent_twips);
 static void applyAutoSize(SWFAppContext* app_context, MovieClip* mc, int skip_if_empty);
+static void tf_snf_apply_pending(SWFAppContext* app_context, MovieClip* mc, int full);
+static int tf_ps_text_assign(MovieClip* mc, const ActionVar* value);
 static int tf_embedded_font_missing(MovieClip* mc, u16 font_id);
 static size_t tf_drop_missing_runs(MovieClip* mc, char* utf8, size_t len);
 static void tf_note_font_style(SWFAppContext* app_context, MovieClip* mc, int missing);
@@ -28053,32 +28057,44 @@ static int mc_is_nonscriptable_shape(MovieClip* mc) {
 	return !ng_isScriptableChar(cid);
 }
 
-// Unbound-TextField retry queue. Mirrors Ruffle's
-// `context.unbound_text_fields: Vec<EditText>` (core/src/context.rs). When a
-// TF placement attempts to bind a path variable whose container path can't yet
-// be resolved (e.g. `_root.mc.var` placed before `mc`), the TF MC is pushed
-// here; actionRetryUnboundTextFields() retries each entry per tick and removes
-// the ones that bind successfully. Fixed-size array — empirically 64 entries
-// covers every test we've seen with cross-clip path bindings.
+// Fields that wait for the clip their variable names. The clip takes the field when the variable is
+// written (tfBindWaiting). Flash Player 32 binds
+//  - a field placed before its clip in the same frame (from_gnash/misc-ming.all/DefineEditTextVariableNameTest);
+//  - a field whose clip went away and was put back later (avm1/textfield_variable);
+// and not a field whose clip a script makes in a later frame (regression/avm1_edittext_path_variable_scope, t5).
+// Not measured: the timeline placing the clip in a later frame, which binds here as in Ruffle.
+// A full queue drops the field.
 #define UNBOUND_TF_MAX 64
 static MovieClip* g_unbound_textfields[UNBOUND_TF_MAX];
 static int g_unbound_textfield_count;
+static char* g_unbound_textfield_vars[UNBOUND_TF_MAX];
+enum { TF_WAIT_FRAME, TF_WAIT_PLACED, TF_WAIT_ANY };
+static int g_unbound_textfield_wait[UNBOUND_TF_MAX];   // any clip: in the field's first frame, or once it was bound
 
-static void unbound_tf_push(MovieClip* mc)
+// Takes over `var_name`.
+static void unbound_tf_push(MovieClip* mc, char* var_name, int wait)
 {
-	if (mc == NULL) return;
-	for (int i = 0; i < g_unbound_textfield_count; i++) {
-		if (g_unbound_textfields[i] == mc) return;  // already queued
+	int i = 0;
+	while (i < g_unbound_textfield_count && g_unbound_textfields[i] != mc) i++;
+	if (mc == NULL || var_name == NULL || i >= UNBOUND_TF_MAX) { free(var_name); return; }
+	if (i == g_unbound_textfield_count) {
+		g_unbound_textfields[i] = mc;
+		g_unbound_textfield_count++;
+	} else {
+		free(g_unbound_textfield_vars[i]);
 	}
-	if (g_unbound_textfield_count < UNBOUND_TF_MAX)
-		g_unbound_textfields[g_unbound_textfield_count++] = mc;
+	g_unbound_textfield_vars[i] = var_name;
+	g_unbound_textfield_wait[i] = wait;
 }
 
 static void unbound_tf_remove_at(int idx)
 {
 	if (idx < 0 || idx >= g_unbound_textfield_count) return;
-	// Swap-remove (order doesn't matter for retry semantics).
+	// Swap-remove (the order does not matter).
+	free(g_unbound_textfield_vars[idx]);
 	g_unbound_textfields[idx] = g_unbound_textfields[g_unbound_textfield_count - 1];
+	g_unbound_textfield_vars[idx] = g_unbound_textfield_vars[g_unbound_textfield_count - 1];
+	g_unbound_textfield_wait[idx] = g_unbound_textfield_wait[g_unbound_textfield_count - 1];
 	g_unbound_textfield_count--;
 }
 
@@ -28092,10 +28108,11 @@ void actionUnboundTextFieldsDrop(MovieClip* mc)
 	}
 }
 
-// Push a TF MC onto the unbound queue. Idempotent (won't add a duplicate).
+// A field whose DefineEditText names a variable of a clip that is not there yet.
 void actionUnboundTextFieldsPush(MovieClip* mc)
 {
-	unbound_tf_push(mc);
+	const char* var_name = mc != NULL && mc->ng_textfield_idx >= 0 ? ng_getTextFieldVariableName(mc->ng_textfield_idx) : NULL;
+	if (var_name != NULL) unbound_tf_push(mc, strdup(var_name), TF_WAIT_FRAME);
 }
 
 // ---------------------------------------------------------------------------
@@ -28154,9 +28171,11 @@ void actionUnregisterTextFieldBindings(MovieClip* container)
 	if (container == NULL || container->avm1_text_field_bindings == NULL) return;
 	for (u16 i = 0; i < container->avm1_text_field_binding_count; i++) {
 		MovieClip* tf_mc = container->avm1_text_field_bindings[i].text_field;
-		free(container->avm1_text_field_bindings[i].variable_name);
+		char* var_name = container->avm1_text_field_bindings[i].variable_name;
 		container->avm1_text_field_bindings[i].variable_name = NULL;
-		if (tf_mc != NULL) unbound_tf_push(tf_mc);
+		// A plain name is a variable of the clip the field stands in, and goes with it.
+		if (var_name != NULL && strpbrk(var_name, ".:") != NULL) unbound_tf_push(tf_mc, var_name, TF_WAIT_ANY);
+		else free(var_name);
 	}
 	free(container->avm1_text_field_bindings);
 	container->avm1_text_field_bindings = NULL;
@@ -28348,15 +28367,17 @@ static MovieClip* tfVarWalkClipPath(MovieClip* scope, const char* path, u32 len)
 	u32 i = 0;
 	int first = 1;
 	int ci = (g_swf_version <= 6);
+	int slash = memchr(path, '/', len) != NULL;   // "/a/b", "../a": a dot is no separator there
+	if (slash && path[0] == '/') { cur = &root_movieclip; first = 0; i = 1; }
 	while (i < len) {
 		u32 j = i;
-		while (j < len && path[j] != '.' && path[j] != ':') j++;
+		while (j < len && path[j] != ':' && (slash ? path[j] != '/' : path[j] != '.')) j++;
 		u32 sl = j - i;
 		const char* sg = path + i;
 		if (sl == 0) return NULL;
 		if (first && sl == 5 && strncmp(sg, "_root", 5) == 0) cur = &root_movieclip;
 		else if (first && sl == 4 && strncmp(sg, "this", 4) == 0) { /* cur = scope */ }
-		else if (sl == 7 && strncmp(sg, "_parent", 7) == 0) {
+		else if ((sl == 7 && strncmp(sg, "_parent", 7) == 0) || (slash && sl == 2 && strncmp(sg, "..", 2) == 0)) {
 			if (cur->parent == NULL) return NULL;
 			cur = cur->parent;
 		} else if (sg[0] == '_') {
@@ -28400,15 +28421,82 @@ static void tfVarResolveTarget(SWFAppContext* app_context, MovieClip* tf_mc,
 	if (scope != saved) actionSetCurrentContext(saved);
 }
 
+// The value of a field's variable becomes its text: HTML in a field with `html` on.
+static void tfShowText(SWFAppContext* app_context, MovieClip* tf_mc, const uint16_t* text_u16, u32 text_len)
+{
+	ASObject* props = (ASObject*) tf_mc->dynamic_props;
+	u16 tf_flags = ng_getTextFieldFlags(tf_mc->ng_textfield_idx);
+	int is_html = (tf_flags & 0x0040) != 0;
+	{
+		ActionVar* html_prop = getProperty(props, "html", 4);
+		if (html_prop != NULL && html_prop->type == ACTION_STACK_VALUE_BOOLEAN)
+			is_html = html_prop->data.numeric_value ? 1 : 0;
+	}
+
+	static const uint16_t no_text[1] = { 0 };
+	if (text_u16 == NULL) { text_u16 = no_text; text_len = 0; }
+	if (is_html) {
+		// Set the htmlText property first so a subsequent re-read sees the
+		// new value; the helper below rebuilds the TFRunTable and projects
+		// plain text into props["text"] + props["length"]. Without the
+		// helper, the render path keeps reading the static-initial
+		// TFRunTable and renders the wrong content.
+		ActionVar html_val = {0};
+		html_val.type = ACTION_STACK_VALUE_STRING;
+		html_val.str_size = text_len;
+		VAL(u64, &html_val.data.numeric_value) = (u64)text_u16;
+		setProperty(app_context, props, "htmlText", 8, &html_val);
+		tfRebuildFromHtml(app_context, tf_mc, text_u16, text_len);
+	} else {
+		ActionVar text_val = {0};
+		text_val.type = ACTION_STACK_VALUE_STRING;
+		text_val.str_size = text_len;
+		VAL(u64, &text_val.data.numeric_value) = (u64)text_u16;
+		// As `field.text = ...` does: one span of the field's format, no runs of an older text.
+		if (!tf_ps_text_assign(tf_mc, &text_val)) tf_snf_apply_pending(app_context, tf_mc, 1);
+		ActionVar raw_val = {0};
+		raw_val.type = ACTION_STACK_VALUE_F64;
+		setProperty(app_context, props, "_tf_raw_content", 15, &raw_val);
+		setProperty(app_context, props, "htmlText", 8, &text_val);
+		TFRunTable* table = tf_find_table(tf_mc);
+		if (table != NULL) {
+			table->mc = NULL;
+			table->run_count = 0;
+			table->text_len = 0;
+			table->from_html_text = 0;
+		}
+		setProperty(app_context, props, "text", 4, &text_val);
+		ActionVar len_val = {0};
+		len_val.type = ACTION_STACK_VALUE_F64;
+		VAL(double, &len_val.data.numeric_value) = (double)text_len;
+		setProperty(app_context, props, "length", 6, &len_val);
+	}
+	applyAutoSize(app_context, tf_mc, 0);
+}
+
+static void tfShowValue(SWFAppContext* app_context, MovieClip* tf_mc, ActionVar* value)
+{
+	if (tf_mc->dynamic_props == NULL) return;
+	if (value->type == ACTION_STACK_VALUE_STRING) {
+		tfShowText(app_context, tf_mc, varGetU16Ptr(value), value->str_size);
+		return;
+	}
+	char buf[512];
+	const int n = varToStringBuf(app_context, value, buf, sizeof(buf));
+	u32 len = 0;
+	const uint16_t* u = utf8_to_u16(app_context, buf, n > 0 ? (u32) n : 0, &len);
+	tfShowText(app_context, tf_mc, u, len);
+}
+
+static MovieClip* g_tf_notify_source = NULL;   // the field whose own text set the variable
+
 int actionNotifyPropertyChange(SWFAppContext* app_context, MovieClip* container,
 	const char* prop_name, u32 prop_name_len, ActionVar* value)
 {
 	if (container == NULL || container->avm1_text_field_bindings == NULL) return 0;
 	if (value->type == ACTION_STACK_VALUE_HOLE) return 0;
-	// SWF7+: a bound property set to undefined shows "undefined" (Ruffle
-	// notify_property_change coerce_to_string; gnash TextField.as:777-783).
-	// SWF6 and below keep the old skip (ToString gives "" there anyway).
-	if (value->type == ACTION_STACK_VALUE_UNDEFINED && g_swf_version < 7) return 0;
+	// A bound property set to undefined shows "undefined" in SWF 7+ (gnash TextField.as:777-783)
+	// and nothing in SWF 6 and below (FP32, regression/avm1_field_variable_values_v6).
 
 	int notified = 0;
 	int case_sensitive = (g_swf_version >= 7);
@@ -28443,12 +28531,13 @@ int actionNotifyPropertyChange(SWFAppContext* app_context, MovieClip* container,
 		if (!match) continue;
 
 		MovieClip* tf_mc = b->text_field;
-		if (tf_mc->depth == INT_MIN || tf_mc->dynamic_props == NULL) continue;
+		if (tf_mc == g_tf_notify_source || tf_mc->depth == INT_MIN || tf_mc->dynamic_props == NULL) continue;
 		ASObject* props = (ASObject*) tf_mc->dynamic_props;
 
 		if (!coerced) {
 			char _sv_buf[512];
-			int n = varToStringBuf(app_context, value, _sv_buf, sizeof(_sv_buf));
+			int n = value->type == ACTION_STACK_VALUE_UNDEFINED && g_swf_version < 7 ? 0
+				: varToStringBuf(app_context, value, _sv_buf, sizeof(_sv_buf));
 			if (n > 0) {
 				u32 _u16_len;
 				text_u16 = utf8_to_u16(app_context, _sv_buf, (u32)n, &_u16_len);
@@ -28456,70 +28545,84 @@ int actionNotifyPropertyChange(SWFAppContext* app_context, MovieClip* container,
 			}
 			coerced = 1;
 		}
-		if (text_u16 == NULL) continue;
-
-		u16 tf_flags = ng_getTextFieldFlags(tf_mc->ng_textfield_idx);
-		int is_html = (tf_flags & 0x0040) != 0;
-		if (is_html) {
-			ActionVar* html_prop = getProperty(props, "html", 4);
-			if (html_prop != NULL && html_prop->type == ACTION_STACK_VALUE_BOOLEAN)
-				is_html = html_prop->data.numeric_value ? 1 : 0;
-		}
-
-		if (is_html && text_len > 0) {
-			// Set the htmlText property first so a subsequent re-read sees the
-			// new value; the helper below rebuilds the TFRunTable and projects
-			// plain text into props["text"] + props["length"]. Without the
-			// helper, the render path keeps reading the static-initial
-			// TFRunTable and renders the wrong content.
-			ActionVar html_val = {0};
-			html_val.type = ACTION_STACK_VALUE_STRING;
-			html_val.str_size = text_len;
-			VAL(u64, &html_val.data.numeric_value) = (u64)text_u16;
-			setProperty(app_context, props, "htmlText", 8, &html_val);
-			tfRebuildFromHtml(app_context, tf_mc, text_u16, text_len);
-		} else {
-			ActionVar text_val = {0};
-			text_val.type = ACTION_STACK_VALUE_STRING;
-			text_val.str_size = text_len;
-			VAL(u64, &text_val.data.numeric_value) = (u64)text_u16;
-			setProperty(app_context, props, "text", 4, &text_val);
-			ActionVar len_val = {0};
-			len_val.type = ACTION_STACK_VALUE_F64;
-			VAL(double, &len_val.data.numeric_value) = (double)text_len;
-			setProperty(app_context, props, "length", 6, &len_val);
-		}
+		tfShowText(app_context, tf_mc, text_u16, text_len);
 		notified++;
 	}
 	return notified;
 }
 
+// The waiting fields whose variable is `name` of `mc`. The write that follows reaches them; a value
+// the variable had before does not (FP32, avm1/textfield_variable "Movie clip recreated").
+static void tfBindWaiting(MovieClip* mc, const char* name, u32 name_len)
+{
+	for (int i = g_unbound_textfield_count - 1; i >= 0; i--) {
+		const char* var_name = g_unbound_textfield_vars[i];
+		const char* sep = var_name != NULL ? tfVarPathSep(var_name) : NULL;
+		if (sep == NULL || strlen(sep + 1) != name_len) continue;
+		if (g_swf_version >= 7 ? memcmp(sep + 1, name, name_len) : strncasecmp(sep + 1, name, name_len)) continue;
+		MovieClip* tf_mc = g_unbound_textfields[i];
+		if (tf_mc->depth == INT_MIN || (g_unbound_textfield_wait[i] == TF_WAIT_PLACED && mc->depth >= 0)) continue;
+		if (tfVarWalkClipPath(tfVarScopeClip(tf_mc), var_name, (u32)(sep - var_name)) != mc) continue;
+		actionRegisterTextFieldBinding(mc, tf_mc, var_name);
+		unbound_tf_remove_at(i);
+	}
+}
+
+// End of a frame: a field whose clip came in the same frame is bound to it from now on. Fields
+// that are gone wait no longer.
+void actionBindWaitingTextFields(void)
+{
+	for (int i = g_unbound_textfield_count - 1; i >= 0; i--) {
+		MovieClip* tf_mc = g_unbound_textfields[i];
+		if (tf_mc->depth == INT_MIN || tf_mc->avm1_removed) { unbound_tf_remove_at(i); continue; }
+		if (g_unbound_textfield_wait[i] != TF_WAIT_FRAME) continue;
+		const char* var_name = g_unbound_textfield_vars[i];
+		const char* sep = tfVarPathSep(var_name);
+		MovieClip* clip = sep != NULL ? tfVarWalkClipPath(tfVarScopeClip(tf_mc), var_name, (u32)(sep - var_name)) : NULL;
+		g_unbound_textfield_wait[i] = TF_WAIT_PLACED;
+		if (clip == NULL && sep != NULL) continue;
+		if (clip != NULL) actionRegisterTextFieldBinding(clip, tf_mc, var_name);
+		unbound_tf_remove_at(i);
+	}
+}
+
+// A variable of a clip (or of the root) got a value: every field bound to it shows it,
+// whoever wrote it (a plain `x = 1` or `var x` of a frame script, `with`, a path, a member)
+// and in every build. A field is bound to one variable of one clip, so a variable of the
+// same name elsewhere is not its own (regression/avm1_field_variable_v6). `mc` NULL: the
+// value went to an object that is no clip.
+static void tfVariableWritten(SWFAppContext* app_context, MovieClip* mc,
+	const char* name, u32 name_len, ActionVar* value)
+{
+	if (mc == NULL) return;
+	if (g_unbound_textfield_count != 0) tfBindWaiting(mc, name, name_len);
+	if (mc->avm1_text_field_binding_count != 0)
+		actionNotifyPropertyChange(app_context, mc, name, name_len, value);
+}
+
+// The same for a value that is the new text of the field `source`.
+static void tfTextWritten(SWFAppContext* app_context, MovieClip* mc, MovieClip* source,
+	const char* name, u32 name_len, ActionVar* value)
+{
+	MovieClip* saved = g_tf_notify_source;
+	g_tf_notify_source = source;
+	tfVariableWritten(app_context, mc, name, name_len, value);
+	g_tf_notify_source = saved;
+}
+
 // Try to bind a TextField MovieClip's variable to its parent's scope. Mirrors
 // Ruffle's EditText::try_bind_text_field_variable (core/src/display_object/edit_text.rs).
 //
-// set_initial_value:
-//   1 = initial bind at placement / wrapper creation. If the variable already
-//       has a defined value, copy it into TF.text (variable wins). Otherwise,
-//       if TF.text is non-empty, seed the variable with TF.text (TF wins).
-//   0 = retry from the unbound queue. Just confirm the path resolves; don't
-//       redo the initial-value copy.
+// If the variable has a defined value, that becomes the field's text (the variable wins);
+// otherwise a text that is not empty becomes the variable's value.
 //
-// Returns 1 if the binding resolved (or there was no variable to bind);
-// 0 if the path couldn't be resolved (caller should keep TF in the unbound
-// queue for retry).
+// Returns 1 if the binding resolved (or there was no variable to bind), 0 if the path leads to no
+// clip yet (the caller hands the field to actionUnboundTextFieldsPush).
 //
-// Idempotent: calling repeatedly is safe — the "variable" / "text" properties
-// on the TF are just overwritten with current values.
-// Bumped whenever a textfield's "variable" binding is (re)established. Invalidates
-// ng_syncVarToTextFields' bound-name fast-reject cache (see there). Bumping on
-// ADDITION is what matters for correctness; stale names left after a binding is
-// removed only cause a rare wasted full scan, never a missed sync.
-size_t g_tf_bound_gen = 0;
-
-int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc, int set_initial_value)
+// Calling it again is safe.
+int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc)
 {
 	if (tf_mc == NULL || tf_mc->ng_textfield_idx < 0) return 1;
-	g_tf_bound_gen++;   // a binding may be (re)established below — invalidate the fast-reject cache
 	ASObject* props = (ASObject*) tf_mc->dynamic_props;
 	if (props == NULL) return 1;
 
@@ -28554,8 +28657,7 @@ int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc,
 		// Ruffle resolve_variable_path(parent, path): a path resolves from
 		// the field's parent (climbed past AVM1 buttons), not from whatever
 		// context is current. regression avm1_button_textfield_path_binding;
-		// s27 item 2: every field, not only button children (also the
-		// actionRetryUnboundTextFields retry, which runs from any clip).
+		// s27 item 2: every field, not only button children.
 		ActionVar cvar;
 		tfVarResolveTarget(app_context, tf_mc, var_name, container_path_len, &cvar);
 
@@ -28590,12 +28692,6 @@ int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc,
 
 	if (container == NULL) return 0;
 
-	// Retry path — binding resolved, done. s27 w2: Flash refutes Ruffle's
-	// late registration here (Flash 32: a field whose target clip appears
-	// later never sees later writes; regression
-	// avm1_edittext_path_variable_scope, `s.t5.text=L`).
-	if (!set_initial_value) return 1;
-
 	// Set-initial-value direction: variable wins if defined; otherwise TF.text
 	// seeds the variable.
 	ActionVar existing_val = {0};
@@ -28622,44 +28718,9 @@ int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc,
 	}
 
 	if (has_existing) {
-		// Variable wins — copy to TF. For HTML fields, route through
-		// tfRebuildFromHtml so the TFRunTable (the render path's text source)
-		// gets rebuilt — not just the property bag. Without this, the
-		// TFRunTable retains the static initial text and the render path
-		// emits the wrong content. Mirrors Bug A's fix in
-		// actionNotifyPropertyChange; same shape, placement-time call site.
-		// Key test: from_shumway/avm1/text-bind's last_frame capture, which
-		// renders the morph-re-placement (char_id=3) — bound to
-		// _root.testField="SUCCESS" but with static initial text "FAILED".
-		if (is_html && existing_val.type == ACTION_STACK_VALUE_STRING) {
-			setProperty(app_context, props, "htmlText", 8, &existing_val);
-			const uint16_t* u16 = varGetU16Ptr(&existing_val);
-			if (u16 != NULL) {
-				tfRebuildFromHtml(app_context, tf_mc, u16, existing_val.str_size);
-			}
-		} else {
-			// Coerce the bound value to a string for display. The render path
-			// reads `text` as a UTF-16 string, and AVM1 TextField.text is always
-			// a string — so a numeric bound variable (e.g. Tetris's
-			// `startLevel` = 1, an F64) must be stringified or the field renders
-			// blank. Mirrors ng_syncVarToTextFields' coercion (the later-write
-			// path already does this); this is the initial-bind counterpart.
-			ActionVar text_val = existing_val;
-			if (existing_val.type != ACTION_STACK_VALUE_STRING) {
-				char _sv_buf[512];
-				int _n = varToStringBuf(app_context, &existing_val, _sv_buf, sizeof(_sv_buf));
-				u32 _u16_len = 0;
-				uint16_t* _u16 = utf8_to_u16(app_context, _sv_buf, _n > 0 ? (u32)_n : 0, &_u16_len);
-				text_val.type = ACTION_STACK_VALUE_STRING;
-				text_val.str_size = _u16_len;
-				VAL(u64, &text_val.data.numeric_value) = (u64)_u16;
-			}
-			setProperty(app_context, props, "text", 4, &text_val);
-			ActionVar len_val = {0};
-			len_val.type = ACTION_STACK_VALUE_F64;
-			VAL(double, &len_val.data.numeric_value) = (double)text_val.str_size;
-			setProperty(app_context, props, "length", 6, &len_val);
-		}
+		// Variable wins: its value is the text (HTML in an HTML field:
+		// from_shumway/avm1/text-bind's last frame).
+		tfShowValue(app_context, tf_mc, &existing_val);
 	} else {
 		// TF wins — seed the variable with TF.text if non-empty. Skip when
 		// initial text is empty; Flash leaves the variable undefined in that
@@ -28679,13 +28740,89 @@ int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc,
 
 	// Phase C: register the (TF, var_name) binding on the container MC so
 	// subsequent property writes (via setMember etc.) propagate via the
-	// avm1_text_field_bindings registry instead of the O(child_mc_count)
-	// ng_syncVarToTextFields scan. Only registered when the container is a
+	// avm1_text_field_bindings registry. Only registered when the container is a
 	// MovieClip — plain Object containers don't carry the binding list.
 	if (binding_container_mc != NULL)
 		actionRegisterTextFieldBinding(binding_container_mc, tf_mc, var_name);
 
 	return 1;
+}
+
+// Where a field's variable lives: the clip (or NULL) and its properties, and the name
+// there. 0 = the path leads nowhere yet.
+static int tfVarResolve(SWFAppContext* app_context, MovieClip* tf_mc, const char* var_name,
+	MovieClip** clip, ASObject** props, const char** name)
+{
+	const char* sep = tfVarPathSep(var_name);
+	*clip = NULL;
+	*props = NULL;
+	*name = sep != NULL ? sep + 1 : var_name;
+	if (sep == NULL) {
+		*clip = tfVarScopeClip(tf_mc);
+	} else {
+		ActionVar cvar;
+		tfVarResolveTarget(app_context, tf_mc, var_name, (u32)(sep - var_name), &cvar);
+		if (cvar.type == ACTION_STACK_VALUE_MOVIECLIP)
+			*clip = (MovieClip*) VAL(u64, &cvar.data.numeric_value);
+		else if (cvar.type == ACTION_STACK_VALUE_OBJECT)
+			*props = (ASObject*) VAL(u64, &cvar.data.numeric_value);
+	}
+	if (*clip != NULL) {
+		if ((*clip)->dynamic_props == NULL)
+			(*clip)->dynamic_props = (void*) allocDynamicProps(app_context, 4);
+		*props = (ASObject*) (*clip)->dynamic_props;
+	}
+	return *props != NULL && (*name)[0] != '\0';
+}
+
+static void tfDropBinding(MovieClip* tf_mc)
+{
+	extern MovieClip root_movieclip;
+	actionUnboundTextFieldsDrop(tf_mc);
+	actionDropTextFieldBindingForTF(&root_movieclip, tf_mc);
+	for (int i = 0; i < child_mc_count; i++)
+		if (child_mc_cache[i] != NULL) actionDropTextFieldBindingForTF(child_mc_cache[i], tf_mc);
+}
+
+// Runtime `tf.variable = X` on a DefineEditText field. It leaves its old variable. The
+// new one's value becomes the text; without one the field goes back to the text of its
+// tag, and the variable is made with that. `var_name` NULL or empty: bound to nothing.
+static void tfStaticRebindVariable(SWFAppContext* app_context, MovieClip* tf_mc, const char* var_name)
+{
+	extern MovieClip root_movieclip;
+	extern ActionVar* getVariable(char* var_name, size_t key_size);
+	tfDropBinding(tf_mc);
+	if (var_name == NULL || var_name[0] == '\0') return;
+	MovieClip* clip;
+	ASObject* container;
+	const char* name;
+	const int found = tfVarResolve(app_context, tf_mc, var_name, &clip, &container, &name);
+	const u32 name_len = (u32) strlen(name);
+	ActionVar* ev = found ? getProperty(container, name, name_len) : NULL;
+	// Variables of the root may live in the global var_map only.
+	if (ev == NULL && found && clip == &root_movieclip && hasVariable((char*) name, name_len))
+		ev = getVariable((char*) name, name_len);
+	if (ev != NULL && ev->type != ACTION_STACK_VALUE_UNDEFINED) {
+		ActionVar value = *ev;
+		if (clip != NULL) actionRegisterTextFieldBinding(clip, tf_mc, var_name);
+		tfShowValue(app_context, tf_mc, &value);
+		return;
+	}
+	const char* tag_text = ng_getTextFieldInitialTextByIdx(tf_mc->ng_textfield_idx);
+	u32 n = 0;
+	const uint16_t* u = utf8_to_u16(app_context, tag_text, (u32) strlen(tag_text), &n);
+	ActionVar text = {0};
+	text.type = ACTION_STACK_VALUE_STRING;
+	text.str_size = n;
+	VAL(u64, &text.data.numeric_value) = (u64) u;
+	if (found) {
+		setProperty(app_context, container, name, name_len, &text);
+		if (clip == &root_movieclip) setVariableByName(name, &text);
+		if (clip != NULL) actionRegisterTextFieldBinding(clip, tf_mc, var_name);
+	} else {
+		unbound_tf_push(tf_mc, strdup(var_name), TF_WAIT_FRAME);
+	}
+	tfShowValue(app_context, tf_mc, &text);
 }
 
 // Runtime `tf.variable = X` on a createTextField field (ng_textfield_idx == -2,
@@ -28704,11 +28841,7 @@ static void tfDynamicRebindVariable(SWFAppContext* app_context, MovieClip* tf_mc
 	extern MovieClip root_movieclip;
 	extern ActionVar* getVariable(char* var_name, size_t key_size);
 	if (tf_mc == NULL || tf_mc->ng_textfield_idx != -2 || tf_mc->dynamic_props == NULL) return;
-	g_tf_bound_gen++;
-	// Clear any previous registration of this field.
-	actionDropTextFieldBindingForTF(&root_movieclip, tf_mc);
-	for (int i = 0; i < child_mc_count; i++)
-		if (child_mc_cache[i] != NULL) actionDropTextFieldBindingForTF(child_mc_cache[i], tf_mc);
+	tfDropBinding(tf_mc);
 
 	ASObject* props = (ASObject*) tf_mc->dynamic_props;
 	ActionVar* vp = getProperty(props, "variable", 8);
@@ -28767,31 +28900,8 @@ static void tfDynamicRebindVariable(SWFAppContext* app_context, MovieClip* tf_mc
 	}
 	if (container_mc != NULL)
 		actionRegisterTextFieldBinding(container_mc, tf_mc, var_name);
-}
-
-// Retry every TF in the unbound queue. Mirrors Ruffle's
-// `Avm1TextFieldBinding::bind_variables` called from
-// MovieClip::run_frame_avm1 (core/src/display_object/movie_clip.rs:1999).
-// `set_initial_value=0`: bind silently; don't redo the initial-value copy
-// (that already ran at placement time when we first queued).
-int actionRetryUnboundTextFields(SWFAppContext* app_context)
-{
-	int resolved = 0;
-	int i = 0;
-	while (i < g_unbound_textfield_count) {
-		MovieClip* tf_mc = g_unbound_textfields[i];
-		if (tf_mc == NULL || tf_mc->depth == INT_MIN || tf_mc->ng_textfield_idx < 0) {
-			unbound_tf_remove_at(i);
-			continue;
-		}
-		if (actionTryBindTextFieldVariable(app_context, tf_mc, /*set_initial_value=*/0)) {
-			unbound_tf_remove_at(i);
-			resolved++;
-			continue;
-		}
-		i++;
-	}
-	return resolved;
+	else if (container == NULL)
+		unbound_tf_push(tf_mc, strdup(var_name), TF_WAIT_FRAME);
 }
 
 // Cheap first-byte pre-reject for the child_mc_cache scan below. swf_name_match
@@ -29099,7 +29209,7 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 				// ng_on_place_object2's eager-bind path — this lazy site
 				// just drops the binding and waits for actionSetMember to
 				// later set up via syncVarToTextFields).
-				actionTryBindTextFieldVariable(app_context, mc, /*set_initial_value=*/1);
+				actionTryBindTextFieldVariable(app_context, mc);
 				// autoSize
 				ActionVar autosize_val = {0}; autosize_val.type = ACTION_STACK_VALUE_STRING;
 				if (tf_flags & 0x0100) { autosize_val.str_size = 4; VAL(u64, &autosize_val.data.numeric_value) = (u64)u16_left; }
@@ -29338,8 +29448,8 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 				// Phase B: bind variable via consolidated helper. Covers both
 				// path-variable and simple-name forms, with the same
 				// "variable wins; else TF seeds variable" semantics as
-				// Ruffle's try_bind_text_field_variable(set_initial_value=1).
-				actionTryBindTextFieldVariable(app_context, mc, /*set_initial_value=*/1);
+				// Ruffle's try_bind_text_field_variable.
+				actionTryBindTextFieldVariable(app_context, mc);
 				// autoSize (from DefineEditText AutoSize flag)
 				ActionVar autosize_val = {0};
 				autosize_val.type = ACTION_STACK_VALUE_STRING;
@@ -29450,88 +29560,6 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 				mc->width = (float)(bxmax - bxmin) / 20.0f;
 				mc->height = (float)(bymax - bymin) / 20.0f;
 
-				// Variable binding: sync text from current variable value.
-				// The variable was already created at placement time (tagPlaceObject2).
-				// Here we read the variable's current value and use it as the text.
-				if (var_name[0] != '\0') {
-					ActionVar* existing = NULL;
-					const uint16_t* text_from_var = NULL;
-					u32 tfv_len = 0;
-
-					if (strchr(var_name, '.') == NULL) {
-						// Simple variable
-						extern bool hasVariable(char* var_name, size_t key_size);
-						size_t vlen = strlen(var_name);
-						if (hasVariable((char*)var_name, vlen)) {
-							extern ActionVar* getVariable(char* var_name, size_t key_size);
-							existing = getVariable((char*)var_name, vlen);
-						}
-					} else {
-						// Path variable (e.g., "_root.mc.theVar") — resolve via GetVariable
-						const char* last_dot = var_name;
-						for (const char* p = var_name; *p; p++) {
-							if (*p == '.') last_dot = p;
-						}
-						u32 container_len = (u32)(last_dot - var_name);
-						const char* final_prop = last_dot + 1;
-						u32 final_prop_len = strlen(final_prop);
-						PUSH_STR(var_name, container_len);
-						actionGetVariable(app_context);
-						ActionVar container_var;
-						peekVar(app_context, &container_var);
-						POP();
-						if (container_var.type == ACTION_STACK_VALUE_MOVIECLIP) {
-							MovieClip* target_mc = (MovieClip*) VAL(u64, &container_var.data.numeric_value);
-							if (target_mc != NULL && target_mc->dynamic_props != NULL) {
-								existing = getProperty((ASObject*)target_mc->dynamic_props, final_prop, final_prop_len);
-							}
-						} else if (container_var.type == ACTION_STACK_VALUE_OBJECT) {
-							ASObject* target_obj = (ASObject*) VAL(u64, &container_var.data.numeric_value);
-							if (target_obj != NULL) {
-								existing = getProperty(target_obj, final_prop, final_prop_len);
-							}
-						}
-					}
-
-					if (existing != NULL && existing->type != ACTION_STACK_VALUE_UNDEFINED) {
-						if (existing->type == ACTION_STACK_VALUE_STRING) {
-							if (existing->str_size > 0) {
-								text_from_var = varGetU16Ptr(existing);
-								tfv_len = existing->str_size;
-							}
-						} else {
-							char _tfv_conv[512];
-							int n = varToStringBuf(app_context, existing, _tfv_conv, sizeof(_tfv_conv));
-							if (n > 0) {
-								u32 _tfv_u16_len;
-								text_from_var = utf8_to_u16(app_context, _tfv_conv, (u32)n, &_tfv_u16_len);
-								tfv_len = _tfv_u16_len;
-							}
-						}
-					}
-
-					if (text_from_var != NULL) {
-						// For HTML text fields, strip HTML tags from variable value
-						int _tfv_is_html = (tf_flags & 0x0040) != 0;
-						const uint16_t* _tfv_store = text_from_var;
-						u32 _tfv_store_len = tfv_len;
-						if (_tfv_is_html) {
-							u32 _tfv_stripped_len;
-							uint16_t* _tfv_stripped = strip_html_tags_u16(app_context, text_from_var, tfv_len, &_tfv_stripped_len);
-							_tfv_store = _tfv_stripped;
-							_tfv_store_len = _tfv_stripped_len;
-						}
-						ActionVar tfv_val = {0};
-						tfv_val.type = ACTION_STACK_VALUE_STRING;
-						tfv_val.str_size = _tfv_store_len;
-						VAL(u64, &tfv_val.data.numeric_value) = (u64)_tfv_store;
-						setProperty(app_context, props, "text", 4, &tfv_val);
-						ActionVar tfv_len_val = {0};
-						tfv_len_val.type = ACTION_STACK_VALUE_F64;
-						VAL(double, &tfv_len_val.data.numeric_value) = (double)_tfv_store_len;
-						setProperty(app_context, props, "length", 6, &tfv_len_val);
-					}
-				}
 			}
 		}
 	}
@@ -36384,169 +36412,6 @@ static void tf_ps_overlay_new_text_format(SWFAppContext* app_context, MovieClip*
 }
 // ---- end s25 w2-edittext-span-model ----
 
-// Sync variable → all text fields bound to var_name
-// Called when a variable is set via SetVariable/DefineLocal/etc.
-// Fast-reject cache for ng_syncVarToTextFields. The sync below scans ALL
-// child_mc_cache clips (O(child_mc_count)) with a per-textfield "variable"
-// getProperty + u16_to_utf8 — on EVERY variable write. A heavy game's per-tick
-// scripts (Metanet "N"'s RunApp) do hundreds of writes, almost none to a
-// var-bound textfield, so this was ~11% of frame CPU (plus the string-conversion
-// cost it drove). Cache the set of "variable" binding strings of all bound
-// textfields; a write whose name isn't in the set skips the scan entirely.
-// Rebuilt only when g_tf_bound_gen changes (bumped at the two binding-add points
-// — actionTryBindTextFieldVariable + the runtime setMember "variable" path), so
-// the set never misses a live binding (additions bump; removals are harmless).
-#define TFBN_MAX 64
-#define TFBN_NAMELEN 64
-static char g_tfbn_names[TFBN_MAX][TFBN_NAMELEN];
-static int  g_tfbn_count = 0;
-static size_t g_tfbn_seen_gen = (size_t)-1;
-static int  g_tfbn_disabled = 0;   // too many / too-long names -> always scan (safe)
-static void tf_bound_names_rebuild(void)
-{
-	extern size_t g_tf_bound_gen;
-	g_tfbn_count = 0;
-	g_tfbn_disabled = 0;
-	for (int i = 0; i < child_mc_count; i++) {
-		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc->depth == INT_MIN || mc->ng_textfield_idx < 0) continue;
-		ASObject* props = (ASObject*) mc->dynamic_props;
-		if (props == NULL) continue;
-		ActionVar* var_prop = getProperty(props, "variable", 8);
-		if (var_prop == NULL || var_prop->type != ACTION_STACK_VALUE_STRING) continue;
-		const uint16_t* u = varGetU16Ptr(var_prop);
-		if (!u || var_prop->str_size == 0) continue;
-		char buf[256];
-		u16_to_utf8(u, var_prop->str_size, buf, sizeof(buf));
-		if (buf[0] == '\0') continue;
-		if (strlen(buf) >= TFBN_NAMELEN || g_tfbn_count >= TFBN_MAX) { g_tfbn_disabled = 1; break; }
-		// Dedup (case-insensitively for swf<7, the same rule the scan matches with).
-		int dup = 0;
-		for (int k = 0; k < g_tfbn_count; k++) {
-			int m = (g_swf_version < 7) ? (strcasecmp(g_tfbn_names[k], buf) == 0)
-			                            : (strcmp(g_tfbn_names[k], buf) == 0);
-			if (m) { dup = 1; break; }
-		}
-		if (!dup) { strncpy(g_tfbn_names[g_tfbn_count], buf, TFBN_NAMELEN - 1); g_tfbn_names[g_tfbn_count][TFBN_NAMELEN-1] = '\0'; g_tfbn_count++; }
-	}
-	g_tfbn_seen_gen = g_tf_bound_gen;
-}
-
-static void ng_syncVarToTextFields(SWFAppContext* app_context, const char* var_name, u32 var_name_len, ActionVar* value)
-{
-	(void)app_context;
-	// Early-skip undefined: Flash doesn't overwrite bound textfields when
-	// the variable is cleared to undefined.
-	if (value->type == ACTION_STACK_VALUE_UNDEFINED ||
-	    value->type == ACTION_STACK_VALUE_HOLE)
-		return;
-
-	// Fast reject: if no bound textfield's "variable" matches var_name, skip the
-	// O(child_mc_count) scan below. Rebuilt lazily when a binding was added.
-	{
-		extern size_t g_tf_bound_gen;
-		if (g_tfbn_seen_gen != g_tf_bound_gen) tf_bound_names_rebuild();
-		if (!g_tfbn_disabled) {
-			int hit = 0;
-			for (int k = 0; k < g_tfbn_count; k++) {
-				int m = (g_swf_version < 7) ? (strcasecmp(g_tfbn_names[k], var_name) == 0)
-				                            : (strcmp(g_tfbn_names[k], var_name) == 0);
-				if (m) { hit = 1; break; }
-			}
-			if (!hit) return;
-		}
-	}
-
-	// Convert value to UTF-16 string for setting text. For non-STRING types
-	// that require a coercion with potential side effects (OBJECT invokes
-	// toString, ARRAY invokes elementwise toString, etc.), defer the
-	// coercion until we've found at least one MC bound to this variable —
-	// otherwise a bare `someVar = obj` on a variable with no bound
-	// textfield would trigger user toString traces (regresses avm1/add2,
-	// mcl_loadclip, swf4_actions_coercion_order, etc.).
-	const uint16_t* text_u16 = NULL;
-	u32 text_len = 0;
-	int coerced = 0;
-	if (value->type == ACTION_STACK_VALUE_STRING) {
-		text_u16 = varGetU16Ptr(value);
-		text_len = value->str_size;
-		coerced = 1;
-	}
-
-	for (int i = 0; i < child_mc_count; i++) {
-		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc->ng_textfield_idx < 0) continue;
-		ASObject* props = (ASObject*) mc->dynamic_props;
-		if (props == NULL) continue;
-		ActionVar* var_prop = getProperty(props, "variable", 8);
-		if (var_prop == NULL || var_prop->type != ACTION_STACK_VALUE_STRING) continue;
-		const uint16_t* _bound_u16 = varGetU16Ptr(var_prop);
-		char _bound_buf[512];
-		if (_bound_u16 && var_prop->str_size > 0)
-			u16_to_utf8(_bound_u16, var_prop->str_size, _bound_buf, sizeof(_bound_buf));
-		else
-			_bound_buf[0] = '\0';
-		const char* bound = _bound_buf;
-		if (bound[0] == '\0') continue;
-		// Compare (case-insensitive for SWF<=6)
-		int match = (g_swf_version < 7) ? (strcasecmp(bound, var_name) == 0) : (strcmp(bound, var_name) == 0);
-		if (match) {
-			// Lazily coerce non-STRING values — only when a bound MC
-			// is found, so user toString/valueOf side effects fire
-			// at most once (matches Ruffle's
-			// notify_property_change → value.coerce_to_string path,
-			// which runs inside the bindings-loop branch too).
-			if (!coerced) {
-				char _sv_buf[512];
-				int n = varToStringBuf(app_context, value, _sv_buf, sizeof(_sv_buf));
-				if (n > 0) {
-					u32 _sv_u16_len;
-					text_u16 = utf8_to_u16(app_context, _sv_buf, (u32)n, &_sv_u16_len);
-					text_len = _sv_u16_len;
-				}
-				coerced = 1;
-			}
-			// Check if this is an HTML text field
-			u16 tf_flags = ng_getTextFieldFlags(mc->ng_textfield_idx);
-			int is_html = (tf_flags & 0x0040) != 0;
-			if (is_html && mc->dynamic_props != NULL) {
-				ActionVar* html_prop = getProperty((ASObject*) mc->dynamic_props, "html", 4);
-				if (html_prop != NULL && html_prop->type == ACTION_STACK_VALUE_BOOLEAN)
-					is_html = html_prop->data.numeric_value ? 1 : 0;
-			}
-			if (is_html && text_u16 != NULL && text_len > 0) {
-				// HTML field: store raw as htmlText, stripped as text
-				ActionVar html_val = {0};
-				html_val.type = ACTION_STACK_VALUE_STRING;
-				html_val.str_size = text_len;
-				VAL(u64, &html_val.data.numeric_value) = (u64)text_u16;
-				setProperty(app_context, props, "htmlText", 8, &html_val);
-				u32 stripped_len;
-				uint16_t* stripped = strip_html_tags_u16(app_context, text_u16, text_len, &stripped_len);
-				ActionVar text_val = {0};
-				text_val.type = ACTION_STACK_VALUE_STRING;
-				text_val.str_size = stripped_len;
-				VAL(u64, &text_val.data.numeric_value) = (u64)stripped;
-				setProperty(app_context, props, "text", 4, &text_val);
-				ActionVar len_val = {0};
-				len_val.type = ACTION_STACK_VALUE_F64;
-				VAL(double, &len_val.data.numeric_value) = (double)stripped_len;
-				setProperty(app_context, props, "length", 6, &len_val);
-			} else {
-				ActionVar text_val = {0};
-				text_val.type = ACTION_STACK_VALUE_STRING;
-				text_val.str_size = text_len;
-				VAL(u64, &text_val.data.numeric_value) = (u64)text_u16;
-				setProperty(app_context, props, "text", 4, &text_val);
-				ActionVar len_val = {0};
-				len_val.type = ACTION_STACK_VALUE_F64;
-				VAL(double, &len_val.data.numeric_value) = (double)text_len;
-				setProperty(app_context, props, "length", 6, &len_val);
-			}
-		}
-	}
-}
-
 // Sync text → variable, then variable → other bound text fields
 // Called when "text" property is set on a textfield MovieClip.
 static void ng_syncTextToVar(SWFAppContext* app_context, MovieClip* mc, ActionVar* text_value)
@@ -36579,7 +36444,6 @@ static void ng_syncTextToVar(SWFAppContext* app_context, MovieClip* mc, ActionVa
 		u32 final_prop_len = strlen(final_prop);
 		ActionVar container_var;
 		tfVarResolveTarget(app_context, mc, var_name, container_len, &container_var);
-		int container_resolved = 0;
 		if (container_var.type == ACTION_STACK_VALUE_MOVIECLIP) {
 			MovieClip* target_mc = (MovieClip*) VAL(u64, &container_var.data.numeric_value);
 			if (target_mc != NULL) {
@@ -36589,45 +36453,12 @@ static void ng_syncTextToVar(SWFAppContext* app_context, MovieClip* mc, ActionVa
 					target_props = (ASObject*) target_mc->dynamic_props;
 				}
 				setProperty(app_context, target_props, final_prop, final_prop_len, text_value);
-				container_resolved = 1;
+				tfTextWritten(app_context, target_mc, mc, final_prop, final_prop_len, text_value);
 			}
 		} else if (container_var.type == ACTION_STACK_VALUE_OBJECT) {
 			ASObject* target_obj = (ASObject*) VAL(u64, &container_var.data.numeric_value);
 			if (target_obj != NULL) {
 				setProperty(app_context, target_obj, final_prop, final_prop_len, text_value);
-				container_resolved = 1;
-			}
-		}
-		// Also sync to other text fields with the same path variable binding
-		// (only if the container was successfully resolved)
-		if (!container_resolved) return;
-		u32 full_var_len = strlen(var_name);
-		for (int i = 0; i < child_mc_count; i++) {
-			MovieClip* other = child_mc_cache[i];
-			if (other == mc || other == NULL || other->ng_textfield_idx < 0) continue;
-			ASObject* other_props = (ASObject*) other->dynamic_props;
-			if (other_props == NULL) continue;
-			ActionVar* other_var = getProperty(other_props, "variable", 8);
-			if (other_var == NULL || other_var->type != ACTION_STACK_VALUE_STRING) continue;
-			const uint16_t* _ob_u16 = varGetU16Ptr(other_var);
-			char _ob_buf[512];
-			if (_ob_u16 && other_var->str_size > 0)
-				u16_to_utf8(_ob_u16, other_var->str_size, _ob_buf, sizeof(_ob_buf));
-			else
-				_ob_buf[0] = '\0';
-			const char* other_bound = _ob_buf;
-			if (other_bound[0] == '\0') continue;
-			int match = (g_swf_version < 7)
-			? (strcasecmp(other_bound, var_name) == 0)
-			: (strncmp(other_bound, var_name, full_var_len) == 0 && other_bound[full_var_len] == '\0');
-			if (match) {
-				setProperty(app_context, other_props, "text", 4, text_value);
-				ActionVar len_val = {0};
-				len_val.type = ACTION_STACK_VALUE_F64;
-				u32 _ts_len = (text_value->type == ACTION_STACK_VALUE_STRING) ?
-					text_value->str_size : 0;
-				VAL(double, &len_val.data.numeric_value) = (double)_ts_len;
-				setProperty(app_context, other_props, "length", 6, &len_val);
 			}
 		}
 		return;
@@ -36641,7 +36472,7 @@ static void ng_syncTextToVar(SWFAppContext* app_context, MovieClip* mc, ActionVa
 	// root.dynamic_props sync still applies; for textfields inside a child
 	// sprite the binding lives on the parent MC's dynamic_props only.
 	extern MovieClip root_movieclip;
-	MovieClip* binding_mc = (mc->parent != NULL) ? mc->parent : &root_movieclip;
+	MovieClip* binding_mc = tfVarScopeClip(mc);
 	u32 var_name_simple_len = (u32)strlen(var_name);
 	if (binding_mc->dynamic_props == NULL) {
 		binding_mc->dynamic_props = (void*) allocDynamicProps(app_context, 4);
@@ -36676,38 +36507,8 @@ static void ng_syncTextToVar(SWFAppContext* app_context, MovieClip* mc, ActionVa
 		}
 	}
 
-	// Also sync to all other text fields with the same binding in the same
-	// scope (i.e., sharing the same parent MC). Bindings in different parent
-	// scopes are independent — only same-scope siblings should propagate.
-	u32 var_name_len = strlen(var_name);
-	(void)var_name_len;
-	for (int i = 0; i < child_mc_count; i++) {
-		MovieClip* other = child_mc_cache[i];
-		if (other == mc || other == NULL || other->ng_textfield_idx < 0) continue;
-		if (other->parent != binding_mc) continue;
-		ASObject* other_props = (ASObject*) other->dynamic_props;
-		if (other_props == NULL) continue;
-		ActionVar* other_var = getProperty(other_props, "variable", 8);
-		if (other_var == NULL || other_var->type != ACTION_STACK_VALUE_STRING) continue;
-		const uint16_t* _ob2_u16 = varGetU16Ptr(other_var);
-		char _ob2_buf[512];
-		if (_ob2_u16 && other_var->str_size > 0)
-			u16_to_utf8(_ob2_u16, other_var->str_size, _ob2_buf, sizeof(_ob2_buf));
-		else
-			_ob2_buf[0] = '\0';
-		const char* other_bound = _ob2_buf;
-		if (other_bound[0] == '\0') continue;
-		int match = (g_swf_version < 7) ? (strcasecmp(other_bound, var_name) == 0) : (strcmp(other_bound, var_name) == 0);
-		if (match) {
-			setProperty(app_context, other_props, "text", 4, text_value);
-			ActionVar len_val = {0};
-			len_val.type = ACTION_STACK_VALUE_F64;
-			u32 _ts2_len = (text_value->type == ACTION_STACK_VALUE_STRING) ?
-				text_value->str_size : 0;
-			VAL(double, &len_val.data.numeric_value) = (double)_ts2_len;
-			setProperty(app_context, other_props, "length", 6, &len_val);
-		}
-	}
+	// The other fields bound to the same variable of the same clip follow.
+	tfTextWritten(app_context, binding_mc, mc, var_name, var_name_simple_len, text_value);
 }
 
 // Re-sync x/y/xscale/yscale/rotation from transform_data if the display entry's transform_id
@@ -47275,6 +47076,7 @@ static void parseURLEncodedVars(SWFAppContext* app_context, char* content, Movie
 					sv.data.numeric_value = (u64)(uintptr_t)u16_val;
 				}
 				setProperty(app_context, (ASObject*)target_mc->dynamic_props, key, key_len, &sv);
+				tfVariableWritten(app_context, target_mc, key, (u32)key_len, &sv);
 			}
 		}
 		pair = next;
@@ -61900,9 +61702,8 @@ void actionSetVariable(SWFAppContext* app_context)
 				setProperty(app_context, scope_chain[i], var_name, var_name_len, &value_var);
 				if (scope_is_with[i])
 					xml_name_value_exclusive_after_set(app_context, scope_chain[i], var_name, var_name_len);
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
-				ng_syncVarToTextFields(app_context, var_name, var_name_len, &value_var);
-#endif
+				if (scope_is_with[i])
+					tfVariableWritten(app_context, scope_mc[i], var_name, var_name_len, &value_var);
 
 				// Pop both value and name
 				POP_2();
@@ -61997,6 +61798,7 @@ void actionSetVariable(SWFAppContext* app_context)
 			return;
 		}
 		setProperty(app_context, clip_props, var_name, var_name_len, &value_var);
+		tfVariableWritten(app_context, _uq_target, var_name, var_name_len, &value_var);
 		POP_2();
 		return;
 	}
@@ -62400,14 +62202,11 @@ void actionSetVariable(SWFAppContext* app_context)
 		}
 	}
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
-	// Sync variable → text fields
 	{
 		ActionVar sync_val;
 		peekVar(app_context, &sync_val);
-		ng_syncVarToTextFields(app_context, var_name, var_name_len, &sync_val);
+		tfVariableWritten(app_context, &root_movieclip, var_name, var_name_len, &sync_val);
 	}
-#endif
 
 	// Pop both value and name
 	POP_2();
@@ -62612,6 +62411,7 @@ void actionDefineLocal(SWFAppContext* app_context)
 				ActionVar value_var;
 				peekVar(app_context, &value_var);
 				setProperty(app_context, scope_chain[i], var_name, var_name_len, &value_var);
+				tfVariableWritten(app_context, scope_mc[i], var_name, var_name_len, &value_var);
 				POP_2();
 				return;
 			}
@@ -62652,6 +62452,7 @@ void actionDefineLocal(SWFAppContext* app_context)
 		ActionVar value_var;
 		peekVar(app_context, &value_var);
 		setProperty(app_context, (ASObject*)mc->dynamic_props, var_name, var_name_len, &value_var);
+		tfVariableWritten(app_context, mc, var_name, var_name_len, &value_var);
 		POP_2();
 		return;
 	}
@@ -62770,14 +62571,11 @@ void actionDefineLocal(SWFAppContext* app_context)
 		}
 	}
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
-	// Sync variable → text fields
 	{
 		ActionVar sync_val;
 		peekVar(app_context, &sync_val);
-		ng_syncVarToTextFields(app_context, var_name, var_name_len, &sync_val);
+		tfVariableWritten(app_context, &root_movieclip, var_name, var_name_len, &sync_val);
 	}
-#endif
 
 	// Pop both value and name
 	POP_2();
@@ -69569,70 +69367,10 @@ void actionSetMember(SWFAppContext* app_context)
 			// TextField variable: changing binding breaks old, creates new
 			if (strcmp(prop_name, "variable") == 0 && mc->ng_textfield_idx >= 0 && mc->dynamic_props != NULL)
 			{
-				extern size_t g_tf_bound_gen;
-				g_tf_bound_gen++;   // runtime rebind — invalidate ng_syncVarToTextFields' fast-reject cache
-				// When variable binding changes: read new variable (or use initial text)
-				// and reset the text field, then create the variable if needed.
-				if (value_var.type == ACTION_STACK_VALUE_STRING && value_var.str_size > 0) {
-					const uint16_t* _nv_u16 = varGetU16Ptr(&value_var);
-					char _nv_buf[512];
-					if (_nv_u16 && value_var.str_size > 0)
-						u16_to_utf8(_nv_u16, value_var.str_size, _nv_buf, sizeof(_nv_buf));
-					else
-						_nv_buf[0] = '\0';
-					const char* new_var = _nv_buf;
-					if (new_var[0] != '\0') {
-						ASObject* tf_props = (ASObject*) mc->dynamic_props;
-						// Get initial text from DefineEditText definition (UTF-8)
-						const char* def_init_text = ng_getTextFieldInitialTextByIdx(mc->ng_textfield_idx);
-						// Convert to UTF-16 for ActionVar storage
-						u32 _dit_u16_len;
-						const uint16_t* use_text = utf8_to_u16(app_context, def_init_text, (u32)strlen(def_init_text), &_dit_u16_len);
-						u32 use_len = _dit_u16_len;
-						// Check if new variable exists
-						extern bool hasVariable(char* var_name, size_t key_size);
-						size_t nvlen = strlen(new_var);
-						if (hasVariable((char*)new_var, nvlen)) {
-							extern ActionVar* getVariable(char* var_name, size_t key_size);
-							ActionVar* existing = getVariable((char*)new_var, nvlen);
-							if (existing != NULL && existing->type == ACTION_STACK_VALUE_STRING && existing->str_size > 0) {
-								use_text = varGetU16Ptr(existing);
-								use_len = existing->str_size;
-							}
-						} else {
-							// Create new variable with initial text
-							ActionVar init_val = {0};
-							init_val.type = ACTION_STACK_VALUE_STRING;
-							init_val.str_size = use_len;
-							VAL(u64, &init_val.data.numeric_value) = (u64)use_text;
-							setVariableByName(new_var, &init_val);
-							// Also expose as an own property on _root so
-							// _root.hasOwnProperty(new_var) returns true
-							// (matches Flash: textfield-auto-created variables
-							// are timeline properties, not just globals).
-							// Only for simple names; path names resolve via
-							// their own container.
-							if (strchr(new_var, '.') == NULL) {
-								extern MovieClip root_movieclip;
-								if (root_movieclip.dynamic_props == NULL) {
-									root_movieclip.dynamic_props = (void*) allocDynamicProps(app_context, 4);
-								}
-								setProperty(app_context, (ASObject*) root_movieclip.dynamic_props,
-									new_var, (u32)nvlen, &init_val);
-							}
-						}
-						// Update text field to variable value (or initial text)
-						ActionVar text_val = {0};
-						text_val.type = ACTION_STACK_VALUE_STRING;
-						text_val.str_size = use_len;
-						VAL(u64, &text_val.data.numeric_value) = (u64)use_text;
-						setProperty(app_context, tf_props, "text", 4, &text_val);
-						ActionVar len_val = {0};
-						len_val.type = ACTION_STACK_VALUE_F64;
-						VAL(double, &len_val.data.numeric_value) = (double)use_len;
-						setProperty(app_context, tf_props, "length", 6, &len_val);
-					}
-				}
+				char _nv_buf[512] = "";
+				if (value_var.type == ACTION_STACK_VALUE_STRING && value_var.str_size > 0 && varGetU16Ptr(&value_var) != NULL)
+					u16_to_utf8(varGetU16Ptr(&value_var), value_var.str_size, _nv_buf, sizeof(_nv_buf));
+				tfStaticRebindVariable(app_context, mc, _nv_buf);
 			}
 			// TextField styleSheet setter: on removal, sync text/htmlText to stripped plain text
 			if (prop_name_len == 10 && strncmp(prop_name, "styleSheet", 10) == 0
@@ -70266,83 +70004,9 @@ void actionSetMember(SWFAppContext* app_context)
 			// (timeline variables on root are also accessible as globals)
 			// Child MC properties must NOT leak into global scope.
 			extern MovieClip root_movieclip;
-			// Phase C: fast path — notify TF bindings registered against
-			// this MC's property scope. Covers every TF placed via the
-			// tag stream (Phase B eager wrapper registers them). When this
-			// notifies at least one binding, the fallback child_mc_cache
-			// scans below are skipped to avoid double-handling +
-			// double-allocating the HTML-strip buffer.
-			int _notified = actionNotifyPropertyChange(app_context, mc, prop_name, prop_name_len, &value_var);
-			if (mc == &root_movieclip) {
+			tfVariableWritten(app_context, mc, prop_name, prop_name_len, &value_var);
+			if (mc == &root_movieclip)
 				setGlobalVariableByName(prop_name, &value_var);
-				// Fallback for dynamic TFs (createTextField + later
-				// `tf.variable = "name"`) whose binding isn't in the
-				// per-container registry.
-				if (_notified == 0)
-					ng_syncVarToTextFields(app_context, prop_name, prop_name_len, &value_var);
-			}
-			// Path-binding fallback scan (skipped when the Phase C registry
-			// already covered the write).
-			if (_notified == 0)
-			for (int tfi = 0; tfi < child_mc_count; tfi++) {
-				MovieClip* tf_mc = child_mc_cache[tfi];
-				if (tf_mc == NULL || tf_mc->ng_textfield_idx < 0) continue;
-				ASObject* tf_props = (ASObject*) tf_mc->dynamic_props;
-				if (tf_props == NULL) continue;
-				ActionVar* var_prop = getProperty(tf_props, "variable", 8);
-				if (var_prop == NULL || var_prop->type != ACTION_STACK_VALUE_STRING) continue;
-				const uint16_t* _bd_u16 = varGetU16Ptr(var_prop);
-				char _bd_buf[512];
-				if (_bd_u16 && var_prop->str_size > 0)
-					u16_to_utf8(_bd_u16, var_prop->str_size, _bd_buf, sizeof(_bd_buf));
-				else
-					_bd_buf[0] = '\0';
-				const char* bound = _bd_buf;
-				if (bound[0] == '\0') continue;
-				if (strchr(bound, '.') == NULL) {
-					// Simple-name binding: matches a write on the textfield's
-					// parent MovieClip when the property name equals the binding.
-					// (Ruffle EditText bindings: an unqualified `variable` resolves
-					// against the textfield's parent stage object.)
-					if (mc != &root_movieclip && tf_mc->parent == mc &&
-						strlen(bound) == prop_name_len &&
-						strncmp(bound, prop_name, prop_name_len) == 0) {
-						setProperty(app_context, tf_props, "text", 4, &value_var);
-						ActionVar len_val = {0};
-						len_val.type = ACTION_STACK_VALUE_F64;
-						if (value_var.type == ACTION_STACK_VALUE_STRING) {
-							VAL(double, &len_val.data.numeric_value) = (double)value_var.str_size;
-						}
-						setProperty(app_context, tf_props, "length", 6, &len_val);
-					}
-					continue;
-				}
-				// Check if binding ends with ".prop_name"
-				const char* last_dot = strrchr(bound, '.');
-				if (last_dot == NULL) continue;
-				const char* final_name = last_dot + 1;
-				if (strlen(final_name) != prop_name_len || strncmp(final_name, prop_name, prop_name_len) != 0) continue;
-				// Resolve container of the binding
-				u32 container_len = (u32)(last_dot - bound);
-				PUSH_STR(bound, container_len);
-				actionGetVariable(app_context);
-				ActionVar cvar;
-				peekVar(app_context, &cvar);
-				POP();
-				if (cvar.type == ACTION_STACK_VALUE_MOVIECLIP) {
-					MovieClip* cmc = (MovieClip*) VAL(u64, &cvar.data.numeric_value);
-					if (cmc == mc) {
-						// Match: update this textfield's text
-						setProperty(app_context, tf_props, "text", 4, &value_var);
-						ActionVar len_val = {0};
-						len_val.type = ACTION_STACK_VALUE_F64;
-						if (value_var.type == ACTION_STACK_VALUE_STRING) {
-							VAL(double, &len_val.data.numeric_value) = (double)value_var.str_size;
-						}
-						setProperty(app_context, tf_props, "length", 6, &len_val);
-					}
-				}
-			}
 		}
 	}
 	// If it's not an object, array, function, or movieclip type, we silently ignore the operation
@@ -77651,6 +77315,8 @@ static void applyInitObjectPropToMC(SWFAppContext* app_context, MovieClip* mc,
 
 	// No setter found — store as plain property
 	setProperty(app_context, dprops, name, name_len, value);
+	ActionVar shown = *value;
+	tfVariableWritten(app_context, mc, name, name_len, &shown);
 }
 
 // s28 w2b-gnash-holds: the recompiler passes the kind of code the ActionWith
@@ -92637,6 +92303,11 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					_ap_prop->getter = (void*)_ap_getter;
 					_ap_prop->setter = (void*)_ap_setter;
 					result = 1; // boolean true
+					// The field bound to it does not call the getter: it shows undefined
+					// (FP32, regression/avm1_field_variable_values_v8).
+					ActionVar none = {0};
+					none.type = ACTION_STACK_VALUE_UNDEFINED;
+					tfVariableWritten(app_context, mc, _ap_name, _ap_name_len, &none);
 				}
 				} // _valid_accessors
 			}

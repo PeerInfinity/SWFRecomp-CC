@@ -1184,3 +1184,7 @@ regression/avm1_cached_drawn_snap_high              # the same, HIGH            
 # tier=1
 regression/avm1_glyph_from_origin_high                 # Flash golden, HIGH            1 cmp
 regression/avm1_glyph_from_origin_low                  # the same, LOW                 1 cmp
+# s33 w7-field-variables: AVM1 fields that get their text through a variable (action.c tfVariableWritten).
+# tier=1
+regression/avm1_field_variable_v8                   # 36 ways to set it            1 cmp
+regression/avm1_field_variable_loaded               # the same in a loaded movie   1 cmp
