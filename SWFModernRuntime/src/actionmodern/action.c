@@ -17100,12 +17100,9 @@ static void bd1_tri_mark_flush(BitmapDataNative* dest, uint8_t* mark,
 }
 
 // Paint a gradient fill into the pixels marked by RASTER_TRI, as Flash does: the
-// colour is the ramp entry at the pixel's top-left corner. Flash steps along each
-// span in fixed point, 18 bits below one ramp entry: the position of the span's
-// first pixel rounded up, the step per pixel rounded down. That decides exact
-// ties, such as the middle entry of a 100 px box (fitted on gnash
-// GradientFillTest and regression/lowq_gradient_orient_probe). The matrix is
-// 16.16; a reflect / repeat fill scales its translation by 255/256.
+// colour is the ramp entry at the pixel's top-left corner. A linear ramp is walked
+// along each span (gradient_walk_init). A reflect / repeat fill scales the
+// translation of its matrix by 255/256 (a linear one: gradient_spread_translate).
 // The entry's alpha blends: floor(c (a + 1) / 256) + floor(d (256 - a) / 256), of
 // premultiplied pixels where the target is transparent.
 static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const DrawPath* path,
@@ -17118,30 +17115,31 @@ static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const Draw
 	double g[6], ts = path->spread_mode ? 255.0 / 256.0 : 1.0;
 	static const int slot[6] = { 0, 1, 4, 5, 12, 13 };
 	for (int k = 0; k < 6; k++) g[k] = path->gradient_matrix[slot[k]];
-	for (int k = 0; k < 4; k++) g[k] = trunc(g[k] * 65536.0) / 65536.0;
+	const int linear = path->gradient_type == 0x10;
+	if (linear && path->spread_mode) {
+		g[4] = gradient_spread_translate(g[4]);
+		g[5] = gradient_spread_translate(g[5]);
+		ts = 1.0;
+	}
 	// One ramp entry of a linear gradient (128 gradient twips) in device px.
 	double a = (ma * g[0] + mc_ * g[1]) * 6.4, b = (mb * g[0] + md * g[1]) * 6.4;
 	double c = (ma * g[2] + mc_ * g[3]) * 6.4, d = (mb * g[2] + md * g[3]) * 6.4;
 	double tx = (ma * g[4] + mc_ * g[5]) * ts / 20.0 + mtx;
 	double ty = (mb * g[4] + md * g[5]) * ts / 20.0 + mty;
 	double det = a * d - b * c;
-	const double one = 262144.0;
-	double step_u = det != 0.0 ? floor(d / det * one) : 0.0;
-	double step_v = det != 0.0 ? floor(-b / det * one) : 0.0;
+	if (det == 0.0) det = INFINITY;
+	GradientWalk walk;
+	gradient_walk_init(&walk, a, b, c, d, tx, ty);
 	for (int y = dy0; y < dy1; y++) {
-		double u = 0.0, vv = 0.0;
-		int in_span = 0;
-		for (int x = dx0; x < dx1; x++, u += step_u, vv += step_v) {
+		int span_x0 = -1;
+		for (int x = dx0; x < dx1; x++) {
 			size_t i = (size_t) y * dest->width + x;
-			if (!mark[i]) { in_span = 0; continue; }
-			if (!in_span && det != 0.0) {
-				// 1e-6: the exact value is often a whole number of units.
-				u = ceil((d * (x - tx) - c * (y - ty)) / det * one - 1e-6);
-				vv = ceil((a * (y - ty) - b * (x - tx)) / det * one - 1e-6);
-			}
-			in_span = 1;
-			const uint8_t* e = path->gradient_ramp + 4 * gradient_ramp_entry(
-				u / one, vv / one, path->gradient_type, path->spread_mode, path->focal_ratio);
+			if (!mark[i]) { span_x0 = -1; continue; }
+			if (span_x0 < 0) span_x0 = x;
+			const uint8_t* e = path->gradient_ramp + 4 * (linear
+				? gradient_spread_entry(gradient_walk_at(&walk, span_x0, y, x - span_x0), path->spread_mode)
+				: gradient_radial_entry((d * (x - tx) - c * (y - ty)) / det, (a * (y - ty) - b * (x - tx)) / det,
+				                        path->gradient_type, path->spread_mode, path->focal_ratio));
 			int v[4] = { e[0], e[1], e[2], e[3] };
 			if (cx) {
 				const double m[4] = { cx->rm, cx->gm, cx->bm, cx->am };
@@ -38033,49 +38031,24 @@ static float drawingFocalFromArg(ActionVar* v)
 	return gradient_focal_from_script(varToDouble(v));
 }
 
-static float drawingFixed16(float v)
-{
-	if (!isfinite(v)) return 0.0f;
-	double s = (double) (v * 65536.0f);
-	if (s >= 2147483647.0) s = 2147483647.0;
-	if (s <= -2147483648.0) s = -2147483648.0;
-	return (float) ((double) (int32_t) s / 65536.0);
-}
-
-// Ruffle stores a Drawing-API gradient fill as an swf::Matrix, so the shader
-// sees a-d as Fixed16 (`Fixed16::from_f32`, truncating; matrix.rs
-// `impl From<Matrix> for swf::Matrix`). For a small box the 1/65536 quantum is
-// ~0.1 % of the scale and moves every repeat/reflect cycle boundary
-// (avm1/movieclip_begin_gradient_fill). Applied to the GPU copy only: the CPU
-// BitmapData.draw raster (nearest-texel sampler, tuned to Flash's pixel
-// probes) keeps the float matrix -- quantising it too flipped three
-// hard-stop probes in from_gnash/misc-ming.all/GradientFillTest.
-static void drawingGradientMatrixFixed16(const float* in, float* out)
-{
-	memcpy(out, in, 16 * sizeof(float));
-	out[0] = drawingFixed16(in[0]);
-	out[1] = drawingFixed16(in[1]);
-	out[4] = drawingFixed16(in[4]);
-	out[5] = drawingFixed16(in[5]);
-}
-
 // Build a 4x4 column-major gradient matrix from "box" parameters.
 // Maps gradient space [-16384, 16384] → stage space (twips).
-static void drawingBuildGradientBoxMatrix(float x, float y, float w, float h, float r, float* out)
+static void drawingBuildGradientBoxMatrix(float x, float y, float w, float h, double r, float* out)
 {
-	// Same as Ruffle: create_gradient_box
+	// The angle is double, its sine and cosine and all that follows single
+	// precision (Flash: cell 14 of regression/avm1_turned_gradient_ties, on the stage).
 	float scale_x = w / 1638.4f;  // w / (16384/10)
 	float scale_y = h / 1638.4f;
 	// Ruffle create_gradient_box: Twips::from_pixels(x) + Twips::from_pixels(w/2),
 	// each truncated toward zero (swf Twips::from_pixels).
 	float tx = (float) ((int32_t) ((double) x * 20.0) + (int32_t) ((double) (w / 2.0f) * 20.0));
 	float ty = (float) ((int32_t) ((double) y * 20.0) + (int32_t) ((double) (h / 2.0f) * 20.0));
-	float cos_r = cosf(r), sin_r = sinf(r);
+	float cos_r = (float) cos(r), sin_r = (float) sin(r);
 
 	// Column-major 4x4 (same layout as recompileMatrix)
 	memset(out, 0, 16 * sizeof(float));
-	// a-d stay float here; the GPU copy is quantised to Fixed16 in
-	// fillDrawingInfos (drawingGradientMatrixFixed16).
+	// Flash keeps a to d in single precision, not in 16.16 as a SWF does (the 45
+	// degree cells of regression/avm1_turned_gradient_ties).
 	out[0]  = cos_r * scale_x;    // a
 	out[1]  = sin_r * scale_y;    // b
 	out[4]  = -sin_r * scale_x;   // c
@@ -38225,7 +38198,7 @@ static void applyGradientFillToMC(SWFAppContext* app_context, MovieClip* mc,
 		float my = my_v ? (float)varToDouble(my_v) : 0;
 		float mw = mw_v ? (float)varToDouble(mw_v) : 0;
 		float mh = mh_v ? (float)varToDouble(mh_v) : 0;
-		float mr = mr_v ? (float)varToDouble(mr_v) : 0;
+		double mr = mr_v ? varToDouble(mr_v) : 0;
 		drawingBuildGradientBoxMatrix(mx, my, mw, mh, mr, ds->gradient_matrix);
 	} else {
 		ActionVar* ma_v = getProperty(matrix_obj, "a", 1);
@@ -38347,7 +38320,7 @@ static void applyLineGradientStyleToMC(SWFAppContext* app_context, MovieClip* mc
 		drawingBuildGradientBoxMatrix(
 			mx_v ? (float)varToDouble(mx_v) : 0, my_v ? (float)varToDouble(my_v) : 0,
 			mw_v ? (float)varToDouble(mw_v) : 0, mh_v ? (float)varToDouble(mh_v) : 0,
-			mr_v ? (float)varToDouble(mr_v) : 0, ds->line_gradient_matrix);
+			mr_v ? varToDouble(mr_v) : 0, ds->line_gradient_matrix);
 	} else {
 		ActionVar* ma = getProperty(matrix_obj, "a", 1);
 		ActionVar* mb = getProperty(matrix_obj, "b", 1);
@@ -39565,11 +39538,7 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 		info->interpolation = path->interpolation;
 		info->focal_ratio = path->focal_ratio;
 		info->gradient_ramp = path->has_gradient ? path->gradient_ramp : NULL;
-		info->gradient_matrix = NULL;
-		if (path->has_gradient) {
-			drawingGradientMatrixFixed16(path->gradient_matrix, info->gradient_matrix_fx);
-			info->gradient_matrix = info->gradient_matrix_fx;
-		}
+		info->gradient_matrix = path->has_gradient ? path->gradient_matrix : NULL;
 		// Bitmap fill — resolve BitmapDataNative live (may have changed/disposed since draw)
 		info->has_bitmap_fill = 0;
 		info->bitmap_pixels = NULL;
@@ -39600,11 +39569,7 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 		info->line_interpolation = path->line_interpolation;
 		info->line_focal_ratio = path->line_focal_ratio;
 		info->line_gradient_ramp = path->has_line_gradient ? path->line_gradient_ramp : NULL;
-		info->line_gradient_matrix = NULL;
-		if (path->has_line_gradient) {
-			drawingGradientMatrixFixed16(path->line_gradient_matrix, info->line_gradient_matrix_fx);
-			info->line_gradient_matrix = info->line_gradient_matrix_fx;
-		}
+		info->line_gradient_matrix = path->has_line_gradient ? path->line_gradient_matrix : NULL;
 		// Prefer the per-tick dynamic GPU slot when the renderer has stashed one
 		// on this MC (tag.c's apply_dynamic_mc_transforms allocates these for
 		// dynamic MCs with AS-set transforms — see action.h MovieClip::dynamic_xform_slot).

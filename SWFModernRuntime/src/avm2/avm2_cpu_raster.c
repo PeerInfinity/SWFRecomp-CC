@@ -24,10 +24,12 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 
 #include "avm2/avm2_cpu_raster.h"
+#include "../../include/gradient_ramp.h"
 #ifdef SWF_AVM2
 #include <avm2/avm2_abc.h>
 #include <zlib.h>
@@ -206,7 +208,7 @@ static double sse_rcp(double x)
 	return ldexp(floor(8192.0 / mid + 0.5), -13 - e);
 }
 
-// The ramp entry at t. A linear t comes from grad_linear_t.
+// The ramp entry at t. A linear t comes from cpu_linear_t.
 static int ramp_entry(double t, uint32_t style, uint32_t spread)
 {
 	double u = t * 256.0;
@@ -223,17 +225,6 @@ static int ramp_entry(double t, uint32_t style, uint32_t spread)
 static uint32_t ramp_argb(const uint8_t* c)
 {
 	return ((uint32_t) c[3] << 24) | ((uint32_t) c[0] << 16) | ((uint32_t) c[1] << 8) | c[2];
-}
-
-// Flash steps a linear ramp along a span in fixed point, 19 bits below one entry: the
-// position of the span's first pixel rounded to the nearest, the step per pixel cut.
-// That decides exact ties (regression/avm2_gradient_ties: all of Flash's 1612).
-// `t` = the position `k` pixels into the span, `dt` = its step.
-static double grad_linear_t(double t, double dt, double k)
-{
-	const double one = 524288.0 * 256.0;
-	const double start = floor((t - k * dt) * one + 0.5);
-	return (start + k * floor(dt * one + 1e-4)) / one;
 }
 
 // The straight ARGB of ramp `row` at t.
@@ -280,7 +271,9 @@ typedef struct {
 	double focal_z, node_alpha;
 	// inverted 2D affine (shape twips -> UV[0,1])
 	double ia, ib, ic, id, itx, ity;
-	int span_x0;   // where the spans of a gradient start: its left edge (right for boxes)
+	GradientWalk walk;   // a linear ramp (cpu_walk_init)
+	int span_x0;         // where its spans start, unless g_spans knows it row by row
+	int by_row;
 	// shape-local vertices (for gradient barycentric interp)
 	double sx0, sy0, sx1, sy1, sx2, sy2;
 	// solid colour (straight ARGB, node-alpha already applied)
@@ -300,6 +293,67 @@ typedef struct {
 	int bmp_mip;
 	double bmp_mip_scale;
 } RasterCtx;
+
+// The walk of a linear ramp whose inverse (local twips -> [0,1]) is in R, for an
+// object at w (local twips -> target twips). The inverse is double, so inverting
+// it again gives the matrix that was set, to the last bit of a float. A reflect
+// or repeat fill scales its translation (gradient_spread_translate).
+static void cpu_walk_init(RasterCtx* R, const double w[6])
+{
+	const double det = R->ia * R->id - R->ib * R->ic, e = 1.0 / (256.0 * 20.0);
+	if (R->style_type != 0x10u) return;
+	if (det == 0.0) { gradient_walk_init(&R->walk, 0, 0, 0, 0, 0, 0); return; }
+	const double a = R->id / det, b = -R->ib / det, c = -R->ic / det, d = R->ia / det;
+	const double u = 0.5 - R->itx, v = 0.5 - R->ity;
+	double tx = a * u + c * v, ty = b * u + d * v;
+	if (R->spread) { tx = gradient_spread_translate((float) tx); ty = gradient_spread_translate((float) ty); }
+	gradient_walk_init(&R->walk, (w[0] * a + w[2] * b) * e, (w[1] * a + w[3] * b) * e,
+	                   (w[0] * c + w[2] * d) * e, (w[1] * c + w[3] * d) * e,
+	                   (w[0] * tx + w[2] * ty + w[4]) / 20.0, (w[1] * tx + w[3] * ty + w[5]) / 20.0);
+}
+
+// The first pixel of a triangle run on every row of the target.
+static struct { int* x0; int n, cap; } g_spans;
+
+static int cpu_spans_begin(int H)
+{
+	if (g_spans.cap < H)
+	{
+		int* p = (int*) realloc(g_spans.x0, (size_t) H * sizeof(int));
+		if (p == NULL) return 0;
+		g_spans.x0 = p; g_spans.cap = H;
+	}
+	g_spans.n = H;
+	for (int y = 0; y < H; y++) g_spans.x0[y] = INT_MAX;
+	return 1;
+}
+
+static void cpu_spans_add(const double x[3], const double y[3])
+{
+	for (int i = 0; i < 3; i++)
+	{
+		const int j = (i + 1) % 3, lo = y[i] <= y[j] ? i : j, hi = lo == i ? j : i;
+		if (!(y[lo] > -1e9 && y[hi] < 1e9 && fabs(x[lo]) < 1e9 && fabs(x[hi]) < 1e9)) continue;
+		const double dx = y[hi] > y[lo] ? (x[hi] - x[lo]) / (y[hi] - y[lo]) : 0.0;
+		int r1 = (int) ceil(y[hi]);
+		if (r1 > g_spans.n) r1 = g_spans.n;
+		for (int r = y[lo] > 0.0 ? (int) floor(y[lo]) : 0; r < r1; r++)
+		{
+			const double xa = x[lo] + (fmax(r, y[lo]) - y[lo]) * dx, xb = x[lo] + (fmin(r + 1, y[hi]) - y[lo]) * dx;
+			const int v = (int) floor(fmin(xa, xb) + 1e-6);
+			if (v < g_spans.x0[r]) g_spans.x0[r] = v;
+		}
+	}
+}
+
+// t of a linear ramp at a pixel: the middle of its entry.
+static double cpu_linear_t(const RasterCtx* R, int px, int py)
+{
+	int x0 = R->by_row ? g_spans.x0[py] : R->span_x0;
+	if (x0 < 0) x0 = 0;
+	if (x0 > px) x0 = px;
+	return (gradient_walk_at(&R->walk, x0, py, px - x0) + 0.5) / 256.0;
+}
 
 // libswf/tag.c (declared in libswf/tag.h, which this TU does not include).
 int ng_getBitmapByIndex(uint32_t idx, const uint8_t** out_pixels,
@@ -679,11 +733,7 @@ static void raster_tri_aa(RasterCtx* R,
 				double gu = R->ia * sx + R->ic * sy + R->itx;
 				double gv = R->ib * sx + R->id * sy + R->ity;
 				double t = grad_t(R->style_type, gu, gv, R->focal_z);
-				// t's step to the right, from the edges' own steps.
-				const double dA = -(cy - by) * sgn * inv_area, dB = -(ay - cy) * sgn * inv_area, dC = -(by - ay) * sgn * inv_area;
-				if (R->style_type == 0x10u && px >= R->span_x0)
-					t = grad_linear_t(t, R->ia * (dA * R->sx0 + dB * R->sx1 + dC * R->sx2)
-					                   + R->ic * (dA * R->sy0 + dB * R->sy1 + dC * R->sy2), px - R->span_x0);
+				if (R->style_type == 0x10u) t = cpu_linear_t(R, px, py);
 				uint32_t sampled = R->ramp != NULL
 					? grad_sample_ramp(R->ramp, t, R->style_type, R->spread)
 					: grad_sample(R->style_id, t, R->style_type, R->spread);
@@ -778,11 +828,7 @@ static void raster_tri(RasterCtx* R,
 				double gu = R->ia * sx + R->ic * sy + R->itx;
 				double gv = R->ib * sx + R->id * sy + R->ity;
 				double t = grad_t(R->style_type, gu, gv, R->focal_z);
-				// t's step to the right, from the edges' own steps.
-				const double dA = -(cy - by) * sgn * inv_area, dB = -(ay - cy) * sgn * inv_area, dC = -(by - ay) * sgn * inv_area;
-				if (R->style_type == 0x10u && px >= R->span_x0)
-					t = grad_linear_t(t, R->ia * (dA * R->sx0 + dB * R->sx1 + dC * R->sx2)
-					                   + R->ic * (dA * R->sy0 + dB * R->sy1 + dC * R->sy2), px - R->span_x0);
+				if (R->style_type == 0x10u) t = cpu_linear_t(R, px, py);
 				uint32_t sampled = R->ramp != NULL
 					? grad_sample_ramp(R->ramp, t, R->style_type, R->spread)
 					: grad_sample(R->style_id, t, R->style_type, R->spread);
@@ -829,6 +875,7 @@ void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
 static void cpu_lowq_rects(RasterCtx* R, const int (*rects)[5], int n, const double w[6])
 {
 	const double det = w[0] * w[3] - w[1] * w[2];
+	R->by_row = 0;
 	for (int i = 0; i < n; i++)
 	{
 		R->span_x0 = rects[i][0] > 0 ? rects[i][0] : 0;
@@ -864,7 +911,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 	const uint32_t (*sd)[4] = cpu_shape_table();
 	const float (*cd)[4] = cpu_color_table();
 	uint32_t span_style = 0, span_packed = 0;
-	int span_x0 = 0;
+	int span_rows = 0;
 	if (g_cpu_aa)
 	{
 		double bb[4] = { 1e30, 1e30, -1e30, -1e30 };
@@ -989,16 +1036,25 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 		R.is_gradient = 1;
 		R.style_type = style_type;
 		R.style_id = id;
-		if (style_index != span_style || style_packed != span_packed)
+		if (style_type == 0x10u && (style_index != span_style || style_packed != span_packed))
 		{
 			// The run of triangles with this fill.
-			double x0 = 1e30;
-			for (uint32_t j = i0; j < vert_offset + vert_count && sd[j][2] == style_packed && sd[j][3] == style_index; j++)
-				x0 = fmin(x0, (wa * bits_to_f(sd[j][0]) + wc * bits_to_f(sd[j][1]) + wtx) / 20.0);
-			span_x0 = x0 > 0.0 && x0 < 1e9 ? (int) floor(x0 + 1e-6) : 0;
+			span_rows = cpu_spans_begin(H);
+			for (uint32_t j = i0; span_rows && j + 3 <= vert_offset + vert_count && sd[j][2] == style_packed && sd[j][3] == style_index; j += 3)
+			{
+				double X[3], Y[3];
+				for (int k = 0; k < 3; k++)
+				{
+					const double x = bits_to_f(sd[j + k][0]), y = bits_to_f(sd[j + k][1]);
+					X[k] = (wa * x + wc * y + wtx) / 20.0;
+					Y[k] = (wb * x + wd * y + wty) / 20.0;
+				}
+				cpu_spans_add(X, Y);
+			}
 			span_style = style_index; span_packed = style_packed;
 		}
-		R.span_x0 = span_x0;
+		R.span_x0 = 0;
+		R.by_row = span_rows;
 		R.spread = (style_packed >> 8) & 0x3u;
 		R.focal_z = (style_type == 0x13u)
 		            ? ((double) style_upper - 32768.0) / 16384.0 : 0.0;
@@ -1024,6 +1080,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 			R.itx = (_ic * _ity - _id * _itx) * _inv;
 			R.ity = (_ib * _itx - _ia * _ity) * _inv;
 		}
+		cpu_walk_init(&R, (const double[6]) { wa, wb, wc, wd, wtx, wty });
 		CPU_PAINT();
 	}
 	#undef CPU_PAINT
@@ -1056,13 +1113,23 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 		R.spread = fill->spread;
 		R.focal_z = (fill->grad_type == 0x13) ? fill->focal : 0.0;
 		R.ramp = fill->ramp;
-		double x0 = 1e30;
-		for (uint32_t j = 0; j < vert_count; j++)
-			x0 = fmin(x0, (wa * xy_twips[j * 2] + wc * xy_twips[j * 2 + 1] + wtx) / 20.0);
-		R.span_x0 = x0 > 0.0 && x0 < 1e9 ? (int) floor(x0 + 1e-6) : 0;
 		R.ia = fill->inv2d[0]; R.ib = fill->inv2d[1];
 		R.ic = fill->inv2d[2]; R.id = fill->inv2d[3];
 		R.itx = fill->inv2d[4]; R.ity = fill->inv2d[5];
+		cpu_walk_init(&R, (const double[6]) { wa, wb, wc, wd, wtx, wty });
+		R.span_x0 = 0;
+		R.by_row = fill->grad_type == 0x10 && cpu_spans_begin(H);
+		for (uint32_t j = 0; R.by_row && j + 3 <= vert_count; j += 3)
+		{
+			double X[3], Y[3];
+			for (int k = 0; k < 3; k++)
+			{
+				const double x = xy_twips[(j + k) * 2], y = xy_twips[(j + k) * 2 + 1];
+				X[k] = (wa * x + wc * y + wtx) / 20.0;
+				Y[k] = (wb * x + wd * y + wty) / 20.0;
+			}
+			cpu_spans_add(X, Y);
+		}
 	}
 	else
 	{

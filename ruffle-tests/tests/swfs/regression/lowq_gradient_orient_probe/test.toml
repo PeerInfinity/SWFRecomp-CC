@@ -1,11 +1,11 @@
 num_ticks = 1
 
 # Golden = Flash Player 32 LNX draw() at quality LOW (README.md). origin/master
-# before s28 lowq-corner-rule: 93 696 channels over tol 2; now 33 (exact ties of
-# the 135-degree ramps, the 4.5..35.5 rects' trailing edges).
+# before s28 lowq-corner-rule: 93 696 channels over tol 2; s33 (gradient_walk_init): none,
+# and 85 pixels are 1 level off.
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 60
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

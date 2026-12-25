@@ -574,6 +574,62 @@ BITMAP_OBJ_FNS \
 "}\n"
 #define BITMAP_MIP_FS "  if ((in.v_style_type & 0x200u) != 0u) { color = mip_sample(in); } else\n"
 
+// The walk of a linear ramp along a span (gradient_ramp.h gradient_walk_init has the
+// rule), for the pixel rects of the LOW and HIGH scans: there the first vertex of
+// both triangles is the rect's top-left corner, so a flat varying knows where the
+// span starts. v_mip_step = the inverse's two steps to the right and down (f32
+// bits), the span's first px and the translation, in 1/32768 entry; v_mip_size.y =
+// 1 marks it. The forward matrix rides in the free z and w of inv_mats
+// (grad_forward): entry vectors in columns 0 and 1, the middle in column 3.
+// Triangles that no scan made keep the estimate of grad_tie.
+// At HIGH a rect starts where the mixture of the 16 sub-pixels changes, so inside
+// a slanted edge the walk starts up to a few px late.
+#if MSAA_SAMPLES == 1
+#define GRAD_WALK_RECT "0x1000u"
+#define GRAD_WALK_SNAP " + sm[2].w * (ceil(oo - 0.5) - oo)"
+#else
+#define GRAD_WALK_RECT "0x80000u"
+#define GRAD_WALK_SNAP ""
+#endif
+#define GRAD_WALK_VS_FN \
+"fn gw_snap(v: vec2f, k: f32) -> vec2f { let r = round(v * k) / k; return select(v, r, abs(v - r) < vec2f(2e-4)); }\n"
+#define GRAD_WALK_VS \
+"    let gw_wh = stage_transform.matrix[2].xy;\n" \
+"    if (out.v_style_type == 0x10u && (in.style.x & " GRAD_WALK_RECT ") != 0u && gw_wh.x > 0.0 && transform[0].w == 0.0 && transform[1].w == 0.0) {\n" \
+"      let sm = stage_transform.matrix; let gm = inv_mats[out.v_style_id];\n" \
+"      let s = gw_snap(vec2f(sm[0].x, -sm[1].y) * gw_wh * 10.0, 1024.0);\n" \
+"      let o = gw_snap((vec2f(sm[3].x, -sm[3].y) + 1.0) * gw_wh * 0.5, 64.0);\n" \
+"      let gx = (transform[0].xy * gm[0].z + transform[1].xy * gm[0].w) * s / 20.0;\n" \
+"      let gy = (transform[0].xy * gm[1].z + transform[1].xy * gm[1].w) * s / 20.0;\n" \
+"      let gt = select(floor(gm[3].zw * 12.75) * 0.078125, gm[3].zw, spread_mode == 0u);\n" \
+"      let oo = transform[3].xy * s / 20.0 + o;\n" \
+"      let t = (transform[0].xy * gt.x + transform[1].xy * gt.y + transform[3].xy) * s / 20.0 + o" GRAD_WALK_SNAP ";\n" \
+"      let gd = gx.x * gy.y - gx.y * gy.x;\n" \
+"      if (gd != 0.0) {\n" \
+"        let ia = gy.y / gd; let ic = -gy.x / gd;\n" \
+"        let it = -(ia * t.x + ic * t.y);\n" \
+"        if (abs(it) + (abs(ia) * gw_wh.x + abs(ic) * gw_wh.y) * 2.0 < 60000.0) {\n" \
+"          let x0 = i32(floor((out.position.x / out.position.w * 0.5 + 0.5) * gw_wh.x + 0.5));\n" \
+"          out.v_mip_step = vec4i(bitcast<i32>(ia * 32768.0), bitcast<i32>(ic * 32768.0), x0, i32(round(it * 32768.0)) + 4194304);\n" \
+"          out.v_mip_size = vec2u(0u, 1u);\n" \
+"        }\n" \
+"      }\n" \
+"    }\n"
+// ia * x0 + ic * y in whole numbers and fractions apart, because f32 cannot hold it;
+// rounded half away from zero.
+#define GRAD_WALK_FN \
+"fn walk_t(w: vec4i, px: vec2i, mode: f32) -> f32 {\n" \
+"  let a = bitcast<f32>(w.x); let c = bitcast<f32>(w.y);\n" \
+"  let ai = floor(a); let ci = floor(c);\n" \
+"  let k = px.x - w.z; let x0 = w.z + (k & -256);\n" \
+"  let f = (a - ai) * f32(x0) + (c - ci) * f32(px.y);\n" \
+"  let r = i32(ai) * x0 + i32(ci) * px.y + i32(floor(f));\n" \
+"  let q = fract(f);\n" \
+"  let up = q > 0.5 || (q == 0.5 && r >= 0);\n" \
+"  let u = r + select(0, 1, up) + w.w + i32(floor(a + 1e-6)) * (k & 255);\n" \
+"  return spread_index(f32(u >> 15u), mode);\n" \
+"}\n"
+
 // quality=LOW: a translucent ramp entry painted into a filtered object's own
 // bitmap is premultiplied as c * (a + 1) >> 8 (Flash Player 32,
 // visual/filters/bevel*: a white -> black radial ramp with alpha 0 -> 255). The
@@ -628,6 +684,7 @@ static const char* vertex_wgsl =
 "\n"
 BITMAP_MIP_SNAP_FN
 BITMAP_OBJ_CORNER_FN
+GRAD_WALK_VS_FN
 "@vertex\n"
 "fn vs_main(in: VertexInput, @builtin(instance_index) instance_id: u32) -> VertexOutput {\n"
 "  var out: VertexOutput;\n"
@@ -647,7 +704,8 @@ LOWQ_LOST_VS
 "    var inv_pos = inv_mats[out.v_style_id] * " LOWQ_PAINT_POS ";\n"
 LOWQ_SPREAD_FIX
 // Flash steps a linear ramp along a scanline in fixed point and cuts the step.
-// So a position exactly between two entries reads the upper one only when the
+// Off the scans' rects (GRAD_WALK_VS) the span is not known: there
+// a position exactly between two entries reads the upper one only when the
 // step (entries per device px) is a round binary number: 2^-12 is as fine as
 // f32 can tell. Bit 2 of v_args.w = "reads the lower one" (linear_t).
 "    let grad_step = (inv_mats[out.v_style_id] * vec4f(grad_dx, 0.0, 0.0)).x * 1048576.0;\n"
@@ -657,6 +715,7 @@ LOWQ_SPREAD_FIX
 "      focal_z = clamp((f32(style_upper) - 32768.0) / 16384.0, -0.9765625, 0.9765625);\n"
 "    }\n"
 "    out.v_args = vec4f(inv_pos.xy, focal_z, f32(spread_mode) + grad_tie);\n"
+GRAD_WALK_VS
 LOWQ_PREMUL_VS
 "  } else if ((out.v_style_type & 0xF0u) == 0x40u) {\n"
 "    let inv_pos = inv_mats[style_upper] * " LOWQ_BMP_POS ";\n"
@@ -780,6 +839,7 @@ static const char* fragment_wgsl =
 "};\n"
 "\n"
 GRADIENT_INDEX_FNS
+GRAD_WALK_FN
 "fn focal_radial_t(v_args: vec4f) -> f32 {\n"
 "  // Match Ruffle's focal gradient formula exactly (render/wgpu/shaders/gradient.wgsl)\n"
 "  let f = v_args.z;\n"
@@ -975,7 +1035,8 @@ BITMAP_MIP_FS
 "  if (ftype == 0x00u) {\n"
 "    color = in.v_args;\n"
 "  } else if (ftype == 0x10u) {\n"
-"    color = sample_gradient(linear_t(in.v_args), i32(in.v_style_id));\n"
+"    if (in.v_mip_size.y == 1u) { color = sample_gradient(walk_t(in.v_mip_step, vec2i(floor(in.position.xy)), in.v_args.w), i32(in.v_style_id)); }\n"
+"    else { color = sample_gradient(linear_t(in.v_args), i32(in.v_style_id)); }\n"
 "  } else if (ftype == 0x12u) {\n"
 "    color = sample_gradient(radial_t(in.v_args), i32(in.v_style_id));\n"
 "  } else if (ftype == 0x13u) {\n"
@@ -4246,6 +4307,12 @@ static void create_bind_groups(WebGPURenderContext* ctx)
 // every adapter and negligibly cheap. The compute pipeline is left allocated
 // but unused.
 // ---------------------------------------------------------------------------
+// The forward matrix (GRAD_WALK_VS) in the free places of an inverse one.
+static void grad_forward(float* inv, float a, float b, float c, float d, float tx, float ty)
+{
+	inv[2] = a; inv[3] = b; inv[6] = c; inv[7] = d; inv[14] = tx; inv[15] = ty;
+}
+
 static void run_compute_pass(WebGPURenderContext* ctx)
 {
 	size_t num_gradients = ctx->uninv_mat_data_size / (16 * sizeof(float));
@@ -4261,6 +4328,10 @@ static void run_compute_pass(WebGPURenderContext* ctx)
 			// Singular — fall back to identity so the gradient is inert, not garbage.
 			for (int j = 0; j < 16; j++) inv[i * 16 + j] = (j % 5 == 0) ? 1.0f : 0.0f;
 		}
+		// [0, 1] -> twips; an entry is 1/256 of it. (Bitmap matrices do not read these.)
+		const float* m = src + i * 16;
+		grad_forward(inv + i * 16, m[0] / 256.0f, m[1] / 256.0f, m[4] / 256.0f, m[5] / 256.0f,
+		             (float) (m[12] + 0.5 * ((double) m[0] + m[4])), (float) (m[13] + 0.5 * ((double) m[1] + m[5])));
 	}
 	wgpuQueueWriteBuffer(ctx->queue, ctx->inv_mat_buffer, 0,
 	                     inv, num_gradients * 16 * sizeof(float));
@@ -8795,7 +8866,9 @@ void render_webgpu_draw_gradient_tris(WebGPURenderContext* ctx,
 		norm_inv[10] = 1.0f;
 		norm_inv[12] = inv_mat[12] * s + 0.5f;
 		norm_inv[13] = inv_mat[13] * s + 0.5f;
-		norm_inv[15] = 1.0f;
+		// [-16384, 16384] -> twips; an entry is 128 of these.
+		grad_forward(norm_inv, gradient_matrix[0] * 128.0f, gradient_matrix[1] * 128.0f, gradient_matrix[4] * 128.0f,
+		             gradient_matrix[5] * 128.0f, gradient_matrix[12], gradient_matrix[13]);
 		uint64_t mat_offset = (uint64_t)grad_id * 16 * sizeof(float);
 		wgpuQueueWriteBuffer(ctx->queue, ctx->inv_mat_buffer, mat_offset,
 			norm_inv, 16 * sizeof(float));

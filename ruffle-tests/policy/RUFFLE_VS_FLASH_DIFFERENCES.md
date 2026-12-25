@@ -2486,3 +2486,17 @@ Flash draws a paint of alpha `a` over a pixel as `stored + ((below * (256 - a)) 
   `.../wave-1-captures/after-wave-3/colormatrix.{lnx,win}.png` (a Bitmap with alpha at LOW, 125,316 of 125,316 channels on both systems; alpha 202 over 238 adds 50, not 49).
 - **Golden of `avm2/bitmapdata_applyfilter_colormatrix`:** not Flash's. It differs from the Linux capture in 178,775 channels and from the Windows capture in 176,698, by at most 2; the test's tolerance hides it.
 - **Not matched:** everything at quality HIGH, objects on turned or filtered layers, and the composite of a layer.
+
+## s33 Linear gradients: one walk along the scanline, straight and turned (2026-12-25)
+
+This replaces the 18-bit and 19-bit rules of the two s32 sections above and closes the open point about AVM1. Flash walks every linear ramp the same way in AVM1 and AVM2, on the
+stage and in `BitmapData.draw`, at LOW and HIGH. In units of 1/32768 ramp entry: the inverse matrix is single precision; a span starts at `round(ia * x0 + ic * y) + round(it)`;
+every next pixel adds `floor(ia)`; after 256 pixels a new span starts. Code: `gradient_ramp.h` `gradient_walk_init`, `gradient_walk_at`; the same in WGSL, `render_webgpu.c` `GRAD_WALK_VS`.
+
+- **Evidence (FP32):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/pre-launch-oracles/turned_ties/` and `turned_ties_avm1/`: all 96,768 pixels
+  (`regression/avm1_turned_gradient_ties`, `avm2_turned_gradient_ties`). `regression/avm2_gradient_ties` and gnash `GradientFillTest` agree too.
+- **Reflect and repeat** scale the translation of the gradient matrix by 255/256 and cut it to 1/256 px. With the 256-pixel spans, the Flash goldens of
+  `visual/simple_shapes/gradients/reflect` and `repeat` are exact and `gradients` has 1 pixel left. No script capture covers these two spreads yet.
+- **Windows** differs from Linux in one of the 42 cells, a box turned by 53.13 degrees: 4 pixels in AVM2, 3 in AVM1. **Decision:** follow Linux.
+- **Open:** 85 pixels of `regression/lowq_gradient_orient_probe` (gradients of a SWF tag) are one entry off.
+- Ruffle samples the ramp at the pixel's centre with a bilinear filter, so it has no such ties.

@@ -1035,3 +1035,8 @@ regression/avm2_child_shapes_low                    # equal halves              
 # s33 w1-translucent: translucent paint in Flash's integers (render_webgpu.c over_*, color_matrix_wgsl).
 # tier=1
 visual/blend_modes/alpha_no_layer                   # over_draw, solid fills, LOW     1 cmp
+# s33 w1-turned-gradients: the walk of a linear ramp, straight and turned (gradient_ramp.h gradient_walk_init).
+# tier=1
+regression/avm1_turned_gradient_ties                # exact, LOW                    1 cmp
+regression/avm2_turned_gradient_ties                # exact, HIGH                   1 cmp
+visual/simple_shapes/gradients/reflect              # exact, spans over 256 px      1 cmp

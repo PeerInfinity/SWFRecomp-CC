@@ -1,0 +1,10 @@
+# Ramp entry of every pixel of 42 linear gradients, most of them turned: Flash
+# Player 32 (Linux), as text from BitmapData.draw and as a picture of the stage.
+num_ticks = 2
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }
