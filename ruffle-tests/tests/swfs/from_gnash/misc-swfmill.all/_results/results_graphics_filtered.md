@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-25 20:46 UTC
+**Date**: 2026-12-25 22:24 UTC
 
-**Git SHA**: `7273812f6c`
+**Git SHA**: `0d31a7b947`
 
-**Run Duration**: 0m 57s
+**Run Duration**: 0m 58s
 
 **Filtered**: 0 tests ignored out of 22 available
 
@@ -34,25 +34,25 @@
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
 | 1 | `afunc_dict` | 2 | 2.3s |  |
-| 2 | `background` | 0 | 2.3s |  |
-| 3 | `dict_callframe` | 3 | 2.2s |  |
-| 4 | `dict_cross` | 3 | 2.8s |  |
-| 5 | `dict_event` | 5 | 2.5s |  |
-| 6 | `dict_override` | 2 | 2.4s |  |
-| 7 | `func_dict` | 3 | 2.8s |  |
-| 8 | `initaction_in_definesprite` | 2 | 2.7s |  |
-| 9 | `jump_after_end` | 3 | 2.4s |  |
-| 10 | `jump_to_prev_block` | 1 | 2.9s |  |
-| 11 | `missing_bitmap` | 0 | 1.9s |  |
-| 12 | `mixed-bytecode-as2` | 1 | 2.3s |  |
-| 13 | `registers` | 36 | 2.6s |  |
-| 14 | `tags_after_last_showframe` | 1 | 2.2s |  |
-| 15 | `trace-as2/arguments` | 8 | 2.6s |  |
-| 16 | `trace-as2/root_onload` | 4 | 2.2s |  |
-| 17 | `trace-as2/shortstack` | 2 | 2.3s |  |
-| 18 | `trace-as2/super` | 8 | 3.2s |  |
-| 19 | `trace-as2/this` | 8 | 3.1s |  |
-| 20 | `zeroframe_definesprite` | 3 | 3.4s |  |
+| 2 | `background` | 0 | 1.7s |  |
+| 3 | `dict_callframe` | 3 | 2.3s |  |
+| 4 | `dict_cross` | 3 | 2.3s |  |
+| 5 | `dict_event` | 5 | 2.4s |  |
+| 6 | `dict_override` | 2 | 2.3s |  |
+| 7 | `func_dict` | 3 | 2.3s |  |
+| 8 | `initaction_in_definesprite` | 2 | 3.2s |  |
+| 9 | `jump_after_end` | 3 | 3.1s |  |
+| 10 | `jump_to_prev_block` | 1 | 2.4s |  |
+| 11 | `missing_bitmap` | 0 | 3.1s |  |
+| 12 | `mixed-bytecode-as2` | 1 | 2.2s |  |
+| 13 | `registers` | 36 | 3.5s |  |
+| 14 | `tags_after_last_showframe` | 1 | 2.5s |  |
+| 15 | `trace-as2/arguments` | 8 | 2.4s |  |
+| 16 | `trace-as2/root_onload` | 4 | 3.0s |  |
+| 17 | `trace-as2/shortstack` | 2 | 2.6s |  |
+| 18 | `trace-as2/super` | 8 | 2.2s |  |
+| 19 | `trace-as2/this` | 8 | 2.3s |  |
+| 20 | `zeroframe_definesprite` | 3 | 3.1s |  |
 
 ## Ruffle-Matched Tests
 
@@ -60,7 +60,7 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `trace-as2/arguments__fp10` | 1 | 1 | 2.4s |  |
+| 1 | `trace-as2/arguments__fp10` | 1 | 1 | 2.5s |  |
 
 ## Near-Passing Tests
 

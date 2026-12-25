@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T20:46:31.274377+00:00",
+    "timestamp": "2026-12-25T22:24:35.809950+00:00",
     "suite": "visual",
     "stem": "results_graphics",
-    "git_sha": "7273812f6cf1491ca4c62f9d05d1eacc79c7e3c1",
+    "git_sha": "0d31a7b9474e59efb613d4797b5bdd9679a5e3cc",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51842389556",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51842389556",
+    "run_id": "51851584261",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51851584261",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 154,
@@ -1036,14 +1036,14 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 0), max difference 1",
-      "max_diff": 1,
+      "message": "Image check passed: 0 outliers (limit 0), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 40,
       "height": 40,
       "total_channels": 6400,
-      "diff_channels": 73,
-      "mean_diff": 0.0114,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 4,
@@ -3749,8 +3749,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 4014,
-      "mean_diff": 0.0058,
+      "diff_channels": 192,
+      "mean_diff": 0.0003,
       "checks": [
         {
           "tolerance": 4,
@@ -3813,8 +3813,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 3018,
-      "mean_diff": 0.0044,
+      "diff_channels": 60,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 4,
@@ -3845,8 +3845,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 3018,
-      "mean_diff": 0.0044,
+      "diff_channels": 60,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 4,
@@ -3877,8 +3877,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 3018,
-      "mean_diff": 0.0044,
+      "diff_channels": 60,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 4,
@@ -3909,8 +3909,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 3042,
-      "mean_diff": 0.0044,
+      "diff_channels": 84,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 4,
@@ -3941,8 +3941,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 3018,
-      "mean_diff": 0.0044,
+      "diff_channels": 60,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 4,
@@ -3973,8 +3973,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 3018,
-      "mean_diff": 0.0044,
+      "diff_channels": 60,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 4,
@@ -4005,8 +4005,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 1056,
-      "mean_diff": 0.0015,
+      "diff_channels": 60,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 4,
@@ -4037,8 +4037,8 @@
       "width": 400,
       "height": 430,
       "total_channels": 688000,
-      "diff_channels": 3018,
-      "mean_diff": 0.0044,
+      "diff_channels": 60,
+      "mean_diff": 0.0001,
       "checks": [
         {
           "tolerance": 4,
