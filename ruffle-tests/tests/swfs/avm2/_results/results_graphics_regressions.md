@@ -1,14 +1,12 @@
 # Graphics vs Trace Mode Differences
 
-Trace: 1383/1391 passing | Graphics: 1383/1391 passing
+Trace: 1383/1391 passing | Graphics: 1384/1391 passing
 
-## Graphics Regressions (1 tests)
+## Graphics Regressions (0 tests)
 
 Tests that **pass** in trace mode but **fail** in graphics mode.
 
-| # | Test | Graphics Status | Detail |
-|---|------|-----------------|--------|
-| 1 | `sprite_dropTarget` | Ruffle Matched | 20/21 lines match |
+No regressions.
 
 ## Graphics Improvements (1 tests)
 

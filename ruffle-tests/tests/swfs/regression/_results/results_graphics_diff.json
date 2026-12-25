@@ -1,22 +1,22 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T06:25:25.214521+00:00",
-    "old_git_sha": "d69e2afb55d14b2d1ae4ce28538c4731413c8926",
-    "new_timestamp": "2026-12-25T09:12:00.510509+00:00",
-    "new_git_sha": "e30d52b7d747f9e3fdfb28a3d18bdc162334a54a",
+    "old_timestamp": "2026-12-25T09:12:00.510509+00:00",
+    "old_git_sha": "e30d52b7d747f9e3fdfb28a3d18bdc162334a54a",
+    "new_timestamp": "2026-12-25T10:30:25.687450+00:00",
+    "new_git_sha": "3a8fbcfd0679d2bda6e557b4dc9ccad7d9d7eaeb",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 536,
+    "old_pass": 541,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 536,
-    "old_total": 536,
+    "old_effective_pass": 541,
+    "old_total": 541,
     "old_pass_rate": 100.0,
-    "new_pass": 541,
+    "new_pass": 553,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 541,
-    "new_total": 541,
+    "new_effective_pass": 553,
+    "new_total": 553,
     "new_pass_rate": 100.0,
     "old_mismatched_lines": 0,
     "new_mismatched_lines": 0,
@@ -25,13 +25,73 @@
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 536,
-    "added": 5,
+    "unchanged": 541,
+    "added": 12,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm1_child_shapes_high",
+      "test": "avm1_list_growth_queued_constructor",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 23,
+        "expected_lines": 23,
+        "matching_lines": 23
+      }
+    },
+    {
+      "test": "avm1_root_goto_enterframe",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 83,
+        "expected_lines": 83,
+        "matching_lines": 83
+      }
+    },
+    {
+      "test": "avm1_root_nav_handler",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 130,
+        "expected_lines": 130,
+        "matching_lines": 130
+      }
+    },
+    {
+      "test": "avm1_root_nav_past_end",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 83,
+        "expected_lines": 83,
+        "matching_lines": 83
+      }
+    },
+    {
+      "test": "avm1_sprite_nav_past_end",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 3,
+        "expected_lines": 3,
+        "matching_lines": 3
+      }
+    },
+    {
+      "test": "avm1_sprite_nav_past_end_prev",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -43,43 +103,7 @@
       }
     },
     {
-      "test": "avm1_child_shapes_low",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
-      }
-    },
-    {
-      "test": "avm2_child_shapes_high",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
-      }
-    },
-    {
-      "test": "avm2_child_shapes_low",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 2,
-        "expected_lines": 2,
-        "matching_lines": 2
-      }
-    },
-    {
-      "test": "cached_button_low",
+      "test": "avm1_stroke_turned_curves",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -88,6 +112,66 @@
         "actual_lines": 0,
         "expected_lines": 0,
         "matching_lines": 0
+      }
+    },
+    {
+      "test": "avm1_stroke_turned_hinting",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 0,
+        "matching_lines": 0
+      }
+    },
+    {
+      "test": "avm1_turned_gradient_ties",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1009,
+        "expected_lines": 1009,
+        "matching_lines": 1009
+      }
+    },
+    {
+      "test": "avm2_draw_translucent_gradient",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 25,
+        "expected_lines": 25,
+        "matching_lines": 25
+      }
+    },
+    {
+      "test": "avm2_turned_gradient_ties",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 2017,
+        "expected_lines": 2017,
+        "matching_lines": 2017
+      }
+    },
+    {
+      "test": "lowq_wide_joins_probe",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
       }
     }
   ]

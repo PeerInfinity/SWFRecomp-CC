@@ -1,29 +1,29 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T06:25:25.230702+00:00",
-    "old_git_sha": "d69e2afb55d14b2d1ae4ce28538c4731413c8926",
-    "new_timestamp": "2026-12-25T09:12:00.531953+00:00",
-    "new_git_sha": "e30d52b7d747f9e3fdfb28a3d18bdc162334a54a",
+    "old_timestamp": "2026-12-25T09:12:00.531953+00:00",
+    "old_git_sha": "e30d52b7d747f9e3fdfb28a3d18bdc162334a54a",
+    "new_timestamp": "2026-12-25T10:30:25.847634+00:00",
+    "new_git_sha": "3a8fbcfd0679d2bda6e557b4dc9ccad7d9d7eaeb",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 228,
+    "old_pass": 227,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 228,
+    "old_effective_pass": 227,
     "old_total": 229,
-    "old_pass_rate": 99.6,
-    "new_pass": 227,
+    "old_pass_rate": 99.1,
+    "new_pass": 228,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 227,
+    "new_effective_pass": 228,
     "new_total": 229,
-    "new_pass_rate": 99.1,
-    "old_mismatched_lines": 1,
-    "new_mismatched_lines": 2,
-    "increased_mismatches": 1,
-    "decreased_mismatches": 0,
-    "newly_passing": 0,
-    "newly_failing": 1,
+    "new_pass_rate": 99.6,
+    "old_mismatched_lines": 2,
+    "new_mismatched_lines": 1,
+    "increased_mismatches": 0,
+    "decreased_mismatches": 1,
+    "newly_passing": 1,
+    "newly_failing": 0,
     "status_changed": 1,
     "unchanged": 228,
     "added": 0,
@@ -33,17 +33,17 @@
     {
       "test": "as3-loader/bug1157243/empty",
       "change_type": "changed",
-      "old_status": "pass",
-      "new_status": "output_mismatch",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
       "old_lines": {
-        "actual_lines": 1,
-        "expected_lines": 1,
-        "matching_lines": 1
-      },
-      "new_lines": {
         "actual_lines": 0,
         "expected_lines": 1,
         "matching_lines": 0
+      },
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
       }
     }
   ]
