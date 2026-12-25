@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T10:30:35.611532+00:00",
-    "git_sha": "3a8fbcfd0679d2bda6e557b4dc9ccad7d9d7eaeb",
-    "duration_seconds": 3.56,
+    "timestamp": "2026-12-25T11:21:12.125587+00:00",
+    "git_sha": "0b350c182684f990e9097a1594ab9f49bf14fe57",
+    "duration_seconds": 89.05,
     "total_available": 4
   },
   "total": 4,
@@ -19,9 +19,9 @@
     {
       "test": "global_instance_decls",
       "phases": {
-        "recomp": 0.009,
-        "compile": 1.837,
-        "run": 0.031
+        "recomp": 0.007,
+        "compile": 33.926,
+        "run": 0.03
       },
       "num_frames": 1,
       "lines": {
@@ -29,7 +29,7 @@
         "expected_lines": 758,
         "matching_lines": 757
       },
-      "duration": 1.88,
+      "duration": 34.04,
       "status": "output_mismatch",
       "detail": "1 line(s) differ (actual=758, expected=758)",
       "actual_output": "... (681 lines before) ...\n  namespaceURI, DONT_ENUM, READ_ONLY, DONT_DELETE, type=[string]\n_global.Sound, instance=[[object Object]], type=[object]\n_global.Math, instance=[undefined], type=[undefined]\n_global.Array, instance=[], type=[object]\n_global.String, instance=[], type=[object]\n_global.Date, instance=[Sat Apr 4 00:00:00 GMT+0200 2020], type=[object]\n_global.Boolean, instance=[false], type=[object]\n_global.Number, instance=[0], type=[object]\n_global.clearRequestHeaders, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n_global.addRequestHeader, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n_global.RemoteLSOUsage, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n_global.AssetCache, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n_global.AsSetupError, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n_global.Error, instance=[Error], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n  message, DONT_ENUM, type=[string]\n  name, DONT_ENUM, type=[string]\n  toString, DONT_ENUM, type=[function with prototype]\n_global.ContextMenu, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n  onSelect, own, DONT_ENUM, type=[undefined]\n  builtInItems, own, DONT_ENUM, type=[object]\n  customItems, own, DONT_ENUM, type=[object]\n_global.ContextMenuItem, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n  caption, own, DONT_ENUM, type=[undefined]\n  onSelect, own, DONT_ENUM, type=[undefined]\n  separatorBefore, own, DONT_ENUM, type=[boolean]\n  enabled, own, DONT_ENUM, type=[boolean]\n  visible, own, DONT_ENUM, type=[boolean]\n_global.SharedObject, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n_global.Microphone, instance=[[object Object]], type=[object]\n  __proto__, own, DONT_DELETE, type=[object]\n  __constructor__, own, type=[function with prototype]\n_global.Camera, instance=[[object Object]], type=[object]\n... (27 lines after) ...",
@@ -38,9 +38,9 @@
     {
       "test": "global_proto_decls",
       "phases": {
-        "recomp": 0.007,
-        "compile": 0.349,
-        "run": 0.032
+        "recomp": 0.006,
+        "compile": 0.859,
+        "run": 0.035
       },
       "num_frames": 1,
       "lines": {
@@ -48,14 +48,14 @@
         "expected_lines": 4562,
         "matching_lines": 4562
       },
-      "duration": 0.4,
+      "duration": 0.91,
       "status": "pass"
     },
     {
       "test": "global_proto_decls_delete",
       "phases": {
-        "recomp": 0.007,
-        "compile": 0.325,
+        "recomp": 0.006,
+        "compile": 0.763,
         "run": 0.027
       },
       "num_frames": 1,
@@ -64,7 +64,7 @@
         "expected_lines": 4158,
         "matching_lines": 1286
       },
-      "duration": 0.37,
+      "duration": 0.81,
       "status": "output_mismatch",
       "detail": "2872 line(s) differ (actual=4156, expected=4158)",
       "actual_output": "... (1281 lines before) ...\n  constructor, DONT_DELETE\nTesting _global.Stage.wmodeGPU\nTesting _global.Stage.fullScreenWidth\nTesting _global.Stage.fullScreenHeight\nTesting _global.Stage.fullScreenSourceRect\nTesting _global.Stage.displayState\nTesting _global.Stage.showMenu\nTesting _global.Stage.width\nTesting _global.Stage.height\nTesting _global.Stage.scaleMode\nTesting _global.Stage.align\nTesting _global.Stage\n  toLocaleString, DONT_DELETE\n  isPropertyEnumerable, DONT_DELETE\n  isPrototypeOf, DONT_DELETE\n  hasOwnProperty, DONT_DELETE\n  toString, DONT_DELETE\n  valueOf, DONT_DELETE\n  addProperty, DONT_DELETE\n  unwatch, DONT_DELETE\n  watch, DONT_DELETE\n  _listeners, DONT_DELETE\n  removeListener, DONT_DELETE\n  addListener, DONT_DELETE\n  broadcastMessage, DONT_DELETE\n  __proto__, DONT_DELETE\n  constructor, DONT_DELETE\nTesting _global.TextFormat\n  toLocaleString, DONT_DELETE\n  isPropertyEnumerable, DONT_DELETE\n  isPrototypeOf, DONT_DELETE\n  hasOwnProperty, DONT_DELETE\n  toString, DONT_DELETE\n  valueOf, DONT_DELETE\n  addProperty, DONT_DELETE\n  unwatch, DONT_DELETE\n  watch, DONT_DELETE\n  __proto__, DONT_DELETE\n  constructor, DONT_DELETE\n  prototype, DONT_DELETE\nTesting _global.TextFormat.prototype\n  toLocaleString, DONT_DELETE\n  isPropertyEnumerable, DONT_DELETE\n  isPrototypeOf, DONT_DELETE\n  hasOwnProperty, DONT_DELETE\n  toString, DONT_DELETE\n  valueOf, DONT_DELETE\n  addProperty, DONT_DELETE\n  unwatch, DONT_DELETE\n  watch, DONT_DELETE\n... (2825 lines after) ...",
@@ -74,7 +74,7 @@
       "test": "system_capabilities_player_type",
       "phases": {
         "recomp": 0.008,
-        "compile": 0.715,
+        "compile": 53.083,
         "run": 0.007
       },
       "num_frames": 3,
@@ -83,7 +83,7 @@
         "expected_lines": 2,
         "matching_lines": 2
       },
-      "duration": 0.73,
+      "duration": 53.12,
       "status": "pass"
     }
   ]
