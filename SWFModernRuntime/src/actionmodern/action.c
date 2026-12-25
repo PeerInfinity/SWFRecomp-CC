@@ -16815,6 +16815,7 @@ typedef struct {
 static SWFAppContext* g_bd1_draw_app = NULL;   // set by bitmapDataDraw
 static uint32_t* g_bd1_scratch = NULL;
 static size_t g_bd1_scratch_n = 0;
+static double g_bd1_paint_shift[2];   // draw() at LOW: its matrix is cut to whole px for the paint (gradient_place)
 
 static void bd1_apply_cx_over(BitmapDataNative* dest, const uint32_t* scr,
                               const float* cx20, const DrawColorTransform* cx,
@@ -17119,7 +17120,8 @@ static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const Draw
 	const int linear = path->gradient_type == 0x10;
 	GradientPlace place;
 	GradientWalk walk;
-	gradient_place(&place, g, (const double[6]) { ma, mb, mc_, md, mtx, mty }, path->spread_mode, !AVM2_CPU_DRAW_AA);
+	gradient_place(&place, g, (const double[6]) { ma, mb, mc_, md, mtx + g_bd1_paint_shift[0], mty + g_bd1_paint_shift[1] },
+	               path->spread_mode, !AVM2_CPU_DRAW_AA);
 	gradient_walk_init(&walk, &place);
 	for (int y = dy0; y < dy1; y++) {
 		int span_x0 = -1;
@@ -17525,9 +17527,14 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
         // RASTER_TRI paths, which do not go through avm2_cpu_raster. (AA on vs
         // off is md5-identical on every graded AVM1 draw() row, s26.)
         int bd1_prev_aa = avm2_cpu_raster_set_aa(AVM2_CPU_DRAW_AA);
+        if (!AVM2_CPU_DRAW_AA) {
+            g_bd1_paint_shift[0] = trunc(mtx) - mtx;
+            g_bd1_paint_shift[1] = trunc(mty) - mty;
+        }
         rasterizeMovieClipToBitmap(dest_bmp, src_mc, ma, mb, mcc, md, mtx, mty,
                                    dx0, dy0, dx1, dy1,
                                    stencil_buf, 0, NULL, cx_ptr);
+        g_bd1_paint_shift[0] = g_bd1_paint_shift[1] = 0.0;
         avm2_cpu_raster_set_aa(bd1_prev_aa);
         if (stencil_buf) free(stencil_buf);
         r = makeF64(0);

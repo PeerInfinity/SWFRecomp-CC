@@ -2562,13 +2562,16 @@ One order for all three kinds. Code: `gradient_ramp.h` `gradient_place`; WGSL: `
 
 1. The gradient's own translation is a whole number of twips, times 255/256 with reflect and repeat. That holds for radial and focal ramps too; our AVM2 `draw` did not scale them.
 2. Then the object's matrix.
-3. The object's translation is snapped for the paint: `BitmapData.draw` at HIGH cuts it toward zero to 1/4 px (0.35 is 0.25, -0.65 is -0.5); at LOW it is rounded to a whole px, x.5 down.
+3. The object's translation is snapped for the paint: `BitmapData.draw` at HIGH cuts it toward zero to 1/4 px (0.35 is 0.25, -0.65 is -0.5), either sign.
+   At LOW the matrix of the `draw` is cut toward zero to a whole px (0.9 and -0.9 are 0, -3.35 is -3); a child's place below it is rounded to a whole px, x.5 down.
 4. The sum is rounded to the nearest 1/256 px, ties to even.
-5. Radial and focal ramps then use the inverse matrix in single precision (`gradient_radial_at`); the order of its operations decides which entry a pixel between two reads.
+5. Radial and focal ramps then use the inverse matrix in single precision, and are walked along the row (`gradient_radial_init`, `gradient_radial_seek`): with r = 1 / (1 - f^2) the entry is
+   256 (f q r + sqrt(D)), D = q^2 r^2 + v^2 r. D is stepped by its two differences and f q r by one, in single precision, and both start afresh after 256 px. The sums drift by up to 0.38 of an entry, which no exact formula gives.
 
 - **Focal ratio of a script:** AVM2 rounds 255 f to the nearest whole number of 1/256 (0.5 is 128); AVM1 cuts it (`drawing_api/gradient_focal_point`).
-- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-2-captures/radial_spread/output.fp32-lnx.txt` (`regression/avm2_gradient_radial_spread`): every pixel of the 8 linear
-  and 6 radial cells, and of both focal cells with pad. LOW: `regression/lowq_gradient_orient_probe`, all but 2 pixels of a focal cell.
-- **Not matched:** in the two focal cells of the capture 15 pixels with reflect and 15 with repeat are one entry off. The gap grows along the row, so Flash seems to add a rounded step from pixel to pixel; its unit is not known.
-- **Unverified:** a negative translation at LOW, and the snap on the stage at HIGH.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-2-captures/radial_spread/output.fp32-lnx.txt` (`regression/avm2_gradient_radial_spread`): every pixel.
+  `wave-2-captures/focal_steps/output.fp32-lnx.txt` there (`regression/avm2_gradient_focal_steps`): all but one of 81,920 pixels, HIGH and LOW. A child's place at LOW: `regression/lowq_gradient_orient_probe`.
+- **Not matched:** one pixel of `avm2_gradient_focal_steps`, a radial value that is exactly x.5 in single precision (Flash 99, ours 100). The renderer (WGSL has no doubles) uses the exact formula of step 5 without the walk:
+  2 pixels of the probe's focal cell are one entry off, and more would be far from the middle of a ramp. AVM1's `draw` keeps the exact formula too, its goldens are Windows recordings.
+- **Unverified:** the snap on the stage at HIGH, and whether a `draw` at LOW also cuts the place of the SHAPE's edges (the captures show its gradient only; ours rounds the edges to the nearest px).
 - **Decision:** match Flash.

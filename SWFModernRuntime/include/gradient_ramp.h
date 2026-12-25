@@ -114,7 +114,10 @@ static float gradient_focal_from_script(double f, int nearest)
 // - The gradient's own translation is a whole number of twips. With reflect and
 //   repeat it is scaled by 255/256.
 // - The object's translation is snapped for the paint: at HIGH cut toward zero to
-//   1/4 px (BitmapData.draw), at LOW rounded to a whole px, x.5 down.
+//   1/4 px (BitmapData.draw, both signs), at LOW rounded to a whole px, x.5 down.
+//   That is a CHILD's rule: the matrix of a BitmapData.draw at LOW is itself cut
+//   toward zero to a whole px (regression/avm2_gradient_focal_steps, -3.35 to 1.5),
+//   which the caller does before.
 // - The middle on the target, all added up, is rounded to 1/256 px, ties to even.
 // - a to d become px by a single-precision product with 0.05f, not by a division.
 // Evidence: regression/avm2_gradient_radial_spread (HIGH), lowq_gradient_orient_probe
@@ -145,6 +148,8 @@ static void gradient_place(GradientPlace* p, const double g[6], const double w[6
 // The place of the corner of pixel (px, py) inside a radial gradient whose rim is 1:
 // the inverse matrix in single precision, times the pixel. The order decides the
 // ties (every radial cell of the two rows above; regression/avm2_timeline_gradients).
+// For AVM1's draw and, in WGSL, the renderer: the exact place, without the drift that
+// gradient_radial_seek has.
 static void gradient_radial_at(const GradientPlace* p, int px, int py, double* u, double* v)
 {
 	const float a = (float) p->a, b = (float) p->b, c = (float) p->c, d = (float) p->d;
@@ -159,6 +164,70 @@ static void gradient_radial_at(const GradientPlace* p, int px, int py, double* u
 	const float us = ux + uy, vs = vx + vy, ut = us + itx, vt = vs + ity;
 	*u = ut / 128.0;
 	*v = vt / 128.0;
+}
+
+// How Flash Player 32 walks a RADIAL or FOCAL ramp along a scanline. With r = 1 / (1 - f^2),
+// q = u - f and v the place of a pixel (rim 1), the entry is
+//   256 (f q r + sqrt(D)),  D = q^2 r^2 + v^2 r   (f = 0: 256 sqrt(u^2 + v^2)),
+// and Flash steps D by its two differences and f q r by one, all in single precision:
+// - the inverse matrix (with its translation) is single precision;
+// - from it, the start value and the steps are computed in double and rounded once
+//   (r^2 is rounded first);
+// - the sums are single precision, and they drift: up to 0.38 of an entry after 256 px,
+//   which is what an exact formula misses far from the middle;
+// - after 256 pixels a new span starts, as for a linear ramp.
+// The unit is 128 per rim, any power of two gives the same.
+// Every pixel of regression/avm2_gradient_radial_spread and the radial and focal cells
+// of lowq_gradient_orient_probe, and all but one of the 36,864 radial and focal pixels of
+// avm2_gradient_focal_steps (a radial value that is exactly x.5 in single precision).
+typedef struct
+{
+	float ia, ib, ic, id, tx, ty;
+	double f, r;
+	int x0, y, k;                 // the pixel the sums stand at: x0 + k, k < 256
+	float D, dD, ddD, B, dB;
+} GradientRadial;
+
+static void gradient_radial_init(GradientRadial* g, const GradientPlace* p, double f)
+{
+	const float a = (float) p->a, b = (float) p->b, c = (float) p->c, d = (float) p->d;
+	const float ad = a * d, bc = b * c, det = ad - bc;
+	memset(g, 0, sizeof(*g));
+	g->tx = g->ty = -128.0f;
+	g->k = -1;
+	// A SWF may hold a focal point on the rim, where r has no value.
+	g->f = f > 255.0 / 256.0 ? 255.0 / 256.0 : f < -255.0 / 256.0 ? -255.0 / 256.0 : f;
+	g->r = 1.0 / (1.0 - g->f * g->f);
+	if (det == 0.0f || det != det) return;
+	g->ia = d / det; g->ib = -b / det; g->ic = -c / det; g->id = a / det;
+	g->tx = (float) -((double) g->ia * (float) p->tx + (double) g->ic * (float) p->ty);
+	g->ty = (float) -((double) g->ib * (float) p->tx + (double) g->id * (float) p->ty);
+}
+
+// Moves the sums to pixel px of the span that starts at (x0, y).
+static void gradient_radial_seek(GradientRadial* g, int x0, int y, int px)
+{
+	const int k = (px - x0) & 255;
+	x0 = px - k;
+	if (g->k < 0 || g->x0 != x0 || g->y != y || g->k > k)
+	{
+		const double i = g->ia, j = g->ib, f = g->f, r = g->r;
+		const double q = i * x0 + (double) g->ic * y + g->tx - f * 128.0;
+		const double v = j * x0 + (double) g->id * y + g->ty;
+		const float r2 = (float) (r * r);
+		g->D = (float) (q * q * r2 + v * v * r);
+		g->dD = (float) (i * (2.0 * q + i) * r2 + j * (2.0 * v + j) * r);
+		g->ddD = (float) (2.0 * (i * i * r * r + j * j * r));
+		g->B = (float) (f * q * r);
+		g->dB = (float) (f * i * r);
+		g->x0 = x0; g->y = y; g->k = 0;
+	}
+	for (; g->k < k; g->k++)
+	{
+		g->D += g->dD;
+		g->dD += g->ddD;
+		g->B += g->dB;
+	}
 }
 
 // How Flash Player 32 walks a LINEAR ramp along a scanline, straight or turned, in

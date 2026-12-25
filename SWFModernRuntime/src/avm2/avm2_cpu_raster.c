@@ -223,6 +223,7 @@ typedef struct {
 	double ia, ib, ic, id, itx, ity;
 	GradientPlace place; // cpu_grad_init
 	GradientWalk walk;   // a linear ramp
+	GradientRadial radial;
 	int span_x0;         // where its spans start, unless g_spans knows it row by row
 	int by_row;
 	// shape-local vertices (for the barycentric interpolation of a bitmap fill)
@@ -246,6 +247,7 @@ typedef struct {
 } RasterCtx;
 
 static int g_cpu_aa = 0;   // avm2_cpu_raster_set_aa
+static double g_cpu_paint_shift[2];   // avm2_cpu_raster_set_paint_shift
 
 // The place of the gradient whose inverse (local twips -> [0,1]) is in R, for an
 // object at w (local twips -> target twips). The inverse is double, so inverting
@@ -259,10 +261,12 @@ static void cpu_grad_init(RasterCtx* R, const double w[6])
 		const double a = R->id / det, b = -R->ib / det, c = -R->ic / det, d = R->ia / det;
 		const double u = 0.5 - R->itx, v = 0.5 - R->ity;
 		const double g[6] = { a * e, b * e, c * e, d * e, a * u + c * v, b * u + d * v };
-		gradient_place(&R->place, g, (const double[6]) { w[0], w[1], w[2], w[3], w[4] / 20.0, w[5] / 20.0 },
+		gradient_place(&R->place, g, (const double[6]) { w[0], w[1], w[2], w[3],
+		               w[4] / 20.0 + g_cpu_paint_shift[0], w[5] / 20.0 + g_cpu_paint_shift[1] },
 		               (int) R->spread, !g_cpu_aa);
 	}
-	gradient_walk_init(&R->walk, &R->place);
+	if (R->style_type == 0x10) gradient_walk_init(&R->walk, &R->place);
+	else gradient_radial_init(&R->radial, &R->place, R->style_type == 0x13 ? R->focal_z : 0.0);
 }
 
 // The first pixel of a triangle run on every row of the target.
@@ -303,34 +307,24 @@ static void cpu_spans_add(const double x[3], const double y[3])
 // pixel's top-left corner as Flash does at every quality (Flash Player 32, the map
 // of visual/filters/displacement_map and BitmapData.draw of linear, radial and focal
 // ramps; render_webgpu.c GRADIENT_INDEX_FNS).
-static uint32_t grad_color(const RasterCtx* R, int px, int py)
+static uint32_t grad_color(RasterCtx* R, int px, int py)
 {
-	double u, x, y;
+	double u;
+	int x0 = R->by_row ? g_spans.x0[py] : R->span_x0;
+	if (x0 < 0) x0 = 0;
+	if (x0 > px) x0 = px;
 	if (R->style_type == 0x10)
-	{
-		int x0 = R->by_row ? g_spans.x0[py] : R->span_x0;
-		if (x0 < 0) x0 = 0;
-		if (x0 > px) x0 = px;
 		u = gradient_walk_at(&R->walk, x0, py, px - x0);
-	}
-	else if (gradient_radial_at(&R->place, px, py, &x, &y), R->style_type == 0x12)
-	{
-		const float fx = (float) (x * 256.0), fy = (float) (y * 256.0), xx = fx * fx, yy = fy * fy, r2 = xx + yy;
-		u = R->spread ? rint(sqrt(r2)) : rint(sse_rcp(sse_rsqrt(r2 < 64.0f ? 64.0 : r2 > 1.0e6f ? 1.0e6 : r2)));
-	}
 	else
 	{
-		// focal (0x13): Ruffle's focal formula (render_webgpu.c focal_radial_t;
-		// Ruffle render/wgpu/shaders/gradient.wgsl find_t).
-		const double f = R->focal_z;
-		double dx = f - x, dy = 0.0 - y;
-		const double l = sqrt(dx * dx + dy * dy);
-		u = 0.0;
-		if (l >= 0.00001)
+		gradient_radial_seek(&R->radial, x0, py, px);
+		const float D = R->radial.D > 0.0f ? R->radial.D : 0.0f, r2 = 4.0f * D;
+		if (R->style_type == 0x12 && R->spread == 0)
+			u = rint(sse_rcp(sse_rsqrt(r2 < 64.0f ? 64.0 : r2 > 1.0e6f ? 1.0e6 : r2)));
+		else
 		{
-			dx /= l; dy /= l;
-			const double denom = sqrt(fmax(1.0 - f * f * dy * dy, 0.0)) + f * dx;
-			if (fabs(denom) >= 0.00001) u = rint(l / denom * 256.0);
+			const float t = R->radial.B + sqrtf(D);
+			u = rint(2.0 * t);
 		}
 	}
 	return ramp_argb((R->ramp != NULL ? R->ramp : cpu_gradient_table()[R->style_id * 256u]) + 4 * grad_wrap(u, R->spread));
@@ -514,6 +508,12 @@ static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 // Off by default: only bd_draw turns it on, so the AVM2_CPU_DUMP frame path
 // and every other caller are byte-unchanged.
 // ---------------------------------------------------------------------------
+
+void avm2_cpu_raster_set_paint_shift(double dx, double dy)
+{
+	g_cpu_paint_shift[0] = dx;
+	g_cpu_paint_shift[1] = dy;
+}
 
 int avm2_cpu_raster_set_aa(int on)
 {
@@ -975,7 +975,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 		R.is_gradient = 1;
 		R.style_type = style_type;
 		R.style_id = id;
-		if (style_type == 0x10u && (style_index != span_style || style_packed != span_packed))
+		if (style_type >= 0x10u && style_type <= 0x13u && (style_index != span_style || style_packed != span_packed))
 		{
 			// The run of triangles with this fill.
 			span_rows = cpu_spans_begin(H);
@@ -1057,7 +1057,7 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 		R.itx = fill->inv2d[4]; R.ity = fill->inv2d[5];
 		cpu_grad_init(&R, (const double[6]) { wa, wb, wc, wd, wtx, wty });
 		R.span_x0 = 0;
-		R.by_row = fill->grad_type == 0x10 && cpu_spans_begin(H);
+		R.by_row = cpu_spans_begin(H);
 		for (uint32_t j = 0; R.by_row && j + 3 <= vert_count; j += 3)
 		{
 			double X[3], Y[3];

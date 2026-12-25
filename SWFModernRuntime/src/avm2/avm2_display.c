@@ -14539,6 +14539,11 @@ static int avm2_stage_is_low(void)
 	return g_avm2_stage_quality == AVM2_SQ_LOW;
 }
 
+int avm2_stage_quality_is_low(void)
+{
+	return avm2_stage_is_low();
+}
+
 // transform.rs:121-127, verbatim.
 static double avm2_stage_quality_scale(void)
 {

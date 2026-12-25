@@ -28,6 +28,8 @@
 // Off by default; BitmapData.draw() turns it on around its source walk.
 // Returns the previous setting.
 int avm2_cpu_raster_set_aa(int on);
+// Moves the gradients, not the shapes, by (dx, dy) target px. draw() at LOW uses it.
+void avm2_cpu_raster_set_paint_shift(double dx, double dy);
 
 // What draw() of a vector source passes to it. Flash draws at the stage's
 // quality: not antialiased at LOW (avm2/bitmapdata_opaque, avm2/blend_scroll).

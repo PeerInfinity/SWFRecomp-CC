@@ -3449,9 +3449,10 @@ static Avm2Value bd_draw(Avm2Activation* act)
 	// the draw matrix's pixel translation (mtx,mty) is scaled to twips.
 	if (shape_src != NULL)
 	{
-		// draw() renders at the stage's quality, aliased at LOW;
+		// draw() renders at the stage's quality at that moment, aliased at LOW;
 		// drawWithQuality's 7th arg names its own.
-		int draw_aa = AVM2_CPU_DRAW_AA;
+		extern int avm2_stage_quality_is_low(void);   // avm2_display.c
+		int draw_aa = !avm2_stage_quality_is_low();
 		if (arg_present(act, 6) && act->args[6].kind != AVM2_VALUE_NULL)
 		{
 			const Avm2String* qs = avm2_coerce_to_string(ctx, act->args[6]);
@@ -3480,6 +3481,9 @@ static Avm2Value bd_draw(Avm2Activation* act)
 		}
 		double root[6] = { ma, mb, mc, md, mtx * 20.0, mty * 20.0 };
 		bd_lowq_tsnap(root, NULL);
+		// At LOW the matrix's own translation is cut toward zero to a whole px for the
+		// paint (regression/avm2_gradient_focal_steps: 0.9 and -0.9 both paint as 0).
+		if (!draw_aa) avm2_cpu_raster_set_paint_shift(trunc(mtx) - root[4] / 20.0, trunc(mty) - root[5] / 20.0);
 		size_t layer_n = (size_t) dst->width * dst->height;
 		uint32_t* layer = (blend_mode != BM_NORMAL)
 			? (uint32_t*) calloc(layer_n ? layer_n : 1, sizeof(uint32_t)) : NULL;
@@ -3512,6 +3516,7 @@ static Avm2Value bd_draw(Avm2Activation* act)
 		g_bd_w3 = saved_w3;
 		g_bd_cx = saved_cx;
 		avm2_cpu_raster_set_aa(prev_aa);
+		avm2_cpu_raster_set_paint_shift(0.0, 0.0);
 		bd_clip_end(dst, clip_snap, clip_px);
 		return avm2_undefined();
 	}
