@@ -1,8 +1,8 @@
 # SWFRecomp vs Ruffle vs Flash Player 32
 
-**Generated:** 2026-12-25 18:03 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
+**Generated:** 2026-12-25 19:24 UTC by CI (`scripts/generate_ruffle_comparison.py`, called from `scripts/ci/publish_results.sh`). Don't edit by hand, and don't regenerate it locally.
 
-**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51822225276
+**Last publishing run:** https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51829416395
 
 Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace output, `mode=graphics`), **Ruffle's own state** (the `known_failure` / `ignore` flags in the upstream `test.toml`), and **the golden's FP32 status** where a real Flash Player 32 capture exists. The project targets Flash Player 32, not Ruffle, so the FP32 column outranks the Ruffle one. Image comparisons are a separate track and are not graded here.
 
@@ -86,12 +86,8 @@ Per test, for every upstream suite (AVM1 and AVM2): **our verdict** (trace outpu
 
 ## This project's own suite
 
-`regression`: 611 of 616 pass, 5 fail. These fixtures are not in Ruffle's corpus, so they have no Ruffle column.
-- `avm1_translucent_bitmap_high`: output_mismatch
-- `avm1_translucent_bitmap_low`: output_mismatch
+`regression`: 634 of 635 pass, 1 fail. These fixtures are not in Ruffle's corpus, so they have no Ruffle column.
 - `avm2_gradient_focal_steps`: output_mismatch
-- `avm2_translucent_bitmap_high`: output_mismatch
-- `avm2_translucent_bitmap_low`: output_mismatch
 
 ## Rows
 
