@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# Forty-two cells of objects with a 3D property, 140 px each, six in a row: FP32's picture and trace.
+# The outliers are ours (README.md says which cells).
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 745
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 55
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

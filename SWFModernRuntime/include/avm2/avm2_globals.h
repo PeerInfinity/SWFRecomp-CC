@@ -714,6 +714,9 @@ typedef struct Avm2DisplayObjectExt
 	// NO_GRAPHICS and graphics builds agree.
 	uint8_t sr_committed;
 	int32_t csr_xmin, csr_ymin, csr_xmax, csr_ymax;
+	// 1 once a frame was drawn after the last change of transform.perspectiveProjection
+	// (xf3_eye_of). Latched with the rect.
+	uint8_t pp_drawn;
 
 	// DisplayObject.blendMode as the SWF NUMERIC id (swf/src/types.rs
 	// BlendMode; 0/1 = normal), cached at SET time so the render walk never
@@ -1083,6 +1086,7 @@ typedef struct Avm2TurnedDraw
 void avm2_draw_3d_child(const Avm2DisplayObjectExt* child, Avm2W3* w3, const double parent[6],
                         double out[6]);
 int avm2_draw_flat_kind(Avm2Context* ctx, Avm2Object* obj);   // 1 = whole, 2 = own content
+int avm2_mask_is_turned(Avm2Context* ctx, Avm2Object* mask, const Avm2Object* maskee);
 int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double world[6],
                      const Avm2W3* w3, uint32_t dst_w, uint32_t dst_h, Avm2TurnedDraw* out);
 void avm2_draw_3d_eye(Avm2Context* ctx, Avm2Object* obj, const double world[6], double saved[4]);

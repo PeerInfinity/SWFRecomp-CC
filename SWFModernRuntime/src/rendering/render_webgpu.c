@@ -11648,6 +11648,11 @@ static int turned_quad_params(const double m[16], double x0, double y0, u32 w, u
 			const int r1 = (c + 1) % 3, r2 = (c + 2) % 3, c1 = (r + 1) % 3, c2 = (r + 2) % 3;
 			q[r * 4 + c] = (float) ((b[r1][c1] * b[r2][c2] - b[r1][c2] * b[r2][c1]) / det);
 		}
+#if MSAA_SAMPLES == 1
+	// Between two texels: the lower one (regression/avm2_turned_vary_low, cell 36).
+	for (int r = 0; r < 2; r++)
+		for (int c = 0; c < 3; c++) q[r * 4 + c] -= 3e-5f * q[8 + c];
+#endif
 	q[12] = (float) lo[0]; q[13] = (float) lo[1];
 	q[14] = (float) hi[0]; q[15] = (float) hi[1];
 	q[16] = (float) w; q[17] = (float) h;

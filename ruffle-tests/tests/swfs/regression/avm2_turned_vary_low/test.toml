@@ -1,0 +1,19 @@
+num_ticks = 1
+
+# globalToLocal through a projection that no frame was drawn with yet: FP32's float32, up to two twips off.
+[approximations]
+number_patterns = ['\(x=([-0-9.]+), y=([-0-9.]+)\)$']
+epsilon = 0.11
+
+# Forty-two cells of objects with a 3D property, 140 px each, six in a row: FP32's picture and trace.
+# The outliers are ours (README.md says which cells).
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 510
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 155
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

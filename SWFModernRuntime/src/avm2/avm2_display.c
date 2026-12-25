@@ -1179,6 +1179,13 @@ static Rect display_self_bounds(const Avm2DisplayObjectExt* ext)
 // The object's own content (no children) through `m`. Returns 0 when a scrollRect
 // stands in for the whole subtree.
 static Avm2Class* g_textline_class;   // defined with the TextLine alloc hook
+// An object with a 3D property is neither cropped nor scrolled by its scrollRect (FP32,
+// regression/avm2_turned_layers_* cell 9, avm2_turned_more_* lines "c 26" to "c 28").
+static int scroll_rect_counts(const Avm2DisplayObjectExt* ext)
+{
+	return ext->sr_committed && !ext->is_3d;
+}
+
 static int bounds_own_with_transform(Avm2Context* ctx, Avm2Object* obj,
                                      Avm2DisplayObjectExt* ext, const Mat* m, Rect* acc)
 {
@@ -1188,7 +1195,7 @@ static int bounds_own_with_transform(Avm2Context* ctx, Avm2Object* obj,
 	// COMMITTED rect (`scroll_rect()`, not `next_scroll_rect()`): a rect
 	// assigned this frame does not reach the geometry until the frame loop
 	// latches it.
-	if (ext->sr_committed)
+	if (scroll_rect_counts(ext))
 	{
 		Rect sr;
 		sr.valid = 1;
@@ -4645,7 +4652,7 @@ static Mat display_l2g_matrix_no_own_sr(Avm2Context* ctx, Avm2Object* obj)
 		// script-visible is in Stage space; only the RENDER concat
 		// (display_world_matrix) carries stage.transform.matrix.
 		if (pe->is_stage) break;
-		if (pe->sr_committed)
+		if (scroll_rect_counts(pe))
 		{
 			Mat tr = { 1, 0, 0, 1,
 			           -(double) pe->csr_xmin, -(double) pe->csr_ymin };
@@ -4674,7 +4681,7 @@ static Mat display_l2g_matrix(Avm2Context* ctx, Avm2Object* obj)
 	// stage.transform.matrix says.
 	if (ext != NULL && ext->is_stage) return mat_identity();
 	Mat m = display_l2g_matrix_no_own_sr(ctx, obj);
-	if (ext != NULL && ext->sr_committed)
+	if (ext != NULL && scroll_rect_counts(ext))
 	{
 		Mat tr = { 1, 0, 0, 1,
 		           -(double) ext->csr_xmin, -(double) ext->csr_ymin };
@@ -4692,7 +4699,7 @@ static Mat display_l2g_matrix(Avm2Context* ctx, Avm2Object* obj)
 static Mat ht_world_bounds_matrix(Avm2Context* ctx, Avm2Object* obj)
 {
 	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
-	if (ext != NULL && ext->sr_committed && !ext->is_stage)
+	if (ext != NULL && scroll_rect_counts(ext) && !ext->is_stage)
 		return display_l2g_matrix_no_own_sr(ctx, obj);
 	return display_l2g_matrix(ctx, obj);
 }
@@ -4736,6 +4743,7 @@ static void avm2_commit_scroll_rects(Avm2Context* ctx, Avm2Object* obj)
 	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
 	if (ext == NULL) return;
 	ext->sr_committed = ext->has_scroll_rect;
+	ext->pp_drawn = 1;
 	if (ext->has_scroll_rect)
 	{
 		ext->csr_xmin = ext->sr_xmin;
@@ -4791,31 +4799,61 @@ static Mat mat_invert(const Mat* m)
 // ---------------------------------------------------------------------------
 // local -> stage in twips: the images of the x, y and z axis and of the origin. `eye`:
 // the centre and the focal length of a projection set by the script, focal 0 = default.
-typedef struct { double v[4][3]; double eye[3]; } Xf3;
+// `unit`: how many of the eye's pixels make one of the stage's (0 = 1).
+typedef struct { double v[4][3]; double eye[3]; double unit; } Xf3;
 static int do_pp_scripted(Avm2Context* ctx, Avm2Object* target,
                           double* fov, double* cx, double* cy);
+static int avm2_stage_is_low(void);
 
-// What is in `obj` is measured with the projection set on it. Flash takes the angle over
-// 500 px and the centre (250, 250) of the stage, whatever the projection's own centre is
-// and unlike the picture (regression/avm2_turned_layers_*, cells 16 and 17). A
-// projection of the root: its own centre, over the stage's width (not captured).
-static void xf3_eye_of(Avm2Context* ctx, Avm2Object* obj, double eye[3])
+// Where the centre of a projection set on `obj` is a point of: the stage, through the 2D
+// matrix of each object from `obj` up. One with a 3D property has none, only its Matrix3D
+// (FP32, regression/avm2_turned_more_* cells 6 and 9).
+static Mat pp_center_space(Avm2Context* ctx, Avm2Object* obj)
+{
+	Mat m = mat_identity();
+	Avm2DisplayObjectExt* e;
+	for (; (e = avm2_display_ext_of(ctx, obj)) != NULL && !e->is_stage; obj = e->parent)
+	{
+		if (e->is_3d) continue;
+		const Mat own = ext_matrix(e);
+		m = mat_mul(&own, &m);
+	}
+	return m;
+}
+
+// `obj` and what is in it are measured with the projection set on it. Until a frame was
+// drawn with that, Flash takes the angle over 500 px and the centre (250, 250) of the stage,
+// whatever the projection's own centre is, and at LOW it counts those pixels as quarters
+// (regression/avm2_turned_vary_*). Then it is the picture's (avm2_turned_more_*, lines "c").
+// A projection of the root: its own centre, over the stage's width (not captured).
+static void xf3_eye_of(Avm2Context* ctx, Avm2Object* obj, Xf3* x)
 {
 	double fov, cx, cy;
 	if (!do_pp_scripted(ctx, obj, &fov, &cx, &cy)) return;
-	const int root = avm2_display_ext_of(ctx, obj)->is_root;
-	const double half = root ? (double) (avm2_generated_stage_rect[1]
-	                                     - avm2_generated_stage_rect[0]) / 2.0 : 5000.0;
-	eye[0] = root ? cx * 20.0 : 5000.0;
-	eye[1] = root ? cy * 20.0 : 5000.0;
-	eye[2] = half / tan(fov * (M_PI / 180.0) / 2.0);
+	const Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, obj);
+	double half = (double) (avm2_generated_stage_rect[1] - avm2_generated_stage_rect[0]) / 2.0;
+	x->unit = 1.0;
+	x->eye[0] = cx * 20.0;
+	x->eye[1] = cy * 20.0;
+	if (!e->is_root && e->pp_drawn)
+	{
+		const Mat m = pp_center_space(ctx, obj);
+		x->eye[0] = (m.a * cx + m.c * cy) * 20.0 + m.tx;
+		x->eye[1] = (m.b * cx + m.d * cy) * 20.0 + m.ty;
+	}
+	else if (!e->is_root)
+	{
+		x->unit = avm2_stage_is_low() ? 4.0 : 1.0;
+		half = x->eye[0] = x->eye[1] = 5000.0 * x->unit;
+	}
+	x->eye[2] = half / tan(fov * (M_PI / 180.0) / 2.0);
 }
 
 static int g_m3d_any = 0;   // some object has had a 3D property
 
 static Xf3 xf3_identity(void)
 {
-	return (Xf3) { { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 0, 0, 0 } }, { 0, 0, 0 } };
+	return (Xf3) { { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 0, 0, 0 } }, { 0, 0, 0 }, 0 };
 }
 
 static Xf3 xf3_of_ext(const Avm2DisplayObjectExt* ext)
@@ -4843,12 +4881,13 @@ static Xf3 xf3_mul(const Xf3* m, const Xf3* n)
 			r.v[i][k] = n->v[i][0] * m->v[0][k] + n->v[i][1] * m->v[1][k]
 			            + n->v[i][2] * m->v[2][k] + (i == 3 ? m->v[3][k] : 0.0);
 	memcpy(r.eye, m->eye, sizeof(r.eye));
+	r.unit = m->unit;
 	return r;
 }
 
 static void xf3_scroll(Xf3* m, const Avm2DisplayObjectExt* ext)
 {
-	if (!ext->sr_committed) return;
+	if (!scroll_rect_counts(ext)) return;
 	Xf3 t = xf3_identity();
 	t.v[3][0] = -(double) ext->csr_xmin;
 	t.v[3][1] = -(double) ext->csr_ymin;
@@ -4879,23 +4918,25 @@ static int m3d_in_subtree(Avm2Context* ctx, Avm2Object* obj)
 static Xf3 xf3_l2g(Avm2Context* ctx, Avm2Object* obj, int own_scroll_rect)
 {
 	Xf3 m = xf3_identity();
-	double eye[3] = { 0, 0, 0 };
+	Xf3 eye = xf3_identity();
 	Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, obj);
 	if (own_scroll_rect && e != NULL) xf3_scroll(&m, e);
 	while (e != NULL && !e->is_stage)
 	{
 		Xf3 own = xf3_of_ext(e);
 		m = xf3_mul(&own, &m);
-		if (eye[2] == 0.0) xf3_eye_of(ctx, e->parent, eye);
-		e = avm2_display_ext_of(ctx, e->parent);
-		if (e != NULL && !e->is_stage && e->sr_committed)
+		if (eye.eye[2] == 0.0) xf3_eye_of(ctx, obj, &eye);
+		obj = e->parent;
+		e = avm2_display_ext_of(ctx, obj);
+		if (e != NULL && !e->is_stage && scroll_rect_counts(e))
 		{
 			Xf3 t = xf3_identity();
 			xf3_scroll(&t, e);
 			m = xf3_mul(&t, &m);
 		}
 	}
-	memcpy(m.eye, eye, sizeof(eye));
+	memcpy(m.eye, eye.eye, sizeof(m.eye));
+	m.unit = eye.unit;
 	return m;
 }
 
@@ -4913,7 +4954,13 @@ static void m3d_eye(const Xf3* m, double c[2], double* focal)
 	*focal = c[0] / tan(55.0 * (M_PI / 180.0) / 2.0);
 }
 
-// A local point as the perspective shows it, to a quarter of a pixel. 0 = behind the
+static double xf3_unit(const Xf3* m)
+{
+	return m->unit > 0.0 ? m->unit : 1.0;
+}
+
+// A local point as the perspective shows it, to a quarter of a pixel, at LOW to a whole
+// one (regression/avm2_turned_more_low). 0 = behind the
 // eye: `out` is still the mirrored place the division gives, which is what Flash's
 // localToGlobal answers there (regression/avm2_turned_container); a box has none.
 static int xf3_project(const Xf3* m, double x, double y, double out[2])
@@ -4921,12 +4968,13 @@ static int xf3_project(const Xf3* m, double x, double y, double out[2])
 	double c[2], focal;
 	m3d_eye(m, c, &focal);
 	const double w = 1.0 + (x * m->v[0][2] + y * m->v[1][2] + m->v[3][2]) / focal;
+	const double grid = avm2_stage_is_low() ? 20.0 : 5.0;
 	out[0] = out[1] = 0.0;
 	if (w == 0.0 || !isfinite(w)) return 0;
 	for (int k = 0; k < 2; k++)
 	{
 		const double p = c[k] + (x * m->v[0][k] + y * m->v[1][k] + m->v[3][k] - c[k]) / w;
-		out[k] = nearbyint(p / 5.0) * 5.0;
+		out[k] = nearbyint(p / grid) * grid;
 	}
 	return w > 0.0;
 }
@@ -4937,7 +4985,7 @@ static int xf3_unproject(const Xf3* m, double px, double py, double* lx, double*
 {
 	double c[2], focal, a[2][2], b[2];
 	m3d_eye(m, c, &focal);
-	const double p[2] = { px, py };
+	const double p[2] = { px * xf3_unit(m), py * xf3_unit(m) };
 	*lx = *ly = 0.0;
 	for (int k = 0; k < 2; k++)
 	{
@@ -5020,10 +5068,11 @@ static void m3d_bounds_node(Avm2Context* ctx, Avm2Object* obj, const Mat* m, con
 		Rect b = { 0, 0, 0, 0, 0 };
 		m3d_bounds_node(ctx, obj, m, x, 0, s, &b, acc, 0);
 		if (!b.valid) return;
-		b.xmin = floor(b.xmin / 20.0) * 20.0;
-		b.ymin = floor(b.ymin / 20.0) * 20.0;
-		b.xmax = ceil(b.xmax / 20.0) * 20.0;
-		b.ymax = ceil(b.ymax / 20.0) * 20.0;
+		const double px = 20.0 * xf3_unit(x);
+		b.xmin = floor(b.xmin / px) * px;
+		b.ymin = floor(b.ymin / px) * px;
+		b.xmax = ceil(b.xmax / px) * px;
+		b.ymax = ceil(b.ymax / px) * px;
 		box_add_stage_rect(acc, &b, s);
 		return;
 	}
@@ -5064,7 +5113,7 @@ static void m3d_bounds_node(Avm2Context* ctx, Avm2Object* obj, const Mat* m, con
 		const Mat nm = mat_mul(m, &cm);
 		const Xf3 cx = xf3_of_ext(cext);
 		Xf3 nx = xf3_mul(x, &cx);
-		xf3_eye_of(ctx, obj, nx.eye);
+		xf3_eye_of(ctx, c, &nx);
 		m3d_bounds_node(ctx, c, &nm, &nx, flat, s, box, acc, 0);
 	}
 }
@@ -5209,8 +5258,8 @@ static Avm2Value point_transform_native(Avm2Activation* act, int to_local)
 		{
 			double p[2];
 			(void) xf3_project(&x3, xt, yt, p);
-			tx = nearbyint(p[0] / 20.0) * 20.0;
-			ty = nearbyint(p[1] / 20.0) * 20.0;
+			tx = nearbyint(nearbyint(p[0] / 20.0) / xf3_unit(&x3)) * 20.0;
+			ty = nearbyint(nearbyint(p[1] / 20.0) / xf3_unit(&x3)) * 20.0;
 		}
 	}
 	// flash.geom.Point lives in the builtin domain.
@@ -5466,6 +5515,9 @@ static int m3d_size_px(Avm2Context* ctx, Avm2Object* obj, double out[2])
 			                 floor(k[1] * x + k[3] * y + 0.5));
 		}
 	}
+	else if (ext->is_3d && parent == NULL)
+		// Turned in something turned: no perspective (avm2_turned_vary_*, cells 6 to 9).
+		bounds_with_transform(ctx, obj, &m, &r);
 	else
 		(void) m3d_bounds(ctx, obj, parent, &m, &r);
 	out[0] = rect_width_px(&r);
@@ -14421,6 +14473,11 @@ static Avm2StageQuality g_avm2_stage_quality =
 	AVM2_SQ_HIGH;
 #endif
 
+static int avm2_stage_is_low(void)
+{
+	return g_avm2_stage_quality == AVM2_SQ_LOW;
+}
+
 // transform.rs:121-127, verbatim.
 static double avm2_stage_quality_scale(void)
 {
@@ -14751,7 +14808,10 @@ static void pp_write(Avm2Activation* act, Avm2Object* self,
 	double ofov, ocx, ocy;
 	if (t != NULL) g_pp_scripted = 1;
 	if (t != NULL && do_pp_get(ctx, t, &ofov, &ocx, &ocy))
+	{
 		do_pp_set(ctx, t, 1, fov, cx, cy);
+		if (avm2_display_ext_of(ctx, t) != NULL) avm2_display_ext_of(ctx, t)->pp_drawn = 0;
+	}
 }
 
 // The projection width: 500 unless the object is a non-stage DisplayObject,
@@ -14948,6 +15008,8 @@ static Avm2Value transform_set_perspective_projection(Avm2Activation* act)
 		pp_read(act, v.u.obj, &fov, &cx, &cy);
 		g_pp_scripted = 1;
 		do_pp_set(ctx, target, 1, fov, cx, cy);
+		if (avm2_display_ext_of(ctx, target) != NULL)
+			avm2_display_ext_of(ctx, target)->pp_drawn = 0;
 	}
 	else
 	{
@@ -17355,7 +17417,7 @@ static int ht_leaf_in_scroll_rect_bounds(Avm2Context* ctx, Avm2Object* obj,
                                          Avm2DisplayObjectExt* ext,
                                          double px, double py)
 {
-	if (!ext->sr_committed) return 1;
+	if (!scroll_rect_counts(ext)) return 1;
 	Mat m = ht_world_bounds_matrix(ctx, obj);
 	Rect b = { 0, 0, 0, 0, 0 };
 	bounds_with_transform(ctx, obj, &m, &b);
@@ -17388,7 +17450,7 @@ static int hit_test_shape_obj(Avm2Context* ctx, Avm2Object* obj,
 	// an answer and we skip the cost; a COMMITTED scrollRect, though, replaces
 	// the box outright with the rect, and that is exactly the crop that makes
 	// `hitTestPoint(..., true)` read false outside a scrolled clip.
-	if (ext->sr_committed)
+	if (scroll_rect_counts(ext))
 	{
 		Mat sw = ht_world_bounds_matrix(ctx, obj);
 		Rect sb = { 0, 0, 0, 0, 0 };
@@ -17428,7 +17490,7 @@ static int hit_test_shape_obj(Avm2Context* ctx, Avm2Object* obj,
 static int pk_in_scroll_rect(Avm2Context* ctx, Avm2Object* obj,
                              Avm2DisplayObjectExt* ext, double px, double py)
 {
-	if (!ext->sr_committed) return 1;
+	if (!scroll_rect_counts(ext)) return 1;
 	double lx, ly;
 	if (!stage_to_local(ctx, obj, px, py, &lx, &ly)) return 0;
 	return lx >= ext->csr_xmin && lx <= ext->csr_xmax
@@ -21055,6 +21117,27 @@ static void avm2_eye_enter(Avm2Context* ctx, Avm2Object* obj, const Mat* world)
 	                         world->b * cx + world->d * cy + world->ty };
 }
 
+// The eye for `obj` itself, when it has a 3D property and a projection of its own. The
+// centre is a point of its parent's space: it has no 2D matrix that could move it (FP32,
+// regression/avm2_turned_vary_* cells 4 and 5, avm2_turned_more_* cell 9).
+static void avm2_eye_own(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext,
+                         const Mat* parent_world, int in_turned)
+{
+	if (!ext->is_3d) return;
+	const Mat m = in_turned ? pp_center_space(ctx, obj) : *parent_world;
+	avm2_eye_enter(ctx, obj, &m);
+}
+
+// Is `mask`, or something it is in, turned? A mask inside its maskee is looked at up to that.
+int avm2_mask_is_turned(Avm2Context* ctx, Avm2Object* mask, const Avm2Object* maskee)
+{
+	const Avm2DisplayObjectExt* e;
+	for (; mask != maskee && (e = avm2_display_ext_of(ctx, mask)) != NULL && !e->is_stage;
+	     mask = e->parent)
+		if (e->is_3d) return 1;
+	return 0;
+}
+
 // `out` (in: the x / y part) and `z` seen from (cx, cy), `half_w` being half the
 // target's width; `half` a pixel's half.
 static int avm2_w3_see(Mat* out, const Avm2W3* z, double half_w, double cx, double cy,
@@ -21130,10 +21213,7 @@ static Rect avm2_flat_bounds(Avm2Context* ctx, Avm2Object* obj, const Mat* m)
 	Rect acc = { 0, 0, 0, 0, 0 };
 	Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, obj);
 	if (e == NULL) return acc;
-	const int committed = e->sr_committed;
-	if (e->is_3d) e->sr_committed = 0;
 	const int more = bounds_own_with_transform(ctx, obj, e, m, &acc);
-	e->sr_committed = committed;
 	Avm2Object* state = avm2_button_state_child(e);
 	for (uint32_t i = 0; more && i < e->render_len + (state != NULL); i++)
 	{
@@ -21194,6 +21274,13 @@ void avm2_draw_3d_eye_restore(const double saved[4])
 	g_avm2_eye = (Avm2Eye) { saved[0] != 0.0, saved[1], saved[2], saved[3] };
 }
 
+// The transparent texels a flat bitmap has at the right and bottom: three, for a container
+// two (FP32 at LOW, regression/avm2_turned_{layers,more,vary}_low).
+static double flat_far(Avm2Context* ctx, Avm2Object* obj)
+{
+	return is_container(ctx, obj) ? 2.0 : 3.0;
+}
+
 // The flat bitmap of `obj` (`own`: of its own content) and where it goes. 0 = not possible
 // or nothing to draw (then out->w is 0).
 int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double world[6],
@@ -21209,7 +21296,8 @@ int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double wo
 	// A Bitmap is one already.
 	const double pad = ext->is_bitmap && ext->filter_count == 0 ? 0.0 : 1.0;
 	const double x0 = floor(b.xmin / 20.0) - 2.0 * pad, y0 = floor(b.ymin / 20.0) - 2.0 * pad;
-	const double w = ceil(b.xmax / 20.0) + 3.0 * pad - x0, h = ceil(b.ymax / 20.0) + 3.0 * pad - y0;
+	const double far = pad != 0.0 ? flat_far(ctx, obj) : 0.0;
+	const double w = ceil(b.xmax / 20.0) + far - x0, h = ceil(b.ymax / 20.0) + far - y0;
 	if (!(w >= 1.0 && w < 8192.0) || !(h >= 1.0 && h < 8192.0)
 	    || !(fabs(x0) < 1e8) || !(fabs(y0) < 1e8))
 		return 0;
@@ -21242,7 +21330,9 @@ int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double wo
 	out->y0 = (int) y0;
 	out->w = (int) w;
 	out->h = (int) h;
-	out->nearest = g_avm2_stage_quality == AVM2_SQ_LOW;
+	out->nearest = avm2_stage_is_low();
+	if (out->nearest)   // between two texels: the lower one (avm2_turned_vary_low, cell 17)
+		for (int c = 0; c < 6; c++) out->inv[c / 3][c % 3] -= 3e-5 * out->inv[2][c % 3];
 	return 1;
 }
 
@@ -23821,6 +23911,13 @@ static const Avm2Object* g_avm2_flat_off = NULL;   // it got no bitmap: draw its
 // everything in it as one flat bitmap, or, when that holds another turned object, its own
 // content as one and each child for itself (regression/avm2_turned_layers_*, cell 8).
 enum { FLAT_NO, FLAT_ALL, FLAT_OWN };
+static int avm2_holds_turned(Avm2Context* ctx, const Avm2DisplayObjectExt* ext)
+{
+	for (uint32_t i = 0; i < ext->render_len; i++)
+		if (m3d_in_subtree(ctx, ext->render_list[i])) return 1;
+	return m3d_in_subtree(ctx, avm2_button_state_child(ext));
+}
+
 static int avm2_flat_kind(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext,
                           int* filters)
 {
@@ -23840,7 +23937,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
                              const Avm2Cx* parent_cx);
 
 // Paints `obj` (`own`: only its own content) as Flash does: flat into a bitmap, two
-// transparent texels wider at the left and top and three at the right and bottom, plus
+// transparent texels wider at the left and top and flat_far at the right and bottom, plus
 // the reach of its filters, and that over its quad (render_webgpu_begin_turned_layer).
 // `draw_world` and g_avm2_persp_w: its projection. 0 = not possible, nothing drawn.
 static int avm2_turned_layer(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext,
@@ -23857,8 +23954,9 @@ static int avm2_turned_layer(Avm2Context* ctx, Avm2Object* obj, const Avm2Displa
 	else
 		b = avm2_flat_bounds(ctx, obj, &id);
 	if (!b.valid) return 0;
+	const double far = flat_far(ctx, obj);
 	const double x0 = floor(b.xmin / 20.0) - 2.0, y0 = floor(b.ymin / 20.0) - 2.0;
-	const double w = ceil(b.xmax / 20.0) + 3.0 - x0, h = ceil(b.ymax / 20.0) + 3.0 - y0;
+	const double w = ceil(b.xmax / 20.0) + far - x0, h = ceil(b.ymax / 20.0) + far - y0;
 	if (!(w < 8192.0) || !(h < 8192.0) || !(fabs(x0) < 1e8) || !(fabs(y0) < 1e8)) return 0;
 	float m16[16];
 	g_avm2_persp_on = 1;
@@ -23866,12 +23964,21 @@ static int avm2_turned_layer(Avm2Context* ctx, Avm2Object* obj, const Avm2Displa
 	g_avm2_persp_on = 0;
 
 	// Flash puts the mask of a turned object into its bitmap as if the corner of the
-	// projected box were the bitmap's (one capture, avm2_turned_layers_* cell 3).
+	// projected box were the bitmap's before its filters made that larger: the box counts
+	// their reach, the corner does not (avm2_turned_more_* 0 to 3, avm2_turned_vary_* 30 to 34).
 	double mask_at[2] = { 0.0, 0.0 };
 	if (!own && ext->mask != NULL)
 	{
 		const double vs = context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0;
 		double lo[2] = { INFINITY, INFINITY };
+		int reach[2] = { 0, 0 };
+		for (uint32_t i = 0; i < ext->filter_count; i++)
+		{
+			int g[4];
+			avm2_filter_growth(&ext->filters[i], g);
+			reach[0] += g[0];
+			reach[1] += g[1];
+		}
 		for (int i = 0; i < 4; i++)
 		{
 			const double x = (x0 + ((i & 1) ? w : 0.0)) * 20.0, y = (y0 + ((i & 2) ? h : 0.0)) * 20.0;
@@ -23887,8 +23994,8 @@ static int avm2_turned_layer(Avm2Context* ctx, Avm2Object* obj, const Avm2Displa
 		{
 			// The corner is rounded like the outline's: whole pixels at LOW, else quarters.
 			const double q = MSAA_SAMPLES == 1 ? 1.0 : 4.0;
-			mask_at[0] = (x0 - floor(nearbyint(lo[0] * q) / q) / vs) * 20.0;
-			mask_at[1] = (y0 - floor(nearbyint(lo[1] * q) / q) / vs) * 20.0;
+			mask_at[0] = (x0 + reach[0] - floor(nearbyint(lo[0] * q) / q) / vs) * 20.0;
+			mask_at[1] = (y0 + reach[1] - floor(nearbyint(lo[1] * q) / q) / vs) * 20.0;
 		}
 	}
 	if (!renderer_begin_turned_layer(context, (int) x0, (int) y0, (uint32_t) w, (uint32_t) h, filters))
@@ -23937,7 +24044,9 @@ static void avm2_render_flat(Avm2Context* ctx, Avm2Object* obj, const Avm2Displa
 {
 	const Avm2W3 saved_w3 = g_avm2_w3, saved_paint = g_avm2_w3_paint;
 	const Mat saved_xy = g_avm2_w3_paint_xy;
+	const Avm2Eye saved_eye = g_avm2_eye;
 	Mat draw_world;
+	avm2_eye_own(ctx, obj, ext, parent_world, g_avm2_w3.on);
 	g_avm2_w3_paint_xy = avm2_w3_concat(parent_world, &g_avm2_w3, ext);
 	g_avm2_w3_paint = g_avm2_w3;
 	const int done = !avm2_w3_project(&draw_world)
@@ -23946,6 +24055,7 @@ static void avm2_render_flat(Avm2Context* ctx, Avm2Object* obj, const Avm2Displa
 	g_avm2_w3 = saved_w3;
 	g_avm2_w3_paint = saved_paint;
 	g_avm2_w3_paint_xy = saved_xy;
+	g_avm2_eye = saved_eye;
 	if (done) return;
 	const Avm2Object* saved_off = g_avm2_flat_off;
 	g_avm2_flat_off = obj;
@@ -24408,6 +24518,14 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 	// being drawn this object IS the content.
 	if (ext->maskee != NULL && g_avm2_mask_capture == 0
 	    && obj != g_avm2_alpha_masker) return;
+	// Masks and 3D (FP32, regression/avm2_turned_more_*, avm2_turned_vary_*): a turned object
+	// paints nothing into a mask (vary 22); a turned object under a mask that is turned, or in
+	// something turned, is not drawn at all (more 5, vary 20, 21, 23, 28); and what has a
+	// bitmap for each child, because one of them is turned, is not masked (more 16).
+	if (ext->is_3d && g_avm2_mask_capture > 0) return;
+	if (ext->is_3d && ext->mask != NULL && !flat_root && avm2_mask_is_turned(ctx, ext->mask, obj))
+		return;
+	const int unmasked = flat_kind == FLAT_OWN && avm2_holds_turned(ctx, ext);
 	if (flat_kind == FLAT_ALL)
 	{
 		avm2_render_flat(ctx, obj, ext, parent_world, parent_alpha, parent_cx, flat_filters);
@@ -24420,7 +24538,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 	// filter capture and on re-entry for the node we are already masking, all
 	// three because the offscreen ping-pong does not nest.
 	if (ext->mask != NULL && g_avm2_mask_capture == 0
-	    && obj != g_avm2_alpha_maskee && g_avm2_filter_active == 0 && !flat_root
+	    && obj != g_avm2_alpha_maskee && g_avm2_filter_active == 0 && !flat_root && !unmasked
 	    && avm2_is_bitmap_cached(obj, ext)
 	    && avm2_bitmap_cache_size_ok(ctx, obj))
 	{
@@ -24438,6 +24556,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 	const Mat saved_w3_paint_xy = g_avm2_w3_paint_xy;
 	const Avm2Eye saved_eye = g_avm2_eye;
 	const int turned = !flat_root && (saved_w3.on || ext->is_3d);
+	if (turned) avm2_eye_own(ctx, obj, ext, parent_world, saved_w3.on);
 	// Its own content through a bitmap (avm2_turned_layer).
 	int flat = turned && flat_kind == FLAT_OWN;
 	Mat local = flat_root ? mat_identity() : ext_matrix(ext);
@@ -24505,7 +24624,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 	uint32_t saved_clip_ref = 0;
 	int pushed_mask = 0;
 	if (ext->mask != NULL && g_avm2_mask_capture == 0
-	    && obj != g_avm2_alpha_maskee && !(flat_root && g_avm2_flat_own))
+	    && obj != g_avm2_alpha_maskee && !(flat_root && g_avm2_flat_own) && !unmasked)
 	{
 		Avm2DisplayObjectExt* mext = avm2_display_ext_of(ctx, ext->mask);
 		// A turned mask masks nothing (regression/avm2_turned_layers_*, cell 11).
@@ -24634,7 +24753,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 	g_avm2_persp_on = 0;
 
 	const int children = !(flat_root && g_avm2_flat_own);
-	avm2_eye_enter(ctx, obj, &world);
+	if (!ext->is_3d) avm2_eye_enter(ctx, obj, &world);
 
 	// SimpleButton (Ruffle avm2_button.rs::render_self): paint the child for
 	// the CURRENT state, and only that one — never the hit area, and no Up

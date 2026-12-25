@@ -984,6 +984,13 @@ regression/avm1_textfield_layout_v8                 # AVM1 SmallText pens at HIG
 # tier=1
 regression/avm2_turned_layers_high                  # turned_quad_params            1 cmp
 regression/avm2_turned_layers_low                   # nearest texel, whole px       1 cmp
+# s32 w4-turned-objects: turned objects with a projection of their own, turned masks, a
+#   filter with a mask, draw() with a matrix (avm2_eye_own, avm2_mask_is_turned, bd_3d_child).
+# tier=1
+regression/avm2_turned_more_high                    # 27 cells                         1 cmp
+regression/avm2_turned_more_low                     # the same at LOW                  1 cmp
+regression/avm2_turned_vary_high                    # 42 variants                      1 cmp
+regression/avm2_turned_vary_low                     # the same at LOW                  1 cmp
 # s32 w2-filters: Flash's integer displacement tap on the display route
 #   (render_webgpu.c displace_wgsl). AVM2, 11 bitmaps.
 # tier=1

@@ -3009,6 +3009,35 @@ static void bd_draw_own_content(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 // Turned objects under draw(): the depth part of the walk's world transform, and the
 // object whose flat bitmap is being painted (`own`: without its children).
 static Avm2W3 g_bd_w3 = { 0, 0, 0, 0, 0, 1, 0 };
+// The matrix given to draw() does not move a turned child (FP32, regression/
+// avm2_turned_vary_* cells 12 to 17): its parent's `world` without that matrix.
+static double g_bd_base_inv[6];
+static int g_bd_base_on = 0;
+static void bd_base_set(double a, double b, double c, double d, double tx, double ty)
+{
+	const double det = a * d - b * c;
+	g_bd_base_on = det != 0.0 && isfinite(det)
+	               && !(a == 1.0 && b == 0.0 && c == 0.0 && d == 1.0 && tx == 0.0 && ty == 0.0);
+	if (!g_bd_base_on) return;
+	const double r[4] = { d / det, -b / det, -c / det, a / det };
+	memcpy(g_bd_base_inv, r, sizeof(r));
+	g_bd_base_inv[4] = -(r[0] * tx + r[2] * ty);
+	g_bd_base_inv[5] = -(r[1] * tx + r[3] * ty);
+}
+
+static void bd_3d_child(const Avm2DisplayObjectExt* child, const double world[6], double out[6])
+{
+	double w[6];
+	memcpy(w, world, sizeof(w));
+	if (!g_bd_w3.on && g_bd_base_on)
+		for (int i = 0; i < 6; i += 2)
+		{
+			const double* v = g_bd_base_inv;
+			w[i] = v[0] * world[i] + v[2] * world[i + 1] + (i == 4 ? v[4] : 0.0);
+			w[i + 1] = v[1] * world[i] + v[3] * world[i + 1] + (i == 4 ? v[5] : 0.0);
+		}
+	avm2_draw_3d_child(child, &g_bd_w3, w, out);
+}
 static Avm2Object* g_bd_flat_root = NULL;
 static int g_bd_flat_own = 0;
 
@@ -3104,6 +3133,9 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 	if (ext == NULL) return;
 	if (!ext->is_stage && !ext->visible) return;
 	const double world[6] = { wa, wb, wc, wd, wtx, wty };
+	// As on the stage: a turned object under a turned mask is not drawn.
+	if (ext->is_3d && depth > 0 && ext->mask != NULL && obj != g_bd_flat_root
+	    && avm2_mask_is_turned(ctx, ext->mask, obj)) return;
 	const int flat = dst->pixels != NULL && obj != g_bd_flat_root && !ext->is_stage
 	                 && (g_bd_w3.on || ext->is_3d) ? avm2_draw_flat_kind(ctx, obj) : 0;
 	if (flat == 1 && bd_draw_turned(ctx, dst, obj, 0, world, alpha, depth)) return;
@@ -3146,7 +3178,7 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 			                wa * stx + wc * sty + wtx, wb * stx + wd * sty + wty };
 			bd_lowq_tsnap(n, world);
 			const Avm2W3 saved_w3 = g_bd_w3;
-			if (g_bd_w3.on || sext->is_3d) avm2_draw_3d_child(sext, &g_bd_w3, world, n);
+			if (g_bd_w3.on || sext->is_3d) bd_3d_child(sext, world, n);
 			bd_draw_shape_walk(ctx, dst, bst, n[0], n[1], n[2], n[3], n[4], n[5],
 			                   alpha * ((double) sext->alpha_fixed8 / 256.0),
 			                   depth + 1);
@@ -3171,7 +3203,7 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		                wa * ctx_ + wc * cty + wtx, wb * ctx_ + wd * cty + wty };
 		bd_lowq_tsnap(n, world);
 		const Avm2W3 saved_w3 = g_bd_w3;
-		if (g_bd_w3.on || cext->is_3d) avm2_draw_3d_child(cext, &g_bd_w3, world, n);
+		if (g_bd_w3.on || cext->is_3d) bd_3d_child(cext, world, n);
 		double calpha = alpha * ((double) cext->alpha_fixed8 / 256.0);
 		BdCx saved_cx = bd_cx_push(cext);
 		bd_draw_shape_walk(ctx, dst, child, n[0], n[1], n[2], n[3], n[4], n[5],
@@ -3451,6 +3483,7 @@ static Avm2Value bd_draw(Avm2Activation* act)
 		g_bd_w3 = (Avm2W3) { 0, 0, 0, 0, 0, 1, 0 };
 		double saved_eye[4];
 		avm2_draw_3d_eye(ctx, NULL, NULL, saved_eye);
+		bd_base_set(ma, mb, mc, md, mtx * 20.0, mty * 20.0);
 		if (has_cxform)
 		{
 			g_bd_cx.m[0] = rm / 256.0; g_bd_cx.m[1] = gm / 256.0;

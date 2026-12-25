@@ -2311,13 +2311,32 @@ Ruffle paints no object turned out of the stage plane, so all of this differs. *
   texel at LOW (cells 0, 1, 2, 6, 7, 18). The bitmap has one texel for each unit of the object's own space, whatever its scale (12, 13).
 - **`opaqueBackground`** fills the whole bitmap, its transparent margin too (18). **`alpha`** goes to each shape, not to the group (5).
 - **A turned child in a turned parent** has a bitmap of its own, and so have its flat siblings and the parent's own drawing (8).
-- **A mask on a turned object** is painted into the flat bitmap unturned, as if the corner of the projected box were the bitmap's (3; one sample). **A turned mask**
-  masks nothing (11). **A turned object ignores its `scrollRect`** (9).
-- **`transform.perspectiveProjection` set by a script** applies to the children: the angle spans the stage's width and the centre is a point of that object's space (16, 17).
-  `getBounds` uses other numbers: the angle over 500 px, the centre at (250, 250) of the stage whatever `projectionCenter` says (trace lines 16, 17).
+- **A mask on a turned object** is painted into the flat bitmap unturned, as if the corner of the projected box were the bitmap's (3). **A turned mask**
+  on a flat object masks nothing (11). **A turned object ignores its `scrollRect`** (9).
+- **`transform.perspectiveProjection` set by a script** applies to the object and its children (see the next list): the angle spans the stage's width and the centre is a point of that object's space (16, 17).
+  Until a frame was drawn, `getBounds` uses other numbers: the angle over 500 px, the centre at (250, 250) of the stage whatever `projectionCenter` says (trace lines 16, 17).
 - **The size of a turned object that is off the stage** is its flat size (trace line 20).
 - **`BitmapData.draw`** ignores the drawn object's own turn but still takes it through the flat bitmap, which softens it (14); a turned child is seen from the middle of
   the BitmapData, 55 degrees across its width (15).
+
+More cells (s32 w4-turned-objects, 2026-12-25). FP32 LNX captures at HIGH and LOW: `turned_more` (27 cells, "m") and `turned_vary` (42, "v") in
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/wave-4-prep/`. Fixtures: `regression/avm2_turned_{more,vary}_{high,low}`.
+
+- **A projection on the turned object itself** is used for it (m 6, v 0 to 5, 11). The centre is a point of the stage, taken through the 2D matrices of the object and of
+  what it is in; an object with a 3D property has no 2D matrix, so its own place does not move the centre (m 6, 9, v 4, 5), while that of a flat parent does (m 7, 8).
+- **`getBounds`, `width`, `localToGlobal`, `globalToLocal`** follow the picture once a frame was drawn (m, lines "c 11" to "c 14"). Before that they take 500 px and (250, 250).
+  At LOW they also count that eye in quarter pixels: centre (1000, 1000), box edges on multiples of 4, `localToGlobal` a quarter of the place (m 6 to 9, v 0 to 11).
+  This looks like a Flash bug; we replicate it. UNVERIFIED: whether a projection set again after a frame starts over (ours: yes).
+- **At LOW the projected corners are rounded to whole pixels**, at HIGH to quarters, before the box is taken: 82 x 57 at LOW is 83 x 57 at HIGH (m, lines "c 0" to "c 28").
+- **`width` and `height` of a turned object in a turned one** are its size without perspective, 64 x 41.15 for 64 x 64 at 50 degrees (m 9, v 6 to 9).
+- **`scrollRect`** does not change the bounds of a turned object either (m, lines "c 26" to "c 28"). UNVERIFIED: hit tests (ours: ignored there too).
+- **Masks.** A turned object whose mask is turned, or is in something turned, is not drawn at all, not even for `z = 0` (m 5, 24, v 20, 21, 23, 28). A turned object in a flat mask
+  paints nothing into it, so the maskee is empty (v 22). A mask on a turned container that holds a turned object does nothing (m 16). A flat container that holds one is
+  masked as usual (m 15, v 27).
+- **A mask and a filter on the same turned object:** the mask moves right and down by the reach of the filter to the left and top (m 3, v 30 to 34). A filter on the mask itself
+  blurs the mask (v 35); ours ignores it.
+- **`BitmapData.draw(container, matrix)`** does not apply the matrix to a turned child (m 21, 26, v 12 to 16 equal v 17).
+- **The flat bitmap of a container** has two transparent texels at the right and bottom, that of a `Shape` three. A point between two texels reads the lower one at LOW (v 17, 36).
 
 ## s32 `fileList`, blurs without room, and drags within one script (s32 w3-avm1-small, 2026-12-25)
 
