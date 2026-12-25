@@ -157,10 +157,14 @@ export async function compileGuest(result, setStatus) {
         if (name.endsWith(".c")) cFiles.push(name);
     }
 
+    // The same edge scan as the host (build_graphics_host.sh, SWF_EDGE_SWITCH);
+    // a host from before the switch has no such file, and no scan.
+    const edges = await fetch(HOST_DIR + "edges.json").then(r => r.ok ? r.json() : null).catch(() => null);
+
     const arena = GUEST_ARENA_BASE;
     const args = [
         ...cFiles.map(f => `/project/${f}`),
-        "-DDYNAMIC_GUEST",
+        "-DDYNAMIC_GUEST", ...(edges ? edges.defines : []),
         ...(isAvm2 ? ["-DSWF_AVM2", "-I/project/include/avm2"] : []),
         "-std=gnu2x",
         "-include", "string.h",

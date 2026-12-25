@@ -60,8 +60,11 @@ JSON
 cat > "${OUR}/index.html" <<HTML
 <!DOCTYPE html>
 <html><head>
-<meta http-equiv="refresh" content="0;url=../../../demo.html?test=avm2/${NAME}&perfhud=1">
-<script>window.location.replace('../../../demo.html?test=avm2/${NAME}&perfhud=1');</script>
+<noscript><meta http-equiv="refresh" content="0;url=../../../demo.html?test=avm2/${NAME}&perfhud=1"></noscript>
+<script>
+var edges = new URLSearchParams(location.search).get('edges');   // the switch of edge_switch.js
+window.location.replace('../../../demo.html?test=avm2/${NAME}&perfhud=1' + (edges ? '&edges=' + encodeURIComponent(edges) : ''));
+</script>
 </head><body>Redirecting...</body></html>
 HTML
 

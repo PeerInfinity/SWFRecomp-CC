@@ -3257,6 +3257,7 @@ static void bd_tsnap(double n[6], const double* w)
 {
 #if ((defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN) && !defined(NO_GRAPHICS)
 	extern int lowq_tsnap_on(void);   // tag.c
+	if (!edge_scan_on()) return;
 	const int aa = avm2_cpu_raster_set_aa(0);
 	avm2_cpu_raster_set_aa(aa);
 	if (aa && w != NULL)

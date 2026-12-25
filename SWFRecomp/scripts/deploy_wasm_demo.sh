@@ -54,7 +54,7 @@ mkdir -p "${RT}/src" "${RT}/lib/c-hashmap" "${RT}/lib/o1heap" "${RT}/lib/stb" "$
 cp "${WRAPPERS}/bundle/build.sh" "${WRAPPERS}/bundle/README.md" "${BUNDLE_DIR}/"
 chmod +x "${BUNDLE_DIR}/build.sh"
 cp "${WRAPPERS}/main.c" "${WRAPPERS}/display_bridge.c" "${WRAPPERS}/swf_bridge.js" \
-   "${WRAPPERS}/index_template_graphics.html" "${RT}/"
+   "${WRAPPERS}/index_template_graphics.html" "${WRAPPERS}/edge_switch.js" "${RT}/"
 
 # Runtime sources: the union of build_test.sh (wasm --graphics) and
 # build_wasm_avm2.sh source lists. build.sh picks the subset per SWF.
@@ -122,6 +122,8 @@ AVM2=1 bash "${SCRIPT_DIR}/build_graphics_host.sh" "${BUILD_DIR}/graphics_host_a
 cp "${BUILD_DIR}/graphics_host_avm2/graphics_host_avm2.js" "${BUILD_DIR}/graphics_host_avm2/graphics_host_avm2.wasm" "${HOST_DIR}/"
 # Guest-side support compiled in the browser alongside the generated C.
 cp "${WRAPPERS}/guest_main_graphics.c" "${WRAPPERS}/bridge_globals.h" "${WRAPPERS}/bridge_globals.c" "${WRAPPERS}/guest_setjmp_shim.h" "${HOST_DIR}/"
+# What the guest must be compiled with to match this host (pipeline_graphics.js).
+if [ "${SWF_EDGE_SWITCH:-1}" = "0" ]; then echo '{ "defines": [] }'; else echo '{ "defines": ["-DHIGH_SCAN=2"] }'; fi > "${HOST_DIR}/edges.json"
 echo "    host: $(stat --printf='%s' "${HOST_DIR}/graphics_host.wasm") bytes wasm, AVM2 host: $(stat --printf='%s' "${HOST_DIR}/graphics_host_avm2.wasm") bytes wasm"
 
 # --- 4. Build info (shown in the page footer, embedded in each bundle) ---

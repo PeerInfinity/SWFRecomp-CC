@@ -75,6 +75,15 @@ typedef struct { const u32* low; const u32 (*index)[2]; const float (*path)[3]; 
 static const LowqGlyphTables* lowq_glyph_tables(size_t* idx)
 {
 	static LowqGlyphTables t;
+#ifdef DYNAMIC_HOST
+	if (guest_scan.glyph_low_count != NULL && *idx < *guest_scan.glyph_low_count) {
+		t.low = guest_scan.glyph_low_data;
+		t.index = guest_scan.glyph_path_index;
+		t.path = guest_scan.glyph_path_data;
+		t.vert_base = 0;
+		return &t;
+	}
+#else
 	if (&glyph_low_count != NULL && *idx < glyph_low_count) {
 		t.low = glyph_low_data;
 		t.index = glyph_path_index != NULL ? (const u32 (*)[2]) glyph_path_index : NULL;
@@ -82,6 +91,7 @@ static const LowqGlyphTables* lowq_glyph_tables(size_t* idx)
 		t.vert_base = 0;
 		return &t;
 	}
+#endif
 	if (!ng_movieRenderTablesActive()) return NULL;
 	for (int i = 0; ; i++) {
 		const MovieEntry* e = getMovieEntryAt(i);
@@ -174,7 +184,7 @@ static void lowq_static_glyph(SWFAppContext* app_context, const Character* ch, s
 	const float origin[2] = { (g[4] * g[13] - g[5] * g[12]) / det, (g[1] * g[12] - g[0] * g[13]) / det };
 	lowq_glyph_path(idx, id, pen, origin, (int) slot, (size_t) app_context->glyph_data[4 * idx + 1], (int) ch->text_flashtype);
 }
-#define LOWQ_STATIC_GLYPH(app, ch, j, slot) lowq_static_glyph(app, ch, j, slot)
+#define LOWQ_STATIC_GLYPH(app, ch, j, slot) (edge_scan_on() ? lowq_static_glyph(app, ch, j, slot) : (void) 0)
 
 // The glyphs of static text ch as one run for BitmapData.draw(), in the text's own
 // space (render_webgpu.c lowq_scan_glyphs), for the quality `high`. 0 = a glyph has no outline.
@@ -4549,7 +4559,7 @@ static void cab_snap_in_place(DisplayObject* obj, float world[16])
 	// quality=low vector shift for flagged draws.
 	// The HIGH scan cuts the alpha of such a draw as in a layer (hqs_hash_place).
 #if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN
-	if (obj != NULL && obj->filter_type == 0 && cab_snaps(obj))
+	if (edge_scan_on() && obj != NULL && obj->filter_type == 0 && cab_snaps(obj))
 		world[11] = 1.0f;
 #endif
 	if (!snapped) return;
@@ -4589,7 +4599,7 @@ static const float* cab_snap_world(DisplayObject* obj, const float* in,
 	float dx, dy;
 #if HIGH_SCAN && MSAA_SAMPLES != 1   // LOW reads the mark as "skip the shift"
 	// The mark of cab_snap_in_place, for the children composed from `out`.
-	if (obj != NULL && obj->filter_type == 0 && cab_snaps(obj))
+	if (edge_scan_on() && obj != NULL && obj->filter_type == 0 && cab_snaps(obj))
 	{
 		memcpy(out, in, 16 * sizeof(float));
 		out[11] = 1.0f;
@@ -4624,7 +4634,7 @@ static void cab_snap_root_leaf(SWFAppContext* app_context, DisplayObject* obj)
 	const float* src = (const float*)app_context->transform_data + obj->transform_id * 16;
 	float dx, dy;
 #if HIGH_SCAN && MSAA_SAMPLES != 1
-	const int mark = obj->filter_type == 0;   // as cab_snap_in_place
+	const int mark = edge_scan_on() && obj->filter_type == 0;   // as cab_snap_in_place
 #else
 	const int mark = 0;
 #endif
@@ -10213,7 +10223,7 @@ static int tf_glyph_quarter_writes(const TextFieldGlyphInfo* info)
 static int tf_high_glyphs(const TextFieldGlyphInfo* info, size_t global_idx)
 {
 #if HIGH_SCAN
-	const LowqGlyphTables* t = info->device_font || !renderer_high_glyphs(context) ? NULL : lowq_glyph_tables(&global_idx);
+	const LowqGlyphTables* t = !edge_scan_on() || info->device_font || !renderer_high_glyphs(context) ? NULL : lowq_glyph_tables(&global_idx);
 	return t != NULL && t->index != NULL && t->index[global_idx][1] != 0;
 #else
 	(void) info; (void) global_idx;

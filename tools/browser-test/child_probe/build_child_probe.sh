@@ -12,6 +12,7 @@
 #
 #   Usage: build_child_probe.sh <fixture-name> [tests-dir]
 #   Env:   OUT_ROOT (default /tmp/swf_child_probe)
+#          SWF_EDGE_SWITCH=0 = without the "Accurate" edges and the page's switch
 #
 # See tools/browser-test/child_probe/README.md.
 set -euo pipefail
@@ -84,7 +85,12 @@ EXTRA="$EXTRA -DSWF_FILE_SIZE=${SWF_SIZE} -DSWF_ONDISK_SIZE=${SWF_SIZE} -DSWF_UR
 # signature mismatch" stub that traps at run time -- silently, the frame loop
 # just stops (s27 browser-advance-order: ng_rootDLLeave, 78fee9e13). A clean
 # browser link has no wasm-ld warnings, so fail the build on any.
-emcc *.c -DUSE_WEBGPU ${EXTRA} --use-port=emdawnwebgpu \
+# Edges: the build holds both ways of drawing them, and the page a switch
+# (edge_switch.js). SWF_EDGE_SWITCH=0 = only the graphics card's smoothing. The
+# generated C needs the define too: the outlines in it are for the scan.
+EDGE_DEFINES=(-DHIGH_SCAN=2); EDGE_LINK=(--pre-js "${ROOT}/SWFRecomp/wasm_wrappers/edge_switch.js")
+if [ "${SWF_EDGE_SWITCH:-1}" = "0" ]; then EDGE_DEFINES=(); EDGE_LINK=(); fi
+emcc *.c -DUSE_WEBGPU "${EDGE_DEFINES[@]}" "${EDGE_LINK[@]}" ${EXTRA} --use-port=emdawnwebgpu \
     -Wno-error=implicit-function-declaration -Wl,--fatal-warnings \
     -I. -I"${INC}" -I"${INC}/actionmodern" -I"${INC}/libswf" -I"${INC}/memory" \
     -I"${INC}/rendering" -I"${INC}/audio" -I"${RT}/lib/c-hashmap" \

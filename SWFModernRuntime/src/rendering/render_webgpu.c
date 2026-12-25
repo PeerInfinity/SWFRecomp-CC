@@ -611,9 +611,12 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 // to the fragment stage in the upper half of v_cxform_id; fill type 1 = the
 // colour itself (RGBA8) in style.y.
 #if MSAA_SAMPLES != 1 && HIGH_SCAN
-#define HQS_VS "  if (out.v_style_type == 0x01u) { out.v_args = unpack4x8unorm(in.style.y); out.v_style_type = 0u; }\n" \
-"  out.v_cxform_id = cxform_id | (((in.style.x >> 20u) & 0xFFFu) << 16u) | ((in.style.x & 0x80000u) << 9u);\n"
-#define HQS_CXFORM_ID "(in.v_cxform_id & 0xFFFFu)"
+// Shader text for a run with the scan and for one without (edge_scan_on):
+// create_shader keeps one of the two. They do not nest.
+#define HQ_PICK(on, off) "\x01" on "\x02" off "\x03"
+#define HQS_VS HQ_PICK("  if (out.v_style_type == 0x01u) { out.v_args = unpack4x8unorm(in.style.y); out.v_style_type = 0u; }\n" \
+"  out.v_cxform_id = cxform_id | (((in.style.x >> 20u) & 0xFFFu) << 16u) | ((in.style.x & 0x80000u) << 9u);\n", "  out.v_cxform_id = cxform_id;\n")
+#define HQS_CXFORM_ID HQ_PICK("(in.v_cxform_id & 0xFFFFu)", "in.v_cxform_id")
 // Bands (style bits 0x80000 and 0x20000; hqs_band): one quad for many pixel rows
 // of a shape. The shader counts the sub-pixels itself, from the span ends of the
 // 4 sub-rows. These lie in the vertex buffer (hqd), behind the vertices:
@@ -625,27 +628,27 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 //   rows    per pixel row and slot: left | right << 16 of sub-rows 0 to 3
 // style.y of the 6 vertices = the header's place; bits 0x2000 and 0x4000 = the
 // right and lower corners.
-#define HQS_BUFFER_USAGE WGPUBufferUsage_Storage
+#define HQS_BUFFER_USAGE (edge_scan_on() ? WGPUBufferUsage_Storage : 0)
 #define HQS_BINDINGS 1
-#define HQS_DATA "@group(0) @binding(5) var<storage, read> hqd: array<vec4u>;\n"
+#define HQS_DATA HQ_PICK("@group(0) @binding(5) var<storage, read> hqd: array<vec4u>;\n", "")
 #define HQS_FS_DATA HQS_DATA
-#define HQS_IO "  @location(7) @interpolate(flat) v_band: vec4i,\n"
-#define HQS_STYLE_Y "hq_sy"
-#define HQS_VS_HEAD "  let hq_is_band = (in.style.x & 0xA0000u) == 0xA0000u;\n" \
+#define HQS_IO HQ_PICK("  @location(7) @interpolate(flat) v_band: vec4i,\n", "")
+#define HQS_STYLE_Y HQ_PICK("hq_sy", "in.style.y")
+#define HQS_VS_HEAD HQ_PICK("  let hq_is_band = (in.style.x & 0xA0000u) == 0xA0000u;\n" \
 "  var hq_sy = in.style.y;\n" \
 "  if (hq_is_band) {\n" \
 "    let h0 = hqd[in.style.y]; hq_sy = h0.x;\n" \
 "    if ((h0.y & 0x40000000u) != 0u) { hq_sy = hqd[in.style.y + 1u + (h0.y & 0xFFu) + ((in.style.x >> 20u) & 0x1Fu)].x; }\n" \
-"  }\n"
-#define HQS_VS_BAND "  out.v_band = vec4i(0);\n" \
+"  }\n", "")
+#define HQS_VS_BAND HQ_PICK("  out.v_band = vec4i(0);\n" \
 "  if (hq_is_band) {\n" \
 "    let h = hqd[in.style.y]; let p = out.position;\n" \
 "    let c = vec2i(select(0, i32(h.z & 0xFFFFu), (in.style.x & 0x2000u) != 0u), select(0, i32(h.z >> 16u), (in.style.x & 0x4000u) != 0u));\n" \
 "    let o = vec2i(floor(vec2f((p.x / p.w * 0.5 + 0.5) * hq_wh.x, (0.5 - p.y / p.w * 0.5) * hq_wh.y) + 0.5)) - c;\n" \
 "    let k = i32(h.y & 0xFFu); let at = i32(in.style.y);\n" \
 "    out.v_band = vec4i(at + i32(h.w >> 17u) - o.y * k, i32(h.w & 0x1FFFFu) - 4 * o.x, i32((h.y & 0x40FF00FFu) | (((in.style.x >> 20u) & 0x1Fu) << 8u)), select(0, at + 1, (h.y >> 31u) != 0u));\n" \
-"  }\n"
-#define HQS_FS_BAND "  var hq_cov = (in.v_cxform_id >> 16u) & 0x7FFu;\n" \
+"  }\n", "")
+#define HQS_FS_BAND HQ_PICK("  var hq_cov = (in.v_cxform_id >> 16u) & 0x7FFu;\n" \
 "  var hq_flat = in.v_args;\n" \
 "  var hq_x0 = in.v_mip_step.z;\n" \
 "  if (in.v_band.z != 0) {\n" \
@@ -692,12 +695,12 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 "      }\n" \
 "      if ((in.v_style_type & 0xFFu) == 0x10u && in.v_mip_size.y == 1u) { hq_x0 = hqs_run_x0(row, k, in.v_band.w, x) - (in.v_band.y >> 2u); }\n" \
 "    }\n" \
-"  }\n"
+"  }\n", "")
 // Where the rect of hqs_compose that holds pixel x (in the spans' unit) would start,
 // in the spans' px: the last place left of it where the owners of the 16 sub-pixels
 // change. Such a place is one of the ends of a span or the pixel after it.
 #define HQS_RUN_FN \
-"fn hqs_sig(row: i32, k: i32, tab: i32, p: i32) -> vec4u {\n" \
+HQ_PICK("fn hqs_sig(row: i32, k: i32, tab: i32, p: i32) -> vec4u {\n" \
 "  var o = vec4u(0u);\n" \
 "  for (var s = 0; s < k; s++) {\n" \
 "    let r = hqd[row + s];\n" \
@@ -728,9 +731,9 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 "    lim = b;\n" \
 "  }\n" \
 "  return lim;\n" \
-"}\n"
-#define HQS_WALK "vec4i(in.v_mip_step.xy, hq_x0, in.v_mip_step.w)"
-#define HQS_FS_SOLID "hq_flat"
+"}\n", "")
+#define HQS_WALK HQ_PICK("vec4i(in.v_mip_step.xy, hq_x0, in.v_mip_step.w)", "in.v_mip_step")
+#define HQS_FS_SOLID HQ_PICK("hq_flat", "in.v_args")
 // Flash cuts the average of paint and ground to a whole level; the blend unit cuts
 // neither, and rounds. So the alpha goes up to a whole level, and the paint's share
 // is what is missing over the colour of the stage (stage matrix [2].z, RGB8;
@@ -738,9 +741,9 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 // Style bit 31 = the target is a transparent layer: there both are cut, and a paint is
 // stored as c * (a + 1) >> 8 (Flash Player 32, regression/blend_levels_high).
 // A dynamic bitmap (pools 8 and up) is premultiplied: all of it is scaled.
-#define HQS_FS_STAGE "@group(1) @binding(0) var<uniform> hq_stage: mat4x4f;\n"
+#define HQS_FS_STAGE HQ_PICK("@group(1) @binding(0) var<uniform> hq_stage: mat4x4f;\n", "")
 #define HQS_FS \
-"  if (hq_cov != 0u && color.a > 0.0) {\n" \
+HQ_PICK("  if (hq_cov != 0u && color.a > 0.0) {\n" \
 "    let cov = f32(hq_cov) / 1024.0;\n" \
 "    if ((in.v_style_type & 0xF0u) == 0x40u && (in.v_style_id >> 16u) >= 8u) { return color * cov; }\n" \
 "    let a = floor(color.a * 255.0 + 0.01) * cov;\n" \
@@ -757,7 +760,7 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 "  else if ((in.v_cxform_id & 0x18000000u) == 0x18000000u && color.a > 0.0 && (in.v_style_type & 0xF0u) != 0x40u) {\n" \
 "    let hq_p = floor(color.a * 255.0 + 0.01);\n" \
 "    color = vec4f(floor(round(color.rgb * 255.0) * (hq_p + 1.0) / 256.0) / max(hq_p, 1.0), color.a);\n" \
-"  }\n"
+"  }\n", "")
 #else
 #define HQS_VS "  out.v_cxform_id = cxform_id;\n"
 #define HQS_CXFORM_ID "in.v_cxform_id"
@@ -781,24 +784,24 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 // v_cxform_id). hqm_uv is for a quad over the whole target.
 #if MSAA_SAMPLES != 1 && HIGH_SCAN
 #define HQM 1
-#define HQM_WGSL(group) "@group(" group ") @binding(0) var hqm_tex: texture_2d<f32>;\n" \
+#define HQM_WGSL(group) HQ_PICK("@group(" group ") @binding(0) var hqm_tex: texture_2d<f32>;\n" \
 "fn hqm_at(p: vec2i) -> f32 {\n" \
 "  if (all(textureDimensions(hqm_tex) == vec2u(1u))) { return 1.0; }\n" \
 "  return round(textureLoad(hqm_tex, p, 0).r * 255.0) / 16.0;\n" \
 "}\n" \
-"fn hqm_uv(uv: vec2f) -> f32 { return hqm_at(vec2i(uv * vec2f(textureDimensions(hqm_tex)))); }\n"
-#define HQM_FS "  if ((in.v_cxform_id & 0x10000000u) == 0u) {\n" \
+"fn hqm_uv(uv: vec2f) -> f32 { return hqm_at(vec2i(uv * vec2f(textureDimensions(hqm_tex)))); }\n", "")
+#define HQM_FS HQ_PICK("  if ((in.v_cxform_id & 0x10000000u) == 0u) {\n" \
 "    let m = hqm_at(vec2i(in.position.xy));\n" \
 "    if ((in.v_style_type & 0xF0u) == 0x40u && (in.v_style_id >> 16u) >= 8u) { color = color * m; }\n" \
 "    else { color.a = color.a * m; }\n" \
-"  }\n"
-#define HQM_CUT(c) "(" c ") * hqm_uv(uv)"
-#define HQM_ALPHA "vec4f(c.rgb, 1.0 - hqm_uv(uv) * (1.0 - c.a))"
-#define HQM_MIX(v) "mix(dst, " v ", hqm_uv(uv))"
-#define HQM_LAYOUTS 2   // groups of a compositing pipeline: its own, the mask
-#define HQM_BIND_NONE(ctx) hqm_bind_none(ctx)
+"  }\n", "")
+#define HQM_CUT(c) HQ_PICK("(", "") c HQ_PICK(") * hqm_uv(uv)", "")
+#define HQM_ALPHA HQ_PICK("vec4f(c.rgb, 1.0 - hqm_uv(uv) * (1.0 - c.a))", "c")
+#define HQM_MIX(v) HQ_PICK("mix(dst, ", "") v HQ_PICK(", hqm_uv(uv))", "")
+#define HQM_LAYOUTS (edge_scan_on() ? 2 : 1)   // groups of a compositing pipeline: its own, the mask
+#define HQM_BIND_NONE(ctx) do { if (edge_scan_on()) hqm_bind_none(ctx); } while (0)
 #define HQM_TAKE(ctx, offset, n, xf, cx) hqm_take(ctx, offset, n, xf, cx)
-#define HQM_BIND(pass, group, bg) wgpuRenderPassEncoderSetBindGroup(pass, group, bg, 0, NULL)
+#define HQM_BIND(pass, group, bg) do { if (edge_scan_on()) wgpuRenderPassEncoderSetBindGroup(pass, group, bg, 0, NULL); } while (0)
 #else
 #define HQM 0
 #define HQM_WGSL(group) ""
@@ -1376,7 +1379,7 @@ HQS_VS_BAND
 "  return vec4f(c.rgb * c.a, c.a);\n" \
 "}\n"
 #if HQM
-#define FILL_PREMUL_CUT "c * hqm_at(vec2i(in.position.xy))"
+#define FILL_PREMUL_CUT HQ_PICK("c * hqm_at(vec2i(in.position.xy))", "c")
 #else
 #define FILL_PREMUL_CUT "c"
 #endif
@@ -1831,6 +1834,22 @@ static WGPUBuffer create_buffer(WGPUDevice device, WGPUQueue queue,
 static WGPUShaderModule create_shader(WGPUDevice device, const char* wgsl,
                                       const char* label)
 {
+	char* one = NULL;
+#ifdef HQ_PICK
+	if (strchr(wgsl, 1) != NULL && (one = (char*) malloc(strlen(wgsl) + 1)) != NULL)
+	{
+		const int drop = edge_scan_on() ? 2 : 1;
+		char* o = one;
+		int part = 0;
+		for (const char* p = wgsl; *p != '\0'; p++)
+		{
+			if (*p <= 3 && *p > 0) part = *p == 3 ? 0 : *p;
+			else if (part != drop) *o++ = *p;
+		}
+		*o = '\0';
+		wgsl = one;
+	}
+#endif
 	WGPUShaderSourceWGSL wgsl_src = {0};
 	wgsl_src.chain.sType = WGPUSType_ShaderSourceWGSL;
 	wgsl_src.code.data = wgsl;
@@ -1840,7 +1859,9 @@ static WGPUShaderModule create_shader(WGPUDevice device, const char* wgsl,
 	desc.label = WGPU_LABEL(label);
 	desc.nextInChain = (const WGPUChainedStruct*)&wgsl_src;
 
-	return wgpuDeviceCreateShaderModule(device, &desc);
+	WGPUShaderModule module = wgpuDeviceCreateShaderModule(device, &desc);
+	free(one);
+	return module;
 }
 
 // ---------------------------------------------------------------------------
@@ -3359,7 +3380,8 @@ static void build_static_bitmap_pools(WebGPURenderContext* ctx)
 // copy is drawn instead; every other draw is untouched.
 //
 // The tables are weak so generated code without them still links (feature
-// off). The in-browser recompiler host (DYNAMIC_HOST) does not bridge them.
+// off). The in-browser recompiler host (DYNAMIC_HOST) gets them from the guest
+// (guest_scan), in a run with the scan only.
 // ---------------------------------------------------------------------------
 #ifndef DYNAMIC_HOST
 extern u32 __attribute__((weak)) stroke_run_count;
@@ -3380,6 +3402,10 @@ extern u32 __attribute__((weak)) stroke_path_data[][5];
 extern u32 __attribute__((weak)) morph_run_count;
 extern u32 __attribute__((weak)) morph_run_data[][9];
 extern s32 __attribute__((weak)) morph_paint_data[];
+#define SCAN_TABLES 1
+#elif HIGH_SCAN
+#include <libswf/generated_data.h>   // guest_scan
+#define SCAN_TABLES 1
 #endif
 // What the scans read: the tables above, or their joined copy when loaded movies
 // have shapes too (scan_tables_init). NULL = this build has none.
@@ -3659,7 +3685,7 @@ static inline double stroke_noscale_axis(double v)
 
 static void stroke_snap_cache_clear(void);
 
-#ifndef DYNAMIC_HOST
+#ifdef SCAN_TABLES
 // One movie's run tables, as the recompiler numbers them, and where its
 // vertices start in the joined vertex table.
 typedef struct {
@@ -3771,6 +3797,7 @@ static void scan_tables_init(void)
 	if (done) return;
 	done = 1;
 	memset(m, 0, sizeof(m));
+#ifndef DYNAMIC_HOST
 	if (&stroke_run_count != NULL && stroke_run_data != NULL && stroke_centre_data != NULL)
 	{
 		m[0].run_n = stroke_run_count;
@@ -3779,13 +3806,30 @@ static void scan_tables_init(void)
 		m[0].flags = (&stroke_run_flags[0] != NULL) ? stroke_run_flags : NULL;
 		m[0].snap = (&stroke_snap_data[0] != NULL) ? stroke_snap_data : NULL;
 	}
-	if (&fill_run_count != NULL && fill_run_data != NULL && path_data != NULL)
+	if (edge_scan_on() && &fill_run_count != NULL && fill_run_data != NULL && path_data != NULL)
 	{
 		m[0].fill_n = fill_run_count;
 		m[0].fills = (const u32 (*)[6]) fill_run_data;
 		m[0].stroke_paths = stroke_path_data != NULL ? (const u32 (*)[5]) stroke_path_data : NULL;
 		m[0].paths = (const float (*)[3]) path_data;
 	}
+#else
+	if (guest_scan.stroke_run_count != NULL)
+	{
+		m[0].run_n = *guest_scan.stroke_run_count;
+		m[0].runs = guest_scan.stroke_run_data;
+		m[0].centres = guest_scan.stroke_centre_data;
+		m[0].flags = guest_scan.stroke_run_flags;
+		m[0].snap = guest_scan.stroke_snap_data;
+	}
+	if (guest_scan.fill_run_count != NULL)
+	{
+		m[0].fill_n = *guest_scan.fill_run_count;
+		m[0].fills = guest_scan.fill_run_data;
+		m[0].stroke_paths = guest_scan.stroke_path_data;
+		m[0].paths = guest_scan.path_data;
+	}
+#endif
 	hairline_run_n = m[0].run_n;
 	hairline_runs = m[0].runs;
 	hairline_centres = m[0].centres;
@@ -3814,7 +3858,7 @@ static void scan_tables_init(void)
 			q->flags = e->stroke_run_flags_ptr;
 			q->snap = e->stroke_snap_data_ptr;
 		}
-		if (e->fill_run_data_ptr != NULL && e->path_data_ptr != NULL)
+		if (edge_scan_on() && e->fill_run_data_ptr != NULL && e->path_data_ptr != NULL)
 		{
 			q->fill_n = (u32) e->fill_run_count;
 			q->fills = (const u32 (*)[6]) e->fill_run_data_ptr;
@@ -3877,7 +3921,7 @@ static void hairline_init(WebGPURenderContext* ctx)
 	}
 	if (ctx->stage_to_ndc)
 		memcpy(hairline_stage, ctx->stage_to_ndc, sizeof(hairline_stage));
-#ifndef DYNAMIC_HOST
+#ifdef SCAN_TABLES
 	scan_tables_init();
 	{
 		const char* e = getenv("SWF_STROKE_SNAP");
@@ -3918,7 +3962,7 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 	// The HIGH scan (hqs_*) keeps the span ends of its bands here too, and where
 	// bands cannot be used it draws one rect per run of pixels.
 #if MSAA_SAMPLES != 1 && HIGH_SCAN
-	#define MAX_DYNAMIC_VERTICES 2097152
+	#define MAX_DYNAMIC_VERTICES (edge_scan_on() ? 2097152 : 262144)
 #else
 	#define MAX_DYNAMIC_VERTICES 262144 // max vertices for dynamic rendering
 #endif
@@ -4422,7 +4466,7 @@ static void create_pipelines(WebGPURenderContext* ctx)
 
 	WGPUBindGroupLayoutDescriptor bg0_desc = {0};
 	bg0_desc.label = WGPU_LABEL("storage_bgl");
-	bg0_desc.entryCount = 5 + HQS_BINDINGS;
+	bg0_desc.entryCount = 5 + (HQS_BINDINGS && edge_scan_on());
 	bg0_desc.entries = bg0_entries;
 	ctx->vertex_storage_bgl = wgpuDeviceCreateBindGroupLayout(ctx->device, &bg0_desc);
 
@@ -4476,7 +4520,7 @@ static void create_pipelines(WebGPURenderContext* ctx)
 
 	// Render pipeline layout
 #if HQM
-	hqm_init(ctx);
+	if (edge_scan_on()) hqm_init(ctx);
 #endif
 	WGPUBindGroupLayout render_bgls[] = {
 		ctx->vertex_storage_bgl,
@@ -4488,7 +4532,7 @@ static void create_pipelines(WebGPURenderContext* ctx)
 	};
 	WGPUPipelineLayoutDescriptor pl_desc = {0};
 	pl_desc.label = WGPU_LABEL("render_pipeline_layout");
-	pl_desc.bindGroupLayoutCount = sizeof(render_bgls) / sizeof(render_bgls[0]);
+	pl_desc.bindGroupLayoutCount = sizeof(render_bgls) / sizeof(render_bgls[0]) - (HQM && !edge_scan_on());
 	pl_desc.bindGroupLayouts = render_bgls;
 	ctx->render_pipeline_layout = wgpuDeviceCreatePipelineLayout(ctx->device, &pl_desc);
 
@@ -4965,7 +5009,7 @@ static void create_bind_groups(WebGPURenderContext* ctx)
 	WGPUBindGroupDescriptor bg0_desc = {0};
 	bg0_desc.label = WGPU_LABEL("storage_bg");
 	bg0_desc.layout = ctx->vertex_storage_bgl;
-	bg0_desc.entryCount = 5 + HQS_BINDINGS;
+	bg0_desc.entryCount = 5 + (HQS_BINDINGS && edge_scan_on());
 	bg0_desc.entries = bg0_entries;
 	ctx->vertex_storage_bg = wgpuDeviceCreateBindGroup(ctx->device, &bg0_desc);
 
@@ -7741,7 +7785,7 @@ typedef struct { size_t vs, vn, a, b; } LowqItem;   // vertex run -> spans [a, b
 static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* src,
                               size_t* num_verts, u32 transform_id)
 {
-#ifndef DYNAMIC_HOST
+#ifdef SCAN_TABLES
 	if (!lowq_scan_on() || scan_fills == NULL) return;
 	const size_t nv = *num_verts, end = offset + nv;
 	u32 f0 = 0, hi = scan_fill_n;
@@ -8178,11 +8222,9 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 // need not be the build's. It is painted on the CPU (avm2_cpu_raster.c), which
 // takes its spans from here: whole px at LOW, quarter px with `high`. The
 // target's own pixels are the device pixels; w = local twips -> target twips.
-static int draw_scan_on(int high)
+static int draw_scan_on(void)
 {
-	static int on = -1;
-	if (on < 0) on = lowq_scan_opt("SWF_HIGH_SCAN", 1) != 0;
-	return lowq_scan_on() && (!high || on);
+	return edge_scan_on() && lowq_scan_on();
 }
 
 static void lowq_draw_begin(const double w[6], int W, int H, double k[7], double* scale)
@@ -8256,7 +8298,7 @@ int render_webgpu_draw_scan_path(const float (*path)[3], u32 n, int nonzero, dou
                                  const double w[6], int W, int H, int high, const int (**rects)[5])
 {
 	double k[7], scale;
-	if (!draw_scan_on(high) || path == NULL || n == 0 || path[0][0] != 5.0f) return -1;
+	if (!draw_scan_on() || path == NULL || n == 0 || path[0][0] != 5.0f) return -1;
 	lowq_draw_begin(w, W, H, k, &scale);
 	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return -1;
 	int ok;
@@ -8290,9 +8332,9 @@ int render_webgpu_draw_scan_path(const float (*path)[3], u32 n, int nonzero, dou
 int render_webgpu_draw_scan_run(u32 vert, u32* run_n, int* layer, const double w[6], int W, int H, int high,
                                 const int (**rects)[5])
 {
-#ifndef DYNAMIC_HOST
+#ifdef SCAN_TABLES
 	double k[7], scale;
-	if (!draw_scan_on(high) || scan_fills == NULL) return -1;
+	if (!draw_scan_on() || scan_fills == NULL) return -1;
 	lowq_draw_begin(w, W, H, k, &scale);
 	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return -1;
 	int ok = 0;
@@ -8349,7 +8391,7 @@ int render_webgpu_draw_scan_glyphs(const float (*path)[3], u32 n, const double w
                                    const int (**rects)[5])
 {
 	double kd[7], k[7], scale;
-	if (!draw_scan_on(high) || path == NULL || n == 0 || path[0][0] < 7.0f) return -1;
+	if (!draw_scan_on() || path == NULL || n == 0 || path[0][0] < 7.0f) return -1;
 	lowq_draw_begin(w, W, H, kd, &scale);
 	const double det = kd[0] * kd[4] - kd[1] * kd[3];
 	if (!(fabs(det) > 1e-12)) return -1;
@@ -8468,7 +8510,7 @@ static int hqs_on(void)
 {
 #if HIGH_SCAN
 	static int on = -1;
-	if (on < 0) on = lowq_scan_opt("SWF_HIGH_SCAN", HIGH_SCAN);
+	if (on < 0) on = edge_scan_on() ? lowq_scan_opt("SWF_HIGH_SCAN", HIGH_SCAN) : 0;
 #if HQM
 	if (on == 2 && (hqm_now != NULL || hqm_collecting)) return 1;   // a mask does not move with the shape
 #endif
@@ -9356,7 +9398,7 @@ static void hqs_restage(WebGPURenderContext* ctx, size_t offset, size_t* num_ver
                         size_t* src, u32 transform_id, u32 cxform_id)
 {
 	*src = offset;
-#if !defined(DYNAMIC_HOST) && HIGH_SCAN
+#if HIGH_SCAN
 	if (scan_fills == NULL) return;
 	const size_t nv = *num_verts, end = offset + nv;
 	u32 f0 = 0, hi = scan_fill_n;
@@ -9538,12 +9580,13 @@ static void hqs_draw(WebGPURenderContext* ctx, const u32* v, size_t n, const u32
 }
 
 #if HIGH_SCAN
+static struct { size_t runs, points; u32 transform_id, cxform_id, sx, sy; uint64_t h[2]; } g_hqt;
 static int hqs_text_flush(WebGPURenderContext* ctx);
 #endif
 static void hqs_flush(WebGPURenderContext* ctx)
 {
 #if HIGH_SCAN
-	hqs_text_flush(ctx);
+	if (g_hqt.runs != 0) hqs_text_flush(ctx);
 #endif
 	if (g_hqs.m == 0) return;
 	const u32 m = g_hqs.m;
@@ -9580,7 +9623,6 @@ static void hqs_flush(WebGPURenderContext* ctx)
 // Curves: lqs_high. Flash Player 32, regression/avm2_text_high.
 #if HIGH_SCAN
 typedef struct { size_t at; u32 n; double kd[7]; int frame[2]; u32 sx, sy; } HqsTextRun;
-static struct { size_t runs, points; u32 transform_id, cxform_id, sx, sy; uint64_t h[2]; } g_hqt;
 static HqsTextRun* hqt_runs = NULL;
 static size_t hqt_run_cap = 0;
 static float (*hqt_points)[3] = NULL;
@@ -10352,26 +10394,34 @@ static int hqm_scan(WebGPURenderContext* ctx, size_t offset, size_t n, const dou
 		    && lqs_fill(g_lowq_next.nonzero)) return 1;
 	}
 	size_t at = 0;   // vertices dealt with
+	// The root's own tables.
 #ifndef DYNAMIC_HOST
-	if (is_static && &fill_run_count != NULL && fill_run_data != NULL && path_data != NULL)
+	const u32 (*runs)[6] = &fill_run_count != NULL && fill_run_data != NULL && path_data != NULL ? (const u32 (*)[6]) fill_run_data : NULL;
+	const float (*paths)[3] = (const float (*)[3]) path_data;
+	const u32 run_n = runs != NULL ? fill_run_count : 0;
+#else
+	const u32 (*runs)[6] = guest_scan.fill_run_data;
+	const float (*paths)[3] = guest_scan.path_data;
+	const u32 run_n = runs != NULL ? *guest_scan.fill_run_count : 0;
+#endif
+	if (is_static && runs != NULL)
 	{
-		u32 f = 0, hi = fill_run_count;
+		u32 f = 0, hi = run_n;
 		while (f < hi)
 		{
 			const u32 mid = f + (hi - f) / 2;
-			if (fill_run_data[mid][0] < offset) f = mid + 1;
+			if (runs[mid][0] < offset) f = mid + 1;
 			else hi = mid;
 		}
-		for (; f < fill_run_count && fill_run_data[f][0] + fill_run_data[f][1] <= offset + n; f++)
+		for (; f < run_n && runs[f][0] + runs[f][1] <= offset + n; f++)
 		{
-			const u32* d = fill_run_data[f];
+			const u32* d = runs[f];
 			if (d[0] - offset > at) return 0;   // strokes and the like in between
 			hqs_begin(ctx);
-			if (!lqs_path((const float (*)[3]) path_data + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) || !lqs_fill((int) d[5])) return 0;
+			if (!lqs_path(paths + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) || !lqs_fill((int) d[5])) return 0;
 			at = d[0] - offset + d[1];
 		}
 	}
-#endif
 	if (at == n) return 1;
 	for (size_t i = at; i < n; i++)
 		if (v[i * 4 + 2] & 0x80000000u) return 0;   // a stroke: re-expanded when it is drawn
@@ -12162,12 +12212,12 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 			hqs_restage(ctx, range, &num_verts, &offset, transform_id, cxform_id);
 			if (num_verts == 0) return;
 		}
-		if (offset == range) offset = hairline_restage(ctx, offset, num_verts, transform_id);
+		if (offset == range && hairline_run_n != 0) offset = hairline_restage(ctx, offset, num_verts, transform_id);
 	}
 #endif
 	filter_ext_note_draw(ctx, offset, num_verts, transform_id);
 #if HQM
-	if (!hqm_is_cut(ctx, offset, num_verts)) hqm_bind_draw(ctx);
+	if (edge_scan_on() && !hqm_is_cut(ctx, offset, num_verts)) hqm_bind_draw(ctx);
 #endif
 	// Set vertex buffer with byte offset
 	uint64_t byte_offset = offset * 4 * sizeof(u32);
@@ -13356,7 +13406,7 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 // where a scan declines. 0 = nothing is drawn: the caller draws the triangles
 // (a build without scan, a movie without run tables, or no room this frame).
 // ---------------------------------------------------------------------------
-#if (MSAA_SAMPLES == 1 || HIGH_SCAN) && !defined(DYNAMIC_HOST)
+#if (MSAA_SAMPLES == 1 || HIGH_SCAN) && defined(SCAN_TABLES)
 #define MORPH_SCAN 1
 #include <gradient_ramp.h>
 #include <morph_paths.h>
@@ -13384,12 +13434,21 @@ static u32 morph_scan_find(u32 vert, MorphMovie* m)
 {
 	u32 n;
 	memset(m, 0, sizeof(*m));
+#ifdef DYNAMIC_HOST
+	if (guest_scan.morph_run_count != NULL)
+	{
+		m->runs = guest_scan.morph_run_data; m->n = *guest_scan.morph_run_count;
+		m->paths = guest_scan.path_data; m->paint = guest_scan.morph_paint_data;
+		if ((n = morph_runs_of(m, vert)) != 0) return n;
+	}
+#else
 	if (&morph_run_count != NULL && path_data != NULL)
 	{
 		m->runs = (const u32 (*)[9]) morph_run_data; m->n = morph_run_count;
 		m->paths = (const float (*)[3]) path_data; m->paint = morph_paint_data;
 		if ((n = morph_runs_of(m, vert)) != 0) return n;
 	}
+#endif
 	if (!ng_movieRenderTablesActive()) return 0;
 	for (int i = 0; ; i++)
 	{
@@ -17631,7 +17690,7 @@ static const char* turned_layer_wgsl =
 	"  }\n"
 	"  cov = floor(cov * 4.0 + 0.5) / 16.0;\n"
 #if HQM
-	"  cov = cov * hqm_at(vec2i(pos.xy));\n"
+	HQ_PICK("  cov = cov * hqm_at(vec2i(pos.xy));\n", "")
 #endif
 #endif
 	"  let h = vec3f(p + 0.5, 1.0);\n"
@@ -17836,7 +17895,7 @@ static int turned_pipeline_ready(WebGPURenderContext* ctx)
 	pld.bindGroupLayoutCount = 2;
 	pld.bindGroupLayouts = bgls;
 	WGPUPipelineLayout pl = wgpuDeviceCreatePipelineLayout(ctx->device, &pld);
-	rpd.layout = pl;
+	if (edge_scan_on()) rpd.layout = pl;   // else the pipeline's own
 #endif
 	g_turned_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
 #if HQM

@@ -10626,6 +10626,7 @@ static void gfx_raw_cmds(const Avm2GraphicsExt* g, uint32_t from, uint32_t to,
                          int seed, float sx, float sy, int close, LowqRawPath* out)
 {
 #ifdef LOWQ_RAW_PATH
+	if (!edge_scan_on()) return;
 	int open = seed;
 	if (seed) lowq_raw_add(out, 5.0f, sx * 20.0f, sy * 20.0f);
 	for (uint32_t i = from; i < to; i++)
@@ -10862,7 +10863,7 @@ static void gfx_flush_stroke_run(Avm2GraphicsExt* g, int to_pending, int ends_fi
 		}
 #ifdef LOWQ_RAW_PATH
 		// The same contours as the polyline's, curves kept.
-		if (rule && close_only)
+		if (rule && close_only && edge_scan_on())
 		{
 			lowq_raw_add(&p->raw, 5.0f, cex * 20.0f, cey * 20.0f);
 			lowq_raw_add(&p->raw, 2.0f, csx * 20.0f, csy * 20.0f);
@@ -10870,7 +10871,7 @@ static void gfx_flush_stroke_run(Avm2GraphicsExt* g, int to_pending, int ends_fi
 		{
 			uint32_t at = from;
 			int first = 1;
-			while (at < to)
+			while (at < to && edge_scan_on())
 			{
 				uint32_t next = at + 1;
 				while (next < to && g->cmds[next].type != 0) next++;
@@ -12480,6 +12481,7 @@ static int gfx_culling_mode(const Avm2String* c)
 static void gfx_triangles_raw(Avm2GfxPath* p)
 {
 #if HIGH_SCAN && MSAA_SAMPLES != 1   // LOW: not checked against Flash
+	if (!edge_scan_on()) return;
 	p->winding = 1;
 	for (uint32_t t = 0; t + 3 <= p->fill_vert_count; t += 3)
 	{
@@ -22697,6 +22699,12 @@ int avm2_draw_glyph_rows(const Avm2GlyphPlacement* gl, uint32_t n, uint32_t* at,
 	uint32_t i = *at;
 	const uint32_t color = gl[i].color;
 #ifdef LOWQ_RAW_PATH
+	if (!edge_scan_on())
+	{
+		while (i < n && gl[i].color == color) i++;
+		*at = i;
+		return 0;
+	}
 	g_avm2_glyph_raw_n = 0;
 	g_avm2_glyph_raw_ok = 1;
 	g_avm2_glyph_low = 1;
@@ -22767,7 +22775,7 @@ static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
 	for (uint32_t gi = 0; gi < n; gi++)
 	{
 #ifdef LOWQ_RAW_PATH
-		avm2_glyph_late(gl, gi);
+		if (g_avm2_glyph_low) avm2_glyph_late(gl, gi);
 #endif
 		const Avm2FontData* fd = gl[gi].font;
 		if (fd == NULL || fd->glyph_pts == NULL) continue;
@@ -23001,7 +23009,7 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 		}
 #ifdef LOWQ_RAW_PATH
 #if MSAA_SAMPLES > 1
-		g_avm2_glyph_low = one_shape;
+		g_avm2_glyph_low = one_shape && edge_scan_on();
 #else
 		g_avm2_glyph_low = !avm2_text_is_device_font(ext->edittext);
 #endif
@@ -23074,7 +23082,7 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 		origin[1] = (float) ((tw.a * y - tw.b * x) / det);
 		g_avm2_glyph_origin = origin;
 	}
-	g_avm2_glyph_low = 1;
+	g_avm2_glyph_low = edge_scan_on();
 	g_avm2_glyph_adv = (int) st->aa_advanced;
 #endif
 	renderer_hq_group(context, 1);
@@ -23252,7 +23260,7 @@ static void avm2_render_textline(Avm2Context* ctx, Avm2Object* obj, const Mat* w
 		const double px = ((context != NULL && context->stage_scale > 0.0f) ? (double) context->stage_scale : 1.0) / 20.0;
 		g_avm2_glyph_cff_dy = world->b == 0.0 && world->c == 0.0 && world->d > 0.0 ? 0.007 / (world->d * px) : 0.0;
 		g_avm2_glyph_cff_on = 1;
-		g_avm2_glyph_low = 1;
+		g_avm2_glyph_low = edge_scan_on();
 #endif
 		avm2_render_glyphs(ctx, gl, n, xid, cxid);
 #ifdef LOWQ_RAW_PATH
@@ -24944,6 +24952,11 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
                              const Mat* parent_world, double parent_alpha,
                              const Avm2Cx* parent_cx)
 {
+	if (!edge_scan_on())
+	{
+		avm2_render_node_in(ctx, obj, parent_world, parent_alpha, parent_cx);
+		return;
+	}
 	const Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
 	const int cached = ext != NULL && ext->filter_count == 0 && avm2_is_bitmap_cached(obj, ext);
 	LowqBox outer;

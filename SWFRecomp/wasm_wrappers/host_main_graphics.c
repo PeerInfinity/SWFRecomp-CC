@@ -29,6 +29,7 @@
 #include <action.h>
 #include <variables.h>
 #include <libswf/generated_data.h>
+#include <stroke_snap.h>   // edge_scan_on
 
 #ifndef DYNAMIC_HOST
 #error "host_main_graphics.c must be compiled with -DDYNAMIC_HOST"
@@ -178,6 +179,13 @@ EMSCRIPTEN_KEEPALIVE void setMorphData(void* shape, int shape_size, void* color,
 EMSCRIPTEN_KEEPALIVE void setFrameLabels(void* data, int count) {
     frame_label_data = (FrameLabelEntry*)data;
     frame_label_count = (size_t)count;
+}
+
+// The outlines for the edge scan. A guest compiled before the scan has no
+// such table: guest_loader.js calls this only when the guest exports it.
+GuestScanTables guest_scan;
+EMSCRIPTEN_KEEPALIVE void setScanTables(const GuestScanTables* t) {
+    if (edge_scan_on()) guest_scan = *t;
 }
 
 // --- AVM2 host variant (-DSWF_AVM2): the AVM2 runtime reads the generated

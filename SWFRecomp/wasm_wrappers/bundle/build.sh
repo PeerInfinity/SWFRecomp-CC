@@ -7,6 +7,8 @@
 # Usage:  ./build.sh            -> out/<name>.js, out/<name>.wasm, out/index.html
 #         python3 -m http.server -d out 8080   then open http://localhost:8080/
 #
+# SWF_EDGE_SWITCH=0 builds without the "Accurate" edges and the page's switch.
+#
 # Mirrors SWFRecomp/scripts/build_test.sh (`wasm --graphics`) for AVM1 SWFs and
 # SWFRecomp/scripts/build_wasm_avm2.sh for AS3 SWFs (RecompiledABC/ present).
 set -euo pipefail
@@ -100,6 +102,15 @@ WARN=(-Wno-error=implicit-function-declaration -Wno-implicit-function-declaratio
     -Wno-unused-variable -Wno-unused-but-set-variable -Wno-incompatible-pointer-types)
 SIMD=(); [ "${IS_AVM2}" = true ] && SIMD=(-msimd128)
 
+# Edges: the build holds both ways of drawing them, and the page a switch
+# (edge_switch.js). SWF_EDGE_SWITCH=0 = only the graphics card's smoothing. The
+# generated C needs the define too: the outlines in it are for the scan.
+EDGE_DEFINES=(-DHIGH_SCAN=2); EDGE_LINK=(--pre-js "${RT}/edge_switch.js")
+if [ "${SWF_EDGE_SWITCH:-1}" = "0" ]; then EDGE_DEFINES=(); EDGE_LINK=(); fi
+# An .o built with the other SWF_EDGE_SWITCH (or before there was one) is stale.
+EDGE_STAMP="${OBJ}/edge_defines"; EDGE_STALE=0
+[ "$(cat "${EDGE_STAMP}" 2>/dev/null || echo none)" = "${EDGE_DEFINES[*]:-}" ] || EDGE_STALE=1
+
 opt_for() {
     case "$1" in
         # one per DoABC tag; *_methods_<k>.c are the tu_split body chunks
@@ -119,15 +130,16 @@ for src in "${SRC}"/*.c; do
     base="$(basename "${src}" .c)"
     obj="${OBJ}/${base}.o"
     OBJS+=("${obj}")
-    if [ -f "${obj}" ] && [ "${obj}" -nt "${src}" ] \
+    if [ "${EDGE_STALE}" = 0 ] && [ -f "${obj}" ] && [ "${obj}" -nt "${src}" ] \
        && { [ -z "${NEWEST_HDR}" ] || [ "${obj}" -nt "${NEWEST_HDR}" ]; }; then continue; fi
     o="$(opt_for "$(basename "${src}")")"
     printf '  %-28s %s\n' "$(basename "${src}")" "${o}"
-    emcc -DUSE_WEBGPU "${EXTRA_DEFINES[@]}" "${SIMD[@]}" --use-port=emdawnwebgpu \
+    emcc -DUSE_WEBGPU "${EDGE_DEFINES[@]}" "${EXTRA_DEFINES[@]}" "${SIMD[@]}" --use-port=emdawnwebgpu \
         "${INCLUDES[@]}" "${WARN[@]}" "${o}" -fno-strict-aliasing -c "${src}" -o "${obj}"
     N=$((N+1))
 done
 echo "  (${N} TUs compiled)"
+echo "${EDGE_DEFINES[*]:-}" > "${EDGE_STAMP}"
 
 echo "=== Linking out/${NAME}.js + out/${NAME}.wasm ==="
 # wasm-ld guard: a call through an undeclared (implicit int) prototype whose
@@ -138,7 +150,7 @@ echo "=== Linking out/${NAME}.js + out/${NAME}.wasm ==="
 WASM_LD_GUARD=(-Wl,--fatal-warnings); [ "${SWF_WASM_LD_WARN_OK:-0}" = "1" ] && WASM_LD_GUARD=()
 LINK_EXTRA=(-sUSE_ZLIB=1)   # AVM1 too: screenvideo_decode_frame in action.c
 [ "${IS_AVM2}" = true ] && LINK_EXTRA+=(-s MAXIMUM_MEMORY=4GB)
-emcc "${OBJS[@]}" --use-port=emdawnwebgpu "${SIMD[@]}" "${WASM_LD_GUARD[@]}" \
+emcc "${OBJS[@]}" --use-port=emdawnwebgpu "${SIMD[@]}" "${EDGE_LINK[@]}" "${WASM_LD_GUARD[@]}" \
     -o "${OUT}/${NAME}.js" \
     -s WASM=1 \
     -s EXPORTED_FUNCTIONS="${EXPORTED_FUNCS}" \

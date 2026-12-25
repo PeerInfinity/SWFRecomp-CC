@@ -26,6 +26,8 @@
 #                     check `new LocalConnection().domain` in their preloader
 #                     and blank the stage when it is "localhost", which is what
 #                     a file:// URL yields (see avm2-robot-wants-sequels plan).
+#   SWF_EDGE_SWITCH   0 = without the "Accurate" edges and the page's switch
+#                     (default: both ways in, wasm_wrappers/edge_switch.js)
 #   FRESH             1 = wipe .o cache first (default: incremental)
 #
 # The build is INCREMENTAL: a .c is only recompiled if its .o is missing or
@@ -158,6 +160,14 @@ DEFINES=(
     -DSWF_ONDISK_SIZE=${SWF_ONDISK_SIZE}
     "-DSWF_URL=\"${SWF_URL}\""
 )
+# Edges: the build holds both ways of drawing them, and the page a switch
+# (edge_switch.js). SWF_EDGE_SWITCH=0 = only the graphics card's smoothing. The
+# generated C needs the define too: the outlines in it are for the scan.
+EDGE_DEFINES=(-DHIGH_SCAN=2); EDGE_LINK=(--pre-js "${SWFRECOMP_ROOT}/wasm_wrappers/edge_switch.js")
+if [ "${SWF_EDGE_SWITCH:-1}" = "0" ]; then EDGE_DEFINES=(); EDGE_LINK=(); fi
+# An .o built with the other SWF_EDGE_SWITCH (or before there was one) is stale.
+EDGE_STAMP="${OBJ_DIR}/edge_defines"; EDGE_STALE=0
+[ "$(cat "${EDGE_STAMP}" 2>/dev/null || echo none)" = "${EDGE_DEFINES[*]:-}" ] || EDGE_STALE=1
 # WASM SIMD (128-bit) — enables __wasm_simd128__ so the AVM2 bitmap blit
 # (avm2_bitmap.c) uses its 4-pixel-wide byte-exact blend_over kernel on the hot
 # FlashPunk Image.render software-blit path. Universally supported in the target
@@ -198,14 +208,15 @@ for src in "${ALL_SRC[@]}"; do
     base="$(basename "${src}" .c)"
     obj="${OBJ_DIR}/${base}.o"
     OBJS+=("${obj}")
-    if [ -f "${obj}" ] && [ "${obj}" -nt "${src}" ]; then continue; fi
+    if [ "${EDGE_STALE}" = 0 ] && [ -f "${obj}" ] && [ "${obj}" -nt "${src}" ]; then continue; fi
     o="$(opt_for "$(basename "${src}")")"
     printf '  %-28s %s\n' "$(basename "${src}")" "${o}"
-    emcc "${DEFINES[@]}" "${SIMD_FLAGS[@]}" "${EXTRA_CFLAGS_ARR[@]}" --use-port=emdawnwebgpu "${INCLUDES[@]}" "${WARN[@]}" \
+    emcc "${DEFINES[@]}" "${EDGE_DEFINES[@]}" "${SIMD_FLAGS[@]}" "${EXTRA_CFLAGS_ARR[@]}" --use-port=emdawnwebgpu "${INCLUDES[@]}" "${WARN[@]}" \
         "${o}" -fno-strict-aliasing -c "${src}" -o "${obj}"
     NCOMPILED=$((NCOMPILED+1))
 done
 echo "  (${NCOMPILED} TUs (re)compiled)"
+echo "${EDGE_DEFINES[*]:-}" > "${EDGE_STAMP}"
 
 echo "=== Linking ${NAME}.js / ${NAME}.wasm ==="
 # _avm2_ei_dispatch: the ExternalInterface addCallback dispatcher (host JS ->
@@ -228,7 +239,7 @@ EXPORTED_FUNCS='["_main","_runSWF","_audio_fill_buffer","_avm2_ei_dispatch","_av
 # wasm-ld warnings, so any warning fails the build. SWF_WASM_LD_WARN_OK=1 opts out.
 WASM_LD_GUARD=(-Wl,--fatal-warnings); [ "${SWF_WASM_LD_WARN_OK:-0}" = "1" ] && WASM_LD_GUARD=()
 emcc "${OBJS[@]}" \
-    --use-port=emdawnwebgpu \
+    --use-port=emdawnwebgpu "${EDGE_LINK[@]}" \
     "${WASM_LD_GUARD[@]}" \
     "${SIMD_FLAGS[@]}" \
     -o "${OUT_DIR}/${NAME}.js" \

@@ -17131,6 +17131,7 @@ static double bd1_tsnap(double t, const double* w)
 {
 #ifdef BD1_SCAN
 	extern int lowq_tsnap_on(void);   // tag.c
+	if (!edge_scan_on()) return t;
 	if (bd1_draw_aa() && w != NULL && fabs(t) < 5.0e6) {
 		const double z = bd1_draw_aa() == 2 ? 2.0 : 4.0;
 		return nearbyint(t * z) / z;
@@ -17375,7 +17376,7 @@ static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject*
 #endif
 #ifdef BD1_SCAN
 	// Static text: one run of glyphs, straight onto the bitmap.
-	if (ch->type == CHAR_TYPE_TEXT && stencil_out == NULL) {
+	if (ch->type == CHAR_TYPE_TEXT && stencil_out == NULL && edge_scan_on()) {
 		const float (*rows)[3];
 		uint32_t rows_n = 0;
 		double c[4] = { 0, 0, 0, 1 };
@@ -17732,7 +17733,7 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
                                dx0, dy0, dx1, dy1,
                                stencil, stencil_write_value, stencil_out, cx);
 #ifdef BD1_SCAN
-    if ((mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) && stencil_out == NULL)
+    if ((mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) && stencil_out == NULL && edge_scan_on())
         bd1_draw_textfield_glyphs(dest, mc, ma, mb, mc_, md, mtx, mty, dx0, dy0, dx1, dy1, stencil, cx);
 #endif
 
@@ -17786,7 +17787,7 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
         if (ds->cmd_count > 0) drawingFinalizePath(ds);
         u32 tri_paths = ds->path_count;   // those that RASTER_TRI paints
 #ifdef BD1_SCAN
-        if (stencil_out == NULL) {
+        if (stencil_out == NULL && edge_scan_on()) {
             bd1_scan_drawing(dest, ds, ma, mb, mc_, md, mtx, mty, dx0, dy0, dx1, dy1, stencil, cx);
             tri_paths = 0;
         }
@@ -40486,7 +40487,7 @@ static void drawingFinalizePath(DrawingState* ds)
 
 	LowqRawPath raw = { 0 };
 #ifdef LOWQ_RAW_PATH
-	for (u32 i = 0; i < ds->cmd_count; i++) {
+	for (u32 i = 0; i < (edge_scan_on() ? ds->cmd_count : 0); i++) {
 		const DrawCmd* c = &ds->cmds[i];
 		if (c->type == 0) {
 			if (ds->has_fill || ds->has_gradient || ds->has_bitmap_fill) lowq_raw_close(&raw);

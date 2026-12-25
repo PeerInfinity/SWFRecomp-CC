@@ -175,8 +175,11 @@ if [ "$TARGET" == "wasm" ]; then
     cat > "${BUILD_DIR}/index.html" <<REDIRECT_EOF
 <!DOCTYPE html>
 <html><head>
-<meta http-equiv="refresh" content="0;url=${DEMO_REL}">
-<script>window.location.replace('${DEMO_REL}');</script>
+<noscript><meta http-equiv="refresh" content="0;url=${DEMO_REL}"></noscript>
+<script>
+var edges = new URLSearchParams(location.search).get('edges');   // the switch of edge_switch.js
+window.location.replace('${DEMO_REL}' + (edges ? '&edges=' + encodeURIComponent(edges) : ''));
+</script>
 </head><body>Redirecting...</body></html>
 REDIRECT_EOF
 fi
@@ -379,9 +382,15 @@ if [ "$TARGET" == "wasm" ]; then
     # Root-caused 2026-06-11 via -sMALLOC=emmalloc-memvalidate +
     # -sSTACK_OVERFLOW_CHECK=2 on the DJ level-loader repro.
     if [ "$GRAPHICS_FLAG" = true ]; then
+        # Edges: the build holds both ways of drawing them, and the page a switch
+        # (edge_switch.js). SWF_EDGE_SWITCH=0 = only the graphics card's smoothing. The
+        # generated C needs the define too: the outlines in it are for the scan.
+        EDGE_DEFINES=(-DHIGH_SCAN=2); EDGE_LINK=(--pre-js "${SWFRECOMP_ROOT}/wasm_wrappers/edge_switch.js")
+        if [ "${SWF_EDGE_SWITCH:-1}" = "0" ]; then EDGE_DEFINES=(); EDGE_LINK=(); fi
         emcc \
             *.c \
             -DUSE_WEBGPU \
+            "${EDGE_DEFINES[@]}" "${EDGE_LINK[@]}" \
             ${EXTRA_DEFINES} \
             --use-port=emdawnwebgpu \
             -Wno-error=implicit-function-declaration \

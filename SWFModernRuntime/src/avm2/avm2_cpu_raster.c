@@ -1099,6 +1099,7 @@ int avm2_cpu_raster_glyphs(uint32_t* buf, int W, int H, const float (*path)[3], 
                            uint32_t argb, const double w[6], const int clip[4])
 {
 #ifdef CPU_LOWQ_SCAN
+	if (!edge_scan_on()) return 0;
 	if (buf == NULL || W <= 0 || H <= 0) return 1;
 	const int (*rects)[5] = NULL;
 	const int m = render_webgpu_draw_scan_glyphs(path, n, w, W, H, g_cpu_aa, &rects);
@@ -1169,9 +1170,10 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 			double d[2] = { (wa * x + wc * y + wtx) / 20.0, (wb * x + wd * y + wty) / 20.0 };
 			cpu_aa_grow_pt(bb, d[0], d[1]);
 		}
-#ifndef CPU_LOWQ_SCAN
-		cpu_aa_begin(buf, W, H, bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0);
+#ifdef CPU_LOWQ_SCAN
+		if (!edge_scan_on())
 #endif
+		cpu_aa_begin(buf, W, H, bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0);
 	}
 #ifdef CPU_LOWQ_SCAN
 	int last_layer = -1;
@@ -1195,7 +1197,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 		const int (*rects)[5] = NULL;
 		uint32_t run_n = 0;
 		int layer = -1;
-		int rect_n = render_webgpu_draw_scan_run(i0, &run_n, &layer, w, W, H, g_cpu_aa, &rects);
+		int rect_n = edge_scan_on() ? render_webgpu_draw_scan_run(i0, &run_n, &layer, w, W, H, g_cpu_aa, &rects) : -1;
 		if (t + run_n > vert_count) rect_n = -1;
 		#define CPU_PAINT() do { \
 			if (rect_n >= 0 && !g_cpu_aa) { cpu_lowq_rects(&R, rects, rect_n, w); t += run_n - 3; } \
@@ -1400,7 +1402,7 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 	}
 
 #ifdef CPU_LOWQ_SCAN
-	if (g_lowq_path.path != NULL)
+	if (g_lowq_path.path != NULL && edge_scan_on())
 	{
 		const double w[6] = { wa, wb, wc, wd, wtx, wty };
 		const int (*rects)[5] = NULL;
@@ -1657,7 +1659,7 @@ void avm2_cpu_raster_sync(void)
 void avm2_cpu_raster_group(int open)
 {
 #ifdef CPU_LOWQ_SCAN
-	if (g_high.crops > 0) return;   // one object, all of it
+	if (g_high.crops > 0 || !edge_scan_on()) return;   // one object, all of it
 	if (!open) cpu_high_flush();
 	g_high.open = open;
 #else
@@ -1669,6 +1671,7 @@ void avm2_cpu_raster_group(int open)
 static void cpu_crop_flush(int d)
 {
 #ifdef CPU_LOWQ_SCAN
+	if (!edge_scan_on()) return;
 	cpu_high_flush();
 	g_high.crops += d;
 	g_high.open = g_high.crops > 0;

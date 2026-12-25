@@ -115,6 +115,26 @@ typedef struct StrokeSnapSrc {
 #if (defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN
 #define LOWQ_RAW_PATH 1
 #endif
+// Whether this run takes the scan at all: always at LOW, at HIGH what SWF_HIGH_SCAN says
+// at the start (the page's "Edges" switch; unset = the build's HIGH_SCAN). A browser build
+// holds both ways of drawing edges, so what HIGH_SCAN compiles in asks here first, and
+// with 0 the run is that of a build without it.
+static inline int edge_scan_on(void)
+{
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	return 1;
+#elif HIGH_SCAN
+	static int on = -1;
+	if (on < 0)
+	{
+		const char* e = getenv("SWF_HIGH_SCAN");
+		on = e == NULL || e[0] == '\0' || atoi(e) != 0;
+	}
+	return on;
+#else
+	return 0;
+#endif
+}
 typedef struct LowqRawPath {
 	float (*v)[3];
 	unsigned n, cap;
@@ -124,6 +144,7 @@ typedef struct LowqRawPath {
 static inline void lowq_raw_add(LowqRawPath* p, float cmd, float x, float y)
 {
 #ifdef LOWQ_RAW_PATH
+	if (!edge_scan_on()) return;
 	if (p->n == p->cap)
 	{
 		const unsigned cap = p->cap ? p->cap * 2 : 16;

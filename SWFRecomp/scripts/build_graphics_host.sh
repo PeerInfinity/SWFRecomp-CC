@@ -24,6 +24,8 @@
 #           AVM2 runtime source set (src/avm2, quickjs-libregexp, lzma, zlib)
 #           with -DSWF_AVM2; runSWF drives runSWF_avm2. Assessment:
 #           SWFRecomp-CC-history:SWFRecompDocs/plans/avm2-in-browser-assessment.md
+#   SWF_EDGE_SWITCH=0  without the "Accurate" edges and the page's switch. The page
+#           compiles the guest to match: deploy_wasm_demo.sh writes host/edges.json.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -85,8 +87,13 @@ if [ "${AVM2}" = "1" ]; then
     cp -p "${SWFMODERN_ROOT}/third_party/lzma"/*.c "${SWFMODERN_ROOT}/third_party/lzma"/*.h "${SRC}/"
 fi
 
+# Edges: the build holds both ways of drawing them, and the page a switch
+# (edge_switch.js). SWF_EDGE_SWITCH=0 = only the graphics card's smoothing. The
+# generated C needs the define too: the outlines in it are for the scan.
+EDGE_DEFINES=(-DHIGH_SCAN=2); EDGE_LINK=(--pre-js "${SWFRECOMP_ROOT}/wasm_wrappers/edge_switch.js")
+if [ "${SWF_EDGE_SWITCH:-1}" = "0" ]; then EDGE_DEFINES=(); EDGE_LINK=(); fi
 EMCC_FLAGS=(
-    -DUSE_WEBGPU -DDYNAMIC_HOST "-DHOST_TABLE_BASE=${HOST_TABLE_BASE}" "-DGUEST_ARENA_END=${GUEST_ARENA_END}u"
+    -DUSE_WEBGPU "${EDGE_DEFINES[@]}" -DDYNAMIC_HOST "-DHOST_TABLE_BASE=${HOST_TABLE_BASE}" "-DGUEST_ARENA_END=${GUEST_ARENA_END}u"
     -sSHARED_MEMORY=1   # objects must carry atomics/bulk-memory for the shared-memory link
     -sSUPPORT_LONGJMP=wasm   # no JS invoke_* trampolines: JSPI cannot suspend across JS frames
     --use-port=emdawnwebgpu
@@ -136,7 +143,7 @@ echo "=== Linking graphics_host.js / graphics_host.wasm ==="
 # (s27: ng_rootDLLeave, 78fee9e13 -> eaa3e70f7). A clean browser link has zero
 # wasm-ld warnings, so any warning fails the build. SWF_WASM_LD_WARN_OK=1 opts out.
 WASM_LD_GUARD=(-Wl,--fatal-warnings); [ "${SWF_WASM_LD_WARN_OK:-0}" = "1" ] && WASM_LD_GUARD=()
-emcc "${OBJS[@]}" --use-port=emdawnwebgpu "${LINK_EXTRA[@]}" "${WASM_LD_GUARD[@]}" \
+emcc "${OBJS[@]}" --use-port=emdawnwebgpu "${LINK_EXTRA[@]}" "${EDGE_LINK[@]}" "${WASM_LD_GUARD[@]}" \
     -o "${BUILD_DIR}/${HOST_NAME}.js" \
     -s WASM=1 \
     -s EXPORTED_FUNCTIONS=@"${BUILD_DIR}/exports.json" \

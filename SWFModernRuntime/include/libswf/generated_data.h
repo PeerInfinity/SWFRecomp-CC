@@ -30,6 +30,28 @@
 #define GEN_EXTERN_UNINV_MAT_DATA       extern float* uninv_mat_data
 #define GEN_EXTERN_GRADIENT_DATA        extern u8 (*gradient_data)[4]
 #define GEN_EXTERN_MORPH_END_COLOR_DATA extern float (*morph_end_color_data)[4]
+// The outlines that the edge scan reads (stroke_snap.h, HIGH_SCAN); the runtime declares
+// them weak elsewhere. All NULL when the guest has none, or the run is without the scan.
+// The order is that of scan_tables in guest_main_graphics.c.
+typedef struct GuestScanTables {
+	const u32* stroke_run_count;
+	const u32 (*stroke_run_data)[5];
+	const u32 (*stroke_centre_data)[2];
+	const u32* stroke_run_flags;
+	const unsigned char* stroke_snap_data;
+	const u32* fill_run_count;
+	const u32 (*fill_run_data)[6];
+	const float (*path_data)[3];
+	const u32 (*stroke_path_data)[5];
+	const u32* morph_run_count;
+	const u32 (*morph_run_data)[9];
+	const s32* morph_paint_data;
+	const u32* glyph_low_count;
+	const u32* glyph_low_data;
+	const u32 (*glyph_path_index)[2];
+	const float (*glyph_path_data)[3];
+} GuestScanTables;
+extern GuestScanTables guest_scan;
 #else
 #define GEN_EXTERN_TRANSFORM_DATA       extern float transform_data[][16]
 #define GEN_EXTERN_SHAPE_DATA           extern u32 shape_data[][4]

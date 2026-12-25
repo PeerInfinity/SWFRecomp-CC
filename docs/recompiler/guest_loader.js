@@ -184,6 +184,8 @@ export async function runGuest({ guestBytes, hostDir = "host/", canvas, log = ()
     host._setMorphData(g.get_morph_end_shape_data(), g.get_morph_end_shape_data_size(),
                        g.get_morph_end_color_data(), g.get_morph_end_color_data_size());
     host._setFrameLabels(g.get_frame_label_data(), g.get_frame_label_count());
+    // Outlines for the edge scan ("Accurate"); absent in a build without it.
+    if (host._setScanTables && g.get_scan_tables) host._setScanTables(g.get_scan_tables());
     if (avm2) {
         host._setAvm2Tables(g.get_avm2_movie_tables(), g.get_avm2_abc_frames(), g.get_avm2_abc_lazy(),
                             g.get_avm2_symbol_class_frames(), g.get_avm2_device_fonts(), g.get_avm2_device_font_count());

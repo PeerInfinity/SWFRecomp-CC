@@ -34,3 +34,7 @@ Open <http://localhost:8080/> in Chrome (WebGPU required) and press **Run SWF**.
 Environment knobs: `RT_OPT=-O0` for a fast debug build, `FRESH=1` to discard the
 incremental object cache, and for AVM2 SWFs `ABC_OPT`, `MOCK_DATE_TIME`, `SWF_URL`
 (see comments in `build.sh`).
+
+The page has a switch "Edges: Fast / Accurate" (also `?edges=fast` or
+`?edges=accurate` in the address). "Accurate" draws edges as Flash Player does,
+"Fast" lets the graphics card smooth them. `SWF_EDGE_SWITCH=0` builds without it.
