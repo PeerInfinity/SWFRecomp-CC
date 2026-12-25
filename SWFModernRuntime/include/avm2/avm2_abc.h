@@ -506,12 +506,29 @@ typedef struct Avm2FontData
 	// (renderer_lowq_fill_path). Rows {command, x, y} in path_data's commands
 	// (5 move, 2 line, 3 control, 4 anchor), font units; glyph g is rows
 	// [glyph_path_start[g], glyph_path_start[g+1]). Emitted for embedded
-	// DefineFont2/3 faces at LOW and in HIGH_SCAN builds only, else NULL.
+	// DefineFont2/3 faces at LOW and in HIGH_SCAN builds, and for DefineFont4
+	// faces at LOW, else NULL. There a cubic is 6 control, 6 control, 4 anchor.
 	const float (*glyph_path)[3];
 	const uint32_t* glyph_path_start;
 	// With them: 1 + the CSMTableHint of its DefineFontAlignZones, else 0.
 	uint8_t zones;
 } Avm2FontData;
+
+// The OpenType layout of a DefineFont4 face, as far as flash.text.engine uses it for
+// Latin text (abc_devicefont.cpp emitCff4Shaping). A "slot" names a glyph, from 1.
+typedef struct Avm2Cff4Shaping
+{
+	const uint16_t* slots;        // parallel to the rows of Avm2Cff4FontData.adv
+	// Rows {level, slot, advance, glyph index in `outlines`, n, n part slots}, the
+	// first that matches wins. level: 1 required, 2 common, 3 uncommon, 4 exotic.
+	const uint16_t* ligatures;
+	uint32_t ligature_count;
+	// kern[kern_left[slot] * kern_cols + kern_right[next slot]], font units.
+	const uint16_t* kern_left;
+	const uint16_t* kern_right;
+	const int16_t* kern;
+	uint32_t kern_cols;
+} Avm2Cff4Shaping;
 
 // A DefineFont4 (tag 91, EMBEDDED_CFF) face, as far as flash.text.engine
 // TextLine metrics need it: the OpenType OS/2 typo ascender/descender and the
@@ -537,6 +554,9 @@ typedef struct Avm2Cff4FontData
 	// any font table, so no lookup sees it. NULL when the face has no
 	// FontData or no ink. Consumer: the FTE TextLine glyph draw (arc).
 	const Avm2FontData* outlines;
+	// Trailing: ligatures and kerning, NULL when the face has neither. The
+	// ligature glyphs follow the glyph_count coded ones in `outlines`.
+	const Avm2Cff4Shaping* shaping;
 } Avm2Cff4FontData;
 
 // One rendered glyph of a TextField, as collected by
@@ -551,6 +571,7 @@ typedef struct Avm2GlyphPlacement
 	int32_t y_twips;   // baseline y
 	float scale;       // twips per font unit
 	uint32_t color;    // straight 0xRRGGBB
+	float x_rest;      // TextLine glyphs only: exact pen x - x_twips
 } Avm2GlyphPlacement;
 
 // Static text (DefineText/2, the StaticText display object). One placed glyph

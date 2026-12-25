@@ -22548,6 +22548,55 @@ static const float* g_avm2_glyph_origin;
 static double g_avm2_glyph_late;
 static int g_avm2_glyph_field;
 
+// The glyphs of a DefineFont4 TextLine: device px per twip in x and y, set while one
+// is drawn upright (0 otherwise). Flash draws them unhinted, by the same scan as other
+// embedded text, from outlines that are cut to 1/64 px towards the top left. A cubic
+// becomes two quadratics, however flat it is: it is halved, and the control point of
+// a half is (3 (c1 + c2) - p0 - p3) / 4, not rounded before the scan rounds it.
+// visual/definefont4 (FP32, LOW): 8 wrong px of the glyphs' 5,000 in a model of the
+// scan, 7 of them on one curve of the "e". Unknown at HIGH.
+static double g_avm2_glyph_cff[2];
+static int g_avm2_glyph_cff_on;
+
+static double cff_cut(double v, double px)
+{
+	return px > 0.0 ? floor(v * px * 64.0 + 1e-4) / (64.0 * px) : v;
+}
+
+// Rows of an outline with cubics ({6, c1} {6, c2} {4, p3}) as rows of the scan;
+// returns their number. `o` NULL = only count.
+static uint32_t avm2_glyph_cff_rows(const float (*p)[3], uint32_t n, double scale, double gx, double gy, float (*o)[3])
+{
+	uint32_t m = 0;
+	double x0 = 0.0, y0 = 0.0;
+	#define CFF_X(r) cff_cut(scale * (r)[1], g_avm2_glyph_cff[0])
+	#define CFF_Y(r) cff_cut(scale * (r)[2], g_avm2_glyph_cff[1])
+	#define CFF_ROW(c, x, y) do { if (o != NULL) { o[m][0] = (c); \
+		o[m][1] = (float) (gx + (x)); o[m][2] = (float) (gy + (y)); } m++; } while (0)
+	for (uint32_t i = 0; i < n; i++)
+	{
+		if (p[i][0] != 6.0f || i + 2 >= n)
+		{
+			x0 = CFF_X(p[i]); y0 = CFF_Y(p[i]);
+			CFF_ROW(p[i][0], x0, y0);
+			continue;
+		}
+		const double x1 = CFF_X(p[i]), y1 = CFF_Y(p[i]), x2 = CFF_X(p[i + 1]), y2 = CFF_Y(p[i + 1]);
+		const double x3 = CFF_X(p[i + 2]), y3 = CFF_Y(p[i + 2]);
+		// (the half's control point, written in the points of the whole cubic)
+		CFF_ROW(3.0f, (9.0 * x0 + 21.0 * x1 + 3.0 * x2 - x3) / 32.0, (9.0 * y0 + 21.0 * y1 + 3.0 * y2 - y3) / 32.0);
+		CFF_ROW(4.0f, (x0 + 3.0 * (x1 + x2) + x3) / 8.0, (y0 + 3.0 * (y1 + y2) + y3) / 8.0);
+		CFF_ROW(3.0f, (9.0 * x3 + 21.0 * x2 + 3.0 * x1 - x0) / 32.0, (9.0 * y3 + 21.0 * y2 + 3.0 * y1 - y0) / 32.0);
+		CFF_ROW(4.0f, x3, y3);
+		x0 = x3; y0 = y3;
+		i += 2;
+	}
+	return m;
+	#undef CFF_X
+	#undef CFF_Y
+	#undef CFF_ROW
+}
+
 static void avm2_glyph_late(const Avm2GlyphPlacement* gl, uint32_t gi)
 {
 	if (gi == 0 || g_avm2_glyph_adv == 0 || !g_avm2_glyph_field) { g_avm2_glyph_late = 0.0; return; }
@@ -22561,18 +22610,19 @@ static void avm2_glyph_late(const Avm2GlyphPlacement* gl, uint32_t gi)
 static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 {
 	const Avm2FontData* fd = gl->font;
-	const double gx = (double) gl->x_twips + g_avm2_glyph_late;
+	const double gx = (double) gl->x_twips + (g_avm2_glyph_cff_on ? (double) gl->x_rest : g_avm2_glyph_late);
 	if (!g_avm2_glyph_low || !g_avm2_glyph_raw_ok) return;
 	if (fd->glyph_path == NULL) { g_avm2_glyph_raw_ok = 0; return; }
 	const uint32_t a = fd->glyph_path_start[gl->glyph], b = fd->glyph_path_start[gl->glyph + 1];
 	const uint32_t first = g_avm2_glyph_raw_n == 0;
 	const uint32_t lead = first && g_avm2_glyph_origin != NULL, adv = g_avm2_glyph_adv != 0;
+	const uint32_t rows = g_avm2_glyph_cff_on ? avm2_glyph_cff_rows(fd->glyph_path + a, b - a, 1.0, 0.0, 0.0, NULL) : b - a;
 #if MSAA_SAMPLES > 1
-	const uint32_t units = adv ? 0 : 2;   // HIGH: the outline as it is, and its matrix
+	const uint32_t units = adv || g_avm2_glyph_cff_on ? 0 : 2;   // HIGH: the outline as it is, and its matrix
 #else
 	const uint32_t units = 0;
 #endif
-	const uint32_t need = g_avm2_glyph_raw_n + adv + lead + units + (b - a) + 1;
+	const uint32_t need = g_avm2_glyph_raw_n + adv + lead + units + rows + 1;
 	if (need > g_avm2_glyph_raw_cap)
 	{
 		float (*p)[3] = (float (*)[3]) realloc(g_avm2_glyph_raw, (size_t) need * 2 * sizeof(*p));
@@ -22600,7 +22650,8 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 		o++;
 	}
 	(*o)[0] = 7.0f; (*o)[1] = (float) gx; (*o)[2] = (float) gl->y_twips;
-	for (uint32_t i = a; i < b; i++)
+	if (g_avm2_glyph_cff_on) avm2_glyph_cff_rows(fd->glyph_path + a, b - a, (double) gl->scale, gx, (double) gl->y_twips, o + 1);
+	else for (uint32_t i = a; i < b; i++)
 	{
 		o++;
 		if (units) { memcpy(*o, fd->glyph_path[i], sizeof(*o)); continue; }
@@ -22962,11 +23013,17 @@ static void avm2_render_textline(Avm2Context* ctx, Avm2Object* obj, const Mat* w
 		uint32_t xid = 0, cxid = 0;
 		avm2_text_slots(world, alpha, &xid, &cxid);
 #if MSAA_SAMPLES == 1
+		const double px = ((context != NULL && context->stage_scale > 0.0f) ? (double) context->stage_scale : 1.0) / 20.0;
+		const int upright = world->b == 0.0 && world->c == 0.0 && world->a > 0.0 && world->d > 0.0;
+		g_avm2_glyph_cff[0] = upright ? world->a * px : 0.0;
+		g_avm2_glyph_cff[1] = upright ? world->d * px : 0.0;
+		g_avm2_glyph_cff_on = 1;
 		g_avm2_glyph_low = 1;
 #endif
 		avm2_render_glyphs(ctx, gl, n, xid, cxid);
 #if MSAA_SAMPLES == 1
 		g_avm2_glyph_low = 0;
+		g_avm2_glyph_cff_on = 0;
 #endif
 	}
 	if (gl != NULL) heap_free(ctx->app, gl);

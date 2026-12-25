@@ -2447,14 +2447,20 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			}
 			out << "\n};\n";
 		}
-		std::vector<bool> cff4_has_outlines(sc.cff4.size(), false);
+		std::vector<bool> cff4_has_outlines(sc.cff4.size(), false), cff4_has_shaping(sc.cff4.size(), false);
 		for (size_t ci = 0; ci < sc.cff4.size(); ci++)
 		{
 			auto& c = sc.cff4[ci];
 			if (c.data.empty()) continue;
+			std::vector<uint32_t> codes;
+			for (auto& a : c.adv) codes.push_back(a.first);
+			std::vector<int> ligature_glyphs;
+			if (!codes.empty())
+				cff4_has_shaping[ci] = emitCff4Shaping(
+					out, c.data, "avm2_cff4_shaping_" + std::to_string(ci), codes, &ligature_glyphs);
 			cff4_has_outlines[ci] = emitCff4OutlineFont(
 				out, c.data, "avm2_cff4_outline_" + std::to_string(ci),
-				c.font_id, c.name, c.bold, c.italic);
+				c.font_id, c.name, c.bold, c.italic, ligature_glyphs);
 		}
 		out << "const Avm2Cff4FontData avm2_generated_cff4_fonts[] = {";
 		for (size_t ci = 0; ci < sc.cff4.size(); ci++)
@@ -2477,6 +2483,8 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			if (c.adv.empty()) out << "0, 0";
 			else out << "avm2_cff4_adv_" << ci << ", " << c.adv.size();
 			if (cff4_has_outlines[ci]) out << ", &avm2_cff4_outline_" << ci;
+			if (cff4_has_shaping[ci])
+				out << (cff4_has_outlines[ci] ? "" : ", NULL") << ", &avm2_cff4_shaping_" << ci;
 			out << " },";
 		}
 		if (sc.cff4.empty()) out << " { 0, 0, 0, 0, 0, 0 }";

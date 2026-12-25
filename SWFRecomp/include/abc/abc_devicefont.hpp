@@ -44,8 +44,16 @@ namespace abc
 	// Avm2Cff4FontData.outlines pointer.
 	bool emitCff4OutlineFont(std::ostream& out, const std::vector<uint8_t>& data,
 	                         const std::string& sym, uint16_t font_id,
-	                         const std::string& name, bool bold, bool italic);
+	                         const std::string& name, bool bold, bool italic,
+	                         const std::vector<int>& extra_glyphs = std::vector<int>());
 
+	// The ligatures and the pair kerning of that face -> `static const
+	// Avm2Cff4Shaping <sym>`. `codes` = the code points of its advance table, in
+	// order. *extra_glyphs = the ligature glyphs, for emitCff4OutlineFont.
+	// Returns false, writing nothing, when the face has neither.
+	bool emitCff4Shaping(std::ostream& out, const std::vector<uint8_t>& data,
+	                     const std::string& sym, const std::vector<uint32_t>& codes,
+	                     std::vector<int>* extra_glyphs);
 
 	// The TTF path Ruffle's test harness would render a device font `name`
 	// with, resolved through `./test.toml`: a `[fonts.*]` family match, else

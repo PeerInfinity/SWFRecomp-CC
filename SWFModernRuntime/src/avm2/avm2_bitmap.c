@@ -2356,6 +2356,22 @@ void avm2_cpu_raster_statictext(uint32_t* buf, int W, int H, int transparent,
 	heap_free(ctx->app, gl);
 }
 
+// The same for a flash.text.engine.TextLine with a DefineFont4 face; nothing for
+// any other object.
+uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2GlyphPlacement** out);
+static void bd_raster_textline(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Object* obj,
+                               double wa, double wb, double wc, double wd,
+                               double wtx, double wty, double node_alpha)
+{
+	Avm2GlyphPlacement* gl = NULL;
+	const uint32_t n = avm2_textline_collect_glyphs(ctx, obj, &gl);
+	if (n > 0)
+		glyph_raster_core(ctx, dst->pixels, (int) dst->width, (int) dst->height, dst->transparency,
+		                  gl, n, /*clip=*/NULL, wa, wb, wc, wd, wtx / 20.0, wty / 20.0,
+		                  /*has_cxform=*/0, 256, 256, 256, 256, 0, 0, 0, 0, BM_NORMAL, node_alpha);
+	if (gl != NULL) heap_free(ctx->app, gl);
+}
+
 // Scale a premultiplied pixel by a display alpha (the twin of
 // avm2_display.c::avm2_cpu_scale_premul, which the stage-framebuffer walk uses).
 static uint32_t bd_scale_premul(uint32_t c, double f)
@@ -2962,6 +2978,8 @@ static void bd_draw_own_content(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		avm2_cpu_raster_statictext(sdst->pixels, (int) sdst->width, (int) sdst->height,
 		                           sdst->transparency, ctx, obj,
 		                           wa, wb, wc, wd, wtx, wty, alpha);
+	else
+		bd_raster_textline(ctx, sdst, obj, wa, wb, wc, wd, wtx, wty, alpha);
 
 	// T4: script-drawn Graphics geometry on this node (the getPixel gate reads
 	// runtime fills/strokes/gradients through this path).

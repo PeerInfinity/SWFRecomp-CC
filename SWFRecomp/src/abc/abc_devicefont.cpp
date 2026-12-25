@@ -2,12 +2,14 @@
 // See include/abc/abc_devicefont.hpp for why this lives in the recompiler.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <strings.h>
 #include <unistd.h>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -53,6 +55,14 @@ struct DeviceFaceDef
 	std::vector<uint32_t> glyph_pt_start;       // nglyphs+1
 	std::vector<uint32_t> glyph_contour_ends;   // absolute pair indices
 	std::vector<uint32_t> glyph_contour_start;  // nglyphs+1
+	// Glyphs without a code (the ligatures of a DefineFont4 face): their
+	// outlines and advances follow those of `codes`, in this order.
+	std::vector<int> extra_glyphs;
+	// CFF faces: the outlines before flattening (Avm2FontData.glyph_path), curves
+	// as {6, control 1} {6, control 2} {4, anchor}. Filled when want_path is set.
+	bool want_path = false;
+	std::vector<std::array<int32_t, 3>> glyph_path;
+	std::vector<uint32_t> glyph_path_start;     // nglyphs+1
 };
 
 // --- glyph outlines ---------------------------------------------------------
@@ -201,6 +211,18 @@ void appendGlyphOutline(const stbtt_fontinfo* info, int g, DeviceFaceDef& fd)
 		}
 	}
 	sink.flush();
+	if (fd.want_path)
+		for (int i = 0; i < nv; i++)
+		{
+			const stbtt_vertex& v = verts[i];
+			if (v.type == STBTT_vcubic)
+			{
+				fd.glyph_path.push_back({ { 6, v.cx, -v.cy } });
+				fd.glyph_path.push_back({ { 6, v.cx1, -v.cy1 } });
+			}
+			else if (v.type == STBTT_vcurve) fd.glyph_path.push_back({ { 3, v.cx, -v.cy } });
+			fd.glyph_path.push_back({ { v.type == STBTT_vmove ? 5 : v.type == STBTT_vline ? 2 : 4, v.x, -v.y } });
+		}
 	stbtt_FreeShape(info, verts);
 }
 
@@ -418,6 +440,13 @@ bool loadFaceData(const std::vector<uint8_t>& data, DeviceFaceDef& fd,
 		glyph_to_code.push_back({ g, (uint16_t) cp });
 	}
 	if (fd.codes.empty()) return false;
+	for (int g : fd.extra_glyphs)
+	{
+		int adv = 0, lsb = 0;
+		stbtt_GetGlyphHMetrics(&info, g, &adv, &lsb);
+		fd.advances.push_back((int32_t) adv);
+		glyph_ids.push_back(g);
+	}
 
 	// Glyph outlines, in the same index space as codes/advances. Emitted
 	// only when at least one glyph has ink; otherwise the outline pointers
@@ -428,11 +457,13 @@ bool loadFaceData(const std::vector<uint8_t>& data, DeviceFaceDef& fd,
 			fd.glyph_pt_start.push_back((uint32_t) (fd.glyph_pts.size() / 2));
 			fd.glyph_contour_start.push_back(
 				(uint32_t) fd.glyph_contour_ends.size());
-			if (fd.codes[i] > DEVFONT_OUTLINE_MAX_CP) continue;
+			fd.glyph_path_start.push_back((uint32_t) fd.glyph_path.size());
+			if (i < fd.codes.size() && fd.codes[i] > DEVFONT_OUTLINE_MAX_CP) continue;
 			appendGlyphOutline(&info, glyph_ids[i], fd);
 		}
 		fd.glyph_pt_start.push_back((uint32_t) (fd.glyph_pts.size() / 2));
 		fd.glyph_contour_start.push_back((uint32_t) fd.glyph_contour_ends.size());
+		fd.glyph_path_start.push_back((uint32_t) fd.glyph_path.size());
 		if (fd.glyph_pts.empty())
 		{
 			fd.glyph_pt_start.clear();
@@ -887,9 +918,12 @@ bool emitAvm1DeviceFonts(std::ostream& out)
 // render arc.
 bool emitCff4OutlineFont(std::ostream& out, const std::vector<uint8_t>& data,
                          const std::string& sym, uint16_t font_id,
-                         const std::string& name, bool bold, bool italic)
+                         const std::string& name, bool bold, bool italic,
+                         const std::vector<int>& extra_glyphs)
 {
 	DeviceFaceDef fd;
+	fd.extra_glyphs = extra_glyphs;
+	fd.want_path = true;
 	fd.family = name;
 	fd.bold = bold;
 	fd.italic = italic;
@@ -913,13 +947,347 @@ bool emitCff4OutlineFont(std::ostream& out, const std::vector<uint8_t>& data,
 	out << "static const uint32_t " << sym << "_contour_start[] = { ";
 	for (auto v : fd.glyph_contour_start) out << v << ", ";
 	out << "};\n";
+	out << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
+	    << "static const float " << sym << "_path[][3] = { ";
+	for (auto& v : fd.glyph_path)
+		out << "{" << v[0] << "," << v[1] << "," << v[2] << "}, ";
+	out << "};\nstatic const uint32_t " << sym << "_path_start[] = { ";
+	for (auto v : fd.glyph_path_start) out << v << ", ";
+	out << "};\n#endif\n";
 	out << "static const Avm2FontData " << sym << " = { " << font_id << ", \""
 	    << cEsc(name) << "\", " << (bold ? 1 : 0) << ", " << (italic ? 1 : 0)
 	    << ", 1, " << fd.em_square << ", " << fd.ascent << ", " << fd.descent
 	    << ", " << fd.leading << ", " << fd.codes.size() << ", " << sym
 	    << "_codes, " << sym << "_advances, " << sym << "_pts, " << sym
 	    << "_pt_start, " << sym << "_contour_ends, " << sym
-	    << "_contour_start, NULL, NULL, NULL, 0, NULL, 0 };\n";
+	    << "_contour_start, NULL, NULL, NULL, 0, NULL, 0\n"
+	    << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
+	    << "\t, .glyph_path = " << sym << "_path, .glyph_path_start = " << sym << "_path_start\n"
+	    << "#endif\n};\n";
+	return true;
+}
+
+// --- DefineFont4 shaping ------------------------------------------------------
+// What Flash's text engine takes from the face's OpenType layout tables for Latin
+// text: ligatures (GSUB, lookup type 4) and pair kerning (GPOS, lookup type 2, both
+// formats; the `kern` table when the face has no GPOS kerning). The features are
+// those of the default language of script `latn`, else `DFLT`. Everything is read
+// with bounds checks: Flash's own subsetter leaves offsets that point outside the
+// tables (visual/definefont4).
+namespace {
+
+struct OtTable
+{
+	const std::vector<uint8_t>& d;
+	uint32_t u16(size_t o) const { return o + 2 <= d.size() ? beU16(d.data() + o) : 0; }
+	uint32_t u32(size_t o) const { return o + 4 <= d.size() ? beU32(d.data() + o) : 0; }
+	bool has(size_t o, size_t n) const { return o <= d.size() && n <= d.size() - o; }
+	// Coverage index of glyph g, -1 = not covered.
+	int coverage(size_t o, uint32_t g) const
+	{
+		const uint32_t n = u16(o + 2);
+		for (uint32_t i = 0; i < n; i++)
+		{
+			if (u16(o) == 1)
+			{
+				if (!has(o + 4 + 2 * i, 2)) return -1;
+				if (u16(o + 4 + 2 * i) == g) return (int) i;
+			}
+			else
+			{
+				const size_t r = o + 4 + 6 * (size_t) i;
+				if (!has(r, 6)) return -1;
+				if (g >= u16(r) && g <= u16(r + 2)) return (int) (u16(r + 4) + g - u16(r));
+			}
+		}
+		return -1;
+	}
+	uint32_t glyph_class(size_t o, uint32_t g) const
+	{
+		if (u16(o) == 1)
+		{
+			const uint32_t first = u16(o + 2);
+			return g >= first && g - first < u16(o + 4) ? u16(o + 6 + 2 * (size_t) (g - first)) : 0;
+		}
+		const uint32_t n = u16(o + 2);
+		for (uint32_t i = 0; i < n; i++)
+		{
+			const size_t r = o + 4 + 6 * (size_t) i;
+			if (!has(r, 6)) return 0;
+			if (g >= u16(r) && g <= u16(r + 2)) return u16(r + 4);
+		}
+		return 0;
+	}
+};
+
+// (lookup index, level) of the features in `want` ({tag, level}), by lookup index.
+std::vector<std::pair<uint32_t, int>> otLookups(const OtTable& t, size_t base,
+                                                const std::vector<std::pair<const char*, int>>& want)
+{
+	std::vector<std::pair<uint32_t, int>> r;
+	if (base == 0) return r;
+	const size_t scripts = base + t.u16(base + 4), features = base + t.u16(base + 6);
+	size_t latn = 0, dflt = 0;
+	for (uint32_t i = 0; i < t.u16(scripts); i++)
+	{
+		const size_t rec = scripts + 2 + 6 * (size_t) i;
+		if (!t.has(rec, 6)) break;
+		if (memcmp(t.d.data() + rec, "latn", 4) == 0) latn = scripts + t.u16(rec + 4);
+		if (memcmp(t.d.data() + rec, "DFLT", 4) == 0) dflt = scripts + t.u16(rec + 4);
+	}
+	const size_t script = latn ? latn : dflt;
+	if (script == 0 || t.u16(script) == 0) return r;
+	const size_t lang = script + t.u16(script);
+	for (uint32_t i = 0; i < t.u16(lang + 4); i++)
+	{
+		const uint32_t fi = t.u16(lang + 6 + 2 * (size_t) i);
+		const size_t rec = features + 2 + 6 * (size_t) fi;
+		if (fi >= t.u16(features) || !t.has(rec, 6)) continue;
+		for (auto& w : want)
+		{
+			if (memcmp(t.d.data() + rec, w.first, 4) != 0) continue;
+			const size_t f = features + t.u16(rec + 4);
+			for (uint32_t k = 0; k < t.u16(f + 2) && t.has(f + 4 + 2 * (size_t) k, 2); k++)
+				r.push_back({ t.u16(f + 4 + 2 * (size_t) k), w.second });
+		}
+	}
+	std::sort(r.begin(), r.end());
+	r.erase(std::unique(r.begin(), r.end(), [](auto& a, auto& b) { return a.first == b.first; }), r.end());
+	return r;
+}
+
+// The subtables of lookup `li` that have type `type`, extension subtables resolved.
+std::vector<size_t> otSubtables(const OtTable& t, size_t base, uint32_t li, uint32_t type, uint32_t ext)
+{
+	std::vector<size_t> r;
+	const size_t lookups = base + t.u16(base + 8);
+	if (li >= t.u16(lookups)) return r;
+	const size_t l = lookups + t.u16(lookups + 2 + 2 * (size_t) li);
+	for (uint32_t k = 0; k < t.u16(l + 4); k++)
+	{
+		size_t s = l + t.u16(l + 6 + 2 * (size_t) k);
+		uint32_t ty = t.u16(l);
+		if (ty == ext) { ty = t.u16(s + 2); s += t.u32(s + 4); }
+		if (ty == type && t.has(s, 6)) r.push_back(s);
+	}
+	return r;
+}
+
+struct Ligature { int level; uint32_t result; std::vector<uint32_t> parts; };
+
+std::vector<Ligature> otLigatures(const OtTable& t, size_t gsub)
+{
+	std::vector<Ligature> r;
+	for (auto& lk : otLookups(t, gsub, { { "rlig", 1 }, { "liga", 2 }, { "clig", 2 }, { "dlig", 3 }, { "hlig", 4 } }))
+		for (size_t s : otSubtables(t, gsub, lk.first, 4, 7))
+		{
+			const size_t cov = s + t.u16(s + 2);
+			std::map<int, uint32_t> first;   // coverage index -> glyph
+			for (uint32_t i = 0; i < t.u16(cov + 2); i++)
+			{
+				if (t.u16(cov) == 1) first[(int) i] = t.u16(cov + 4 + 2 * (size_t) i);
+				else
+				{
+					const size_t rec = cov + 4 + 6 * (size_t) i;
+					if (!t.has(rec, 6)) break;
+					for (uint32_t c = t.u16(rec); c <= t.u16(rec + 2); c++)
+						first[(int) (t.u16(rec + 4) + c - t.u16(rec))] = c;
+				}
+			}
+			for (auto& f : first)
+			{
+				if (f.first >= (int) t.u16(s + 4)) continue;
+				const size_t set = s + t.u16(s + 6 + 2 * (size_t) f.first);
+				for (uint32_t z = 0; z < t.u16(set); z++)
+				{
+					const size_t lg = set + t.u16(set + 2 + 2 * (size_t) z);
+					const uint32_t n = t.u16(lg + 2);
+					if (n < 2 || n > 16 || !t.has(lg, 4 + 2 * (size_t) (n - 1))) continue;
+					Ligature l { lk.second, t.u16(lg), { f.second } };
+					for (uint32_t k = 0; k + 1 < n; k++) l.parts.push_back(t.u16(lg + 4 + 2 * (size_t) k));
+					r.push_back(l);
+				}
+			}
+		}
+	return r;
+}
+
+// The kerning of `left` before each glyph of `right`, added to `row`.
+void otKernRow(const OtTable& t, const std::vector<std::vector<size_t>>& lookups, uint32_t left,
+               const std::vector<uint32_t>& right, std::vector<int16_t>& row)
+{
+	for (auto& subs : lookups)
+	{
+		std::vector<char> done(right.size(), 0);   // the first subtable that matches wins
+		for (size_t s : subs)
+		{
+			const int ci = t.coverage(s + t.u16(s + 2), left);
+			if (ci < 0) continue;
+			const uint32_t v1 = t.u16(s + 4), v2 = t.u16(s + 6);
+			const uint32_t n1 = 2 * (uint32_t) __builtin_popcount(v1), n2 = 2 * (uint32_t) __builtin_popcount(v2);
+			const uint32_t xadv = 2 * (uint32_t) __builtin_popcount(v1 & 3u);
+			if (t.u16(s) == 1)
+			{
+				if (ci >= (int) t.u16(s + 8)) continue;
+				const size_t set = s + t.u16(s + 10 + 2 * (size_t) ci);
+				std::map<uint32_t, int16_t> pair;
+				for (uint32_t k = 0; k < t.u16(set); k++)
+				{
+					const size_t p = set + 2 + (size_t) k * (2 + n1 + n2);
+					if (!t.has(p, 2 + n1 + n2)) break;
+					pair.insert({ t.u16(p), (v1 & 4u) ? (int16_t) t.u16(p + 2 + xadv) : (int16_t) 0 });
+				}
+				for (size_t i = 0; i < right.size(); i++)
+				{
+					auto it = pair.find(right[i]);
+					if (done[i] || it == pair.end()) continue;
+					row[i] = (int16_t) (row[i] + it->second);
+					done[i] = 1;
+				}
+			}
+			else if (t.u16(s) == 2)
+			{
+				const uint32_t c1 = t.glyph_class(s + t.u16(s + 8), left), c2n = t.u16(s + 14);
+				if (c1 >= t.u16(s + 12)) continue;
+				const size_t recs = s + 16 + (size_t) c1 * c2n * (n1 + n2);
+				for (size_t i = 0; i < right.size(); i++)
+				{
+					if (done[i]) continue;
+					const uint32_t c2 = t.glyph_class(s + t.u16(s + 10), right[i]);
+					const size_t p = recs + (size_t) c2 * (n1 + n2);
+					if (c2 >= c2n || !t.has(p, n1 + n2)) continue;
+					if (v1 & 4u) row[i] = (int16_t) (row[i] + (int16_t) t.u16(p + xadv));
+					done[i] = 1;
+				}
+			}
+		}
+	}
+}
+
+}  // namespace
+
+bool emitCff4Shaping(std::ostream& out, const std::vector<uint8_t>& data,
+                     const std::string& sym, const std::vector<uint32_t>& codes,
+                     std::vector<int>* extra_glyphs)
+{
+	extra_glyphs->clear();
+	const int font_start = stbtt_GetFontOffsetForIndex(data.data(), 0);
+	stbtt_fontinfo info;
+	if (font_start < 0 || stbtt_InitFont(&info, data.data(), font_start) == 0) return false;
+	const OtTable t { data };
+
+	// Slots: the distinct glyphs that text can reach, from 1 (0 = none).
+	std::map<uint32_t, uint32_t> slot_of;
+	std::vector<uint32_t> glyph_of;
+	auto slot = [&](uint32_t g) {
+		auto it = slot_of.insert({ g, (uint32_t) glyph_of.size() + 1 });
+		if (it.second) glyph_of.push_back(g);
+		return it.first->second;
+	};
+	std::vector<uint32_t> code_slot;
+	uint32_t outlines = 0;   // the codes loadFaceData gives an outline row
+	for (uint32_t c : codes)
+	{
+		const int g = stbtt_FindGlyphIndex(&info, (int) c);
+		code_slot.push_back(g > 0 ? slot((uint32_t) g) : 0);
+		if (g > 0 && c >= 0x20 && c <= 0xFFFF) outlines++;
+	}
+
+	std::vector<Ligature> ligs;
+	for (auto& l : otLigatures(t, findTable(data, (uint32_t) font_start, "GSUB")))
+	{
+		bool reach = l.result != 0 && (int) l.result < info.numGlyphs;
+		for (uint32_t p : l.parts) reach = reach && slot_of.count(p) != 0;
+		if (reach) ligs.push_back(l);
+	}
+	std::vector<uint32_t> lig_rows;
+	for (auto& l : ligs)
+	{
+		size_t at = 0;
+		while (at < extra_glyphs->size() && (*extra_glyphs)[at] != (int) l.result) at++;
+		if (at == extra_glyphs->size()) extra_glyphs->push_back((int) l.result);
+		int adv = 0, lsb = 0;
+		stbtt_GetGlyphHMetrics(&info, (int) l.result, &adv, &lsb);
+		lig_rows.insert(lig_rows.end(), { (uint32_t) l.level, slot(l.result), (uint32_t) adv,
+		                                  outlines + (uint32_t) at, (uint32_t) l.parts.size() });
+		for (uint32_t p : l.parts) lig_rows.push_back(slot_of[p]);
+	}
+
+	// Kerning, as a matrix over classes of glyphs that kern alike.
+	const size_t gpos = findTable(data, (uint32_t) font_start, "GPOS");
+	std::vector<std::vector<size_t>> lookups;
+	for (auto& lk : otLookups(t, gpos, { { "kern", 0 } }))
+		lookups.push_back(otSubtables(t, gpos, lk.first, 2, 9));
+	std::map<std::pair<uint32_t, uint32_t>, int16_t> table;
+	if (lookups.empty())
+	{
+		const int n = stbtt_GetKerningTableLength(&info);
+		std::vector<stbtt_kerningentry> tbl((size_t) (n > 0 ? n : 0));
+		const int got = n > 0 ? stbtt_GetKerningTable(&info, tbl.data(), n) : 0;
+		for (int i = 0; i < got; i++)
+			table[{ (uint32_t) tbl[i].glyph1, (uint32_t) tbl[i].glyph2 }] = (int16_t) tbl[i].advance;
+	}
+	const size_t ns = glyph_of.size();
+	std::map<std::vector<int16_t>, uint32_t> row_ids;
+	std::vector<std::vector<int16_t>> rows;
+	std::vector<uint32_t> left(ns + 1, 0), right(ns + 1, 0);
+	auto row_id = [&](const std::vector<int16_t>& row) {
+		auto it = row_ids.insert({ row, (uint32_t) rows.size() });
+		if (it.second) rows.push_back(row);
+		return it.first->second;
+	};
+	row_id(std::vector<int16_t>(ns, 0));
+	if (!lookups.empty() || !table.empty())
+		for (size_t i = 0; i < ns; i++)
+		{
+			std::vector<int16_t> row(ns, 0);
+			otKernRow(t, lookups, glyph_of[i], glyph_of, row);
+			for (auto it = table.lower_bound({ glyph_of[i], 0 }); it != table.end() && it->first.first == glyph_of[i]; ++it)
+			{
+				auto r = slot_of.find(it->first.second);
+				if (r != slot_of.end()) row[r->second - 1] = it->second;
+			}
+			left[i + 1] = row_id(row);
+		}
+	std::map<std::vector<int16_t>, uint32_t> col_ids;
+	std::vector<std::vector<int16_t>> cols;
+	const bool kerns = rows.size() > 1;
+	if (kerns)
+	{
+		col_ids[std::vector<int16_t>(rows.size(), 0)] = 0;
+		cols.push_back(std::vector<int16_t>(rows.size(), 0));
+		for (size_t j = 0; j < ns; j++)
+		{
+			std::vector<int16_t> col;
+			for (auto& r : rows) col.push_back(r[j]);
+			auto it = col_ids.insert({ col, (uint32_t) cols.size() });
+			if (it.second) cols.push_back(col);
+			right[j + 1] = it.first->second;
+		}
+	}
+	if (ligs.empty() && !kerns) return false;
+
+	auto array = [&](const char* type, const char* name, const std::vector<uint32_t>& v) {
+		out << "static const " << type << " " << sym << "_" << name << "[] = { ";
+		for (uint32_t x : v) out << x << ", ";
+		out << "};\n";
+	};
+	array("uint16_t", "slots", code_slot);
+	if (!ligs.empty()) array("uint16_t", "ligatures", lig_rows);
+	if (kerns)
+	{
+		array("uint16_t", "kern_left", left);
+		array("uint16_t", "kern_right", right);
+		out << "static const int16_t " << sym << "_kern[] = { ";
+		for (size_t r = 0; r < rows.size(); r++)
+			for (auto& c : cols) out << c[r] << ", ";
+		out << "};\n";
+	}
+	out << "static const Avm2Cff4Shaping " << sym << " = { " << sym << "_slots, ";
+	if (ligs.empty()) out << "NULL, 0, ";
+	else out << sym << "_ligatures, " << ligs.size() << ", ";
+	if (kerns) out << sym << "_kern_left, " << sym << "_kern_right, " << sym << "_kern, " << cols.size() << " };\n";
+	else out << "NULL, NULL, NULL, 0 };\n";
 	return true;
 }
 

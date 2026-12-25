@@ -8032,18 +8032,6 @@ static int tl_metric(Avm2Activation* act, int want_desc, double* out)
 	*out = tl_face_metric(hit, size, want_desc);
 	return 1;
 }
-static int tl_face_advance(const Avm2Cff4FontData* f, uint32_t cp, uint32_t* adv)
-{
-	uint32_t lo = 0, hi = f->adv_count;
-	while (lo < hi)
-	{
-		uint32_t mid = (lo + hi) / 2;
-		uint32_t c = f->adv[2 * mid];
-		if (c == cp) { *adv = f->adv[2 * mid + 1]; return 1; }
-		if (c < cp) lo = mid + 1; else hi = mid;
-	}
-	return 0;
-}
 // Lay out the line's logical box: x from 0 to the summed hmtx advances of
 // its substring (one em-scaled total, rounded to twips once: SpaceAB's
 // 24x1000 + 5x999 units at 20px reads 579.9, not 580), y from -ascent to
@@ -8060,6 +8048,101 @@ static uint32_t utf8_step(const Avm2String* s, uint32_t* i)
 	return cp;
 }
 
+// Shaping of Latin text in a DefineFont4 face (Avm2Cff4Shaping): the ligatures
+// ElementFormat.ligatureLevel allows ("common" by default: visual/definefont4, FP32,
+// draws the "fi" of Exo 2) and pair kerning unless ElementFormat.kerning is "off".
+// Unverified in Flash: the kerning, the levels but "common", and that "auto" kerns.
+typedef struct TlShaper
+{
+	const Avm2Cff4FontData* face;
+	const Avm2String* text;
+	uint32_t i, stop;               // UTF-8 offsets: the next cluster, the end
+	uint8_t ligature_level, kerning;
+	uint32_t prev;                  // slot of the glyph before, 0 = none
+	// The cluster tl_shape_next read:
+	uint32_t cp;                    // its first code point
+	uint32_t units;                 // its UTF-16 length
+	uint32_t advance;               // font units
+	int32_t kern;                   // font units, before the glyph
+	int32_t glyph;                  // index in face->outlines, -1 = by cp
+} TlShaper;
+
+static void tl_format_shaping(Avm2Context* ctx, Avm2Object* block, uint8_t* ligature_level, uint8_t* kerning)
+{
+	static const char* const levels[] = { "none", "minimum", "common", "uncommon", "exotic" };
+	*ligature_level = 2;
+	*kerning = 1;
+	Avm2Value c = avm2_get_public_property(ctx, avm2_object_value(block), "content", 7, NULL);
+	if (c.kind != AVM2_VALUE_OBJECT) return;
+	Avm2Value ef = avm2_get_public_property(ctx, c, "elementFormat", 13, NULL);
+	if (ef.kind != AVM2_VALUE_OBJECT) return;
+	const Avm2String* l = avm2_coerce_to_string(ctx, avm2_get_public_property(ctx, ef, "ligatureLevel", 13, NULL));
+	for (uint8_t k = 0; k < 5; k++)
+		if (tl_str_eq(l, levels[k])) *ligature_level = k;
+	*kerning = !tl_str_eq(avm2_coerce_to_string(ctx, avm2_get_public_property(ctx, ef, "kerning", 7, NULL)), "off");
+}
+
+// The row of a code point in the advance table, -1 = the face does not map it.
+static int32_t tl_face_row(const Avm2Cff4FontData* f, uint32_t cp)
+{
+	uint32_t lo = 0, hi = f->adv_count;
+	while (lo < hi)
+	{
+		const uint32_t mid = (lo + hi) / 2, c = f->adv[2 * mid];
+		if (c == cp) return (int32_t) mid;
+		if (c < cp) lo = mid + 1; else hi = mid;
+	}
+	return -1;
+}
+
+// Reads the next cluster. 0 = the end; -1 = a code point the face does not map (it
+// is passed). Control characters and the separators have no advance and no glyph.
+static int tl_shape_next(TlShaper* sh)
+{
+	const Avm2Cff4FontData* f = sh->face;
+	const Avm2Cff4Shaping* s = f->shaping;
+	if (sh->i >= sh->stop) return 0;
+	const uint32_t cp = utf8_step(sh->text, &sh->i);
+	sh->cp = cp;
+	sh->units = cp >= 0x10000 ? 2 : 1;
+	sh->advance = 0;
+	sh->kern = 0;
+	sh->glyph = -1;
+	const uint32_t prev = sh->prev;
+	sh->prev = 0;
+	if (cp < 0x20 || cp == 0x2028 || cp == 0x2029) return 1;
+	const int32_t row = tl_face_row(f, cp);
+	if (row < 0) return -1;
+	sh->advance = f->adv[2 * row + 1];
+	if (s == NULL) return 1;
+	uint32_t slot = s->slots[row];
+	const uint16_t* l = s->ligatures;
+	for (uint32_t k = 0; slot != 0 && k < s->ligature_count; k++, l += 5 + l[4])
+	{
+		if (l[0] > sh->ligature_level || l[5] != slot) continue;
+		uint32_t i = sh->i, units = sh->units, n = 1;
+		while (n < l[4] && i < sh->stop)
+		{
+			const uint32_t c = utf8_step(sh->text, &i);
+			const int32_t r = tl_face_row(f, c);
+			if (r < 0 || s->slots[r] != l[5 + n]) break;
+			units += c >= 0x10000 ? 2 : 1;
+			n++;
+		}
+		if (n < l[4]) continue;
+		sh->i = i;
+		sh->units = units;
+		slot = l[1];
+		sh->advance = l[2];
+		sh->glyph = l[3];
+		break;
+	}
+	if (sh->kerning && s->kern != NULL && prev != 0 && slot != 0)
+		sh->kern = s->kern[s->kern_left[prev] * s->kern_cols + s->kern_right[slot]];
+	sh->prev = slot;
+	return 1;
+}
+
 // The end of the line that starts at `pos`, no later than its separator at
 // `end` (UTF-16 offsets): behind the last space whose text before it fits
 // `width` px, else behind the last character that fits. Only for a face we have
@@ -8071,19 +8154,18 @@ static uint32_t tl_wrap(Avm2Context* ctx, Avm2Object* block, const Avm2String* t
 	const Avm2Cff4FontData* f = tl_block_face(ctx, block, &size);
 	if (f == NULL || f->adv == NULL || f->adv_count == 0) return end;
 	const double room = width * f->units_per_em / size;
-	uint64_t units = 0;
-	uint32_t i = u16_to_byte(text, pos), u = pos, after_space = 0;
-	const uint32_t stop = u16_to_byte(text, end);
-	while (i < stop)
+	int64_t units = 0;
+	uint32_t u = pos, after_space = 0;
+	TlShaper sh = { .face = f, .text = text, .i = u16_to_byte(text, pos), .stop = u16_to_byte(text, end) };
+	tl_format_shaping(ctx, block, &sh.ligature_level, &sh.kerning);
+	for (int got; (got = tl_shape_next(&sh)) != 0;)
 	{
-		const uint32_t cp = utf8_step(text, &i), nu = cp >= 0x10000 ? 2 : 1;
-		uint32_t a = 0;
-		if (cp >= 0x20 && cp != 0x2028 && cp != 0x2029 && !tl_face_advance(f, cp, &a)) return end;
-		units += a;
-		if (cp != ' ' && a > 0 && (double) units > room)
-			return after_space > 0 ? after_space : u > pos ? u : u + nu;
-		u += nu;
-		if (cp == ' ') after_space = u;
+		if (got < 0) return end;
+		units += sh.kern + (int64_t) sh.advance;
+		if (sh.cp != ' ' && sh.advance > 0 && (double) units > room)
+			return after_space > 0 ? after_space : u > pos ? u : u + sh.units;
+		u += sh.units;
+		if (sh.cp == ' ') after_space = u;
 	}
 	return end;
 }
@@ -8100,25 +8182,28 @@ uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2Gl
 	if (f->outlines == NULL) return 0;
 	Avm2GlyphPlacement* gl = avm2_alloc(ctx, (tl->end_index - tl->begin_index) * sizeof(Avm2GlyphPlacement));
 	const double k = tl->size * 20.0 / f->units_per_em;
-	uint64_t units = 0;
-	uint32_t n = 0, i = u16_to_byte(text, tl->begin_index);
-	const uint32_t stop = u16_to_byte(text, tl->end_index);
-	while (i < stop)
+	int64_t units = 0;
+	uint32_t n = 0;
+	TlShaper sh = { .face = f, .text = text, .i = u16_to_byte(text, tl->begin_index),
+	                .stop = u16_to_byte(text, tl->end_index),
+	                .ligature_level = tl->ligature_level, .kerning = tl->kerning };
+	for (int got; (got = tl_shape_next(&sh)) != 0;)
 	{
-		const uint32_t cp = utf8_step(text, &i);
-		uint32_t a = 0, gi;
-		if (cp < 0x20 || !tl_face_advance(f, cp, &a)) continue;
-		if (glyph_index_of(f->outlines, cp, &gi))
+		uint32_t gi = (uint32_t) sh.glyph;
+		if (got < 0) continue;
+		units += sh.kern;
+		if (sh.glyph >= 0 || (sh.cp >= 0x20 && glyph_index_of(f->outlines, sh.cp, &gi)))
 		{
 			gl[n].font = f->outlines;
 			gl[n].glyph = gi;
 			gl[n].x_twips = (int32_t) lrint((double) units * k);
+			gl[n].x_rest = (float) ((double) units * k - gl[n].x_twips);
 			gl[n].y_twips = 0;
 			gl[n].scale = (float) k;
 			gl[n].color = tl->color;
 			n++;
 		}
-		units += a;
+		units += sh.advance;
 	}
 	*out = gl;
 	return n;
@@ -8131,16 +8216,16 @@ static void tl_layout_box(Avm2Context* ctx, Avm2TextLineExt* tl,
 	double size = 0;
 	const Avm2Cff4FontData* f = tl_block_face(ctx, tl->text_block, &size);
 	if (f == NULL || f->adv == NULL || f->adv_count == 0 || text == NULL) return;
-	uint64_t units = 0;
-	uint32_t i = u16_to_byte(text, tl->begin_index);
-	uint32_t end = u16_to_byte(text, tl->end_index);
-	while (i < end && i < text->len)
+	int64_t units = 0;
+	tl_format_shaping(ctx, tl->text_block, &tl->ligature_level, &tl->kerning);
+	TlShaper sh = { .face = f, .text = text, .i = u16_to_byte(text, tl->begin_index),
+	                .stop = u16_to_byte(text, tl->end_index),
+	                .ligature_level = tl->ligature_level, .kerning = tl->kerning };
+	if (sh.stop > text->len) sh.stop = text->len;
+	for (int got; (got = tl_shape_next(&sh)) != 0;)
 	{
-		const uint32_t cp = utf8_step(text, &i);
-		if (cp < 0x20 || cp == 0x2028 || cp == 0x2029) continue;
-		uint32_t a;
-		if (!tl_face_advance(f, cp, &a)) return;
-		units += a;
+		if (got < 0) return;
+		units += sh.kern + (int64_t) sh.advance;
 	}
 	tl->box_w = round((double) units * size * 20.0 / f->units_per_em);
 	tl->box_asc = tl_face_metric(f, size, 0) * 20.0;
