@@ -6,19 +6,19 @@
     "total_available": 371,
     "shards": 30,
     "expected_shards": 30,
-    "ignored_count": 19,
+    "ignored_count": 5,
     "filtered": true
   },
-  "total": 352,
+  "total": 366,
   "pass": 244,
-  "ruffle_matched": 65,
-  "fail": 43,
-  "pass_rate": 69.3,
-  "effective_pass": 309,
-  "effective_pass_rate": 87.8,
+  "ruffle_matched": 67,
+  "fail": 55,
+  "pass_rate": 66.7,
+  "effective_pass": 311,
+  "effective_pass_rate": 85.0,
   "breakdown": {
-    "output_mismatch": 43,
-    "ruffle_matched": 65
+    "output_mismatch": 55,
+    "ruffle_matched": 67
   },
   "tests": [
     {
@@ -4840,6 +4840,284 @@
       },
       "duration": 2.06,
       "status": "pass"
+    },
+    {
+      "test": "argstest-v6",
+      "phases": {
+        "recomp": 0.007,
+        "compile": 1.548,
+        "run": 0.187
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2192,
+        "expected_lines": 2192,
+        "matching_lines": 2188
+      },
+      "duration": 1.76,
+      "ruffle_diff_count": 2125,
+      "ours_diff_count": 4,
+      "status": "ruffle_matched",
+      "detail": "diffs 4 \u2286 ruffle 2125"
+    },
+    {
+      "test": "argstest-v6__fp10",
+      "subtest": "fp10",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.673,
+        "run": 0.191
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2192,
+        "expected_lines": 2184,
+        "matching_lines": 119
+      },
+      "duration": 0.88,
+      "status": "output_mismatch",
+      "detail": "2073 line(s) differ (actual=2192, expected=2184)",
+      "actual_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __proto__()\nTesting constructor()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting _listeners()\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting __proto__()\nTesting constructor()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __proto__()\nTesting constructor()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\n... (2117 lines after) ...",
+      "expected_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __constructor__()\nTesting constructor()\nTesting __proto__()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting _listeners()\nTesting __constructor__()\nTesting constructor()\nTesting __proto__()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __constructor__()\ntesting _global.LocalConnection.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME._listeners.length(number)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\n... (2109 lines after) ..."
+    },
+    {
+      "test": "argstest-v6__fp11",
+      "subtest": "fp11",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.672,
+        "run": 0.163
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2192,
+        "expected_lines": 2231,
+        "matching_lines": 127
+      },
+      "duration": 0.85,
+      "status": "output_mismatch",
+      "detail": "2104 line(s) differ (actual=2192, expected=2231)",
+      "actual_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __proto__()\nTesting constructor()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting _listeners()\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting __proto__()\nTesting constructor()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __proto__()\nTesting constructor()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\n... (2117 lines after) ...",
+      "expected_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __constructor__()\nTesting constructor()\nTesting __proto__()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting _listeners()\nTesting __constructor__()\nTesting constructor()\nTesting __proto__()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __constructor__()\ntesting _global.LocalConnection.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME._listeners.length(number)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\n... (2156 lines after) ..."
+    },
+    {
+      "test": "argstest-v6__fp13",
+      "subtest": "fp13",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.671,
+        "run": 0.178
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2192,
+        "expected_lines": 2191,
+        "matching_lines": 243
+      },
+      "duration": 0.86,
+      "status": "output_mismatch",
+      "detail": "1949 line(s) differ (actual=2192, expected=2191)",
+      "actual_output": "... (238 lines before) ...\ntesting _global.System.capabilities._internal(number)\ntesting _global.System.capabilities.supports64BitProcesses(boolean)\ntesting _global.System.capabilities.supports32BitProcesses(boolean)\ntesting _global.System.capabilities.hasIME(boolean)\ntesting _global.System.capabilities.language(string)\ntesting _global.System.capabilities.manufacturer(string)\ntesting _global.System.capabilities.cpuAddressSize(number)\ntesting _global.System.capabilities.cpuArchitecture(string)\ntesting _global.System.capabilities.os(string)\ntesting _global.System.capabilities.isEmbeddedInAcrobat(boolean)\ntesting _global.System.capabilities.maxLevelIDC(string)\ntesting _global.System.capabilities.windowlessDisable(boolean)\ntesting _global.System.capabilities.localFileReadDisable(boolean)\ntesting _global.System.capabilities.avHardwareDisable(boolean)\ntesting _global.System.capabilities.playerType(string)\ntesting _global.System.capabilities.isDebugger(boolean)\ntesting _global.System.capabilities.hasScreenBroadcast(boolean)\ntesting _global.System.capabilities.hasScreenPlayback(boolean)\ntesting _global.System.capabilities.hasPrinting(boolean)\ntesting _global.System.capabilities.hasEmbeddedVideo(boolean)\ntesting _global.System.capabilities.hasStreamingVideo(boolean)\ntesting _global.System.capabilities.hasStreamingAudio(boolean)\ntesting _global.System.capabilities.version(string)\ntesting _global.System.capabilities.serverString(string)\ntesting _global.System.capabilities.hasAudio(boolean)\ntesting _global.System.capabilities.hasMP3(boolean)\ntesting _global.System.capabilities.hasAudioEncoder(boolean)\ntesting _global.System.capabilities.hasVideoEncoder(boolean)\ntesting _global.System.capabilities.hasTLS(boolean)\ntesting _global.System.capabilities.screenResolutionX(number)\ntesting _global.System.capabilities.screenResolutionY(number)\ntesting _global.System.capabilities.screenDPI(number)\ntesting _global.System.capabilities.screenColor(string)\ntesting _global.System.capabilities.pixelAspectRatio(number)\ntesting _global.System.capabilities.hasAccessibility(boolean)\ntesting _global.SoundCodec(object)\ntesting _global.SoundCodec.toLocaleString(function)\nTrying to construct _global.SoundCodec.toLocaleString\nObject was constructed\nTesting toLocaleString()\nTesting isPropertyEnumerable()\nTesting isPrototypeOf()\nTesting hasOwnProperty()\nTesting toString()\nTesting valueOf()\nTesting addProperty()\nTesting unwatch()\nTesting watch()\nTesting __constructor__()\ntesting _global.SoundCodec.toLocaleString.__constructor__(undefined)\n... (1904 lines after) ...",
+      "expected_output": "... (238 lines before) ...\ntesting _global.System.capabilities._internal(number)\ntesting _global.System.capabilities.supports64BitProcesses(boolean)\ntesting _global.System.capabilities.supports32BitProcesses(boolean)\ntesting _global.System.capabilities.hasIME(boolean)\ntesting _global.System.capabilities.language(string)\ntesting _global.System.capabilities.cpuArchitecture(string)\ntesting _global.System.capabilities.os(string)\ntesting _global.System.capabilities.manufacturer(string)\ntesting _global.System.capabilities.isEmbeddedInAcrobat(boolean)\ntesting _global.System.capabilities.maxLevelIDC(string)\ntesting _global.System.capabilities.windowlessDisable(boolean)\ntesting _global.System.capabilities.localFileReadDisable(boolean)\ntesting _global.System.capabilities.avHardwareDisable(boolean)\ntesting _global.System.capabilities.playerType(string)\ntesting _global.System.capabilities.isDebugger(boolean)\ntesting _global.System.capabilities.hasScreenBroadcast(boolean)\ntesting _global.System.capabilities.hasScreenPlayback(boolean)\ntesting _global.System.capabilities.hasPrinting(boolean)\ntesting _global.System.capabilities.hasEmbeddedVideo(boolean)\ntesting _global.System.capabilities.hasStreamingVideo(boolean)\ntesting _global.System.capabilities.hasStreamingAudio(boolean)\ntesting _global.System.capabilities.version(string)\ntesting _global.System.capabilities.serverString(string)\ntesting _global.System.capabilities.hasAudio(boolean)\ntesting _global.System.capabilities.hasMP3(boolean)\ntesting _global.System.capabilities.hasAudioEncoder(boolean)\ntesting _global.System.capabilities.hasVideoEncoder(boolean)\ntesting _global.System.capabilities.hasTLS(boolean)\ntesting _global.System.capabilities.screenResolutionX(number)\ntesting _global.System.capabilities.screenResolutionY(number)\ntesting _global.System.capabilities.screenDPI(number)\ntesting _global.System.capabilities.screenColor(string)\ntesting _global.System.capabilities.pixelAspectRatio(number)\ntesting _global.System.capabilities.hasAccessibility(boolean)\ntesting _global.SoundCodec(object)\ntesting _global.SoundCodec.toLocaleString(function)\nTrying to construct _global.SoundCodec.toLocaleString\nObject was constructed\nTesting toLocaleString()\nTesting isPropertyEnumerable()\nTesting isPrototypeOf()\nTesting hasOwnProperty()\nTesting toString()\nTesting valueOf()\nTesting addProperty()\nTesting unwatch()\nTesting watch()\nTesting __constructor__()\ntesting _global.SoundCodec.toLocaleString.__constructor__(undefined)\nTesting constructor()\n... (1903 lines after) ..."
+    },
+    {
+      "test": "argstest-v6__fp14",
+      "subtest": "fp14",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.668,
+        "run": 0.163
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2192,
+        "expected_lines": 2231,
+        "matching_lines": 127
+      },
+      "duration": 0.84,
+      "status": "output_mismatch",
+      "detail": "2104 line(s) differ (actual=2192, expected=2231)",
+      "actual_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __proto__()\nTesting constructor()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting _listeners()\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting __proto__()\nTesting constructor()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __proto__()\nTesting constructor()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\n... (2117 lines after) ...",
+      "expected_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __constructor__()\nTesting constructor()\nTesting __proto__()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting _listeners()\nTesting __constructor__()\nTesting constructor()\nTesting __proto__()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __constructor__()\ntesting _global.LocalConnection.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME._listeners.length(number)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\n... (2156 lines after) ..."
+    },
+    {
+      "test": "argstest-v6__fp18",
+      "subtest": "fp18",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.673,
+        "run": 0.181
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2192,
+        "expected_lines": 2191,
+        "matching_lines": 243
+      },
+      "duration": 0.87,
+      "status": "output_mismatch",
+      "detail": "1949 line(s) differ (actual=2192, expected=2191)",
+      "actual_output": "... (238 lines before) ...\ntesting _global.System.capabilities._internal(number)\ntesting _global.System.capabilities.supports64BitProcesses(boolean)\ntesting _global.System.capabilities.supports32BitProcesses(boolean)\ntesting _global.System.capabilities.hasIME(boolean)\ntesting _global.System.capabilities.language(string)\ntesting _global.System.capabilities.manufacturer(string)\ntesting _global.System.capabilities.cpuAddressSize(number)\ntesting _global.System.capabilities.cpuArchitecture(string)\ntesting _global.System.capabilities.os(string)\ntesting _global.System.capabilities.isEmbeddedInAcrobat(boolean)\ntesting _global.System.capabilities.maxLevelIDC(string)\ntesting _global.System.capabilities.windowlessDisable(boolean)\ntesting _global.System.capabilities.localFileReadDisable(boolean)\ntesting _global.System.capabilities.avHardwareDisable(boolean)\ntesting _global.System.capabilities.playerType(string)\ntesting _global.System.capabilities.isDebugger(boolean)\ntesting _global.System.capabilities.hasScreenBroadcast(boolean)\ntesting _global.System.capabilities.hasScreenPlayback(boolean)\ntesting _global.System.capabilities.hasPrinting(boolean)\ntesting _global.System.capabilities.hasEmbeddedVideo(boolean)\ntesting _global.System.capabilities.hasStreamingVideo(boolean)\ntesting _global.System.capabilities.hasStreamingAudio(boolean)\ntesting _global.System.capabilities.version(string)\ntesting _global.System.capabilities.serverString(string)\ntesting _global.System.capabilities.hasAudio(boolean)\ntesting _global.System.capabilities.hasMP3(boolean)\ntesting _global.System.capabilities.hasAudioEncoder(boolean)\ntesting _global.System.capabilities.hasVideoEncoder(boolean)\ntesting _global.System.capabilities.hasTLS(boolean)\ntesting _global.System.capabilities.screenResolutionX(number)\ntesting _global.System.capabilities.screenResolutionY(number)\ntesting _global.System.capabilities.screenDPI(number)\ntesting _global.System.capabilities.screenColor(string)\ntesting _global.System.capabilities.pixelAspectRatio(number)\ntesting _global.System.capabilities.hasAccessibility(boolean)\ntesting _global.SoundCodec(object)\ntesting _global.SoundCodec.toLocaleString(function)\nTrying to construct _global.SoundCodec.toLocaleString\nObject was constructed\nTesting toLocaleString()\nTesting isPropertyEnumerable()\nTesting isPrototypeOf()\nTesting hasOwnProperty()\nTesting toString()\nTesting valueOf()\nTesting addProperty()\nTesting unwatch()\nTesting watch()\nTesting __constructor__()\ntesting _global.SoundCodec.toLocaleString.__constructor__(undefined)\n... (1904 lines after) ...",
+      "expected_output": "... (238 lines before) ...\ntesting _global.System.capabilities._internal(number)\ntesting _global.System.capabilities.supports64BitProcesses(boolean)\ntesting _global.System.capabilities.supports32BitProcesses(boolean)\ntesting _global.System.capabilities.hasIME(boolean)\ntesting _global.System.capabilities.language(string)\ntesting _global.System.capabilities.cpuArchitecture(string)\ntesting _global.System.capabilities.os(string)\ntesting _global.System.capabilities.manufacturer(string)\ntesting _global.System.capabilities.isEmbeddedInAcrobat(boolean)\ntesting _global.System.capabilities.maxLevelIDC(string)\ntesting _global.System.capabilities.windowlessDisable(boolean)\ntesting _global.System.capabilities.localFileReadDisable(boolean)\ntesting _global.System.capabilities.avHardwareDisable(boolean)\ntesting _global.System.capabilities.playerType(string)\ntesting _global.System.capabilities.isDebugger(boolean)\ntesting _global.System.capabilities.hasScreenBroadcast(boolean)\ntesting _global.System.capabilities.hasScreenPlayback(boolean)\ntesting _global.System.capabilities.hasPrinting(boolean)\ntesting _global.System.capabilities.hasEmbeddedVideo(boolean)\ntesting _global.System.capabilities.hasStreamingVideo(boolean)\ntesting _global.System.capabilities.hasStreamingAudio(boolean)\ntesting _global.System.capabilities.version(string)\ntesting _global.System.capabilities.serverString(string)\ntesting _global.System.capabilities.hasAudio(boolean)\ntesting _global.System.capabilities.hasMP3(boolean)\ntesting _global.System.capabilities.hasAudioEncoder(boolean)\ntesting _global.System.capabilities.hasVideoEncoder(boolean)\ntesting _global.System.capabilities.hasTLS(boolean)\ntesting _global.System.capabilities.screenResolutionX(number)\ntesting _global.System.capabilities.screenResolutionY(number)\ntesting _global.System.capabilities.screenDPI(number)\ntesting _global.System.capabilities.screenColor(string)\ntesting _global.System.capabilities.pixelAspectRatio(number)\ntesting _global.System.capabilities.hasAccessibility(boolean)\ntesting _global.SoundCodec(object)\ntesting _global.SoundCodec.toLocaleString(function)\nTrying to construct _global.SoundCodec.toLocaleString\nObject was constructed\nTesting toLocaleString()\nTesting isPropertyEnumerable()\nTesting isPrototypeOf()\nTesting hasOwnProperty()\nTesting toString()\nTesting valueOf()\nTesting addProperty()\nTesting unwatch()\nTesting watch()\nTesting __constructor__()\ntesting _global.SoundCodec.toLocaleString.__constructor__(undefined)\nTesting constructor()\n... (1903 lines after) ..."
+    },
+    {
+      "test": "argstest-v6__fp9",
+      "subtest": "fp9",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.669,
+        "run": 0.165
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2192,
+        "expected_lines": 2114,
+        "matching_lines": 85
+      },
+      "duration": 0.85,
+      "status": "output_mismatch",
+      "detail": "2107 line(s) differ (actual=2192, expected=2114)",
+      "actual_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __proto__()\nTesting constructor()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting _listeners()\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting __proto__()\nTesting constructor()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __proto__()\nTesting constructor()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\n... (2117 lines after) ...",
+      "expected_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __constructor__()\nTesting constructor()\nTesting __proto__()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting _listeners()\nTesting __constructor__()\nTesting constructor()\nTesting __proto__()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME._listeners.length(number)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\nTesting constructor()\nTesting __proto__()\ntesting _global.System.IME.broadcastMessage(function)\nTrying to construct _global.System.IME.broadcastMessage\nObject was constructed\nTesting __constructor__()\nTesting constructor()\ntesting _global.System.IME.doConversion(undefined)\ntesting _global.System.IME.setCompositionString(undefined)\ntesting _global.System.IME.setConversionMode(undefined)\n... (2039 lines after) ..."
+    },
+    {
+      "test": "argstest-v7",
+      "phases": {
+        "recomp": 0.008,
+        "compile": 3.024,
+        "run": 0.154
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2061,
+        "expected_lines": 2061,
+        "matching_lines": 2057
+      },
+      "duration": 3.2,
+      "ruffle_diff_count": 2004,
+      "ours_diff_count": 4,
+      "status": "ruffle_matched",
+      "detail": "diffs 4 \u2286 ruffle 2004"
+    },
+    {
+      "test": "argstest-v7__fp10",
+      "subtest": "fp10",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.683,
+        "run": 0.151
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2061,
+        "expected_lines": 2058,
+        "matching_lines": 65
+      },
+      "duration": 0.85,
+      "status": "output_mismatch",
+      "detail": "1996 line(s) differ (actual=2061, expected=2058)",
+      "actual_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __proto__()\nTesting constructor()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting _listeners()\ntesting _global.MovieClipLoader._listeners(undefined)\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting __proto__()\nTesting constructor()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __proto__()\nTesting constructor()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\n... (1986 lines after) ...",
+      "expected_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting constructor()\nTesting __constructor__()\ntesting _global.PrintJob.__constructor__(undefined)\nTesting __proto__()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting constructor()\nTesting _listeners()\ntesting _global.MovieClipLoader._listeners(undefined)\nTesting __constructor__()\ntesting _global.MovieClipLoader.__constructor__(undefined)\nTesting __proto__()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting constructor()\nTesting __constructor__()\ntesting _global.LocalConnection.__constructor__(undefined)\nTesting __proto__()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME._listeners.length(number)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\n... (1983 lines after) ..."
+    },
+    {
+      "test": "argstest-v7__fp11",
+      "subtest": "fp11",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.672,
+        "run": 0.151
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2061,
+        "expected_lines": 2102,
+        "matching_lines": 75
+      },
+      "duration": 0.83,
+      "status": "output_mismatch",
+      "detail": "2027 line(s) differ (actual=2061, expected=2102)",
+      "actual_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __proto__()\nTesting constructor()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting _listeners()\ntesting _global.MovieClipLoader._listeners(undefined)\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting __proto__()\nTesting constructor()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __proto__()\nTesting constructor()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\n... (1986 lines after) ...",
+      "expected_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting constructor()\nTesting __constructor__()\ntesting _global.PrintJob.__constructor__(undefined)\nTesting __proto__()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting constructor()\nTesting _listeners()\ntesting _global.MovieClipLoader._listeners(undefined)\nTesting __constructor__()\ntesting _global.MovieClipLoader.__constructor__(undefined)\nTesting __proto__()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting constructor()\nTesting __constructor__()\ntesting _global.LocalConnection.__constructor__(undefined)\nTesting __proto__()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME._listeners.length(number)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\n... (2027 lines after) ..."
+    },
+    {
+      "test": "argstest-v7__fp13",
+      "subtest": "fp13",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.674,
+        "run": 0.159
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2061,
+        "expected_lines": 2060,
+        "matching_lines": 232
+      },
+      "duration": 0.84,
+      "status": "output_mismatch",
+      "detail": "1829 line(s) differ (actual=2061, expected=2060)",
+      "actual_output": "... (227 lines before) ...\ntesting _global.System.capabilities._internal(number)\ntesting _global.System.capabilities.supports64BitProcesses(boolean)\ntesting _global.System.capabilities.supports32BitProcesses(boolean)\ntesting _global.System.capabilities.hasIME(boolean)\ntesting _global.System.capabilities.language(string)\ntesting _global.System.capabilities.manufacturer(string)\ntesting _global.System.capabilities.cpuAddressSize(number)\ntesting _global.System.capabilities.cpuArchitecture(string)\ntesting _global.System.capabilities.os(string)\ntesting _global.System.capabilities.isEmbeddedInAcrobat(boolean)\ntesting _global.System.capabilities.maxLevelIDC(string)\ntesting _global.System.capabilities.windowlessDisable(boolean)\ntesting _global.System.capabilities.localFileReadDisable(boolean)\ntesting _global.System.capabilities.avHardwareDisable(boolean)\ntesting _global.System.capabilities.playerType(string)\ntesting _global.System.capabilities.isDebugger(boolean)\ntesting _global.System.capabilities.hasScreenBroadcast(boolean)\ntesting _global.System.capabilities.hasScreenPlayback(boolean)\ntesting _global.System.capabilities.hasPrinting(boolean)\ntesting _global.System.capabilities.hasEmbeddedVideo(boolean)\ntesting _global.System.capabilities.hasStreamingVideo(boolean)\ntesting _global.System.capabilities.hasStreamingAudio(boolean)\ntesting _global.System.capabilities.version(string)\ntesting _global.System.capabilities.serverString(string)\ntesting _global.System.capabilities.hasAudio(boolean)\ntesting _global.System.capabilities.hasMP3(boolean)\ntesting _global.System.capabilities.hasAudioEncoder(boolean)\ntesting _global.System.capabilities.hasVideoEncoder(boolean)\ntesting _global.System.capabilities.hasTLS(boolean)\ntesting _global.System.capabilities.screenResolutionX(number)\ntesting _global.System.capabilities.screenResolutionY(number)\ntesting _global.System.capabilities.screenDPI(number)\ntesting _global.System.capabilities.screenColor(string)\ntesting _global.System.capabilities.pixelAspectRatio(number)\ntesting _global.System.capabilities.hasAccessibility(boolean)\ntesting _global.SoundCodec(object)\ntesting _global.SoundCodec.toLocaleString(function)\nTrying to construct _global.SoundCodec.toLocaleString\nObject was constructed\nTesting toLocaleString()\nTesting isPropertyEnumerable()\nTesting isPrototypeOf()\nTesting hasOwnProperty()\nTesting toString()\nTesting valueOf()\nTesting addProperty()\nTesting unwatch()\nTesting watch()\nTesting constructor()\nTesting __constructor__()\n... (1784 lines after) ...",
+      "expected_output": "... (227 lines before) ...\ntesting _global.System.capabilities._internal(number)\ntesting _global.System.capabilities.supports64BitProcesses(boolean)\ntesting _global.System.capabilities.supports32BitProcesses(boolean)\ntesting _global.System.capabilities.hasIME(boolean)\ntesting _global.System.capabilities.language(string)\ntesting _global.System.capabilities.cpuArchitecture(string)\ntesting _global.System.capabilities.os(string)\ntesting _global.System.capabilities.manufacturer(string)\ntesting _global.System.capabilities.isEmbeddedInAcrobat(boolean)\ntesting _global.System.capabilities.maxLevelIDC(string)\ntesting _global.System.capabilities.windowlessDisable(boolean)\ntesting _global.System.capabilities.localFileReadDisable(boolean)\ntesting _global.System.capabilities.avHardwareDisable(boolean)\ntesting _global.System.capabilities.playerType(string)\ntesting _global.System.capabilities.isDebugger(boolean)\ntesting _global.System.capabilities.hasScreenBroadcast(boolean)\ntesting _global.System.capabilities.hasScreenPlayback(boolean)\ntesting _global.System.capabilities.hasPrinting(boolean)\ntesting _global.System.capabilities.hasEmbeddedVideo(boolean)\ntesting _global.System.capabilities.hasStreamingVideo(boolean)\ntesting _global.System.capabilities.hasStreamingAudio(boolean)\ntesting _global.System.capabilities.version(string)\ntesting _global.System.capabilities.serverString(string)\ntesting _global.System.capabilities.hasAudio(boolean)\ntesting _global.System.capabilities.hasMP3(boolean)\ntesting _global.System.capabilities.hasAudioEncoder(boolean)\ntesting _global.System.capabilities.hasVideoEncoder(boolean)\ntesting _global.System.capabilities.hasTLS(boolean)\ntesting _global.System.capabilities.screenResolutionX(number)\ntesting _global.System.capabilities.screenResolutionY(number)\ntesting _global.System.capabilities.screenDPI(number)\ntesting _global.System.capabilities.screenColor(string)\ntesting _global.System.capabilities.pixelAspectRatio(number)\ntesting _global.System.capabilities.hasAccessibility(boolean)\ntesting _global.SoundCodec(object)\ntesting _global.SoundCodec.toLocaleString(function)\nTrying to construct _global.SoundCodec.toLocaleString\nObject was constructed\nTesting toLocaleString()\nTesting isPropertyEnumerable()\nTesting isPrototypeOf()\nTesting hasOwnProperty()\nTesting toString()\nTesting valueOf()\nTesting addProperty()\nTesting unwatch()\nTesting watch()\nTesting constructor()\nTesting __constructor__()\ntesting _global.SoundCodec.toLocaleString.__constructor__(undefined)\n... (1783 lines after) ..."
+    },
+    {
+      "test": "argstest-v7__fp14",
+      "subtest": "fp14",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.668,
+        "run": 0.164
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2061,
+        "expected_lines": 2102,
+        "matching_lines": 75
+      },
+      "duration": 0.84,
+      "status": "output_mismatch",
+      "detail": "2027 line(s) differ (actual=2061, expected=2102)",
+      "actual_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __proto__()\nTesting constructor()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting _listeners()\ntesting _global.MovieClipLoader._listeners(undefined)\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting __proto__()\nTesting constructor()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __proto__()\nTesting constructor()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\n... (1986 lines after) ...",
+      "expected_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting constructor()\nTesting __constructor__()\ntesting _global.PrintJob.__constructor__(undefined)\nTesting __proto__()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting constructor()\nTesting _listeners()\ntesting _global.MovieClipLoader._listeners(undefined)\nTesting __constructor__()\ntesting _global.MovieClipLoader.__constructor__(undefined)\nTesting __proto__()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting constructor()\nTesting __constructor__()\ntesting _global.LocalConnection.__constructor__(undefined)\nTesting __proto__()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME._listeners.length(number)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\n... (2027 lines after) ..."
+    },
+    {
+      "test": "argstest-v7__fp18",
+      "subtest": "fp18",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.671,
+        "run": 0.154
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2061,
+        "expected_lines": 2060,
+        "matching_lines": 232
+      },
+      "duration": 0.84,
+      "status": "output_mismatch",
+      "detail": "1829 line(s) differ (actual=2061, expected=2060)",
+      "actual_output": "... (227 lines before) ...\ntesting _global.System.capabilities._internal(number)\ntesting _global.System.capabilities.supports64BitProcesses(boolean)\ntesting _global.System.capabilities.supports32BitProcesses(boolean)\ntesting _global.System.capabilities.hasIME(boolean)\ntesting _global.System.capabilities.language(string)\ntesting _global.System.capabilities.manufacturer(string)\ntesting _global.System.capabilities.cpuAddressSize(number)\ntesting _global.System.capabilities.cpuArchitecture(string)\ntesting _global.System.capabilities.os(string)\ntesting _global.System.capabilities.isEmbeddedInAcrobat(boolean)\ntesting _global.System.capabilities.maxLevelIDC(string)\ntesting _global.System.capabilities.windowlessDisable(boolean)\ntesting _global.System.capabilities.localFileReadDisable(boolean)\ntesting _global.System.capabilities.avHardwareDisable(boolean)\ntesting _global.System.capabilities.playerType(string)\ntesting _global.System.capabilities.isDebugger(boolean)\ntesting _global.System.capabilities.hasScreenBroadcast(boolean)\ntesting _global.System.capabilities.hasScreenPlayback(boolean)\ntesting _global.System.capabilities.hasPrinting(boolean)\ntesting _global.System.capabilities.hasEmbeddedVideo(boolean)\ntesting _global.System.capabilities.hasStreamingVideo(boolean)\ntesting _global.System.capabilities.hasStreamingAudio(boolean)\ntesting _global.System.capabilities.version(string)\ntesting _global.System.capabilities.serverString(string)\ntesting _global.System.capabilities.hasAudio(boolean)\ntesting _global.System.capabilities.hasMP3(boolean)\ntesting _global.System.capabilities.hasAudioEncoder(boolean)\ntesting _global.System.capabilities.hasVideoEncoder(boolean)\ntesting _global.System.capabilities.hasTLS(boolean)\ntesting _global.System.capabilities.screenResolutionX(number)\ntesting _global.System.capabilities.screenResolutionY(number)\ntesting _global.System.capabilities.screenDPI(number)\ntesting _global.System.capabilities.screenColor(string)\ntesting _global.System.capabilities.pixelAspectRatio(number)\ntesting _global.System.capabilities.hasAccessibility(boolean)\ntesting _global.SoundCodec(object)\ntesting _global.SoundCodec.toLocaleString(function)\nTrying to construct _global.SoundCodec.toLocaleString\nObject was constructed\nTesting toLocaleString()\nTesting isPropertyEnumerable()\nTesting isPrototypeOf()\nTesting hasOwnProperty()\nTesting toString()\nTesting valueOf()\nTesting addProperty()\nTesting unwatch()\nTesting watch()\nTesting constructor()\nTesting __constructor__()\n... (1784 lines after) ...",
+      "expected_output": "... (227 lines before) ...\ntesting _global.System.capabilities._internal(number)\ntesting _global.System.capabilities.supports64BitProcesses(boolean)\ntesting _global.System.capabilities.supports32BitProcesses(boolean)\ntesting _global.System.capabilities.hasIME(boolean)\ntesting _global.System.capabilities.language(string)\ntesting _global.System.capabilities.cpuArchitecture(string)\ntesting _global.System.capabilities.os(string)\ntesting _global.System.capabilities.manufacturer(string)\ntesting _global.System.capabilities.isEmbeddedInAcrobat(boolean)\ntesting _global.System.capabilities.maxLevelIDC(string)\ntesting _global.System.capabilities.windowlessDisable(boolean)\ntesting _global.System.capabilities.localFileReadDisable(boolean)\ntesting _global.System.capabilities.avHardwareDisable(boolean)\ntesting _global.System.capabilities.playerType(string)\ntesting _global.System.capabilities.isDebugger(boolean)\ntesting _global.System.capabilities.hasScreenBroadcast(boolean)\ntesting _global.System.capabilities.hasScreenPlayback(boolean)\ntesting _global.System.capabilities.hasPrinting(boolean)\ntesting _global.System.capabilities.hasEmbeddedVideo(boolean)\ntesting _global.System.capabilities.hasStreamingVideo(boolean)\ntesting _global.System.capabilities.hasStreamingAudio(boolean)\ntesting _global.System.capabilities.version(string)\ntesting _global.System.capabilities.serverString(string)\ntesting _global.System.capabilities.hasAudio(boolean)\ntesting _global.System.capabilities.hasMP3(boolean)\ntesting _global.System.capabilities.hasAudioEncoder(boolean)\ntesting _global.System.capabilities.hasVideoEncoder(boolean)\ntesting _global.System.capabilities.hasTLS(boolean)\ntesting _global.System.capabilities.screenResolutionX(number)\ntesting _global.System.capabilities.screenResolutionY(number)\ntesting _global.System.capabilities.screenDPI(number)\ntesting _global.System.capabilities.screenColor(string)\ntesting _global.System.capabilities.pixelAspectRatio(number)\ntesting _global.System.capabilities.hasAccessibility(boolean)\ntesting _global.SoundCodec(object)\ntesting _global.SoundCodec.toLocaleString(function)\nTrying to construct _global.SoundCodec.toLocaleString\nObject was constructed\nTesting toLocaleString()\nTesting isPropertyEnumerable()\nTesting isPrototypeOf()\nTesting hasOwnProperty()\nTesting toString()\nTesting valueOf()\nTesting addProperty()\nTesting unwatch()\nTesting watch()\nTesting constructor()\nTesting __constructor__()\ntesting _global.SoundCodec.toLocaleString.__constructor__(undefined)\n... (1783 lines after) ..."
+    },
+    {
+      "test": "argstest-v7__fp9",
+      "subtest": "fp9",
+      "phases": {
+        "recomp": 0.0,
+        "compile": 0.668,
+        "run": 0.154
+      },
+      "num_frames": 30,
+      "lines": {
+        "actual_lines": 2061,
+        "expected_lines": 1996,
+        "matching_lines": 63
+      },
+      "duration": 0.83,
+      "status": "output_mismatch",
+      "detail": "1998 line(s) differ (actual=2061, expected=1996)",
+      "actual_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting __proto__()\nTesting constructor()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting _listeners()\ntesting _global.MovieClipLoader._listeners(undefined)\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting __proto__()\nTesting constructor()\ntesting _global.LocalConnection(function)\nTrying to construct _global.LocalConnection\nObject was constructed\nTesting isPerUser()\nTesting domain()\nTesting close()\nTesting send()\nTesting connect()\nTesting __proto__()\nTesting constructor()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.privateBytes(number)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\n... (1986 lines after) ...",
+      "expected_output": "... (25 lines before) ...\nTesting paperWidth()\nTesting paperHeight()\nTesting send()\nTesting addPage()\nTesting start()\nTesting constructor()\nTesting __constructor__()\ntesting _global.PrintJob.__constructor__(undefined)\nTesting __proto__()\ntesting _global.MovieClipLoader(function)\nTrying to construct _global.MovieClipLoader\nObject was constructed\nTesting removeListener()\nTesting addListener()\nTesting broadcastMessage()\nTesting unloadClip()\nTesting getProgress()\nTesting loadClip()\nTesting constructor()\nTesting _listeners()\ntesting _global.MovieClipLoader._listeners(undefined)\nTesting __constructor__()\ntesting _global.MovieClipLoader.__constructor__(undefined)\nTesting __proto__()\ntesting _global.textRenderer(function)\nTrying to construct _global.textRenderer\ntesting _global.flash(undefined)\ntesting _global.System(object)\ntesting _global.System.IME(object)\ntesting _global.System.IME._listeners(object)\ntesting _global.System.IME._listeners.length(number)\ntesting _global.System.IME.removeListener(function)\nTrying to construct _global.System.IME.removeListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.removeListener.__constructor__(undefined)\nTesting __proto__()\ntesting _global.System.IME.addListener(function)\nTrying to construct _global.System.IME.addListener\nObject was constructed\nTesting constructor()\nTesting __constructor__()\ntesting _global.System.IME.addListener.__constructor__(undefined)\nTesting __proto__()\ntesting _global.System.IME.broadcastMessage(function)\nTrying to construct _global.System.IME.broadcastMessage\nObject was constructed\nTesting __constructor__()\ntesting _global.System.IME.doConversion(undefined)\n... (1921 lines after) ..."
     },
     {
       "test": "array-v5",

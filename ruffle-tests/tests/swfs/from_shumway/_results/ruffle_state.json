@@ -1,8 +1,8 @@
 {
 "metadata": {
-"generated": "2026-12-25T16:45:39.292816+00:00",
+"generated": "2026-12-25T18:00:32.352167+00:00",
 "suite": "from_shumway",
-"ruffle_commit": "3901ab5e47c4b2e0d42abd686c3efa995754fad6",
+"ruffle_commit": "406411b2570d542934b45c2adad69d8db9bf4a5f",
 "tests": 229
 },
 "tests": {
@@ -22,10 +22,11 @@
 "MaskTest-2": {
 "toml": true,
 "known_failure": null,
-"image_known_failure": [
-"output"
-],
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png",
+"test.toml"
+]
 },
 "MaskTest-3": {
 "toml": true,
@@ -725,10 +726,11 @@
 "captions": {
 "toml": true,
 "known_failure": null,
-"image_known_failure": [
-"output"
-],
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png",
+"test.toml"
+]
 },
 "clipping": {
 "toml": true,
@@ -788,12 +790,10 @@
 },
 "flash_text_TextField": {
 "toml": true,
-"known_failure": "trace",
-"image_known_failure": [
-"output"
-],
+"known_failure": null,
 "output_txt": true,
 "flash_fixed": [
+"output.expected.png",
 "test.toml"
 ]
 },
@@ -989,10 +989,11 @@
 "hardwrap": {
 "toml": true,
 "known_failure": null,
-"image_known_failure": [
-"output"
-],
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png",
+"test.toml"
+]
 },
 "hitTestStyleChange": {
 "toml": true,
@@ -1091,10 +1092,11 @@
 "stylesheet": {
 "toml": true,
 "known_failure": null,
-"image_known_failure": [
-"output"
-],
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png",
+"test.toml"
+]
 },
 "targetPath1": {
 "toml": true,

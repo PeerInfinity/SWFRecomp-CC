@@ -18,7 +18,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | avm2 | 1373 | 1 | 1 | 1375 | 99.9% | 99.9% | [details](../tests/swfs/avm2/_results/results_filtered.md) |
 | fonts | 11 | 0 | 0 | 11 | 100% | 100% | [details](../tests/swfs/fonts/_results/results_filtered.md) |
 | from_avmplus | 1572 | 0 | 0 | 1572 | 100% | 100% | [details](../tests/swfs/from_avmplus/_results/results_filtered.md) |
-| from_gnash/actionscript.all | 244 | 65 | 43 | 352 | 69.3% | 87.8% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_filtered.md) |
+| from_gnash/actionscript.all | 244 | 67 | 55 | 366 | 66.7% | 85.0% | [details](../tests/swfs/from_gnash/actionscript.all/_results/results_filtered.md) |
 | from_gnash/misc-ming.all | 108 | 7 | 4 | 119 | 90.8% | 96.6% | [details](../tests/swfs/from_gnash/misc-ming.all/_results/results_filtered.md) |
 | from_gnash/misc-mtasc.all | 8 | 1 | 0 | 9 | 88.9% | 100% | [details](../tests/swfs/from_gnash/misc-mtasc.all/_results/results_filtered.md) |
 | from_gnash/misc-swfc.all | 21 | 2 | 1 | 24 | 87.5% | 95.8% | [details](../tests/swfs/from_gnash/misc-swfc.all/_results/results_filtered.md) |
@@ -33,12 +33,12 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 12 | 0 | 0 | 12 | 100% | 100% | [details](../tests/swfs/text/_results/results_filtered.md) |
 | timeline | 21 | 0 | 0 | 21 | 100% | 100% | [details](../tests/swfs/timeline/_results/results_filtered.md) |
 | visual | 157 | 0 | 0 | 157 | 100% | 100% | [details](../tests/swfs/visual/_results/results_filtered.md) |
-| **Upstream corpus** (all but regression) | **4682** | **77** | **53** | **4812** | **97.3%** | **98.9%** | |
-| **Total** (upstream + this project's own suite) | **5283** | **77** | **59** | **5419** | **97.5%** | **98.9%** | |
+| **Upstream corpus** (all but regression) | **4682** | **79** | **65** | **4826** | **97.0%** | **98.7%** | |
+| **Total** (upstream + this project's own suite) | **5283** | **79** | **71** | **5433** | **97.2%** | **98.7%** | |
 
 *Rows marked "inside" are subdirectories whose tests are already in their parent suite's row; they are listed but not added to the totals.*
 
-*50 tests ignored.*
+*36 tests ignored.*
 
 ## Line-Level Accuracy
 
@@ -49,7 +49,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | avm2 | 173,387 | 173,506 | 99.9% |
 | fonts | 1,188 | 1,188 | 100% |
 | from_avmplus | 85,970 | 85,970 | 100% |
-| from_gnash/actionscript.all | 79,245 | 82,020 | 96.6% |
+| from_gnash/actionscript.all | 85,176 | 111,793 | 76.2% |
 | from_gnash/misc-ming.all | 5,815 | 5,911 | 98.4% |
 | from_gnash/misc-mtasc.all | 230 | 231 | 99.6% |
 | from_gnash/misc-swfc.all | 639 | 660 | 96.8% |
@@ -64,7 +64,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | 979 | 979 | 100% |
 | timeline | 432 | 432 | 100% |
 | visual | 415 | 415 | 100% |
-| **Total** | **505,491** | **508,859** | **99.3%** |
+| **Total** | **511,422** | **538,632** | **94.9%** |
 
 ## Failure Breakdown
 
@@ -75,7 +75,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | avm2 | 1 | 1 |
 | fonts | - | - |
 | from_avmplus | - | - |
-| from_gnash/actionscript.all | 43 | 65 |
+| from_gnash/actionscript.all | 55 | 67 |
 | from_gnash/misc-ming.all | 4 | 7 |
 | from_gnash/misc-mtasc.all | - | 1 |
 | from_gnash/misc-swfc.all | 1 | 2 |
@@ -90,7 +90,7 @@ Pass + ruffle_matched + Fail = Total. A `ruffle_matched` row differs from the go
 | text | - | - |
 | timeline | - | - |
 | visual | - | - |
-| **Total** | **59** | **77** |
+| **Total** | **71** | **79** |
 
 ## Near-Passing Tests (≥80% line match)
 
@@ -193,11 +193,11 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 
 ### from_gnash/actionscript.all
 
-- **Pass:** 244/352 (69.3%)
-- **Ignored:** 19 tests
+- **Pass:** 244/366 (66.7%)
+- **Ignored:** 5 tests
 - **Duration:** 23m08s across 30 shards
-- **Lines:** 79,245/82,020 matching (96.6%)
-- **Avg test duration:** 3.8s — slowest: `MovieClip-v8` (51.4s)
+- **Lines:** 85,176/111,793 matching (76.2%)
+- **Avg test duration:** 3.7s — slowest: `MovieClip-v8` (51.4s)
 
 ### from_gnash/misc-ming.all
 

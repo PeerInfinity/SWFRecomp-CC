@@ -6,26 +6,26 @@
 
 **Run Duration**: 23m 9s
 
-**Filtered**: 19 tests ignored out of 371 available
+**Filtered**: 5 tests ignored out of 371 available
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Total tests | 352 |
-| Passing | **244** (69.3%) |
-| Ruffle-matched | 65 (diffs ⊆ Ruffle's against Flash) |
-| Effective pass | **309** (87.8%) |
-| Failing | 43 |
-| Total expected lines | 82020 |
-| Matching lines | 79245 (96.6%) |
-| Mismatched lines | 2775 |
+| Total tests | 366 |
+| Passing | **244** (66.7%) |
+| Ruffle-matched | 67 (diffs ⊆ Ruffle's against Flash) |
+| Effective pass | **311** (85.0%) |
+| Failing | 55 |
+| Total expected lines | 111793 |
+| Matching lines | 85176 (76.2%) |
+| Mismatched lines | 26617 |
 
 ### Failure Breakdown
 
 | Category | Count | % of Failures |
 |----------|-------|---------------|
-| Output Mismatch | 43 | 100.0% |
+| Output Mismatch | 55 | 100.0% |
 
 ## Passing Tests
 
@@ -280,7 +280,7 @@
 
 ## Ruffle-Matched Tests
 
-**65 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
+**67 tests promoted** — our diffs against Flash's `output.txt` are a proper subset of Ruffle's diffs against the same file (i.e. we are at least as good as Ruffle on every line of these tests). Each carries `known_failure = true` upstream with a sidecar `output.ruffle.txt`.
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
@@ -341,14 +341,16 @@
 | 55 | `XMLNode-v7__fp10` | 21 | 41 | 0.4s |  |
 | 56 | `XMLNode-v7__fp9` | 22 | 41 | 0.4s |  |
 | 57 | `XMLNode-v8__fp9` | 3 | 22 | 0.4s |  |
-| 58 | `flash-v8__fp9` | 4 | 5 | 0.5s |  |
-| 59 | `ops-v5__fp9` | 12 | 19 | 0.4s |  |
-| 60 | `ops-v6__fp9` | 12 | 21 | 0.4s |  |
-| 61 | `ops-v7__fp9` | 12 | 21 | 0.4s |  |
-| 62 | `setProperty-v5__fp9` | 6 | 49 | 0.3s |  |
-| 63 | `setProperty-v6__fp9` | 6 | 49 | 0.3s |  |
-| 64 | `setProperty-v7__fp9` | 6 | 49 | 0.3s |  |
-| 65 | `setProperty-v8__fp9` | 6 | 49 | 0.3s |  |
+| 58 | `argstest-v6` | 4 | 2125 | 1.8s |  |
+| 59 | `argstest-v7` | 4 | 2004 | 3.2s |  |
+| 60 | `flash-v8__fp9` | 4 | 5 | 0.5s |  |
+| 61 | `ops-v5__fp9` | 12 | 19 | 0.4s |  |
+| 62 | `ops-v6__fp9` | 12 | 21 | 0.4s |  |
+| 63 | `ops-v7__fp9` | 12 | 21 | 0.4s |  |
+| 64 | `setProperty-v5__fp9` | 6 | 49 | 0.3s |  |
+| 65 | `setProperty-v6__fp9` | 6 | 49 | 0.3s |  |
+| 66 | `setProperty-v7__fp9` | 6 | 49 | 0.3s |  |
+| 67 | `setProperty-v8__fp9` | 6 | 49 | 0.3s |  |
 
 ## Near-Passing Tests
 
@@ -413,7 +415,7 @@ No timeouts.
 
 ## All Output Mismatches
 
-**43 tests** with output mismatch, sorted by match rate (best first)
+**55 tests** with output mismatch, sorted by match rate (best first)
 
 | # | Test | Match Rate | Matching/Total | Actual | Expected | Notes |
 |---|------|------------|----------------|--------|----------|-------|
@@ -460,3 +462,15 @@ No timeouts.
 | 41 | `getvariable-v6__fp9` | 21.5% | 14/65 | 65 | 64 |  |
 | 42 | `getvariable-v7__fp9` | 21.2% | 14/66 | 66 | 64 |  |
 | 43 | `getvariable-v8__fp9` | 21.2% | 14/66 | 66 | 64 |  |
+| 44 | `argstest-v7__fp13` | 11.3% | 232/2061 | 2061 | 2060 |  |
+| 45 | `argstest-v7__fp18` | 11.3% | 232/2061 | 2061 | 2060 |  |
+| 46 | `argstest-v6__fp13` | 11.1% | 243/2192 | 2192 | 2191 |  |
+| 47 | `argstest-v6__fp18` | 11.1% | 243/2192 | 2192 | 2191 |  |
+| 48 | `argstest-v6__fp11` | 5.7% | 127/2231 | 2192 | 2231 |  |
+| 49 | `argstest-v6__fp14` | 5.7% | 127/2231 | 2192 | 2231 |  |
+| 50 | `argstest-v6__fp10` | 5.4% | 119/2192 | 2192 | 2184 |  |
+| 51 | `argstest-v6__fp9` | 3.9% | 85/2192 | 2192 | 2114 |  |
+| 52 | `argstest-v7__fp11` | 3.6% | 75/2102 | 2061 | 2102 |  |
+| 53 | `argstest-v7__fp14` | 3.6% | 75/2102 | 2061 | 2102 |  |
+| 54 | `argstest-v7__fp10` | 3.2% | 65/2061 | 2061 | 2058 |  |
+| 55 | `argstest-v7__fp9` | 3.1% | 63/2061 | 2061 | 1996 |  |
