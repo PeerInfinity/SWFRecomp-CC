@@ -11890,7 +11890,7 @@ static void morph_draw_gradient(WebGPURenderContext* ctx, const float* xy, u32 n
 		stops[i] = s;
 	}
 	gradient_ramp_build(stops, stop_n, linear ? GRADIENT_RAMP_LINEAR : GRADIENT_RAMP_SRGB, GRADIENT_RAMP_TRUNC, ramp);
-	morph_matrix(p + 4, p + 10, ratio, m);
+	morph_matrix(p + 4, p + 10, ratio, 0, m);
 	const float fwd[16] = { (float) m[0], (float) m[1], 0, 0, (float) m[2], (float) m[3], 0, 0, 0, 0, 1, 0,
 	                        (float) m[4], (float) m[5], 0, 1 };
 	render_webgpu_draw_gradient_tris(ctx, xy, n, (u8) p[0], (u8) spread, (u8) linear, (float) (morph_lerp(p[2], p[3], ratio) / 256.0),
@@ -11956,7 +11956,7 @@ int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, co
 		else
 		{
 			double mat[6];
-			morph_matrix(p + 1, p + 7, ratio, mat);
+			morph_matrix(p + 1, p + 7, ratio, 1, mat);
 			morph_draw_bitmap(ctx, xy, count, (u32) p[0], d[6] + m.bitmap_base, mat, transform_id, cxform_id);
 		}
 	}

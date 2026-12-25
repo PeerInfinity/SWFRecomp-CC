@@ -2629,11 +2629,12 @@ The goldens of gnash `misc-ming.all/KeyEventOrder` and `DefineTextTest` are Flas
 
 - **Points:** Flash takes both ends through the object's matrix, without its translation, and rounds them to whole device units (1 px at LOW, 1/4 px at HIGH, ties to even). It interpolates those units and rounds half up. Squares with left edges at 17 to 23 and 77 to 83 twips all lie at 3 px at the ratio 1/2 (LOW).
 - **A line that is a curve at the other end** has the middle of its two rounded points, rounded down, as its control point.
-- **Stroke widths, gradient stops, colours, focal point:** interpolated and rounded to whole numbers. **Matrices of gradients and bitmaps: not rounded.** The ratio is always `ratio / 65536`, so 65535 is just short of the end; only a matrix shows that.
+- **Stroke widths, gradient stops, colours, focal point:** interpolated and rounded to whole numbers. **Matrices of gradients and bitmaps: not rounded**, except the place (tx, ty) of a bitmap, which goes to a whole twip. The ratio is always `ratio / 65536`, so 65535 is just short of the end; only a matrix shows that.
 - **Mitres** are not cut at the limit of a DefineMorphShape2 line. Seen up to 3.8 with a limit of 3; longer ones were not tried.
 - **Ruffle** rounds the interpolated point to whole twips and cuts the colour (`morph_shape.rs`).
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-3-captures/morph/`: `regression/avm1_morph_ties_*` exact; `avm1_morph_paints_low` 10 channels off, 2,587 with whole twips; `avm1_morph_shapes_low` 45 channels off by more than 2, 1,368 with whole twips.
 - **Unverified:** why a crossing at exactly half a px goes up in the SWF 8 captures and to the even px in the SWF 15 ones (`render_webgpu.c` `lqs_morph`).
+
 ## s33 Bitmap levels above their alpha, and the colours of a PNG in a JPEG tag (2026-12-25)
 
 Flash keeps a bitmap's colours multiplied by alpha. `DefineBitsLossless2` can hold a level above its alpha, and Flash does not correct it. What Ruffle does was not run, and is unknown but where it is named.

@@ -182,11 +182,17 @@ static int morph_run_path(const float (*rows)[3], unsigned n, int stroke, int id
 }
 
 // A matrix a, b, c, d (16.16), tx, ty (twips) of morph_paint_data. Unlike the rest it is NOT
-// rounded, and at the ratio 65535 it is 1/65536 short of its end: a row of
-// regression/avm1_morph_paints_low is then exact, else up to 2 levels off.
-static void morph_matrix(const int* start, const int* end, unsigned ratio, double m[6])
+// rounded, and at the ratio 65535 it is 1/65536 short of its end. Only the place of a bitmap
+// (`bitmap`) goes to a whole twip. That fits all pictures of Flash Player 32 at once:
+// regression/avm*_morph_paints_* (25 outliers at LOW with all six rounded, 2 with none) and the
+// morphs in avm*_gradient_after_bitmap_* and avm*_child_bitmap_fill_* (36 and 113 with none).
+static void morph_matrix(const int* start, const int* end, unsigned ratio, int bitmap, double m[6])
 {
-	for (int i = 0; i < 6; i++) m[i] = (start[i] + ((double) end[i] - start[i]) * (ratio / 65536.0)) / (i < 4 ? 65536.0 : 1.0);
+	for (int i = 0; i < 6; i++)
+	{
+		const double v = start[i] + ((double) end[i] - start[i]) * (ratio / 65536.0);
+		m[i] = i < 4 ? v / 65536.0 : bitmap ? floor(v + 0.5) : v;
+	}
 }
 
 static void morph_color(int start, int end, unsigned ratio, unsigned char out[4])

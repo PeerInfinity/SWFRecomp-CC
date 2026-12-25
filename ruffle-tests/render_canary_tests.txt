@@ -1122,3 +1122,4 @@ regression/avm1_translucent_bitmap_low              # exact                     
 regression/avm2_translucent_bitmap_high             # levels above alpha, HIGH     1 cmp
 regression/avm2_child_bitmap_fill_high              # enlarged, turned, smoothed   1 cmp
 regression/avm1_morph_gradient_spread_high          # spread, matrix at 1/2        1 cmp
+regression/avm2_invisible_paint_low                 # nothing at alpha 0, LOW      1 cmp
