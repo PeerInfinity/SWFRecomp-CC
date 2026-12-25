@@ -41,7 +41,7 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
 
 Every entry has an upstream report, a self-contained write-up for the Ruffle developers (test, Ruffle's golden, the
 FP32 capture, the diff, the capture method): see the **[upstream reports index](../upstream-reports/README.md)**, which
-also lists all 149 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
+also lists all 152 `fixes.json` entries one by one. **After editing `fixes.json`, re-run `python3 scripts/generate_upstream_reports.py`:**
 `python3 ruffle-tests/apply_flash_fixes.py --check` enforces the coverage (it exits 1 while an entry's test has no
 report, a report outlives its entry, or the index counts disagree; no download needed), and the weekly full CI run
 reports any drift from a fresh generation in its job summary. The table below groups entries by batch and is not exhaustive;
@@ -87,6 +87,7 @@ reports any drift from a fresh generation in its job summary. The table below gr
 | gnash `Stage-v6..8` | `output.fp32.txt`, `test.toml` | 2026-12-24 | s28 trace-provenance `Stage-v*.r1.txt` (Linux); rule confirmed by s32 `w2-avm1-media/oracle/stage_fullscreen` | `mock_screen_size`; 3 × `ruffle_matched` → pass (ruling of the maintainer, 2026-12-24). The upstream recording is kept beside the fix as `output.recorded-on-another-host.txt` | [index](../upstream-reports/README.md) |
 | `avm1/asnative_instrument` | `output.txt` | 2026-12-24 | s28 trace-provenance `asnative_instrument.r1.txt` (Linux) | no camera or microphone on our host. `ruffle_matched` → pass (ruling of the maintainer, 2026-12-24) | [index](../upstream-reports/README.md) |
 | `mixed_avm/avm2_loads_avm1` | `output.txt` | 2026-12-24 | s32 `w2-avm2-loaders` (4 Linux and 3 Windows runs, identical; the mouse click on Linux) | the loaded movie's first script runs after `complete`. pass → pass, with the runtime change of the same slot | [avm2_loads_avm1](../upstream-reports/mixed_avm/avm2_loads_avm1.md) |
+| `visual/filters/glow_pass_scaling`, `displacement_map_through_filters`, `blur_pass_scaling` | `output.expected.png` | 2026-12-24 | s32 `w2-filters` (Linux == Windows, quality low) | pass → pass; ours equals Flash exactly | [index](../upstream-reports/README.md) |
 | gnash `getvariable-v6..8` | `output.fp10.txt` | 2026-12-24 | FP32, Linux (s28) == Windows (s32 `wave-1-captures/w2-avm1-paths/`) | one or two debug lines more than Flash 10 printed; stays pass (ruling of the maintainer, 2026-12-24) | [index](../upstream-reports/README.md) |
 | gnash `path_format_test` | `output.txt` | 2026-12-24 | FP32, Linux (s28) == Windows (s32, same folder) | one debug line missing from the golden; stays pass | [path_format_test](../upstream-reports/from_gnash/misc-ming.all/path_format_test.md) |
 

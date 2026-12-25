@@ -1,9 +1,8 @@
 num_frames = 3
 
 # s28 w2-filter-residuals-land: golden = FP32 LNX draw() capture (was the Ruffle
-# exporter 0ddd12b6a). Flash-exact at tolerance 2: the fractional DropShadow
-# offset is read bilinearly (tag.c filter_shadow_offset_px); the +-2 left are
-# display-blur levels (Ruffle's scaled-pass GPU kernel vs Flash's floored box).
+# exporter 0ddd12b6a). Within one level: the fractional DropShadow offset is
+# read bilinearly (tag.c filter_shadow_offset_px) from Flash's floored box blur.
 [image_comparisons.output]
-tolerance = 2
+tolerance = 1
 max_outliers = 0

@@ -22880,12 +22880,8 @@ static int avm2_filter_renderable(const Avm2FilterVal* f)
 // pixels, rather than multiplying by stage_scale and hoping the letterbox
 // margin is zero.
 //
-// The origin is rounded to the nearest texel because the shader addresses the
-// layer with textureLoad. Ruffle's cache texture starts exactly at a fractional
-// bounds.x_min; ours can only start at a texel boundary, so an object at a
-// fractional stage position is up to half a pixel off. Every displacement row
-// in the corpus places its objects at integer coordinates, where the two agree
-// exactly.
+// The rect is in whole texels because the shader addresses the layer with
+// textureLoad.
 static int avm2_filter_screen_rect(Avm2Context* ctx, Avm2Object* obj,
                                    const Mat* world, float out[4])
 {
@@ -22916,10 +22912,16 @@ static int avm2_filter_screen_rect(Avm2Context* ctx, Avm2Object* obj,
 			if (py > py_max) py_max = py;
 		}
 	}
-	out[0] = floorf((float) px_min + 0.5f);
-	out[1] = floorf((float) py_min + 0.5f);
-	out[2] = ceilf((float) (px_max - px_min));
-	out[3] = ceilf((float) (py_max - py_min));
+	// Whole pixels around the bounds, and one more past a fractional right or
+	// bottom edge: Flash Player 32, visual/filters/displacement_map, an object
+	// over -0.5..206.5 x 499.5..685.45 has the source -1..208 x 499..687.
+	const double lo[2] = { px_min, py_min }, hi[2] = { px_max, py_max };
+	for (int i = 0; i < 2; i++)
+	{
+		const double a = floor(lo[i] + 1e-4), b = ceil(hi[i] - 1e-4);
+		out[i] = (float) a;
+		out[i + 2] = (float) (b - a + (b - hi[i] > 1e-4 ? 1.0 : 0.0));
+	}
 	return (out[2] >= 1.0f && out[3] >= 1.0f);
 }
 
@@ -23109,7 +23111,7 @@ static void avm2_filter_one_in_place(Avm2Context* ctx, const Avm2FilterVal* f)
 	float cg = (float) ((f->color >> 8) & 0xFF) / 255.0f;
 	float cb = (float) (f->color & 0xFF) / 255.0f;
 	float ca = (float) f->alpha / 255.0f;
-	renderer_set_blur_exact(context, is_blur);   // s27 prototype
+	renderer_set_blur_invert(context, (is_shadow || is_glow) && f->inner);
 	renderer_run_blur(context,
 		avm2_filter_fixed16(f->blur_x), avm2_filter_fixed16(f->blur_y),
 		f->quality, 1.0f, cr, cg, cb, ca, 0);
@@ -23129,7 +23131,7 @@ static void avm2_filter_one_in_place(Avm2Context* ctx, const Avm2FilterVal* f)
 	float uvx = fit_x / ((float) context->width * vs);
 	float uvy = fit_y / ((float) context->height * vs);
 	float du, dv;
-	if (is_bevel) { du = floorf(xd + 0.5f) * uvx; dv = floorf(yd + 0.5f) * uvy; }
+	if (is_bevel) { float o[2]; renderer_bevel_offset(angle_rad, dist_px * vs, o); du = o[0] * uvx; dv = o[1] * uvy; }
 	else { du = xd * uvx; dv = yd * uvy; }   // s28: fractional, bilinear (Flash)
 	float strength = avm2_filter_fixed8(f->strength);
 	if (is_bevel)
@@ -23164,10 +23166,26 @@ static void avm2_filter_layer_in_place(Avm2Context* ctx,
 static Avm2Object* g_avm2_lga_strip;
 static int avm2_lga_split(const Avm2Cx* parent_cx, const Avm2DisplayObjectExt* ext,
                           Avm2Cx* stripped_parent, float* ga, float* go);
+static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
+                                            Avm2DisplayObjectExt* ext,
+                                            const Mat* parent_world, double parent_alpha,
+                                            const Avm2Cx* parent_cx);
 static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
                                  Avm2DisplayObjectExt* ext,
                                  const Mat* parent_world, double parent_alpha,
                                  const Avm2Cx* parent_cx)
+{
+	// Sets its own surface once it has snapped the object.
+	const FilterSurface none = { 0, 0, 0 };
+	const FilterSurface outer = renderer_filter_surface(none);
+	avm2_render_filtered_in_surface(ctx, obj, ext, parent_world, parent_alpha, parent_cx);
+	renderer_filter_surface(outer);
+}
+
+static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
+                                            Avm2DisplayObjectExt* ext,
+                                            const Mat* parent_world, double parent_alpha,
+                                            const Avm2Cx* parent_cx)
 {
 	const Avm2FilterVal* list[AVM2_RENDER_MAX_FILTERS];
 	uint32_t n = 0;
@@ -23186,6 +23204,21 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 	// integer, so on our device-aligned stage-sized filter layer this source
 	// translation is the whole effect (see tag.c cab_snap_delta).
 	Mat snapped_world = *parent_world;
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	{
+		// Flash LOW: the object's own translation, rounded to whole px (tag.c
+		// cab_snap_delta), and the raster in the bitmap's own frame.
+		Mat own = ext_matrix(ext);
+		Mat w = mat_mul(parent_world, &own);
+		const double q = 20.0 / (context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0);
+		const double x = w.tx / q, y = w.ty / q;
+		const double X = fabs(x - floor(x) - 0.5) < 1.0 / 1024.0 ? 2.0 * floor(floor(x) / 2.0 + 0.5) : floor(x + 0.5);
+		const double Y = fabs(y - floor(y) - 0.5) < 1.0 / 1024.0 ? 2.0 * floor(floor(y) / 2.0 + 0.5) : floor(y + 0.5);
+		snapped_world.tx += X * q - w.tx;
+		snapped_world.ty += Y * q - w.ty;
+		renderer_filter_surface(renderer_filter_surface_at(X, Y));
+	}
+#else
 	{
 		Mat own = avm2_drawn_matrix(obj, ext);
 		Mat w = mat_mul(parent_world, &own);
@@ -23205,6 +23238,7 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 			snapped_world.ty += (round(ypx + oy) - oy - ypx) * 20.0 / vs;
 		}
 	}
+#endif
 	parent_world = &snapped_world;
 
 	if (n == 0)
@@ -23295,7 +23329,12 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 	// render_filtered_object. Snapshot it inside the loop and let the shader
 	// composite.
 	int chained = (n > 1);
-	if (chained)
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	const int one_blit = 1;   // LOW: one composite, in whole levels (tag.c)
+#else
+	const int one_blit = 0;
+#endif
+	if (chained || one_blit)
 	{
 		needs_source_tex = 1;
 		draw_source_after = 0;
@@ -23407,7 +23446,8 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 		// composition shader instead (inner needs the RAW blurred alpha).
 		// (Non-final composed filters never reach here: they took the
 		// in-place arm above.)
-		renderer_set_blur_exact(context, f_is_blur);   // s27 prototype
+		renderer_set_blur_invert(context, (f->kind == AVM2_FILTER_DROP_SHADOW
+			|| f->kind == AVM2_FILTER_GLOW) && f->inner);
 		renderer_run_blur(context,
 			avm2_filter_fixed16(f->blur_x), avm2_filter_fixed16(f->blur_y),
 			f->quality, 1.0f,
@@ -23417,7 +23457,7 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 			(float) f->alpha / 255.0f, 0);
 	}
 
-	renderer_resume_pass(context);
+	renderer_resume_pass_filtered(context);
 
 	if (group)
 	{
@@ -23454,7 +23494,7 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 		float xd = cosf(angle_rad) * dist_px * vs, yd = sinf(angle_rad) * dist_px * vs;
 		float uvx = fit_x / ((float) context->width * vs);
 		float uvy = fit_y / ((float) context->height * vs);
-		if (is_bevel) { du = floorf(xd + 0.5f) * uvx; dv = floorf(yd + 0.5f) * uvy; }
+		if (is_bevel) { float o[2]; renderer_bevel_offset(angle_rad, dist_px * vs, o); du = o[0] * uvx; dv = o[1] * uvy; }
 		else { du = xd * uvx; dv = yd * uvy; }   // s28: fractional, bilinear (Flash)
 		if (shadow_pre_shifted) { du = -shadow_frac_x * uvx; dv = -shadow_frac_y * uvy; }
 	}

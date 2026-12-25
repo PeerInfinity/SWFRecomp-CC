@@ -2318,3 +2318,21 @@ Ruffle paints no object turned out of the stage plane, so all of this differs. *
 - **The size of a turned object that is off the stage** is its flat size (trace line 20).
 - **`BitmapData.draw`** ignores the drawn object's own turn but still takes it through the flat bitmap, which softens it (14); a turned child is seen from the middle of
   the BitmapData, 55 degrees across its width (15).
+## s32 Display filters: Flash works in whole levels, Ruffle in floats (s32 w2-filters, 2026-12-24)
+
+Captures: Flash Player 32, Linux and Windows, at each test's own quality:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/wave-2-prep/filters-gradients/visual__filters__<test>.<quality>.{lnx,win}.png`.
+**Decision for all:** match Flash. Prune criterion: Ruffle's picture of the named row equals the capture.
+
+- **Blur** (`blur_pass_scaling`, `glow_pass_scaling`): each pass is `floor(sum / size)`, every X pass before the first Y pass, the size kept to 6
+  significant bits. Ruffle samples linearly between texels. Its goldens are up to 2 levels (73,140 channels) and 100 levels (280 channels) off
+  Flash, and Linux equals Windows on both rows.
+- **Displacement** (`displacement_map_through_filters`, `displacement_map`): the source is read bilinearly at 1/256 px with each weight floored to
+  8 bits, alpha included, so an opaque source comes out at alpha 253 to 255. Outside the map nothing moves (Ruffle moves by half a level). Mode
+  `color` colours each tap outside the source, and paints a band of half the scale around it; mode `ignore` gives up one axis at a time. The first
+  row's golden is 3,600 channels (up to 2 levels) off Flash; Linux equals Windows.
+- **Glow, drop shadow and bevel** (`glow_with_alpha_strength`, `bevel*`): the colour is multiplied by its alpha, then by the amount, each rounded to a level;
+  the outer composite floors. An inner glow blurs the inverted alpha. A bevel reads the blurred alpha at 1/256 px.
+- **A filtered object at quality LOW** (`drop_shadow_angles`) is rasterised in its own bitmap, placed at its translation rounded to whole pixels, ties
+  to even, and laid over the stage with `src + (dst * (256 - alpha) >> 8)` (`from_shumway/acid/acid-filter`).
+- **A group alpha on a filtered bitmap** is `c * floor(256 * alpha) >> 8` (`empty_child_filter_bounds`; its golden is Flash's).

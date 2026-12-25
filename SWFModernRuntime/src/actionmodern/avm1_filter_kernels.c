@@ -25,7 +25,6 @@
 #include <actionmodern/avm1_filter_kernels.h>
 
 #define AVM2_BITMAP_KERNELS_ONLY 1
-#define DM_SAMPLE_ROUND 1e-6   // truncate (see dm_sample_repeat)
 #define avm2_alloc avm1_fk_alloc
 
 #if defined(__GNUC__) || defined(__clang__)

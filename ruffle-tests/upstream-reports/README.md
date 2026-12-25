@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 2 that Ruffle already knows about. The other 141 are not worth filing one by one: 71 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 70 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 2 that Ruffle already knows about. The other 144 are not worth filing one by one: 71 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 73 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -23,16 +23,16 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 ## The rest, by kind
 
 - **Host-dependent or trivial** (71): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
-- **Image** (70): pixel goldens that FP32 renders differently. They are judged separately from trace output.
+- **Image** (73): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**146 reports:**
-- 132 tests with a `flash_fixes` correction (149 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+**149 reports:**
+- 135 tests with a `flash_fixes` correction (152 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
 - 12 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 30, image 70, image/toml 1, nondeterministic 2, toml/trace 5, trace 38. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
+By kind: config 30, image 73, image/toml 1, nondeterministic 2, toml/trace 5, trace 38. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -159,8 +159,11 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `visual/drawing_api/cursor` | image | image | flash_fixes ×1 | 798 ch over tol 0 (max Δ 255) |  | [report](visual/drawing_api/cursor.md) |
 | `visual/drawing_api/drawing_order` | image | image | flash_fixes ×1 | 11,831 ch over tol 0 (max Δ 255) |  | [report](visual/drawing_api/drawing_order.md) |
 | `visual/drawing_api/gradient_focal_point` | image | image | flash_fixes ×1 | 28,805 ch over tol 13 (max Δ 232) |  | [report](visual/drawing_api/gradient_focal_point.md) |
+| `visual/filters/blur_pass_scaling` | image | image | flash_fixes ×1 | 0 ch over tol 3 (max Δ 2) |  | [report](visual/filters/blur_pass_scaling.md) |
 | `visual/filters/blur_quality` | image | image | flash_fixes ×1 | 205,332 ch over tol 6 (max Δ 9) |  | [report](visual/filters/blur_quality.md) |
 | `visual/filters/color_matrix` | image | image | flash_fixes ×1 | 16,717 ch over tol 0 (max Δ 255) |  | [report](visual/filters/color_matrix.md) |
+| `visual/filters/displacement_map_through_filters` | image | image | flash_fixes ×1 | 0 ch over tol 4 (max Δ 2) |  | [report](visual/filters/displacement_map_through_filters.md) |
+| `visual/filters/glow_pass_scaling` | image | image | flash_fixes ×1 | 0 ch over tol 100 (max Δ 100) |  | [report](visual/filters/glow_pass_scaling.md) |
 | `visual/fonts/glyph` | image | image | flash_fixes ×1 | 1,656 ch over tol 0 (max Δ 255) |  | [report](visual/fonts/glyph.md) |
 | `visual/opaque_background` | image | image | flash_fixes ×1 | 6,248 ch over tol 1 (max Δ 255) |  | [report](visual/opaque_background.md) |
 | `visual/simple_shapes/gradients/focal_radial` | image | image | flash_fixes ×1 | 10,366 ch over tol 13 (max Δ 204) |  | [report](visual/simple_shapes/gradients/focal_radial.md) |
@@ -191,7 +194,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 149 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 152 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -344,3 +347,6 @@ All 149 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 147 | `from_gnash/misc-ming.all/path_format_test` | `output.txt` | trace | 2026-12-24 | [report](from_gnash/misc-ming.all/path_format_test.md) |
 | 148 | `avm1/asnative_instrument` | `output.txt` | trace | 2026-12-24 | [report](avm1/asnative_instrument.md) |
 | 149 | `mixed_avm/avm2_loads_avm1` | `output.txt` | trace | 2026-12-24 | [report](mixed_avm/avm2_loads_avm1.md) |
+| 150 | `visual/filters/glow_pass_scaling` | `output.expected.png` | image | 2026-12-24 | [report](visual/filters/glow_pass_scaling.md) |
+| 151 | `visual/filters/displacement_map_through_filters` | `output.expected.png` | image | 2026-12-24 | [report](visual/filters/displacement_map_through_filters.md) |
+| 152 | `visual/filters/blur_pass_scaling` | `output.expected.png` | image | 2026-12-24 | [report](visual/filters/blur_pass_scaling.md) |

@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 149,
+ "fixes_entries": 152,
  "reports": [
   {
    "test": "avm1/asnative_instrument",
@@ -939,6 +939,14 @@
    "fixes_entries": 1
   },
   {
+   "test": "visual/filters/blur_pass_scaling",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/blur_pass_scaling.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/filters/blur_quality",
    "source": "flash_fixes",
    "kind": "image",
@@ -952,6 +960,22 @@
    "kind": "image",
    "strength": "image",
    "report": "visual/filters/color_matrix.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/displacement_map_through_filters",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/displacement_map_through_filters.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/glow_pass_scaling",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/glow_pass_scaling.md",
    "fixes_entries": 1
   },
   {

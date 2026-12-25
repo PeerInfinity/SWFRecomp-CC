@@ -1,10 +1,8 @@
 num_frames = 1
 
 # s28 w2-filter-residuals-land: golden = FP32 LNX draw() capture (was the Ruffle
-# exporter 0ddd12b6a). Case D (DropShadow 8 px @ 45 deg under _alpha 50,
-# (43,173)-(168,253)) is Flash-exact (max 1) with the bilinear fractional
-# shadow offset. BUDGETED residual: case E, the display BevelFilter (GPU
-# nearest offset + float composite; 2380 channels, max 56) and display-blur
-# levels in A / B / D (max 3).
+# exporter 0ddd12b6a). Every case is within one level (54 channels): the display
+# passes run Flash's integer arithmetic (render_webgpu.c blur_wgsl, compose_wgsl).
 [image_comparisons.output]
-checks = [{ tolerance = 1, max_outliers = 12200 }, { tolerance = 3, max_outliers = 2400 }]
+tolerance = 1
+max_outliers = 0

@@ -3699,20 +3699,12 @@ static uint32_t color_matrix_pixel(uint32_t straight, const float* m)
 	return CMK(out[0], out[1], out[2], out[3]);
 }
 
-// DisplacementMapFilter, on the CPU — the same pass as ruffle's
-// render/wgpu/shaders/filter/displacement_map.wgsl at viewscale 1 (applyFilter
-// carries no stage scale; *_scales_with_screen is the render-time route, which
-// does not exist for AVM2 objects at all — w1 gfx-displace report §1.3).
+// DisplacementMapFilter, on the CPU: the arithmetic of render_webgpu.c
+// displace_wgsl at viewscale 1 (applyFilter carries no stage scale).
 //
-// Conventions, straight from the shader plus FilterSource::vertices():
-//   * uv interpolates across the SOURCE RECT inside the WHOLE source texture,
-//     so source_pos = uv * source_size is the ABSOLUTE source pixel, +0.5 for
-//     the fragment centre;
-//   * the map is sampled NEAREST + ClampToEdge, and a map_uv outside 0..1 reads
-//     the neutral vec4(0.5) = 127.5 — half a level, not 128, and at scale 200
-//     that half level is a real -0.39 px shift;
-//   * the displaced coordinate is sampled BILINEAR with REPEAT over the whole
-//     source texture ("0 wrap is already taken care of by the sampler");
+//   * a pixel outside the map is not displaced (Flash Player 32,
+//     visual/filters/displacement_map_through_applyFilter: the source is one
+//     row taller than its map);
 //   * channels are read AS STORED, i.e. premultiplied. Ruffle's BitmapData
 //     textures are premultiplied too, so un-multiplying here would diverge.
 static double dm_component(uint32_t c, uint32_t comp)
@@ -3738,43 +3730,35 @@ static int dm_clampi(int v, int n)
 	return v < 0 ? 0 : (v >= n ? n - 1 : v);
 }
 
-// Bilinear + Repeat sample of `bd` at pixel-space (px, py), rounded the way an
-// Rgba8Unorm render target rounds the shader's f32 output. AVM1's kernels build
-// (avm1_filter_kernels.c) truncates instead, which is what FP32 does there
-// (regression/avm1_flash_misc_capture `map ok`); AVM2 has no capture yet.
-#ifndef DM_SAMPLE_ROUND
-#define DM_SAMPLE_ROUND 0.5
-#endif
-static uint32_t dm_sample_repeat(Avm2BitmapDataExt* bd, double px, double py)
+// Flash's bilinear tap at (qx, qy), in 1/256 px: each weight tx * ty is floored
+// to 8 bits and so is the sum, for every premultiplied channel (so an opaque
+// source can come out at alpha 253). Flash Player 32: no channel of
+// visual/filters/displacement_map_through_applyFilter differs. In mode "color" a
+// tap outside the source is `outside`; "clamp" clamps it; the others wrap.
+static uint32_t dm_sample(Avm2BitmapDataExt* bd, int64_t qx, int64_t qy,
+                          int mode, uint32_t outside)
 {
 	int w = (int) bd->width, h = (int) bd->height;
-	double fx = px - 0.5, fy = py - 0.5;
-	double x0f = floor(fx), y0f = floor(fy);
-	double tx = fx - x0f, ty = fy - y0f;
-	int x0 = dm_wrap((int) x0f, w), x1 = dm_wrap((int) x0f + 1, w);
-	int y0 = dm_wrap((int) y0f, h), y1 = dm_wrap((int) y0f + 1, h);
-	uint32_t c00 = bd_get_raw(bd, (uint32_t) x0, (uint32_t) y0);
-	uint32_t c10 = bd_get_raw(bd, (uint32_t) x1, (uint32_t) y0);
-	uint32_t c01 = bd_get_raw(bd, (uint32_t) x0, (uint32_t) y1);
-	uint32_t c11 = bd_get_raw(bd, (uint32_t) x1, (uint32_t) y1);
-	uint32_t out[4];
-	for (int i = 0; i < 4; i++)
+	int ix = (int) floor((double) qx / 256.0), iy = (int) floor((double) qy / 256.0);
+	uint32_t tx = (uint32_t) (qx - (int64_t) ix * 256), ty = (uint32_t) (qy - (int64_t) iy * 256);
+	uint32_t sum[4] = { 0, 0, 0, 0 };
+	for (int k = 0; k < 4; k++)
 	{
-		int sh = 24 - i * 8;              // A, R, G, B
-		double a = (double) ((c00 >> sh) & 0xFF), b = (double) ((c10 >> sh) & 0xFF);
-		double c = (double) ((c01 >> sh) & 0xFF), d = (double) ((c11 >> sh) & 0xFF);
-		double top = a + (b - a) * tx, bot = c + (d - c) * tx;
-		double v = floor(top + (bot - top) * ty + DM_SAMPLE_ROUND);
-		if (!(v > 0.0)) v = 0.0;
-		if (v > 255.0) v = 255.0;
-		out[i] = (uint32_t) v;
+		int x = ix + (k & 1), y = iy + (k >> 1);
+		uint32_t wt = (((k & 1) ? tx : 256 - tx) * ((k >> 1) ? ty : 256 - ty)) >> 8;
+		uint32_t c;
+		if (mode == 3 && (x < 0 || y < 0 || x >= w || y >= h)) c = outside;
+		else
+		{
+			x = mode == 1 ? dm_clampi(x, w) : dm_wrap(x, w);
+			y = mode == 1 ? dm_clampi(y, h) : dm_wrap(y, h);
+			c = bd_get_raw(bd, (uint32_t) x, (uint32_t) y);
+		}
+		for (int i = 0; i < 4; i++) sum[i] += ((c >> (24 - i * 8)) & 0xFF) * wt;
 	}
-	return CMK(out[1], out[2], out[3], out[0]);
+	return CMK(sum[1] >> 8, sum[2] >> 8, sum[3] >> 8, sum[0] >> 8);
 }
 
-// Displace `region` of `src` into a freshly allocated region-sized buffer of
-// premultiplied pixels. NULL when the filter cannot run (no map bitmap), which
-// ruffle treats as "filter unsupported" -> the destination is left alone.
 static uint32_t* bd_displace_source_region(Avm2Context* ctx, Avm2BitmapDataExt* src,
                                            const PixelRegion* region,
                                            const Avm2FilterVal* f,
@@ -3785,7 +3769,7 @@ static uint32_t* bd_displace_source_region(Avm2Context* ctx, Avm2BitmapDataExt* 
 	if (map->width == 0 || map->height == 0) return NULL;
 	size_t n = (size_t) rw * (size_t) rh;
 	uint32_t* out = (uint32_t*) avm2_alloc(ctx, (uint32_t) (n * sizeof(uint32_t)));
-	double sw = (double) src->width, sh = (double) src->height;
+	int64_t sw = (int64_t) src->width, sh = (int64_t) src->height;
 	uint32_t mode_color = premul(CMK(CR(f->color), CG(f->color), CB(f->color),
 	                                 f->alpha), 1);
 	for (int y = 0; y < rh; y++)
@@ -3799,7 +3783,7 @@ static uint32_t* bd_displace_source_region(Avm2Context* ctx, Avm2BitmapDataExt* 
 			double cvx, cvy;
 			if (mu < 0.0 || mu > 1.0 || mv < 0.0 || mv > 1.0)
 			{
-				cvx = cvy = 127.5;                       // vec4(0.5) * 255
+				cvx = cvy = 128.0;                       // no displacement
 			}
 			else
 			{
@@ -3811,22 +3795,17 @@ static uint32_t* bd_displace_source_region(Avm2Context* ctx, Avm2BitmapDataExt* 
 				cvx = dm_component(mc, f->comp_x);
 				cvy = dm_component(mc, f->comp_y);
 			}
-			double ddx = spx + (cvx - 128.0) * (double) f->scale_x / 256.0;
-			double ddy = spy + (cvy - 128.0) * (double) f->scale_y / 256.0;
-			double ux = ddx / sw, uy = ddy / sh;
-			int oob = (ux < 0.0 || ux > 1.0 || uy < 0.0 || uy > 1.0);
-			if (f->dm_mode == 1)                          // clamp
+			const int64_t cx = (int64_t) (region->x_min + (uint32_t) x) * 256;
+			const int64_t cy = (int64_t) (region->y_min + (uint32_t) y) * 256;
+			int64_t qx = cx + (int64_t) floor((cvx - 128.0) * (double) f->scale_x + 0.5);
+			int64_t qy = cy + (int64_t) floor((cvy - 128.0) * (double) f->scale_y + 0.5);
+			if (f->dm_mode == 2)                          // ignore, axis by axis
 			{
-				if (ux < 0.0) ux = 0.0; else if (ux > 1.0) ux = 1.0;
-				if (uy < 0.0) uy = 0.0; else if (uy > 1.0) uy = 1.0;
-			}
-			else if (f->dm_mode == 2 && oob)              // ignore
-			{
-				ux = spx / sw; uy = spy / sh;
+				if (qx < 0 || qx >= sw * 256) qx = cx;
+				if (qy < 0 || qy >= sh * 256) qy = cy;
 			}
 			out[(size_t) y * (size_t) rw + (size_t) x] =
-				(f->dm_mode == 3 && oob) ? mode_color
-				                         : dm_sample_repeat(src, ux * sw, uy * sh);
+				dm_sample(src, qx, qy, (int) f->dm_mode, mode_color);
 		}
 	}
 	return out;
@@ -4271,16 +4250,18 @@ static uint32_t fb_mul_grad(uint32_t c, uint32_t a)
 //   * knockout drops the source term; inner knockout is glow * da.
 // `composite` = 0 (DropShadow hideObject) writes the glow alone (inner: the
 // glow clipped to the source alpha).
+// pmul == NULL: cc is premultiplied already (fb_ink).
 static uint32_t fb_glow_composite(const Avm2FilterVal* f, const uint32_t cc[3],
                                   uint32_t ga, uint32_t dr, int composite,
                                   uint32_t (*pmul)(uint32_t, uint32_t))
 {
 	uint32_t d[4] = { CA(dr), CR(dr), CG(dr), CB(dr) };
 	uint32_t o[4];
+#define FB_INK(i) (pmul != NULL ? pmul(cc[i], ga) : cc[i])
 	if (f->on_top)
 	{
 		o[0] = ga;
-		for (int i = 0; i < 3; i++) o[i + 1] = pmul(cc[i], ga);
+		for (int i = 0; i < 3; i++) o[i + 1] = FB_INK(i);
 		if (!f->knockout && composite)
 		{
 			for (int i = 0; i < 4; i++) o[i] += (d[i] * (256u - ga)) >> 8;
@@ -4293,7 +4274,7 @@ static uint32_t fb_glow_composite(const Avm2FilterVal* f, const uint32_t cc[3],
 		{
 			uint32_t gA = fb_mul8(ga, d[0]);
 			o[0] = gA;
-			for (int i = 0; i < 3; i++) o[i + 1] = pmul(cc[i], gA);
+			for (int i = 0; i < 3; i++) o[i + 1] = pmul != NULL ? pmul(cc[i], gA) : fb_mul8(cc[i], d[0]);
 		}
 		else
 		{
@@ -4302,7 +4283,7 @@ static uint32_t fb_glow_composite(const Avm2FilterVal* f, const uint32_t cc[3],
 			o[0] = d[0];
 			for (int i = 0; i < 3; i++)
 			{
-				uint32_t v = (pmul(cc[i], ga) * 256u + sc[i] * (256u - ga)) >> 8;
+				uint32_t v = (FB_INK(i) * 256u + sc[i] * (256u - ga)) >> 8;
 				if (v > 255u) v = 255u;
 				o[i + 1] = fb_mul8(v, d[0]);
 			}
@@ -4311,18 +4292,19 @@ static uint32_t fb_glow_composite(const Avm2FilterVal* f, const uint32_t cc[3],
 	else
 	{
 		o[0] = ga;
-		for (int i = 0; i < 3; i++) o[i + 1] = pmul(cc[i], ga);
+		for (int i = 0; i < 3; i++) o[i + 1] = FB_INK(i);
 		if (composite || f->knockout)
 		{
 			for (int i = 0; i < 4; i++)
 			{
-				o[i] = (o[i] * (256u - d[0])) >> 8;
-				if (!f->knockout) o[i] += d[i];
+				if (f->knockout) o[i] = fb_mul8(o[i], 255u - d[0]);
+				else o[i] = ((o[i] * (256u - d[0])) >> 8) + d[i];
 			}
 		}
 	}
 	for (int i = 0; i < 4; i++) if (o[i] > 255u) o[i] = 255u;
 	return CMK(o[1], o[2], o[3], o[0]);
+#undef FB_INK
 }
 
 // The glow amount: round(floor(min(255, level * strength)) * alpha_byte / 255)
@@ -4343,6 +4325,21 @@ static uint32_t fb_glow_amount(double amount, uint8_t alpha)
 	return ga > 255u ? 255u : ga;
 }
 
+// The filter colour at `amount`: premultiplied by its own alpha first, then
+// scaled by the floored amount, both rounded. Fitted on Flash Player 32's
+// visual/filters/glow_with_alpha_strength (three alphas, three strengths, white
+// and grey tiles: no pixel outside it; mul8(c, alpha of the result) misses up to
+// a quarter of them).
+static void fb_ink(uint32_t col, uint8_t alpha, double amount, uint32_t out[3])
+{
+	if (amount > 255.0) amount = 255.0;
+	if (amount < 0.0) amount = 0.0;
+	const uint32_t amt = (uint32_t) floor(amount + 1e-9);
+	out[0] = fb_mul8(fb_mul8(CR(col), alpha), amt);
+	out[1] = fb_mul8(fb_mul8(CG(col), alpha), amt);
+	out[2] = fb_mul8(fb_mul8(CB(col), alpha), amt);
+}
+
 // Glow / DropShadow pixel, FLASH integer model (s27 w2-flash-filter-kernels;
 // composites refitted in w2b-filter-kernels-residual). `level` is the floored
 // blur sample (of the INVERTED alpha for an inner glow).
@@ -4350,8 +4347,9 @@ static uint32_t fb_glow_pixel(const Avm2FilterVal* f, int level, uint32_t dr,
                               int composite)
 {
 	uint32_t ga = fb_glow_amount((double) level * ((double) f->strength / 256.0), f->alpha);
-	uint32_t cc[3] = { CR(f->color), CG(f->color), CB(f->color) };
-	return fb_glow_composite(f, cc, ga, dr, composite, fb_mul8);
+	uint32_t cc[3];
+	fb_ink(f->color, f->alpha, (double) level * ((double) f->strength / 256.0), cc);
+	return fb_glow_composite(f, cc, ga, dr, composite, NULL);
 }
 
 // Bevel pixel, FLASH integer model (s27 w2b-filter-kernels-residual; was the
@@ -4368,8 +4366,9 @@ static uint32_t fb_bevel_pixel(const Avm2FilterVal* f, int b_l, int b_r, uint32_
 	uint32_t col = diff >= 0 ? f->color2 : f->color;
 	uint8_t al = diff >= 0 ? f->alpha2 : f->alpha;
 	uint32_t ga = fb_glow_amount((double) (diff >= 0 ? diff : -diff) * st, al);
-	uint32_t cc[3] = { CR(col), CG(col), CB(col) };
-	return fb_glow_composite(f, cc, ga, dr, 1, fb_mul8);
+	uint32_t cc[3];
+	fb_ink(col, al, (double) (diff >= 0 ? diff : -diff) * st, cc);
+	return fb_glow_composite(f, cc, ga, dr, 1, NULL);
 }
 
 // GradientGlow / GradientBevel colour table (s27 w2b-filter-kernels-residual,

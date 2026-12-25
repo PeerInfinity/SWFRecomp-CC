@@ -535,6 +535,25 @@ BITMAP_OBJ_FNS \
 "}\n"
 #define BITMAP_MIP_FS "  if ((in.v_style_type & 0x200u) != 0u) { color = mip_sample(in); } else\n"
 
+// quality=LOW: a translucent ramp entry painted into a filtered object's own
+// bitmap is premultiplied as c * (a + 1) >> 8 (Flash Player 32,
+// visual/filters/bevel*: a white -> black radial ramp with alpha 0 -> 255). The
+// blend unit computes round(c * a / 255) from 8-bit c, so the fragment stage
+// hands it the c that lands on Flash's level. Style bit 0x40000 marks a fill of a
+// filter surface (lowq_scan_style); a ramp painted straight on the stage is left alone.
+#if MSAA_SAMPLES == 1
+#define LOWQ_PREMUL_VS "    if ((in.style.x & 0x40000u) != 0u) { out.v_style_type = out.v_style_type | 0x800u; }\n"
+#define LOWQ_PREMUL_FS \
+"  if ((in.v_style_type & 0xF0u) == 0x10u && (in.v_style_type & 0x800u) != 0u && color.a > 0.0) {\n" \
+"    let a = max(u32(round(color.a * 255.0)), 1u);\n" \
+"    let q = (vec3u(round(color.rgb * 255.0)) * (a + 1u)) >> vec3u(8u);\n" \
+"    color = vec4f(vec3f((q * 255u + a / 2u) / a) / 255.0, color.a);\n" \
+"  }\n"
+#else
+#define LOWQ_PREMUL_VS ""
+#define LOWQ_PREMUL_FS ""
+#endif
+
 static const char* vertex_wgsl =
 "@group(0) @binding(0) var<storage, read> transforms: array<mat4x4f>;\n"
 "@group(0) @binding(1) var<storage, read> colors: array<vec4f>;\n"
@@ -598,6 +617,7 @@ LOWQ_SPREAD_FIX
 "      focal_z = clamp((f32(style_upper) - 32768.0) / 16384.0, -0.9765625, 0.9765625);\n"
 "    }\n"
 "    out.v_args = vec4f(inv_pos.xy, focal_z, f32(spread_mode) + grad_tie);\n"
+LOWQ_PREMUL_VS
 "  } else if ((out.v_style_type & 0xF0u) == 0x40u) {\n"
 "    let inv_pos = inv_mats[style_upper] * " LOWQ_BMP_POS ";\n"
 "    let sizes = bitmap_sizes[out.v_style_id * 2u];\n"
@@ -948,6 +968,7 @@ HQ_CLAMP_FS
 BITMAP_OBJ_BLACK_FS
 "  if ((in.v_style_type & 0xF0u) == 0x40u && color.a <= 0.0) { return color; }\n"
 "  color = apply_cxform(color, in.v_cxform_id);\n"
+LOWQ_PREMUL_FS
 BITMAP_OBJ_OUT
 "  return color;\n"
 "}\n"
@@ -5994,6 +6015,73 @@ static void lowq_cab_unsnap(const WebGPURenderContext* ctx, u32 transform_id, do
 	k[5] += 0.5 * (double) ctx->height * ((double) p[1] * dx + (double) p[5] * dy);
 }
 
+// Flash rasterises a filtered object into its own bitmap, whose origin is a
+// whole number of px from the object's rounded translation. Two parts of the
+// raster depend on that frame, not on the stage's:
+//   - the point arithmetic: a tie goes to even in the BITMAP's coordinates, and
+//     a curve is walked in float from there (lqs_bent). The bitmap's margin
+//     does not show (even margins of 0 to 24 px give the same pixels);
+//   - the bitmap is one band: a curve is not entered again at the stage's 16
+//     strips.
+// Flash Player 32 LOW, visual/filters/drop_shadow_angles: five copies of one
+// shape at translations of both parities are the same pixels.
+static FilterSurface g_filter_surface;   // on = 0: the stage's own frame
+#endif
+
+FilterSurface render_webgpu_filter_surface(FilterSurface s)
+{
+#if MSAA_SAMPLES == 1
+	const FilterSurface old = g_filter_surface;
+	g_filter_surface = s;
+	return old;
+#else
+	return s;
+#endif
+}
+
+FilterSurface render_webgpu_filter_surface_at(double x, double y)
+{
+	FilterSurface s = { 0, 0, 0 };
+#if MSAA_SAMPLES == 1
+	if (fabs(x) < 1.0e6 && fabs(y) < 1.0e6)
+	{
+		s.on = 1; s.x = (int) lqs_rhe(x); s.y = (int) lqs_rhe(y);
+	}
+#else
+	(void) x; (void) y;
+#endif
+	return s;
+}
+
+FilterSurface render_webgpu_filter_surface_slot(const WebGPURenderContext* ctx, u32 transform_id)
+{
+#if MSAA_SAMPLES == 1
+	double k[7];
+	if (ctx != NULL && ctx->renderer_ok && stroke_device_affine(ctx, transform_id, k, NULL))
+		return render_webgpu_filter_surface_at(k[2], k[5]);
+#else
+	(void) ctx; (void) transform_id;
+#endif
+	const FilterSurface none = { 0, 0, 0 };
+	return none;
+}
+
+#if MSAA_SAMPLES == 1
+// Moves the raster affine k and the drawn affine kd into the surface's frame.
+static void lowq_surface_frame(double k[7], double kd[7])
+{
+	if (!g_filter_surface.on) return;
+	k[2] -= g_filter_surface.x; kd[2] -= g_filter_surface.x;
+	k[5] -= g_filter_surface.y; kd[5] -= g_filter_surface.y;
+}
+
+// Style bits of scanned vertices: 0x1000 = already on Flash's pixels, 0x40000 =
+// painted into a filter surface (LOWQ_PREMUL_VS).
+static u32 lowq_scan_style(void)
+{
+	return 0x1000u | (g_filter_surface.on ? 0x40000u : 0u);
+}
+
 // Empties the crossing list and sets the clip.
 static void lowq_scan_begin(const WebGPURenderContext* ctx)
 {
@@ -6003,6 +6091,12 @@ static void lowq_scan_begin(const WebGPURenderContext* ctx)
 	lqs_x0 = -(int) ctx->width; lqs_x1 = 2 * (int) ctx->width;
 	lqs_y0 = -(int) ctx->height; lqs_y1 = 2 * (int) ctx->height;
 	lqs_strip = (int) ctx->height / 16;
+	if (g_filter_surface.on)
+	{
+		lqs_x0 -= g_filter_surface.x; lqs_x1 -= g_filter_surface.x;
+		lqs_y0 -= g_filter_surface.y; lqs_y1 -= g_filter_surface.y;
+		lqs_strip = 0;
+	}
 }
 
 // Scan-converts one fill into lqs_span (appending). 0 = keep the triangles.
@@ -6102,6 +6196,7 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 	double kd[7];   // the drawn affine; k = the one Flash rasterises in
 	memcpy(kd, k, sizeof(kd));
 	lowq_cab_unsnap(ctx, transform_id, k);
+	lowq_surface_frame(k, kd);
 
 	// Scan every run first: the vertex count decides whether it fits.
 	LowqItem* it = (LowqItem*) malloc(cap * sizeof(LowqItem));
@@ -6152,7 +6247,7 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 		const size_t rs = it[i].vs - offset;
 		memcpy(verts + o * 4, from + at * 4, (rs - at) * 4 * sizeof(u32));
 		o += rs - at;
-		lowq_scan_verts(verts + o * 4, it[i].a, it[i].b, kd, from[rs * 4 + 2] | 0x1000u, from[rs * 4 + 3]);
+		lowq_scan_verts(verts + o * 4, it[i].a, it[i].b, kd, from[rs * 4 + 2] | lowq_scan_style(), from[rs * 4 + 3]);
 		o += 6 * (it[i].b - it[i].a);
 		at = rs + it[i].vn;
 	}
@@ -6228,6 +6323,7 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	double kd[7];   // the drawn affine; k = the one Flash rasterises in
 	memcpy(kd, k, sizeof(kd));
 	lowq_cab_unsnap(ctx, transform_id, k);
+	lowq_surface_frame(k, kd);
 	lqs_span_n = 0;
 	if (!g_lowq_next.stroke)
 	{
@@ -6253,7 +6349,7 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	// A static glyph's style words come from the generated table.
 	const u32* from = *offset < ctx->dynamic_vertex_base ? (const u32*) ctx->shape_data + *offset * 4
 	                : ctx->dyn_vtx_staging + (*offset - ctx->dynamic_vertex_base) * 4;
-	const u32 sx = from[2] | 0x1000u, sy = from[3];
+	const u32 sx = from[2] | lowq_scan_style(), sy = from[3];
 	const u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
 	if (o != 0)
 	{
@@ -7898,43 +7994,22 @@ void render_webgpu_update_colors(WebGPURenderContext* ctx,
 static const char* blur_wgsl =
 	"struct Params {\n"
 	"  direction: vec2f,\n"     // (1,0) for H, (0,1) for V
-	"  texel_size: vec2f,\n"    // 1/width, 1/height
+	"  pad0: vec2f,\n"
 	"  full_size: f32,\n"       // box width in texels; the weights sum to this
-	"  m: f32,\n"               // unit-weight texel PAIRS either side of centre
-	"  m2: f32,\n"              // m * 2
-	"  first_weight: f32,\n"    // fractional weight of the outermost texel
-	"  last_offset: f32,\n"     // sub-texel offset that fuses the last pair
-	"  last_weight: f32,\n"     // 1 + first_weight
+	"  m: f32,\n"               // unit-weight texels either side of the centre
+	"  pad1: f32,\n"
+	"  end_weight: f32,\n"      // fractional weight of the two outermost texels
+	"  pad2: vec2f,\n"
 	"  strength: f32,\n"
 	"  colorize: f32,\n"        // 0=blur, 1=colorize alpha
-	"  color: vec4f,\n"         // for colorize (glow/shadow)
+	"  color: vec4f,\n"         // for colorize
 	"  shift: vec2f,\n"         // whole-texel read offset (set_blur_shift)
-	"  border: f32,\n"          // 1 = texels outside the layer read as 0
-	"  shift_pad: f32,\n"
+	"  border: f32,\n"          // 1 = texels outside the layer read as empty
+	"  invert: f32,\n"          // 1 = read 1 - texel, 2 = the input is inverted already
 	"}\n"
 	"@group(0) @binding(0) var in_tex: texture_2d<f32>;\n"
 	"@group(0) @binding(1) var in_samp: sampler;\n"
 	"@group(0) @binding(2) var<uniform> params: Params;\n"
-	"\n"
-	// A linear tap at `p` (along params.direction) with transparent texels
-	// outside the layer instead of ClampToEdge's replicated edge. When exactly
-	// one of the tap's two texels is outside, the clamped sample is that one
-	// in-range texel, and the true value is it times its own bilinear weight;
-	// both outside -> 0; both inside -> unchanged. Only a SHIFTED run sets
-	// params.border: its first pass reads the capture at +offset, so it reaches
-	// past the edge on purpose and must not smear the edge row/column inward.
-	"fn tap(p: vec2f) -> vec4f {\n"
-	"  let s = textureSample(in_tex, in_samp, p);\n"
-	"  let dims = vec2f(textureDimensions(in_tex));\n"
-	"  let c = dot(p * dims, params.direction) - 0.5;\n"
-	"  let n = dot(dims, params.direction);\n"
-	"  let i = floor(c);\n"
-	"  let f = c - i;\n"
-	"  let in0 = select(0.0, 1.0, i >= 0.0 && i < n);\n"
-	"  let in1 = select(0.0, 1.0, i + 1.0 >= 0.0 && i + 1.0 < n);\n"
-	"  let k = in0 * (1.0 - f) + in1 * f;\n"
-	"  return select(s, s * k, params.border > 0.5 && !(in0 > 0.5 && in1 > 0.5));\n"
-	"}\n"
 	"\n"
 	"struct VSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }\n"
 	"\n"
@@ -7953,56 +8028,33 @@ static const char* blur_wgsl =
 	"  return out;\n"
 	"}\n"
 	"\n"
+	// An inverted run is 1 outside the layer (alpha 0 inverted).
 	"fn texel(ip: vec2i) -> vec4f {\n"
 	"  let dims = vec2i(textureDimensions(in_tex));\n"
 	"  let inside = all(ip >= vec2i(0)) && all(ip < dims);\n"
-	"  if (!inside && params.border > 0.5) { return vec4f(0.0); }\n"
-	"  return textureLoad(in_tex, clamp(ip, vec2i(0), dims - vec2i(1)), 0);\n"
+	"  var c = textureLoad(in_tex, clamp(ip, vec2i(0), dims - vec2i(1)), 0);\n"
+	"  if (!inside && params.border > 0.5) { c = vec4f(select(0.0, 1.0, params.invert > 1.5)); }\n"
+	"  if (params.invert > 0.5 && params.invert < 1.5) { c = vec4f(1.0) - c; }\n"
+	"  return c;\n"
 	"}\n"
 	"\n"
-"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
-	"  let step = params.direction * params.texel_size;\n"
-	// Integer texel shift (0 except on a shifted run's first H / first V pass):
-	// out(x) = blur(in)(x + shift). A whole-texel move keeps the paired linear
-	// taps below on texel boundaries, so the blur arithmetic is unchanged.
-	"  let uv_s = uv + params.shift * params.texel_size;\n"
-	// Pre-shift so the first unit-weight texel sits at offset 0. Ruffle does
-	// this in the vertex stage; doing it here is the same arithmetic and keeps
-	// the uniform buffer out of the vertex shader's visibility set.
-	"  let base = uv_s - step * params.m;\n"
-	"  var total = vec4f(0.0);\n"
-	// The outermost texel on the low side, at the fractional weight.
-	"  total += tap(base - step) * params.first_weight;\n"
-	// The unit-weight interior: sampling exactly between two texels with a
-	// linear sampler returns their average, so one sample x2 covers a pair.
-	"  var center = vec4f(0.0);\n"
-	"  for (var i = 0.5; i < params.m2; i = i + 2.0) {\n"
-	"    center += tap(base + step * i);\n"
-	"  }\n"
-	"  total += center * 2.0;\n"
-	// The last pair, fused into one sample: last_offset/last_weight are chosen
-	// so texel m lands on weight 1 and texel m+1 on first_weight.
-	"  total += tap(base + step * (params.m2 + params.last_offset)) * params.last_weight;\n"
-	// s27 w1-applyfilter-tail PROTOTYPE (variant B): a pure BlurFilter run
-	// (params.shift_pad = 1: render_webgpu_set_blur_exact, one-shot)
-	// reads every tap with textureLoad, so a pass is floor(sum / size) like the
-	// CPU applyFilter model and Flash's blur_pass_scaling golden (display row ==
-	// applyFilter row). The paired linear taps above leak the sampler's 8-bit
-	// subtexel weights into the sum.
-	"  if (params.shift_pad > 0.5) {\n"
-	"    let p = vec2i(floor(uv_s * vec2f(textureDimensions(in_tex))));\n"
-	"    let d = vec2i(params.direction);\n"
-	"    let mi = i32(params.m);\n"
-	"    var c2 = vec4f(0.0);\n"
-	"    for (var t = -mi; t <= mi; t = t + 1) { c2 += texel(p + d * t); }\n"
-	"    total = c2 + (texel(p - d * (mi + 1)) + texel(p + d * (mi + 1))) * params.first_weight;\n"
-	"  }\n"
-	"  var result = total / params.full_size;\n"
+	// One pass of Flash's box blur: floor(sum / size) on whole levels, the
+	// model applyFilter runs on the CPU (avm2_bitmap.c fb_axis_pass). Whole
+	// texels are loaded: a linear sampler's sub-texel weights have 8 bits and
+	// leak into the sum. The 0.0005 takes up float noise under a whole level.
+	"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+	"  let p = vec2i(floor(uv * vec2f(textureDimensions(in_tex)) + params.shift));\n"
+	"  let d = vec2i(params.direction);\n"
+	"  var result = vec4f(0.0);\n"
 	"  if (params.full_size > 1.0) {\n"
-	// Imitate FP's fixed-point accumulator (ruffle render/wgpu/shaders/filter/blur.wgsl does the same).
-	// Skipped for the full_size<=1 identity pass, where an 8-bit round-trip
-	// through floor() could shave a level off an already-exact copy.
-	"    result = floor(result * 255.0 + params.shift_pad * 0.0005) / 255.0;\n"
+	"    let m = i32(params.m);\n"
+	"    for (var t = -m; t <= m; t = t + 1) { result += texel(p + d * t); }\n"
+	"    if (params.end_weight > 0.0) {\n"
+	"      result += (texel(p - d * (m + 1)) + texel(p + d * (m + 1))) * params.end_weight;\n"
+	"    }\n"
+	"    result = floor(result / params.full_size * 255.0 + 0.0005) / 255.0;\n"
+	"  } else {\n"
+	"    result = texel(p);\n"
 	"  }\n"
 	"  result = clamp(result * params.strength, vec4f(0.0), vec4f(1.0));\n"
 	"  if (params.colorize > 0.5) {\n"
@@ -8010,6 +8062,19 @@ static const char* blur_wgsl =
 	"    result = vec4f(params.color.rgb * a2, a2);\n"  // pre-multiplied alpha
 	"  }\n"
 	"  return result;\n"
+	"}\n"
+	// The usual pass, without the shift, border, inversion or colour.
+	"@fragment fn fs_plain(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+	"  let dims = vec2i(textureDimensions(in_tex));\n"
+	"  let last = dims - vec2i(1);\n"
+	"  let p = vec2i(floor(uv * vec2f(dims)));\n"
+	"  let d = vec2i(params.direction);\n"
+	"  let m = i32(params.m);\n"
+	"  let e = d * (m + 1);\n"
+	"  var sum = (textureLoad(in_tex, clamp(p - e, vec2i(0), last), 0)\n"
+	"           + textureLoad(in_tex, clamp(p + e, vec2i(0), last), 0)) * params.end_weight;\n"
+	"  for (var t = -m; t <= m; t = t + 1) { sum += textureLoad(in_tex, clamp(p + d * t, vec2i(0), last), 0); }\n"
+	"  return floor(sum / params.full_size * 255.0 + 0.0005) / 255.0;\n"
 	"}\n";
 
 static const char* composite_wgsl =
@@ -8041,7 +8106,11 @@ static const char* composite_wgsl =
 	"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  let ga = select(1.0, params.offset_and_mode.w, params.offset_and_mode.w > 0.0);\n"
 	"  let raw = textureSample(in_tex, in_samp, uv);\n"
-	"  let c = raw * ga;\n"
+	// Flash scales a bitmap by a group alpha in 8.8 fixed point, floored: a black
+	// clip under BlurFilter(4,4,1) and _alpha = 40 has edge levels 12, 37, 63, 88,
+	// 101 = c * 102 >> 8 (visual/filters/empty_child_filter_bounds).
+	"  let scaled = floor(floor(raw * 255.0 + 0.5) * floor(ga * 256.0 + 0.01) / 256.0) / 255.0;\n"
+	"  let c = select(raw, scaled, ga < 1.0);\n"
 	"  let a_tinted = c.a * params.tint.a;\n"
 	"  let tinted = vec4f(params.tint.rgb * a_tinted, a_tinted);\n"
 	// s27 w2b: z > 1.5 = group ALPHA ROW, a' = clamp(a*ga + tint.a) on the
@@ -8051,6 +8120,44 @@ static const char* composite_wgsl =
 	"  return select(select(c, tinted, params.offset_and_mode.z > 0.5), rowed,\n"
 	"                params.offset_and_mode.z > 1.5);\n"
 	"}\n";
+
+#if MSAA_SAMPLES == 1
+// quality=LOW: Flash puts a filtered bitmap on the stage in whole levels,
+// src + (dst * (256 - src.a) >> 8), floored. The fixed-function blend rounds
+// dst * (255 - src.a) / 255 to nearest, one level high on most non-white
+// backgrounds, and no blend factor can floor. So the stage is copied into
+// filter_tex_b (free once the filters have run) and the shader blends. Fitted on
+// from_shumway/acid/acid-filter (two blurred strips overlap); visual/filters/
+// bevel* and glow_with_alpha_strength have a grey and coloured background.
+#define LOWQ_STAGE_BLEND_WGSL \
+"@group(0) @binding(4) var stage_tex: texture_2d<f32>;\n" \
+"fn stage_blend(c: vec4f, p: vec2i) -> vec4f {\n" \
+"  let s = vec4u(round(clamp(c, vec4f(0.0), vec4f(1.0)) * 255.0));\n" \
+"  if (all(s == vec4u(0u))) { discard; }\n" \
+"  let d = vec4u(round(textureLoad(stage_tex, p, 0) * 255.0));\n" \
+"  return vec4f(min(s + ((d * (256u - s.a)) >> vec4u(8u)), vec4u(255u))) / 255.0;\n" \
+"}\n"
+
+// `c` below is composite_wgsl's: a group alpha or alpha row still applies.
+static const char* lowq_composite_wgsl =
+	"struct Params { offset_and_mode: vec4f, tint: vec4f }\n"
+	"@group(0) @binding(0) var in_tex: texture_2d<f32>;\n"
+	"@group(0) @binding(2) var<uniform> params: Params;\n"
+	LOWQ_STAGE_BLEND_WGSL
+	"@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {\n"
+	"  return vec4f(f32((vi << 1u) & 2u) * 2.0 - 1.0, f32(vi & 2u) * 2.0 - 1.0, 0.0, 1.0);\n"
+	"}\n"
+	"@fragment fn fs_main(@builtin(position) pos: vec4f) -> @location(0) vec4f {\n"
+	"  let p = vec2i(pos.xy);\n"
+	"  let raw = textureLoad(in_tex, p, 0);\n"
+	"  let ga = select(1.0, params.offset_and_mode.w, params.offset_and_mode.w > 0.0);\n"
+	"  let a_row = clamp(raw.a * ga + params.tint.a, 0.0, 1.0);\n"
+	"  let rowed = select(vec4f(0.0), raw * (a_row / max(raw.a, 1e-6)), raw.a > 0.0);\n"
+	"  let scaled = floor(floor(raw * 255.0 + 0.5) * floor(ga * 256.0 + 0.01) / 256.0) / 255.0;\n"
+	"  let c = select(select(raw, scaled, ga < 1.0), rowed, params.offset_and_mode.z > 1.5);\n"
+	"  return stage_blend(c, p);\n"
+	"}\n";
+#endif
 
 // Flash's glow/drop-shadow/bevel filters do not simply draw a blurred copy
 // behind the object: the SWF filter flag byte carries inner, knockout and
@@ -8099,75 +8206,112 @@ static const char* compose_wgsl =
 	"  return out;\n"
 	"}\n"
 	"\n"
-	// Returns 1 inside the texture, 0 outside. Everything outside the blurred
-	// texture reads as fully transparent (ruffle zeroes it the same way; our
-	// sampler is ClampToEdge, which would smear the border instead). The MASK
-	// is computed here rather than an early return, because WGSL requires
-	// textureSample to sit in uniform control flow: all three samples below are
-	// taken unconditionally and only their VALUES are gated.
-	"fn in_bounds(uv: vec2f) -> f32 {\n"
-	"  let ok = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;\n"
-	"  return select(0.0, 1.0, ok);\n"
+	// The arithmetic is Flash's, on whole 0..255 levels: the model applyFilter
+	// runs on the CPU (avm2_bitmap.c fb_alpha_level, fb_glow_amount,
+	// fb_glow_composite), which was fitted to Flash Player 32 captures.
+	//
+	// The blurred alpha at p + off, bilinear at 1/256 px, floored to a level;
+	// `outside` is the level past the layer's edge.
+	"fn blur_texel(ip: vec2i, outside: f32) -> f32 {\n"
+	"  let dims = vec2i(textureDimensions(blur_tex));\n"
+	"  if (any(ip < vec2i(0)) || any(ip >= dims)) { return outside; }\n"
+	"  return round(textureLoad(blur_tex, ip, 0).a * 255.0);\n"
 	"}\n"
+	"fn blur_level(p: vec2i, off: vec2f, outside: f32) -> f32 {\n"
+	"  let i = floor(off);\n"
+	"  let t = off - i;\n"
+	"  let q = p + vec2i(i);\n"
+	"  if (all(t == vec2f(0.0))) { return blur_texel(q, outside); }\n"
+	"  let a = blur_texel(q, outside); let b = blur_texel(q + vec2i(1, 0), outside);\n"
+	"  let c = blur_texel(q + vec2i(0, 1), outside); let d = blur_texel(q + vec2i(1, 1), outside);\n"
+	"  return floor((a * (1.0 - t.x) + b * t.x) * (1.0 - t.y) + (c * (1.0 - t.x) + d * t.x) * t.y + 0.00001);\n"
+	"}\n"
+	// avm2_bitmap.c FLASH_PREMUL_FACTOR: Flash's 16.16 factors to un-premultiply.
+	"var<private> UNMUL: array<u32, 256> = array<u32, 256>(\n"
+	"0,16678912,8339456,5559638,4169728,3335783,2779819,2386603,2086230,1855488,1667892,1518251,1391151,1285234,1193302,1111928,\n"
+	"1043895,981113,927744,879275,834621,795535,759126,726358,695839,668183,642538,618737,596651,576171,555964,538706,\n"
+	"522104,506319,490557,477321,464038,451353,439544,428244,417582,407500,397768,388535,379630,371117,363179,355235,\n"
+	"348050,340965,334052,327038,321269,315077,309159,303586,298189,293092,287981,283080,278251,273892,269268,265179,\n"
+	"261087,256971,253160,249322,245508,242164,238575,235245,231859,228848,225785,222712,219616,216827,213985,211432,\n"
+	"208835,206075,203750,201196,198895,196223,194301,191987,189686,187636,185559,183426,181453,179444,177638,175855,\n"
+	"174054,171948,170489,168695,166889,165365,163519,162045,160508,158970,157429,156150,154610,153081,151803,150511,\n"
+	"148986,147709,146420,145116,143868,142586,141545,140277,139194,137957,136954,135676,134652,133621,132604,131577,\n"
+	"130552,129527,128508,127476,126451,125432,124670,123645,122818,121847,121082,120060,119288,118263,117502,116720,\n"
+	"115967,115195,114424,113655,112893,112125,111356,110563,109811,109048,108287,107766,107004,106236,105724,104953,\n"
+	"104434,103676,102904,102375,101879,101119,100604,99834,99321,98813,98112,97533,97019,96509,95994,95486,\n"
+	"94713,94185,93689,93179,92667,92149,91643,91129,90621,90068,89597,89342,88829,88318,87804,87294,\n"
+	"87034,86523,85994,85499,85245,84732,84222,83956,83450,82937,82685,82173,81840,81405,80889,80638,\n"
+	"80127,79862,79354,79103,78590,78332,78077,77565,77308,76795,76541,76284,75766,75518,75262,74748,\n"
+	"74493,74238,73691,73470,73214,72959,72447,72189,71935,71671,71166,70911,70651,70399,70140,69886,\n"
+	"69615,69116,68861,68603,68350,68093,67839,67576,67326,67070,66813,66556,66302,66046,65791,65408);\n"
+	// (x a + 127) / 255; the multiply and shift equal that division below 65,536.
+	"fn mul8(x: vec4u, a: u32) -> vec4u { return ((x * a + 127u) * 32897u) >> vec4u(23u); }\n"
 	"\n"
-	"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+	// The premultiplied filter colour at p, before it meets the source.
+	"fn effect(p: vec2i, dims: vec2f, inner: bool) -> vec4u {\n"
+	"  let off = round(params.blur_off.xy * dims * 256.0) / 256.0;\n"
+	"  let bevel = params.mode.x > 0.5;\n"
+	// An inner glow's blur ran on the inverted alpha.
+	"  let l = blur_level(p, off, select(0.0, 255.0, inner && !bevel));\n"
+	"  var level = l;\n"
+	"  var color = params.color1;\n"
+	// The bevel is the difference of the blurred alpha either side of the
+	// light's direction: positive lights, negative shades.
+	"  if (bevel) {\n"
+	"    level = l - blur_level(p, -off, 0.0);\n"
+	"    if (level < 0.0) { color = params.color2; level = -level; }\n"
+	"  }\n"
+	"  let cc = vec4u(round(clamp(color, vec4f(0.0), vec4f(1.0)) * 255.0));\n"
+	"  let amount = u32(floor(min(level * params.misc.x + 0.0001, 255.0)));\n"
+	// The colour is premultiplied by its own alpha first, then scaled.
+	"  return mul8(mul8(vec4u(cc.rgb, 255u), cc.a), amount);\n"
+	"}\n"
+	"fn compose_main(uv: vec2f) -> vec4f {\n"
 	"  let knockout = params.mode.z > 0.5;\n"
 	"  let composite_source = params.mode.w > 0.5;\n"
-	"  let uv_l = uv + params.blur_off.xy;\n"
-	"  let uv_r = uv - params.blur_off.xy;\n"
-	"  let dest = textureSample(src_tex, in_samp, uv);\n"
-	"  let blur_l = textureSample(blur_tex, in_samp, uv_l).a * in_bounds(uv_l);\n"
-	"  let blur_r = textureSample(blur_tex, in_samp, uv_r).a * in_bounds(uv_r);\n"
-	"  if (params.mode.x < 0.5) {\n"
-	// ---- glow / drop shadow ----
-	"    let blur = blur_l;\n"
-	"    let inner = params.mode.y > 0.5;\n"
-	"    var color = vec4f(params.color1.rgb, 1.0);\n"
-	"    if (inner) {\n"
-	"      let alpha = params.color1.a * saturate((1.0 - blur) * params.misc.x);\n"
-	"      if (knockout) {\n"
-	"        color = color * alpha * dest.a;\n"
-	"      } else if (composite_source) {\n"
-	"        color = color * alpha * dest.a + dest * (1.0 - alpha);\n"
-	"      } else {\n"
-	// Intentionally the same as knockout for inner; outer differs. Flash quirk,
-	// documented in ruffle render/wgpu/shaders/filter/glow.wgsl.
-	"        color = color * alpha * dest.a;\n"
-	"      }\n"
-	"    } else {\n"
-	"      let alpha = params.color1.a * saturate(blur * params.misc.x);\n"
-	"      if (knockout) {\n"
-	"        color = color * alpha * (1.0 - dest.a);\n"
-	"      } else if (composite_source) {\n"
-	"        color = color * alpha * (1.0 - dest.a) + dest;\n"
-	"      } else {\n"
-	"        color = color * alpha;\n"
-	"      }\n"
-	"    }\n"
-	"    return color;\n"
+	"  let dims = vec2f(textureDimensions(blur_tex));\n"
+	"  let p = vec2i(floor(uv * dims));\n"
+	"  let d = vec4u(round(textureLoad(src_tex, p, 0) * 255.0));\n"
+	"  let inner = params.mode.y > 0.5 && params.mode.y < 1.5;\n"
+	"  let full = params.mode.y > 1.5;\n"
+	"  var o = effect(p, dims, inner);\n"
+	"  if (full) {\n"
+	"    if (!knockout && composite_source) { o += (d * (256u - o.a)) >> vec4u(8u); }\n"
+	"  } else if (inner) {\n"
+	"    o = mul8(o, d.a);\n"
+	"  } else if (knockout) {\n"
+	"    o = mul8(o, 255u - d.a);\n"
+	"  } else if (composite_source) {\n"
+	"    o = ((o * (256u - d.a)) >> vec4u(8u)) + d;\n"
 	"  }\n"
-	// ---- bevel ----
-	// The bevel is the DIFFERENCE of the blurred alpha sampled either side of
-	// the light direction: positive difference lights, negative shades.
-	"  let hc = vec4f(params.color1.rgb * params.color1.a, params.color1.a);\n"
-	"  let sc = vec4f(params.color2.rgb * params.color2.a, params.color2.a);\n"
-	"  let hi_a = saturate((blur_l - blur_r) * params.misc.x);\n"
-	"  let sh_a = saturate((blur_r - blur_l) * params.misc.x);\n"
-	"  let glow = hc * hi_a + sc * sh_a;\n"
-	"  let is_outer = params.mode.y < 0.5 || params.mode.y > 1.5;\n"
-	"  let is_inner = params.mode.y > 0.5;\n"
-	"  if (is_inner && is_outer) {\n"
-	"    if (knockout || !composite_source) { return glow; }\n"
-	"    return dest - dest * glow.a + glow;\n"
-	"  } else if (is_inner) {\n"
-	"    if (knockout) { return glow * dest.a; }\n"
-	"    if (composite_source) { return glow * dest.a + dest * (1.0 - glow.a); }\n"
-	"    return glow * dest.a;\n"
-	"  }\n"
-	"  if (knockout) { return glow - glow * dest.a; }\n"
-	"  if (composite_source) { return dest + glow - glow * dest.a; }\n"
-	"  return glow;\n"
-	"}\n";
+	"  return vec4f(min(o, vec4u(255u))) / 255.0;\n"
+	"}\n"
+	// An inner filter over its source: source-atop, on the straight colour. It has its
+	// own entry points, because UNMUL is initialised for every pixel of a shader that
+	// names it (a fifth of a filter-heavy frame on a software renderer).
+	"fn compose_atop(uv: vec2f) -> vec4f {\n"
+	"  let dims = vec2f(textureDimensions(blur_tex));\n"
+	"  let p = vec2i(floor(uv * dims));\n"
+	"  let d = vec4u(round(textureLoad(src_tex, p, 0) * 255.0));\n"
+	"  if (d.a == 0u) { return vec4f(0.0); }\n"
+	"  let o = effect(p, dims, true);\n"
+	"  let sc = min((d * UNMUL[d.a] + 32768u) >> vec4u(16u), vec4u(255u));\n"
+	"  let v = min((o * 256u + sc * (256u - o.a)) >> vec4u(8u), vec4u(255u));\n"
+	"  return vec4f(vec4u(mul8(v, d.a).rgb, d.a)) / 255.0;\n"
+	"}\n"
+	"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f { return compose_main(uv); }\n"
+	"@fragment fn fs_atop(@location(0) uv: vec2f) -> @location(0) vec4f { return compose_atop(uv); }\n"
+#if MSAA_SAMPLES == 1
+	LOWQ_STAGE_BLEND_WGSL
+	"@fragment fn fs_main_stage(@location(0) uv: vec2f, @builtin(position) pos: vec4f) -> @location(0) vec4f {\n"
+	"  return stage_blend(compose_main(uv), vec2i(pos.xy));\n"
+	"}\n"
+	"@fragment fn fs_atop_stage(@location(0) uv: vec2f, @builtin(position) pos: vec4f) -> @location(0) vec4f {\n"
+	"  return stage_blend(compose_atop(uv), vec2i(pos.xy));\n"
+	"}\n"
+#endif
+	;
+
 
 // --- Filter uniform ring ---
 // See the `filter_uniform_ring` comment in render_webgpu.h: a uniform buffer
@@ -8317,6 +8461,8 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 		rpd.multisample.count = 1;
 		rpd.multisample.mask = 0xFFFFFFFF;
 		ctx->blur_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+		fs.entryPoint = WGPU_LABEL("fs_plain");
+		ctx->blur_plain_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
 		wgpuShaderModuleRelease(blur_sm);
 	}
 
@@ -8467,6 +8613,9 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 		rpd.multisample.mask = 0xFFFFFFFF;
 		rpd.depthStencil = &ds;
 		ctx->compose_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+		fs.entryPoint = WGPU_LABEL("fs_atop");
+		ctx->compose_atop_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+		fs.entryPoint = WGPU_LABEL("fs_main");
 		// Twin for composing INTO filter_tex_b (a non-final filter of a chain;
 		// render_webgpu_compose_filter_to_layer). Sample count 1 and no
 		// depth-stencil are deliberate, not a stand-in for MSAA_SAMPLES: the
@@ -8476,9 +8625,48 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 		rpd.multisample.count = 1;
 		rpd.depthStencil = NULL;
 		ctx->compose_layer_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+		fs.entryPoint = WGPU_LABEL("fs_atop");
+		ctx->compose_atop_layer_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+		fs.entryPoint = WGPU_LABEL("fs_main");
 		rpd.multisample.count = MSAA_SAMPLES;
 		rpd.depthStencil = &ds;
 		wgpuShaderModuleRelease(sm);
+#if MSAA_SAMPLES == 1
+		// The same bindings and the stage's copy at 4.
+		{
+			WGPUBindGroupLayoutEntry le[5];
+			memcpy(le, entries, 4 * sizeof(le[0]));
+			le[4] = le[3];
+			le[4].binding = 4;
+			WGPUBindGroupLayoutDescriptor ld = {0};
+			ld.entryCount = 5;
+			ld.entries = le;
+			ctx->lowq_stage_bgl = wgpuDeviceCreateBindGroupLayout(ctx->device, &ld);
+			WGPUPipelineLayoutDescriptor pd = {0};
+			pd.bindGroupLayoutCount = 1;
+			pd.bindGroupLayouts = &ctx->lowq_stage_bgl;
+			WGPUPipelineLayout layout = wgpuDeviceCreatePipelineLayout(ctx->device, &pd);
+			WGPUShaderModule cs = create_shader(ctx->device, lowq_composite_wgsl, "lowq_composite_shader");
+			WGPUShaderModule ms = create_shader(ctx->device, compose_wgsl, "compose_shader");
+			rpd.layout = layout;
+			ct.blend = NULL;
+			rpd.label = WGPU_LABEL("lowq_composite_pipeline");
+			rpd.vertex.module = fs.module = cs;
+			ctx->lowq_composite_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+			rpd.label = WGPU_LABEL("lowq_compose_pipeline");
+			rpd.vertex.module = fs.module = ms;
+			fs.entryPoint = WGPU_LABEL("fs_main_stage");
+			ctx->lowq_compose_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+			fs.entryPoint = WGPU_LABEL("fs_atop_stage");
+			ctx->lowq_compose_atop_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
+			fs.entryPoint = WGPU_LABEL("fs_main");
+			ct.blend = &blend;
+			rpd.layout = ctx->compose_pipeline_layout;
+			wgpuShaderModuleRelease(cs);
+			wgpuShaderModuleRelease(ms);
+			wgpuPipelineLayoutRelease(layout);
+		}
+#endif
 
 		// --- Alpha-mask composite (s17 P3) -------------------------------
 		// Ruffle's SECOND masking mechanism. display_object.rs::get_render_mask
@@ -9428,9 +9616,17 @@ static void pad_finish(WebGPURenderContext* ctx); // padded filter layer, below
 static int turned_layer_resume(WebGPURenderContext* ctx);   // with begin_turned_layer
 static int turned_layer_open(void);
 
+#if MSAA_SAMPLES == 1
+static int g_lowq_stage_copied = 0;   // filter_tex_b holds the stage as it is now
+static void lowq_copy_stage(WebGPURenderContext* ctx);
+#endif
+
 void render_webgpu_suspend_pass(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok) return;
+#if MSAA_SAMPLES == 1
+	g_lowq_stage_copied = 0;
+#endif
 	if (ctx->render_pass)
 	{
 		wgpuRenderPassEncoderEnd(ctx->render_pass);
@@ -9486,6 +9682,22 @@ void render_webgpu_resume_pass(WebGPURenderContext* ctx)
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
+}
+
+// render_webgpu_resume_pass for a caller whose next draw is the filtered layer:
+// at LOW that draw needs a copy of the stage, cheapest while the pass is closed.
+void render_webgpu_resume_pass_filtered(WebGPURenderContext* ctx)
+{
+#if MSAA_SAMPLES == 1
+	if (ctx->renderer_ok && ctx->render_pass == NULL && ctx->offscreen_depth == 0
+	    && g_nested_filter_level < 0 && ctx->main_color_texture != NULL)
+	{
+		pad_finish(ctx);
+		render_webgpu_ensure_filter_resources(ctx);
+		lowq_copy_stage(ctx);
+	}
+#endif
+	render_webgpu_resume_pass(ctx);
 }
 
 // ---------------------------------------------------------------------------
@@ -9802,45 +10014,34 @@ void render_webgpu_end_offscreen_pass(WebGPURenderContext* ctx)
 	}
 }
 
-// One axis of Flash's fractional box blur, as six shader uniforms.
-// `out` receives {full_size, m, m2, first_weight, last_offset, last_weight};
-// see blur_wgsl above for how the fragment shader consumes them. Ported from
-// ruffle render/wgpu/src/filters/blur.rs.
-static int g_blur_exact_once = 0;   // s27 prototype (render_webgpu_set_blur_exact)
+// One axis of Flash's fractional box blur: `out` receives {full_size, m, 0,
+// end_weight, 0, 0} for blur_wgsl.
+static int g_blur_invert_once = 0;   // render_webgpu_set_blur_invert
 
 static void blur_box_kernel(float full_size, float out[6])
 {
 	// FP caps the window at 255 texels.
 	if (full_size > 255.0f) full_size = 255.0f;
+	// Flash keeps 6 significant bits of the size, as in avm2_bitmap.c fb_kernel.
+	if (full_size > 1.0f)
+	{
+		int e;
+		frexpf(full_size, &e);
+		const float step = ldexpf(1.0f, e - 6);
+		full_size = floorf(full_size / step) * step;
+	}
 	if (!(full_size > 1.0f))
 	{
-		// A window of 1 texel or less is a no-op. Ruffle skips the pass; we
-		// keep it, because the filter_tex_a/filter_tex_b ping-pong needs both
-		// axes to run for the result to land back in filter_tex_a. These
-		// weights make the pass an exact copy: weight 1 on the centre texel,
-		// sampled dead on its centre, and the shader skips the 8-bit round.
-		out[0] = 1.0f; out[1] = 0.0f; out[2] = 0.0f;
-		out[3] = 0.0f; out[4] = 0.0f; out[5] = 1.0f;
+		// A window of 1 texel or less is a no-op. The pass still runs, as an
+		// exact copy, because the ping-pong needs an even number of passes to
+		// land back in filter_tex_a.
+		out[0] = 1.0f; out[1] = -1.0f; out[2] = 0.0f; out[3] = 0.0f; out[4] = 0.0f; out[5] = 1.0f;
 		return;
 	}
-	// How far the window reaches past the centre texel, either side.
-	float radius = (full_size - 1.0f) * 0.5f;
-	// ceil, not floor: with a whole-number radius this leaves alpha at 1 rather
-	// than 0, so the outermost two texels fuse into a single sample instead of
-	// wasting one and dividing by zero below.
-	float m = ceilf(radius) - 1.0f;
-	// Almost the fractional part of radius, quantised to 1/255 to imitate FP's
-	// fixed-point weights.
-	float alpha = floorf((radius - m) * 255.0f) / 255.0f;
-	out[0] = full_size;
-	out[1] = m;
-	out[2] = m * 2.0f;
-	out[3] = alpha;
-	// Offset the fused last sample so the next-to-last texel ends up at weight
-	// 1 and the last at weight alpha. alpha == 0 only when radius - m rounds
-	// below 1/255, and then the pair degenerates to a single unit-weight texel.
-	out[4] = (alpha > 0.0f) ? alpha / (1.0f + alpha) : 0.0f;
-	out[5] = alpha + 1.0f;
+	// Unit-weight taps -m .. m and one at each end with the fraction left.
+	const float radius = (full_size - 1.0f) * 0.5f;
+	const float m = ceilf(radius) - 1.0f;
+	out[0] = full_size; out[1] = m; out[2] = 0.0f; out[3] = radius - m; out[4] = 0.0f; out[5] = 0.0f;
 }
 
 void render_webgpu_run_blur(WebGPURenderContext* ctx,
@@ -9848,14 +10049,12 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 	float strength, float r, float g, float b, float a, int colorize)
 {
 	if (!ctx->renderer_ok) return;
-	float texel_w = 1.0f / (float)filter_tex_w(ctx);
-	float texel_h = 1.0f / (float)filter_tex_h(ctx);
 
 	// blur_x/blur_y arrive in the filtered object's own coordinate space, and
 	// are the FULL width of Flash's box window (not a radius). Flash scales
 	// filter sizes with the STAGE matrix, and scales (size - 1) so a 1px window
 	// stays a no-op at any zoom — ruffle swf/src/types/blur_filter.rs
-	// ::scale_blur. texel_w/h are in TARGET pixels, so without this a 2x render
+	// ::scale_blur. The passes run in TARGET pixels, so without this a 2x render
 	// would halve the apparent blur; that is what the *_scales_with_screen
 	// tests assert. stage_scale is 1.0 whenever the target is the stage size.
 	float stage_scale = ctx->stage_scale > 0.0f ? ctx->stage_scale : 1.0f;
@@ -9863,43 +10062,46 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 	blur_box_kernel((blur_x - 1.0f) * stage_scale + 1.0f, kx);
 	blur_box_kernel((blur_y - 1.0f) * stage_scale + 1.0f, ky);
 
-	// Params layout (80 bytes): vec2f direction (8), vec2f texel_size (8),
-	// f32 full_size/m/m2/first_weight (16), f32 last_offset/last_weight/
-	// strength/colorize (16), vec4f color (16), vec2f shift + pad (16).
-	float params[20]; // 80 bytes
 	// One-shot whole-texel shift (render_webgpu_set_blur_shift): applied on
 	// the first H pass (x) and the first V pass (y) only — a shift commutes
 	// with the box passes, so once is the whole of it.
-	float shift_x = (float) ctx->blur_shift_x, shift_y = (float) ctx->blur_shift_y;
+	const float shift_x = (float) ctx->blur_shift_x, shift_y = (float) ctx->blur_shift_y;
 	ctx->blur_shift_x = 0; ctx->blur_shift_y = 0;
-	// The whole shifted run reads transparent past the layer edge (tap()).
-	float border = (shift_x != 0.0f || shift_y != 0.0f) ? 1.0f : 0.0f;
-	// s27 prototype: one-shot "texel-exact taps" (render_webgpu_set_blur_exact).
-	float exact = g_blur_exact_once ? 1.0f : 0.0f;
-	g_blur_exact_once = 0;
+	// The whole shifted run reads empty past the layer edge.
+	const float border = (shift_x != 0.0f || shift_y != 0.0f) ? 1.0f : 0.0f;
+	const int invert = g_blur_invert_once;
+	g_blur_invert_once = 0;
 
-	for (u8 q = 0; q < quality; q++)
+	// Two 1 px windows only copy the layer.
+	if (kx[0] <= 1.0f && ky[0] <= 1.0f && shift_x == 0.0f && shift_y == 0.0f
+	    && !invert && !colorize && strength == 1.0f)
+		return;
+
+	// Flash runs every X pass before the first Y pass (avm2_bitmap.c
+	// fb_blur_window_ex); each pass floors, so the order shows.
+	const int passes = 2 * (int) quality;
+	for (int i = 0; i < passes; i++)
 	{
-		// Horizontal blur: filter_tex_a -> filter_tex_b
-		params[0] = 1.0f; params[1] = 0.0f;   // direction
-		params[2] = texel_w; params[3] = texel_h; // texel_size
-		params[4] = kx[0]; params[5] = kx[1]; params[6] = kx[2]; params[7] = kx[3];
-		params[8] = kx[4]; params[9] = kx[5];
-		// strength and colorize belong to the V half of the final pass only.
-		// They used to be written once per quality iteration and left in place
-		// for the V pass too, so a glow with strength s and alpha a came out at
-		// s^2 / a^2 (glow_with_alpha_strength). Flash applies both exactly once,
-		// after every blur pass (ruffle glow.wgsl composites them separately).
-		params[10] = 1.0f;                                 // strength: V pass only
-		params[11] = 0.0f;                                 // colorize: V pass only
-		params[12] = r; params[13] = g; params[14] = b; params[15] = a; // color
-		params[16] = (q == 0) ? shift_x : 0.0f; params[17] = 0.0f;
-		params[18] = border; params[19] = exact;   // s27 prototype: exact taps for a pure BlurFilter
+		const int horizontal = i < (int) quality, first = (i == 0 || i == (int) quality), last = (i == passes - 1);
+		const float* k = horizontal ? kx : ky;
+		// 80 bytes, see blur_wgsl's Params.
+		float params[20] = {0};
+		params[0] = horizontal ? 1.0f : 0.0f; params[1] = horizontal ? 0.0f : 1.0f;
+		params[4] = k[0]; params[5] = k[1]; params[7] = k[3];
+		// Strength and colour apply once, after every pass.
+		params[10] = last ? strength : 1.0f;
+		params[11] = last && colorize ? 1.0f : 0.0f;
+		params[12] = r; params[13] = g; params[14] = b; params[15] = a;
+		params[16] = first && horizontal ? shift_x : 0.0f;
+		params[17] = first && !horizontal ? shift_y : 0.0f;
+		params[18] = border;
+		params[19] = !invert ? 0.0f : i == 0 ? 1.0f : 2.0f;
+		const int plain = k[0] > 1.0f && !invert && border == 0.0f && params[10] == 1.0f && params[11] == 0.0f;
 
-		// Create bind group for H-blur: read filter_tex_a
+		// filter_tex_a -> filter_tex_b on even passes, back on odd ones.
 		WGPUBindGroupEntry bg_entries[3] = {0};
 		bg_entries[0].binding = 0;
-		bg_entries[0].textureView = ctx->filter_view_a;
+		bg_entries[0].textureView = (i & 1) ? ctx->filter_view_b : ctx->filter_view_a;
 		bg_entries[1].binding = 1;
 		bg_entries[1].sampler = ctx->filter_sampler;
 		bg_entries[2].binding = 2;
@@ -9913,44 +10115,20 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 		bg_desc.entries = bg_entries;
 		WGPUBindGroup bg = wgpuDeviceCreateBindGroup(ctx->device, &bg_desc);
 
-		// Render to filter_tex_b
 		WGPURenderPassColorAttachment color_att = {0};
 		color_att.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
-		color_att.view = ctx->filter_view_b;
+		color_att.view = (i & 1) ? ctx->filter_view_a : ctx->filter_view_b;
 		color_att.loadOp = WGPULoadOp_Clear;
 		color_att.storeOp = WGPUStoreOp_Store;
 		color_att.clearValue = (WGPUColor){0, 0, 0, 0};
 
 		WGPURenderPassDescriptor rp_desc = {0};
-		rp_desc.label = WGPU_LABEL("blur_h");
+		rp_desc.label = horizontal ? WGPU_LABEL("blur_h") : WGPU_LABEL("blur_v");
 		rp_desc.colorAttachmentCount = 1;
 		rp_desc.colorAttachments = &color_att;
 
 		WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
-		wgpuRenderPassEncoderSetPipeline(pass, ctx->blur_pipeline);
-		wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, NULL);
-		wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
-		wgpuRenderPassEncoderEnd(pass);
-		wgpuRenderPassEncoderRelease(pass);
-		wgpuBindGroupRelease(bg);
-
-		// Vertical blur: filter_tex_b -> filter_tex_a
-		params[0] = 0.0f; params[1] = 1.0f; // direction = vertical
-		params[4] = ky[0]; params[5] = ky[1]; params[6] = ky[2]; params[7] = ky[3];
-		params[8] = ky[4]; params[9] = ky[5];
-		params[10] = (q == quality - 1) ? strength : 1.0f;
-		params[11] = (q == quality - 1 && colorize) ? 1.0f : 0.0f;
-		params[16] = 0.0f; params[17] = (q == 0) ? shift_y : 0.0f;
-
-		bg_entries[0].textureView = ctx->filter_view_b;
-		bg_entries[2].offset = filter_uniform_push(ctx, params, 80);
-		bg = wgpuDeviceCreateBindGroup(ctx->device, &bg_desc);
-
-		color_att.view = ctx->filter_view_a;
-		rp_desc.label = WGPU_LABEL("blur_v");
-
-		pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
-		wgpuRenderPassEncoderSetPipeline(pass, ctx->blur_pipeline);
+		wgpuRenderPassEncoderSetPipeline(pass, plain ? ctx->blur_plain_pipeline : ctx->blur_pipeline);
 		wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, NULL);
 		wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 		wgpuRenderPassEncoderEnd(pass);
@@ -9959,10 +10137,24 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 	}
 }
 
-void render_webgpu_set_blur_exact(WebGPURenderContext* ctx, int on)
+void render_webgpu_set_blur_invert(WebGPURenderContext* ctx, int on)
 {
 	(void)ctx;
-	g_blur_exact_once = on ? 1 : 0;
+	g_blur_invert_once = on ? 1 : 0;
+}
+
+// Bevel sample offset in px, on Flash's 1/256 grid: avm2_bitmap.c
+// fb_bevel_offset (where the rule and its captures are described).
+void render_webgpu_bevel_offset(double angle_rad, double dist_px, float out[2])
+{
+	const double deg = floor(angle_rad * (180.0 / 3.14159265358979323846) * 100.0 + 0.5) / 100.0;
+	const double rad = deg * (3.14159265358979323846 / 180.0);
+	const double v[2] = { cos(rad) * dist_px * 256.0, sin(rad) * dist_px * 256.0 };
+	for (int i = 0; i < 2; i++)
+	{
+		const double r = floor(v[i] + 0.5);
+		out[i] = (float) ((fabs(v[i] - r) < 1e-3 ? r : floor(v[i] + 1.4)) / 256.0);
+	}
 }
 
 void render_webgpu_set_blur_shift(WebGPURenderContext* ctx, int sx, int sy)
@@ -10022,8 +10214,81 @@ static void composite_filtered_impl(WebGPURenderContext* ctx,
 	composite_filtered_params(ctx, params);
 }
 
+#if MSAA_SAMPLES == 1
+// Whether the open pass draws on the main surface, whose texture can be copied.
+static int lowq_can_composite(const WebGPURenderContext* ctx)
+{
+	return ctx->render_pass != NULL && ctx->offscreen_depth == 0 && g_pass_view == NULL
+	    && ctx->main_color_texture != NULL && ctx->filter_pad == 0
+	    && ctx->lowq_composite_pipeline != NULL;
+}
+
+// The stage as it is now, into filter_tex_b. The main pass must be closed.
+static void lowq_copy_stage(WebGPURenderContext* ctx)
+{
+	WGPUTexelCopyTextureInfo src = {0}, dst = {0};
+	src.texture = ctx->main_color_texture;
+	src.aspect = WGPUTextureAspect_All;
+	dst.texture = ctx->filter_tex_b;
+	dst.aspect = WGPUTextureAspect_All;
+	WGPUExtent3D extent = {(u32) ctx->width, (u32) ctx->height, 1};
+	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	g_lowq_stage_copied = 1;
+}
+
+// Draws `pipeline` over the stage with compose_wgsl's bindings and the copy.
+static void lowq_stage_draw(WebGPURenderContext* ctx, WGPURenderPipeline pipeline,
+                            const float params[20])
+{
+	if (!g_lowq_stage_copied)
+	{
+		render_webgpu_suspend_pass(ctx);
+		lowq_copy_stage(ctx);
+		render_webgpu_resume_pass(ctx);
+	}
+	g_lowq_stage_copied = 0;
+	WGPUBindGroupEntry e[5] = {0};
+	e[0].binding = 0;
+	e[0].textureView = ctx->filter_view_a;
+	e[1].binding = 1;
+	e[1].sampler = ctx->filter_sampler;
+	e[2].binding = 2;
+	e[2].buffer = ctx->filter_uniform_ring;
+	e[2].offset = filter_uniform_push(ctx, params, 80);
+	e[2].size = 80;
+	e[3].binding = 3;
+	e[3].textureView = ctx->filter_src_view;
+	e[4].binding = 4;
+	e[4].textureView = ctx->filter_view_b;
+	WGPUBindGroupDescriptor bgd = {0};
+	bgd.layout = ctx->lowq_stage_bgl;
+	bgd.entryCount = 5;
+	bgd.entries = e;
+	WGPUBindGroup bg = wgpuDeviceCreateBindGroup(ctx->device, &bgd);
+	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, pipeline);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
+	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
+	wgpuRenderPassEncoderDraw(ctx->render_pass, pipeline == ctx->lowq_composite_pipeline ? 3 : 6, 1, 0, 0);
+	restore_draw_pipeline(ctx);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
+	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
+	wgpuBindGroupRelease(bg);
+}
+#endif
+
 static void composite_filtered_params(WebGPURenderContext* ctx, const float params[8])
 {
+#if MSAA_SAMPLES == 1
+	// Every caller passes no offset and no tint (z == 1).
+	if (params[0] == 0.0f && params[1] == 0.0f && params[2] != 1.0f && lowq_can_composite(ctx))
+	{
+		float p20[20] = {0};
+		memcpy(p20, params, 8 * sizeof(float));
+		lowq_stage_draw(ctx, ctx->lowq_composite_pipeline, p20);
+		return;
+	}
+#endif
 	u32 params_offset = filter_uniform_push(ctx, params, 32);
 
 	// Create bind group for composite: read filter_tex_a
@@ -10092,7 +10357,6 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	float strength, int variant, int knockout, int composite_source)
 {
 	if (!ctx->renderer_ok) return;
-
 	// 80 bytes: color1, color2, blur_off, mode, misc — five vec4f.
 	float params[20] = {0};
 	params[0] = c1r; params[1] = c1g; params[2] = c1b; params[3] = c1a;
@@ -10103,6 +10367,14 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	params[14] = knockout ? 1.0f : 0.0f;
 	params[15] = composite_source ? 1.0f : 0.0f;
 	params[16] = strength;
+#if MSAA_SAMPLES == 1
+	if (lowq_can_composite(ctx))
+	{
+		lowq_stage_draw(ctx, variant == 1 && !knockout && composite_source
+			? ctx->lowq_compose_atop_pipeline : ctx->lowq_compose_pipeline, params);
+		return;
+	}
+#endif
 	u32 params_offset = filter_uniform_push(ctx, params, 80);
 
 	WGPUBindGroupEntry bg_entries[4] = {0};
@@ -10123,7 +10395,8 @@ void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	bg_desc.entries = bg_entries;
 	WGPUBindGroup bg = wgpuDeviceCreateBindGroup(ctx->device, &bg_desc);
 
-	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, ctx->compose_pipeline);
+	wgpuRenderPassEncoderSetPipeline(ctx->render_pass,
+		variant == 1 && !knockout && composite_source ? ctx->compose_atop_pipeline : ctx->compose_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
 	// Same stencil-reference rule as render_webgpu_composite_filtered: honour
 	// the enclosing clip mask instead of a hard-coded 0.
@@ -10193,7 +10466,8 @@ void render_webgpu_compose_filter_to_layer(WebGPURenderContext* ctx, int kind,
 	rp_desc.colorAttachmentCount = 1;
 	rp_desc.colorAttachments = &color_att;
 	WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
-	wgpuRenderPassEncoderSetPipeline(pass, ctx->compose_layer_pipeline);
+	wgpuRenderPassEncoderSetPipeline(pass,
+		variant == 1 && !knockout && composite_source ? ctx->compose_atop_layer_pipeline : ctx->compose_layer_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, NULL);
 	wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 	wgpuRenderPassEncoderEnd(pass);
@@ -10339,41 +10613,49 @@ static const char* displace_wgsl =
 	"  return r;\n"
 	"}\n"
 	"\n"
-	// Bilinear + Repeat over the RECT (ruffle's source sampler is
-	// get_sampler(true, true) = repeat + filtering over its object-sized
-	// texture). pp is in rect-local pixels.
-	"fn sample_src(pp: vec2f) -> vec4f {\n"
-	"  let w = i32(p.rect.z);\n"
-	"  let h = i32(p.rect.w);\n"
-	"  let f = pp - vec2f(0.5, 0.5);\n"
-	"  let i0 = floor(f);\n"
-	"  let t = f - i0;\n"
-	"  let ox = i32(p.rect.x);\n"
-	"  let oy = i32(p.rect.y);\n"
-	"  let x0 = wrapi(i32(i0.x), w);\n"
-	"  let x1 = wrapi(i32(i0.x) + 1, w);\n"
-	"  let y0 = wrapi(i32(i0.y), h);\n"
-	"  let y1 = wrapi(i32(i0.y) + 1, h);\n"
-	"  let c00 = textureLoad(src_tex, vec2i(ox + x0, oy + y0), 0);\n"
-	"  let c10 = textureLoad(src_tex, vec2i(ox + x1, oy + y0), 0);\n"
-	"  let c01 = textureLoad(src_tex, vec2i(ox + x0, oy + y1), 0);\n"
-	"  let c11 = textureLoad(src_tex, vec2i(ox + x1, oy + y1), 0);\n"
-	"  return mix(mix(c00, c10, t.x), mix(c01, c11, t.x), t.y);\n"
+	// Flash's bilinear tap at q, in 1/256 px from the rect's corner: each weight
+	// tx * ty is floored to 8 bits and so is the sum, for every premultiplied
+	// channel. The four weights sum to less than 256, so an opaque source comes
+	// out at alpha 253..255 and the stage shows through it. No channel of
+	// visual/filters/displacement_map_through_filters (Flash Player 32) differs.
+	// Mode "color" gives each tap outside the source the colour, so the edge blends.
+	"fn sample_src(q: vec2i, mode: f32) -> vec4f {\n"
+	"  let n = vec2i(p.rect.zw);\n"
+	"  let o = vec2i(p.rect.xy);\n"
+	"  let i = q >> vec2u(8u);\n"
+	"  let t = vec2u(q & vec2i(255));\n"
+	"  let f = vec2u(256u) - t;\n"
+	"  let w = vec4u(f.x * f.y, t.x * f.y, f.x * t.y, t.x * t.y) >> vec4u(8u);\n"
+	"  var sum = vec4u(0u);\n"
+	"  for (var k = 0; k < 4; k = k + 1) {\n"
+	"    var a = i + vec2i(k & 1, k >> 1u);\n"
+	"    if (mode == 3.0 && (any(a < vec2i(0)) || any(a >= n))) {\n"
+	"      sum += vec4u(round(vec4f(p.color.rgb, 1.0) * p.color.a * 255.0)) * w[k];\n"
+	"      continue;\n"
+	"    }\n"
+	"    if (mode != 1.0) { a = vec2i(wrapi(a.x, n.x), wrapi(a.y, n.y)); } else { a = clamp(a, vec2i(0), n - vec2i(1)); }\n"
+	"    sum += vec4u(round(textureLoad(src_tex, o + a, 0) * 255.0)) * w[k];\n"
+	"  }\n"
+	"  return vec4f(sum >> vec4u(8u)) / 255.0;\n"
 	"}\n"
 	"\n"
 	"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  let pix = uv * p.texsize.xy;\n"
 	"  let local = pix - p.rect.xy;\n"
 	// Outside the object's own rect there is no FilterSource at all.
-	"  if (local.x < 0.0 || local.x > p.rect.z\n"
-	"      || local.y < 0.0 || local.y > p.rect.w) {\n"
+	// Mode "color" also paints the band the displacement can reach, half the
+	// scale on every side (Flash Player 32, visual/filters/displacement_map:
+	// 7 px for a scale of 15).
+	"  let band = select(vec2f(0.0), floor(abs(p.misc.zw * p.misc.xy) / 2.0), p.comp.z == 3.0);\n"
+	"  if (local.x < -band.x || local.x > p.rect.z + band.x\n"
+	"      || local.y < -band.y || local.y > p.rect.w + band.y) {\n"
 	"    return vec4f(0.0, 0.0, 0.0, 0.0);\n"
 	"  }\n"
 	"  let vs = p.misc.xy;\n"
 	// ruffle: map_uv = (source_pos - offset) / viewscale / map_size.
 	"  let mu = (local.x - p.mapinfo.z) / vs.x / p.mapinfo.x;\n"
 	"  let mv = (local.y - p.mapinfo.w) / vs.y / p.mapinfo.y;\n"
-	"  var cv = vec2f(127.5, 127.5);\n"
+	"  var cv = vec2f(128.0, 128.0);\n"
 	"  if (mu >= 0.0 && mu <= 1.0 && mv >= 0.0 && mv <= 1.0) {\n"
 	"    let mw = i32(p.mapinfo.x);\n"
 	"    let mh = i32(p.mapinfo.y);\n"
@@ -10382,22 +10664,12 @@ static const char* displace_wgsl =
 	"    let mc = textureLoad(map_tex, vec2i(mx, my), 0) * 255.0;\n"
 	"    cv = vec2f(get_component(mc, p.comp.x), get_component(mc, p.comp.y));\n"
 	"  }\n"
-	// ruffle displace_coordinates(), with scale already multiplied by viewscale.
-	"  let sc = vec2f(p.misc.z, p.misc.w) * vs;\n"
-	"  let d = local + (cv - vec2f(128.0, 128.0)) * sc / 256.0;\n"
-	"  var duv = d / p.rect.zw;\n"
-	"  let oob = duv.x < 0.0 || duv.x > 1.0 || duv.y < 0.0 || duv.y > 1.0;\n"
+	"  let c = vec2i(floor(local)) * 256;\n"
+	"  var q = c + vec2i(floor((cv - vec2f(128.0)) * vec2f(p.misc.z, p.misc.w) * vs + vec2f(0.5)));\n"
+	"  let oob = (q < vec2i(0)) | (q >= vec2i(p.rect.zw) * 256);\n"
 	"  let mode = p.comp.z;\n"
-	"  if (mode == 1.0) {\n"                       // clamp
-	"    duv = clamp(duv, vec2f(0.0, 0.0), vec2f(1.0, 1.0));\n"
-	"  } else if (mode == 2.0 && oob) {\n"         // ignore
-	"    duv = local / p.rect.zw;\n"
-	"  }\n"
-	"  var result = sample_src(duv * p.rect.zw);\n"
-	"  if (mode == 3.0 && oob) {\n"                // color
-	"    result = vec4f(p.color.rgb, 1.0) * p.color.a;\n"
-	"  }\n"
-	"  return result;\n"
+	"  if (mode == 2.0) { q = select(q, c, oob); }\n"   // ignore, axis by axis
+	"  return sample_src(q, mode);\n"
 	"}\n";
 
 // Lazily built on the first displacement filter in the movie: an AVM2 movie
@@ -11563,6 +11835,7 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 	if (ctx->filter_sampler) wgpuSamplerRelease(ctx->filter_sampler);
 	if (ctx->filter_uniform_ring) wgpuBufferRelease(ctx->filter_uniform_ring);
 	if (ctx->blur_pipeline) wgpuRenderPipelineRelease(ctx->blur_pipeline);
+	if (ctx->blur_plain_pipeline) wgpuRenderPipelineRelease(ctx->blur_plain_pipeline);
 	if (ctx->blur_bgl) wgpuBindGroupLayoutRelease(ctx->blur_bgl);
 	if (ctx->blur_pipeline_layout) wgpuPipelineLayoutRelease(ctx->blur_pipeline_layout);
 	if (ctx->composite_pipeline) wgpuRenderPipelineRelease(ctx->composite_pipeline);
@@ -11573,6 +11846,12 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 	if (ctx->alpha_mask_pipeline) wgpuRenderPipelineRelease(ctx->alpha_mask_pipeline);
 	if (ctx->compose_pipeline) wgpuRenderPipelineRelease(ctx->compose_pipeline);
 	if (ctx->compose_layer_pipeline) wgpuRenderPipelineRelease(ctx->compose_layer_pipeline);
+	if (ctx->compose_atop_pipeline) wgpuRenderPipelineRelease(ctx->compose_atop_pipeline);
+	if (ctx->compose_atop_layer_pipeline) wgpuRenderPipelineRelease(ctx->compose_atop_layer_pipeline);
+	if (ctx->lowq_composite_pipeline) wgpuRenderPipelineRelease(ctx->lowq_composite_pipeline);
+	if (ctx->lowq_compose_pipeline) wgpuRenderPipelineRelease(ctx->lowq_compose_pipeline);
+	if (ctx->lowq_compose_atop_pipeline) wgpuRenderPipelineRelease(ctx->lowq_compose_atop_pipeline);
+	if (ctx->lowq_stage_bgl) wgpuBindGroupLayoutRelease(ctx->lowq_stage_bgl);
 	if (ctx->compose_bgl) wgpuBindGroupLayoutRelease(ctx->compose_bgl);
 	if (ctx->compose_pipeline_layout) wgpuPipelineLayoutRelease(ctx->compose_pipeline_layout);
 	// DisplacementMapFilter (cut 2) — all NULL unless the movie used one.

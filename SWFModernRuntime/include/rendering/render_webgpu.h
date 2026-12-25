@@ -193,6 +193,7 @@ typedef struct WebGPURenderContext
 	WGPUTexture filter_msaa_texture;   // separate MSAA 4x texture for offscreen rendering
 	WGPUTextureView filter_msaa_view;
 	WGPUSampler filter_sampler;        // linear, clamp-to-edge
+	WGPURenderPipeline blur_plain_pipeline;   // blur_wgsl fs_plain
 	WGPURenderPipeline blur_pipeline;
 	WGPUBindGroupLayout blur_bgl;
 	WGPUPipelineLayout blur_pipeline_layout;
@@ -371,6 +372,12 @@ typedef struct WebGPURenderContext
 	// (sample count 1 by design): composes a non-final filter INTO the layer
 	// (then copied back to filter_tex_a) instead of the framebuffer.
 	WGPURenderPipeline compose_layer_pipeline;
+	WGPURenderPipeline compose_atop_pipeline;         // compose_wgsl fs_atop, on the stage
+	WGPURenderPipeline compose_atop_layer_pipeline;   // ... and into filter_tex_b
+	WGPURenderPipeline lowq_composite_pipeline;   // quality=LOW: the final blend in whole levels
+	WGPURenderPipeline lowq_compose_pipeline;     // ... of a glow, shadow or bevel (compose_wgsl fs_main_stage)
+	WGPURenderPipeline lowq_compose_atop_pipeline;   // ... of an inner one over its source
+	WGPUBindGroupLayout lowq_stage_bgl;
 	// --- PADDED filter layer (s23 w1/w2-padded-filter) ---
 	// A filter capture opened with filter_pad_request = P > 0 renders into a
 	// (W+2P) x (H+2P) twin of filter_tex_{a,b}/filter_src/filter_msaa/filter_ds
@@ -510,6 +517,7 @@ void render_webgpu_update_colors(WebGPURenderContext* context, size_t byte_offse
 void render_webgpu_set_blend_mode(WebGPURenderContext* context, u8 blend_mode);
 void render_webgpu_suspend_pass(WebGPURenderContext* context);
 void render_webgpu_resume_pass(WebGPURenderContext* context);
+void render_webgpu_resume_pass_filtered(WebGPURenderContext* context);
 void render_webgpu_begin_offscreen_pass(WebGPURenderContext* context);
 void render_webgpu_end_offscreen_pass(WebGPURenderContext* context);
 void render_webgpu_run_blur(WebGPURenderContext* context, float blur_x, float blur_y, u8 quality, float strength, float r, float g, float b, float a, int colorize);
@@ -518,7 +526,17 @@ void render_webgpu_run_blur(WebGPURenderContext* context, float blur_x, float bl
 // from the source layer (whose content ends on-stage) rather than from the
 // blurred layer (whose tail past the stage edge was never stored).
 void render_webgpu_set_blur_shift(WebGPURenderContext* context, int sx, int sy);
-void render_webgpu_set_blur_exact(WebGPURenderContext* context, int on);
+void render_webgpu_set_blur_invert(WebGPURenderContext* context, int on);
+// Where a bevel samples the blurred layer, in device px.
+void render_webgpu_bevel_offset(double angle_rad, double dist_px, float out[2]);
+// quality=LOW: the bitmap a filtered object is rasterised in (render_webgpu.c,
+// g_filter_surface): (x, y) = its origin, whole device px. _at makes it for an object
+// whose device translation is (x, y), _slot for one drawn through a transform
+// slot; the setter returns the one it replaces. No-ops at other qualities.
+typedef struct FilterSurface { int on, x, y; } FilterSurface;
+FilterSurface render_webgpu_filter_surface_at(double x, double y);
+FilterSurface render_webgpu_filter_surface_slot(const WebGPURenderContext* context, u32 transform_id);
+FilterSurface render_webgpu_filter_surface(FilterSurface s);
 // Request a padded layer for the NEXT (outermost) filter capture. growth_px is
 // the filter list's reach past the object bounds in device px; the pad P is
 // derived from it (bucketed, capped; render_webgpu.c). <= 0: no pad.

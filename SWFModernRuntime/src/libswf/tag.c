@@ -4084,6 +4084,16 @@ static int cab_bg_unsnap(SWFAppContext* app_context, DisplayObject* obj, float b
 }
 #endif
 
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// Nearest whole px, ties to even; float matrices blur a tie by ~1e-4 px.
+static inline double lowq_whole_px(double v)
+{
+	const double f = floor(v);
+	if (fabs(v - f - 0.5) < 1.0 / 1024.0) return fmod(f, 2.0) == 0.0 ? f : f + 1.0;
+	return floor(v + 0.5);
+}
+#endif
+
 // Snap translation (twips) for a bitmap-cached entry; 0 when nothing moves.
 static int cab_snap_delta(DisplayObject* obj, const float world[16],
                           float* dx, float* dy)
@@ -4123,6 +4133,20 @@ static int cab_snap_delta(DisplayObject* obj, const float world[16],
 			cab_high_snap = (e != NULL && e[0] == '1');
 		}
 		if (!cab_high_snap) return 0;
+	}
+#endif
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	// Flash LOW puts a FILTERED object's bitmap at the object's own translation
+	// rounded to whole px, ties to even, not at its rounded bounds
+	// (visual/filters/drop_shadow_angles and bevel, FP32: 125.5 -> 126,
+	// 204.5 -> 204, 211.5 -> 212, 243.5 -> 244). The whole matrix moves, so a
+	// gradient keeps its place in the shape.
+	if (obj->filter_type != 0)
+	{
+		const double q = 20.0 / ((context != NULL && context->stage_scale > 0.0f) ? (double) context->stage_scale : 1.0);
+		*dx = (float) (lowq_whole_px((double) world[12] / q) * q - (double) world[12]);
+		*dy = (float) (lowq_whole_px((double) world[13] / q) * q - (double) world[13]);
+		return (*dx != 0.0f) || (*dy != 0.0f);
 	}
 #endif
 	float xmin, ymin;
@@ -5723,7 +5747,7 @@ static void compose_chain_entry_to_layer(SWFAppContext* app_context,
 	float uvx = fit_x / ((float)app_context->width * vs);
 	float uvy = fit_y / ((float)app_context->height * vs);
 	float du, dv;
-	if (is_bevel) { du = floorf(xd + 0.5f) * uvx; dv = floorf(yd + 0.5f) * uvy; }
+	if (is_bevel) { float o[2]; renderer_bevel_offset((double) f->angle, dist_px * vs, o); du = o[0] * uvx; dv = o[1] * uvy; }
 	else { du = xd * uvx; dv = yd * uvy; }   // s28: fractional, bilinear (Flash)
 	double c_r = f->color_r, c_g = f->color_g, c_b = f->color_b, c_a = f->color_a;
 	double h_r = f->highlight_r, h_g = f->highlight_g, h_b = f->highlight_b, h_a = f->highlight_a;
@@ -5946,8 +5970,25 @@ static int cm_cache_rect_px(SWFAppContext* app_context, DisplayObject* obj, int 
 #endif
 }
 
+static void render_filtered_core_in_surface(SWFAppContext* app_context, DisplayObject* obj,
+                                            const FilteredSource* src);
+
 static void render_filtered_core(SWFAppContext* app_context, DisplayObject* obj,
                                  const FilteredSource* src)
+{
+	// The bitmap Flash rasterises this object in (LOW; render_webgpu.c
+	// g_filter_surface). A live ColorMatrix alone, and a dynamic clip's
+	// subtree, are not snapped here, so they keep the stage's frame.
+	FilterSurface surface = { 0, 0, 0 };
+	if (src == NULL && obj->filter_type != 0)
+		surface = renderer_filter_surface_slot(context, obj->transform_id);
+	const FilterSurface outer = renderer_filter_surface(surface);
+	render_filtered_core_in_surface(app_context, obj, src);
+	renderer_filter_surface(outer);
+}
+
+static void render_filtered_core_in_surface(SWFAppContext* app_context, DisplayObject* obj,
+                                            const FilteredSource* src)
 {
 	FilterListEntry chain_scratch;
 	const FilterListEntry* chain[MAX_FILTER_LIST_SIZE];
@@ -6025,20 +6066,27 @@ static void render_filtered_core(SWFAppContext* app_context, DisplayObject* obj,
 	// -> 74 142 with the shortcut, -> 6 383 once the source is snapshotted
 	// after the earlier filters have run. So a chain always snapshots and
 	// always lets the shader composite.
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	// LOW has no soft edges to keep: the shader composites every filter, once,
+	// in whole levels, as Flash does.
+	const int one_blit = 1;
+#else
+	const int one_blit = 0;
+#endif
 	int chained = (chain_n > 1);
 	// The composition shader needs the unblurred source only when the formula
 	// references dest.a. Everything else is "filter output, then draw the
 	// source normally", which needs no snapshot.
-	int needs_source_tex = chained || (is_bevel
+	int needs_source_tex = chained || one_blit || (is_bevel
 		? (f_knockout || bevel_type != 0)
 		: (f_inner || f_knockout));
 	// Whether we draw the crisp source ourselves rather than sampling it.
-	int draw_source_after  = !chained && (is_bevel
+	int draw_source_after  = !chained && !one_blit && (is_bevel
 		? (!f_knockout && bevel_type == 0)
 		: (!f_inner && !f_knockout && f_composite));
 	// "full" bevel is glow OVER source, so the source must already be in the
 	// framebuffer when the filter output lands.
-	int draw_source_before = !chained && is_bevel && !f_knockout && bevel_type == 2;
+	int draw_source_before = !chained && !one_blit && is_bevel && !f_knockout && bevel_type == 2;
 	// What the shader is told: 0 whenever we supply the source ourselves.
 	int shader_composite = (draw_source_after || draw_source_before) ? 0 : f_composite;
 
@@ -6188,7 +6236,9 @@ static void render_filtered_core(SWFAppContext* app_context, DisplayObject* obj,
 		// A3: the filter's own colour carries the object's colour transform.
 		double fr = f->color_r, fg = f->color_g, fb = f->color_b, fa = f->color_a;
 		if (have_obj_cx) cxform_apply_rgba(obj_cx, &fr, &fg, &fb, &fa);
-		renderer_set_blur_exact(context, f_is_blur);   // s27 prototype
+		// An inner glow / shadow blurs the INVERTED alpha (avm2_bitmap.c
+		// fb_blur_window_ex).
+		renderer_set_blur_invert(context, (f->type == 2 || f->type == 3) && ((f->flags >> 2) & 1));
 		renderer_run_blur(context,
 			f->blur_x, f->blur_y,
 			f->quality,
@@ -6218,7 +6268,7 @@ static void render_filtered_core(SWFAppContext* app_context, DisplayObject* obj,
 		renderer_run_color_matrix(context, m20);
 	}
 
-	renderer_resume_pass(context);
+	renderer_resume_pass_filtered(context);
 
 	if (group)
 	{
@@ -6267,7 +6317,7 @@ static void render_filtered_core(SWFAppContext* app_context, DisplayObject* obj,
 		float xd = cosf(angle_rad) * dist_px * vs, yd = sinf(angle_rad) * dist_px * vs;
 		float uvx = fit_x / ((float)app_context->width * vs);
 		float uvy = fit_y / ((float)app_context->height * vs);
-		if (is_bevel) { du = floorf(xd + 0.5f) * uvx; dv = floorf(yd + 0.5f) * uvy; }
+		if (is_bevel) { float o[2]; renderer_bevel_offset(angle_rad, dist_px * vs, o); du = o[0] * uvx; dv = o[1] * uvy; }
 		else { du = xd * uvx; dv = yd * uvy; }   // s28: fractional, bilinear (Flash)
 		// Whole part already applied inside the blur (shadow_pre_shifted
 		// above); the sub-texel remainder is read bilinearly here.

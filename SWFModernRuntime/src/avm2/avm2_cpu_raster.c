@@ -158,13 +158,57 @@ static inline double grad_spread(double t, uint32_t mode)
 	return t;
 }
 
-// Sample ramp `row` at t in [0,1], matching the shader's hardware-sampler phase
-// (u = t*256 - 0.5, clamp-to-edge, manual lerp along U). Returns straight ARGB.
-static uint32_t grad_sample(uint32_t row, double t)
+// quality=LOW: Flash paints a drawn gradient as it paints the stage's: at the
+// pixel's top-left corner, from one ramp entry (render_webgpu.c
+// GRADIENT_INDEX_FNS, where the rule and the SSE approximations are explained).
+// Flash Player 32, the map of visual/filters/displacement_map (a 200 x 200 radial
+// ramp through BitmapData.draw).
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+#define CPU_PAINT_AT 0.0
+
+static double sse_rsqrt(double x)
+{
+	int e;
+	double m = frexp(x, &e) * 2.0;   // 1 <= m < 2
+	e--;
+	const int odd = e & 1;
+	const double mid = (1.0 + (floor((m - 1.0) * 1024.0) + 0.5) / 1024.0) * (1 + odd);
+	return ldexp(floor(8192.0 / sqrt(mid) + 0.5), -13 - (e - odd) / 2);
+}
+
+static double sse_rcp(double x)
+{
+	int e;
+	double m = frexp(x, &e) * 2.0;
+	e--;
+	const double mid = 1.0 + (floor((m - 1.0) * 2048.0) + 0.5) / 2048.0;
+	return ldexp(floor(8192.0 / mid + 0.5), -13 - e);
+}
+#else
+#define CPU_PAINT_AT 0.5
+#endif
+
+// The ramp position of t: entry (int) u, the fraction toward the next one left.
+static double ramp_pos(double t, uint32_t style, uint32_t spread)
 {
 	if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
-	double u = t * 256.0 - 0.5;
-	if (u < 0.0) u = 0.0; else if (u > 255.0) u = 255.0;
+	double u = t * 256.0;
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	if (style == 0x10) u = floor(u + 0.0005);
+	else if (style == 0x12 && spread == 0) u = rint(sse_rcp(sse_rsqrt(u * u < 64.0 ? 64.0 : u * u)));
+	else u = rint(u);
+#else
+	(void) style; (void) spread;
+	u -= 0.5;
+#endif
+	return u < 0.0 ? 0.0 : u > 255.0 ? 255.0 : u;
+}
+
+// Sample ramp `row` at t in [0,1], matching the shader's hardware-sampler phase
+// (u = t*256 - 0.5, clamp-to-edge, manual lerp along U). Returns straight ARGB.
+static uint32_t grad_sample(uint32_t row, double t, uint32_t style, uint32_t spread)
+{
+	double u = ramp_pos(t, style, spread);
 	int u0 = (int) floor(u);
 	int u1 = u0 + 1; if (u1 > 255) u1 = 255;
 	double f = u - (double) u0;
@@ -398,11 +442,9 @@ static uint32_t bmp_sample(const RasterCtx* R, double u, double v)
 
 // Sample a runtime 256-row RGBA8 ramp at t in [0,1] (hardware-sampler phase,
 // clamp-to-edge, manual lerp). Straight ARGB.
-static uint32_t grad_sample_ramp(const uint8_t* ramp, double t)
+static uint32_t grad_sample_ramp(const uint8_t* ramp, double t, uint32_t style, uint32_t spread)
 {
-	if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
-	double u = t * 256.0 - 0.5;
-	if (u < 0.0) u = 0.0; else if (u > 255.0) u = 255.0;
+	double u = ramp_pos(t, style, spread);
 	int u0 = (int) floor(u), u1 = u0 + 1; if (u1 > 255) u1 = 255;
 	double f = u - (double) u0;
 	const uint8_t* c0 = ramp + u0 * 4;
@@ -617,9 +659,9 @@ static void raster_tri_aa(RasterCtx* R,
 				straight = R->solid_argb;
 			else
 			{
-				// Shaded once at the pixel centre (extrapolated when the centre
-				// is outside the triangle), as the GPU's per-pixel fragment is.
-				double qx = (double) px + 0.5, qy = (double) py + 0.5;
+				// Shaded once at the pixel centre (LOW: its corner), extrapolated
+				// when that is outside the triangle, as the GPU's fragment is.
+				double qx = (double) px + CPU_PAINT_AT, qy = (double) py + CPU_PAINT_AT;
 				double w0 = ((bx - ax) * (qy - ay) - (by - ay) * (qx - ax)) * sgn;
 				double w1 = ((cx - bx) * (qy - by) - (cy - by) * (qx - bx)) * sgn;
 				double w2 = ((ax - cx) * (qy - cy) - (ay - cy) * (qx - cx)) * sgn;
@@ -630,8 +672,8 @@ static void raster_tri_aa(RasterCtx* R,
 				double gv = R->ib * sx + R->id * sy + R->ity;
 				double t = grad_t(R->style_type, gu, gv, R->focal_z, R->spread);
 				uint32_t sampled = R->ramp != NULL
-					? grad_sample_ramp(R->ramp, t)
-					: grad_sample(R->style_id, t);
+					? grad_sample_ramp(R->ramp, t, R->style_type, R->spread)
+					: grad_sample(R->style_id, t, R->style_type, R->spread);
 				if (R->node_alpha < 0.999)
 				{
 					uint32_t sa = (uint32_t) (((sampled >> 24) & 0xFF)
@@ -711,6 +753,12 @@ static void raster_tri(RasterCtx* R,
 				// Barycentric: alphaA = w1, alphaB = w2, alphaC = w0 (action.c
 				// RASTER_TRI_GRADIENT ordering). Interpolate shape-local coords,
 				// map through the inverted gradient matrix to UV[0,1].
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+				const double cx0 = (double) px, cy0 = (double) py;   // LOW: the corner
+				w0 = ((bx - ax) * (cy0 - ay) - (by - ay) * (cx0 - ax)) * sgn;
+				w1 = ((cx - bx) * (cy0 - by) - (cy - by) * (cx0 - bx)) * sgn;
+				w2 = ((ax - cx) * (cy0 - cy) - (ay - cy) * (cx0 - cx)) * sgn;
+#endif
 				double aA = w1 * inv_area, aB = w2 * inv_area, aC = w0 * inv_area;
 				double sx = aA * R->sx0 + aB * R->sx1 + aC * R->sx2;
 				double sy = aA * R->sy0 + aB * R->sy1 + aC * R->sy2;
@@ -718,8 +766,8 @@ static void raster_tri(RasterCtx* R,
 				double gv = R->ib * sx + R->id * sy + R->ity;
 				double t = grad_t(R->style_type, gu, gv, R->focal_z, R->spread);
 				uint32_t sampled = R->ramp != NULL
-					? grad_sample_ramp(R->ramp, t)
-					: grad_sample(R->style_id, t);
+					? grad_sample_ramp(R->ramp, t, R->style_type, R->spread)
+					: grad_sample(R->style_id, t, R->style_type, R->spread);
 				if (R->node_alpha < 0.999)
 				{
 					uint32_t sa = (uint32_t) (((sampled >> 24) & 0xFF)
