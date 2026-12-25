@@ -1,12 +1,14 @@
 # Graphics vs Trace Mode Differences
 
-Trace: 228/229 passing | Graphics: 228/229 passing
+Trace: 228/229 passing | Graphics: 227/229 passing
 
-## Graphics Regressions (0 tests)
+## Graphics Regressions (1 tests)
 
 Tests that **pass** in trace mode but **fail** in graphics mode.
 
-No regressions.
+| # | Test | Graphics Status | Detail |
+|---|------|-----------------|--------|
+| 1 | `avm1movie` | Ruffle Matched | 10/13 lines match |
 
 ## Graphics Improvements (0 tests)
 

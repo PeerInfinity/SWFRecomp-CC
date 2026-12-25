@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T19:23:19.008521+00:00",
+    "timestamp": "2026-12-25T20:46:31.118904+00:00",
     "suite": "avm2",
     "stem": "results_graphics",
-    "git_sha": "8db0a63b1414dc818e23ca2b428eae705e5a1371",
+    "git_sha": "7273812f6cf1491ca4c62f9d05d1eacc79c7e3c1",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51829416395",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51829416395",
+    "run_id": "51842389556",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51842389556",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 116,
@@ -60,7 +60,7 @@
       "known_failure": false,
       "ignored_upstream": "ignore = true",
       "status": "ignored",
-      "message": "Image comparison failed: 5727 outliers exceed limit of 0, max difference 255",
+      "message": "Image comparison failed: 4233 outliers exceed limit of 0, max difference 255",
       "reason": "pixel_mismatch",
       "max_diff": 255,
       "would_pass": false,
@@ -68,22 +68,22 @@
       "width": 350,
       "height": 500,
       "total_channels": 700000,
-      "diff_channels": 5727,
-      "mean_diff": 2.0863,
+      "diff_channels": 4233,
+      "mean_diff": 1.542,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 0,
-          "outliers": 5727,
+          "outliers": 4233,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 5727,
+      "outliers": 4233,
       "max_outliers": 0,
       "tolerance": 0,
-      "excess_outliers": 5727
+      "excess_outliers": 4233
     },
     {
       "suite": "avm2",
@@ -1291,25 +1291,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 505 outliers (limit 3800), max difference 255",
-      "max_diff": 255,
+      "message": "Image check passed: 15 outliers (limit 3800), max difference 191",
+      "max_diff": 191,
       "expected_source": "repo",
       "width": 250,
       "height": 400,
       "total_channels": 400000,
-      "diff_channels": 505,
-      "mean_diff": 0.2165,
+      "diff_channels": 15,
+      "mean_diff": 0.0049,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 3800,
-          "outliers": 505,
+          "outliers": 15,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 505,
+      "outliers": 15,
       "max_outliers": 3800,
       "tolerance": 0,
       "excess_outliers": 0
