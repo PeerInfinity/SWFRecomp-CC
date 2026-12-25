@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T12:38:27.157420+00:00",
+    "timestamp": "2026-12-25T13:22:39.972153+00:00",
     "suite": "regression",
     "stem": "results_graphics",
-    "git_sha": "e89027e44f8af87dd4421bc693c2d34cd674a0dc",
+    "git_sha": "cfe44c85ab1a76a799181a410414bfaf387c95be",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51782548875",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51782548875",
+    "run_id": "51788589729",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51788589729",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 179,
@@ -2782,14 +2782,14 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 0 outliers (limit 500), max difference 16",
-      "max_diff": 16,
+      "message": "Image check passed: 0 outliers (limit 500), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 120,
       "height": 150,
       "total_channels": 72000,
-      "diff_channels": 1474,
-      "mean_diff": 0.0239,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 48,
@@ -3940,7 +3940,7 @@
       "width": 400,
       "height": 400,
       "total_channels": 640000,
-      "diff_channels": 30,
+      "diff_channels": 26,
       "mean_diff": 0.0,
       "checks": [
         {
@@ -5104,8 +5104,8 @@
       "width": 320,
       "height": 360,
       "total_channels": 460800,
-      "diff_channels": 139,
-      "mean_diff": 0.0003,
+      "diff_channels": 4,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 2,
@@ -5254,8 +5254,8 @@
       "width": 240,
       "height": 160,
       "total_channels": 153600,
-      "diff_channels": 62,
-      "mean_diff": 0.0202,
+      "diff_channels": 12,
+      "mean_diff": 0.0199,
       "checks": [
         {
           "tolerance": 2,

@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T12:38:24.411656+00:00",
-    "git_sha": "e89027e44f8af87dd4421bc693c2d34cd674a0dc",
-    "duration_seconds": 75.47,
+    "timestamp": "2026-12-25T13:22:36.592379+00:00",
+    "git_sha": "cfe44c85ab1a76a799181a410414bfaf387c95be",
+    "duration_seconds": 73.45,
     "total_available": 24,
     "shards": 30,
     "expected_shards": 30,
@@ -24,9 +24,9 @@
     {
       "test": "action_execution_order_test10",
       "phases": {
-        "recomp": 0.011,
-        "compile": 2.799,
-        "run": 1.452
+        "recomp": 0.009,
+        "compile": 1.888,
+        "run": 0.943
       },
       "num_frames": 30,
       "lines": {
@@ -34,15 +34,15 @@
         "expected_lines": 16,
         "matching_lines": 16
       },
-      "duration": 4.27,
+      "duration": 2.85,
       "status": "pass"
     },
     {
       "test": "action_execution_order_test12",
       "phases": {
-        "recomp": 0.006,
-        "compile": 1.656,
-        "run": 1.1
+        "recomp": 0.008,
+        "compile": 2.148,
+        "run": 1.417
       },
       "num_frames": 30,
       "lines": {
@@ -50,16 +50,16 @@
         "expected_lines": 22,
         "matching_lines": 22
       },
-      "duration": 2.77,
+      "duration": 3.58,
       "status": "pass"
     },
     {
       "test": "action_execution_order_test12__fp9",
       "subtest": "fp9",
       "phases": {
-        "recomp": 0.01,
-        "compile": 2.095,
-        "run": 1.239
+        "recomp": 0.005,
+        "compile": 1.636,
+        "run": 1.101
       },
       "num_frames": 30,
       "lines": {
@@ -67,7 +67,7 @@
         "expected_lines": 22,
         "matching_lines": 19
       },
-      "duration": 3.35,
+      "duration": 2.75,
       "status": "output_mismatch",
       "detail": "3 line(s) differ (actual=22, expected=22)",
       "actual_output": "... (11 lines before) ...\nmc1.mc11 unloaded [action_execution_order_test12.sc:125]\nmc1.mc12 unloaded [action_execution_order_test12.sc:160]\nmc1 unloaded [action_execution_order_test12.sc:92]\nmc2 unloaded [action_execution_order_test12.sc:103]\nPASSED: _root.loadOrder == 0+  [action_execution_order_test12.sc:172]\nFAILED: _root.enterFrameOrder: expected: \"0+1+2+3+1+2+3+1+2+1+2+\" , obtained: \"0+1+2+3+1+2+4+3+1+2+5+3+1+2+1+2+\"  [action_execution_order_test12.sc:173]\nPASSED: _root.unloadOrder == 0+1+2+3+4+5+  [action_execution_order_test12.sc:176]\nPASSED: asOrder == 0+1+2+3+4+  [action_execution_order_test12.sc:202]\n#passed: 13\n#failed: 1\n__END_OF_TEST__",
@@ -76,9 +76,9 @@
     {
       "test": "button_test1",
       "phases": {
-        "recomp": 0.005,
-        "compile": 1.454,
-        "run": 1.049
+        "recomp": 0.009,
+        "compile": 1.864,
+        "run": 1.218
       },
       "num_frames": 30,
       "lines": {
@@ -86,15 +86,15 @@
         "expected_lines": 31,
         "matching_lines": 31
       },
-      "duration": 2.51,
+      "duration": 3.1,
       "status": "pass"
     },
     {
       "test": "edittext_test1",
       "phases": {
         "recomp": 0.01,
-        "compile": 1.501,
-        "run": 1.466
+        "compile": 2.852,
+        "run": 1.493
       },
       "num_frames": 30,
       "lines": {
@@ -102,15 +102,15 @@
         "expected_lines": 47,
         "matching_lines": 47
       },
-      "duration": 2.98,
+      "duration": 4.36,
       "status": "pass"
     },
     {
       "test": "gotoFrameFromInterval",
       "phases": {
-        "recomp": 0.008,
-        "compile": 1.839,
-        "run": 1.146
+        "recomp": 0.007,
+        "compile": 1.723,
+        "run": 0.998
       },
       "num_frames": 30,
       "lines": {
@@ -118,15 +118,15 @@
         "expected_lines": 23,
         "matching_lines": 23
       },
-      "duration": 3.0,
+      "duration": 2.74,
       "status": "pass"
     },
     {
       "test": "gotoFrameFromInterval2",
       "phases": {
         "recomp": 0.007,
-        "compile": 1.453,
-        "run": 0.952
+        "compile": 1.756,
+        "run": 1.4
       },
       "num_frames": 30,
       "lines": {
@@ -134,15 +134,15 @@
         "expected_lines": 23,
         "matching_lines": 23
       },
-      "duration": 2.42,
+      "duration": 3.17,
       "status": "pass"
     },
     {
       "test": "gotoFrameLabelAsFunction",
       "phases": {
-        "recomp": 0.004,
-        "compile": 1.204,
-        "run": 1.025
+        "recomp": 0.008,
+        "compile": 1.78,
+        "run": 1.377
       },
       "num_frames": 30,
       "lines": {
@@ -150,15 +150,15 @@
         "expected_lines": 6,
         "matching_lines": 6
       },
-      "duration": 2.24,
+      "duration": 3.17,
       "status": "pass"
     },
     {
       "test": "hello",
       "phases": {
-        "recomp": 0.007,
-        "compile": 1.668,
-        "run": 1.394
+        "recomp": 0.005,
+        "compile": 1.144,
+        "run": 1.066
       },
       "num_frames": 30,
       "lines": {
@@ -166,15 +166,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 3.08,
+      "duration": 2.22,
       "status": "pass"
     },
     {
       "test": "matrix_accuracy_test1",
       "phases": {
         "recomp": 0.005,
-        "compile": 1.343,
-        "run": 1.049
+        "compile": 1.363,
+        "run": 1.086
       },
       "num_frames": 30,
       "lines": {
@@ -182,16 +182,16 @@
         "expected_lines": 18,
         "matching_lines": 18
       },
-      "duration": 2.4,
+      "duration": 2.46,
       "status": "pass"
     },
     {
       "test": "matrix_accuracy_test1__fp9",
       "subtest": "fp9",
       "phases": {
-        "recomp": 0.008,
-        "compile": 2.028,
-        "run": 1.409
+        "recomp": 0.005,
+        "compile": 1.377,
+        "run": 1.075
       },
       "num_frames": 30,
       "lines": {
@@ -199,7 +199,7 @@
         "expected_lines": 18,
         "matching_lines": 11
       },
-      "duration": 3.46,
+      "duration": 2.46,
       "ruffle_diff_count": 7,
       "ours_diff_count": 7,
       "status": "ruffle_matched",
@@ -209,8 +209,8 @@
       "test": "mouse_drag_test",
       "phases": {
         "recomp": 0.008,
-        "compile": 1.692,
-        "run": 1.201
+        "compile": 1.945,
+        "run": 1.406
       },
       "num_frames": 30,
       "lines": {
@@ -218,15 +218,15 @@
         "expected_lines": 12,
         "matching_lines": 12
       },
-      "duration": 2.91,
+      "duration": 3.37,
       "status": "pass"
     },
     {
       "test": "movieclip_destruction_test1",
       "phases": {
-        "recomp": 0.011,
-        "compile": 2.916,
-        "run": 1.381
+        "recomp": 0.01,
+        "compile": 2.28,
+        "run": 1.025
       },
       "num_frames": 30,
       "lines": {
@@ -234,15 +234,15 @@
         "expected_lines": 52,
         "matching_lines": 52
       },
-      "duration": 4.32,
+      "duration": 3.32,
       "status": "pass"
     },
     {
       "test": "movieclip_destruction_test2",
       "phases": {
-        "recomp": 0.009,
-        "compile": 2.198,
-        "run": 1.445
+        "recomp": 0.01,
+        "compile": 1.674,
+        "run": 1.047
       },
       "num_frames": 30,
       "lines": {
@@ -250,15 +250,15 @@
         "expected_lines": 56,
         "matching_lines": 56
       },
-      "duration": 3.66,
+      "duration": 2.74,
       "status": "pass"
     },
     {
       "test": "movieclip_destruction_test3",
       "phases": {
         "recomp": 0.009,
-        "compile": 2.286,
-        "run": 1.042
+        "compile": 2.021,
+        "run": 1.221
       },
       "num_frames": 30,
       "lines": {
@@ -266,16 +266,16 @@
         "expected_lines": 18,
         "matching_lines": 18
       },
-      "duration": 3.35,
+      "duration": 3.26,
       "status": "pass"
     },
     {
       "test": "movieclip_destruction_test3__fp9",
       "subtest": "fp9",
       "phases": {
-        "recomp": 0.005,
-        "compile": 1.665,
-        "run": 1.105
+        "recomp": 0.009,
+        "compile": 2.41,
+        "run": 1.463
       },
       "num_frames": 30,
       "lines": {
@@ -283,7 +283,7 @@
         "expected_lines": 17,
         "matching_lines": 6
       },
-      "duration": 2.78,
+      "duration": 3.89,
       "ruffle_diff_count": 12,
       "ours_diff_count": 12,
       "status": "ruffle_matched",
@@ -292,9 +292,9 @@
     {
       "test": "movieclip_destruction_test4",
       "phases": {
-        "recomp": 0.009,
-        "compile": 1.923,
-        "run": 0.995
+        "recomp": 0.005,
+        "compile": 1.694,
+        "run": 1.092
       },
       "num_frames": 30,
       "lines": {
@@ -302,15 +302,15 @@
         "expected_lines": 40,
         "matching_lines": 40
       },
-      "duration": 2.93,
+      "duration": 2.8,
       "status": "pass"
     },
     {
       "test": "opcode_guard_test2",
       "phases": {
-        "recomp": 0.009,
-        "compile": 2.084,
-        "run": 1.128
+        "recomp": 0.011,
+        "compile": 1.697,
+        "run": 1.086
       },
       "num_frames": 30,
       "lines": {
@@ -318,15 +318,15 @@
         "expected_lines": 24,
         "matching_lines": 24
       },
-      "duration": 3.23,
+      "duration": 2.8,
       "status": "pass"
     },
     {
       "test": "registerclass_test3",
       "phases": {
-        "recomp": 0.005,
-        "compile": 1.576,
-        "run": 1.04
+        "recomp": 0.009,
+        "compile": 1.999,
+        "run": 1.189
       },
       "num_frames": 30,
       "lines": {
@@ -334,15 +334,15 @@
         "expected_lines": 27,
         "matching_lines": 27
       },
-      "duration": 2.63,
+      "duration": 3.2,
       "status": "pass"
     },
     {
       "test": "soft_reference_test1",
       "phases": {
-        "recomp": 0.008,
-        "compile": 2.261,
-        "run": 1.449
+        "recomp": 0.005,
+        "compile": 1.533,
+        "run": 1.068
       },
       "num_frames": 30,
       "lines": {
@@ -350,15 +350,15 @@
         "expected_lines": 45,
         "matching_lines": 45
       },
-      "duration": 3.73,
+      "duration": 2.61,
       "status": "pass"
     },
     {
       "test": "sound",
       "phases": {
         "recomp": 0.01,
-        "compile": 1.297,
-        "run": 1.05
+        "compile": 1.282,
+        "run": 1.049
       },
       "num_frames": 30,
       "lines": {
@@ -366,15 +366,15 @@
         "expected_lines": 7,
         "matching_lines": 7
       },
-      "duration": 2.36,
+      "duration": 2.35,
       "status": "pass"
     },
     {
       "test": "stackscope",
       "phases": {
-        "recomp": 0.007,
-        "compile": 1.782,
-        "run": 1.387
+        "recomp": 0.008,
+        "compile": 1.853,
+        "run": 1.449
       },
       "num_frames": 30,
       "lines": {
@@ -382,15 +382,15 @@
         "expected_lines": 11,
         "matching_lines": 11
       },
-      "duration": 3.18,
+      "duration": 3.32,
       "status": "pass"
     },
     {
       "test": "submoviegetvar",
       "phases": {
-        "recomp": 0.007,
-        "compile": 1.835,
-        "run": 1.129
+        "recomp": 0.006,
+        "compile": 1.145,
+        "run": 0.829
       },
       "num_frames": 30,
       "lines": {
@@ -398,15 +398,15 @@
         "expected_lines": 4,
         "matching_lines": 4
       },
-      "duration": 2.98,
+      "duration": 1.99,
       "status": "pass"
     },
     {
       "test": "swf4opcode",
       "phases": {
         "recomp": 0.022,
-        "compile": 2.872,
-        "run": 1.158
+        "compile": 2.874,
+        "run": 1.2
       },
       "num_frames": 30,
       "lines": {
@@ -414,7 +414,7 @@
         "expected_lines": 117,
         "matching_lines": 117
       },
-      "duration": 4.06,
+      "duration": 4.1,
       "status": "pass"
     }
   ]

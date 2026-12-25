@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T12:38:27.183875+00:00",
+    "timestamp": "2026-12-25T13:22:39.998030+00:00",
     "suite": "from_shumway",
     "stem": "results_graphics",
-    "git_sha": "e89027e44f8af87dd4421bc693c2d34cd674a0dc",
+    "git_sha": "cfe44c85ab1a76a799181a410414bfaf387c95be",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51782548875",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51782548875",
+    "run_id": "51788589729",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51788589729",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 71,
@@ -34,7 +34,7 @@
       "width": 465,
       "height": 232,
       "total_channels": 431520,
-      "diff_channels": 67193,
+      "diff_channels": 67200,
       "mean_diff": 0.1831,
       "checks": [
         {
@@ -1718,29 +1718,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 25191 outliers exceed limit of 3, max difference 255",
+      "message": "Image comparison failed: 25217 outliers exceed limit of 3, max difference 255",
       "reason": "pixel_mismatch",
       "max_diff": 255,
       "expected_source": "repo",
       "width": 1024,
       "height": 1024,
       "total_channels": 4194304,
-      "diff_channels": 252725,
-      "mean_diff": 0.1957,
+      "diff_channels": 252739,
+      "mean_diff": 0.1958,
       "checks": [
         {
           "tolerance": 3,
           "max_outliers": 3,
-          "outliers": 25191,
+          "outliers": 25217,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 25191,
+      "outliers": 25217,
       "max_outliers": 3,
       "tolerance": 3,
-      "excess_outliers": 25188
+      "excess_outliers": 25214
     },
     {
       "suite": "from_shumway",
@@ -1918,8 +1918,8 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 1302,
-      "mean_diff": 0.0015,
+      "diff_channels": 1080,
+      "mean_diff": 0.0012,
       "checks": [
         {
           "tolerance": 1,
@@ -3569,7 +3569,7 @@
       "width": 550,
       "height": 400,
       "total_channels": 880000,
-      "diff_channels": 36,
+      "diff_channels": 8,
       "mean_diff": 0.0,
       "checks": [
         {
