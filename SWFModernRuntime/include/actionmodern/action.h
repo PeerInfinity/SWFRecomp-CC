@@ -226,6 +226,10 @@ struct MovieClip {
 	int cache_slot;
 	int hit_area_idx;   // action.c ng_hit_area_of
 	int all_idx;        // slot in g_clips_all, the clips the clip sweep can free
+	// Age of the clip on the clock of place_seq: when it got its slot, or its last
+	// loaded movie (exec_loaded). See action.c clipExecSeq.
+	size_t exec_seq;
+	u8 exec_loaded;
 };
 
 static inline int mc_same_number(double a, double b)

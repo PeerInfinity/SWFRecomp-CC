@@ -287,6 +287,12 @@ void actionDrainSuppressEnter(void);
 void actionDrainSuppressLeave(void);
 int actionDrainSuppressed(void);
 
+// Hide the entries queued so far (unload handlers excepted) from every drain until
+// the matching release. Used around the frame replay of a goto on a loaded movie.
+void actionQueueHoldPending(void);
+void actionQueueReleasePending(void);
+int actionQueueHeld(void);
+
 // Stage 3 collector root helper — iterate queued (fn, user) pairs so the
 // root walk can mark object refs inside heap payloads (see actionGcMarkRoots).
 void actionQueueGcForEach(void (*cb)(void* fn, void* user));

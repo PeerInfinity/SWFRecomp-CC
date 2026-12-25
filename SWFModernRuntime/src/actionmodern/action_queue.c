@@ -22,6 +22,7 @@ typedef struct {
 	size_t order_key;       // s29 browser-attach-order: advancing clip's place_seq (0 = none)
 	size_t exec_key;        // s30 w1-exec-order: order_key kept after the block sort (0 = none)
 	int late;               // s31 w1-exec-order: runs after every script the tick queued
+	int held;               // no drain sees it while > 0 (actionQueueHoldPending)
 } ActionQueueEntry;
 
 // Read from libswf — global goto-catchup flag set during ng_executeGotoCatchUp.
@@ -62,6 +63,15 @@ static inline void aq_pre_dispatch(SWFAppContext* app_context, const ActionQueue
 		actionFireDeferredRootEnterFrame(app_context);
 }
 
+// A goto on a loaded movie replays that movie's frames in the middle of the script
+// that issued it, and the replay drains the queue (tagShowFrame). It may run what it
+// queued itself, but not what was waiting before: those scripts belong to other
+// timelines, and Flash runs them after the issuing script (FP32,
+// regression/avm1_enterframe_handler_goto). Unload handlers are not held, because
+// actionFirePendingUnloads destroys their clips right after its drain. Calls nest.
+static int g_aq_hold_depth = 0;
+int actionQueueHeld(void) { return g_aq_hold_depth > 0; }
+
 void actionDrainSuppressEnter(void) { g_drain_suppress_depth++; }
 void actionDrainSuppressLeave(void) { g_drain_suppress_depth--; }
 int  actionDrainSuppressed(void)    { return g_drain_suppress_depth; }
@@ -91,6 +101,19 @@ int  actionUnifySpriteDrain(void)     { return g_unify_sprite_drain_flag; }
 static inline ActionQueueEntry* aq_at(size_t i)
 {
 	return &g_aq[i < g_aq_hole_at ? i : i + g_aq_hole_n];
+}
+
+void actionQueueHoldPending(void)
+{
+	g_aq_hold_depth++;
+	for (size_t i = 0; i < g_aq_count; i++)
+		if (!aq_at(i)->is_unload) aq_at(i)->held++;
+}
+void actionQueueReleasePending(void)
+{
+	g_aq_hold_depth--;
+	for (size_t i = 0; i < g_aq_count; i++)
+		if (aq_at(i)->held > 0) aq_at(i)->held--;
 }
 
 static void aq_close_hole(void)
@@ -198,7 +221,7 @@ static int aq_next_onload_or_script(size_t floor)
 	int best_pri = -1;
 	for (size_t i = first > floor ? first : floor; i < g_aq_count && best_pri < top; i++) {
 		const ActionQueueEntry* e = aq_at(i);
-		if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late) continue;
+		if ((e->kind != AQ_KIND_ONLOAD && e->kind != AQ_KIND_SCRIPT) || e->late || e->held) continue;
 		if ((int)e->priority > best_pri) {
 			best_pri = (int)e->priority;
 			best = (int)i;
@@ -209,6 +232,14 @@ static int aq_next_onload_or_script(size_t floor)
 
 static int aq_has_construction(void)
 {
+	if (g_aq_hold_depth > 0) {   // the counts include held entries
+		for (size_t i = 0; i < g_aq_count; i++) {
+			const ActionQueueEntry* e = aq_at(i);
+			if (!e->held && (e->kind == AQ_KIND_CLIP_INIT || e->kind == AQ_KIND_CLIP_CONSTRUCT
+			                 || e->kind == AQ_KIND_REGISTER_CTOR)) return 1;
+		}
+		return 0;
+	}
 	return g_aq_kind_n[AQ_KIND_CLIP_INIT] + g_aq_kind_n[AQ_KIND_CLIP_CONSTRUCT]
 	       + g_aq_kind_n[AQ_KIND_REGISTER_CTOR] != 0;
 }
@@ -237,6 +268,7 @@ void actionQueueCallbackEx(SWFAppContext* app_context,
 	e->order_key = g_aq_order_key;
 	e->exec_key = 0;
 	e->late = 0;
+	e->held = 0;
 	aq_count_entry(e, 1);
 	if (kind == AQ_KIND_CLIP_CONSTRUCT && catch_up_mode) g_aq_catchup_constructs = 1;
 }
@@ -313,6 +345,7 @@ typedef struct {
 
 static int aq_entry_matches(const ActionQueueEntry* e, const DrainFilter* f)
 {
+	if (e->held) return 0;
 	if (f->kind_filter >= 0 && (int)e->kind != f->kind_filter) return 0;
 	if (f->is_unload_filter >= 0 && e->is_unload != f->is_unload_filter) return 0;
 	return 1;
@@ -829,7 +862,7 @@ void* actionQueuePopMatching(ActionQueueKind kind_filter,
 	int best = -1;
 	int best_pri = -1;
 	for (size_t i = aq_first_of_kind((int)kind_filter); i < g_aq_count; i++) {
-		if ((int)aq_at(i)->kind != (int)kind_filter) continue;
+		if ((int)aq_at(i)->kind != (int)kind_filter || aq_at(i)->held) continue;
 		if (!pred(aq_at(i)->user, ctx)) continue;
 		int pri = (int)aq_at(i)->priority;
 		if (pri > best_pri) {

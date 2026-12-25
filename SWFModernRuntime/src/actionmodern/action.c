@@ -26803,6 +26803,28 @@ static void crMarkChildren(const MovieClip* parent, int stray)
 		if (child_mc_cache[i]->parent == parent) crSetStray(i, stray);
 }
 
+// Clips run their enterFrame newest first, and a movie loaded into a clip makes that
+// clip the newest (FP32, regression/avm1_loaded_holder_enterframe_order). The slot
+// order is the creation order; it stays as it is, because hit tests and name lookups
+// read it too, and actionDispatchEnterFrameHandlers moves the loaded clips.
+extern size_t g_place_seq;
+static int g_exec_any_loaded = 0;
+static int isLevelRootMC(MovieClip* mc);
+static size_t clipExecSeq(MovieClip* mc)
+{
+	const DisplayObject* d = (const DisplayObject*) mc->display_obj;
+	return d != NULL && d->place_seq != 0 && !isLevelRootMC(mc) ? d->place_seq : mc->exec_seq;
+}
+static void clipLoadedNewest(MovieClip* mc)
+{
+	if (mc == NULL || mc == &root_movieclip || isLevelRootMC(mc)) return;
+	mc->exec_seq = ++g_place_seq;
+	mc->exec_loaded = 1;
+	g_exec_any_loaded = 1;
+	// The clip events and the frame scripts of a placed clip go by this one.
+	if (mc->display_obj != NULL) ((DisplayObject*) mc->display_obj)->place_seq = mc->exec_seq;
+}
+
 // The only writer of child_mc_cache.
 void clipSlotSet(int i, MovieClip* mc)
 {
@@ -26826,6 +26848,7 @@ void clipSlotSet(int i, MovieClip* mc)
 	}
 	if (mc->cache_slot != 0) { g_cr_off = 1; return; }
 	mc->cache_slot = i + 1;
+	if (mc->exec_seq == 0) mc->exec_seq = ++g_place_seq;
 	crLinkName(i);
 	crLinkParent(i);
 	crLinkDepth(i);
@@ -31043,6 +31066,7 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 	extern int g_aq_hold_scripts;
 	int _saved_hold = g_aq_hold_scripts;
 	if (_root_rules) { actionDrainSuppressEnter(); g_aq_hold_scripts = 1; }
+	else actionQueueHoldPending();
 	for (size_t f = from; f <= frame0; f++) {
 		frame_func fn = entry->frame_funcs[f];
 		if (fn == NULL) continue;
@@ -31050,6 +31074,7 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 		if (_root_rules) current_frame = f;
 		fn(app_context);
 	}
+	if (!_root_rules) actionQueueReleasePending();
 	if (_root_rules && frame0 < shown) ng_display_cleanup_unplaced_after(app_context, frame0);
 	// The target frame's DoAction. Flash queues it behind the running action list,
 	// and it runs in the movie's next slot of actionAdvancePlayingLevels: in the
@@ -32433,6 +32458,13 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 	g_pending_direct_stamped = n_keep;
 	count = n_due;
 	if (count == 0) { free(loads); return; }
+
+	for (int i = 0; i < count; i++) {   // in the order the loads were issued
+		MovieClip* t = loads[i].target;
+		if (t == NULL || loads[i].entry == NULL || loads[i].is_level
+		    || t->avm1_removed || t->pending_removal || t->depth == INT_MIN) continue;
+		clipLoadedNewest(t);
+	}
 
 	// Stable sort level loads by level number (mc->depth) ascending so lower
 	// levels run their init scripts first — matches Flash/Ruffle ordering when
@@ -48471,6 +48503,8 @@ void actionFirePendingLoadInits(SWFAppContext* app_context)
     }
 
     // Phase 2: Run child movie init+frame0 for each load (FIFO)
+    for (int i = 0; i < count; i++)
+        if (!loads[i].cancelled && loads[i].entry != NULL) clipLoadedNewest(loads[i].target);
     for (int i = 0; i < count; i++) {
         if (g_execution_halted) break;
         if (loads[i].cancelled) continue;
@@ -49290,6 +49324,7 @@ static void ef_build_method_bounds(int top)
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->display_obj == NULL || mc->dynamic_props == NULL
 		    || mc->is_button_mc || actionIsLoadedLevelRootMC(mc)) continue;
+		if (mc->exec_loaded) continue;   // runs ahead of the older clips above its slot
 		size_t ps = ((DisplayObject*)mc->display_obj)->place_seq;
 		if (ps <= g_ef_mbound[i]) continue;
 		ActionVar* ef = getPropertyWithPrototype((ASObject*)mc->dynamic_props, "onEnterFrame", 12);
@@ -49323,6 +49358,53 @@ static void ef_fire_removed_snapshot_slot(SWFAppContext* app_context, int idx)
 	}
 }
 
+static int ef_newer_load_first(const void* a, const void* b)
+{
+	const size_t x = clipExecSeq(child_mc_cache[*(const int*) a]);
+	const size_t y = clipExecSeq(child_mc_cache[*(const int*) b]);
+	return (x < y) - (x > y);
+}
+
+// The slots below `top` in the order their clips run enterFrame: slot order, newest
+// first, with each clip that got a movie loaded into it moved ahead of the clips older
+// than that load. The second half of the array holds, per position, the highest slot
+// from there on. malloc'd; NULL when no such clip is left (nearly every movie).
+static int* ef_loaded_order(int top)
+{
+	if (!g_exec_any_loaded || top <= 0) return NULL;
+	const int n = top < child_mc_count ? top : child_mc_count;
+	int loaded = 0;
+	for (int i = 0; i < n; i++)
+		if (child_mc_cache[i] != NULL && child_mc_cache[i]->exec_loaded) loaded++;
+	if (loaded == 0) return NULL;
+	int* ord = (int*) malloc((size_t) top * 2 * sizeof(int));
+	int* moved = (int*) malloc((size_t) loaded * sizeof(int));
+	size_t* newest = (size_t*) malloc((size_t) top * sizeof(size_t));   // among the others, slots 0..i
+	if (ord == NULL || moved == NULL || newest == NULL) { free(ord); free(moved); free(newest); return NULL; }
+	int m = 0;
+	size_t best = 0;
+	for (int i = 0; i < top; i++) {
+		MovieClip* mc = i < n ? child_mc_cache[i] : NULL;
+		if (mc != NULL && mc->exec_loaded) {
+			moved[m++] = i;
+		} else if (mc != NULL && clipExecSeq(mc) > best) best = clipExecSeq(mc);
+		newest[i] = best;
+	}
+	qsort(moved, (size_t) m, sizeof(int), ef_newer_load_first);
+	int w = 0, j = 0;
+	for (int i = top - 1; i >= 0; i--) {
+		while (j < m && clipExecSeq(child_mc_cache[moved[j]]) > newest[i]) ord[w++] = moved[j++];
+		if (!(i < n && child_mc_cache[i] != NULL && child_mc_cache[i]->exec_loaded)) ord[w++] = i;
+	}
+	while (j < m) ord[w++] = moved[j++];
+	for (int k = top - 1, hi = -1; k >= 0; k--) {
+		if (ord[k] > hi) hi = ord[k];
+		ord[top + k] = hi;
+	}
+	free(moved); free(newest);
+	return ord;
+}
+
 // Called from tagShowFrame after sprite/button initialization. Iterates the
 // MC cache in reverse creation order (most recently created = highest depth = front)
 // to match Flash's front-to-back dispatch order.
@@ -49343,9 +49425,14 @@ void actionDispatchEnterFrameHandlers(SWFAppContext* app_context)
 	int _ef_saved_interleave = g_ef_clip_interleave;
 	g_ef_clip_interleave = (++g_ef_dispatch_nest == 1);
 	if (g_ef_clip_interleave) { ef_build_method_bounds(_ef_top); g_ef_visit_i = -1; }
-	for (int i = _ef_top - 1; i >= 0; i--)
+	int* _ef_order = ef_loaded_order(_ef_top);   // NULL: slot order
+	for (int _ef_k = 0; _ef_k < _ef_top; _ef_k++)
 	{
-		if (g_ef_clip_interleave) g_ef_visit_i = i;
+		const int i = _ef_order != NULL ? _ef_order[_ef_k] : _ef_top - 1 - _ef_k;
+		// The highest slot still to come, this one included. The loaded clips left
+		// their slots, so the slots of the others still go down.
+		const int _ef_hi = _ef_order != NULL ? _ef_order[_ef_top + _ef_k] : i;
+		if (g_ef_clip_interleave) g_ef_visit_i = _ef_hi;
 		if (g_ef_snap_n > 0) ef_fire_removed_snapshot_slot(app_context, i);
 		if (i >= child_mc_count) continue;
 		MovieClip* mc = child_mc_cache[i];
@@ -49403,7 +49490,7 @@ void actionDispatchEnterFrameHandlers(SWFAppContext* app_context)
 		if (g_ef_clip_interleave && g_ef_mbound_n > 0 && mc->display_obj != NULL
 		    && !actionIsLoadedLevelRootMC(mc)) {
 			size_t ps = ((DisplayObject*)mc->display_obj)->place_seq;
-			size_t mb = ef_mbound_below(i);
+			size_t mb = ef_mbound_below(_ef_hi > i ? _ef_hi + 1 : i);
 			actionAQRunExecNewer(app_context, ps > mb ? ps : mb);
 			if (i >= child_mc_count || child_mc_cache[i] != mc) continue;
 			if (ef_mc_or_ancestor_removed(mc) || mc->dynamic_props == NULL) continue;
@@ -49484,6 +49571,7 @@ void actionDispatchEnterFrameHandlers(SWFAppContext* app_context)
 		g_current_context = ef_saved_base;
 		actionSetCurrentContext(saved_ctx);
 	}
+	free(_ef_order);
 	if (g_ef_clip_interleave) g_ef_visit_i = -1;
 	if (g_ef_clip_interleave) tagClipEFFireRemaining(app_context);
 	if (g_ef_clip_interleave) g_ef_mbound_n = 0;
@@ -49596,7 +49684,7 @@ void actionDispatchRootVarMapEnterFrame(SWFAppContext* app_context)
 void actionFireDeferredRootEnterFrame(SWFAppContext* app_context)
 {
 	int pending = g_root_ef_pending;
-	if (!pending) return;
+	if (!pending || actionQueueHeld()) return;
 	g_root_ef_pending = 0;
 	if (pending & 1) {
 		int saved_inside = g_inside_enterframe_dispatch;
