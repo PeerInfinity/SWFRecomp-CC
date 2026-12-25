@@ -11982,7 +11982,7 @@ static MovieClip** attached_pass_list(int need)
 }
 #endif
 
-#ifdef OFFSCREEN_RENDER
+#ifndef NO_GRAPHICS   // render_attached_child draws them in the browser too
 static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, float out[16], int scrolled);
 static DisplayObject* mc_content_dobj(MovieClip* mc);
 double lowq_tsnap_round(double t);
