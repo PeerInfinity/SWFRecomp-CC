@@ -12,6 +12,7 @@
 #include <strings.h>
 
 #include <rendering/device_freetype.h>
+#include <avm2/cff_raster.h>
 #include <avm2/avm2_value.h>
 #include <html_img.h>  // w2-htmltext: shared AVM1/AVM2 htmlText <img> rules
 #include <memory/heap.h>
@@ -8201,12 +8202,87 @@ uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2Gl
 			gl[n].y_twips = 0;
 			gl[n].scale = (float) k;
 			gl[n].color = tl->color;
+			gl[n].cff = tl->cff;
 			n++;
 		}
 		units += sh.advance;
 	}
 	*out = gl;
 	return n;
+}
+
+// FontDescription.renderingMode and cffHinting, as Avm2GlyphPlacement.cff.
+static uint8_t tl_format_cff(Avm2Context* ctx, Avm2Value ef)
+{
+	if (ef.kind != AVM2_VALUE_OBJECT) return 0;
+	Avm2Value fd = avm2_get_public_property(ctx, ef, "fontDescription", 15, NULL);
+	if (fd.kind != AVM2_VALUE_OBJECT) return 0;
+	if (!tl_str_eq(avm2_coerce_to_string(ctx, avm2_get_public_property(ctx, fd, "renderingMode", 13, NULL)), "cff"))
+		return 0;
+	return tl_str_eq(avm2_coerce_to_string(ctx, avm2_get_public_property(ctx, fd, "cffHinting", 10, NULL)), "none") ? 1 : 2;
+}
+
+int avm2_glyph_cover(const Avm2GlyphPlacement* gl, const double m[6], Avm2GlyphCover* out)
+{
+	// Glyphs already filled: a line is drawn again every frame.
+	typedef struct { const Avm2CffFace* face; uint32_t glyph; int qx, qy, hint; double m[4]; CffCover c; } Row;
+	static Row rows[1024];
+	const Avm2CffFace* f = gl->font != NULL ? gl->font->cff : NULL;
+	if (f == NULL || gl->cff == 0) return 0;
+	const int upright = m[1] == 0.0 && m[2] == 0.0 && m[0] > 0.0 && m[3] > 0.0;
+	const double sx = gl->scale * hypot(m[0], m[1]), sy = gl->scale * hypot(m[2], m[3]);
+	const double x = gl->x_twips + (double) gl->x_rest, y = gl->y_twips;
+	const double px = x * m[0] + y * m[2] + m[4], py = x * m[1] + y * m[3] + m[5];
+	if (!(sx > 0.0 && sy > 0.0 && sx < 1e3 && sy < 1e3 && fabs(px) < 1e6 && fabs(py) < 1e6)) return 0;
+	// The pen is on quarter px; the baseline of upright text on whole px, a half up the
+	// screen. Turned text is hinted upright first (FP32, textline_cff_color).
+	const double penx = floor(px * 4 + 0.5) / 4, peny = upright ? ceil(py - 0.5) : floor(py * 4 + 0.5) / 4;
+	Row key;
+	memset(&key, 0, sizeof(key));
+	key.face = f;
+	key.glyph = gl->glyph;
+	key.qx = (int) ((penx - floor(penx)) * 4);
+	key.qy = (int) ((peny - floor(peny)) * 4);
+	key.hint = gl->cff == 2;
+	uint64_t hash = (uint64_t) (uintptr_t) f + gl->glyph * 32u + (uint64_t) (key.qx * 8 + key.qy * 2 + key.hint);
+	for (int k = 0; k < 4; k++)
+	{
+		uint64_t bits;
+		key.m[k] = gl->scale * m[k] + 0.0;
+		memcpy(&bits, &key.m[k], 8);
+		hash = (hash ^ bits) * 0x9E3779B97F4A7C15u;
+		hash ^= hash >> 29;
+	}
+	Row* r = &rows[(hash * 0x9E3779B97F4A7C15u) >> 54];
+	if (r->face != f || r->glyph != key.glyph || r->qx != key.qx || r->qy != key.qy || r->hint != key.hint
+	    || memcmp(r->m, key.m, sizeof(key.m)) != 0)
+	{
+		free(r->c.a);
+		*r = key;
+		const double turn[4] = { key.m[0] / sx, key.m[1] / sx, key.m[2] / sy, key.m[3] / sy };
+		if (!cff_cover(f, gl->glyph, sx, sy, key.hint, upright ? NULL : turn, key.qx / 4.0, key.qy / 4.0, &r->c))
+		{
+			memset(r, 0, sizeof(*r));
+			return 0;
+		}
+	}
+	out->x = (int) floor(penx) + r->c.x;
+	out->y = (int) floor(peny) + r->c.y;
+	out->w = r->c.a != NULL ? r->c.w : 0;
+	out->h = r->c.a != NULL ? r->c.h : 0;
+	out->a = r->c.a;
+	return 1;
+}
+
+uint32_t avm2_cff_mix(uint32_t f, uint32_t b, uint32_t c, uint32_t ink)
+{
+	return cff_mix(f, b, c, ink);
+}
+
+void avm2_cff_alpha(uint32_t rgb, uint8_t out[256])
+{
+	const double gamma = cff_gamma(rgb);
+	for (int c = 0; c < 256; c++) out[c] = cff_curve((uint8_t) c, gamma);
 }
 
 static void tl_layout_box(Avm2Context* ctx, Avm2TextLineExt* tl,
@@ -8227,13 +8303,15 @@ static void tl_layout_box(Avm2Context* ctx, Avm2TextLineExt* tl,
 		if (got < 0) return;
 		units += sh.kern + (int64_t) sh.advance;
 	}
-	tl->box_w = round((double) units * size * 20.0 / f->units_per_em);
+	// The width is cut up to a whole twip (FP32, textline_shaping: 5036.4 -> 5037).
+	tl->box_w = ceil((double) units * size * 20.0 / f->units_per_em - 1e-6);
 	tl->box_asc = tl_face_metric(f, size, 0) * 20.0;
 	tl->box_desc = tl_face_metric(f, size, 1) * 20.0;
 	tl->box_valid = 1;
 	Avm2Value c = avm2_get_public_property(ctx, avm2_object_value(tl->text_block), "content", 7, NULL);
 	Avm2Value ef = avm2_get_public_property(ctx, c, "elementFormat", 13, NULL);
 	tl->face = f;
+	tl->cff = tl_format_cff(ctx, ef);
 	tl->text = text;
 	tl->size = size;
 	tl->color = (uint32_t) avm2_coerce_to_number(ctx, avm2_get_public_property(ctx, ef, "color", 5, NULL)) & 0xFFFFFF;

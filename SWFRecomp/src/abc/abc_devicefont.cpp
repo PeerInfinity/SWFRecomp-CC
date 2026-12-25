@@ -2,7 +2,6 @@
 // See include/abc/abc_devicefont.hpp for why this lives in the recompiler.
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -16,6 +15,7 @@
 #include <toml++/toml.hpp>
 #include <stb_truetype.h>
 
+#include <abc/abc_cff_hints.hpp>
 #include <abc/abc_devicefont.hpp>
 #include <abc/abc_glyph_flatten.hpp>
 
@@ -58,11 +58,7 @@ struct DeviceFaceDef
 	// Glyphs without a code (the ligatures of a DefineFont4 face): their
 	// outlines and advances follow those of `codes`, in this order.
 	std::vector<int> extra_glyphs;
-	// CFF faces: the outlines before flattening (Avm2FontData.glyph_path), curves
-	// as {6, control 1} {6, control 2} {4, anchor}. Filled when want_path is set.
-	bool want_path = false;
-	std::vector<std::array<int32_t, 3>> glyph_path;
-	std::vector<uint32_t> glyph_path_start;     // nglyphs+1
+	std::vector<int> glyph_ids;                 // the font's glyph of every outline
 };
 
 // --- glyph outlines ---------------------------------------------------------
@@ -211,18 +207,6 @@ void appendGlyphOutline(const stbtt_fontinfo* info, int g, DeviceFaceDef& fd)
 		}
 	}
 	sink.flush();
-	if (fd.want_path)
-		for (int i = 0; i < nv; i++)
-		{
-			const stbtt_vertex& v = verts[i];
-			if (v.type == STBTT_vcubic)
-			{
-				fd.glyph_path.push_back({ { 6, v.cx, -v.cy } });
-				fd.glyph_path.push_back({ { 6, v.cx1, -v.cy1 } });
-			}
-			else if (v.type == STBTT_vcurve) fd.glyph_path.push_back({ { 3, v.cx, -v.cy } });
-			fd.glyph_path.push_back({ { v.type == STBTT_vmove ? 5 : v.type == STBTT_vline ? 2 : 4, v.x, -v.y } });
-		}
 	stbtt_FreeShape(info, verts);
 }
 
@@ -448,6 +432,7 @@ bool loadFaceData(const std::vector<uint8_t>& data, DeviceFaceDef& fd,
 		glyph_ids.push_back(g);
 	}
 
+	fd.glyph_ids = glyph_ids;
 	// Glyph outlines, in the same index space as codes/advances. Emitted
 	// only when at least one glyph has ink; otherwise the outline pointers
 	// stay NULL and the runtime treats the face as metrics-only.
@@ -457,13 +442,11 @@ bool loadFaceData(const std::vector<uint8_t>& data, DeviceFaceDef& fd,
 			fd.glyph_pt_start.push_back((uint32_t) (fd.glyph_pts.size() / 2));
 			fd.glyph_contour_start.push_back(
 				(uint32_t) fd.glyph_contour_ends.size());
-			fd.glyph_path_start.push_back((uint32_t) fd.glyph_path.size());
 			if (i < fd.codes.size() && fd.codes[i] > DEVFONT_OUTLINE_MAX_CP) continue;
 			appendGlyphOutline(&info, glyph_ids[i], fd);
 		}
 		fd.glyph_pt_start.push_back((uint32_t) (fd.glyph_pts.size() / 2));
 		fd.glyph_contour_start.push_back((uint32_t) fd.glyph_contour_ends.size());
-		fd.glyph_path_start.push_back((uint32_t) fd.glyph_path.size());
 		if (fd.glyph_pts.empty())
 		{
 			fd.glyph_pt_start.clear();
@@ -916,6 +899,74 @@ bool emitAvm1DeviceFonts(std::ostream& out)
 // trailing `outlines` field of its Avm2Cff4FontData row, so no layout, metric
 // or enumeration result changes. It is the glyph source for the FTE TextLine
 // render arc.
+// The hints of the face's charstrings -> `static const Avm2CffFace <sym>_cff`. False,
+// writing nothing, when a charstring cannot be read: "cff" is then drawn as "normal".
+static bool emitCffFace(std::ostream& out, const std::vector<uint8_t>& data,
+                        const std::vector<int>& glyph_ids, const std::string& sym)
+{
+	const int at = stbtt_GetFontOffsetForIndex(data.data(), 0);
+	stbtt_fontinfo info;
+	if (at < 0 || stbtt_InitFont(&info, data.data(), at) == 0) return false;
+	cffhints::Reader reader(info);
+	if (!reader.ok) return false;
+	std::vector<cffhints::Glyph> glyphs(glyph_ids.size());
+	bool one = true;
+	for (size_t i = 0; i < glyph_ids.size(); i++)
+	{
+		if (!reader.glyph((uint32_t) glyph_ids[i], glyphs[i]) || glyphs[i].priv > 255) return false;
+		one = one && glyphs[i].priv == 0;
+	}
+	auto starts = [&](const char* name, size_t (*size)(const cffhints::Glyph&)) {
+		size_t sum = 0;
+		out << "static const uint32_t " << sym << "_" << name << "[] = { 0, ";
+		for (auto& g : glyphs) out << (sum += size(g)) << ", ";
+		out << "};\n";
+		return sum;
+	};
+	const std::streamsize digits = out.precision(9);
+	starts("path_start", [](const cffhints::Glyph& g) { return g.path.size(); });
+	out << "static const float " << sym << "_path[][3] = { ";
+	for (auto& g : glyphs)
+		for (auto& r : g.path) out << "{" << r[0] << "," << r[1] << "," << r[2] << "}, ";
+	out << "{0,0,0} };\n";
+	starts("stem_start", [](const cffhints::Glyph& g) { return g.stems.size(); });
+	out << "static const float " << sym << "_stems[][2] = { ";
+	for (auto& g : glyphs)
+		for (auto& r : g.stems) out << "{" << r[0] << "," << r[1] << "}, ";
+	out << "{0,0} };\n";
+	starts("mask_start", [](const cffhints::Glyph& g) { return g.masks.size(); });
+	out << "static const uint32_t " << sym << "_masks[][3] = { ";
+	for (auto& g : glyphs)
+		for (auto& r : g.masks) out << "{" << r[0] << "," << r[1] << "u," << r[2] << "}, ";
+	out << "{0,0,0} };\n";
+	if (!one)
+	{
+		out << "static const uint8_t " << sym << "_private_of[] = { ";
+		for (auto& g : glyphs) out << g.priv << ", ";
+		out << "};\n";
+	}
+	out << "static const Avm2CffPrivate " << sym << "_privates[] = {";
+	for (auto& p : reader.privs)
+	{
+		std::string counts;
+		for (auto& l : { std::make_pair(&p.blues, 14), std::make_pair(&p.other_blues, 10),
+		                 std::make_pair(&p.family_blues, 14), std::make_pair(&p.family_other, 10) })
+		{
+			const size_t n = std::min(l.first->size(), (size_t) l.second);
+			out << (l.first == &p.blues ? " { {" : " {");
+			for (size_t i = 0; i < n; i++) out << (i ? "," : "") << (*l.first)[i];
+			out << (n ? "}," : "0},");
+			counts += " " + std::to_string(n) + ",";
+		}
+		out << counts << " " << p.blue_scale << ", " << p.blue_shift << ", " << p.blue_fuzz << " },";
+	}
+	out << " };\nstatic const Avm2CffFace " << sym << "_cff = { " << sym << "_path, " << sym << "_path_start, "
+	    << sym << "_stems, " << sym << "_stem_start, " << sym << "_masks, " << sym << "_mask_start, " << sym
+	    << "_privates, " << (one ? "NULL" : sym + "_private_of") << " };\n";
+	out.precision(digits);
+	return true;
+}
+
 bool emitCff4OutlineFont(std::ostream& out, const std::vector<uint8_t>& data,
                          const std::string& sym, uint16_t font_id,
                          const std::string& name, bool bold, bool italic,
@@ -923,7 +974,6 @@ bool emitCff4OutlineFont(std::ostream& out, const std::vector<uint8_t>& data,
 {
 	DeviceFaceDef fd;
 	fd.extra_glyphs = extra_glyphs;
-	fd.want_path = true;
 	fd.family = name;
 	fd.bold = bold;
 	fd.italic = italic;
@@ -947,23 +997,17 @@ bool emitCff4OutlineFont(std::ostream& out, const std::vector<uint8_t>& data,
 	out << "static const uint32_t " << sym << "_contour_start[] = { ";
 	for (auto v : fd.glyph_contour_start) out << v << ", ";
 	out << "};\n";
-	out << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
-	    << "static const float " << sym << "_path[][3] = { ";
-	for (auto& v : fd.glyph_path)
-		out << "{" << v[0] << "," << v[1] << "," << v[2] << "}, ";
-	out << "};\nstatic const uint32_t " << sym << "_path_start[] = { ";
-	for (auto v : fd.glyph_path_start) out << v << ", ";
-	out << "};\n#endif\n";
+	const bool cff = emitCffFace(out, data, fd.glyph_ids, sym);
 	out << "static const Avm2FontData " << sym << " = { " << font_id << ", \""
 	    << cEsc(name) << "\", " << (bold ? 1 : 0) << ", " << (italic ? 1 : 0)
 	    << ", 1, " << fd.em_square << ", " << fd.ascent << ", " << fd.descent
 	    << ", " << fd.leading << ", " << fd.codes.size() << ", " << sym
 	    << "_codes, " << sym << "_advances, " << sym << "_pts, " << sym
 	    << "_pt_start, " << sym << "_contour_ends, " << sym
-	    << "_contour_start, NULL, NULL, NULL, 0, NULL, 0\n"
-	    << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
-	    << "\t, .glyph_path = " << sym << "_path, .glyph_path_start = " << sym << "_path_start\n"
-	    << "#endif\n};\n";
+	    << "_contour_start, NULL, NULL, NULL, 0, NULL, 0";
+	if (cff)
+		out << ", .glyph_path = " << sym << "_path, .glyph_path_start = " << sym << "_path_start, .cff = &" << sym << "_cff";
+	out << " };\n";
 	return true;
 }
 
@@ -1128,8 +1172,11 @@ void otKernRow(const OtTable& t, const std::vector<std::vector<size_t>>& lookups
 			const uint32_t xadv = 2 * (uint32_t) __builtin_popcount(v1 & 3u);
 			if (t.u16(s) == 1)
 			{
-				if (ci >= (int) t.u16(s + 8)) continue;
-				const size_t set = s + t.u16(s + 10 + 2 * (size_t) ci);
+				// The pair set count is not trusted: Flash kerns a face whose lookup says 0
+				// and holds three sets (FP32, textline_normal: ab +1000 of GPOS, not +800 of `kern`).
+				const uint32_t off = t.u16(s + 10 + 2 * (size_t) ci);
+				if (off < 10 || !t.has(s + off, 2)) continue;
+				const size_t set = s + off;
 				std::map<uint32_t, int16_t> pair;
 				for (uint32_t k = 0; k < t.u16(set); k++)
 				{

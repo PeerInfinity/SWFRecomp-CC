@@ -459,6 +459,26 @@ typedef struct Avm2EditTextData
 // table + vertical metrics) plus flattened glyph outlines for the CPU
 // rasterizer behind BitmapData.draw(TextField). Units are the font's EM
 // square (1024 for DefineFont2, 20480 for DefineFont3).
+// What renderingMode "cff" needs of a DefineFont4 face (avm2/cff_raster.h): exact
+// outlines, horizontal stems, hint masks, alignment zones. abc_cff_hints.hpp reads them.
+typedef struct Avm2CffPrivate
+{
+	float blues[14], other_blues[10], family_blues[14], family_other[10];   // absolute, in pairs
+	uint8_t blue_count, other_count, family_count, family_other_count;
+	float blue_scale, blue_shift, blue_fuzz;
+} Avm2CffPrivate;
+typedef struct Avm2CffFace
+{
+	const float (*path)[3];         // as Avm2FontData.glyph_path: 5, 2, 6 6 4; y down
+	const uint32_t* path_start;     // nglyphs + 1, as the other *_start
+	const float (*stems)[2];        // bottom, top as declared; y up
+	const uint32_t* stem_start;
+	const uint32_t (*masks)[3];     // {glyph's row it comes before, bits of its stems, 1 = cntrmask}
+	const uint32_t* mask_start;
+	const Avm2CffPrivate* privates;
+	const uint8_t* glyph_private;   // NULL = all row 0
+} Avm2CffFace;
+
 typedef struct Avm2FontData
 {
 	uint16_t font_id;
@@ -509,6 +529,8 @@ typedef struct Avm2FontData
 	const uint32_t* glyph_path_start;
 	// With them: 1 + the CSMTableHint of its DefineFontAlignZones, else 0.
 	uint8_t zones;
+	// Trailing: DefineFont4 faces only, else NULL.
+	const Avm2CffFace* cff;
 } Avm2FontData;
 
 // The OpenType layout of a DefineFont4 face, as far as flash.text.engine uses it for
@@ -568,8 +590,22 @@ typedef struct Avm2GlyphPlacement
 	int32_t y_twips;   // baseline y
 	float scale;       // twips per font unit
 	uint32_t color;    // straight 0xRRGGBB
-	float x_rest;      // TextLine glyphs only: exact pen x - x_twips
+	float x_rest;      // TextLine glyphs only: exact pen x - x_twips; renderingMode "normal" has whole twips
+	uint8_t cff;       // TextLine glyphs only: renderingMode "cff", 1 = unhinted, 2 = horizontal stems hinted
 } Avm2GlyphPlacement;
+
+// A renderingMode "cff" glyph on the pixel grid (avm2_text.c avm2_glyph_cover).
+typedef struct Avm2GlyphCover
+{
+	int x, y, w, h;      // device px; w = 0: no ink
+	const uint8_t* a;    // w * h, valid until the next call
+} Avm2GlyphCover;
+// The glyph under the matrix m = {a, b, c, d, tx, ty} (twips to px); 0 = draw its outline.
+int avm2_glyph_cover(const Avm2GlyphPlacement* gl, const double m[6], Avm2GlyphCover* out);
+// The levels of "cff" text (cff_raster.h). mix: f over the opaque level b under the coverage
+// c, ink = 0..256. alpha: c as an alpha for a surface that is not opaque.
+uint32_t avm2_cff_mix(uint32_t f, uint32_t b, uint32_t c, uint32_t ink);
+void avm2_cff_alpha(uint32_t rgb, uint8_t out[256]);
 
 // Static text (DefineText/2, the StaticText display object). One placed glyph
 // of a DefineText character, parsed from the tag's GLYPHENTRY runs at recompile

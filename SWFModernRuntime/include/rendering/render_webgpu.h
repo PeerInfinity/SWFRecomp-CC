@@ -229,7 +229,7 @@ typedef struct WebGPURenderContext
 	WGPUTextureView filter_ds_view;    //   main pass's clip-mask stencil survives
 	WGPUBuffer blend_params_buf;       // 32-byte all-zero uniform for composite_wgsl
 	WGPURenderPipeline blend_layer_pipeline[15];   // trivial: screen / add / subtract
-	WGPURenderPipeline blend_shader_pipeline[15];  // complex: multiply / lighten / ...
+	WGPURenderPipeline blend_shader_pipeline[16];  // complex: multiply / lighten / ...; 15 = BLEND_TEXT
 	WGPUBindGroupLayout blend_shader_bgl;
 	WGPUPipelineLayout blend_shader_pl;
 
@@ -458,6 +458,11 @@ void render_webgpu_draw_text_tris(WebGPURenderContext* context, const float* xy_
 // per-run colour slots (tag.c tf_cpu_cov_fill); 0 = pools full, nothing drawn.
 int render_webgpu_draw_cov_runs(WebGPURenderContext* context, const float* xywh, const u16* pal_idx, u32 n_runs, const float* pal_rgba, u32 n_pal, u32 transform_id, u32 cxform_id);
 void render_webgpu_dyn_room(WebGPURenderContext* context, u32* verts_left, u32* colors_left);
+// Text that blends with the frame below it in a space of gamma 1.8 (avm2/cff_raster.h):
+// what is drawn in between is coverage, an alpha of white; end paints it with the
+// colour. 0 = not here (a layer or a mask is open, or the frame cannot be read).
+int render_webgpu_begin_text_layer(WebGPURenderContext* context);
+void render_webgpu_end_text_layer(WebGPURenderContext* context, float r, float g, float b, float a);
 struct StrokeSnapSrc;
 // quality=LOW: the raw commands of the drawing-API fill (nonzero = its winding
 // rule) or stroke (src = its width) that the NEXT draw_*_tris call of

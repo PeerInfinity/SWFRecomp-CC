@@ -22578,30 +22578,24 @@ static const float* g_avm2_glyph_origin;
 static double g_avm2_glyph_late;
 static int g_avm2_glyph_field;
 
-// The glyphs of a DefineFont4 TextLine: device px per twip in x and y, set while one
-// is drawn upright (0 otherwise). Flash draws them unhinted, by the same scan as other
-// embedded text, from outlines that are cut to 1/64 px towards the top left. A cubic
-// becomes two quadratics, however flat it is: it is halved, and the control point of
-// a half is (3 (c1 + c2) - p0 - p3) / 4, not rounded before the scan rounds it.
-// visual/definefont4 (FP32, LOW): 8 wrong px of the glyphs' 5,000 in a model of the
-// scan, 7 of them on one curve of the "e". Unknown at HIGH.
-static double g_avm2_glyph_cff[2];
+// The glyphs of a DefineFont4 TextLine in renderingMode "normal". Flash draws them
+// unhinted, by the same scan as other embedded text; the pen is on a whole twip. A cubic
+// becomes two quadratics, however flat it is: it is halved, and the control point of a
+// half is (3 (c1 + c2) - p0 - p3) / 4, not rounded before the scan rounds it.
+// In y the points round as if they lay 0.007 px higher: fitted, the cause is not known.
+// FP32 at LOW, 9 sizes (textline_normal): 49 px of 33,567 differ in a model of the scan.
 static int g_avm2_glyph_cff_on;
+static double g_avm2_glyph_cff_dy;   // the 0.007 px in twips
 static int g_avm2_glyph_units = MSAA_SAMPLES > 1;   // the quality of the glyphs is HIGH
-
-static double cff_cut(double v, double px)
-{
-	return px > 0.0 ? floor(v * px * 64.0 + 1e-4) / (64.0 * px) : v;
-}
 
 // Rows of an outline with cubics ({6, c1} {6, c2} {4, p3}) as rows of the scan;
 // returns their number. `o` NULL = only count.
-static uint32_t avm2_glyph_cff_rows(const float (*p)[3], uint32_t n, double scale, double gx, double gy, float (*o)[3])
+static uint32_t avm2_glyph_cff_rows(const float (*p)[3], uint32_t n, double scale, double gx, double gy, double dy, float (*o)[3])
 {
 	uint32_t m = 0;
 	double x0 = 0.0, y0 = 0.0;
-	#define CFF_X(r) cff_cut(scale * (r)[1], g_avm2_glyph_cff[0])
-	#define CFF_Y(r) cff_cut(scale * (r)[2], g_avm2_glyph_cff[1])
+	#define CFF_X(r) (scale * (r)[1])
+	#define CFF_Y(r) (scale * (r)[2] - dy)
 	#define CFF_ROW(c, x, y) do { if (o != NULL) { o[m][0] = (c); \
 		o[m][1] = (float) (gx + (x)); o[m][2] = (float) (gy + (y)); } m++; } while (0)
 	for (uint32_t i = 0; i < n; i++)
@@ -22641,14 +22635,14 @@ static void avm2_glyph_late(const Avm2GlyphPlacement* gl, uint32_t gi)
 static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 {
 	const Avm2FontData* fd = gl->font;
-	const double gx = (double) gl->x_twips + (g_avm2_glyph_cff_on ? (double) gl->x_rest : g_avm2_glyph_late);
+	const double gx = (double) gl->x_twips + (g_avm2_glyph_cff_on ? 0.0 : g_avm2_glyph_late);
 	if (!g_avm2_glyph_low || !g_avm2_glyph_raw_ok) return;
 	if (fd->glyph_path == NULL) { g_avm2_glyph_raw_ok = 0; return; }
 	const uint32_t a = fd->glyph_path_start[gl->glyph], b = fd->glyph_path_start[gl->glyph + 1];
 	const uint32_t first = g_avm2_glyph_raw_n == 0;
 	const uint32_t lead = first && g_avm2_glyph_origin != NULL, adv = g_avm2_glyph_adv != 0;
-	const uint32_t rows = g_avm2_glyph_cff_on ? avm2_glyph_cff_rows(fd->glyph_path + a, b - a, 1.0, 0.0, 0.0, NULL) : b - a;
-	const uint32_t units = !g_avm2_glyph_units || adv || g_avm2_glyph_cff_on ? 0 : 2;   // HIGH: the outline as it is, and its matrix
+	const uint32_t rows = g_avm2_glyph_cff_on ? avm2_glyph_cff_rows(fd->glyph_path + a, b - a, 1.0, 0.0, 0.0, 0.0, NULL) : b - a;
+	const uint32_t units = !g_avm2_glyph_units || adv ? 0 : 2;   // HIGH: the outline as it is, and its matrix
 	const uint32_t need = g_avm2_glyph_raw_n + adv + lead + units + rows + 1;
 	if (need > g_avm2_glyph_raw_cap)
 	{
@@ -22677,7 +22671,9 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 		o++;
 	}
 	(*o)[0] = 7.0f; (*o)[1] = (float) gx; (*o)[2] = (float) gl->y_twips;
-	if (g_avm2_glyph_cff_on) avm2_glyph_cff_rows(fd->glyph_path + a, b - a, (double) gl->scale, gx, (double) gl->y_twips, o + 1);
+	if (g_avm2_glyph_cff_on)
+		avm2_glyph_cff_rows(fd->glyph_path + a, b - a, units ? 1.0 : (double) gl->scale, units ? 0.0 : gx, units ? 0.0 : (double) gl->y_twips,
+		                    g_avm2_glyph_cff_dy / (units ? (double) gl->scale : 1.0), o + 1);
 	else for (uint32_t i = a; i < b; i++)
 	{
 		o++;
@@ -22708,7 +22704,7 @@ int avm2_draw_glyph_rows(const Avm2GlyphPlacement* gl, uint32_t n, uint32_t* at,
 	g_avm2_glyph_origin = origin;
 	g_avm2_glyph_units = high;
 	g_avm2_glyph_cff_on = cff != NULL;
-	for (int c = 0; c < 2; c++) g_avm2_glyph_cff[c] = cff != NULL ? cff[c] : 0.0;
+	g_avm2_glyph_cff_dy = cff != NULL && cff[1] > 0.0 ? 0.007 / cff[1] : 0.0;
 	for (; i < n && gl[i].color == color; i++)
 	{
 		avm2_glyph_late(gl, i);
@@ -23091,6 +23087,126 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 	heap_free(ctx->app, gl);
 }
 
+// A renderingMode "cff" line, alike at every quality: runs of equal coverage on the pixel
+// grid. 0 = nothing drawn: no CFF tables, or the frame has no room left.
+static int avm2_render_cff_line(const Avm2GlyphPlacement* gl, uint32_t n, const Mat* world)
+{
+	if (gl[0].cff == 0) return 0;
+	const double px = ((context != NULL && context->stage_scale > 0.0f) ? (double) context->stage_scale : 1.0) / 20.0;
+	const float q = (float) (1.0 / px);
+	float* xywh = NULL;
+	u16* level = NULL;
+	u32 runs = 0, cap = 0, n_pal = 0, verts = 0, colors = 0;
+	const double m[6] = { world->a * px, world->b * px, world->c * px, world->d * px, world->tx * px, world->ty * px };
+	uint8_t pal[255];   // coverage
+	u16 slot[256];
+	memset(slot, 0xFF, sizeof(slot));
+	int ok = 1;
+	uint32_t rgb = 0;   // as it will show: all glyphs of a line have one colour
+	for (int k = 0; k < 3; k++)
+	{
+		const double v = (gl[0].color >> (16 - 8 * k) & 0xFF) * (double) g_avm2_cur_cx.mult[k] + 255.0 * g_avm2_cur_cx.add[k];
+		rgb = rgb << 8 | (uint32_t) (v < 0.0 ? 0.0 : v > 255.0 ? 255.0 : v + 0.5);
+	}
+	const double alpha = 256.0 * ((double) g_avm2_cur_cx.mult[3] + g_avm2_cur_cx.add[3]);
+	const uint32_t ink = (uint32_t) (alpha < 0.0 ? 0.0 : alpha > 256.0 ? 256.0 : alpha + 0.5);
+	for (uint32_t i = 0; i < n && ok; i++)
+	{
+		Avm2GlyphCover c;
+		if (!avm2_glyph_cover(&gl[i], m, &c)) { ok = 0; break; }
+		if (runs + (u32) (c.w * c.h) > cap)
+		{
+			cap = (runs + (u32) (c.w * c.h)) * 2;
+			float* a = (float*) realloc(xywh, (size_t) cap * 4 * sizeof(float));
+			if (a != NULL) xywh = a;
+			u16* b = (u16*) realloc(level, (size_t) cap * sizeof(u16));
+			if (b != NULL) level = b;
+			if (a == NULL || b == NULL) { ok = 0; break; }
+		}
+		u32 above = runs;   // the row before, for runs that go on below
+		for (int y = 0; y < c.h; y++)
+		{
+			const u32 here = runs;
+			for (int x = 0, e; x < c.w; x = e)
+			{
+				const uint8_t* row = c.a + (size_t) y * (size_t) c.w;
+				for (e = x + 1; e < c.w && row[e] == row[x]; e++) {}
+				if (row[x] == 0) continue;
+				if (slot[row[x]] == 0xFFFF)
+				{
+					pal[n_pal] = row[x];
+					slot[row[x]] = (u16) n_pal++;
+				}
+				float* r = &xywh[4 * (size_t) runs];
+				r[0] = (float) (c.x + x) * q;
+				r[1] = (float) (c.y + y) * q;
+				r[2] = (float) (e - x) * q;
+				r[3] = q;
+				level[runs++] = slot[row[x]];
+			}
+			// A run that repeats one of the row above takes its place, one row taller.
+			for (u32 a = above, b = here; a < here && b < runs;)
+			{
+				float* p = &xywh[4 * (size_t) a];
+				float* r = &xywh[4 * (size_t) b];
+				if (p[0] < r[0]) a++;
+				else if (p[0] > r[0]) b++;
+				else
+				{
+					if (p[2] == r[2] && p[3] > 0.0f && level[a] == level[b])
+					{
+						r[1] = p[1];
+						r[3] = (float) (c.y + y + 1) * q - p[1];
+						p[3] = 0.0f;
+					}
+					a++;
+					b++;
+				}
+			}
+			above = here;
+		}
+	}
+	u32 kept = 0;
+	for (u32 i = 0; i < runs; i++)
+		if (xywh[4 * (size_t) i + 3] > 0.0f)
+		{
+			memmove(&xywh[4 * (size_t) kept], &xywh[4 * (size_t) i], 4 * sizeof(float));
+			level[kept++] = level[i];
+		}
+	runs = kept;
+	// Leaves the rest of the frame its share of the pools, as tag.c tf_cov_* does.
+	renderer_dyn_room(context, &verts, &colors);
+	ok = ok && (runs == 0 || (6 * runs + 65536 <= verts && n_pal + 512 <= colors));
+	if (ok && runs != 0 && ink != 0)
+	{
+		// The ink blends with what is below it, which takes a copy of the frame; black
+		// needs none, for it is an alpha over any colour. Nor is there one to take inside
+		// a layer: Flash's surface has an alpha there.
+		const float of[4] = { (float) (rgb >> 16) / 255.0f, (float) (rgb >> 8 & 0xFF) / 255.0f, (float) (rgb & 0xFF) / 255.0f, 1.0f };
+		const int layer = rgb != 0 && renderer_begin_text_layer(context);
+		uint8_t curve[256];
+		float rgba[255][4];
+		avm2_cff_alpha(rgb, curve);
+		for (u32 i = 0; i < n_pal; i++)
+		{
+			memcpy(rgba[i], of, sizeof(of));
+			if (layer)
+			{
+				rgba[i][0] = rgba[i][1] = rgba[i][2] = 1.0f;
+				rgba[i][3] = (float) pal[i] / 255.0f;
+			}
+			else if (rgb == 0) rgba[i][3] = (float) (255 - avm2_cff_mix(0, 255, pal[i], ink)) / 255.0f;
+			else rgba[i][3] = (float) (curve[pal[i]] * ink >> 8) / 255.0f;
+		}
+		const int drawn = renderer_draw_cov_runs(context, xywh, level, runs, &rgba[0][0], n_pal, 0, 0);
+		if (layer) renderer_end_text_layer(context, of[0], of[1], of[2], (float) ink / 256.0f);
+		ok = drawn;
+	}
+	free(xywh);
+	free(level);
+	return ok;
+}
+
 // flash.text.engine.TextLine with a DefineFont4 face (visual/definefont4).
 static void avm2_render_textline(Avm2Context* ctx, Avm2Object* obj, const Mat* world, double alpha)
 {
@@ -23098,18 +23214,21 @@ static void avm2_render_textline(Avm2Context* ctx, Avm2Object* obj, const Mat* w
 	const uint32_t n = avm2_textline_collect_glyphs(ctx, obj, &gl);
 	if (n > 0)
 	{
+		if (avm2_render_cff_line(gl, n, world))
+		{
+			heap_free(ctx->app, gl);
+			return;
+		}
 		uint32_t xid = 0, cxid = 0;
 		avm2_text_slots(world, alpha, &xid, &cxid);
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 		const double px = ((context != NULL && context->stage_scale > 0.0f) ? (double) context->stage_scale : 1.0) / 20.0;
-		const int upright = world->b == 0.0 && world->c == 0.0 && world->a > 0.0 && world->d > 0.0;
-		g_avm2_glyph_cff[0] = upright ? world->a * px : 0.0;
-		g_avm2_glyph_cff[1] = upright ? world->d * px : 0.0;
+		g_avm2_glyph_cff_dy = world->b == 0.0 && world->c == 0.0 && world->d > 0.0 ? 0.007 / (world->d * px) : 0.0;
 		g_avm2_glyph_cff_on = 1;
 		g_avm2_glyph_low = 1;
 #endif
 		avm2_render_glyphs(ctx, gl, n, xid, cxid);
-#if MSAA_SAMPLES == 1
+#ifdef LOWQ_RAW_PATH
 		g_avm2_glyph_low = 0;
 		g_avm2_glyph_cff_on = 0;
 #endif

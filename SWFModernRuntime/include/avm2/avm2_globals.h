@@ -978,6 +978,7 @@ typedef struct Avm2TextLineExt
 	uint32_t color;
 	uint8_t ligature_level;         // tl_format_shaping
 	uint8_t kerning;
+	uint8_t cff;                    // Avm2GlyphPlacement.cff
 } Avm2TextLineExt;
 // TextLine self bounds (twips); returns 0 when the line has no laid-out box.
 int avm2_text_textline_box(Avm2Object* line, double* xmin, double* xmax,

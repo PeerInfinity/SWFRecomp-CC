@@ -1136,3 +1136,10 @@ regression/avm1_draw_scrollrect_edges               # crops in draw(), AVM1     
 regression/avm2_draw_scrollrect                     # the same, AVM2               1 cmp
 regression/avm1_scrollrect_text_low                 # fields in scrolled clips     1 cmp
 regression/avm1_scrollrect_text_high                # the same at HIGH             1 cmp
+# s33 w2-definefont4: DefineFont4 TextLines, renderingMode "cff" (cff_raster.h) and "normal"
+#   (avm2_display.c avm2_glyph_cff_rows). FP32 captures, budget = distance left.
+# tier=1
+regression/avm2_textline_shaping                    # cff mode, LOW                     1 cmp
+regression/avm2_textline_cff_color                  # cff mode, 12 colours, LOW         1 cmp
+regression/avm2_textline_normal                     # normal mode at 8 sizes, LOW       1 cmp
+regression/avm2_textline_normal_high                # the same at HIGH                  1 cmp

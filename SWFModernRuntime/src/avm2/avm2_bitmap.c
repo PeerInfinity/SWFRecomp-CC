@@ -2467,23 +2467,6 @@ void avm2_cpu_raster_statictext(uint32_t* buf, int W, int H, int transparent,
 	heap_free(ctx->app, gl);
 }
 
-// The same for a flash.text.engine.TextLine with a DefineFont4 face; nothing for
-// any other object.
-uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2GlyphPlacement** out);
-static void bd_raster_textline(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Object* obj,
-                               double wa, double wb, double wc, double wd,
-                               double wtx, double wty, double node_alpha)
-{
-	Avm2GlyphPlacement* gl = NULL;
-	const uint32_t n = avm2_textline_collect_glyphs(ctx, obj, &gl);
-	const BdTextScan scan = { 0, 0, NULL, 1 };
-	if (n > 0)
-		text_paint(ctx, dst->pixels, (int) dst->width, (int) dst->height, dst->transparency, &scan,
-		                  gl, n, /*clip=*/NULL, wa, wb, wc, wd, wtx / 20.0, wty / 20.0,
-		                  /*has_cxform=*/0, 256, 256, 256, 256, 0, 0, 0, 0, BM_NORMAL, node_alpha);
-	if (gl != NULL) heap_free(ctx->app, gl);
-}
-
 // Scale a premultiplied pixel by a display alpha (the twin of
 // avm2_display.c::avm2_cpu_scale_premul, which the stage-framebuffer walk uses).
 static uint32_t bd_scale_premul(uint32_t c, double f)
@@ -2670,6 +2653,59 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 // (descendant alpha multipliers keep riding the walk's `alpha`).
 typedef struct { double m[4]; double a[4]; } BdCx;
 static BdCx g_bd_cx = { { 1.0, 1.0, 1.0, 1.0 }, { 0.0, 0.0, 0.0, 0.0 } };
+
+// The same for a flash.text.engine.TextLine with a DefineFont4 face; nothing for
+// any other object.
+uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2GlyphPlacement** out);
+// Flash's own arithmetic for "cff" text in draw() into a bitmap with an alpha (FP32, textline_shaping): the
+// colours lose dst * a >> 8, so opaque ink leaves 1 of 32; the alpha keeps dst * (256 - a) >> 8.
+static uint32_t cff_cover_over(uint32_t dst, uint32_t rgb, uint32_t a)
+{
+	#define CFF_OVER(d, s) ((uint8_t) ((s) + (d) - (((d) * a) >> 8) > 255 ? 255 : (s) + (d) - (((d) * a) >> 8)))
+	#define CFF_INK(c) (a == 255 ? (uint32_t) (c) : ((uint32_t) (c) * a) >> 8)
+	return CMK(CFF_OVER((uint32_t) CR(dst), CFF_INK(CR(rgb))), CFF_OVER((uint32_t) CG(dst), CFF_INK(CG(rgb))),
+	           CFF_OVER((uint32_t) CB(dst), CFF_INK(CB(rgb))), a + ((CA(dst) * (256 - a)) >> 8));
+	#undef CFF_INK
+	#undef CFF_OVER
+}
+
+static void bd_raster_textline(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2BitmapDataExt* layer, Avm2Object* obj,
+                               double wa, double wb, double wc, double wd,
+                               double wtx, double wty, double node_alpha)
+{
+	Avm2GlyphPlacement* gl = NULL;
+	const uint32_t n = avm2_textline_collect_glyphs(ctx, obj, &gl);
+	const BdTextScan scan = { 0, 0, NULL, 1 };
+	uint32_t i = 0;
+	if (n > 0 && node_alpha > 0.0)
+	{
+		uint32_t rgb = 0;
+		for (int k = 0; k < 3; k++)
+			rgb = rgb << 8 | (uint32_t) (fmax(0.0, fmin(255.0, (gl[0].color >> (16 - 8 * k) & 0xFF) * g_bd_cx.m[k] + g_bd_cx.a[k])) + 0.5);
+		const uint32_t ink = (uint32_t) (fmax(0.0, fmin(256.0, (255.0 * g_bd_cx.m[3] + g_bd_cx.a[3]) * node_alpha * 256.0 / 255.0)) + 0.5);
+		const double m[6] = { wa / 20.0, wb / 20.0, wc / 20.0, wd / 20.0, wtx / 20.0, wty / 20.0 };
+		uint8_t curve[256];
+		avm2_cff_alpha(rgb, curve);
+		for (Avm2GlyphCover c; i < n && avm2_glyph_cover(&gl[i], m, &c); i++)
+			for (int y = c.y < 0 ? -c.y : 0; y < c.h && c.y + y < (int) dst->height; y++)
+				for (int x = c.x < 0 ? -c.x : 0; x < c.w && c.x + x < (int) dst->width; x++)
+				{
+					uint32_t* p = &dst->pixels[(size_t) (c.y + y) * dst->width + (size_t) (c.x + x)];
+					const uint32_t v = c.a[(size_t) y * (size_t) c.w + (size_t) x], a = (curve[v] * ink) >> 8;
+					if (v == 0) continue;
+					if (!dst->transparency)   // opaque: as on the stage
+						*p = CMK(avm2_cff_mix(CR(rgb), CR(*p), v, ink), avm2_cff_mix(CG(rgb), CG(*p), v, ink),
+						         avm2_cff_mix(CB(rgb), CB(*p), v, ink), 0xFF);
+					else if (a != 0) *p = cff_cover_over(*p, rgb, a);
+				}
+	}
+	if (i < n)
+		text_paint(ctx, layer->pixels, (int) layer->width, (int) layer->height, layer->transparency, &scan,
+		                  gl + i, n - i, /*clip=*/NULL, wa, wb, wc, wd, wtx / 20.0, wty / 20.0,
+		                  /*has_cxform=*/0, 256, 256, 256, 256, 0, 0, 0, 0, BM_NORMAL, node_alpha);
+	if (gl != NULL) heap_free(ctx->app, gl);
+}
+
 static const BdCx BD_CX_IDENTITY = { { 1.0, 1.0, 1.0, 1.0 }, { 0.0, 0.0, 0.0, 0.0 } };
 
 static int bd_cx_is_identity(const BdCx* c)
@@ -3097,7 +3133,7 @@ static void bd_draw_own_content(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		                           sdst->transparency, ctx, obj,
 		                           wa, wb, wc, wd, wtx, wty, alpha);
 	else
-		bd_raster_textline(ctx, sdst, obj, wa, wb, wc, wd, wtx, wty, alpha);
+		bd_raster_textline(ctx, dst, sdst, obj, wa, wb, wc, wd, wtx, wty, alpha);
 
 	// T4: script-drawn Graphics geometry on this node (the getPixel gate reads
 	// runtime fills/strokes/gradients through this path).

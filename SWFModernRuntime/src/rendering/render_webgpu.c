@@ -12022,17 +12022,28 @@ int render_webgpu_draw_cov_runs(WebGPURenderContext* ctx,
 	    || ctx->dynamic_vertex_used + nv > MAX_DYNAMIC_VERTICES
 	    || ctx->dynamic_rect_count + n_pal > MAX_DYNAMIC_RECTS)
 		return 0;
-	u32* verts = (u32*)malloc((size_t)nv * 4 * sizeof(u32));
+	u32* verts = (u32*)malloc((size_t)nv * 4 * sizeof(u32) + (size_t)n_pal * sizeof(u32));
 	if (verts == NULL) return 0;
-	const u32 color_base = ctx->dynamic_color_base + ctx->dynamic_rect_count;
-	ctx->dynamic_rect_count += n_pal;
-	for (u32 i = 0; i < n_pal; i++)
-		stage_dyn_color(ctx, color_base + i, &pal_rgba[4 * i]);
+	// A colour that this frame's slots already hold is not stored again: each line of
+	// "cff" text brings up to 255. The slot's content says whether the hint still holds.
+	static u16 seen[4096];
+	u32* color = verts + (size_t)nv * 4;
+	for (u32 i = 0; i < n_pal; i++) {
+		u32 h = 2166136261u;
+		for (int k = 0; k < 4; k++) { u32 b; memcpy(&b, &pal_rgba[4 * i + k], 4); h = (h ^ b) * 16777619u; h ^= h >> 15; }
+		u16* s = &seen[h & 4095u];
+		if (ctx->dyn_color_staging == NULL || *s >= ctx->dynamic_rect_count
+		    || memcmp(ctx->dyn_color_staging + (size_t)*s * 4, &pal_rgba[4 * i], 16) != 0) {
+			*s = (u16)ctx->dynamic_rect_count++;
+			stage_dyn_color(ctx, ctx->dynamic_color_base + *s, &pal_rgba[4 * i]);
+		}
+		color[i] = ctx->dynamic_color_base + *s;
+	}
 	for (u32 i = 0; i < n_runs; i++) {
 		union { float f; u32 u; } x0, y0, x1, y1;
 		x0.f = xywh[4 * i];                  y0.f = xywh[4 * i + 1];
 		x1.f = xywh[4 * i] + xywh[4 * i + 2]; y1.f = xywh[4 * i + 1] + xywh[4 * i + 3];
-		const u32 sy = color_base + (pal_idx[i] < n_pal ? pal_idx[i] : 0u);
+		const u32 sy = color[pal_idx[i] < n_pal ? pal_idx[i] : 0u];
 		u32* q = &verts[(size_t)i * 24];
 		const u32 vv[6][2] = { { x0.u, y0.u }, { x1.u, y0.u }, { x0.u, y1.u },
 		                       { x1.u, y0.u }, { x1.u, y1.u }, { x0.u, y1.u } };
@@ -14362,6 +14373,7 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 // real-time builds keep the blend unit, which needs no copy of the backdrop.
 #define SCREEN_SHADER EXACT_BLEND
 #define LAYER_SHADER (EXACT_BLEND || MSAA_SAMPLES == 1)   // LAYER, for the same reason
+#define BLEND_TEXT 15   // not a mode of Flash: render_webgpu_end_text_layer
 static int blend_mode_is_trivial_layer(u8 m)
 {
 	return (m == 2 && !LAYER_SHADER) || (m == 4 && !SCREEN_SHADER) || m == 8 || m == 9;
@@ -14370,7 +14382,7 @@ static int blend_mode_is_complex(u8 m)
 {
 	if (m == 2) return LAYER_SHADER;
 	if (m == 4) return SCREEN_SHADER;
-	return m == 3 || m == 5 || m == 6 || m == 7 || m == 10 || m == 13 || m == 14;
+	return m == 3 || m == 5 || m == 6 || m == 7 || m == 10 || m == 13 || m == 14 || m == BLEND_TEXT;
 }
 
 int render_webgpu_blend_mode_is_layered(WebGPURenderContext* ctx, u8 blend_mode)
@@ -14488,6 +14500,22 @@ static const char* blend_layer_wgsl_frag =
 	"}\n";
 #endif
 
+// "cff" text (avm2/cff_raster.h cff_mix): the layer's alpha is the coverage, tint the ink.
+static const char* blend_text_wgsl_frag =
+	"fn text_lin(v: vec3i) -> vec3i { return vec3i(floor(255.0 * pow(vec3f(v) / 255.0, vec3f(1.8)) + 0.5)); }\n"
+	"@fragment fn fs_text(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+	"  let dst = textureSample(parent_tex, tex_samp, uv);\n"
+	"  let c = i32(round(textureSample(current_tex, tex_samp, uv).a * 255.0));\n"
+	"  if (c <= 0) { discard; }\n"
+	"  let b = vec3i(round(dst.rgb * 255.0));\n"
+	"  let f = vec3i(round(gparams.tint.rgb * 255.0));\n"
+	"  let ink = i32(round(gparams.tint.a * 256.0));\n"
+	"  let below = text_lin(b);\n"
+	"  let v = below + (((text_lin(b - ((b * ink) >> vec3u(8u)) + ((f * ink) >> vec3u(8u))) - below) * c) >> vec3u(8u));\n"
+	"  let o = floor(255.0 * pow(vec3f(v) / 255.0, vec3f(1.0 / 1.8)) + 0.5);\n"
+	"  return " HQM_MIX("vec4f(o / 255.0, dst.a)") ";\n"
+	"}\n";
+
 typedef struct { u8 mode; const char* entry; const char* func; } BlendShaderDef;
 
 static const BlendShaderDef blend_shader_defs[] = {
@@ -14498,6 +14526,7 @@ static const BlendShaderDef blend_shader_defs[] = {
 	{ 10, "fs_invert",     "(d.a - d.rgb) * s.a + (s.a - s.rgb) * (255 - d.a)" },
 	{ 13, "fs_overlay",    "hard_mix(s, d, 2 * d.rgb <= vec3i(d.a))" },
 	{ 14, "fs_hardlight",  "hard_mix(s, d, 2 * s.rgb <= vec3i(s.a))" },
+	{ BLEND_TEXT, "fs_text", NULL },
 #if SCREEN_SHADER
 	{  4, "fs_screen",     "s.rgb * (d.a - d.rgb) + d.rgb * s.a" },
 #endif
@@ -14656,8 +14685,9 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 #if LAYER_SHADER
 		cap += strlen(blend_layer_wgsl_frag);
 #endif
+		cap += strlen(blend_text_wgsl_frag);
 		char* src = (char*) malloc(cap);
-		size_t len = (size_t) snprintf(src, cap, "%s", blend_shader_wgsl_head);
+		size_t len = (size_t) snprintf(src, cap, "%s%s", blend_shader_wgsl_head, blend_text_wgsl_frag);
 		for (int i = 0; i < BLEND_SHADER_COUNT; i++)
 			if (blend_shader_defs[i].func)
 				len += (size_t) snprintf(src + len, cap - len, blend_shader_wgsl_frag,
@@ -14800,6 +14830,8 @@ static void group_alpha_row_params(WebGPURenderContext* ctx, float ga, float o,
 	e->size = 32;
 }
 
+static float g_text_ink[4];   // of the text layer about to be composited
+
 // Composite the layer in filter_tex_a onto the resumed main pass.
 void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 stencil_ref)
 {
@@ -14827,6 +14859,12 @@ void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 
 		e[3].size = 32;
 		if (group_row)   // s27 w2b: a complex blend group's alpha
 			group_alpha_row_params(ctx, group_alpha, group_off, &e[3]);
+		if (blend_mode == BLEND_TEXT)
+		{
+			const float params[8] = { 0, 0, 0, 0, g_text_ink[0], g_text_ink[1], g_text_ink[2], g_text_ink[3] };
+			e[3].buffer = ctx->filter_uniform_ring;
+			e[3].offset = filter_uniform_push(ctx, params, 32);
+		}
 		WGPUBindGroupDescriptor bd = {0};
 		bd.layout = ctx->blend_shader_bgl;
 		bd.entryCount = 4;
@@ -14882,6 +14920,24 @@ void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 1, ctx->vertex_uniform_bg, 0, NULL);
 
 	wgpuBindGroupRelease(bg);
+}
+
+int render_webgpu_begin_text_layer(WebGPURenderContext* ctx)
+{
+	if (ctx->render_pass == NULL || ctx->mask_capture_depth > 0) return 0;
+	if (!render_webgpu_blend_mode_is_layered(ctx, BLEND_TEXT)) return 0;
+	render_webgpu_suspend_pass(ctx);
+	render_webgpu_capture_backdrop(ctx, BLEND_TEXT);
+	render_webgpu_begin_offscreen_pass(ctx);
+	return 1;
+}
+
+void render_webgpu_end_text_layer(WebGPURenderContext* ctx, float r, float g, float b, float a)
+{
+	render_webgpu_end_offscreen_pass(ctx);
+	render_webgpu_resume_pass(ctx);
+	g_text_ink[0] = r; g_text_ink[1] = g; g_text_ink[2] = b; g_text_ink[3] = a;
+	render_webgpu_composite_blend(ctx, BLEND_TEXT, 0);
 }
 
 // --- s25 w2 exact layer groups: a child layer NESTED in the open offscreen ---
@@ -17655,6 +17711,7 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 		if (ctx->blend_shader_pipeline[bm])
 			wgpuRenderPipelineRelease(ctx->blend_shader_pipeline[bm]);
 	}
+	if (ctx->blend_shader_pipeline[BLEND_TEXT]) wgpuRenderPipelineRelease(ctx->blend_shader_pipeline[BLEND_TEXT]);
 	if (ctx->blend_shader_pl) wgpuPipelineLayoutRelease(ctx->blend_shader_pl);
 	if (ctx->blend_shader_bgl) wgpuBindGroupLayoutRelease(ctx->blend_shader_bgl);
 	if (ctx->blend_params_buf) wgpuBufferRelease(ctx->blend_params_buf);
