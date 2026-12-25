@@ -1,37 +1,37 @@
 # Ruffle Test Results Diff
 
-**Previous:** `8db0a63b1414` (2026-12-25T19:08:45.256011+00:00)
-**Current:** `7273812f6cf1` (2026-12-25T20:51:49.723056+00:00)
+**Previous:** `7273812f6cf1` (2026-12-25T20:51:49.723056+00:00)
+**Current:** `0d31a7b9474e` (2026-12-25T22:30:26.440147+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 634 | 651 | +17 |
-| Total | 635 | 654 | +19 |
-| Pass rate | 99.8% | 99.5% | -0.3% |
-| Mismatched lines | 1 | 4 | +3 |
+| Passing | 651 | 670 | +19 |
+| Total | 654 | 673 | +19 |
+| Pass rate | 99.5% | 99.6% | +0.1% |
+| Mismatched lines | 4 | 4 | 0 |
 
 ## Added Tests (19)
 
 | Test | Status | Lines |
 |------|--------|-------|
-| `avm1_enlarged_bitmap_high` | pass | 1/1 |
-| `avm1_enlarged_bitmap_low` | pass | 1/1 |
-| `avm1_gc_before_first_property` | pass | 10/10 |
-| `avm1_import_bitmaps` | pass | 1/1 |
-| `avm1_loaded_clips_order` | output_mismatch | 62/64 |
-| `avm1_loaded_goto_in_queue` | pass | 14/14 |
-| `avm1_lossless2_rgb15` | pass | 21/21 |
-| `avm1_morph_bitmap_stroke_high` | pass | 1/1 |
-| `avm1_morph_bitmap_stroke_low` | pass | 1/1 |
-| `avm1_object_proto_array_receiver` | pass | 21/21 |
-| `avm1_root_place_after_loaded_movie` | output_mismatch | 6/7 |
-| `avm2_enlarged_bitmap_high` | pass | 1/1 |
-| `avm2_enlarged_bitmap_low` | pass | 1/1 |
-| `avm2_lossless2_rgb15` | pass | 21/21 |
-| `avm2_morph_bitmap_stroke_high` | pass | 1/1 |
-| `avm2_morph_bitmap_stroke_low` | pass | 1/1 |
-| `avm2_textline_cff_layer` | pass | 0/0 |
-| `avm2_textline_cff_steps` | pass | 0/0 |
-| `scene_edges_high` | pass | 0/0 |
+| `avm1_cached_drawn_snap_high` | pass | 1/1 |
+| `avm1_cached_drawn_snap_low` | pass | 1/1 |
+| `avm1_clip_backgrounds_high` | pass | 37/37 |
+| `avm1_clip_backgrounds_low` | pass | 37/37 |
+| `avm1_clip_blends_high` | pass | 1/1 |
+| `avm1_clip_blends_low` | pass | 1/1 |
+| `avm1_clip_readback` | pass | 150/150 |
+| `avm1_clip_readback_swf11` | pass | 150/150 |
+| `avm1_clip_readback_swf9` | pass | 150/150 |
+| `avm1_draw_colortransform` | pass | 86/86 |
+| `avm1_fresh_child_bounds` | pass | 98/98 |
+| `avm1_glyph_from_origin_high` | pass | 0/0 |
+| `avm1_glyph_from_origin_low` | pass | 0/0 |
+| `avm1_script_cached_low` | pass | 14/14 |
+| `avm1_scrolled_hits` | pass | 266/266 |
+| `avm1_scrolled_mouse` | pass | 163/163 |
+| `avm2_mask_edges_low` | pass | 1/1 |
+| `cached_groups_high` | pass | 0/0 |
+| `cached_groups_low` | pass | 0/0 |
