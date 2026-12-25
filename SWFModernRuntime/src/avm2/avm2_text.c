@@ -9232,6 +9232,14 @@ int avm2_text_box_info(Avm2EditTextExt* et, int32_t* out_xywh,
 
 // Ruffle EditText::is_device_font (edit_text.rs:651) — render_self's
 // rotate/shear/reflect cull keys off it.
+// quality=LOW draws the field's glyphs aliased, on whole px: an embedded face
+// with antiAliasType "normal". Flash keeps "advanced" (FlashType) text
+// anti-aliased at LOW, and device text is the OS font engine's.
+int avm2_text_low_aliased(Avm2EditTextExt* et)
+{
+	return et != NULL && et->device_font == 0 && !et->aa_advanced;
+}
+
 int avm2_text_is_device_font(Avm2EditTextExt* et)
 {
 	return et != NULL && et->device_font != 0;

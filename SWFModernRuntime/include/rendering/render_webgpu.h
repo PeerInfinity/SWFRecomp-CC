@@ -594,7 +594,7 @@ void render_webgpu_composite_blend(WebGPURenderContext* context, u8 blend_mode, 
 // one nor our innermost child layer, a padded filter capture, or the stack is
 // full); end_child_layer composites the innermost one into its parent
 // offscreen as ALPHA (11), ERASE (12) or premultiplied over (anything else).
-int  render_webgpu_begin_child_layer(WebGPURenderContext* context);
+int  render_webgpu_begin_child_layer(WebGPURenderContext* context, u8 blend_mode);
 void render_webgpu_end_child_layer(WebGPURenderContext* context, u8 blend_mode);
 // s27 w2-layer-alpha-group: a LAYER (2) group's alpha multiplier, applied ONCE
 // to the group texture by the NEXT render_webgpu_composite_blend(.., 2, ..) or

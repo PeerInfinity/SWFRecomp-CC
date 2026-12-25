@@ -502,6 +502,13 @@ typedef struct Avm2FontData
 	// from the main face, only the glyph lookup walks the chain.
 	const uint32_t* fallback;
 	uint32_t fallback_count;
+	// Trailing: the outlines before flattening, for the quality=LOW scan
+	// (renderer_lowq_fill_path). Rows {command, x, y} in path_data's commands
+	// (5 move, 2 line, 3 control, 4 anchor), font units; glyph g is rows
+	// [glyph_path_start[g], glyph_path_start[g+1]). Emitted for embedded
+	// DefineFont2/3 faces in MSAA_SAMPLES == 1 builds only, else NULL.
+	const float (*glyph_path)[3];
+	const uint32_t* glyph_path_start;
 } Avm2FontData;
 
 // A DefineFont4 (tag 91, EMBEDDED_CFF) face, as far as flash.text.engine
@@ -577,6 +584,9 @@ typedef struct Avm2StaticTextData
 	uint32_t has_matrix;
 	float m_a, m_b, m_c, m_d;
 	int32_t m_tx, m_ty;     // twips
+	// CSMTextSettings UseFlashType: Flash keeps this text anti-aliased at
+	// quality=LOW, so the LOW scan leaves it alone.
+	uint32_t aa_advanced;
 } Avm2StaticTextData;
 
 // DefineSceneAndFrameLabelData (root timeline only).

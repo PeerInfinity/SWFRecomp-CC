@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# s32 w1-lowq-scenes. Golden = Flash Player 32 quality LOW (LNX capture).
+# Embedded text in AVM2 fields at 12 / 24 / 48 px: flat at a whole px, flat at
+# (.4, .6), scaled, rotated 20 degrees. Flash rounds the field's translation,
+# then each pen relative to it, then the outline points relative to the pen, to
+# whole px (render_webgpu.c lowq_scan_glyphs). Budget = the measured residual
+# (8 px; 9057 channels before).
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 24
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

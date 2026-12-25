@@ -87,7 +87,7 @@ void render_webgpu_set_blend_mode(WebGPURenderContext* c, u8 m) { (void)c; (void
 void render_webgpu_suspend_pass(WebGPURenderContext* c) { (void)c; }
 void render_webgpu_resume_pass(WebGPURenderContext* c) { (void)c; }
 void render_webgpu_begin_offscreen_pass(WebGPURenderContext* c) { (void)c; }
-int  render_webgpu_begin_child_layer(WebGPURenderContext* c) { (void)c; return 0; }
+int  render_webgpu_begin_child_layer(WebGPURenderContext* c, u8 m) { (void)c; (void)m; return 0; }
 void render_webgpu_end_child_layer(WebGPURenderContext* c, u8 m) { (void)c; (void)m; }
 void render_webgpu_set_group_alpha(WebGPURenderContext* c, float ga) { (void)c; (void)ga; }
 void render_webgpu_set_group_alpha_row(WebGPURenderContext* c, float m, float o) { (void)c; (void)m; (void)o; }

@@ -115,6 +115,9 @@ typedef struct Character
 			size_t text_size;
 			u32 transform_start;
 			u32 cxform_id;
+			// CSMTextSettings UseFlashType: Flash keeps this text
+			// anti-aliased at quality=LOW (lowq_static_glyph).
+			u32 text_flashtype;
 		};
 		// DefineSprite
 		struct

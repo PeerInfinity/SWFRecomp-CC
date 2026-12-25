@@ -12,6 +12,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <array>
 #include <vector>
 
 #include <zlib.h>
@@ -795,6 +796,11 @@ struct FontDef
 	std::vector<uint32_t> glyph_pt_start;       // nglyphs+1
 	std::vector<uint32_t> glyph_contour_ends;   // absolute pair indices
 	std::vector<uint32_t> glyph_contour_start;  // nglyphs+1
+	// The same outlines before flattening, for the quality=LOW scan: rows
+	// {command, x, y} in path_data's commands (5 move, 2 line, 3 control,
+	// 4 anchor). glyph_path_start holds row indices.
+	std::vector<std::array<int32_t, 3>> glyph_path;
+	std::vector<uint32_t> glyph_path_start;     // nglyphs+1
 };
 
 // One placed glyph of a DefineText/2 (StaticText). Mined from the tag's
@@ -867,6 +873,15 @@ static void parseGlyphShape(const uint8_t* p, const uint8_t* end, FontDef& fd)
 	uint32_t line_bits = r.ub(4);
 	int32_t px = 0, py = 0;
 	std::vector<float> cur;  // x,y pairs of the open contour
+	auto raw = [&](int32_t cmd, int32_t x, int32_t y) {
+		fd.glyph_path.push_back({ { cmd, x, y } });
+	};
+	auto start = [&]() {
+		if (!cur.empty()) return;
+		cur.push_back((float) px);
+		cur.push_back((float) py);
+		raw(5, px, py);
+	};
 
 	auto flush = [&]() {
 		if (cur.size() >= 6)  // a fillable contour needs >= 3 points
@@ -903,11 +918,12 @@ static void parseGlyphShape(const uint8_t* p, const uint8_t* end, FontDef& fd)
 			if (r.ub(1)) { dx = r.sb(nb); dy = r.sb(nb); }
 			else if (r.ub(1)) dy = r.sb(nb);
 			else dx = r.sb(nb);
-			if (cur.empty()) { cur.push_back((float) px); cur.push_back((float) py); }
+			start();
 			px += dx;
 			py += dy;
 			cur.push_back((float) px);
 			cur.push_back((float) py);
+			raw(2, px, py);
 		}
 		else  // curved edge (quadratic)
 		{
@@ -917,7 +933,7 @@ static void parseGlyphShape(const uint8_t* p, const uint8_t* end, FontDef& fd)
 			float x0 = (float) px, y0 = (float) py;
 			float cx = (float) (px + cdx), cy = (float) (py + cdy);
 			float ax = (float) (px + cdx + adx), ay = (float) (py + cdy + ady);
-			if (cur.empty()) { cur.push_back(x0); cur.push_back(y0); }
+			start();
 			// Ruffle flattens a glyph outline with lyon's Levien schedule at
 			// FillOptions::DEFAULT_TOLERANCE (0.1 px = 2.0 glyph units, since
 			// register_shape tessellates glyphs at scale 1.0 and reads a glyph
@@ -939,8 +955,10 @@ static void parseGlyphShape(const uint8_t* p, const uint8_t* end, FontDef& fd)
 			}
 			cur.push_back(ax);
 			cur.push_back(ay);
+			raw(3, px + cdx, py + cdy);
 			px += cdx + adx;
 			py += cdy + ady;
+			raw(4, px, py);
 		}
 	}
 	flush();
@@ -1634,6 +1652,7 @@ struct Scanner
 						(uint32_t) (fd.glyph_pts.size() / 2));
 					fd.glyph_contour_start.push_back(
 						(uint32_t) (fd.glyph_contour_ends.size()));
+					fd.glyph_path_start.push_back((uint32_t) fd.glyph_path.size());
 					uint32_t g0 = glyph_offsets[i];
 					uint32_t g1;
 					if (offsets_sorted)
@@ -1660,6 +1679,7 @@ struct Scanner
 				fd.glyph_pt_start.push_back((uint32_t) (fd.glyph_pts.size() / 2));
 				fd.glyph_contour_start.push_back(
 					(uint32_t) (fd.glyph_contour_ends.size()));
+				fd.glyph_path_start.push_back((uint32_t) fd.glyph_path.size());
 				// Jump to the code table.
 				if (nglyphs > 0 && offtab + code_table_off <= body.end)
 				{
@@ -2344,6 +2364,14 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			out << "static const uint32_t font_" << i << "_contour_start[] = { ";
 			for (auto v : fd.glyph_contour_start) out << v << ", ";
 			out << "};\n";
+			out << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
+			    << "static const float font_" << i << "_path[][3] = { ";
+			for (auto& v : fd.glyph_path)
+				out << "{" << v[0] << "," << v[1] << "," << v[2] << "}, ";
+			out << "};\n";
+			out << "static const uint32_t font_" << i << "_path_start[] = { ";
+			for (auto v : fd.glyph_path_start) out << v << ", ";
+			out << "};\n#endif\n";
 		}
 	}
 	if (!sc.fonts.empty())
@@ -2371,7 +2399,11 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			{
 				out << ", font_" << i << "_pts, font_" << i << "_pt_start"
 				    << ", font_" << i << "_contour_ends"
-				    << ", font_" << i << "_contour_start },\n";
+				    << ", font_" << i << "_contour_start\n"
+				    << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
+				    << "\t, .glyph_path = font_" << i << "_path"
+				    << ", .glyph_path_start = font_" << i << "_path_start\n"
+				    << "#endif\n\t},\n";
 			}
 		}
 		out << "};\n";
@@ -2501,6 +2533,12 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 					    << fmtFloat(sd.m_b) << ", " << fmtFloat(sd.m_c) << ", "
 					    << fmtFloat(sd.m_d) << ", " << sd.m_tx << ", "
 					    << sd.m_ty;
+				for (auto& cs : sc.csm)
+				{
+					if (cs.char_id != sd.char_id || !cs.aa_advanced) continue;
+					out << ", .aa_advanced = 1";
+					break;
+				}
 				out << " },\n";
 			}
 			out << "};\n";

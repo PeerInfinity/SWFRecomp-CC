@@ -962,7 +962,18 @@ BITMAP_OBJ_OUT
 "  let c = shade_main(in);\n"
 "  if (c.a * 255.0 < 0.5) { discard; }\n"
 "  return c;\n"
-"}\n";
+"}\n"
+#if MSAA_SAMPLES == 1
+// An ALPHA child layer (child_layer_wgsl fs_alpha): red = 1 where the child
+// painted something of alpha 0. A bitmap's transparent texels do not count.
+"@fragment\n"
+"fn fs_alpha_mark(in: FragmentInput) -> @location(0) vec4f {\n"
+"  let c = shade_main(in);\n"
+"  if (c.a * 255.0 < 0.5 && (in.v_style_type & 0xF0u) != 0x40u) { return vec4f(1.0, 0.0, 0.0, 0.0); }\n"
+"  return c;\n"
+"}\n"
+#endif
+;
 
 static const char* compute_wgsl =
 "@group(0) @binding(0) var<storage, read> gradmats: array<mat4x4f>;\n"
@@ -3266,6 +3277,21 @@ static const char* stencil_clear_wgsl =
 "  return vec4f(0.0, 0.0, 0.0, 0.0);\n"
 "}\n";
 
+// quality=LOW: the pipelines that also mark paint of alpha 0, used while the
+// innermost open child layer is an ALPHA one (render_webgpu_begin_child_layer).
+#if MSAA_SAMPLES == 1
+static WGPURenderPipeline g_alpha_mark_pipeline[2];   // [1] = stencil test
+static u8 g_child_layer_mark[sizeof(((WebGPURenderContext*) 0)->child_layers) / sizeof(((WebGPURenderContext*) 0)->child_layers[0])];
+#endif
+static WGPURenderPipeline draw_pipeline(const WebGPURenderContext* ctx, int stencil)
+{
+#if MSAA_SAMPLES == 1
+	if (ctx->child_layer_open > 0 && g_child_layer_mark[ctx->child_layer_open - 1])
+		return g_alpha_mark_pipeline[stencil];
+#endif
+	return stencil ? ctx->stencil_test_pipeline : ctx->render_pipeline;
+}
+
 // ---------------------------------------------------------------------------
 // create_pipelines: render pipeline + compute pipeline
 // ---------------------------------------------------------------------------
@@ -3467,6 +3493,27 @@ static void create_pipelines(WebGPURenderContext* ctx)
 
 	ctx->stencil_test_pipeline = wgpuDeviceCreateRenderPipeline(ctx->device, &rp_desc);
 	assert(ctx->stencil_test_pipeline != NULL);
+#if MSAA_SAMPLES == 1
+	{
+		WGPUFragmentState fs_mark = frag_state;
+		fs_mark.entryPoint.data = "fs_alpha_mark";
+		fs_mark.entryPoint.length = 13;
+		// Not multiplied by the alpha (0), so the mark lands; the child's own
+		// colours are never shown.
+		WGPUBlendState bs_mark = *color_target.blend;
+		bs_mark.color.srcFactor = WGPUBlendFactor_One;
+		WGPUColorTargetState ct_mark = color_target;
+		ct_mark.blend = &bs_mark;
+		fs_mark.targets = &ct_mark;
+		rp_desc.fragment = &fs_mark;
+		rp_desc.label = WGPU_LABEL("alpha_mark_stencil_pipeline");
+		g_alpha_mark_pipeline[1] = wgpuDeviceCreateRenderPipeline(ctx->device, &rp_desc);
+		rp_desc.depthStencil = &ds_normal;
+		rp_desc.label = WGPU_LABEL("alpha_mark_pipeline");
+		g_alpha_mark_pipeline[0] = wgpuDeviceCreateRenderPipeline(ctx->device, &rp_desc);
+		rp_desc.fragment = &frag_state;
+	}
+#endif
 
 	// --- Stencil clear pipeline: lowers the clip level, no color output ---
 	// ruffle MaskState::ClearMaskStencil (render/wgpu/src/pipelines.rs:406-414). Drawn as the
@@ -4189,7 +4236,7 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 	ctx->render_pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
 
 	// Bind pipeline and static bind groups
-	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, ctx->render_pipeline);
+	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, draw_pipeline(ctx, 0));
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, ctx->vertex_storage_bg, 0, NULL);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
 
@@ -5088,7 +5135,8 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 // HIGH arm) on a whole-pixel grid:
 //   1. The display list has already snapped each level's translation (TSNAP).
 //   2. Every PATH POINT, i.e. corners and curve CONTROL points (not the points
-//      a curve is flattened into), rounds to a whole device px, ties to EVEN.
+//      a curve is flattened into), rounds to a whole device px, ties to EVEN,
+//      in the object's own axes: before its translation is added (lqs_pt).
 //   3. Row r is sampled at its top, y = r: an edge covers rows y0 <= r < y1.
 //   4. A span covers columns rhe(x_left) .. rhe(x_right) - 1.
 //   5. A curve is stepped from its top end by forward differences, half a row
@@ -5136,6 +5184,24 @@ static inline double lqs_rhe(double v)
 	if (fabs(d - 0.5) < 1.0 / 1024.0) return fmod(f, 2.0) == 0.0 ? f : f + 1.0;
 	return floor(v + 0.5);
 }
+
+// A path point v = A p + t: the linear part rounds (ties to even), then the
+// object's translation is added as a whole px. So at an odd t a tie ends on an
+// odd px (the ten visual/blend_modes scenes, Flash goldens: y = 131.5 -> 131,
+// 108.5 -> 109, x = 215.5 -> 215). The display list already moves most objects to
+// whole px at LOW, but not one with a filter (from_shumway/acid/acid-filter,
+// 265.65 -> 266). The stage's own offset o rounds DOWN
+// (from_shumway/gradientTransform, 0.648 -> 0).
+static double lqs_stage_o[2];
+static inline double lqs_pt(double v, double t, double o)
+{
+	return lqs_rhe(v - t) + lqs_rhe(t - o) + floor(o + 1.0 / 1024.0);
+}
+
+// The pen of the glyph being scanned, device px, and where it is drawn
+// (lowq_scan_glyphs); its outline rounds relative to it.
+static int lqs_glyph_on = 0;
+static double lqs_glyph_pen[2], lqs_glyph_px[2];
 
 static void lqs_add(int r, double x, int w)
 {
@@ -5410,7 +5476,8 @@ static int lqs_edges(const float (*path)[3], u32 from, u32 to, double px, double
 	#define LQS_PT(px_, py_, X, Y) do { \
 		X = k[0] * (px_) + k[1] * (py_) + k[2]; Y = k[3] * (px_) + k[4] * (py_) + k[5]; \
 		if (!(fabs(X) < 1.0e6) || !(fabs(Y) < 1.0e6)) return 0; \
-		X = lqs_rhe(X); Y = lqs_rhe(Y); } while (0)
+		if (lqs_glyph_on) { X = lqs_rhe(X - lqs_glyph_pen[0]) + lqs_glyph_px[0]; Y = lqs_rhe(Y - lqs_glyph_pen[1]) + lqs_glyph_px[1]; } \
+		else { X = lqs_pt(X, k[2], lqs_stage_o[0]); Y = lqs_pt(Y, k[5], lqs_stage_o[1]); } } while (0)
 	double x, y, sx, sy, cx = 0, cy = 0;
 	LQS_PT(px, py, x, y);
 	sx = x; sy = y;
@@ -5849,7 +5916,7 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		X = k[0] * (px) + k[1] * (py) + k[2]; Y = k[3] * (px) + k[4] * (py) + k[5]; \
 		if (!(fabs(X) < 1.0e6) || !(fabs(Y) < 1.0e6)) return 0; \
 		if (floor_pt) { X = floor(floor(4.0 * X + 0.5) * 0.25); Y = floor(floor(4.0 * Y + 0.5) * 0.25); } \
-		else { X = lqs_rhe(X); Y = lqs_rhe(Y); } } while (0)
+		else { X = lqs_pt(X, k[2], lqs_stage_o[0]); Y = lqs_pt(Y, k[5], lqs_stage_o[1]); } } while (0)
 	const int h = W / 2, join = (int) ((style >> 4) & 3u);
 	const double miter = (double) (style >> 16) / 256.0;
 	double x, y, cx = 0.0, cy = 0.0, first[4] = { 0 }, prev[4] = { 0 }, sx, sy;
@@ -6117,6 +6184,47 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 // The drawing-API path the next draw holds (render_webgpu_lowq_*_path).
 static struct { const float (*path)[3]; u32 n, vertex_count, flags, style; int stroke, nonzero; double decl; } g_lowq_next;
 
+// Scans a run of glyphs, each {7, pen x, pen y} and its outline: one fill per
+// glyph, all into one span list. Flash rounds the text object's translation T,
+// then the pen relative to T, then the outline relative to the pen, each to
+// whole px, ties to even (regression/lowq_avm2_text: 3019 wrong px -> 8; the
+// pen rounded in stage space 842, floored T 1020, outlines at the exact pen
+// 2508). T is k's translation unless the run starts with {9, x, y}, its place in
+// path space. A static glyph's own slot is rounded to whole twips, so there
+// {8, slot, 0} comes first: the object's slot, which holds the exact T (FP32
+// probe lowq_static_text: a pen at 19.4875 px read as 19.5).
+static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u32 n, const double k[7])
+{
+	double tx = k[2], ty = k[5], o[2] = { 0.0, 0.0 };   // T; its place in path space
+	u32 i = 0;
+	const int slot = path[0][0] == 8.0f ? (int) path[i++][1] : -1;
+	if (path[i][0] == 9.0f)
+	{
+		o[0] = path[i][1]; o[1] = path[i][2]; i++;
+		tx = k[0] * o[0] + k[1] * o[1] + k[2];
+		ty = k[3] * o[0] + k[4] * o[1] + k[5];
+	}
+	double ko[7], scale = 0.0;
+	if (slot >= 0 && stroke_device_affine(ctx, (u32) slot, ko, &scale)) { tx = ko[2]; ty = ko[5]; }
+	int ok = 1;
+	while (i < n && ok)
+	{
+		u32 j = i + 1;
+		while (j < n && path[j][0] != 7.0f) j++;
+		lqs_glyph_pen[0] = k[0] * path[i][1] + k[1] * path[i][2] + k[2];
+		lqs_glyph_pen[1] = k[3] * path[i][1] + k[4] * path[i][2] + k[5];
+		if (!(fabs(lqs_glyph_pen[0]) < 1.0e6) || !(fabs(lqs_glyph_pen[1]) < 1.0e6)) return 0;
+		const double px = path[i][1] - o[0], py = path[i][2] - o[1];
+		lqs_glyph_px[0] = lqs_rhe(k[0] * px + k[1] * py) + lqs_rhe(tx);
+		lqs_glyph_px[1] = lqs_rhe(k[3] * px + k[4] * py) + lqs_rhe(ty);
+		lqs_glyph_on = 1;
+		if (j > i + 1) ok = lowq_scan_fill(ctx, path + i + 1, j - i - 1, -1, 0, 1, k);
+		lqs_glyph_on = 0;
+		i = j;
+	}
+	return ok;
+}
+
 // render_webgpu_draw_shape's pass for that draw: `offset` is its soup in the
 // dynamic region (already staged), replaced by the scan's rects.
 static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* num_verts, u32 transform_id)
@@ -6124,7 +6232,7 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	const float (*path)[3] = g_lowq_next.path;
 	g_lowq_next.path = NULL;
 	if (path == NULL || g_lowq_next.vertex_count != *num_verts || !lowq_scan_on()) return;
-	if (*offset < ctx->dynamic_vertex_base || ctx->dyn_vtx_staging == NULL) return;
+	if (ctx->dyn_vtx_staging == NULL || *num_verts == 0) return;
 	double k[7], scale = 0.0;
 	if (!stroke_device_affine(ctx, transform_id, k, &scale) || lowq_scan_divided(transform_id)) return;
 	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return;
@@ -6134,7 +6242,8 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	lqs_span_n = 0;
 	if (!g_lowq_next.stroke)
 	{
-		if (!lowq_scan_fill(ctx, path, g_lowq_next.n, -1, 0, g_lowq_next.nonzero, k)) return;
+		if (path[0][0] >= 7.0f) { if (!lowq_scan_glyphs(ctx, path, g_lowq_next.n, k)) return; }
+		else if (!lowq_scan_fill(ctx, path, g_lowq_next.n, -1, 0, g_lowq_next.nonzero, k)) return;
 	}
 	else
 	{
@@ -6153,7 +6262,9 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	}
 	const size_t o = 6 * lqs_span_n;
 	if (ctx->dynamic_vertex_used + o > MAX_DYNAMIC_VERTICES) return;
-	const u32* from = ctx->dyn_vtx_staging + (*offset - ctx->dynamic_vertex_base) * 4;
+	// A static glyph's style words come from the generated table.
+	const u32* from = *offset < ctx->dynamic_vertex_base ? (const u32*) ctx->shape_data + *offset * 4
+	                : ctx->dyn_vtx_staging + (*offset - ctx->dynamic_vertex_base) * 4;
 	const u32 sx = from[2] | 0x1000u, sy = from[3];
 	const u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
 	if (o != 0)
@@ -6215,6 +6326,8 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 		// quality=LOW: fills are scan-converted (lowq_scan).
 		const size_t range = offset;
 		offset = hairline_restage(ctx, offset, num_verts, transform_id);
+		lqs_stage_o[0] = 0.5 * (double) ctx->width * (1.0 + (double) hairline_stage[12]);
+		lqs_stage_o[1] = 0.5 * (double) ctx->height * (1.0 - (double) hairline_stage[13]);
 		lowq_scan_restage(ctx, range, &offset, &num_verts, transform_id);
 		lowq_scan_dynamic(ctx, &offset, &num_verts, transform_id);
 		if (num_verts == 0) return;
@@ -6490,12 +6603,12 @@ static void restore_draw_pipeline(WebGPURenderContext* ctx)
 	}
 	if (ctx->mask_ref != 0)
 	{
-		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, ctx->stencil_test_pipeline);
+		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, draw_pipeline(ctx, 1));
 		wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
 	}
 	else
 	{
-		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, ctx->render_pipeline);
+		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, draw_pipeline(ctx, 0));
 	}
 }
 
@@ -7261,7 +7374,7 @@ void render_webgpu_end_clip_mask(WebGPURenderContext* ctx)
 	// Ruffle's activate_mask(): DrawMaskedContent at num_masks. Content passes
 	// only where the stencil reached THIS level, i.e. inside every mask that
 	// is currently open.
-	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, ctx->stencil_test_pipeline);
+	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, draw_pipeline(ctx, 1));
 	wgpuRenderPassEncoderSetStencilReference(ctx->render_pass, ctx->mask_ref);
 }
 
@@ -8455,9 +8568,12 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 // (0,0,0,0) and draws into with SrcAlpha/OneMinusSrcAlpha — so it comes out
 // PREMULTIPLIED, exactly ruffle's layer surface.
 
-static int blend_mode_is_trivial_layer(u8 m) { return m == 2 || m == 4 || m == 8 || m == 9; }
+static int blend_mode_is_trivial_layer(u8 m) { return (m == 2 && MSAA_SAMPLES > 1) || m == 4 || m == 8 || m == 9; }
 static int blend_mode_is_complex(u8 m)
 {
+#if MSAA_SAMPLES == 1
+	if (m == 2) return 1;   // LAYER, for its rounding (fs_layer)
+#endif
 	return m == 3 || m == 5 || m == 6 || m == 7 || m == 10 || m == 13 || m == 14;
 }
 
@@ -8471,7 +8587,8 @@ int render_webgpu_blend_mode_is_layered(WebGPURenderContext* ctx, u8 blend_mode)
 	// A complex blend samples the backdrop, so the resolved main colour target has
 	// to be copyable. It always is headless; in the browser it depends on the
 	// surface configuration.
-	if (blend_mode_is_complex(blend_mode)) return ctx->main_color_texture != NULL;
+	// LAYER (LOW's fs_layer) falls back to fixed-function blending without it.
+	if (blend_mode_is_complex(blend_mode)) return blend_mode == 2 || ctx->main_color_texture != NULL;
 	return 0;
 }
 
@@ -8543,6 +8660,22 @@ static const char* blend_shader_wgsl_frag =
 	"  return dst;\n"
 	"}\n";
 
+#if MSAA_SAMPLES == 1
+// A LAYER group over the stage in Flash's integers: src + dst * (256 - a) / 256
+// rounded down, the backdrop never rounded up (visual/blend_modes/layer_alpha,
+// Flash golden: fixed-function blending left up to 3 levels too much). Checked at
+// quality=LOW only.
+static const char* blend_layer_wgsl_frag =
+	"@fragment fn fs_layer(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+	"  let dst = textureSample(parent_tex, tex_samp, uv);\n"
+	"  let src = group_row(textureSample(current_tex, tex_samp, uv));\n"
+	"  if (src.a <= 0.0) { discard; }\n"
+	"  let s = floor(src * 255.0 + 0.5);\n"
+	"  let d = floor(dst * 255.0 + 0.5);\n"
+	"  return (s + floor(d * (256.0 - s.a) / 256.0)) / 255.0;\n"
+	"}\n";
+#endif
+
 typedef struct { u8 mode; const char* entry; const char* func; } BlendShaderDef;
 
 static const BlendShaderDef blend_shader_defs[] = {
@@ -8553,6 +8686,9 @@ static const BlendShaderDef blend_shader_defs[] = {
 	{ 10, "fs_invert",     "vec3f(1.0) - d" },
 	{ 13, "fs_overlay",    "hard_mix(s, d, d <= vec3f(0.5))" },
 	{ 14, "fs_hardlight",  "hard_mix(s, d, s <= vec3f(0.5))" },
+#if MSAA_SAMPLES == 1
+	{  2, "fs_layer",      NULL },
+#endif
 };
 #define BLEND_SHADER_COUNT ((int)(sizeof(blend_shader_defs) / sizeof(blend_shader_defs[0])))
 
@@ -8693,12 +8829,19 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 		size_t cap = strlen(blend_shader_wgsl_head) + 1;
 		for (int i = 0; i < BLEND_SHADER_COUNT; i++)
 			cap += strlen(blend_shader_wgsl_frag) + strlen(blend_shader_defs[i].entry)
-			     + strlen(blend_shader_defs[i].func) + 8;
+			     + (blend_shader_defs[i].func ? strlen(blend_shader_defs[i].func) : 0) + 8;
+#if MSAA_SAMPLES == 1
+		cap += strlen(blend_layer_wgsl_frag);
+#endif
 		char* src = (char*) malloc(cap);
 		size_t len = (size_t) snprintf(src, cap, "%s", blend_shader_wgsl_head);
 		for (int i = 0; i < BLEND_SHADER_COUNT; i++)
-			len += (size_t) snprintf(src + len, cap - len, blend_shader_wgsl_frag,
-				blend_shader_defs[i].entry, blend_shader_defs[i].func);
+			if (blend_shader_defs[i].func)
+				len += (size_t) snprintf(src + len, cap - len, blend_shader_wgsl_frag,
+					blend_shader_defs[i].entry, blend_shader_defs[i].func);
+#if MSAA_SAMPLES == 1
+		len += (size_t) snprintf(src + len, cap - len, "%s", blend_layer_wgsl_frag);
+#endif
 
 		WGPUShaderModule sm = create_shader(ctx->device, src, "blend_shader");
 		free(src);
@@ -8846,7 +8989,7 @@ void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 
 	WGPUBindGroup bg = NULL;
 	WGPURenderPipeline pipeline = NULL;
 
-	if (blend_mode_is_complex(blend_mode))
+	if (blend_mode_is_complex(blend_mode) && !(blend_mode == 2 && ctx->main_color_texture == NULL))
 	{
 		pipeline = ctx->blend_shader_pipeline[blend_mode];
 		WGPUBindGroupEntry e[4] = {0};
@@ -8955,6 +9098,17 @@ static const char* child_layer_wgsl =
 	"  if (c.a <= 0.0) { discard; }\n"
 	"  return c;\n"
 	"}\n"
+#if MSAA_SAMPLES == 1
+	// Flash Player 32: paint of alpha 0 in an ALPHA child erases the group
+	// (visual/blend_modes/layer_alpha, golden, x 116..124: the clear end of a
+	// gradient); only where the child painted nothing is the group kept.
+	// fs_alpha_mark marks such paint in red. Checked at quality=LOW only.
+	"@fragment fn fs_alpha(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+	"  let c = textureSample(in_tex, in_samp, uv);\n"
+	"  if (c.a <= 0.0 && c.r <= 0.0) { discard; }\n"
+	"  return c;\n"
+	"}\n"
+#endif
 	"@fragment fn fs_over(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 	"  return textureSample(in_tex, in_samp, uv);\n"
 	"}\n";
@@ -9034,6 +9188,9 @@ static int ensure_child_layer_resources(WebGPURenderContext* ctx, int level)
 		bs.alpha = bs.color;
 		ct.blend = &bs;
 		fs.entryPoint = k == 2 ? WGPU_LABEL("fs_over") : WGPU_LABEL("fs_alpha_erase");
+#if MSAA_SAMPLES == 1
+		if (k == 0) fs.entryPoint = WGPU_LABEL("fs_alpha");
+#endif
 		rpd.label = WGPU_LABEL(k == 0 ? "child_layer_alpha" : k == 1 ? "child_layer_erase" : "child_layer_over");
 		ctx->child_layer_pipeline[k] = wgpuDeviceCreateRenderPipeline(ctx->device, &rpd);
 	}
@@ -9053,7 +9210,7 @@ static void child_layer_swap(WebGPURenderContext* ctx, int level)
 	CHILD_SWAP(WGPUTextureView, ctx->filter_ds_view, cs->ds_view);
 }
 
-int render_webgpu_begin_child_layer(WebGPURenderContext* ctx)
+int render_webgpu_begin_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 {
 	if (!ctx->renderer_ok || ctx->render_pass == NULL) return 0;
 	int level = ctx->child_layer_open;
@@ -9072,6 +9229,12 @@ int render_webgpu_begin_child_layer(WebGPURenderContext* ctx)
 	render_webgpu_begin_offscreen_pass(ctx);   // clears; offscreen_depth -> 2; parks clip
 	ctx->filter_pad_request = saved_pad_request;
 	ctx->child_layer_open = level + 1;
+#if MSAA_SAMPLES == 1
+	g_child_layer_mark[level] = blend_mode == 11;
+	restore_draw_pipeline(ctx);
+#else
+	(void) blend_mode;
+#endif
 	return 1;
 }
 
@@ -9249,6 +9412,9 @@ int render_webgpu_begin_nested_filter(WebGPURenderContext* ctx)
 	ctx->render_pass = NULL;
 	child_layer_swap(ctx, level);       // slot `level` now holds the GROUP's set
 	ctx->child_layer_open = level + 1;
+#if MSAA_SAMPLES == 1
+	g_child_layer_mark[level] = 0;
+#endif
 	g_nested_filter_level = level;
 	return 1;
 }
@@ -11300,6 +11466,13 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 		wgpuRenderPipelineRelease(ctx->stencil_write_pipeline);
 	if (ctx->stencil_test_pipeline)
 		wgpuRenderPipelineRelease(ctx->stencil_test_pipeline);
+#if MSAA_SAMPLES == 1
+	for (int i = 0; i < 2; i++)
+	{
+		if (g_alpha_mark_pipeline[i]) wgpuRenderPipelineRelease(g_alpha_mark_pipeline[i]);
+		g_alpha_mark_pipeline[i] = NULL;
+	}
+#endif
 	if (ctx->blend_premul_pipeline)
 		wgpuRenderPipelineRelease(ctx->blend_premul_pipeline);
 	for (int bm = 0; bm < 15; bm++)

@@ -21860,6 +21860,7 @@ int avm2_text_box_info(struct Avm2EditTextExt* et, int32_t* out_xywh,
                        uint32_t* out_flags, uint32_t* out_bg,
                        uint32_t* out_border);
 int avm2_text_is_device_font(struct Avm2EditTextExt* et);
+int avm2_text_low_aliased(struct Avm2EditTextExt* et);
 uint32_t avm2_edittext_collect_selection(Avm2Context* ctx, Avm2Object* tf_obj,
                                          int32_t** out, uint32_t* out_color);
 // avm2_text.c: per-layout-box underline segments, {x, y, w, 0xRRGGBB} in
@@ -22345,9 +22346,61 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 // (MAX_DYNAMIC_RECTS / MAX_DYNAMIC_VERTICES, render_webgpu.c) used to truncate
 // a dense page of text mid-word.
 // `nfloats` is the x,y pair count * 2 (the batch grows in floats).
+#if MSAA_SAMPLES == 1
+// quality=LOW: the batch's glyphs as raw paths, each {7, pen x, pen y} then its
+// outline in field-local twips, for the scan rasteriser (render_webgpu.c
+// lowq_scan_glyphs).
+static float (*g_avm2_glyph_raw)[3];
+static uint32_t g_avm2_glyph_raw_n, g_avm2_glyph_raw_cap;
+static int g_avm2_glyph_raw_ok;   // every glyph of the batch is in it
+static int g_avm2_glyph_low;      // the text object being drawn takes the scan
+// The text object's origin in glyph space, when the slot's translation is not
+// it (a DefineText with its own matrix).
+static const float* g_avm2_glyph_origin;
+
+static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
+{
+	const Avm2FontData* fd = gl->font;
+	if (!g_avm2_glyph_low || !g_avm2_glyph_raw_ok) return;
+	if (fd->glyph_path == NULL) { g_avm2_glyph_raw_ok = 0; return; }
+	const uint32_t a = fd->glyph_path_start[gl->glyph], b = fd->glyph_path_start[gl->glyph + 1];
+	const uint32_t lead = g_avm2_glyph_raw_n == 0 && g_avm2_glyph_origin != NULL;
+	const uint32_t need = g_avm2_glyph_raw_n + lead + (b - a) + 1;
+	if (need > g_avm2_glyph_raw_cap)
+	{
+		float (*p)[3] = (float (*)[3]) realloc(g_avm2_glyph_raw, (size_t) need * 2 * sizeof(*p));
+		if (p == NULL) { g_avm2_glyph_raw_ok = 0; return; }
+		g_avm2_glyph_raw = p;
+		g_avm2_glyph_raw_cap = need * 2;
+	}
+	float (*o)[3] = g_avm2_glyph_raw + g_avm2_glyph_raw_n;
+	if (lead)
+	{
+		(*o)[0] = 9.0f; (*o)[1] = g_avm2_glyph_origin[0]; (*o)[2] = g_avm2_glyph_origin[1];
+		o++;
+	}
+	(*o)[0] = 7.0f; (*o)[1] = (float) gl->x_twips; (*o)[2] = (float) gl->y_twips;
+	for (uint32_t i = a; i < b; i++)
+	{
+		o++;
+		(*o)[0] = fd->glyph_path[i][0];
+		(*o)[1] = (float) ((double) gl->x_twips + (double) gl->scale * fd->glyph_path[i][1]);
+		(*o)[2] = (float) ((double) gl->y_twips + (double) gl->scale * fd->glyph_path[i][2]);
+	}
+	g_avm2_glyph_raw_n = need;
+}
+#endif
+
 static void avm2_flush_glyph_batch(const float* v, uint32_t nfloats,
                                    uint32_t color, uint32_t xid, uint32_t cxid)
 {
+#if MSAA_SAMPLES == 1
+	const uint32_t raw_n = g_avm2_glyph_raw_ok ? g_avm2_glyph_raw_n : 0;
+	g_avm2_glyph_raw_n = 0;
+	g_avm2_glyph_raw_ok = 1;
+	if (v != NULL && nfloats >= 6 && raw_n != 0)
+		renderer_lowq_fill_path(context, (const float (*)[3]) g_avm2_glyph_raw, raw_n, 1, nfloats / 2);
+#endif
 	if (v == NULL || nfloats < 6) return;
 	renderer_draw_text_tris(context, v, nfloats / 2,
 	                   (float) ((color >> 16) & 0xFF) / 255.0f,
@@ -22364,6 +22417,10 @@ static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
 
 	float* batch = NULL;
 	uint32_t bn = 0, bcap = 0, bcolor = 0;
+#if MSAA_SAMPLES == 1
+	g_avm2_glyph_raw_n = 0;
+	g_avm2_glyph_raw_ok = 1;
+#endif
 	int bopen = 0;
 
 	for (uint32_t gi = 0; gi < n; gi++)
@@ -22428,6 +22485,9 @@ static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
 					}
 					if (need <= bcap)
 					{
+#if MSAA_SAMPLES == 1
+						avm2_glyph_raw_add(&gl[gi]);
+#endif
 						for (int i = 0; i < nt; i++)
 							for (int j = 0; j < 3; j++)
 							{
@@ -22552,7 +22612,13 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 			uint32_t gcx = 0;
 			avm2_text_slots(&gworld, alpha, &gxid, &gcx);
 		}
+#if MSAA_SAMPLES == 1
+		g_avm2_glyph_low = avm2_text_low_aliased(ext->edittext);
+#endif
 		if (!clip_empty) avm2_render_glyphs(ctx, gl, n, gxid, cxid);
+#if MSAA_SAMPLES == 1
+		g_avm2_glyph_low = 0;
+#endif
 		// Underlines last, still inside the field mask (Ruffle draws them at the
 		// end of render_layout_box, under the same transform stack as the
 		// glyphs). They go through the IDENTITY slot because the geometry is
@@ -22599,7 +22665,23 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 	}
 	uint32_t xid = 0, cxid = 0;
 	avm2_text_slots(&tw, alpha, &xid, &cxid);
+#if MSAA_SAMPLES == 1
+	const double det = tw.a * tw.d - tw.b * tw.c;
+	float origin[2] = { 0.0f, 0.0f };
+	if (st->has_matrix && fabs(det) > 1e-12)
+	{
+		const double x = world->tx - tw.tx, y = world->ty - tw.ty;
+		origin[0] = (float) ((tw.d * x - tw.c * y) / det);
+		origin[1] = (float) ((tw.a * y - tw.b * x) / det);
+		g_avm2_glyph_origin = origin;
+	}
+	g_avm2_glyph_low = !st->aa_advanced;
+#endif
 	avm2_render_glyphs(ctx, gl, n, xid, cxid);
+#if MSAA_SAMPLES == 1
+	g_avm2_glyph_origin = NULL;
+	g_avm2_glyph_low = 0;
+#endif
 	heap_free(ctx->app, gl);
 }
 
@@ -22682,6 +22764,10 @@ static void avm2_push_scroll_rect_mask(const Mat* world,
 		renderer_write_transform(context, xid, m16);
 	}
 	renderer_begin_clip_mask(context);
+	// quality=LOW: a slanted crop is scan-converted like any other fill
+	// (avm2/displayobject_scrollrect, FP32: 43 wrong px -> 0).
+	const float path[5][3] = { { 5, 0, 0 }, { 2, w, 0 }, { 2, w, h }, { 2, 0, h }, { 2, 0, 0 } };
+	renderer_lowq_fill_path(context, path, 5, 0, 6);
 	renderer_draw_rect(context, 0.0f, 0.0f, w, h, 1.0f, 1.0f, 1.0f, 1.0f, xid, 0);
 	renderer_end_clip_mask(context);
 }
@@ -23130,12 +23216,13 @@ static void avm2_render_filtered(Avm2Context* ctx, Avm2Object* obj,
 		if (avm2_lga_split(parent_cx, ext, &fsp, &fm, &fo))
 		{
 			int root_layer = renderer_blend_mode_is_layered(context, 2);
-			int child_layer = !root_layer && renderer_begin_child_layer(context);
+			int child_layer = !root_layer && renderer_begin_child_layer(context, 2);
 			if (root_layer || child_layer)
 			{
 				if (root_layer)
 				{
 					renderer_suspend_pass(context);
+					renderer_capture_backdrop(context, 2);
 					renderer_begin_offscreen_pass(context);
 				}
 				Avm2Object* saved_strip = g_avm2_lga_strip;
@@ -24174,7 +24261,7 @@ static void avm2_render_node(Avm2Context* ctx, Avm2Object* obj,
 				renderer_clip_ref(context) > 0 ? 1 : 0);
 		}
 		else if ((bm == 11 || bm == 12 || (bm == 2 && ext->filter_count == 0))
-		         && renderer_begin_child_layer(context))
+		         && renderer_begin_child_layer(context, (u8) bm))
 		{
 			// s25 w2 exact layer groups (tag.c render_display_list twin): an
 			// ALPHA / ERASE node inside a group, or a LAYER nested in a

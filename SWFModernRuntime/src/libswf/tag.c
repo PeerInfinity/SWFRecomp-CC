@@ -60,6 +60,66 @@ static inline void tag_text_glyph_compose(float* out, const float* parent, const
 	}
 }
 
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1 && !defined(NO_GRAPHICS)
+extern u32 __attribute__((weak)) glyph_low_count;
+extern u32 __attribute__((weak)) glyph_path_index[][2];
+extern float __attribute__((weak)) glyph_path_data[][3];
+// quality=LOW: hands glyph `global_idx`'s raw outline, mapped by m (a b c d tx
+// ty), to the scan rasteriser for the draw that follows. pen (path space): the
+// outline rounds relative to it, and it rounds relative to the text object's
+// origin `origin` (render_webgpu.c lowq_scan_glyphs); NULL = the points are
+// placed already. slot >= 0: the object's transform slot, for the exact origin.
+static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pen,
+	const float* origin, int slot, size_t verts)
+{
+	static int on = -1;
+	if (on < 0) {
+		const char* e = getenv("SWF_LOWQ_SCAN_GLYPH");
+		on = !(e != NULL && e[0] == '0');
+	}
+	if (!on || glyph_path_index == NULL || &glyph_low_count == NULL || global_idx >= glyph_low_count) return;
+	static float (*buf)[3] = NULL;
+	static u32 cap = 0;
+	const u32 n = glyph_path_index[global_idx][1];
+	const float (*src)[3] = (const float (*)[3]) glyph_path_data + glyph_path_index[global_idx][0];
+	if (n == 0) return;
+	if (n + 3 > cap) {
+		float (*p)[3] = (float (*)[3]) realloc(buf, (n + 3) * sizeof(*p));
+		if (p == NULL) return;
+		buf = p;
+		cap = n + 3;
+	}
+	u32 o = 0;
+	if (pen != NULL) {
+		if (slot >= 0) { buf[o][0] = 8.0f; buf[o][1] = (float) slot; buf[o][2] = 0.0f; o++; }
+		buf[o][0] = 9.0f; buf[o][1] = origin[0]; buf[o][2] = origin[1]; o++;
+		buf[o][0] = 7.0f; buf[o][1] = pen[0]; buf[o][2] = pen[1]; o++;
+	}
+	for (u32 i = 0; i < n; i++, o++) {
+		buf[o][0] = src[i][0];
+		buf[o][1] = src[i][1] * m[0] + src[i][2] * m[2] + m[4];
+		buf[o][2] = src[i][1] * m[1] + src[i][2] * m[3] + m[5];
+	}
+	renderer_lowq_fill_path(context, (const float (*)[3]) buf, o, 1, (u32) verts);
+}
+
+// Glyph j of static text ch: drawn through its own slot, so path space is the
+// glyph's; the text object's origin there is the baked glyph matrix's inverse at 0.
+static void lowq_static_glyph(SWFAppContext* app_context, const Character* ch, size_t j, u32 slot)
+{
+	static const float id[6] = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f }, pen[2] = { 0.0f, 0.0f };
+	const float* g = (const float*) app_context->transform_data + (ch->transform_start + j) * 16;
+	const u32 idx = app_context->text_data[ch->text_start + j];
+	const float det = g[0] * g[5] - g[1] * g[4];
+	if (ch->text_flashtype || !(fabsf(det) > 1e-12f)) return;
+	const float origin[2] = { (g[4] * g[13] - g[5] * g[12]) / det, (g[1] * g[12] - g[0] * g[13]) / det };
+	lowq_glyph_path(idx, id, pen, origin, (int) slot, (size_t) app_context->glyph_data[4 * idx + 1]);
+}
+#define LOWQ_STATIC_GLYPH(app, ch, j, slot) lowq_static_glyph(app, ch, j, slot)
+#else
+#define LOWQ_STATIC_GLYPH(app, ch, j, slot) ((void) 0)
+#endif
+
 // s25 prototype: number of LAYER (blend mode 2) groups currently being drawn
 // into an offscreen; Alpha/Erase are only honoured when > 0.
 static int g_layer_group_depth = 0;
@@ -5399,6 +5459,7 @@ static void render_single_object(SWFAppContext* app_context, DisplayObject* obj)
 			for (size_t j = 0; j < ch->text_size; ++j)
 			{
 				size_t glyph_index = 4*app_context->text_data[ch->text_start + j];
+				LOWQ_STATIC_GLYPH(app_context, ch, j, obj->transform_id);
 				renderer_draw_shape(context,
 					app_context->glyph_data[glyph_index],
 					app_context->glyph_data[glyph_index + 1],
@@ -6349,7 +6410,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				// layer, which then multiplies (alpha) or cuts (erase) the
 				// group once (ruffle alpha/erase.wgsl). Overlapping draws
 				// inside the child composite normally first.
-				if (renderer_begin_child_layer(context))
+				if (renderer_begin_child_layer(context, obj->blend_mode))
 				{
 					render_single_object(app_context, obj);
 					renderer_end_child_layer(context, obj->blend_mode);
@@ -6368,7 +6429,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			    && renderer_blend_mode_is_layered(context, lga_group_mode(obj)))
 			{
 				renderer_suspend_pass(context);
-				renderer_capture_backdrop(context, obj->blend_mode);
+				renderer_capture_backdrop(context, lga_group_mode(obj));
 				renderer_begin_offscreen_pass(context);
 				if (obj->blend_mode == 2) g_layer_group_depth++;
 				render_single_object(app_context, obj);
@@ -6384,7 +6445,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			// is_layered refuses) still isolates its subtree: one child layer
 			// in that offscreen, composited premultiplied-over.
 			if ((obj->blend_mode == 2 || lga_fold_group(obj)) && !obj_filter_routed(obj)
-			    && renderer_begin_child_layer(context))
+			    && renderer_begin_child_layer(context, 2))
 			{
 				int real_layer = (obj->blend_mode == 2);
 				if (real_layer) g_layer_group_depth++;
@@ -6581,6 +6642,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				for (size_t j = 0; j < ch->text_size; ++j)
 				{
 					size_t glyph_index = 4*app_context->text_data[ch->text_start + j];
+					LOWQ_STATIC_GLYPH(app_context, ch, j, obj->transform_id);
 					renderer_draw_shape(context,
 						app_context->glyph_data[glyph_index],
 						app_context->glyph_data[glyph_index + 1],
@@ -9340,33 +9402,10 @@ static void tf_low_glyph_soup(size_t global_idx, float px_per_em, size_t* off, s
 // (x, y) stage twips, to the LOW scan for the draw that follows. Flash rounds a
 // glyph's outline points to whole device px like any other path (gnash
 // morph_test1's text line: 0 wrong pixels). SWF_LOWQ_SCAN_GLYPH=0 off.
-extern u32 __attribute__((weak)) glyph_path_index[][2];
-extern float __attribute__((weak)) glyph_path_data[][3];
 static void tf_low_glyph_path(size_t global_idx, float scale, float x, float y, size_t verts)
 {
-	static int on = -1;
-	if (on < 0) {
-		const char* e = getenv("SWF_LOWQ_SCAN_GLYPH");
-		on = !(e != NULL && e[0] == '0');
-	}
-	if (!on || glyph_path_index == NULL || &glyph_low_count == NULL || global_idx >= glyph_low_count) return;
-	static float (*buf)[3] = NULL;
-	static u32 cap = 0;
-	const u32 n = glyph_path_index[global_idx][1];
-	const float (*src)[3] = (const float (*)[3]) glyph_path_data + glyph_path_index[global_idx][0];
-	if (n == 0) return;
-	if (n > cap) {
-		float (*p)[3] = (float (*)[3]) realloc(buf, n * sizeof(*p));
-		if (p == NULL) return;
-		buf = p;
-		cap = n;
-	}
-	for (u32 i = 0; i < n; i++) {
-		buf[i][0] = src[i][0];
-		buf[i][1] = src[i][1] * scale + x;
-		buf[i][2] = src[i][2] * scale + y;
-	}
-	renderer_lowq_fill_path(context, (const float (*)[3]) buf, n, 1, (u32) verts);
+	const float m[6] = { scale, 0.0f, 0.0f, scale, x, y };
+	lowq_glyph_path(global_idx, m, NULL, NULL, -1, verts);
 }
 #endif
 static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
@@ -10292,6 +10331,17 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 				vx.u = _sd[g_offset][0];
 				vy.u = _sd[g_offset][1];
 				tf_low_glyph_path(global_idx, scale, xy_buf[0] - vx.f * scale, xy_buf[1] - vy.f * scale, g_size);
+			}
+			else if (tf_mm && !info->device_font && !info->csm_advanced) {
+				// Scaled / rotated field: the pen without the whole-twip roundings.
+				const float ox = (par_idx < par_count) ? par_x_offset[par_idx] : 0.0f;
+				const float lx = ox + (x_pos - tf_lx - ox), ly = (y_pos - tf_y0_base) + tf_asc0;
+				const float* m = tf_m2;
+				const float pen[2] = {
+					tf_w[4] + tf_w[0] * tf_lx + tf_w[2] * tf_ly + m[0] * lx + m[2] * ly,
+					tf_w[5] + tf_w[1] * tf_lx + tf_w[3] * tf_ly + m[1] * lx + m[3] * ly };
+				const float gm[6] = { m[0] * scale, m[1] * scale, m[2] * scale, m[3] * scale, pen[0], pen[1] };
+				lowq_glyph_path(global_idx, gm, pen, &tf_w[4], -1, g_size);
 			}
 #endif
 			renderer_draw_text_tris(context, xy_buf, (u32)g_size, r, g, b, 1.0f, 0, 0);
@@ -11275,7 +11325,7 @@ void tagRerenderFrame(SWFAppContext* app_context)
 			// nothing drawn
 		} else if (blend_layered) {
 			renderer_suspend_pass(context);
-			renderer_capture_backdrop(context, obj->blend_mode);
+			renderer_capture_backdrop(context, lga_group_mode(obj));
 			renderer_begin_offscreen_pass(context);
 			if (obj->blend_mode == 2) g_layer_group_depth++;
 			render_single_object(app_context, obj);
@@ -12391,7 +12441,7 @@ void tagShowFrame(SWFAppContext* app_context)
 		else if (blend_layered)
 		{
 			renderer_suspend_pass(context);
-			renderer_capture_backdrop(context, obj->blend_mode);
+			renderer_capture_backdrop(context, lga_group_mode(obj));
 			renderer_begin_offscreen_pass(context);
 			if (obj->blend_mode == 2) g_layer_group_depth++;
 			render_single_object(app_context, obj);
@@ -13344,6 +13394,7 @@ void tagDefineText(SWFAppContext* app_context, size_t char_id, size_t text_start
 		dictionary[char_id].text_size = text_size;
 		dictionary[char_id].transform_start = transform_start;
 		dictionary[char_id].cxform_id = cxform_id;
+		dictionary[char_id].text_flashtype = 0;
 		ng_record_char_bounds(char_id, bounds_xmin, bounds_xmax, bounds_ymin, bounds_ymax);
 	}
 }
@@ -13376,6 +13427,8 @@ void tagCSMTextSettings(size_t text_id, const char* anti_alias_type, const char*
 	// CSMTextSettings is anti-aliasing/grid-fit metadata used by glyph
 	// rendering; needed wherever text rendering runs (incl. browser-WASM).
 	ng_record_csm(text_id, anti_alias_type, grid_fit_type, thickness, sharpness);
+	if (text_id < dictionary_capacity && dictionary[text_id].type == CHAR_TYPE_TEXT)
+		dictionary[text_id].text_flashtype = strcmp(anti_alias_type, "advanced") == 0;
 }
 
 // Initialize cx_* fields of a display object to identity color transform.
