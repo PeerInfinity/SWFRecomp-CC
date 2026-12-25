@@ -25570,12 +25570,12 @@ static MovieClip* resolveSlashPathToMCImpl(SWFAppContext* app_context, const cha
 				// See findOrCreateMovieClip site for full rationale.
 				int as_bias_pr = (mc != NULL && mc->is_button_mc) ? 16383 : 16384;
 				if (!child_mc->pending_removal)
-					child_mc->depth = (int)child_depth - as_bias_pr;
+					mcSetDepth(child_mc, (int)child_depth - as_bias_pr);
 				// Fix parent to actual parent MC (exec_sprite_frame may have registered under root)
-				child_mc->parent = mc;
+				mcSetParent(child_mc, mc);
 				// Link MC to display list entry so actionGetMember can find nested children
 				if (found_entry != NULL)
-					child_mc->display_obj = (void*)found_entry;
+					mcSetDisplayObj(child_mc, found_entry);
 				// Update cur_sprite_dl to track into this child's sprite display list
 				if (found_entry && found_entry->sprite_display_list) {
 					cur_sprite_dl = found_entry->sprite_display_list;
@@ -26250,11 +26250,10 @@ static MovieClip* createMovieClip(const char* instance_name, MovieClip* parent) 
 	mc->cx_ra = 100.0f; mc->cx_ga = 100.0f; mc->cx_ba = 100.0f; mc->cx_aa = 100.0f;
 
 	// Set instance name
-	strncpy(mc->name, instance_name, sizeof(mc->name) - 1);
-	mc->name[sizeof(mc->name) - 1] = '\0';
+	mcSetName(mc, instance_name);
 
 	// Set parent and construct target path
-	mc->parent = parent;
+	mcSetParent(mc, parent);
 
 	// Construct target path based on parent
 	if (parent == NULL) {
@@ -26313,17 +26312,316 @@ static MovieClip* createMovieClip(const char* instance_name, MovieClip* parent) 
 // loops iterate `child_mc_count` (the live high-water mark), not this cap, so a
 // larger ceiling costs nothing for the vast majority of content that stays well
 // under it. See memory `child-mc-cache-cap-resolution` (prior 128→512→1024 raises).
-#define MAX_CHILD_MOVIECLIPS 16384
 MovieClip* child_mc_cache[MAX_CHILD_MOVIECLIPS];
 int child_mc_count = 0;
 
 // ---------------------------------------------------------------------------
-// Lookup index for the mouse walks.
+// Clip registry: which slots of child_mc_cache can hold a clip of this name, of
+// this name under this parent, under this parent, or for this display entry.
 //
-// A mouse event walks every display-list entry and asks, for each one, which
-// clip belongs to it, which entry has a name and where a script moved it. Each
-// answer was a scan of child_mc_cache or of a display list, so one event cost
-// the square of the number of clips.
+// The frame loop asks these questions for every sprite in every frame, and each
+// answer was a scan of the whole table: a frame cost the square of the number
+// of clips. The registry keeps four sets of chains over the slots, in slot
+// order, and is always current: MovieClip's name, parent, depth and display_obj
+// read as const, so the compiler rejects a write that does not go through mcSetName,
+// mcSetParent, mcSetDepth or mcSetDisplayObj, and a slot is written only by
+// clipSlotSet (in this file the table itself reads as const). Nothing in it
+// points into a display list or is followed after a clip has gone.
+//
+//     for (int i = clipNameNext(name, -1); i >= 0; i = clipNameNext(name, i))
+//
+// visits, in the same order, every slot that `for (i = 0; i < child_mc_count;
+// i++)` would accept, and perhaps a few more: the loop body keeps the full
+// condition of the scan. Like the scan it reads the table afresh at each step,
+// so the body may create, rename and remove clips.
+//
+// -DSWF_CLIP_INDEX_VERIFY checks at each step that no slot was passed over.
+// ---------------------------------------------------------------------------
+enum { CR_NAME, CR_NAMED_CHILD, CR_CHILD, CR_ENTRY, CR_KINDS };
+#define CR_BUCKETS 16384       // a power of two
+typedef struct {               // slot numbers are stored + 1, so 0 is none
+	u16 head[CR_BUCKETS], tail[CR_BUCKETS], last[CR_BUCKETS];   // last: the newest link
+	u16 next[MAX_CHILD_MOVIECLIPS], prev[MAX_CHILD_MOVIECLIPS];
+	u16 bucket[MAX_CHILD_MOVIECLIPS];                           // + 1; 0 = not linked
+} CrChains;
+static CrChains g_cr[CR_KINDS];
+static u8 g_cr_odd_name[MAX_CHILD_MOVIECLIPS];     // the clip's name has non-ASCII bytes
+static u8 g_cr_stray[MAX_CHILD_MOVIECLIPS];        // the clip's parent is in no slot
+static int g_cr_odd_names = 0, g_cr_strays = 0;
+static int g_cr_off = 0;       // a clip was given a second slot: scan from then on
+static int g_cr_free_from = 0; // no slot below it is free
+u32 g_clip_links_gen = 0;      // changes with every slot, parent, depth and display_obj
+
+static u32 ciPtrHash(const void* p)
+{
+	const uint64_t v = (uint64_t)(uintptr_t) p * 0x9E3779B97F4A7C15ull;
+	return (u32)(v >> 32);
+}
+// Folds A-Z whatever the version, so names equal under swf_name_match or strcmp
+// hash alike. *plain is cleared for a name with non-ASCII bytes: Unicode folding
+// can equate those with others, so they are left to the scans.
+static u32 ciNameHash(const char* n, int* plain)
+{
+	u32 h = 2166136261u;
+	for (const unsigned char* p = (const unsigned char*) n; *p; p++) {
+		if (*p >= 0x80) *plain = 0;
+		h = (h ^ (u32)((*p >= 'A' && *p <= 'Z') ? *p + 32 : *p)) * 16777619u;
+	}
+	return h;
+}
+static u32 crBucket(u32 h) { return (h ^ (h >> 15)) & (CR_BUCKETS - 1); }
+
+static void crUnlink(int kind, int i)
+{
+	CrChains* c = &g_cr[kind];
+	if (c->bucket[i] == 0) return;
+	const u32 b = c->bucket[i] - 1u;
+	const u16 n = c->next[i], p = c->prev[i];
+	if (p) c->next[p - 1] = n; else c->head[b] = n;
+	if (n) c->prev[n - 1] = p; else c->tail[b] = p;
+	if (c->last[b] == i + 1) c->last[b] = p ? p : n;
+	c->bucket[i] = 0;
+}
+// Clips are mostly made in slot order, so the place is next to the newest link.
+static void crLink(int kind, int i, u32 b)
+{
+	CrChains* c = &g_cr[kind];
+	crUnlink(kind, i);
+	u16 p = c->last[b] ? c->last[b] : c->tail[b];
+	if (c->tail[b] && c->tail[b] < i + 1) p = c->tail[b];
+	while (p && p > i + 1) p = c->prev[p - 1];
+	for (u16 n = p ? c->next[p - 1] : c->head[b]; n && n < i + 1; n = c->next[n - 1]) p = n;
+	const u16 n = p ? c->next[p - 1] : c->head[b];
+	c->prev[i] = p; c->next[i] = n;
+	if (p) c->next[p - 1] = (u16)(i + 1); else c->head[b] = (u16)(i + 1);
+	if (n) c->prev[n - 1] = (u16)(i + 1); else c->tail[b] = (u16)(i + 1);
+	c->last[b] = (u16)(i + 1);
+	c->bucket[i] = (u16)(b + 1);
+}
+// First slot after `i` in the bucket.
+static int crNext(int kind, u32 b, int i)
+{
+	const CrChains* c = &g_cr[kind];
+	if (i >= 0 && c->bucket[i] == b + 1) return (int) c->next[i] - 1;
+	u16 n = c->head[b];
+	while (n && n <= i + 1) n = c->next[n - 1];
+	return (int) n - 1;
+}
+static int crScanNext(int i) { return i + 1 < child_mc_count ? i + 1 : -1; }
+
+static void crLinkName(int i)
+{
+	const MovieClip* mc = child_mc_cache[i];
+	int plain = 1;
+	const u32 h = ciNameHash(mc->name, &plain);
+	g_cr_odd_names += !plain - g_cr_odd_name[i];
+	g_cr_odd_name[i] = !plain;
+	crLink(CR_NAMED_CHILD, i, crBucket(h ^ ciPtrHash(mc->parent)));
+	if (mc->depth != INT_MIN) crLink(CR_NAME, i, crBucket(h)); else crUnlink(CR_NAME, i);
+}
+static void crSetStray(int i, int stray)
+{
+	g_cr_strays += stray - g_cr_stray[i];
+	g_cr_stray[i] = (u8) stray;
+}
+static void crLinkParent(int i)
+{
+	const MovieClip* p = child_mc_cache[i]->parent;
+	crLink(CR_CHILD, i, crBucket(ciPtrHash(p)));
+	crSetStray(i, p != NULL && p != &root_movieclip && p->cache_slot == 0);
+}
+static void crLinkEntry(int i)
+{
+	const void* e = child_mc_cache[i]->display_obj;
+	if (e != NULL) crLink(CR_ENTRY, i, crBucket(ciPtrHash(e))); else crUnlink(CR_ENTRY, i);
+}
+static void crMarkChildren(const MovieClip* parent, int stray)
+{
+	const u32 b = crBucket(ciPtrHash(parent));
+	for (int i = crNext(CR_CHILD, b, -1); i >= 0; i = crNext(CR_CHILD, b, i))
+		if (child_mc_cache[i]->parent == parent) crSetStray(i, stray);
+}
+
+// The only writer of child_mc_cache.
+void clipSlotSet(int i, MovieClip* mc)
+{
+	MovieClip* old = child_mc_cache[i];
+	if (old == mc) return;
+	g_clip_links_gen++;
+	if (old != NULL) {
+		for (int k = 0; k < CR_KINDS; k++) crUnlink(k, i);
+		g_cr_odd_names -= g_cr_odd_name[i];
+		g_cr_odd_name[i] = 0;
+		crSetStray(i, 0);
+		if (old->cache_slot == i + 1) {
+			old->cache_slot = 0;
+			crMarkChildren(old, 1);
+		}
+	}
+	child_mc_cache[i] = mc;
+	if (mc == NULL) {
+		if (i < g_cr_free_from) g_cr_free_from = i;
+		return;
+	}
+	if (mc->cache_slot != 0) { g_cr_off = 1; return; }
+	mc->cache_slot = i + 1;
+	crLinkName(i);
+	crLinkParent(i);
+	crLinkEntry(i);
+	crMarkChildren(mc, 0);
+}
+static void clipSlotAppend(MovieClip* mc)
+{
+	child_mc_count++;
+	clipSlotSet(child_mc_count - 1, mc);
+}
+// The first free slot below child_mc_count, or -1.
+static int clipSlotFree(void)
+{
+	while (g_cr_free_from < child_mc_count && child_mc_cache[g_cr_free_from] != NULL) g_cr_free_from++;
+	return g_cr_free_from < child_mc_count ? g_cr_free_from : -1;
+}
+
+void mcSetName(MovieClip* mc, const char* name)
+{
+	strncpy(mc->name_rw, name, sizeof(mc->name) - 1);
+	mc->name_rw[sizeof(mc->name) - 1] = '\0';
+	if (mc->cache_slot != 0) crLinkName(mc->cache_slot - 1);
+}
+void mcSetParent(MovieClip* mc, MovieClip* parent)
+{
+	mc->parent_rw = parent;
+	g_clip_links_gen++;
+	if (mc->cache_slot != 0) { crLinkName(mc->cache_slot - 1); crLinkParent(mc->cache_slot - 1); }
+}
+void mcSetDepth(MovieClip* mc, int depth)
+{
+	const int was_dead = mc->depth == INT_MIN;
+	mc->depth_rw = depth;
+	g_clip_links_gen++;
+	if (mc->cache_slot != 0 && was_dead != (depth == INT_MIN)) crLinkName(mc->cache_slot - 1);
+}
+void mcSetDisplayObj(MovieClip* mc, void* display_obj)
+{
+	if (mc->display_obj == display_obj) return;
+	mc->display_obj_rw = display_obj;
+	g_clip_links_gen++;
+	if (mc->cache_slot != 0) crLinkEntry(mc->cache_slot - 1);
+}
+
+#ifdef SWF_CLIP_INDEX_VERIFY
+#define CR_VERIFY(what, i, r, cond) do { \
+	for (int j = (i) + 1; j < ((r) < 0 ? child_mc_count : (r)); j++) { \
+		const MovieClip* c = child_mc_cache[j]; \
+		if (c != NULL && (cond)) { fprintf(stderr, "clip registry: %s missed slot %d\n", what, j); abort(); } \
+	} } while (0)
+#else
+#define CR_VERIFY(what, i, r, cond) ((void) 0)
+#endif
+
+// Next slot after `i` that can hold a LIVE clip (depth != INT_MIN) of the name.
+int clipNameNext(const char* name, int i)
+{
+	if (name == NULL) return crScanNext(i);
+	int plain = 1;
+	const u32 h = ciNameHash(name, &plain);
+	if (g_cr_off || !plain || g_cr_odd_names != 0) return crScanNext(i);
+	const int r = crNext(CR_NAME, crBucket(h), i);
+	CR_VERIFY("name", i, r, c->depth != INT_MIN && (strcmp(c->name, name) == 0 || swf_name_match(c->name, name)));
+	return r;
+}
+// ... a clip of the name whose parent is `parent`.
+int clipNamedChildNext(const char* name, const MovieClip* parent, int i)
+{
+	if (name == NULL) return crScanNext(i);
+	int plain = 1;
+	const u32 h = ciNameHash(name, &plain);
+	if (g_cr_off || !plain || g_cr_odd_names != 0) return crScanNext(i);
+	const int r = crNext(CR_NAMED_CHILD, crBucket(h ^ ciPtrHash(parent)), i);
+	CR_VERIFY("named child", i, r, c->parent == parent && (strcmp(c->name, name) == 0 || swf_name_match(c->name, name)));
+	return r;
+}
+// ... a clip whose parent is `parent`.
+int clipChildNext(const MovieClip* parent, int i)
+{
+	if (g_cr_off) return crScanNext(i);
+	const int r = crNext(CR_CHILD, crBucket(ciPtrHash(parent)), i);
+	CR_VERIFY("child", i, r, c->parent == parent);
+	return r;
+}
+// ... a clip whose display_obj is `entry` (not NULL).
+int clipEntryNext(const void* entry, int i)
+{
+	if (g_cr_off || entry == NULL) return crScanNext(i);
+	const int r = crNext(CR_ENTRY, crBucket(ciPtrHash(entry)), i);
+	CR_VERIFY("entry", i, r, c->display_obj == entry);
+	return r;
+}
+
+// Every clip's parent is NULL, the root, or in the table itself.
+int clipParentsCached(void) { return !g_cr_off && g_cr_strays == 0; }
+
+static int crSlotCmp(const void* a, const void* b) { return *(const int*) a - *(const int*) b; }
+typedef struct { int* v; int n, cap, failed; } ClipSlots;
+static void clipSlotsAdd(ClipSlots* s, int i)
+{
+	if (s->n == s->cap) {
+		const int cap = s->cap ? s->cap * 2 : 32;
+		int* v = (int*) realloc(s->v, (size_t) cap * sizeof(int));
+		if (v == NULL) { s->failed = 1; return; }
+		s->v = v; s->cap = cap;
+	}
+	s->v[s->n++] = i;
+}
+// The slots, in order, of the clips whose display_obj lies in the list `base` of
+// `cap` entries. NULL (nothing found: *n = 0; else *n = -1) or a malloc'd array.
+int* clipSlotsInList(const DisplayObject* base, size_t cap, int* n)
+{
+	ClipSlots s = { NULL, 0, 0, 0 };
+	if (g_cr_off || cap > (size_t) child_mc_count) {
+		for (int i = 0; i < child_mc_count; i++) {
+			const MovieClip* c = child_mc_cache[i];
+			if (c != NULL && (uintptr_t) c->display_obj >= (uintptr_t) base
+			    && (uintptr_t) c->display_obj < (uintptr_t)(base + cap)) clipSlotsAdd(&s, i);
+		}
+	} else {
+		for (size_t d = 0; d < cap; d++)
+			for (int i = clipEntryNext(&base[d], -1); i >= 0; i = clipEntryNext(&base[d], i))
+				if (child_mc_cache[i]->display_obj == (const void*) &base[d]) clipSlotsAdd(&s, i);
+		if (s.n > 1) qsort(s.v, (size_t) s.n, sizeof(int), crSlotCmp);
+	}
+	if (s.failed) { free(s.v); *n = -1; return NULL; }
+	*n = s.n;
+	return s.v;
+}
+// The slots, in order, of the clips below `top`: those whose chain of at most 64
+// parents reaches it. *n = -1 when the registry cannot tell (a parent on the way
+// may be in no slot).
+static void clipSlotsBelowRecurse(ClipSlots* s, const MovieClip* top, int level)
+{
+	for (int i = clipChildNext(top, -1); i >= 0 && level < 64; i = clipChildNext(top, i)) {
+		if (child_mc_cache[i]->parent != top) continue;
+		clipSlotsAdd(s, i);
+		clipSlotsBelowRecurse(s, child_mc_cache[i], level + 1);
+	}
+}
+int* clipSlotsBelow(const MovieClip* top, int* n)
+{
+	ClipSlots s = { NULL, 0, 0, 0 };
+	*n = -1;
+	if (!clipParentsCached()) return NULL;
+	clipSlotsBelowRecurse(&s, top, 0);
+	if (s.failed) { free(s.v); return NULL; }
+	if (s.n > 1) qsort(s.v, (size_t) s.n, sizeof(int), crSlotCmp);
+	*n = s.n;
+	return s.v;
+}
+
+// From here on this file cannot write a slot either.
+#define child_mc_cache ((MovieClip* const*) child_mc_cache)
+
+// ---------------------------------------------------------------------------
+// Lookup index for the mouse walks: which entry of a display list has a name.
 //
 // The index is thrown away, never maintained: it serves only between
 // clipIndexBegin and clipIndexEnd, code in which no script runs and nothing is
@@ -26333,7 +26631,7 @@ int child_mc_count = 0;
 // the script leaves the index off, which is the safe state.
 //
 // Every candidate is tested with the full condition of the scan it replaces, in
-// the scan's order. Only a clip or entry MISSING from the index could change an
+// the scan's order. Only an entry MISSING from the index could change an
 // answer. -DSWF_CLIP_INDEX_VERIFY runs both and aborts on a difference.
 // ---------------------------------------------------------------------------
 #define CI_NONE (-1)
@@ -26342,12 +26640,6 @@ typedef struct { const DisplayObject* dl; size_t max; int plain; } CiList;
 typedef struct { const DisplayObject* dl; size_t d; int next; } CiEntry;
 static int g_ci_open = 0, g_ci_fresh = 0;
 static u32 g_ci_gen = 0;       // changes whenever the answers could have
-static int g_ci_count = 0;     // child_mc_count the index covers
-static int g_ci_names_plain = 1;   // every clip name is ASCII
-static u32 g_ci_mask = 0, g_ci_cap = 0;
-static int *g_ci_by_name = NULL, *g_ci_by_entry = NULL, *g_ci_by_parent = NULL;   // chain heads
-static int g_ci_name_next[MAX_CHILD_MOVIECLIPS], g_ci_entry_next[MAX_CHILD_MOVIECLIPS];
-static int g_ci_parent_next[MAX_CHILD_MOVIECLIPS];
 static CiList* g_ci_lists = NULL;
 static int g_ci_list_count = 0, g_ci_list_cap = 0;
 static CiEntry* g_ci_entries = NULL;
@@ -26369,164 +26661,48 @@ void clipIndexResume(int prev)
 	if (prev) { g_ci_fresh = 0; g_ci_gen++; }
 }
 
-static u32 ciPtrHash(const void* p)
+static void ciBuild(void)
 {
-	const uint64_t v = (uint64_t)(uintptr_t) p * 0x9E3779B97F4A7C15ull;
-	return (u32)(v >> 32);
-}
-// Folds A-Z whatever the version, so names equal under swf_name_match or strcmp
-// hash alike. *plain is cleared for a name with non-ASCII bytes: Unicode folding
-// can equate those with others, so they are left to the scans.
-static u32 ciNameHash(const char* n, int* plain)
-{
-	u32 h = 2166136261u;
-	for (const unsigned char* p = (const unsigned char*) n; *p; p++) {
-		if (*p >= 0x80) *plain = 0;
-		h = (h ^ (u32)((*p >= 'A' && *p <= 'Z') ? *p + 32 : *p)) * 16777619u;
-	}
-	return h;
-}
-static void ciInsertSorted(int* head, int* next, int i)
-{
-	while (*head != CI_NONE && *head < i) head = &next[*head];
-	if (*head == i) return;
-	next[i] = *head;
-	*head = i;
-}
-
-static int ciBuild(void)
-{
-	if (g_ci_fresh && g_ci_count == child_mc_count) return 1;
-	u32 size = 64;
-	while (size < (u32) child_mc_count * 2) size *= 2;
-	if (size > g_ci_cap) {
-		int* n = (int*) malloc((size_t) size * 3 * sizeof(int));
-		if (n == NULL) return 0;
-		free(g_ci_by_name);
-		g_ci_by_name = n;
-		g_ci_cap = size;
-	}
-	g_ci_by_entry = g_ci_by_name + size;
-	g_ci_by_parent = g_ci_by_entry + size;
-	g_ci_mask = size - 1;
-	memset(g_ci_by_name, 0xFF, (size_t) size * 3 * sizeof(int));
+	if (g_ci_fresh) return;
 	memset(g_ci_dl_heads, 0xFF, sizeof(g_ci_dl_heads));
 	memset(g_ci_list_heads, 0xFF, sizeof(g_ci_list_heads));
 	g_ci_list_count = g_ci_entry_count = 0;
-	g_ci_names_plain = 1;
-	for (int i = child_mc_count - 1; i >= 0; i--) {   // so that chains ascend
-		const MovieClip* c = child_mc_cache[i];
-		if (c == NULL) continue;
-		int* h = &g_ci_by_name[(ciNameHash(c->name, &g_ci_names_plain) ^ ciPtrHash(c->parent)) & g_ci_mask];
-		g_ci_name_next[i] = *h; *h = i;
-		h = &g_ci_by_parent[ciPtrHash(c->parent) & g_ci_mask];
-		g_ci_parent_next[i] = *h; *h = i;
-		if (c->display_obj != NULL) {
-			h = &g_ci_by_entry[ciPtrHash(c->display_obj) & g_ci_mask];
-			g_ci_entry_next[i] = *h; *h = i;
-		}
-	}
-	g_ci_count = child_mc_count;
 	g_ci_fresh = 1;
-	return 1;
 }
 
-// A walk gave the clip its display_obj.
-void clipIndexClipLinked(const MovieClip* mc)
-{
-	if (!g_ci_open || !g_ci_fresh || mc->display_obj == NULL) return;
-	for (int i = 0; i < g_ci_count; i++)
-		if (child_mc_cache[i] == mc) {
-			ciInsertSorted(&g_ci_by_entry[ciPtrHash(mc->display_obj) & g_ci_mask], g_ci_entry_next, i);
-			return;
-		}
-}
-
-// findOrCreateMovieClip made `mc`. A plain clip in a new last slot is added; any
-// other change (a reused slot, a text field, whose binding can run a setter)
-// throws the index away.
+// findOrCreateMovieClip made or changed a clip. A plain new clip in a new last
+// slot leaves the lists as they are; after any other change (a reused slot, a
+// text field, whose binding can run a setter) the index is built again.
 static void ciClipCreated(const MovieClip* mc, int prev_count)
 {
-	if (!g_ci_fresh) return;
-	const int i = child_mc_count - 1;
-	if (mc == NULL || g_ci_count != prev_count || i != prev_count || child_mc_cache[i] != mc
-	    || mc->ng_textfield_idx != -1 || (u32) child_mc_count > g_ci_mask) {
-		g_ci_fresh = 0;
-		g_ci_gen++;
-		return;
-	}
-	ciInsertSorted(&g_ci_by_name[(ciNameHash(mc->name, &g_ci_names_plain) ^ ciPtrHash(mc->parent)) & g_ci_mask],
-	               g_ci_name_next, i);
-	ciInsertSorted(&g_ci_by_parent[ciPtrHash(mc->parent) & g_ci_mask], g_ci_parent_next, i);
-	if (mc->display_obj != NULL)
-		ciInsertSorted(&g_ci_by_entry[ciPtrHash(mc->display_obj) & g_ci_mask], g_ci_entry_next, i);
-	g_ci_count = child_mc_count;
+	if (mc != NULL && child_mc_count == prev_count + 1 && mc->cache_slot == child_mc_count
+	    && mc->ng_textfield_idx == -1) return;
+	g_ci_fresh = 0;
+	g_ci_gen++;
 }
 
-static MovieClip* ciScanEntry(const DisplayObject* e)
+// The first live clip whose display_obj is the entry, or NULL.
+MovieClip* clipIndexOfEntry(const DisplayObject* e)
 {
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipEntryNext(e, -1); i >= 0; i = clipEntryNext(e, i)) {
 		MovieClip* c = child_mc_cache[i];
 		if (c != NULL && c->depth != INT_MIN && c->display_obj == (const void*) e) return c;
 	}
 	return NULL;
 }
-// The first live clip whose display_obj is the entry, or NULL.
-MovieClip* clipIndexOfEntry(const DisplayObject* e)
-{
-	if (e == NULL || !g_ci_open || !ciBuild()) return ciScanEntry(e);
-	MovieClip* r = NULL;
-	for (int i = g_ci_by_entry[ciPtrHash(e) & g_ci_mask]; i != CI_NONE; i = g_ci_entry_next[i]) {
-		MovieClip* c = child_mc_cache[i];
-		if (c != NULL && c->depth != INT_MIN && c->display_obj == (const void*) e) { r = c; break; }
-	}
-#ifdef SWF_CLIP_INDEX_VERIFY
-	if (r != ciScanEntry(e)) { fprintf(stderr, "clip index: entry\n"); abort(); }
-#endif
-	return r;
-}
-
-// The children of `parent` in table order: for (i = first; i >= 0; i = next).
-// The table itself outside a clipIndexBegin stretch; the caller tests ->parent.
-static int childClipFirst(const MovieClip* parent)
-{
-	if (g_ci_open && ciBuild()) return g_ci_by_parent[ciPtrHash(parent) & g_ci_mask];
-	return child_mc_count > 0 ? 0 : CI_NONE;
-}
-static int childClipNext(int i)
-{
-	if (g_ci_open && g_ci_fresh) return g_ci_parent_next[i];
-	return i + 1 < child_mc_count ? i + 1 : CI_NONE;
-}
 
 // First clip of the name under `parent` that findOrCreateMovieClip (`gone` = 0)
 // or pickEntryClip (`gone` = 1) accepts.
 static int mc_is_avm1_gone_ng(MovieClip* mc);
-static int ciNamedClipFits(MovieClip* c, const char* name, const MovieClip* parent, int gone)
-{
-	extern int g_skip_pending_removal_mc;
-	if (c == NULL || c->depth == INT_MIN || c->name_displaced || c->parent != parent) return 0;
-	if (gone ? mc_is_avm1_gone_ng(c) : (g_skip_pending_removal_mc && c->pending_removal)) return 0;
-	return swf_name_match(c->name, name);
-}
 static MovieClip* ciNamedClip(const char* name, const MovieClip* parent, int gone)
 {
-	int plain = 1;
-	const u32 h = ciNameHash(name, &plain);
-	if (plain && g_ci_open && ciBuild() && g_ci_names_plain) {
-		MovieClip* r = NULL;
-		for (int i = g_ci_by_name[(h ^ ciPtrHash(parent)) & g_ci_mask]; i != CI_NONE; i = g_ci_name_next[i])
-			if (ciNamedClipFits(child_mc_cache[i], name, parent, gone)) { r = child_mc_cache[i]; break; }
-#ifdef SWF_CLIP_INDEX_VERIFY
-		MovieClip* s = NULL;
-		for (int i = 0; i < child_mc_count && s == NULL; i++)
-			if (ciNamedClipFits(child_mc_cache[i], name, parent, gone)) s = child_mc_cache[i];
-		if (r != s) { fprintf(stderr, "clip index: name\n"); abort(); }
-#endif
-		return r;
+	extern int g_skip_pending_removal_mc;
+	for (int i = clipNamedChildNext(name, parent, -1); i >= 0; i = clipNamedChildNext(name, parent, i)) {
+		MovieClip* c = child_mc_cache[i];
+		if (c == NULL || c->depth == INT_MIN || c->name_displaced || c->parent != parent) continue;
+		if (gone ? mc_is_avm1_gone_ng(c) : (g_skip_pending_removal_mc && c->pending_removal)) continue;
+		if (swf_name_match(c->name, name)) return c;
 	}
-	for (int i = 0; i < child_mc_count; i++)
-		if (ciNamedClipFits(child_mc_cache[i], name, parent, gone)) return child_mc_cache[i];
 	return NULL;
 }
 
@@ -26580,7 +26756,8 @@ size_t clipIndexNamedEntry(const DisplayObject* dl, size_t from, size_t max, con
 	int plain = 1;
 	if (!g_ci_open || dl == NULL || max < CI_LIST_MIN) return ciScanNamedEntry(dl, from, max, name, exact);
 	const u32 h = ciNameHash(name, &plain);
-	if (!plain || !ciBuild()) return ciScanNamedEntry(dl, from, max, name, exact);
+	if (!plain) return ciScanNamedEntry(dl, from, max, name, exact);
+	ciBuild();
 	const CiList* l = ciList(dl, max);
 	if (l == NULL || !l->plain || l->max != max) return ciScanNamedEntry(dl, from, max, name, exact);
 	size_t r = SIZE_MAX;
@@ -26662,9 +26839,9 @@ static void levelFile(MovieClip* mc, int level_num)
 	if (slot < 0) return;
 	g_levels[slot] = mc;
 	if (slot > g_levels_high_water) g_levels_high_water = slot;
-	mc->depth = level_num - 16384;
+	mcSetDepth(mc, level_num - 16384);
 	mc->depth_swapped = 1;
-	snprintf(mc->name, sizeof(mc->name), "_level%d", level_num);
+	{ char n[32]; snprintf(n, sizeof(n), "_level%d", level_num); mcSetName(mc, n); }
 }
 
 // swapDepths on a level root (never _level0): level D + 16384 is the clip's new
@@ -26705,10 +26882,10 @@ static MovieClip* getOrCreateLevel(SWFAppContext* app_context, int level_num) {
     if (g_levels[level_num] != NULL) return g_levels[level_num];
     // Create a new synthetic MC for this level
     MovieClip* mc = (MovieClip*)HCALLOC(1, sizeof(MovieClip));
-    snprintf(mc->name, sizeof(mc->name), "_level%d", level_num);
+    { char n[32]; snprintf(n, sizeof(n), "_level%d", level_num); mcSetName(mc, n); }
     snprintf(mc->target, sizeof(mc->target), "_level%d", level_num);
     strncpy(mc->original_target, mc->target, sizeof(mc->original_target));
-    mc->depth = level_num - 16384;
+    mcSetDepth(mc, level_num - 16384);
     // HCALLOC zeros ng_textfield_idx, but `0` means "static textfield #0",
     // making MC_IS_TEXTFIELD evaluate true. Mark as not-a-textfield.
     mc->ng_textfield_idx = -1;
@@ -26732,7 +26909,7 @@ static MovieClip* getOrCreateLevel(SWFAppContext* app_context, int level_num) {
     if (level_num > g_levels_high_water) g_levels_high_water = level_num;
     // Register in child_mc_cache so lookups find it
     if (child_mc_count < MAX_CHILD_MOVIECLIPS) {
-        child_mc_cache[child_mc_count++] = mc;
+        clipSlotAppend(mc);
     }
     return mc;
 }
@@ -27739,7 +27916,7 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 	// these are swap-displaced OLD MCs that have been shadowed by a fresh
 	// placement during a backward goto; AS name lookups must get the fresh MC.
 	extern int g_skip_pending_removal_mc;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipNamedChildNext(instance_name, parent, -1); i >= 0; i = clipNamedChildNext(instance_name, parent, i)) {
 		// Condition order is a pure speedup (the conjunction is unchanged): the
 		// cheap pointer/field checks gate first, then the cheap first-byte reject,
 		// so the expensive extern swf_name_match only runs on real candidates.
@@ -27759,9 +27936,9 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 	// depth, the dying one, until the tick ends (ActionOrderTest3, FP32).
 	if (mc != NULL && g_vacated_removals > 0 && !g_skip_pending_removal_mc)
 		mc = mcLowestDepthSameName(mc);
+	const size_t cdepth = ng_findDisplayEntryByName(instance_name);
 	if (mc != NULL) {
 		// Check if textfield was re-placed with a different char_id
-		size_t cdepth = ng_findDisplayEntryByName(instance_name);
 		if (cdepth != SIZE_MAX && ng_isTextFieldAtDepth(cdepth)) {
 			int new_tf_idx = ng_getTextFieldIdx(cdepth);
 			if (new_tf_idx != mc->ng_textfield_idx) {
@@ -27775,11 +27952,10 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 		// so the MC's name/target reflect the canonical name
 		const char* canonical_name = instance_name;
 		{
-			size_t d = ng_findDisplayEntryByName(instance_name);
-			if (d != SIZE_MAX) {
+			if (cdepth != SIZE_MAX) {
 				extern DisplayObject* display_list;
-				if (display_list[d].instance_name != NULL)
-					canonical_name = display_list[d].instance_name;
+				if (display_list[cdepth].instance_name != NULL)
+					canonical_name = display_list[cdepth].instance_name;
 			}
 		}
 		mc = createMovieClip(canonical_name, parent);
@@ -27788,7 +27964,7 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 
 	// Init or re-init: sync x/y from transform_data
 	if (mc != NULL) {
-		size_t depth = ng_findDisplayEntryByName(instance_name);
+		size_t depth = cdepth;
 		// Fallback: search parent sprite's display list for nested entries
 		size_t nested_char_id = 0;
 		if (depth == SIZE_MAX && parent != NULL) {
@@ -28031,7 +28207,7 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 			// undefined. Detect the case via parent->is_button_mc.
 			int as_bias = 16384;
 			if (parent != NULL && parent->is_button_mc) as_bias = 16383;
-			mc->depth = (int)depth - as_bias;
+			mcSetDepth(mc, (int)depth - as_bias);
 			// Set byte_size from sprite's DefineSprite tag data size (for getBytesLoaded/Total)
 			if (is_new && mc->byte_size == 0) {
 				extern DisplayObject* display_list;
@@ -28431,16 +28607,12 @@ static MovieClip* findOrCreateMovieClipScan(SWFAppContext* app_context, const ch
 		// which NULL their slots, then the board is rebuilt) doesn't grow
 		// child_mc_count without bound. Mirrors the free-slot pattern used by the
 		// attachMovie add paths.
-		int already_cached = 0, free_slot = -1;
-		for (int i = 0; i < child_mc_count; i++) {
-			if (child_mc_cache[i] == mc) { already_cached = 1; break; }
-			if (free_slot < 0 && child_mc_cache[i] == NULL) free_slot = i;
-		}
-		if (!already_cached) {
+		if (mc->cache_slot == 0) {
+			const int free_slot = clipSlotFree();
 			if (free_slot >= 0) {
-				child_mc_cache[free_slot] = mc;
+				clipSlotSet(free_slot, mc);
 			} else if (child_mc_count < MAX_CHILD_MOVIECLIPS) {
-				child_mc_cache[child_mc_count++] = mc;
+				clipSlotAppend(mc);
 			}
 		}
 	}
@@ -28458,7 +28630,7 @@ MovieClip* actionFindOrCreateMovieClip(SWFAppContext* app_context, const char* i
 // continues to work for swap-displaced MCs even after a fresh placement of the
 // same name has shadowed them).
 MovieClip* findCachedMovieClipByDepth(const char* name, MovieClip* parent, int as_depth) {
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipChildNext(parent, -1); i >= 0; i = clipChildNext(parent, i)) {
 		MovieClip* ch = child_mc_cache[i];
 		if (ch == NULL || ch->depth == INT_MIN) continue;
 		if (ch->parent != parent) continue;
@@ -28612,7 +28784,7 @@ void actionInitDynTextFieldClone(SWFAppContext* app_context, MovieClip* mc) {
 // SWF6+ DefineFunction2 on the g_current_context swap path — not for the
 // halt-check that reads func->base_clip raw. Matches findOrCreateMovieClip.
 MovieClip* actionFindMovieClipByName(const char* instance_name) {
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipNameNext(instance_name, -1); i >= 0; i = clipNameNext(instance_name, i)) {
 		if (child_mc_cache[i] != NULL &&
 		    child_mc_cache[i]->depth != INT_MIN &&
 		    swf_name_match(child_mc_cache[i]->name, instance_name)) {
@@ -28713,7 +28885,7 @@ void actionInvalidateCachedMovieClip(SWFAppContext* app_context, const char* nam
 		extern size_t max_depth;
 		if (swf_depth >= 1 && (size_t)swf_depth <= max_depth && display_list != NULL) {
 			DisplayObject* _inv_entry = &display_list[swf_depth];
-			for (int i = 0; i < child_mc_count; i++) {
+			for (int i = clipEntryNext(_inv_entry, -1); i >= 0; i = clipEntryNext(_inv_entry, i)) {
 				MovieClip* c = child_mc_cache[i];
 				if (c != NULL && !c->pending_removal && c->depth != INT_MIN
 				    && c->display_obj == (void*)_inv_entry
@@ -28729,7 +28901,7 @@ void actionInvalidateCachedMovieClip(SWFAppContext* app_context, const char* nam
 	}
 	if (_inv_want_parent != NULL) {
 		int _hit = 0;
-		for (int i = 0; i < child_mc_count; i++) {
+		for (int i = clipNamedChildNext(name, _inv_want_parent, -1); i >= 0; i = clipNamedChildNext(name, _inv_want_parent, i)) {
 			MovieClip* c = child_mc_cache[i];
 			if (c != NULL && !c->pending_removal && c->depth != INT_MIN
 			    && c->parent == _inv_want_parent
@@ -28742,7 +28914,7 @@ void actionInvalidateCachedMovieClip(SWFAppContext* app_context, const char* nam
 	// has no clip-event UNLOAD or recursive-child UNLOAD (the AS-level handler is
 	// counted in has_unload, so this case is uncommon, but a depth-only AS-level
 	// onUnload that returns early without preserving state could still land here).
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipNameNext(name, -1); i >= 0; i = clipNameNext(name, i)) {
 		if (child_mc_cache[i] != NULL &&
 		    (_inv_want_parent == NULL || child_mc_cache[i]->parent == _inv_want_parent) &&
 		    !child_mc_cache[i]->pending_removal &&
@@ -28781,7 +28953,7 @@ void actionInvalidateCachedMovieClip(SWFAppContext* app_context, const char* nam
 			// UNDEFINED here destroyed the user var (MovieClip.as:996 umc).
 			// Instance-name binding lives on the parent's dynamic_props now.
 			mcDropParentInstanceBinding(app_context, child_mc_cache[i]);
-			child_mc_cache[i]->depth = INT_MIN;  // Mark as dead
+			mcSetDepth(child_mc_cache[i], INT_MIN);  // Mark as dead
 			// Cascade invalidation to descendant MCs whose parent chain
 			// includes this MC. Without this, child MCs (e.g. button_txt
 			// EditText inside a sprite-button placeholder) remain in
@@ -28792,7 +28964,10 @@ void actionInvalidateCachedMovieClip(SWFAppContext* app_context, const char* nam
 			// after the user clicks back to the menu (backward goto invalidates
 			// the back button MC but its button_txt child kept rendering).
 			MovieClip* dead_parent = child_mc_cache[i];
-			for (int j = 0; j < child_mc_count; j++) {
+			int below_n;
+			int* below = clipSlotsBelow(dead_parent, &below_n);
+			for (int k = 0; k < (below_n >= 0 ? below_n : child_mc_count); k++) {
+				const int j = below_n >= 0 ? below[k] : k;
 				if (j == i) continue;
 				MovieClip* dch = child_mc_cache[j];
 				if (dch == NULL || dch->depth == INT_MIN) continue;
@@ -28804,13 +28979,14 @@ void actionInvalidateCachedMovieClip(SWFAppContext* app_context, const char* nam
 						dch->avm1_removed = 1;
 						actionDeferDpropsRelease(app_context, dch);
 						dch->ng_textfield_idx = -1;
-						dch->depth = INT_MIN;
+						mcSetDepth(dch, INT_MIN);
 						break;
 					}
 					p = p->parent;
 					hops++;
 				}
 			}
+			free(below);
 			break;
 		}
 	}
@@ -28861,7 +29037,7 @@ void actionInvalidateMCAtASDepth(SWFAppContext* app_context, int as_depth)
 		// Do NOT clear a same-named var_map entry — a MOVIECLIP entry there
 		// is a user variable and survives removal (typeof stays 'movieclip';
 		// see actionInvalidateCachedMovieClip).
-		ch->depth = INT_MIN;
+		mcSetDepth(ch, INT_MIN);
 		break;
 	}
 }
@@ -28875,9 +29051,9 @@ void actionMarkMCPendingRemovalDirect(MovieClip* mc, int swf_depth)
 	if (mc == NULL) return;
 	int shifted_depth = -(int)swf_depth - 1 - 16384;
 	mc->avm1_removed = 1;
-	if (mc->depth != shifted_depth) mc->depth = shifted_depth;
+	if (mc->depth != shifted_depth) mcSetDepth(mc, shifted_depth);
 	mc->pending_removal = 1;
-	mc->display_obj = NULL;
+	mcSetDisplayObj(mc, NULL);
 }
 
 // Invalidate an MC pointer directly. See actionMarkMCPendingRemovalDirect for rationale.
@@ -28904,7 +29080,7 @@ void actionInvalidateCachedMovieClipDirect(SWFAppContext* app_context, MovieClip
 	mcDropParentInstanceBinding(app_context, mc);
 	actionDeferDpropsRelease(app_context, mc);
 	mc->ng_textfield_idx = -1;
-	mc->depth = INT_MIN;
+	mcSetDepth(mc, INT_MIN);
 }
 
 // Mark a MovieClip for deferred removal: transform its depth to the "removed" zone
@@ -28931,10 +29107,10 @@ void actionMarkMCPendingRemoval(SWFAppContext* app_context, const char* name, in
 			// Transform depth: -(internal_depth) - 1, then subtract AVM_DEPTH_BIAS for AS-facing.
 			// Skip if actionFireOnUnload already shifted it.
 			if (mc->depth != shifted_depth) {
-				mc->depth = shifted_depth;
+				mcSetDepth(mc, shifted_depth);
 			}
 			mc->pending_removal = 1;
-			mc->display_obj = NULL;  // Detach from display list entry
+			mcSetDisplayObj(mc, NULL);  // Detach from display list entry
 			break;
 		}
 	}
@@ -28946,7 +29122,7 @@ void actionMarkMCPendingRemoval(SWFAppContext* app_context, const char* name, in
 int actionMCHasOnUnloadProperty(const char* name, int swf_depth)
 {
 	int as_depth = swf_depth - 16384;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipNameNext(name, -1); i >= 0; i = clipNameNext(name, i)) {
 		if (child_mc_cache[i] != NULL &&
 		    !child_mc_cache[i]->pending_removal &&
 		    child_mc_cache[i]->depth != INT_MIN &&
@@ -29011,7 +29187,7 @@ void actionFinalizePendingRemovals(SWFAppContext* app_context)
 			actionDeferDpropsRelease(app_context, _fpr_mc);
 			_fpr_mc->ng_textfield_idx = -1;
 			_fpr_mc->pending_removal = 0;
-			_fpr_mc->depth = INT_MIN;  // Mark as dead so name lookups skip it
+			mcSetDepth(_fpr_mc, INT_MIN);  // Mark as dead so name lookups skip it
 		}
 	}
 	// Cascade: any live MC whose parent is now dead (depth == INT_MIN) must also
@@ -29031,7 +29207,7 @@ void actionFinalizePendingRemovals(SWFAppContext* app_context)
 			ch->avm1_removed = 1;
 			actionDeferDpropsRelease(app_context, ch);
 			ch->ng_textfield_idx = -1;
-			ch->depth = INT_MIN;
+			mcSetDepth(ch, INT_MIN);
 			changed = 1;
 		}
 	} while (changed);
@@ -29072,7 +29248,7 @@ void actionReclaimDeadChildMCSlots(void)
 			// clip's dynamic_props; detach them first so the MC never keeps a
 			// field at swept memory (n-collector-uaf).
 			actionDeferDpropsRelease(NULL, child_mc_cache[i]);
-			child_mc_cache[i] = NULL;
+			clipSlotSet(i, NULL);
 		}
 	}
 	while (child_mc_count > 0 && child_mc_cache[child_mc_count - 1] == NULL)
@@ -29092,7 +29268,7 @@ void actionQueueChildUnloadsFiltered(MovieClip* parent_mc,
 	int (*skip_child)(MovieClip*, void*), void* ud)
 {
 	if (parent_mc == NULL) return;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipChildNext(parent_mc, -1); i >= 0; i = clipChildNext(parent_mc, i)) {
 		MovieClip* child = child_mc_cache[i];
 		if (child == NULL || child->depth == INT_MIN) continue;
 		if (child->parent != parent_mc) continue;
@@ -29207,7 +29383,7 @@ static void aq_dispatch_timeline_unload(SWFAppContext* app_context, void* user)
 		// Shift depth + flag avm1_removed BEFORE invocation. Flash semantics:
 		// getDepth() inside the unload handler returns the post-shift value.
 		pu->mc->avm1_removed = 1;
-		pu->mc->depth = -(int)pu->swf_depth - 1 - 16384;
+		mcSetDepth(pu->mc, -(int)pu->swf_depth - 1 - 16384);
 
 		// s28 w2-avm1-leads-land: SWF6+ handlers are closures, so bare names
 		// resolve through the DEFINING timeline, not the dying clip (the same
@@ -29321,7 +29497,7 @@ static void removeDescendantsMarkedForUnload(SWFAppContext* app_context, MovieCl
 		mcDropParentInstanceBinding(app_context, ch);
 		actionDeferDpropsRelease(app_context, ch);
 		ch->ng_textfield_idx = -1;
-		ch->depth = INT_MIN;
+		mcSetDepth(ch, INT_MIN);
 	}
 }
 
@@ -30046,7 +30222,6 @@ void actionClearChildMovieShell(SWFAppContext* app_context, MovieClip* mc)
 // pending direct loads fire, so an unload+reload in one script clears first).
 static void actionDrainDeferredShellClears(void)
 {
-	extern MovieClip* child_mc_cache[];
 	extern int child_mc_count;
 	int n = g_deferred_shell_clear_count;
 	g_deferred_shell_clear_count = 0;
@@ -30698,7 +30873,7 @@ static void avm1UnderAvm2Substrate(SWFAppContext* app_context)
 	extern void ng_sync_root_display_obj(void);
 	extern void* ng_get_root_display_obj(void);
 	ng_sync_root_display_obj();
-	root_movieclip.display_obj = ng_get_root_display_obj();
+	mcSetDisplayObj(&root_movieclip, ng_get_root_display_obj());
 	actionSetCurrentContext(&root_movieclip);
 }
 
@@ -30996,7 +31171,7 @@ MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
 	// movie inserted by an AVM2 Loader is stamped at that *internal* depth, and
 	// AVM1's getDepth subtracts AVM_DEPTH_BIAS (16384, avm1/globals.rs:864), so
 	// scripts observe -77824. mc->depth already stores the AVM1-biased value.
-	mc->depth = -0xF000 - 16384;
+	mcSetDepth(mc, -0xF000 - 16384);
 	// Flash converts the root of a movie inside an AVM2 Loader to "_root".
 	strcpy(mc->target, "_root");
 	constructChildURL(mc->url, sizeof(mc->url), entry->filename);
@@ -31013,7 +31188,7 @@ MovieClip* actionBootAvm1ChildUnderAvm2(SWFAppContext* app_context,
 	DisplayObject* dobj = mc->display_obj ? (DisplayObject*) mc->display_obj : NULL;
 	if (dobj == NULL) {
 		dobj = (DisplayObject*) HCALLOC(1, sizeof(DisplayObject));
-		mc->display_obj = dobj;
+		mcSetDisplayObj(mc, dobj);
 	}
 	if (dobj->sprite_display_list == NULL) {
 		dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
@@ -31343,7 +31518,6 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 {
 	if (!g_avm1_under_avm2_ready || g_avm1u2_count == 0)
 		return AVM1_CHILD_PICK_MISS;
-	extern MovieClip* child_mc_cache[];
 	extern int child_mc_count;
 	extern int actionMCHasButtonHandlers(MovieClip*);
 	extern int ng_button_hit_in_dl(SWFAppContext*, DisplayObject*, size_t, double, double);
@@ -31827,7 +32001,7 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 				dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
 				dobj->sprite_display_list = (DisplayObject*)HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
 				dobj->sprite_max_depth = 0;
-				mc->display_obj = dobj;
+				mcSetDisplayObj(mc, dobj);
 			} else if (dobj->sprite_display_list == NULL) {
 				dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
 				dobj->sprite_display_list = (DisplayObject*)HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
@@ -32132,7 +32306,7 @@ void actionQueueOwnOnUnload(MovieClip* mc) { queueOwnOnUnload(mc); }
 // They become unreachable since their parent is removed.
 static void queueChildOnUnloads(MovieClip* parent_mc)
 {
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipChildNext(parent_mc, -1); i >= 0; i = clipChildNext(parent_mc, i)) {
 		MovieClip* child = child_mc_cache[i];
 		if (child == NULL || child->depth == INT_MIN) continue;
 		if (child->parent != parent_mc) continue;
@@ -32156,7 +32330,7 @@ static void queueSubtreeOnUnloadsPostOrder(MovieClip* parent_mc, int lvl)
 	enum { CAP = 128 };
 	MovieClip* kids[CAP];
 	int n = 0;
-	for (int i = 0; i < child_mc_count && n < CAP; i++) {
+	for (int i = clipChildNext(parent_mc, -1); i >= 0 && n < CAP; i = clipChildNext(parent_mc, i)) {
 		MovieClip* c = child_mc_cache[i];
 		if (c == NULL || c == parent_mc || c->depth == INT_MIN || c->parent != parent_mc) continue;
 		int k = n++;
@@ -32308,6 +32482,7 @@ void actionRewindCleanup(SWFAppContext* app_context)
 
 	extern int ng_clone_get_swf_depth(const char* name);
 
+	const int index = clipIndexBegin();
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* ch = child_mc_cache[i];
 		if (ch == NULL) continue;
@@ -32350,7 +32525,7 @@ void actionRewindCleanup(SWFAppContext* app_context)
 			// dead entry.
 			if (ch->avm1_removed || ch->depth == INT_MIN)
 				continue;
-			ch->depth = (int)dl_depth - 16384;
+			mcSetDepth(ch, (int)dl_depth - 16384);
 			ch->depth_swapped = 0;
 			continue;
 		}
@@ -32373,18 +32548,21 @@ void actionRewindCleanup(SWFAppContext* app_context)
 				{
 					ActionVar undef = {0};
 					undef.type = ACTION_STACK_VALUE_UNDEFINED;
+					const int open = clipIndexSuspend();
 					setProperty(app_context, (ASObject*)root_movieclip.dynamic_props,
 						ch->name, strlen(ch->name), &undef);
+					clipIndexResume(open);
 				}
 			}
 			// Do NOT clear a same-named var_map entry — a MOVIECLIP entry
 			// there is a user variable and survives removal (typeof stays
 			// 'movieclip'; see actionInvalidateCachedMovieClip).
-			ch->depth = INT_MIN;
+			mcSetDepth(ch, INT_MIN);
 			actionDeferDpropsRelease(app_context, ch);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-			child_mc_cache[i] = NULL;
+			clipSlotSet(i, NULL);
 		}
 	}
+	clipIndexEnd(index);
 }
 
 // Rename a MovieClip in the cache (called after tagSetInstanceName updates ng_display).
@@ -32396,8 +32574,7 @@ void actionRenameMovieClip(const char* old_name, const char* new_name)
 		if (strcmp(child_mc_cache[i]->name, old_name) != 0) continue;
 		MovieClip* mc = child_mc_cache[i];
 		MovieClip* parent = mc->parent;
-		strncpy(mc->name, new_name, sizeof(mc->name) - 1);
-		mc->name[sizeof(mc->name) - 1] = '\0';
+		mcSetName(mc, new_name);
 		// Rebuild target path
 		if (parent == NULL) {
 			strncpy(mc->target, new_name, sizeof(mc->target) - 1);
@@ -32418,7 +32595,7 @@ void actionRenameMovieClip(const char* old_name, const char* new_name)
 		{
 			size_t depth = ng_findDisplayEntryByName(old_name);
 			if (depth != SIZE_MAX) {
-				mc->depth = (int)depth - 16384;
+				mcSetDepth(mc, (int)depth - 16384);
 				if (!(mc->as_set_flags & 1) || !(mc->as_set_flags & 2)) {
 					float init_x, init_y;
 					if (ng_getTransformXY(depth, &init_x, &init_y)) {
@@ -36951,7 +37128,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 static MovieClip* otf_find_child_mc(MovieClip* parent_mc, const char* name)
 {
 	if (name == NULL) return NULL;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipNamedChildNext(name, parent_mc, -1); i >= 0; i = clipNamedChildNext(name, parent_mc, i)) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
 		if (mc->parent != parent_mc) continue;
@@ -40127,7 +40304,7 @@ static int drawingInlineDone(const MovieClip* mc)
 void* actionFindMCForDisplayObj(const void* obj)
 {
 	if (obj == NULL) return NULL;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipEntryNext(obj, -1); i >= 0; i = clipEntryNext(obj, i)) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc != NULL && mc->depth != INT_MIN && mc->display_obj == obj) return mc;
 	}
@@ -40137,7 +40314,7 @@ void* actionFindMCForDisplayObj(const void* obj)
 	const DisplayObject* d = (const DisplayObject*) obj;
 	if (d->instance_name == NULL) return NULL;
 	MovieClip* found = NULL;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipNameNext(d->instance_name, -1); i >= 0; i = clipNameNext(d->instance_name, i)) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN || mc->drawing_state == NULL) continue;
 		if (strcmp(mc->name, d->instance_name) != 0) continue;
@@ -41257,7 +41434,6 @@ ActionStackValueType convertString(SWFAppContext* app_context, char* var_str)
 					// Also search MC cache for dynamic MCs (createEmptyMovieClip)
 					// which may not be in the display list
 					if (!dead_mc_found_live) {
-						extern MovieClip* child_mc_cache[];
 						extern int child_mc_count;
 						// For single-segment paths (no '/' in path_start), check
 						// MC cache for a live MC with matching name under root
@@ -46908,7 +47084,6 @@ static MovieClip* resolveMCLTarget(SWFAppContext* app_context, ActionVar* target
         POP();
 
         // Look up by instance name in child_mc_cache
-        extern MovieClip* child_mc_cache[];
         extern int child_mc_count;
         for (int i = 0; i < child_mc_count; i++) {
             if (child_mc_cache[i] != NULL && child_mc_cache[i]->name != NULL
@@ -47483,7 +47658,7 @@ void actionFirePendingLoadInits(SWFAppContext* app_context)
                 // Clear _name on root replacement (Flash clears it before callbacks fire)
                 extern MovieClip root_movieclip;
                 if (loads[i].target == &root_movieclip) {
-                    loads[i].target->name[0] = '\0';
+                    mcSetName(loads[i].target, "");
                 }
             } else if (loads[i].is_swf_url) {
                 // Failed .swf load: still update the URL on the target MC
@@ -47845,11 +48020,11 @@ static void levelRemove(SWFAppContext* app_context, MovieClip* mc)
 	actionCancelPendingLoadsFor(mc);
 	levelForget(mc);
 	mc->avm1_removed = 1;
-	mc->depth = INT_MIN;
+	mcSetDepth(mc, INT_MIN);
 	for (int i = 0; i < child_mc_count; i++) {
 		if (child_mc_cache[i] != mc) continue;
 		actionDeferDpropsRelease(app_context, mc);
-		child_mc_cache[i] = NULL;
+		clipSlotSet(i, NULL);
 		break;
 	}
 }
@@ -50775,7 +50950,6 @@ static VideoInstState* videoInstState(MovieClip* mc, int create)
 // the clip on g_this_stack.
 static MovieClip* videoReceiverMc(void* this_obj)
 {
-	extern MovieClip* child_mc_cache[];
 	extern int child_mc_count;
 	MovieClip* mc = NULL;
 	if (this_obj != NULL)
@@ -51035,7 +51209,7 @@ void actionOnVideoPlaced(SWFAppContext* app_context, const char* instance_name, 
 		MovieClip* parent = g_current_context ? g_current_context : &root_movieclip;
 		mc = findOrCreateMovieClip(app_context, instance_name, parent);
 		if (mc != NULL && mc->display_obj == NULL)
-			mc->display_obj = (void*) dobj;
+			mcSetDisplayObj(mc, dobj);
 		if (mc != NULL && mc->dynamic_props != NULL)
 		{
 			ActionVar* p = getProperty((ASObject*) mc->dynamic_props, "__proto__", 9);
@@ -59481,7 +59655,7 @@ check_special_vars:
 					}
 					if (_ue_mc != NULL) {
 						g_shape_alias_resolution = 0;
-						_ue_mc->display_obj = (void*)_ue;
+						mcSetDisplayObj(_ue_mc, _ue);
 						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)_ue_mc);
 						return;
 					}
@@ -59517,7 +59691,7 @@ check_special_vars:
 				if (child_mc != NULL)
 				{
 					extern DisplayObject* display_list;
-					child_mc->display_obj = (void*)&display_list[child_depth];
+					mcSetDisplayObj(child_mc, &display_list[child_depth]);
 					extern Character* dictionary;
 					size_t _cid = display_list[child_depth].char_id;
 					if (_cid > 0 && dictionary[_cid].type == CHAR_TYPE_BUTTON)
@@ -63058,7 +63232,6 @@ void actionEnumerate2(SWFAppContext* app_context, char* str_buffer)
 				// child cache. Filter by `parent == mc` and `display_obj == NULL`
 				// so timeline children (already enumerated via the display list
 				// above) aren't pushed a second time.
-				extern MovieClip* child_mc_cache[];
 				extern int child_mc_count;
 				for (int _ci = 0; _ci < child_mc_count; _ci++) {
 					MovieClip* _cc = child_mc_cache[_ci];
@@ -66861,8 +67034,7 @@ void actionSetMember(SWFAppContext* app_context)
 						old_name[sizeof(old_name) - 1] = '\0';
 						extern void ng_renameDisplayEntry(const char* old_name, const char* new_name);
 						ng_renameDisplayEntry(mc->name, new_name);
-						strncpy(mc->name, new_name, sizeof(mc->name) - 1);
-						mc->name[sizeof(mc->name) - 1] = '\0';
+						mcSetName(mc, new_name);
 						if (mc->parent != NULL)
 						{
 							if (mc->parent->target[0] == '/' && mc->parent->target[1] == '\0')
@@ -70633,7 +70805,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 					return;
 				}
 				if (_early_mc != NULL) {
-					_early_mc->depth = (int)_early_depth - 16384;
+					mcSetDepth(_early_mc, (int)_early_depth - 16384);
 					// Mark as button MC if dictionary char is a Button — typeof needs this
 					{
 						extern Character* dictionary;
@@ -70655,7 +70827,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 					if (mc->display_obj != NULL) {
 						DisplayObject* _pdobj = (DisplayObject*)mc->display_obj;
 						if (_pdobj->sprite_display_list != NULL && _early_depth <= _pdobj->sprite_max_depth) {
-							_early_mc->display_obj = (void*)&_pdobj->sprite_display_list[_early_depth];
+							mcSetDisplayObj(_early_mc, &_pdobj->sprite_display_list[_early_depth]);
 							// Sync x/y from child's display object transform
 							extern void ng_getDisplayObjTranslation(void* dobj_ptr, float* tx, float* ty);
 							float _dtx, _dty;
@@ -71323,9 +71495,9 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 						return;
 					}
 					if (child_mc != NULL) {
-						if (!child_mc->depth_swapped) child_mc->depth = (int)_scd - 16384;
+						if (!child_mc->depth_swapped) mcSetDepth(child_mc, (int)_scd - 16384);
 						if (_ctype == CHAR_TYPE_BUTTON) child_mc->is_button_mc = 1;
-						child_mc->display_obj = (void*)_ce;
+						mcSetDisplayObj(child_mc, _ce);
 						extern void ng_getDisplayObjTranslation(void* dobj_ptr, float* tx, float* ty);
 						float _dtx, _dty;
 						ng_getDisplayObjTranslation(child_mc->display_obj, &_dtx, &_dty);
@@ -71396,7 +71568,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 					if (!child_mc->depth_swapped) {
 						// Button-state child sprites use bias 16383 (Flash quirk).
 						int as_bias_nc = (mc != NULL && mc->is_button_mc) ? 16383 : 16384;
-						child_mc->depth = (int)child_depth - as_bias_nc;
+						mcSetDepth(child_mc, (int)child_depth - as_bias_nc);
 					}
 					// Mark as button MC if dictionary char is a Button — typeof needs this
 					{
@@ -71414,7 +71586,7 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 					if (mc->display_obj != NULL) {
 						DisplayObject* parent_dobj = (DisplayObject*)mc->display_obj;
 						if (parent_dobj->sprite_display_list != NULL && child_depth <= parent_dobj->sprite_max_depth) {
-							child_mc->display_obj = (void*)&parent_dobj->sprite_display_list[child_depth];
+							mcSetDisplayObj(child_mc, &parent_dobj->sprite_display_list[child_depth]);
 							// Sync x/y from child's display object transform
 							extern void ng_getDisplayObjTranslation(void* dobj_ptr, float* tx, float* ty);
 							float _dtx, _dty;
@@ -74697,8 +74869,7 @@ void actionSetProperty(SWFAppContext* app_context)
 			if (_nm_len < 0) _nm_len = 0;
 			if (_nm_len > (int)sizeof(_nm_buf) - 1) _nm_len = (int)sizeof(_nm_buf) - 1;
 			_nm_buf[_nm_len] = '\0';
-			strncpy(mc->name, _nm_buf, sizeof(mc->name) - 1);
-			mc->name[sizeof(mc->name) - 1] = '\0';
+			mcSetName(mc, _nm_buf);
 			break;
 		}
 		case 17: { // _focusrect
@@ -75176,8 +75347,8 @@ void actionRemoveSprite(SWFAppContext* app_context)
 				int _rs_swf_depth = _rs_mc->depth + 16384;
 				_rs_mc->avm1_removed = 1;
 				_rs_mc->pending_removal = 1;
-				_rs_mc->depth = -(int)_rs_swf_depth - 1 - 16384;
-				_rs_mc->display_obj = NULL;
+				mcSetDepth(_rs_mc, -(int)_rs_swf_depth - 1 - 16384);
+				mcSetDisplayObj(_rs_mc, NULL);
 				// Clear display list entry so the timeline no longer re-references it.
 				// The MC object itself (and its dynamic_props) stays alive in the cache.
 				{
@@ -75223,21 +75394,21 @@ void actionRemoveSprite(SWFAppContext* app_context)
 					// registry below (Ruffle: a removed clip has no members, even via `this`).
 				_rs_mc->avm1_removed = 1;
 				{ extern void ng_clone_forget(const char*, int); ng_clone_forget(_rs_mc->name, _rs_mc->depth); }
-				_rs_mc->depth = INT_MIN;
+				mcSetDepth(_rs_mc, INT_MIN);
 				// Also mark all descendant MCs as removed (children, grandchildren, etc.)
 				for (int _rs_j = 0; _rs_j < child_mc_count; _rs_j++) {
 					if (child_mc_cache[_rs_j] == _rs_mc) {
 						actionDeferDpropsRelease(app_context, _rs_mc);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-						child_mc_cache[_rs_j] = NULL;
+						clipSlotSet(_rs_j, NULL);
 					} else if (child_mc_cache[_rs_j] != NULL) {
 						// Check if this MC is a descendant of the removed MC
 						MovieClip* _rs_anc = child_mc_cache[_rs_j]->parent;
 						while (_rs_anc != NULL) {
 							if (_rs_anc == _rs_mc) {
 								child_mc_cache[_rs_j]->avm1_removed = 1;
-								child_mc_cache[_rs_j]->depth = INT_MIN;
+								mcSetDepth(child_mc_cache[_rs_j], INT_MIN);
 								actionDeferDpropsRelease(app_context, child_mc_cache[_rs_j]);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-								child_mc_cache[_rs_j] = NULL;
+								clipSlotSet(_rs_j, NULL);
 								break;
 							}
 							_rs_anc = _rs_anc->parent;
@@ -78675,9 +78846,9 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 						setProperty(app_context, (ASObject*)mc->dynamic_props,
 							child_mc_cache[_rdi]->name, strlen(child_mc_cache[_rdi]->name), &_undef);
 					}
-					child_mc_cache[_rdi]->depth = INT_MIN;
+					mcSetDepth(child_mc_cache[_rdi], INT_MIN);
 					actionDeferDpropsRelease(app_context, child_mc_cache[_rdi]);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-					child_mc_cache[_rdi] = NULL;
+					clipSlotSet(_rdi, NULL);
 					break;
 				}
 			}
@@ -78698,7 +78869,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 			child->width = (float) abs(wi);
 			child->height = (float) abs(hi);
 			child->ng_textfield_idx = -2; // dynamically created textfield
-			if (child->depth == 0) child->depth = depth_val; // getDepth (TextField.as:808/1046)
+			if (child->depth == 0) mcSetDepth(child, depth_val); // getDepth (TextField.as:808/1046)
 
 			if (child->dynamic_props == NULL) {
 				child->dynamic_props = (void*) allocDynamicProps(app_context, 32);
@@ -78852,7 +79023,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 
 			// Add to child_mc_cache so it persists across lookups
 			if (child_mc_count < MAX_CHILD_MOVIECLIPS) {
-				child_mc_cache[child_mc_count++] = child;
+				clipSlotAppend(child);
 			}
 
 			tfCallGlobalCtorOnField(app_context, child);
@@ -78930,7 +79101,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 				if (child_mc_cache[_di] != NULL && child_mc_cache[_di]->parent == mc &&
 				    child_mc_cache[_di]->depth == depth_val) {
 					// Invalidate old clip
-					child_mc_cache[_di]->depth = INT_MIN; // mark invalid
+					mcSetDepth(child_mc_cache[_di], INT_MIN); // mark invalid
 					// Remove from parent's dynamic_props if present
 					if (mc->dynamic_props != NULL) {
 						ActionVar undef_var = {0};
@@ -78939,7 +79110,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 							child_mc_cache[_di]->name, strlen(child_mc_cache[_di]->name), &undef_var);
 					}
 					actionDeferDpropsRelease(app_context, child_mc_cache[_di]);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-					child_mc_cache[_di] = NULL;
+					clipSlotSet(_di, NULL);
 					break;
 				}
 			}
@@ -78948,7 +79119,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 			child->currentframe = 0;  // Empty clips have _currentframe = 0
 			child->totalframes = 1;
 			child->framesloaded = 1;
-			child->depth = depth_val;
+			mcSetDepth(child, depth_val);
 			child->as_created = 1;
 			strncpy(child->url, mc->url[0] ? mc->url : root_movieclip.url, sizeof(child->url) - 1);
 			child->url[sizeof(child->url) - 1] = '\0';
@@ -78995,14 +79166,11 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 			// See SWFRecomp-CC-history:ruffle-tests/tests/swfs/avm1/_investigation/complete/INSTANCE_NAME_VS_VARIABLE_BINDING_PLAN.md.
 
 			// Find a free slot or append
-			int _slot = -1;
-			for (int _di = 0; _di < child_mc_count; _di++) {
-				if (child_mc_cache[_di] == NULL) { _slot = _di; break; }
-			}
+			const int _slot = clipSlotFree();
 			if (_slot >= 0) {
-				child_mc_cache[_slot] = child;
+				clipSlotSet(_slot, child);
 			} else if (child_mc_count < MAX_CHILD_MOVIECLIPS) {
-				child_mc_cache[child_mc_count++] = child;
+				clipSlotAppend(child);
 			}
 
 			// Fire MovieClip.prototype.onConstruct on the new clip (mirrors
@@ -79260,7 +79428,7 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 				if ((_found_type == 2 || _found_type == 3) && _inst_name[0]) {
 					MovieClip* _sprite_mc = findOrCreateMovieClip(app_context, _inst_name, parent_mc);
 					if (_sprite_mc) {
-						_sprite_mc->depth = _as_depth;
+						mcSetDepth(_sprite_mc, _as_depth);
 						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)_sprite_mc);
 						_pushed = 1;
 					}
@@ -86263,9 +86431,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 								setVariableByName(_apply_mc->name, &_as);
 							}
 							_apply_mc->avm1_removed = 1;
-							_apply_mc->depth = INT_MIN;
+							mcSetDepth(_apply_mc, INT_MIN);
 							for (int _ai = 0; _ai < child_mc_count; _ai++) {
-								if (child_mc_cache[_ai] == _apply_mc) { child_mc_cache[_ai] = NULL; break; }
+								if (child_mc_cache[_ai] == _apply_mc) { clipSlotSet(_ai, NULL); break; }
 							}
 							actionDeferDpropsRelease(app_context, _apply_mc);  // evicted from the registry => no longer a GC root (n-collector-uaf)
 							// Clear display list entry so GetVariable doesn't re-find it
@@ -87065,7 +87233,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			// Remove from child_mc_cache
 			for (int i = 0; i < child_mc_count; i++) {
 				if (child_mc_cache[i] == mc) {
-					child_mc_cache[i] = NULL;
+					clipSlotSet(i, NULL);
 					break;
 				}
 			}
@@ -87079,7 +87247,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			// the soft-ref machinery re-resolves by original target.
 			mcDropParentInstanceBinding(app_context, mc);
 			mc->avm1_removed = 1;
-			mc->depth = INT_MIN;
+			mcSetDepth(mc, INT_MIN);
 			if (args != NULL) FREE(args);
 			pushUndefined(app_context);
 			return;
@@ -87119,9 +87287,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 							setProperty(app_context, (ASObject*)mc->dynamic_props,
 								child_mc_cache[_rdi]->name, strlen(child_mc_cache[_rdi]->name), &_undef);
 						}
-						child_mc_cache[_rdi]->depth = INT_MIN;
+						mcSetDepth(child_mc_cache[_rdi], INT_MIN);
 						actionDeferDpropsRelease(app_context, child_mc_cache[_rdi]);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-						child_mc_cache[_rdi] = NULL;
+						clipSlotSet(_rdi, NULL);
 						break;
 					}
 				}
@@ -87139,7 +87307,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				child->width = (float) abs(wi);
 				child->height = (float) abs(hi);
 				child->ng_textfield_idx = -2; // dynamically created textfield (no static metadata, but still a TF)
-				if (child->depth == 0) child->depth = depth_val; // s26 PROTOTYPE (item 4): getDepth
+				if (child->depth == 0) mcSetDepth(child, depth_val); // s26 PROTOTYPE (item 4): getDepth
 
 				// Set up dynamic_props with TextField defaults
 				if (child->dynamic_props == NULL) {
@@ -87292,7 +87460,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 
 				// Add to child_mc_cache so it persists across lookups
 				if (child_mc_count < MAX_CHILD_MOVIECLIPS) {
-					child_mc_cache[child_mc_count++] = child;
+					clipSlotAppend(child);
 				}
 
 				tfCallGlobalCtorOnField(app_context, child);
@@ -87438,17 +87606,10 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 
 						// Add to child_mc_cache (skip if already registered by actionFindOrCreateMovieClip)
 						{
-							int _already = 0;
-							for (int _di = 0; _di < child_mc_count; _di++) {
-								if (child_mc_cache[_di] == attached) { _already = 1; break; }
-							}
-							if (!_already) {
-								int _sl = -1;
-								for (int _di = 0; _di < child_mc_count; _di++) {
-									if (child_mc_cache[_di] == NULL) { _sl = _di; break; }
-								}
-								if (_sl >= 0) child_mc_cache[_sl] = attached;
-								else if (child_mc_count < MAX_CHILD_MOVIECLIPS) child_mc_cache[child_mc_count++] = attached;
+							if (attached->cache_slot == 0) {
+								const int _sl = clipSlotFree();
+								if (_sl >= 0) clipSlotSet(_sl, attached);
+								else if (child_mc_count < MAX_CHILD_MOVIECLIPS) clipSlotAppend(attached);
 							}
 						}
 
@@ -87549,9 +87710,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 							setProperty(app_context, (ASObject*)mc->dynamic_props,
 								child_mc_cache[_dci]->name, strlen(child_mc_cache[_dci]->name), &_undef);
 						}
-						child_mc_cache[_dci]->depth = INT_MIN;
+						mcSetDepth(child_mc_cache[_dci], INT_MIN);
 						actionDeferDpropsRelease(app_context, child_mc_cache[_dci]);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-						child_mc_cache[_dci] = NULL;
+						clipSlotSet(_dci, NULL);
 						break;
 					}
 				}
@@ -87561,7 +87722,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				child->currentframe = 0;  // Empty clips have _currentframe = 0
 				child->totalframes = 1;
 				child->framesloaded = 1;
-				child->depth = depth_val;
+				mcSetDepth(child, depth_val);
 				child->as_created = 1;
 
 				// Copy URL from parent
@@ -87653,12 +87814,9 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 
 				// Find free slot or append in child_mc_cache
 				{
-					int _sl = -1;
-					for (int _di = 0; _di < child_mc_count; _di++) {
-						if (child_mc_cache[_di] == NULL) { _sl = _di; break; }
-					}
-					if (_sl >= 0) child_mc_cache[_sl] = child;
-					else if (child_mc_count < MAX_CHILD_MOVIECLIPS) child_mc_cache[child_mc_count++] = child;
+					const int _sl = clipSlotFree();
+					if (_sl >= 0) clipSlotSet(_sl, child);
+					else if (child_mc_count < MAX_CHILD_MOVIECLIPS) clipSlotAppend(child);
 				}
 
 				// Fire MovieClip.prototype.onConstruct on the new clip (mirrors
@@ -88982,8 +89140,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						                 ng_nestedDLSlotOf(_target, &_sd_i2) != NULL &&
 						                 ng_nestedUpdateDisplayDepth(app_context, mc, _target->depth);
 						int _tmp = mc->depth;
-						mc->depth = _target->depth;
-						_target->depth = _tmp;
+						mcSetDepth(mc, _target->depth);
+						mcSetDepth(_target, _tmp);
 						mc->depth_swapped = 1;
 						_target->depth_swapped = 1;
 						if (!_sd_nested && mc->name[0] && _target->name[0]) {
@@ -89052,8 +89210,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						int _sd_nested = ng_nestedDLSlotOf(mc, &_sd_i1) != NULL &&
 						                 ng_nestedDLSlotOf(_target_mc, &_sd_i2) != NULL &&
 						                 ng_nestedUpdateDisplayDepth(app_context, mc, _target_mc->depth);
-						mc->depth = _target_mc->depth;
-						_target_mc->depth = _tmp;
+						mcSetDepth(mc, _target_mc->depth);
+						mcSetDepth(_target_mc, _tmp);
 						mc->depth_swapped = 1;
 						_target_mc->depth_swapped = 1;
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
@@ -89093,7 +89251,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			// browser-nested-swapdepths-remove); before mc->depth changes,
 			// since the slot lookup may key on the old depth.
 			int _sd_nested = ng_nestedUpdateDisplayDepth(app_context, mc, _new_depth);
-			mc->depth = _new_depth;
+			mcSetDepth(mc, _new_depth);
 			mc->depth_swapped = 1;
 			if (!_sd_nested && mc->name[0])
 				ng_updateDisplayDepth(app_context, mc->name, _new_depth);
@@ -89152,7 +89310,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					// Sprite or textfield with auto-name — find or create its MovieClip
 					MovieClip* _sprite_mc = findOrCreateMovieClip(app_context, _inst_name, mc);
 					if (_sprite_mc) {
-						_sprite_mc->depth = _target_depth;
+						mcSetDepth(_sprite_mc, _target_depth);
 						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)_sprite_mc);
 						return;
 					}
@@ -89387,7 +89545,6 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// children already counted via the display-list walk aren't
 				// double-counted.
 				if (mc != NULL) {
-					extern MovieClip* child_mc_cache[];
 					extern int child_mc_count;
 					for (int ci = 0; ci < child_mc_count; ci++) {
 						MovieClip* child = child_mc_cache[ci];
@@ -89422,7 +89579,6 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 
 				// Include child MovieClip bounds (text fields created via createTextField)
 				if (mc != NULL && !has_bounds) {
-					extern MovieClip* child_mc_cache[];
 					extern int child_mc_count;
 					for (int ci = 0; ci < child_mc_count; ci++) {
 						MovieClip* child = child_mc_cache[ci];
@@ -90496,8 +90652,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					int _rmc_swf_depth = mc->depth + 16384;
 					mc->avm1_removed = 1;
 					mc->pending_removal = 1;
-					mc->depth = -(int)_rmc_swf_depth - 1 - 16384;
-					mc->display_obj = NULL;
+					mcSetDepth(mc, -(int)_rmc_swf_depth - 1 - 16384);
+					mcSetDisplayObj(mc, NULL);
 					if (!_rmc_self_unload)
 						stripNonSurvivingDeferredChildren(app_context, mc);
 				} else {
@@ -90515,12 +90671,12 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					// registry below (Ruffle: a removed clip has no members, even via `this`).
 					mc->avm1_removed = 1;
 					{ extern void ng_clone_forget(const char*, int); ng_clone_forget(mc->name, mc->depth); }
-					mc->depth = INT_MIN;
+					mcSetDepth(mc, INT_MIN);
 					// Remove from child_mc_cache
 					for (int _rmc_i = 0; _rmc_i < child_mc_count; _rmc_i++) {
 						if (child_mc_cache[_rmc_i] == mc) {
 							actionDeferDpropsRelease(app_context, mc);  // evicted from the registry => no longer a GC root (n-collector-uaf)
-							child_mc_cache[_rmc_i] = NULL;
+							clipSlotSet(_rmc_i, NULL);
 							break;
 						}
 					}
@@ -91800,7 +91956,7 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 
 	// Include bounds of dynamically-created child MCs (from child_mc_cache).
 	// This handles children created via createEmptyMovieClip + Drawing API.
-	for (int ci = childClipFirst(mc); ci >= 0; ci = childClipNext(ci)) {
+	for (int ci = clipChildNext(mc, -1); ci >= 0; ci = clipChildNext(mc, ci)) {
 		MovieClip* child = child_mc_cache[ci];
 		if (child == NULL || child->parent != mc) continue;
 		if (child->draw_has_bounds) {
@@ -91857,7 +92013,7 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 			s_hit_aabb_depth++;
 			float ux1 = 0, uy1 = 0, ux2 = 0, uy2 = 0;
 			int any = 0;
-			for (int ci = childClipFirst(mc); ci >= 0; ci = childClipNext(ci)) {
+			for (int ci = clipChildNext(mc, -1); ci >= 0; ci = clipChildNext(mc, ci)) {
 				MovieClip* child = child_mc_cache[ci];
 				if (child == NULL || child->parent != mc) continue;
 				// Skip children that are no longer present: an unloadMovie'd
@@ -92044,7 +92200,7 @@ static void pickBegin(void)
 static int pickScriptChildren(MovieClip* mc, const double m[6], const PickPoint* pt, int nest)
 {
 	if (mc->pick_script_epoch != g_pick_table_epoch) return 0;
-	for (int i = childClipFirst(mc); i >= 0; i = childClipNext(i)) {
+	for (int i = clipChildNext(mc, -1); i >= 0; i = clipChildNext(mc, i)) {
 		MovieClip* c = child_mc_cache[i];
 		if (c == NULL || c->parent != mc || c->pick_epoch == g_pick_epoch) continue;
 		if (c->depth == INT_MIN || c->unloaded || mc_is_avm1_gone_ng(c)) continue;
@@ -92315,6 +92471,13 @@ static int mc_is_avm1_gone_ng(MovieClip* mc)
 	return mc == NULL || mc->avm1_removed || mc->pending_removal;
 }
 
+// The first entry of the owner. hit_area_idx is 1 + its index, or stale.
+static const NgHitAreaEntry* ng_hit_area_of(const MovieClip* owner)
+{
+	const int i = owner->hit_area_idx - 1;
+	return i >= 0 && i < s_hit_area_tbl_count && s_hit_area_tbl[i].owner == owner ? &s_hit_area_tbl[i] : NULL;
+}
+
 static void ng_hit_area_tbl_push(MovieClip* owner, MovieClip* area, int blocked)
 {
 	if (s_hit_area_tbl_count >= s_hit_area_tbl_cap) {
@@ -92328,6 +92491,7 @@ static void ng_hit_area_tbl_push(MovieClip* owner, MovieClip* area, int blocked)
 	s_hit_area_tbl[s_hit_area_tbl_count].area = area;
 	s_hit_area_tbl[s_hit_area_tbl_count].blocked = (unsigned char)(blocked ? 1 : 0);
 	s_hit_area_tbl_count++;
+	if (ng_hit_area_of(owner) == NULL) owner->hit_area_idx = s_hit_area_tbl_count;
 }
 
 // Ruffle gates the WHOLE of `mouse_pick_avm1` behind `if self.visible()`
@@ -92514,14 +92678,11 @@ static void mc_hit_area_pick_begin(SWFAppContext* app_context)
 // otherwise on itself?
 static int mc_hit_covers_ng(MovieClip* mc, float mx, float my)
 {
-	for (int i = 0; i < s_hit_area_tbl_count; i++) {
-		if (s_hit_area_tbl[i].owner == mc) {
-			MovieClip* area = s_hit_area_tbl[i].area;
-			if (s_hit_area_tbl[i].blocked) return 0;   // masked hit area: hits nothing
-			if (area != NULL && !mc_is_avm1_gone_ng(area))
-				return mc_pick_covers_ng(area, mx, my, 0);   // an invisible one still hits
-			break;
-		}
+	const NgHitAreaEntry* e = ng_hit_area_of(mc);
+	if (e != NULL) {
+		if (e->blocked) return 0;   // masked hit area: hits nothing
+		if (e->area != NULL && !mc_is_avm1_gone_ng(e->area))
+			return mc_pick_covers_ng(e->area, mx, my, 0);   // an invisible one still hits
 	}
 	return mc_pick_covers_ng(mc, mx, my, PICK_SKIP_INVISIBLE);
 }
@@ -92688,12 +92849,8 @@ int actionMCButtonClaim(MovieClip* mc, float mx, float my)
 			if (area != NULL && !MC_IS_TEXTFIELD(area)) blocked = actionAvm1IsLiveMasker(area);
 		}
 	} else {
-		for (int i = 0; i < s_hit_area_tbl_count; i++)
-			if (s_hit_area_tbl[i].owner == mc) {
-				area = s_hit_area_tbl[i].area;
-				blocked = s_hit_area_tbl[i].blocked;
-				break;
-			}
+		const NgHitAreaEntry* e = ng_hit_area_of(mc);
+		if (e != NULL) { area = e->area; blocked = e->blocked; }
 	}
 	if (area == NULL || area == mc || mc_is_avm1_gone_ng(area))
 		return mc_pick_covers_ng(mc, mx, my, PICK_SKIP_INVISIBLE);

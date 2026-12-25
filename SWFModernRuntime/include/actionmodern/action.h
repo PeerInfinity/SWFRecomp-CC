@@ -38,7 +38,7 @@ struct MovieClip {
 	int currentframe;
 	int totalframes;
 	int framesloaded;
-	char name[256];
+	union { const char name[256]; char name_rw[256]; };   // *_rw: written by the mcSet functions only (see clipSlotSet)
 	char target[256];
 	char original_target[256]; // Target path from creation time (never updated by _name changes, used for removed MC toString)
 	char droptarget[256];
@@ -50,13 +50,13 @@ struct MovieClip {
 	char quality[16];      // Property 19: _quality ("LOW", "MEDIUM", "HIGH", "BEST")
 	float xmouse;
 	float ymouse;
-	MovieClip* parent;     // Parent MovieClip (_root has NULL parent)
+	union { MovieClip* const parent; MovieClip* parent_rw; };   // Parent MovieClip (_root has NULL parent)
 	void* dynamic_props;   // ASObject* for user-defined properties (lazily allocated)
 	u8 lockroot;           // _lockroot property (0 = false, 1 = true)
 	u8 blend_mode;         // blendMode as integer (0=default→"normal", 1="normal", 2="layer", ...14="hardlight")
 	u8 is_button_mc;       // 1 if this MC represents a SWF button (affects _parent resolution in SWF5)
 	u8 unload_with_parent; // 1 = existed when an ancestor was asked to unload; removed when that deferred unload runs
-	int depth;             // ActionScript display depth (-16384 for _root, SWF_depth-16384 for timeline clips, AS-space for dynamic clips)
+	union { const int depth; int depth_rw; };   // ActionScript display depth (-16384 for _root, SWF_depth-16384 for timeline clips, AS-space for dynamic clips)
 	u8 depth_swapped;      // 1 if depth was changed by swapDepths (prevents display list overwrite in actionGetMember)
 	u8 unloaded;           // 1 if unloadMovie was called on this MC (frame/bytes properties return 0)
 	u8 load_failed;        // 1 if loadMovie was called but the URL was not found (_framesloaded/-1, getBytesTotal/-1, getSWFVersion/-1)
@@ -66,7 +66,7 @@ struct MovieClip {
 	u8 as_created;         // 1 for clips created by AS (createEmptyMovieClip/attachMovie/duplicateMovieClip). These have no display-list entry, so name lookups may resolve them via a child_mc_cache scan; lookup-minted MCs (findOrCreateMovieClip misses) stay 0 and are never name-resolved that way.
 	u32 byte_size;         // getBytesLoaded/getBytesTotal value (0 = dynamic/attached clip)
 	u16 swf_version;       // SWF version of the movie loaded into this MC (for getSWFVersion)
-	void* display_obj;     // Pointer to this MC's DisplayObject entry (for direct child lookup without global display_list)
+	union { void* const display_obj; void* display_obj_rw; };   // Pointer to this MC's DisplayObject entry (for direct child lookup without global display_list)
 	u32 last_transform_id; // Last synced transform_id (for _x/_y from display list)
 	// Per-tick dynamic GPU transform slot for dynamic (createEmptyMovieClip /
 	// duplicateMovieClip / attachMovie-without-placement) MCs that have AS-set
@@ -221,6 +221,9 @@ struct MovieClip {
 	u32 pick_epoch;   // action.c mouse pick: last pick that met this clip in a display list
 	u32 pick_child_epoch;    // ... last pick that found a clip with this one as parent
 	u32 pick_script_epoch;   // ... and one that a script made
+	// 1 + the clip's slot in child_mc_cache, 0 = in none. Written by clipSlotSet.
+	int cache_slot;
+	int hit_area_idx;   // action.c ng_hit_area_of
 };
 
 static inline int mc_same_number(double a, double b)
@@ -311,13 +314,33 @@ void actionReplayConstructParams(SWFAppContext* app_context, MovieClip* mc);
 // actionSetTarget("") resets to base_clip, not root.
 void actionSetBaseClip(MovieClip* mc);
 MovieClip* actionGetBaseClip(void);
+#define MAX_CHILD_MOVIECLIPS 16384   // slots of child_mc_cache
+// The clip registry (action.c, below child_mc_cache). These four are the only way
+// to write MovieClip's const fields, and clipSlotSet the only way to write a slot
+// of child_mc_cache.
+void mcSetName(MovieClip* mc, const char* name);
+void mcSetParent(MovieClip* mc, MovieClip* parent);
+void mcSetDepth(MovieClip* mc, int depth);
+void mcSetDisplayObj(MovieClip* mc, void* display_obj);
+void clipSlotSet(int i, MovieClip* mc);
+// The next slot after `i` (-1 to start) that can match, or -1. The caller keeps
+// the full test: `for (i = clipChildNext(p, -1); i >= 0; i = clipChildNext(p, i))`
+// replaces a scan of the table that only accepts children of p.
+int clipNameNext(const char* name, int i);   // live clips only
+int clipNamedChildNext(const char* name, const MovieClip* parent, int i);
+int clipChildNext(const MovieClip* parent, int i);
+int clipEntryNext(const void* entry, int i);
+int* clipSlotsInList(const DisplayObject* base, size_t cap, int* n);
+int clipParentsCached(void);
+int* clipSlotsBelow(const MovieClip* top, int* n);
+extern u32 g_clip_links_gen;
+
 // Lookup index of the mouse walks (action.c, below child_mc_cache). It serves
 // between Begin and End; a script call in between goes inside Suspend/Resume.
 int clipIndexBegin(void);
 void clipIndexEnd(int prev);
 int clipIndexSuspend(void);
 void clipIndexResume(int prev);
-void clipIndexClipLinked(const MovieClip* mc);
 MovieClip* clipIndexOfEntry(const DisplayObject* e);
 size_t clipIndexNamedEntry(const DisplayObject* dl, size_t from, size_t max, const char* name, int exact);
 

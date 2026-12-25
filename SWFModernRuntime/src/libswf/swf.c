@@ -2069,7 +2069,7 @@ void swfStart(SWFAppContext* app_context)
 		extern void* ng_get_root_display_obj(void);
 		extern MovieClip root_movieclip;
 		ng_sync_root_display_obj();
-		root_movieclip.display_obj = ng_get_root_display_obj();
+		mcSetDisplayObj(&root_movieclip, ng_get_root_display_obj());
 	}
 
 	// Set root url and byte_size from compile-time SWF metadata. Mirrors

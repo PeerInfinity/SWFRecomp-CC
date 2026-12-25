@@ -110,9 +110,9 @@ static void clone_depth_evict(SWFAppContext* app_context, int swf_depth, MovieCl
 					    strcmp(child_mc_cache[ci]->name, old_name) == 0) {
 						evicted = child_mc_cache[ci];
 						evicted->avm1_removed = 1;
-						evicted->depth = INT_MIN;
+						mcSetDepth(evicted, INT_MIN);
 						actionDeferDpropsRelease(app_context, evicted);  // registry exit => no GC root (n-collector-uaf)
-						child_mc_cache[ci] = NULL;
+						clipSlotSet(ci, NULL);
 						break;
 					}
 				}
@@ -495,7 +495,7 @@ MovieClip* ng_attachMovie(SWFAppContext* app_context, size_t char_id, const char
 	if (parent == &root_movieclip)
 		clone_depth_register(app_context, swf_depth, new_name, new_mc);
 
-	new_mc->depth = as_depth;
+	mcSetDepth(new_mc, as_depth);
 	new_mc->x = 0.0f;
 	new_mc->y = 0.0f;
 	new_mc->xscale = 100.0f;
@@ -549,7 +549,7 @@ MovieClip* ng_attachMovie(SWFAppContext* app_context, size_t char_id, const char
 			// Use HCALLOC so grow_ptr/ENSURE_SIZE/FREE can operate on it consistently
 			dobj->sprite_display_list = HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
 			dobj->sprite_max_depth = 0;
-			new_mc->display_obj = dobj;
+			mcSetDisplayObj(new_mc, dobj);
 		} else {
 			// Re-attach: clear existing children
 			DisplayObject* dobj = (DisplayObject*)new_mc->display_obj;
@@ -2351,7 +2351,7 @@ void ng_updateDisplayDepth(SWFAppContext* app_context, const char* name, int new
 				if (child_mc_cache[_ci] != NULL &&
 				    strcmp(child_mc_cache[_ci]->name, other_name) == 0)
 				{
-					child_mc_cache[_ci]->depth = (int)old_depth - 16384;
+					mcSetDepth(child_mc_cache[_ci], (int)old_depth - 16384);
 					break;
 				}
 			}
@@ -2386,8 +2386,8 @@ void ng_updateDisplayDepth(SWFAppContext* app_context, const char* name, int new
 		{
 			MovieClip* _m = child_mc_cache[_ci];
 			if (_m == NULL) continue;
-			if (_m->display_obj == (void*)udd_a) _m->display_obj = udd_b;
-			else if (_m->display_obj == (void*)udd_b) _m->display_obj = udd_a;
+			if (_m->display_obj == (void*)udd_a) mcSetDisplayObj(_m, udd_b);
+			else if (_m->display_obj == (void*)udd_b) mcSetDisplayObj(_m, udd_a);
 		}
 	}
 
@@ -2475,8 +2475,8 @@ static void nested_dl_retarget(DisplayObject* a, DisplayObject* b)
 	{
 		MovieClip* _m = child_mc_cache[_ci];
 		if (_m == NULL) continue;
-		if (_m->display_obj == (void*)a) _m->display_obj = b;
-		else if (_m->display_obj == (void*)b) _m->display_obj = a;
+		if (_m->display_obj == (void*)a) mcSetDisplayObj(_m, b);
+		else if (_m->display_obj == (void*)b) mcSetDisplayObj(_m, a);
 	}
 }
 
@@ -2523,7 +2523,7 @@ int ng_nestedUpdateDisplayDepth(SWFAppContext* app_context, MovieClip* mc, int n
 			if (_m != NULL && _m != mc && _m->parent == mc->parent &&
 			    _m->display_obj == (void*)&dl[new_idx])
 			{
-				_m->depth = (int)old_idx - 16384;
+				mcSetDepth(_m, (int)old_idx - 16384);
 				break;
 			}
 		}
@@ -2859,7 +2859,7 @@ MovieClip* ng_cloneSprite(SWFAppContext* app_context, const char* source_name,
 	clone_mc->currentframe = 1;
 	// Phase 2c: store the unbiased AS depth (computed above via the heuristic
 	// that handles both stripped patterns and direct pre-biased pushes).
-	clone_mc->depth = as_depth;
+	mcSetDepth(clone_mc, as_depth);
 
 	// For dynamic textfield clones (no DefineEditText tag), init default props
 	if (src_mc != NULL && src_mc->ng_textfield_idx == -2 && clone_mc->ng_textfield_idx != -2) {
@@ -2952,7 +2952,7 @@ MovieClip* ng_cloneSprite(SWFAppContext* app_context, const char* source_name,
 					// the custom heap (ng_spriteDLRealloc); a calloc'd buffer would
 					// SIGABRT heap_free's ownership check.
 					dobj->sprite_display_list = HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
-					clone_mc->display_obj = dobj;
+					mcSetDisplayObj(clone_mc, dobj);
 				} else if (dobj->sprite_display_list != NULL) {
 					// Free nested child sprite lists, then zero the entries (mirrors
 					// the backward-jump rewind in ng_gotoFrameByMC). memset (not free)
@@ -3000,7 +3000,7 @@ MovieClip* ng_cloneSprite(SWFAppContext* app_context, const char* source_name,
 
 			// Clear source MC's display_obj so new TextSnapshot(source) returns empty
 			if (src_mc != NULL) {
-				src_mc->display_obj = NULL;
+				mcSetDisplayObj(src_mc, NULL);
 			}
 		}
 	}
@@ -3099,7 +3099,7 @@ MovieClip* ng_cloneSpriteFromMC(SWFAppContext* app_context, MovieClip* src_mc,
 	src_mc->ts_stale_source = 1;
 	clone_mc->currentframe = 1;
 	// Phase 2c: store the unbiased AS depth (computed above).
-	clone_mc->depth = as_depth;
+	mcSetDepth(clone_mc, as_depth);
 
 	// For dynamic textfield clones (src has ng_textfield_idx == -2 but no DefineEditText tag),
 	// actionFindOrCreateMovieClip won't detect the textfield from the display list.
@@ -3204,7 +3204,7 @@ MovieClip* ng_cloneSpriteFromMC(SWFAppContext* app_context, MovieClip* src_mc,
 				// HCALLOC (not calloc): see ng_cloneSprite re-clone note above.
 				dobj->sprite_display_list = HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
 				dobj->sprite_max_depth = 0;
-				clone_mc->display_obj = dobj;
+				mcSetDisplayObj(clone_mc, dobj);
 
 				display_list = dobj->sprite_display_list;
 				max_depth = dobj->sprite_max_depth;
@@ -3301,7 +3301,7 @@ MovieClip* ng_duplicateMovieClip(SWFAppContext* app_context, const char* source_
 		src_mc->ts_stale_source = 1;
 	}
 	clone_mc->currentframe = 1;
-	clone_mc->depth = as_depth;
+	mcSetDepth(clone_mc, as_depth);
 
 	// Register under the clone's real parent so name resolution finds it
 	// (root → depth table + var_map; non-root → parent->dynamic_props only).
@@ -3347,7 +3347,7 @@ MovieClip* ng_duplicateMovieClip(SWFAppContext* app_context, const char* source_
 					// SIGABRT heap_free's ownership check.
 					dobj->sprite_display_list = HCALLOC(dobj->sprite_dl_capacity, sizeof(DisplayObject));
 					dobj->sprite_max_depth = 0;
-					clone_mc->display_obj = dobj;
+					mcSetDisplayObj(clone_mc, dobj);
 				}
 
 				DisplayObject* dobj = (DisplayObject*)clone_mc->display_obj;

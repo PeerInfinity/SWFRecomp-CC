@@ -671,8 +671,7 @@ static MovieClip* ng_mc_for_sprite_obj(DisplayObject* obj)
 		// owns no live entry: prefer the same-named clip placed after it, which
 		// has no display_obj yet when its frame-1 script runs.
 		extern MovieClip* child_mc_cache[];
-		extern int child_mc_count;
-		for (int i = 0; i < child_mc_count; i++) {
+		for (int i = clipNameNext(obj->instance_name, -1); i >= 0; i = clipNameNext(obj->instance_name, i)) {
 			MovieClip* c = child_mc_cache[i];
 			if (c != NULL && c->depth != INT_MIN && !c->pending_removal
 			    && (c->display_obj == NULL || c->display_obj == (void*)obj)
@@ -682,8 +681,7 @@ static MovieClip* ng_mc_for_sprite_obj(DisplayObject* obj)
 	}
 	if (mc != NULL && mc->display_obj != NULL && mc->display_obj != (void*)obj) {
 		extern MovieClip* child_mc_cache[];
-		extern int child_mc_count;
-		for (int i = 0; i < child_mc_count; i++) {
+		for (int i = clipEntryNext(obj, -1); i >= 0; i = clipEntryNext(obj, i)) {
 			MovieClip* c = child_mc_cache[i];
 			if (c != NULL && c != mc && c->display_obj == (void*)obj && c->depth != INT_MIN
 			    && strcmp(c->name, obj->instance_name) == 0)
@@ -693,7 +691,7 @@ static MovieClip* ng_mc_for_sprite_obj(DisplayObject* obj)
 		// clip of the running timeline that has no entry either is obj's own.
 		// Taking the hit would give another clip's object to this entry (one
 		// movie loaded into two clips: both hold a clip named `s`).
-		for (int i = 0; i < child_mc_count; i++) {
+		for (int i = clipNamedChildNext(obj->instance_name, g_current_context, -1); i >= 0; i = clipNamedChildNext(obj->instance_name, g_current_context, i)) {
 			MovieClip* c = child_mc_cache[i];
 			if (c != NULL && c != mc && c->display_obj == NULL && c->depth != INT_MIN
 			    && c->parent == g_current_context && !c->pending_removal
@@ -810,7 +808,7 @@ void exec_sprite_frame(SWFAppContext* app_context, DisplayObject* obj, frame_fun
 		// Find existing MC (no creation) to avoid spurious auto-named MC entries
 		// during advance_sprite_frames display-list loop-back re-execution.
 		MovieClip* mc = ng_mc_for_sprite_obj(obj);
-		if (mc) { mc->display_obj = (void*)obj; actionSetCurrentContext(mc); actionSetBaseClip(mc); }
+		if (mc) { mcSetDisplayObj(mc, obj); actionSetCurrentContext(mc); actionSetBaseClip(mc); }
 		sync_sprite_counters_pre_init(obj, mc);
 	}
 
@@ -998,7 +996,7 @@ static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* 
 				snprintf(anon_name, sizeof(anon_name), "__anon_depth_%zu__", i);
 				child_mc = actionFindOrCreateMovieClip(app_context, anon_name, parent_mc);
 			}
-			if (child_mc) child_mc->display_obj = (void*)obj;
+			if (child_mc) mcSetDisplayObj(child_mc, obj);
 
 			// Set totalframes/framesloaded from the sprite definition BEFORE
 			// clip actions fire (onLoad reads _totalframes/_framesloaded).
@@ -1024,7 +1022,7 @@ static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* 
 					const char* export_name = ng_lookupExportName(obj->char_id);
 					if (export_name != NULL && child_mc != NULL)
 					{
-						child_mc->display_obj = (void*)obj;
+						mcSetDisplayObj(child_mc, obj);
 						actionSetupRegisteredClassPrototype(app_context, export_name, child_mc);
 						actionInvokeRegisteredClassConstructor(app_context, export_name, child_mc);
 						obj->constructor_invoked = 1;
@@ -1217,7 +1215,7 @@ static void process_sprite_init_at_depth(SWFAppContext* app_context, MovieClip* 
 			if (obj->instance_name != NULL)
 			{
 				button_mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
-				if (button_mc) { button_mc->is_button_mc = 1; button_mc->display_obj = (void*)obj; }
+				if (button_mc) { button_mc->is_button_mc = 1; mcSetDisplayObj(button_mc, obj); }
 			}
 
 			obj->sprite_needs_init = 0;
@@ -1557,6 +1555,32 @@ void advance_sprite_frames(SWFAppContext* app_context)
 	actionAQSetOrderKey(saved_key);
 }
 
+// The occupied depths `from`..`max` of a list, by place_seq descending and equal
+// ones by depth ascending. Returns 0 (and *n = 0) when more than `cap` are
+// occupied. Clips are mostly placed in depth order, so walking down from the
+// highest depth leaves the insertion sort little to do.
+static int depths_newest_first(const DisplayObject* dl, size_t from, size_t max,
+                               size_t* depths, size_t* seqs, size_t cap, size_t* n)
+{
+	size_t k = 0;
+	*n = 0;
+	for (size_t d = from; d <= max; d++)
+		if (dl[d].char_id != 0 && ++k > cap) return 0;
+	k = 0;
+	for (size_t d = max + 1; d-- > from; ) {
+		if (dl[d].char_id == 0) continue;
+		size_t b = k++;
+		for (; b > 0 && seqs[b - 1] <= dl[d].place_seq; b--) {
+			depths[b] = depths[b - 1];
+			seqs[b] = seqs[b - 1];
+		}
+		depths[b] = d;
+		seqs[b] = dl[d].place_seq;
+	}
+	*n = k;
+	return 1;
+}
+
 static void advance_sprite_frames_impl(SWFAppContext* app_context)
 {
 
@@ -1578,30 +1602,7 @@ static void advance_sprite_frames_impl(SWFAppContext* app_context)
 	size_t sorted_depths[ASF_SORT_CAP];
 	size_t sorted_seq[ASF_SORT_CAP];
 	size_t n_sorted = 0;
-	int use_sorted = 1;
-	{
-		for (size_t d = 1; d <= max_depth; d++) {
-			if (display_list[d].char_id == 0) continue;
-			if (n_sorted >= ASF_SORT_CAP) { use_sorted = 0; n_sorted = 0; break; }
-			sorted_depths[n_sorted] = d;
-			sorted_seq[n_sorted] = display_list[d].place_seq;
-			n_sorted++;
-		}
-	}
-	if (use_sorted) {
-		for (size_t k = 1; k < n_sorted; k++) {
-			size_t key_d = sorted_depths[k];
-			size_t key_s = sorted_seq[k];
-			long b = (long)k - 1;
-			while (b >= 0 && sorted_seq[b] < key_s) {
-				sorted_depths[b+1] = sorted_depths[b];
-				sorted_seq[b+1] = sorted_seq[b];
-				b--;
-			}
-			sorted_depths[b+1] = key_d;
-			sorted_seq[b+1] = key_s;
-		}
-	}
+	const int use_sorted = depths_newest_first(display_list, 1, max_depth, sorted_depths, sorted_seq, ASF_SORT_CAP, &n_sorted);
 
 	size_t iter_n = use_sorted ? n_sorted : (max_depth + 1);
 	for (size_t iter = 0; iter < iter_n; iter++)
@@ -2240,30 +2241,7 @@ static void advance_nested_sprite_frames_impl(SWFAppContext* app_context)
 	size_t sorted_depths[ANSF_SORT_CAP];
 	size_t sorted_seq[ANSF_SORT_CAP];
 	size_t n_sorted = 0;
-	int use_sorted = 1;
-	{
-		for (size_t d = 1; d <= max_depth; d++) {
-			if (display_list[d].char_id == 0) continue;
-			if (n_sorted >= ANSF_SORT_CAP) { use_sorted = 0; n_sorted = 0; break; }
-			sorted_depths[n_sorted] = d;
-			sorted_seq[n_sorted] = display_list[d].place_seq;
-			n_sorted++;
-		}
-	}
-	if (use_sorted) {
-		for (size_t k = 1; k < n_sorted; k++) {
-			size_t key_d = sorted_depths[k];
-			size_t key_s = sorted_seq[k];
-			long b = (long)k - 1;
-			while (b >= 0 && sorted_seq[b] < key_s) {
-				sorted_depths[b+1] = sorted_depths[b];
-				sorted_seq[b+1] = sorted_seq[b];
-				b--;
-			}
-			sorted_depths[b+1] = key_d;
-			sorted_seq[b+1] = key_s;
-		}
-	}
+	const int use_sorted = depths_newest_first(display_list, 1, max_depth, sorted_depths, sorted_seq, ANSF_SORT_CAP, &n_sorted);
 
 	size_t iter_n = use_sorted ? n_sorted : (max_depth + 1);
 	for (size_t iter = 0; iter < iter_n; iter++)
@@ -2465,11 +2443,10 @@ void ng_promote_attached_playheads(void)
 static MovieClip* ng_attached_child_mc(MovieClip* parent, const char* name)
 {
 	extern MovieClip* child_mc_cache[];
-	extern int child_mc_count;
 	extern MovieClip* actionFindMovieClipByName(const char* instance_name);
 	if (name == NULL) return NULL;
 	if (parent != NULL) {
-		for (int i = 0; i < child_mc_count; i++) {
+		for (int i = clipNamedChildNext(name, parent, -1); i >= 0; i = clipNamedChildNext(name, parent, i)) {
 			MovieClip* c = child_mc_cache[i];
 			if (c != NULL && c->parent == parent && c->depth != INT_MIN && strcmp(c->name, name) == 0)
 				return c;
@@ -2543,7 +2520,7 @@ static void ng_attached_run_tree(SWFAppContext* app_context, DisplayObject* obj,
 	// menu: the GLOBAL hit got display_obj = &tmp[1], was never repointed, and
 	// read freed memory after free(tmp) below). Repointed to obj after the
 	// copy-back.
-	if (self_mc && obj->instance_name != NULL) self_mc->display_obj = (void*)&tmp[1];
+	if (self_mc && obj->instance_name != NULL) mcSetDisplayObj(self_mc, &tmp[1]);
 	// Unknown self_mc: the name lookup binds whatever clip it finds to &tmp[1].
 	MovieClip* name_hit = NULL;
 	void* name_hit_prev = NULL;
@@ -2571,12 +2548,12 @@ static void ng_attached_run_tree(SWFAppContext* app_context, DisplayObject* obj,
 	// Never leave it pointing into tmp: back to obj if that is what it held
 	// (or it held nothing), else to its own previous display object.
 	if (name_hit != NULL && name_hit->display_obj == (void*)&tmp[1])
-		name_hit->display_obj = (name_hit_prev == NULL || name_hit_prev == (void*)obj)
-		                        ? (void*)obj : name_hit_prev;
+		mcSetDisplayObj(name_hit, (name_hit_prev == NULL || name_hit_prev == (void*)obj)
+		                          ? (void*)obj : name_hit_prev);
 	size_t next = tmp[1].sprite_current_frame;
 	*obj = tmp[1];
 	free(tmp);
-	if (self_mc) self_mc->display_obj = (void*)obj;
+	if (self_mc) mcSetDisplayObj(self_mc, obj);
 	if (depth_lvl == 0 && self_mc)
 		self_mc->currentframe = (int)((next + fc - 1) % fc) + 1; // shown = next - 1
 }
@@ -2766,8 +2743,7 @@ void ng_apply_pending_sprite_self_gotos(SWFAppContext* app_context)
 		MovieClip* att_mc = NULL;
 		if (obj->instance_name == NULL) {
 			extern MovieClip* child_mc_cache[];
-			extern int child_mc_count;
-			for (int ai = 0; ai < child_mc_count; ai++) {
+			for (int ai = clipEntryNext(obj, -1); ai >= 0; ai = clipEntryNext(obj, ai)) {
 				MovieClip* c = child_mc_cache[ai];
 				if (c != NULL && c->display_obj == (void*)obj && c->depth != INT_MIN) { att_mc = c; break; }
 			}
@@ -3027,6 +3003,8 @@ void presync_nested_sprite_currentframe(SWFAppContext* app_context)
 	// do NOT touch it here. Root-level buttons likewise advance their children in
 	// Phase 1 (advance_sprite_frames' button recursion is not deferral-gated), so
 	// skip them too; only nested buttons (reached below) are deferred to Phase 3.
+	// No script runs and nothing is placed in here.
+	const int index = clipIndexBegin();
 	for (size_t d = 1; d <= max_depth; d++)
 	{
 		DisplayObject* obj = &display_list[d];
@@ -3062,6 +3040,7 @@ void presync_nested_sprite_currentframe(SWFAppContext* app_context)
 		max_depth = saved_max;
 		display_list_capacity = saved_cap;
 	}
+	clipIndexEnd(index);
 }
 
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
@@ -3113,6 +3092,14 @@ static u32 g_xform_slot_capacity;       // total slots available
 typedef struct { DisplayObject* obj; u32 original_id; } XformOverride;
 static XformOverride g_xform_overrides[MAX_XFORM_OVERRIDES];
 static int g_xform_override_count;
+// The records of one object: chains of indices + 1, newest first.
+#define XFORM_OVERRIDE_BUCKETS 4096
+static u16 g_xform_override_head[XFORM_OVERRIDE_BUCKETS];
+static u16 g_xform_override_next[MAX_XFORM_OVERRIDES];
+static size_t xform_override_bucket(const DisplayObject* obj)
+{
+	return (size_t)(((uint64_t)(uintptr_t)obj * 0x9E3779B97F4A7C15ull) >> 52);
+}
 
 // ---------------------------------------------------------------------------
 // AVM1 MovieClip.scrollRect — per-frame crop-slot side table
@@ -3200,9 +3187,12 @@ static int avm1_scroll_rect_for_entry(const DisplayObject* obj, Avm1ScrollRect* 
 	return 0;
 }
 
+static int g_attached_entry_open;   // 1 = open, 2 = chains made: attached_entry_next
 static void xform_overrides_reset(void)
 {
+	memset(g_xform_override_head, 0, sizeof(g_xform_override_head));
 	g_xform_override_count = 0;
+	g_attached_entry_open = 1;
 	// Same reset points as the dynamic xform pool (tagShowFrame /
 	// tagRerenderFrame): the recorded slots are indices INTO that pool.
 	scroll_crops_reset();
@@ -3214,7 +3204,9 @@ static void xform_overrides_push(DisplayObject* obj, u32 original_id)
 	{
 		g_xform_overrides[g_xform_override_count].obj = obj;
 		g_xform_overrides[g_xform_override_count].original_id = original_id;
-		g_xform_override_count++;
+		u16* head = &g_xform_override_head[xform_override_bucket(obj)];
+		g_xform_override_next[g_xform_override_count] = *head;
+		*head = (u16)++g_xform_override_count;
 	}
 }
 
@@ -3222,7 +3214,9 @@ static void xform_overrides_restore(void)
 {
 	for (int i = g_xform_override_count - 1; i >= 0; --i)
 		g_xform_overrides[i].obj->transform_id = g_xform_overrides[i].original_id;
+	memset(g_xform_override_head, 0, sizeof(g_xform_override_head));
 	g_xform_override_count = 0;
+	g_attached_entry_open = 0;
 }
 
 // Save/restore stack for per-instance static-text glyph transform bases.
@@ -3266,11 +3260,10 @@ static void text_glyph_overrides_restore(void)
 u32 ng_get_original_transform_id(DisplayObject* obj)
 {
 	if (obj == NULL) return 0;
-	for (int i = 0; i < g_xform_override_count; i++) {
-		if (g_xform_overrides[i].obj == obj)
-			return g_xform_overrides[i].original_id;
-	}
-	return obj->transform_id;
+	u32 id = obj->transform_id;   // the oldest record, if any, has the original
+	for (int i = g_xform_override_head[xform_override_bucket(obj)]; i != 0; i = g_xform_override_next[i - 1])
+		if (g_xform_overrides[i - 1].obj == obj) id = g_xform_overrides[i - 1].original_id;
+	return id;
 }
 
 // ---------------------------------------------------------------------------
@@ -3693,6 +3686,56 @@ static void build_cxform_from_obj(float out[20], const DisplayObject* obj)
 	out[19] = (float)(obj->cx_ab / 255.0);
 }
 
+// The entry that stands for an attached clip in its parent's display list, or NULL.
+static DisplayObject* attached_entry_of(const MovieClip* mc)
+{
+	if (mc == NULL || mc->display_obj == NULL) return NULL;
+	if (mc->parent == NULL || mc->parent->display_obj == NULL) return NULL;
+	DisplayObject* pdobj = (DisplayObject*)mc->parent->display_obj;
+	if (pdobj->sprite_display_list == NULL) return NULL;
+	size_t target_d = (size_t)(mc->depth + 16384);
+	if (target_d >= pdobj->sprite_dl_capacity) return NULL;
+	DisplayObject* e = &pdobj->sprite_display_list[target_d];
+	// Attached MCs have a STANDALONE display_obj (allocated in
+	// ng_attachMovie). The parent's sprite_display_list entry is a SEPARATE
+	// allocation. If they were equal this would be a timeline-placed child,
+	// not attached.
+	return (DisplayObject*)mc->display_obj == e ? NULL : e;
+}
+
+// Next slot after `i` whose clip may have attached_entry_of == obj. Between
+// xform_overrides_reset and _restore (one rendered frame: no list is built,
+// moved or freed) it follows chains made at the first question; clips that
+// change in that time (g_clip_links_gen) have them made again.
+#define ATTACHED_ENTRY_BUCKETS 4096
+static int attached_entry_next(const DisplayObject* obj, int i)
+{
+	extern MovieClip* child_mc_cache[];
+	extern int child_mc_count;
+	static u16 head[ATTACHED_ENTRY_BUCKETS], next[MAX_CHILD_MOVIECLIPS];   // slot + 1
+	static u32 gen;
+	if (!g_attached_entry_open) return i + 1 < child_mc_count ? i + 1 : -1;
+	if (g_attached_entry_open == 1 || gen != g_clip_links_gen) {
+		memset(head, 0, sizeof(head));
+		for (int k = child_mc_count - 1; k >= 0; k--) {
+			const DisplayObject* e = attached_entry_of(child_mc_cache[k]);
+			if (e == NULL) continue;
+			const size_t b = xform_override_bucket(e);
+			next[k] = head[b];
+			head[b] = (u16)(k + 1);
+		}
+		gen = g_clip_links_gen;
+		g_attached_entry_open = 2;
+	}
+	int r = head[xform_override_bucket(obj)];
+	while (r != 0 && r - 1 <= i) r = next[r - 1];
+#ifdef SWF_CLIP_INDEX_VERIFY
+	for (int k = i + 1; k < (r ? r - 1 : child_mc_count); k++)
+		if (attached_entry_of(child_mc_cache[k]) == obj) { fprintf(stderr, "attached entry missed slot %d\n", k); abort(); }
+#endif
+	return r - 1;
+}
+
 // ---------------------------------------------------------------------------
 // Helper 2: Recursive transform composition for sprite/button children
 // ---------------------------------------------------------------------------
@@ -3715,21 +3758,9 @@ static int build_attached_mc_local_xform(DisplayObject* obj, float out[16],
 	if (out_mc) *out_mc = NULL;
 	if (obj == NULL || obj->instance_name == NULL) return 0;
 	extern MovieClip* child_mc_cache[];
-	extern int child_mc_count;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = attached_entry_next(obj, -1); i >= 0; i = attached_entry_next(obj, i)) {
 		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc->display_obj == NULL) continue;
-		// Attached MCs have a STANDALONE display_obj (allocated in
-		// ng_attachMovie). The parent's sprite_display_list entry (which is
-		// what `obj` is) is a SEPARATE allocation. If they were equal this
-		// would be a timeline-placed child, not attached.
-		if ((DisplayObject*)mc->display_obj == obj) continue;
-		if (mc->parent == NULL || mc->parent->display_obj == NULL) continue;
-		DisplayObject* pdobj = (DisplayObject*)mc->parent->display_obj;
-		if (pdobj->sprite_display_list == NULL) continue;
-		size_t target_d = (size_t)(mc->depth + 16384);
-		if (target_d >= pdobj->sprite_dl_capacity) continue;
-		if (&pdobj->sprite_display_list[target_d] != obj) continue;
+		if (attached_entry_of(mc) != obj) continue;
 		// Match found — build local from mc's AS-state.
 		out[0]  = 1.0f; out[1]  = 0.0f; out[2]  = 0.0f; out[3]  = 0.0f;
 		out[4]  = 0.0f; out[5]  = 1.0f; out[6]  = 0.0f; out[7]  = 0.0f;
@@ -4867,8 +4898,7 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 			attached_xform[8]  = 0.0f; attached_xform[9]  = 0.0f; attached_xform[10] = 1.0f; attached_xform[11] = 0.0f;
 			attached_xform[12] = 0.0f; attached_xform[13] = 0.0f; attached_xform[14] = 0.0f; attached_xform[15] = 1.0f;
 			extern MovieClip* child_mc_cache[];
-			extern int child_mc_count;
-			for (int _ci = 0; _ci < child_mc_count; _ci++) {
+			for (int _ci = clipEntryNext(obj, -1); _ci >= 0; _ci = clipEntryNext(obj, _ci)) {
 				MovieClip* _nmc = child_mc_cache[_ci];
 				if (_nmc == NULL || _nmc->depth == INT_MIN) continue;
 				if ((DisplayObject*)_nmc->display_obj != obj) continue;
@@ -4898,8 +4928,7 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 			// transform tables that hit tests read are untouched.
 			if (obj->instance_name != NULL) {
 				extern MovieClip* child_mc_cache[];
-				extern int child_mc_count;
-				for (int _ci = 0; _ci < child_mc_count; _ci++) {
+				for (int _ci = clipEntryNext(obj, -1); _ci >= 0; _ci = clipEntryNext(obj, _ci)) {
 					MovieClip* _nmc = child_mc_cache[_ci];
 					if (_nmc == NULL || _nmc->depth == INT_MIN) continue;
 					if ((DisplayObject*)_nmc->display_obj != obj) continue;
@@ -7188,8 +7217,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				// known. Safe to set unconditionally: in graphics-native this just
 				// overwrites with the same value process_sprite_needs_init already set.
 				if (sprite_mc != NULL && sprite_mc->display_obj == NULL) {
-					sprite_mc->display_obj = (void*)obj;
-					clipIndexClipLinked(sprite_mc);
+					mcSetDisplayObj(sprite_mc, obj);
 				}
 
 				// Ruffle's mouse_pick_avm1 returns the topmost button-mode MC
@@ -8031,30 +8059,7 @@ static void dispatch_enterframe_clip_actions_recursive(SWFAppContext* app_contex
 	size_t dec_depths[DEC_SORT_CAP];
 	size_t dec_seq[DEC_SORT_CAP];
 	size_t dec_n = 0;
-	int dec_use_sorted = 1;
-	{
-		for (size_t d = 0; d <= dl_max; d++) {
-			if (dl[d].char_id == 0) continue;
-			if (dec_n >= DEC_SORT_CAP) { dec_use_sorted = 0; dec_n = 0; break; }
-			dec_depths[dec_n] = d;
-			dec_seq[dec_n] = dl[d].place_seq;
-			dec_n++;
-		}
-	}
-	if (dec_use_sorted) {
-		for (size_t k = 1; k < dec_n; k++) {
-			size_t key_d = dec_depths[k];
-			size_t key_s = dec_seq[k];
-			long b = (long)k - 1;
-			while (b >= 0 && dec_seq[b] < key_s) {
-				dec_depths[b+1] = dec_depths[b];
-				dec_seq[b+1] = dec_seq[b];
-				b--;
-			}
-			dec_depths[b+1] = key_d;
-			dec_seq[b+1] = key_s;
-		}
-	}
+	const int dec_use_sorted = depths_newest_first(dl, 0, dl_max, dec_depths, dec_seq, DEC_SORT_CAP, &dec_n);
 
 	size_t dec_iter_n = dec_use_sorted ? dec_n : (dl_max + 1);
 	for (size_t dec_iter = 0; dec_iter < dec_iter_n; dec_iter++)
@@ -8295,11 +8300,18 @@ static void dispatch_enterframe_clip_actions_impl(SWFAppContext* app_context,
 		return;
 	}
 
-	// Insertion sort by place_seq DESC (most-recently-placed first).
+	// Insertion sort by place_seq DESC (most-recently-placed first), equal ones in
+	// gathering order. The entries come mostly oldest first: turned round, they
+	// are nearly sorted.
+	for (size_t lo = 0; lo + 1 < n - lo; lo++) {
+		ClipEFEntry t = entries[lo];
+		entries[lo] = entries[n - 1 - lo];
+		entries[n - 1 - lo] = t;
+	}
 	for (size_t k = 1; k < n; k++) {
 		ClipEFEntry key = entries[k];
 		long b = (long)k - 1;
-		while (b >= 0 && entries[b].place_seq < key.place_seq) {
+		while (b >= 0 && entries[b].place_seq <= key.place_seq) {
 			entries[b+1] = entries[b];
 			b--;
 		}
@@ -8411,7 +8423,7 @@ static void ng_link_attached_named_children(SWFAppContext* app_context)
 			if (co->char_id == 0 || co->instance_name == NULL) continue;
 			MovieClip* cmc = actionFindOrCreateMovieClip(app_context, co->instance_name, mc);
 			if (cmc != NULL && cmc->display_obj == NULL)
-				cmc->display_obj = co;
+				mcSetDisplayObj(cmc, co);
 		}
 	}
 }
@@ -11859,6 +11871,27 @@ static int attached_parent_dl_index(MovieClip* mc)
 	if (p < lo || p >= hi) return -1;
 	return (int)(pd - display_list);
 }
+
+// Next slot after `i` that can hold a child of a clip whose display_obj is `e`.
+static int entry_child_next(const DisplayObject* e, int i)
+{
+	extern MovieClip* child_mc_cache[];
+	extern int child_mc_count;
+	if (!clipParentsCached()) return i + 1 < child_mc_count ? i + 1 : -1;
+	int r = -1;
+	for (int p = clipEntryNext(e, -1); p >= 0; p = clipEntryNext(e, p)) {
+		if (child_mc_cache[p]->display_obj != (const void*) e) continue;
+		const int c = clipChildNext(child_mc_cache[p], i);
+		if (c >= 0 && (r < 0 || c < r)) r = c;
+	}
+#ifdef SWF_CLIP_INDEX_VERIFY
+	for (int k = i + 1; k < (r < 0 ? child_mc_count : r); k++)
+		if (child_mc_cache[k] != NULL && attached_parent_dl_index(child_mc_cache[k]) == (int)(e - display_list)) {
+			fprintf(stderr, "entry child missed slot %d\n", k); abort();
+		}
+#endif
+	return r;
+}
 #endif
 
 // Render one attached (child_mc_cache) MovieClip's sprite content under its
@@ -12813,8 +12846,7 @@ void tagShowFrame(SWFAppContext* app_context)
 		// this interleave is browser-WASM-only.
 		{
 			extern MovieClip* child_mc_cache[];
-			extern int child_mc_count;
-			for (int ci = 0; ci < child_mc_count; ci++) {
+			for (int ci = entry_child_next(obj, -1); ci >= 0; ci = entry_child_next(obj, ci)) {
 				MovieClip* cm = child_mc_cache[ci];
 				if (cm == NULL || cm->depth == INT_MIN) continue;
 				if (attached_parent_dl_index(cm) == (int)i)
@@ -13924,7 +13956,7 @@ static void fire_eager_constructors(SWFAppContext* app_context, DisplayObject* d
 			mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
 			if (mc != NULL)
 			{
-				mc->display_obj = (void*)obj;
+				mcSetDisplayObj(mc, obj);
 				actionSetupRegisteredClassPrototype(app_context, exp, mc);
 				actionInvokeRegisteredClassConstructor(app_context, exp, mc);
 				obj->constructor_invoked = 1;
@@ -14314,7 +14346,7 @@ static void aq_dispatch_register_ctor(SWFAppContext* app_context, void* user)
 		// continue` guard and keeps register_and_init_order idempotent.
 		extern void actionInvokeRegisteredClassConstructor(SWFAppContext*, const char*, MovieClip*);
 		extern void actionSetupRegisteredClassPrototype(SWFAppContext*, const char*, MovieClip*);
-		prc->mc->display_obj = (void*)prc->display_obj;
+		mcSetDisplayObj(prc->mc, prc->display_obj);
 		actionSetupRegisteredClassPrototype(app_context, prc->export_name, prc->mc);
 		actionInvokeRegisteredClassConstructor(app_context, prc->export_name, prc->mc);
 		// The ctor can grow (move) the display list holding this entry.
@@ -14679,13 +14711,12 @@ static void ng_place_under_restore(SWFAppContext* app_context, size_t depth,
 			        || strcmp(under->instance_name, parked->instance_name) != 0))
 			{
 				extern MovieClip* child_mc_cache[];
-				extern int child_mc_count;
-				for (int ci = 0; ci < child_mc_count; ci++) {
+				for (int ci = clipEntryNext(slot, -1); ci >= 0; ci = clipEntryNext(slot, ci)) {
 					MovieClip* m = child_mc_cache[ci];
 					if (m == NULL || m->depth == INT_MIN) continue;
 					if (m->display_obj != (void*) slot) continue;
 					if (strcmp(m->name, under->instance_name) != 0) continue;
-					m->display_obj = (void*) under;
+					mcSetDisplayObj(m, under);
 				}
 			}
 		}
@@ -15631,7 +15662,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 						display_list[depth].instance_name, parent_for_btn);
 					if (button_mc) {
 						button_mc->is_button_mc = 1;
-						button_mc->display_obj = (void*)&display_list[depth];
+						mcSetDisplayObj(button_mc, &display_list[depth]);
 					}
 				}
 
@@ -16190,7 +16221,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 						display_list[depth].instance_name, parent_for_btn);
 					if (button_mc) {
 						button_mc->is_button_mc = 1;
-						button_mc->display_obj = (void*)&display_list[depth];
+						mcSetDisplayObj(button_mc, &display_list[depth]);
 					}
 				}
 
@@ -16529,13 +16560,16 @@ void ng_spriteDLRealloc(SWFAppContext* app_context, DisplayObject** base_io,
 	size_t old_bytes = old_cap * sizeof(DisplayObject);
 
 	// --- Class A: pointers to entries inside the moved buffer ---
-	for (int i = 0; i < child_mc_count; i++) {
-		MovieClip* m = child_mc_cache[i];
+	int in_n;
+	int* in = clipSlotsInList(old_base, old_cap, &in_n);
+	for (int k = 0; k < (in_n >= 0 ? in_n : child_mc_count); k++) {
+		MovieClip* m = child_mc_cache[in_n >= 0 ? in[k] : k];
 		if (m != NULL && m->display_obj != NULL)
-			m->display_obj = dlr_rebase_ptr(m->display_obj);
+			mcSetDisplayObj(m, dlr_rebase_ptr(m->display_obj));
 	}
+	free(in);
 	if (root_movieclip.display_obj != NULL)
-		root_movieclip.display_obj = dlr_rebase_ptr(root_movieclip.display_obj);
+		mcSetDisplayObj(&root_movieclip, dlr_rebase_ptr(root_movieclip.display_obj));
 	g_current_sprite_obj =
 		(DisplayObject*)dlr_rebase_ptr((void*)g_current_sprite_obj);
 	actionQueueGcForEach(dlr_rebase_queue_cb);
@@ -16643,7 +16677,7 @@ static void scrub_mc_display_obj_in_range(DisplayObject* base, size_t cap)
 		if (m == NULL || m->display_obj == NULL) continue;
 		uintptr_t p = (uintptr_t)m->display_obj;
 		if (p >= lo && p < hi) {
-			m->display_obj = NULL;
+			mcSetDisplayObj(m, NULL);
 			continue;
 		}
 		DisplayObject* dobj = (DisplayObject*)m->display_obj;
@@ -16992,8 +17026,10 @@ static void clear_display_entry(SWFAppContext* app_context, size_t depth)
 		uintptr_t freed_hi = freed_lo + freed_cap * sizeof(DisplayObject);
 		extern MovieClip* child_mc_cache[];
 		extern int child_mc_count;
-		for (int ci = 0; ci < child_mc_count; ci++) {
-			MovieClip* leaked = child_mc_cache[ci];
+		int in_n;
+		int* in = clipSlotsInList(freed_dl, freed_cap, &in_n);
+		for (int k = 0; k < (in_n >= 0 ? in_n : child_mc_count); k++) {
+			MovieClip* leaked = child_mc_cache[in_n >= 0 ? in[k] : k];
 			if (leaked == NULL || leaked->depth == INT_MIN) continue;
 			uintptr_t dobj_p = (uintptr_t)leaked->display_obj;
 			if (dobj_p >= freed_lo && dobj_p < freed_hi) {
@@ -17001,6 +17037,7 @@ static void clear_display_entry(SWFAppContext* app_context, size_t depth)
 				actionInvalidateCachedMovieClipDirect(app_context, leaked);
 			}
 		}
+		free(in);
 		ng_freeSpriteDL(app_context, display_list[depth].sprite_display_list,
 		                display_list[depth].sprite_dl_capacity);
 		display_list[depth].sprite_display_list = NULL;
@@ -17019,9 +17056,8 @@ static void clear_display_entry(SWFAppContext* app_context, size_t depth)
 	if (display_list[depth].ng_under != NULL)
 	{
 		extern MovieClip* child_mc_cache[];
-		extern int child_mc_count;
 		for (DisplayObject* u = display_list[depth].ng_under; u != NULL; u = u->ng_under)
-			for (int ci = 0; ci < child_mc_count; ci++) {
+			for (int ci = clipEntryNext(u, -1); ci >= 0; ci = clipEntryNext(u, ci)) {
 				MovieClip* m = child_mc_cache[ci];
 				if (m != NULL && m->depth != INT_MIN && m->display_obj == (void*) u)
 					actionInvalidateCachedMovieClipDirect(app_context, m);
@@ -17081,11 +17117,9 @@ extern void actionInvalidateCachedMovieClipDirect(SWFAppContext* app_context, Mo
 static void invalidate_descendants_of_mc(SWFAppContext* app_context, MovieClip* parent)
 {
 	extern MovieClip* child_mc_cache[];
-	extern int child_mc_count;
 	if (parent == NULL) return;
-	// Iterate child_mc_cache for direct children of `parent`, recursing into
-	// each. O(N²) worst case but N is small for typical SWFs.
-	for (int i = 0; i < child_mc_count; i++) {
+	// The direct children of `parent`, recursing into each.
+	for (int i = clipChildNext(parent, -1); i >= 0; i = clipChildNext(parent, i)) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
 		if (mc->parent != parent) continue;
@@ -17103,7 +17137,7 @@ static void invalidate_mc_for_dl_entry(SWFAppContext* app_context, DisplayObject
 	extern MovieClip* child_mc_cache[];
 	extern int child_mc_count;
 	if (obj == NULL) return;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = clipEntryNext(obj, -1); i >= 0; i = clipEntryNext(obj, i)) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
 		if (mc->display_obj != (void*)obj) continue;
