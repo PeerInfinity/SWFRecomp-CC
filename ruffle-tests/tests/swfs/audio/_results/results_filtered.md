@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-25 22:30 UTC
+**Date**: 2026-12-25 23:33 UTC
 
-**Git SHA**: `0d31a7b947`
+**Git SHA**: `e9ecbed1fb`
 
-**Run Duration**: 0m 9s
+**Run Duration**: 0m 8s
 
 **Filtered**: 0 tests ignored out of 5 available
 
@@ -31,10 +31,10 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `g711` | 6 | 2.3s |  |
-| 2 | `g711_event_alaw` | 0 | 0.6s |  |
-| 3 | `g711_event_mulaw` | 0 | 0.8s |  |
-| 4 | `stream_incomplete_loop` | 0 | 1.7s |  |
+| 1 | `g711` | 6 | 3.4s |  |
+| 2 | `g711_event_alaw` | 0 | 0.9s |  |
+| 3 | `g711_event_mulaw` | 0 | 0.6s |  |
+| 4 | `stream_incomplete_loop` | 0 | 1.0s |  |
 
 ## Near-Passing Tests
 
