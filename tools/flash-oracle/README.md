@@ -271,5 +271,5 @@ at 1:1 from its frame 1. The Windows projector (no X tree) is released after a f
 - `run_trace.py`, `run_image.py`, `validate_images.py`, `sweep_goldens.py`: the CLIs above.
 - `capture/CaptureWrapper.as` + `build.sh` → `CaptureWrapper.swf` (committed, 4.7 KB).
 - `capture/System/PinStub.as` + `build.sh` (MTASC) → `PinStub.swf` (committed): the direct-mode window pin.
-- `xgrab/xgrab.c`: X window tree, root screenshot (PPM), and XTest typing and mouse.
+- `xgrab/xgrab.c`: X window tree, root screenshot (PPM), XTest typing and mouse, and window resizing (`direct_shot.py --window WxH`: a stage scaled by the window, for tests with `viewport_dimensions`; Linux only).
 - `probes/tick_avm1`, `probes/tick_avm2`: the tick-alignment probes (MTASC / mxmlc sources + SWFs).

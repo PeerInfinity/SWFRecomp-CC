@@ -13,10 +13,14 @@ window pin releases. There is no tick alignment here: use it for content that is
 by the time of the grab.
 
     python3 tools/flash-oracle/direct_shot.py <test_dir> -o out.png [--marker TEXT] [--delay 3]
-        [--compare expected.png --tolerance T]
+        [--compare expected.png --tolerance T] [--window WxH]
+
+--window: the projector window is resized to this just before the grab, so the test is scaled
+(Stage.scaleMode stays showAll). For tests with player_options.viewport_dimensions.
 """
 import argparse
 import os
+import subprocess
 import sys
 import time
 
@@ -35,6 +39,7 @@ def main():
     ap.add_argument("--quality", help="default: test.toml with_renderer.quality; reaches an AVM1 root only")
     ap.add_argument("--delay", type=float, default=3.0)
     ap.add_argument("--max-duration", type=float, default=12.0)
+    ap.add_argument("--window", metavar="WxH", help="window size in px (default: the stage size)")
     ap.add_argument("--compare")
     ap.add_argument("--tolerance", type=int, default=0)
     a = ap.parse_args()
@@ -45,9 +50,14 @@ def main():
     swf = os.path.join(d, "test.swf")
     info = flashenv.swf_info(swf)
     w, h = int(round(info["width"])), int(round(info["height"]))
+    window = tuple(int(v) for v in a.window.split("x")) if a.window else None
+    if window:
+        w, h = window
     shots = []
 
     def grab(denv):
+        if window:
+            subprocess.run([flashenv.XGRAB, "--resize", a.window], env=denv, check=True, capture_output=True)
         img, tree = run_image.grab_screen(denv, a.output + ".ppm", settle=1.0)
         shots.append({"image": img, "tree": tree})
 
