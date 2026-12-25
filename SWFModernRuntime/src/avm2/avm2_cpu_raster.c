@@ -126,6 +126,23 @@ static inline uint32_t cpu_blend_over(uint32_t dest, uint32_t src)
 	return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
+// The same for the paint of a vector draw(), in Flash's integers:
+// src + floor(dest * (256 - a) / 256), not the / 255 of the BitmapData copies.
+// 0x80422424 over (160, 145, 145) is (113, 90, 90) in Flash Player 32 at both
+// qualities (from_shumway/acid/acid-bitmap-draw_quality_*); / 255 gives 112.
+static inline uint32_t cpu_paint_over(uint32_t dest, uint32_t src)
+{
+	const uint32_t inv = 256 - ((src >> 24) & 0xFF);
+	uint32_t out = 0;
+	for (int sh = 0; sh < 32; sh += 8)
+	{
+		uint32_t c = ((src >> sh) & 0xFF) + ((((dest >> sh) & 0xFF) * inv) >> 8);
+		if (c > 255) c = 255;
+		out |= c << sh;
+	}
+	return out;
+}
+
 static inline uint32_t f2b(double x)
 {
 	if (x <= 0.0) return 0;
@@ -454,9 +471,9 @@ static uint32_t grad_sample_ramp(const uint8_t* ramp, double t, uint32_t style, 
 // ---------------------------------------------------------------------------
 // 4x-sample anti-aliasing for BitmapData.draw().
 //
-// Flash anti-aliases a vector draw() even at stage quality LOW (the
-// from_shumway/acid/acid-bitmap-draw_quality_{high,low} goldens are
-// md5-identical, and Ruffle marks `_low` known_failure for exactly this).
+// Used by draw() at every stage quality but LOW (AVM2_CPU_DRAW_AA). The
+// from_shumway/acid/acid-bitmap-draw_quality_low golden, once taken as proof of
+// antialiasing at LOW, is a HIGH recording: Flash Player 32 at LOW differs from it.
 // Ruffle's draw() goes through its GPU pipeline at 4x MSAA, so this is a CPU
 // MSAA: each entry point (one shape / one Graphics fill or stroke path / one
 // morph) rasterises into a 4-sample plane covering its own bounding box,
@@ -676,7 +693,7 @@ static void raster_tri_aa(RasterCtx* R,
 			uint32_t pm = cpu_premul(straight);
 			uint32_t* q = srow + (size_t) (px - ox) * 4;
 			for (int s = 0; s < 4; s++)
-				if (mask & (1 << s)) q[s] = cpu_blend_over(q[s], pm);
+				if (mask & (1 << s)) q[s] = cpu_paint_over(q[s], pm);
 		}
 	}
 }
@@ -767,7 +784,7 @@ static void raster_tri(RasterCtx* R,
 				}
 				straight = sampled;
 			}
-			row[px] = cpu_blend_over(row[px], cpu_premul(straight));
+			row[px] = cpu_paint_over(row[px], cpu_premul(straight));
 		}
 	}
 }
@@ -775,6 +792,55 @@ static void raster_tri(RasterCtx* R,
 // ---------------------------------------------------------------------------
 // Entry point.
 // ---------------------------------------------------------------------------
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1 && !defined(NO_GRAPHICS)
+#define CPU_LOWQ_SCAN 1
+extern int render_webgpu_lowq_draw_path(const float (*path)[3], uint32_t n, int nonzero, double decl_twips,
+                                        uint32_t flags, uint32_t style, const double w[6], int W, int H,
+                                        const int (**rects)[4]);
+extern int render_webgpu_lowq_draw_run(uint32_t vert, uint32_t* run_n, const double w[6], int W, int H,
+                                       const int (**rects)[4]);
+#endif
+
+static struct { const float (*path)[3]; unsigned n, flags, style; int nonzero; double decl; } g_lowq_path;
+
+void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
+                               double decl_twips, unsigned flags, unsigned style)
+{
+	g_lowq_path.path = n ? path : NULL;
+	g_lowq_path.n = n;
+	g_lowq_path.nonzero = nonzero;
+	g_lowq_path.decl = decl_twips;
+	g_lowq_path.flags = flags;
+	g_lowq_path.style = style;
+}
+
+#ifdef CPU_LOWQ_SCAN
+// Paints pixel rects with R; w maps local twips -> target twips.
+static void cpu_lowq_rects(RasterCtx* R, const int (*rects)[4], int n, const double w[6])
+{
+	const double det = w[0] * w[3] - w[1] * w[2];
+	for (int i = 0; i < n; i++)
+	{
+		const double x[4] = { rects[i][0], rects[i][2], rects[i][2], rects[i][0] };
+		const double y[4] = { rects[i][1], rects[i][1], rects[i][3], rects[i][3] };
+		double lx[4], ly[4];
+		for (int j = 0; j < 4; j++)
+		{
+			const double dx = 20.0 * x[j] - w[4], dy = 20.0 * y[j] - w[5];
+			lx[j] = ( w[3] * dx - w[2] * dy) / det;
+			ly[j] = (-w[1] * dx + w[0] * dy) / det;
+		}
+		for (int t = 1; t < 3; t++)
+		{
+			R->sx0 = lx[0]; R->sy0 = ly[0];
+			R->sx1 = lx[t]; R->sy1 = ly[t];
+			R->sx2 = lx[t + 1]; R->sy2 = ly[t + 1];
+			raster_tri(R, x[0], y[0], x[t], y[t], x[t + 1], y[t + 1]);
+		}
+	}
+}
+#endif
+
 void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
                            uint32_t vert_offset, uint32_t vert_count,
                            double wa, double wb, double wc, double wd,
@@ -809,6 +875,20 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 		int is_grad = ((style_type & 0xF0u) == 0x10u);
 		int is_bmp = ((style_type & 0xF0u) == 0x40u);
 		if (style_type != 0x00u && !is_grad && !is_bmp) continue;
+
+#ifdef CPU_LOWQ_SCAN
+		// A LOW draw() paints the whole run that starts here from its path.
+		const double w[6] = { wa, wb, wc, wd, wtx, wty };
+		const int (*rects)[4] = NULL;
+		uint32_t run_n = 0;
+		int rect_n = g_cpu_aa ? -1 : render_webgpu_lowq_draw_run(i0, &run_n, w, W, H, &rects);
+		if (t + run_n > vert_count) rect_n = -1;
+		#define CPU_PAINT() do { \
+			if (rect_n >= 0) { cpu_lowq_rects(&R, rects, rect_n, w); t += run_n - 3; } \
+			else raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2]); } while (0)
+#else
+		#define CPU_PAINT() raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2])
+#endif
 
 		// Shape-local twips vertices.
 		double sx[3], sy[3], dX[3], dY[3];
@@ -875,7 +955,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 					                  R.ia * syx + R.ic * syy, R.ib * syx + R.id * syy);
 				}
 			}
-			raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2]);
+			CPU_PAINT();
 			continue;
 		}
 
@@ -886,7 +966,7 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 			double b = cd[id][2], a = cd[id][3] * node_alpha;
 			R.is_gradient = 0;
 			R.solid_argb = (f2b(a) << 24) | (f2b(r) << 16) | (f2b(g) << 8) | f2b(b);
-			raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2]);
+			CPU_PAINT();
 			continue;
 		}
 
@@ -921,8 +1001,9 @@ void avm2_cpu_raster_shape(uint32_t* buf, int W, int H, int transparent,
 			R.itx = (_ic * _ity - _id * _itx) * _inv;
 			R.ity = (_ib * _itx - _ia * _ity) * _inv;
 		}
-		raster_tri(&R, dX[0], dY[0], dX[1], dY[1], dX[2], dY[2]);
+		CPU_PAINT();
 	}
+	#undef CPU_PAINT
 	cpu_aa_end();
 }
 
@@ -964,6 +1045,23 @@ void avm2_cpu_raster_tris(uint32_t* buf, int W, int H, int transparent,
 		             | (f2b(fill->g) << 8) | f2b(fill->b);
 	}
 
+#ifdef CPU_LOWQ_SCAN
+	if (!g_cpu_aa && g_lowq_path.path != NULL)
+	{
+		const double w[6] = { wa, wb, wc, wd, wtx, wty };
+		const int (*rects)[4] = NULL;
+		const int n = render_webgpu_lowq_draw_path(g_lowq_path.path, g_lowq_path.n, g_lowq_path.nonzero,
+		                                           g_lowq_path.decl, g_lowq_path.flags, g_lowq_path.style,
+		                                           w, W, H, &rects);
+		g_lowq_path.path = NULL;
+		if (n >= 0)
+		{
+			cpu_lowq_rects(&R, rects, n, w);
+			return;
+		}
+	}
+#endif
+	g_lowq_path.path = NULL;
 	if (g_cpu_aa)
 	{
 		double bb[4] = { 1e30, 1e30, -1e30, -1e30 };

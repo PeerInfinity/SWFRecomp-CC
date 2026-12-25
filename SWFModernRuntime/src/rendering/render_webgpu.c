@@ -5226,8 +5226,12 @@ static void lqs_add(int r, double x, int w)
 		lqs_cross = p;
 		lqs_cross_cap = cap;
 	}
+	// An exact half px goes to the even px, but UP in a SWF 5 file: gnash's
+	// place_object_test (SWF 5) and morph_test1 (SWF 6) hold the same text line,
+	// and Flash draws 9 of its pixels differently.
+	extern int g_swf_version;
 	const double f = floor(x), d = x - f;
-	double q = (fabs(d - 0.5) < 1e-7) ? (fmod(f, 2.0) == 0.0 ? f : f + 1.0) : floor(x + 0.5);
+	double q = (fabs(d - 0.5) < 1e-7) ? (g_swf_version > 5 && fmod(f, 2.0) == 0.0 ? f : f + 1.0) : floor(x + 0.5);
 	if (q < lqs_x0) q = lqs_x0;
 	if (q > lqs_x1) q = lqs_x1;
 	LowqCross* c = &lqs_cross[lqs_cross_n++];
@@ -5934,6 +5938,17 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 	double x, y, cx = 0.0, cy = 0.0, first[4] = { 0 }, prev[4] = { 0 }, sx, sy;
 	double lx = x0, ly = y0;
 	int have = 0, any = 0;
+	// The range of a timeline stroke also holds the style records that follow it:
+	// a new style table (6) and its first styles (1, 1.5) and move
+	// (from_shumway/gradientTransform). They are not part of the stroke.
+	for (u32 i = 0; i < n; i++)
+	{
+		const float c = path[i][0];
+		if (c != 0.0f && c != 1.0f && c != 1.5f && c != 6.0f) continue;
+		for (u32 j = i + 1; j < n; j++)
+			if (path[j][0] == 2.0f || path[j][0] == 3.0f || path[j][0] == 4.0f) return 0;
+		n = i;
+	}
 	LQS_ST(x0, y0, x, y);
 	sx = x; sy = y;
 	for (u32 i = 0; i <= n; i++)
@@ -5965,7 +5980,10 @@ static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W
 		if (x == nx && y == ny && !s.curve) continue;
 		double d0[4], d1[4];
 		lqs_dirs(&s, d0, d1);
-		if (have) lqs_join(x, y, prev, d0, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
+		if (have)
+		{
+			if (W != 1 || join != 2) lqs_join(x, y, prev, d0, W, h, join, miter, (style & LQS_FULL_JOIN) != 0);
+		}
 		else memcpy(first, d0, sizeof(first));
 		if (W <= 3) lqs_seg_thin(&s, W);
 		else
@@ -6354,6 +6372,109 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	}
 	*offset = vert_base;
 	*num_verts = o;
+}
+#endif
+
+#if MSAA_SAMPLES == 1
+// BitmapData.draw() at stage quality LOW is not antialiased either (Flash
+// Player 32, avm2/bitmapdata_opaque and avm2/blend_scroll). It is painted on
+// the CPU (avm2_cpu_raster.c), which takes its spans from the same scan. The
+// target's own pixels are the device pixels; w = local twips -> target twips.
+static void lowq_draw_begin(const double w[6], int W, int H, double k[7], double* scale)
+{
+	k[0] = w[0] / 20.0; k[1] = w[2] / 20.0; k[2] = w[4] / 20.0;
+	k[3] = w[1] / 20.0; k[4] = w[3] / 20.0; k[5] = w[5] / 20.0;
+	k[6] = 1.0;
+	*scale = 20.0 * sqrt(((k[0] + k[1]) * (k[0] + k[1]) + (k[3] + k[4]) * (k[3] + k[4])) / 2.0);
+	lqs_cross_n = 0;
+	lqs_span_n = 0;
+	lqs_fail = 0;
+	lqs_x0 = 0; lqs_x1 = W;
+	lqs_y0 = 0; lqs_y1 = H;
+	lqs_strip = 0;   // no strips: with 16 of them, 6 px of avm2/blend_scroll are wrong
+	lqs_stage_o[0] = lqs_stage_o[1] = 0.0;
+}
+
+static int lowq_draw_pen(double w_px)
+{
+	const int W = ((int) floor(4.0 * w_px + 0.5) + 2) / 4;
+	return W < 1 ? 1 : W;
+}
+
+// The rects {x0, y0, x1, y1} of a drawing-API fill (decl_twips < 0) or stroke,
+// arguments as render_webgpu_lowq_{fill,stroke}_path. -1 = keep the triangles.
+int render_webgpu_lowq_draw_path(const float (*path)[3], u32 n, int nonzero, double decl_twips, u32 flags, u32 style,
+                                 const double w[6], int W, int H, const int (**rects)[4])
+{
+	double k[7], scale;
+	if (!lowq_scan_on() || path == NULL || n == 0 || path[0][0] != 5.0f) return -1;
+	lowq_draw_begin(w, W, H, k, &scale);
+	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return -1;
+	int ok;
+	if (decl_twips < 0.0) ok = lqs_path(path, n, -1, 0, k) && lqs_fill(nonzero);
+	else
+	{
+		const u32 f = flags & 6u;
+		double s = scale;
+		if (f == 6u) s = k[6];
+		else if (f == STROKE_FLAG_NO_VSCALE) s = stroke_noscale_axis(20.0 * (k[0] + k[1]));
+		else if (f == STROKE_FLAG_NO_HSCALE) s = stroke_noscale_axis(20.0 * (k[3] + k[4]));
+		ok = lowq_scan_stroke_on()
+		     && lqs_stroke(path, n, path[0][1], path[0][2], lowq_draw_pen(decl_twips * s / 20.0), style, k)
+		     && lqs_fill(1);
+	}
+	if (!ok) return -1;
+	*rects = (const int (*)[4]) lqs_span;
+	return (int) lqs_span_n;
+}
+
+// The same for the timeline fill or stroke run that starts at vertex `vert` of
+// the root movie's shape table; *run_n = its vertex count. -1 = no such run.
+int render_webgpu_lowq_draw_run(u32 vert, u32* run_n, const double w[6], int W, int H, const int (**rects)[4])
+{
+#ifndef DYNAMIC_HOST
+	double k[7], scale;
+	if (!lowq_scan_on() || &fill_run_count == NULL || fill_run_data == NULL || path_data == NULL) return -1;
+	lowq_draw_begin(w, W, H, k, &scale);
+	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return -1;
+	int ok = 0;
+	u32 lo = 0, hi = fill_run_count;
+	while (lo < hi)
+	{
+		const u32 mid = lo + (hi - lo) / 2;
+		if (fill_run_data[mid][0] < vert) lo = mid + 1;
+		else hi = mid;
+	}
+	if (lo < fill_run_count && fill_run_data[lo][0] == vert)
+	{
+		const u32* d = fill_run_data[lo];
+		*run_n = d[1];
+		ok = lqs_path((const float (*)[3]) path_data + d[2], d[3], (int) (d[4] >> 16), d[4] & 0xFFFFu, k) && lqs_fill((int) d[5]);
+	}
+	else if (lowq_scan_stroke_on() && hairline_run_n != 0 && stroke_path_data != NULL)
+	{
+		lo = 0; hi = hairline_run_n;
+		while (lo < hi)
+		{
+			const u32 mid = lo + (hi - lo) / 2;
+			if (hairline_runs[mid][0] < vert) lo = mid + 1;
+			else hi = mid;
+		}
+		if (lo >= hairline_run_n || hairline_runs[lo][0] != vert) return -1;
+		const u32* d = stroke_path_data[lo];
+		*run_n = hairline_runs[lo][1];
+		union { float f; u32 u; } x, y;
+		x.u = d[2]; y.u = d[3];
+		ok = lqs_stroke((const float (*)[3]) path_data + d[0], d[1], x.f, y.f,
+		                lowq_draw_pen(lowq_scan_run_width(lo, k, scale)), d[4], k) && lqs_fill(1);
+	}
+	if (!ok) return -1;
+	*rects = (const int (*)[4]) lqs_span;
+	return (int) lqs_span_n;
+#else
+	(void) vert; (void) run_n; (void) w; (void) W; (void) H; (void) rects;
+	return -1;
+#endif
 }
 #endif
 

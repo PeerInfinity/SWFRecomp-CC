@@ -2366,3 +2366,17 @@ covers exactly the tests named here. The captures are named in `ruffle-tests/fla
   `glow_with_alpha_strength`, `glow_without_composite_source`, `drop_shadow`, `drop_shadow_angles`, `displacement_map`, `blur_size_grows`); `avm2/bitmapdata_applyfilter_blur`.
   The platforms differ mostly in the font of the labels and in how a ramp entry is chosen.
 - **`DefineTextTest` stays as it is**: it would need a change to the test's input, and it is Ruffle's test.
+
+## s32 `BitmapData.draw()` at LOW, `scrollRect` inside a mask, SWF 5 text at LOW (s32 w3-pixel-tail, 2026-12-25)
+
+Captures are FP32; paths are in `SWFRecomp-CC-history:SWFRecompDocs/plans/`. **Decision for all:** match Flash.
+
+- **`draw()` does not anti-alias at stage quality LOW.** This corrects "AVM2 `BitmapData.draw()` at stage quality LOW: Flash anti-aliases, Ruffle does not" above,
+  whose evidence was the golden of `from_shumway/acid/acid-bitmap-draw_quality_low`. That golden is a HIGH recording: FP32 at HIGH equals it exactly, and FP32 at LOW, Linux
+  and Windows alike, is 30,511 px away from it (`session28-fanout-reports/lowq-recapture/provenance-audit/png/from_shumway__acid__acid-bitmap-draw_quality_low__output.low.png`).
+  At LOW, `draw()` uses the stage's LOW rules: whole-px path points, no coverage. The two rows named there, `avm2/bitmapdata_opaque` and `avm2/blend_scroll`, have FP32
+  LOW goldens and agree. An explicit quality given to `drawWithQuality` is used as given. Prune criterion: the golden of `_quality_low` is replaced upstream.
+- **A `scrollRect` on a clip inside a mask does nothing:** it neither moves nor crops that clip (`visual/simple_shapes/scroll_rect_mask`, FP32 LOW; Ruffle applies both).
+  Whether that also holds for the mask clip's own `scrollRect`, or under a timeline mask, is not captured.
+- **SWF 5 text at LOW rounds a half px up;** SWF 6 rounds it to the even px. gnash's `place_object_test` and `shape_test` (SWF 5) and `morph_test1` (SWF 6) draw the same line of
+  text and Flash's pictures of it differ by 9 px (`session27-fanout-reports/golden-provenance/*newstub*`). SWF 7 and later at LOW follow SWF 6 in every golden we have.

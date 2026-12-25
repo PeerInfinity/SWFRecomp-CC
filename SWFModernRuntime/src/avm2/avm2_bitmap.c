@@ -3076,6 +3076,24 @@ static int bd_draw_turned(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Object* 
 	return 1;
 }
 
+// draw() at quality=LOW moves every level of the display list to whole pixels,
+// as the stage does (avm2_lowq_tsnap). n = the child's world matrix (twips), w =
+// its parent's, NULL for the object drawn.
+static void bd_lowq_tsnap(double n[6], const double* w)
+{
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1 && !defined(NO_GRAPHICS)
+	extern int lowq_tsnap_on(void);   // tag.c
+	extern double lowq_tsnap_delta_px(double t, double o, int have_o);
+	const int aa = avm2_cpu_raster_set_aa(0);
+	avm2_cpu_raster_set_aa(aa);
+	if (aa || !lowq_tsnap_on()) return;
+	for (int i = 4; i < 6; i++)
+		n[i] += 20.0 * lowq_tsnap_delta_px(n[i] / 20.0, w != NULL ? w[i] / 20.0 : 0.0, 1);
+#else
+	(void) n; (void) w;
+#endif
+}
+
 static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
                                Avm2Object* obj,
                                double wa, double wb, double wc, double wd,
@@ -3126,6 +3144,7 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 			double n[6] = { wa * sa + wc * sb, wb * sa + wd * sb,
 			                wa * sc + wc * sd, wb * sc + wd * sd,
 			                wa * stx + wc * sty + wtx, wb * stx + wd * sty + wty };
+			bd_lowq_tsnap(n, world);
 			const Avm2W3 saved_w3 = g_bd_w3;
 			if (g_bd_w3.on || sext->is_3d) avm2_draw_3d_child(sext, &g_bd_w3, world, n);
 			bd_draw_shape_walk(ctx, dst, bst, n[0], n[1], n[2], n[3], n[4], n[5],
@@ -3150,6 +3169,7 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		double n[6] = { wa * ca + wc * cb, wb * ca + wd * cb,
 		                wa * cc + wc * cd, wb * cc + wd * cd,
 		                wa * ctx_ + wc * cty + wtx, wb * ctx_ + wd * cty + wty };
+		bd_lowq_tsnap(n, world);
 		const Avm2W3 saved_w3 = g_bd_w3;
 		if (g_bd_w3.on || cext->is_3d) avm2_draw_3d_child(cext, &g_bd_w3, world, n);
 		double calpha = alpha * ((double) cext->alpha_fixed8 / 256.0);
@@ -3410,17 +3430,14 @@ static Avm2Value bd_draw(Avm2Activation* act)
 	// the draw matrix's pixel translation (mtx,mty) is scaled to twips.
 	if (shape_src != NULL)
 	{
-		// Flash anti-aliases vector draw() whatever the stage quality (see
-		// avm2_cpu_raster.c "4x-sample anti-aliasing").
-		// drawWithQuality's 7th arg: an explicit "low" renders aliased (Ruffle
-		// operations::draw honours the passed quality; draw() itself keeps the
-		// s22 Flash AA-at-stage-LOW ruling since it has no quality argument).
-		int draw_aa = 1;
+		// draw() renders at the stage's quality, aliased at LOW;
+		// drawWithQuality's 7th arg names its own.
+		int draw_aa = AVM2_CPU_DRAW_AA;
 		if (arg_present(act, 6) && act->args[6].kind != AVM2_VALUE_NULL)
 		{
 			const Avm2String* qs = avm2_coerce_to_string(ctx, act->args[6]);
 			const char* q = (qs != NULL && qs->utf8 != NULL) ? avm2_string_cstr(ctx, qs) : NULL;
-			if (q != NULL && strcmp(q, "low") == 0) draw_aa = 0;
+			if (q != NULL) draw_aa = strcmp(q, "low") != 0;
 		}
 		int prev_aa = avm2_cpu_raster_set_aa(draw_aa);
 		// s27 w2-draw-cx-text: the draw() colorTransform seeds the walk's
@@ -3441,6 +3458,8 @@ static Avm2Value bd_draw(Avm2Activation* act)
 			g_bd_cx.a[0] = ro; g_bd_cx.a[1] = go;
 			g_bd_cx.a[2] = bo; g_bd_cx.a[3] = ao;
 		}
+		double root[6] = { ma, mb, mc, md, mtx * 20.0, mty * 20.0 };
+		bd_lowq_tsnap(root, NULL);
 		size_t layer_n = (size_t) dst->width * dst->height;
 		uint32_t* layer = (blend_mode != BM_NORMAL)
 			? (uint32_t*) calloc(layer_n ? layer_n : 1, sizeof(uint32_t)) : NULL;
@@ -3453,7 +3472,7 @@ static Avm2Value bd_draw(Avm2Activation* act)
 			ldst.pixels = layer;
 			ldst.transparency = 1;
 			bd_draw_shape_walk(ctx, &ldst, shape_src, ma, mb, mc, md,
-			                   mtx * 20.0, mty * 20.0, 1.0, 0);
+			                   root[4], root[5], 1.0, 0);
 			int opaque_dst = !dst->transparency;
 			for (size_t i = 0; i < layer_n; i++)
 			{
@@ -3468,7 +3487,7 @@ static Avm2Value bd_draw(Avm2Activation* act)
 		}
 		else
 			bd_draw_shape_walk(ctx, dst, shape_src, ma, mb, mc, md,
-			                   mtx * 20.0, mty * 20.0, 1.0, 0);
+			                   root[4], root[5], 1.0, 0);
 		avm2_draw_3d_eye_restore(saved_eye);
 		g_bd_w3 = saved_w3;
 		g_bd_cx = saved_cx;
@@ -5930,7 +5949,7 @@ void avm2_register_bitmap(Avm2Context* ctx)
 	avm2_builtin_add_method(ctx, bd, "lock", bd_noop__mut);
 	avm2_builtin_add_method(ctx, bd, "unlock", bd_noop__mut);
 	avm2_builtin_add_method(ctx, bd, "draw", bd_draw__mut);
-	avm2_builtin_add_method(ctx, bd, "drawWithQuality", bd_draw__mut);  // explicit quality "low" honoured for vector sources; draw() itself keeps the s22 Flash AA-at-LOW ruling
+	avm2_builtin_add_method(ctx, bd, "drawWithQuality", bd_draw__mut);  // its quality is honoured for vector sources
 	avm2_builtin_add_method(ctx, bd, "applyFilter", bd_apply_filter__mut);
 	avm2_builtin_add_method(ctx, bd, "generateFilterRect", bd_generate_filter_rect);
 	avm2_builtin_add_method(ctx, bd, "merge", bd_merge__mut);

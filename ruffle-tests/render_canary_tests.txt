@@ -993,3 +993,10 @@ visual/filters/displacement_map_through_filters     # exact against Flash Player
 # tier=1
 regression/avm2_displacement_modes                  # 24 displacement filters          1 cmp
 regression/lowq_pen_ties                            # static text pens at .5, LOW      1 cmp
+# s32 w3-pixel-tail: LOW draw(), scrollRect in a mask, LOW text ties, a stroke before a new style table.
+# tier=1
+avm2/blend_scroll                                   # cpu_lowq_rects                1 cmp
+from_shumway/acid/acid-bitmap-draw_quality_low      # cpu_lowq_rects, bd_lowq_tsnap 1 cmp
+visual/simple_shapes/scroll_rect_mask               # avm1_scroll_rect_for_entry    1 cmp
+from_gnash/misc-ming.all/place_object_test          # lqs_add, SWF 5 ties           1 cmp
+from_shumway/gradientTransform                      # lqs_stroke range              1 cmp

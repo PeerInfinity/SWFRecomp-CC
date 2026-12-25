@@ -11035,6 +11035,13 @@ static Avm2GraphicsExt* gfx_node_ext(Avm2Context* ctx, Avm2Object* obj)
 	return (Avm2GraphicsExt*) ext->graphics_obj->native_ext;
 }
 
+// The `style` word of renderer_lowq_stroke_path for a path's stroke.
+static uint32_t gfx_lowq_stroke_style(const Avm2GfxPath* p)
+{
+	return p->lcaps * 5u | (p->ljoints == 1 ? 2u : p->ljoints == 2 ? 1u : 0u) << 4
+	       | (uint32_t) ((p->lmiter > 0.0f ? p->lmiter > 255.0f ? 255.0f : p->lmiter : 3.0f) * 256.0f) << 16;
+}
+
 // CPU-composite a node's recorded Graphics geometry into a premultiplied-ARGB
 // target (`w*` = shape-local twips -> target twips). Fills then strokes, back to
 // front, mirroring the WGSL/GPU order. Used by avm2_cpu_walk (headless dump) and
@@ -11053,6 +11060,7 @@ void avm2_graphics_cpu_composite(Avm2Context* ctx, Avm2Object* obj,
 		if (p->fill_kind != 0 && p->fill_vert_count >= 3)
 		{
 			Avm2GfxFill f; gfx_fill_from_path(p, &f);
+			avm2_cpu_raster_lowq_path((const float (*)[3]) p->raw.v, p->raw.n, p->winding, -1.0, 0, 0);
 			avm2_cpu_raster_tris(buf, W, H, transparent, p->fill_verts,
 			                     p->fill_vert_count, &f, wa, wb, wc, wd,
 			                     wtx, wty, alpha);
@@ -11075,6 +11083,8 @@ void avm2_graphics_cpu_composite(Avm2Context* ctx, Avm2Object* obj,
 				sf.kind = 1; sf.r = p->lr; sf.g = p->lg;
 				sf.b = p->lb; sf.a = p->la;
 			}
+			avm2_cpu_raster_lowq_path((const float (*)[3]) p->raw.v, p->raw.n, 1, p->ldecl_twips, p->lflags,
+			                          gfx_lowq_stroke_style(p));
 			avm2_cpu_raster_tris(buf, W, H, transparent, p->line_verts,
 			                     p->line_vert_count, &sf, wa, wb, wc, wd,
 			                     wtx, wty, alpha);
@@ -21822,8 +21832,7 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 				// LOW scans a holed outline (stroke_outline.h) from its path too.
 				renderer_lowq_stroke_path(context, (const float (*)[3]) p->raw.v, p->raw.n,
 				                          p->ldecl_twips, p->lflags,
-				                          p->lcaps * 5u | (p->ljoints == 1 ? 2u : p->ljoints == 2 ? 1u : 0u) << 4
-				                          | (uint32_t) ((p->lmiter > 0.0f ? p->lmiter > 255.0f ? 255.0f : p->lmiter : 3.0f) * 256.0f) << 16,
+				                          gfx_lowq_stroke_style(p),
 				                          ln);
 			}
 			// The stroke's own fill style (lineGradientStyle / lineBitmapStyle

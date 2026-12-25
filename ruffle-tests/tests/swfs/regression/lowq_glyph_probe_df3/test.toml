@@ -10,9 +10,10 @@ num_ticks = 1
 # s30 w2-lowq-land: 15921 at master; 9024 with the field-local pen rule.
 # s31 w3-low-residues: 1224 channels with the LOW scan (render_webgpu.c lowq_scan);
 # the budget was 9024.
+# s32 w3-pixel-tail: 84 (outlines round from their pen); the budget was 1240.
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 1240
+max_outliers = 100
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

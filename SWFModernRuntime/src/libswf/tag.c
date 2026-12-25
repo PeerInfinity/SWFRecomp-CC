@@ -3134,7 +3134,15 @@ static int avm1_scroll_rect_for_entry(const DisplayObject* obj, Avm1ScrollRect* 
 	Avm1ScrollRect rects[AVM1_SCROLL_RECT_PAINT_MAX];
 	int n = actionAvm1GetScrollRects(mcs, rects, AVM1_SCROLL_RECT_PAINT_MAX);
 	for (int i = 0; i < n; i++) {
-		if (!avm1_mc_owns_entry((const MovieClip*)mcs[i], obj)) continue;
+		const MovieClip* mc = (const MovieClip*) mcs[i];
+		if (!avm1_mc_owns_entry(mc, obj)) continue;
+		// Inside a setMask mask Flash neither moves nor crops the clip
+		// (visual/simple_shapes/scroll_rect_mask: FP32 draws the mask's child
+		// at its own place, 10 px from where its scrollRect would put it).
+		// The mask's own scrollRect is not covered by that capture.
+		int up = 0;
+		for (const MovieClip* m = mc->parent; m != NULL && up < 256; m = m->parent, up++)
+			if (m->is_mask) return 0;
 		*out = rects[i];
 		return 1;
 	}
@@ -9454,8 +9462,8 @@ static void tf_low_glyph_soup(size_t global_idx, float px_per_em, size_t* off, s
 // morph_test1's text line: 0 wrong pixels). SWF_LOWQ_SCAN_GLYPH=0 off.
 static void tf_low_glyph_path(size_t global_idx, float scale, float x, float y, size_t verts)
 {
-	const float m[6] = { scale, 0.0f, 0.0f, scale, x, y };
-	lowq_glyph_path(global_idx, m, NULL, NULL, -1, verts);
+	const float m[6] = { scale, 0.0f, 0.0f, scale, x, y }, pen[2] = { x, y }, origin[2] = { 0.0f, 0.0f };
+	lowq_glyph_path(global_idx, m, pen, origin, -1, verts);
 }
 #endif
 static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,

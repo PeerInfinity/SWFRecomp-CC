@@ -17596,12 +17596,12 @@ static ActionVar bitmapDataDraw(SWFAppContext* app_context, ActionVar* args, u32
             }
         }
 
-        // The timeline arm's CPU raster anti-aliases like AVM2 bd_draw (Flash
-        // AAs vector draw() whatever the stage quality). The setMask stencil
+        // The timeline arm's CPU raster anti-aliases like AVM2 bd_draw (not at
+        // stage quality LOW). The setMask stencil
         // pass above stays aliased (a binary mask), as do the Drawing-API
         // RASTER_TRI paths, which do not go through avm2_cpu_raster. (AA on vs
         // off is md5-identical on every graded AVM1 draw() row, s26.)
-        int bd1_prev_aa = avm2_cpu_raster_set_aa(1);
+        int bd1_prev_aa = avm2_cpu_raster_set_aa(AVM2_CPU_DRAW_AA);
         rasterizeMovieClipToBitmap(dest_bmp, src_mc, ma, mb, mcc, md, mtx, mty,
                                    dx0, dy0, dx1, dy1,
                                    stencil_buf, 0, NULL, cx_ptr);

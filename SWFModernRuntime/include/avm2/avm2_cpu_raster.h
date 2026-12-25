@@ -29,6 +29,21 @@
 // Returns the previous setting.
 int avm2_cpu_raster_set_aa(int on);
 
+// What draw() of a vector source passes to it. Flash draws at the stage's
+// quality: not antialiased at LOW (avm2/bitmapdata_opaque, avm2/blend_scroll).
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+#define AVM2_CPU_DRAW_AA 0
+#else
+#define AVM2_CPU_DRAW_AA 1
+#endif
+
+// quality=LOW, inside such a draw() only: LOW scan-converts paths, it does not
+// rasterise triangles (render_webgpu.c lowq_scan). The path the next
+// avm2_cpu_raster_tris call holds, arguments as renderer_lowq_*_path
+// (decl_twips < 0 = a fill). A no-op at other qualities and without graphics.
+void avm2_cpu_raster_lowq_path(const float (*path)[3], unsigned n, int nonzero,
+                               double decl_twips, unsigned flags, unsigned style);
+
 // AVM2 builds only (defined under SWF_AVM2): embedded bitmap `i` as straight
 // RGBA (inflated once and cached); NULL if absent or undecodable.
 const uint8_t* avm2_cpu_raster_embedded_rgba(uint32_t i, uint32_t* out_w, uint32_t* out_h);
