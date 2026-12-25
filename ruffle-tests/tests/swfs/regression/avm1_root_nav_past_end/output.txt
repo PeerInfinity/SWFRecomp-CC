@@ -1,0 +1,83 @@
+frame 1
+tick 1 in 2
+frame 2
+tick 2 in 3
+frame 3
+tick 3 in 4
+frame 4
+tick 4 in 5
+frame 5
+tick 5 in 1
+frame 1
+tick 6 in 2
+-> prevFrame 
+now 1
+frame 2
+frame 1
+tick 7 in 1
+tick 8 in 1
+tick 9 in 1
+-> play 
+now 1
+tick 10 in 2
+frame 2
+tick 11 in 3
+frame 3
+tick 12 in 4
+frame 4
+tick 13 in 5
+-> nextFrame 
+now 5
+frame 5
+tick 14 in 5
+tick 15 in 5
+tick 16 in 5
+-> play 
+now 5
+tick 17 in 1
+-> prevFrame 
+now 1
+frame 1
+tick 18 in 1
+tick 19 in 1
+tick 20 in 1
+-> gotoAndPlay 5
+now 5
+frame 5
+tick 21 in 1
+-> nextFrame 
+now 2
+frame 1
+frame 2
+tick 22 in 2
+tick 23 in 2
+tick 24 in 2
+tick 25 in 2
+tick 26 in 2
+tick 27 in 2
+tick 28 in 2
+tick 29 in 2
+tick 30 in 2
+tick 31 in 2
+tick 32 in 2
+tick 33 in 2
+tick 34 in 2
+tick 35 in 2
+tick 36 in 2
+tick 37 in 2
+tick 38 in 2
+tick 39 in 2
+tick 40 in 2
+tick 41 in 2
+tick 42 in 2
+tick 43 in 2
+tick 44 in 2
+tick 45 in 2
+tick 46 in 2
+tick 47 in 2
+tick 48 in 2
+tick 49 in 2
+tick 50 in 2
+tick 51 in 2
+tick 52 in 2
+tick 53 in 2

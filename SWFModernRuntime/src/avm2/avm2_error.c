@@ -783,11 +783,9 @@ _Noreturn void avm2_throw_null_or_undefined(Avm2Context* ctx, Avm2Value v,
 	const char* base = (v.kind == AVM2_VALUE_UNDEFINED)
 		? "Error #1010: A term is undefined and has no properties."
 		: "Error #1009: Cannot access a property or method of a null object reference.";
-	if (name != NULL && name_len > 0)
-	{
-		avm2_throw_error(ctx, ctx->builtins.type_error_class,
-		                 "%s (accessing field: %.*s)", base, (int) name_len, name);
-	}
+	// Flash does not name the member. Ruffle adds " (accessing field: name)"
+	// (FP32 capture of avm2/sprite_dropTarget: the bare sentence).
+	(void) name; (void) name_len;
 	avm2_throw_error(ctx, ctx->builtins.type_error_class, "%s", base);
 }
 

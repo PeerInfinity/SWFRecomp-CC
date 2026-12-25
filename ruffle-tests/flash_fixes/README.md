@@ -37,6 +37,10 @@ the run takes precedence. When a new trace sweep supersedes s28, replace the fil
    are. Give them a disposition instead. Exception by ruling (the maintainer, 2026-12-24): the 15 rows of the s32
    host batch below, where Linux Flash without devices is the machine we imitate.
 
+An entry can also replace a test's `input.json` (`kind: "input"`, s33): for a golden that is Flash's while the input file is not the recording's. The file must be a
+list of known events; if it is not, the entry prints `INVALID`, is not applied, and the script exits 1. There is no such entry yet. Tests:
+`python3 ruffle-tests/test_apply_flash_fixes.py`.
+
 ## Entries
 
 Every entry has an upstream report, a self-contained write-up for the Ruffle developers (test, Ruffle's golden, the

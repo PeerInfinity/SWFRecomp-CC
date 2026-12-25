@@ -42188,19 +42188,68 @@ void peekSecondVar(SWFAppContext* app_context, ActionVar* var)
 // `after next cf=3` then the sprite's frame-3 script). It used to fall
 // through to the root's next_frame, so the sprite never moved. Same route as
 // actionGotoFrame's g_current_context arm (ng_gotoFrameByMC).
+// NextFrame / PrevFrame on a clip that is already on its last / first frame: it stays
+// there and stops (Flash Player 32: regression/avm1_root_nav_past_end, avm1_sprite_nav_past_end).
+// No goto: that would run the frame's script again.
+static void mcStopInPlace(MovieClip* mc)
+{
+	if (mc == NULL) return;
+	if (mc == &root_movieclip) {
+		extern int is_playing;
+		is_playing = 0;
+		return;
+	}
+	if (actionChildMovieSetPlaying(mc, 0)) return;
+	if (mc->display_obj != NULL) {
+		((DisplayObject*)mc->display_obj)->sprite_is_playing = 0;
+		return;
+	}
+	size_t depth = ng_findDisplayEntryByName(mc->name);
+	if (depth != SIZE_MAX) {
+		extern DisplayObject* display_list;
+		display_list[depth].sprite_is_playing = 0;
+	}
+}
+
 static int actionNavNonRootTarget(SWFAppContext* app_context, int dir)
 {
 	extern int g_settarget_none;
-	if (g_settarget_none || ng_isInsideSprite()) return 0;
+	extern int g_settarget_explicit_root;
+	if (g_settarget_none) return 0;
 	MovieClip* mc = g_current_context;
 	if (mc == NULL || mc == &root_movieclip) return 0;
+	if (ng_isInsideSprite()) {
+		if (g_settarget_explicit_root) return 0;
+		if (dir < 0 ? mc->currentframe != 1 : mc->totalframes <= 0 || mc->currentframe < mc->totalframes) return 0;
+		mcStopInPlace(mc);
+		return 1;
+	}
 	int cf = mc->currentframe;  // 1-indexed
 	if (dir < 0) {
-		if (cf <= 1) return 1;  // already on frame 1: Flash does nothing
+		if (cf <= 1) { if (cf == 1) mcStopInPlace(mc); return 1; }
 		return ng_gotoFrameByMC(app_context, mc, (u16)(cf - 2), 0) ? 1 : 0;
 	}
-	if (mc->totalframes > 0 && cf >= mc->totalframes) return 1;  // last frame
+	if (mc->totalframes > 0 && cf >= mc->totalframes) { mcStopInPlace(mc); return 1; }
 	return ng_gotoFrameByMC(app_context, mc, (u16)cf, 0) ? 1 : 0;
+}
+
+// NextFrame / PrevFrame in a script of the root timeline: gotoAndStop(_currentframe +/- 1)
+// at once, like GotoFrame. Past either end the root stays where it is, but stops too
+// (Flash Player 32: regression/avm1_root_nav_past_end).
+static int actionNavRootInline(SWFAppContext* app_context, int dir)
+{
+	extern int g_settarget_none;
+	extern size_t current_frame;
+	extern size_t g_frame_count;
+	if (g_settarget_none || ng_isInsideSprite()) return 0;
+	if (g_current_context != NULL && g_current_context != &root_movieclip) return 0;
+	if (dir < 0 ? current_frame > 0 : current_frame + 1 < g_frame_count)
+		actionGotoFrame(app_context, (u16)(dir < 0 ? current_frame - 1 : current_frame + 1));
+	else {
+		extern int is_playing;
+		is_playing = 0;
+	}
+	return 1;
 }
 
 static int actionEfNavInlineCtx(void)
@@ -42227,9 +42276,12 @@ void actionPrevFrame(SWFAppContext* app_context)
 	// runs inline too (see actionNextFrame); it used to defer, and the target
 	// frame's DoAction never ran.
 	if (actionEfNavInlineCtx()) {
+		extern int is_playing;
 		if (current_frame > 0) actionGotoFrame(app_context, (u16)(current_frame - 1));
+		else is_playing = 0;
 		return;
 	}
+	if (actionNavRootInline(app_context, -1)) return;
 	// Move to previous frame if not already at first frame
 	if (current_frame > 0)
 	{
@@ -44001,7 +44053,9 @@ void actionNextFrame(SWFAppContext* app_context)
 	// and its _currentframe stale inside the handler).
 	if (actionEfNavInlineCtx()) {
 		extern size_t g_frame_count;
+		extern int is_playing;
 		if (current_frame + 1 < g_frame_count) actionGotoFrame(app_context, (u16)(current_frame + 1));
+		else is_playing = 0;
 		return;
 	}
 	{
@@ -44021,6 +44075,8 @@ void actionNextFrame(SWFAppContext* app_context)
 			return;
 		}
 	}
+
+	if (actionNavRootInline(app_context, +1)) return;
 
 	next_frame = current_frame + 1;
 	manual_next_frame = 1;
@@ -44632,6 +44688,9 @@ void actionGotoFrame(SWFAppContext* app_context, u16 frame)
 				next_frame = frame;
 				manual_next_frame = 1;
 				root_movieclip.currentframe = frame + 1;
+				// GotoFrame stops its target. The deferred arm below used to leave the
+				// root playing, so it went on from the target (or wrapped).
+				is_playing = 0;
 #if !defined(NO_GRAPHICS)
 				// Every swf.c build (graphics-native and, since s28, the browser).
 				// Graphics-native (swf.c) doesn't consume g_deferred_root_goto in
@@ -44641,7 +44700,6 @@ void actionGotoFrame(SWFAppContext* app_context, u16 frame)
 				// tick. Match the OLD behavior by stopping the root and running
 				// catch-up inline (mirrors actionGotoFrame's root-goto fallback
 				// below). Key test: avm1/issue_9885.
-				is_playing = 0;
 				extern void ng_executeGotoCatchUp(SWFAppContext* app_context);
 				ng_executeGotoCatchUp(app_context);
 #else
@@ -44715,7 +44773,9 @@ void actionGotoFrame(SWFAppContext* app_context, u16 frame)
 	// Ruffle: "gotoAndStop(9999) displays the final frame, but actions don't run!"
 	// — set the one-shot skip flag so the inline target call is skipped when
 	// the requested frame was clamped past the last frame.
-	if (was_clamped) {
+	// Not when the root is on that frame already: the catch-up returns early then, and
+	// the flag would silence the script of the next goto.
+	if (was_clamped && current_frame != frame) {
 		extern int g_skip_inline_target_script;
 		g_skip_inline_target_script = 1;
 	}
@@ -45161,6 +45221,7 @@ void actionGotoFrame2(SWFAppContext* app_context, u8 play_flag, u16 scene_bias)
 					manual_next_frame = 1;
 					g_deferred_root_goto = 1;
 					root_movieclip.currentframe = frame + 1;
+					is_playing = 0;
 				}
 				if (play_flag) is_playing = 1;
 			} else {
@@ -55351,14 +55412,17 @@ static void avm1NativeStubsInstall(SWFAppContext* app_context)
 	if (g_remoteLSOUsage_ctor.own_props == NULL) setupNativeFuncOwnProps(app_context, &g_remoteLSOUsage_ctor);
 	avm1StubFn(app_context, g_remoteLSOUsage_ctor.own_props, &g_avm1stub_getURLPageSupport, "getURLPageSupport", 1);
 	ASN_INSTALL(g_remoteLSOUsage_ctor.own_props, "getURLPageSupport", asn_lso_getURLPageSupport);
-	if (g_swf_version < 6 || global_object == NULL) return;
+	if (global_object == NULL) return;
 	// _global.o: Flash's init-time temporary, left as null (DONT_ENUM). GetVariable("o")
 	// already answers null; this makes the slot itself visible (hasOwnProperty / for..in).
+	// At every version: a SWF5 movie imported by a newer root can be the first to run
+	// (gnash argstest imports Dejagnu.swf), and SWF5 code cannot list _global anyway.
 	if (findPropertyRaw(global_object, "o", 1) == NULL) {
 		ActionVar nv = {0};
 		nv.type = ACTION_STACK_VALUE_NULL;
 		setPropertyWithFlags(app_context, global_object, "o", 1, &nv, PROPERTY_FLAGS_DONTENUM);
 	}
+	if (g_swf_version < 6) return;
 	// AssetCache / RemoteLSOUsage / AsSetupError are `function with prototype` in FP32.
 	{
 		ASFunction* pc[3] = { &g_assetCache_ctor, &g_remoteLSOUsage_ctor, &g_asSetupError_ctor };
@@ -83766,6 +83830,49 @@ static void buttonCloneFinish(SWFAppContext* app_context, MovieClip* clone)
 	}
 }
 
+// gotoAndStop / gotoAndPlay / prevFrame / nextFrame called as METHODS of _root, to
+// a frame other than the one it shows. All but gotoAndPlay stop the root (FP32
+// regression/avm1_root_goto_enterframe); before s33 only the opcode forms did,
+// so a playing root ran on from the target. The play state is set first: a stop() or
+// play() in the target's script has the last word. A frame past the end shows the
+// last frame and does not run its script, as in actionGotoFrame.
+static void mcRootMethodGoto(SWFAppContext* app_context, size_t frame0, int play)
+{
+	extern size_t current_frame;
+	extern size_t next_frame;
+	extern int manual_next_frame;
+	extern int goto_from_action;
+	extern int is_playing;
+	extern int g_defer_sprite_init;
+	extern int g_skip_inline_target_script;
+	extern size_t g_frame_count;
+	extern void ng_executeGotoCatchUp(SWFAppContext* app_context);
+	extern void ng_executeGotoTagsOnly(SWFAppContext* app_context);
+	extern void ng_settlePendingRootGoto(SWFAppContext* app_context);
+
+	if (g_frame_count == 0) return;
+	ng_settlePendingRootGoto(app_context);
+	is_playing = play ? 1 : 0;
+	int past_end = frame0 >= g_frame_count;
+	if (past_end) {
+		frame0 = g_frame_count - 1;
+		if (root_movieclip.currentframe == (int)frame0 + 1) return;
+	}
+	goto_from_action = 1;
+	next_frame = frame0;
+	manual_next_frame = 1;
+	root_movieclip.currentframe = (int)frame0 + 1;
+	if (past_end && current_frame != frame0) g_skip_inline_target_script = 1;
+	// The skipped frames' tags always run at once, so that RemoveObject2 marks its
+	// clip removed before the caller goes on.
+	if (past_end || ng_isInsideSpriteInit()) {
+		ng_executeGotoCatchUp(app_context);
+		g_defer_sprite_init = 0;
+	} else {
+		ng_executeGotoTagsOnly(app_context);
+	}
+}
+
 void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 {
 	if (g_execution_halted) return;
@@ -86690,27 +86797,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						is_playing = is_play ? 1 : 0;
 					}
 					else if (force_root || mc == &root_movieclip) {
-						// Root goto via method call: always inline catch-up
-						// so RemoveObject2 fires synchronously and avm1_removed is set.
-						extern size_t next_frame;
-						extern int manual_next_frame;
-						extern int goto_from_action;
-						extern size_t g_frame_count;
-						if (frame0 < g_frame_count) {
-							goto_from_action = 1;
-							next_frame = frame0;
-							manual_next_frame = 1;
-							root_movieclip.currentframe = frame0 + 1;
-							if (ng_isInsideSpriteInit()) {
-								extern void ng_executeGotoCatchUp(SWFAppContext* app_context);
-								ng_executeGotoCatchUp(app_context);
-								{ extern int g_defer_sprite_init; g_defer_sprite_init = 0; }
-							} else {
-								extern void ng_executeGotoTagsOnly(SWFAppContext* app_context);
-								ng_executeGotoTagsOnly(app_context);
-							}
-						}
-						if (is_play) is_playing = 1;
+						mcRootMethodGoto(app_context, frame0, is_play);
 					}
 					// A non-root goto to the frame the clip already shows only
 					// stops/plays it (every build since s29: ng_gotoFrameByMC's
@@ -86741,24 +86828,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				if (cf > 1) {
 					u16 frame0 = (u16)(cf - 2);  // prev frame, 0-indexed
 					if (mc == &root_movieclip) {
-						extern size_t next_frame;
-						extern int manual_next_frame;
-						extern int goto_from_action;
-						extern size_t g_frame_count;
-						if (frame0 < g_frame_count) {
-							goto_from_action = 1;
-							next_frame = frame0;
-							manual_next_frame = 1;
-							root_movieclip.currentframe = frame0 + 1;
-							if (ng_isInsideSpriteInit()) {
-								extern void ng_executeGotoCatchUp(SWFAppContext* app_context);
-								ng_executeGotoCatchUp(app_context);
-								{ extern int g_defer_sprite_init; g_defer_sprite_init = 0; }
-							} else {
-								extern void ng_executeGotoTagsOnly(SWFAppContext* app_context);
-								ng_executeGotoTagsOnly(app_context);
-							}
-						}
+						mcRootMethodGoto(app_context, frame0, 0);
 					} else if (actionChildMovieGoto(app_context, mc, frame0, 0)) {
 					} else if (!ng_gotoFrameByMC(app_context, mc, frame0, 0)) {
 						if (current_frame > 0) {
@@ -86766,7 +86836,7 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 						}
 					}
 				}
-				// If already at frame 1, do nothing (stay at frame 1)
+				else if (cf == 1) mcStopInPlace(mc);
 			}
 			if (args != NULL) FREE(args);
 			pushUndefined(app_context);
@@ -86779,25 +86849,12 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 			if (mc) {
 				int cf = mc->currentframe;  // 1-indexed
 				u16 frame0 = (u16)cf;  // next frame, 0-indexed (cf is 1-indexed, so cf = next 0-indexed)
-				if (mc == &root_movieclip) {
-					extern size_t next_frame;
-					extern int manual_next_frame;
-					extern int goto_from_action;
+				if (mc != &root_movieclip && mc->totalframes > 0 && cf >= mc->totalframes) {
+					mcStopInPlace(mc);
+				} else if (mc == &root_movieclip) {
 					extern size_t g_frame_count;
-					if (frame0 < g_frame_count) {
-						goto_from_action = 1;
-						next_frame = frame0;
-						manual_next_frame = 1;
-						root_movieclip.currentframe = frame0 + 1;
-						if (ng_isInsideSpriteInit()) {
-							extern void ng_executeGotoCatchUp(SWFAppContext* app_context);
-							ng_executeGotoCatchUp(app_context);
-							{ extern int g_defer_sprite_init; g_defer_sprite_init = 0; }
-						} else {
-							extern void ng_executeGotoTagsOnly(SWFAppContext* app_context);
-							ng_executeGotoTagsOnly(app_context);
-						}
-					}
+					if (frame0 < g_frame_count) mcRootMethodGoto(app_context, frame0, 0);
+					else mcStopInPlace(mc);
 				} else if (actionChildMovieGoto(app_context, mc, frame0, 0)) {
 				} else if (!ng_gotoFrameByMC(app_context, mc, frame0, 0)) {
 					actionNextFrame(app_context);
