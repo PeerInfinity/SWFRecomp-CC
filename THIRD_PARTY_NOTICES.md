@@ -22,6 +22,7 @@ lives at the path given.
 | Ruffle (ported code), plus the ruffle-rs crates h263-rs and rust-flash-lso | 165 functions, blocks, tables and shaders in 63 files of `SWFModernRuntime/` and `SWFRecomp/src/`. Each one names its Ruffle source file in a comment. Per-function table, audited 2026-11-28: [`SWFModernRuntime/third_party/ruffle/README.md`](SWFModernRuntime/third_party/ruffle/README.md) | MIT (Ruffle and h263-rs are MIT OR Apache-2.0, used under MIT; rust-flash-lso is MIT) | `SWFModernRuntime/third_party/ruffle/LICENSE-MIT.txt` (Ruffle), `LICENSE-MIT-h263-rs.txt` and `LICENSE-MIT-rust-flash-lso.txt` beside it |
 | W3C SVG feTurbulence reference code (via Ruffle) | the Perlin noise in `SWFModernRuntime/src/actionmodern/action.c` | W3C Software Notice | the notice in the comment above `perlin_turbulence` |
 | **Noto Sans** | `SWFRecomp/assets/NotoSans.ttf` (embedded in the Emscripten build of the recompiler as the device-font fallback) | **SIL OFL 1.1** | `SWFRecomp/assets/NotoSans-OFL.txt` |
+| **Liberation Sans**, cut to ASCII and renamed `SansMetricSubset` | `ruffle-tests/flash_fixes/from_shumway/flash_text_TextField/SansMetricSubset.ttf` (test fixture only) | **SIL OFL 1.1** | `OFL.txt` beside it |
 | 04b_03 font | `SWFRecomp/tests/graphics/define_edit_text/04B_03__.TTF` (test fixture only, not shipped in any build) | its author's own terms | — |
 
 Not tracked, and not covered by anything here: `upstream/` (reference checkouts of other

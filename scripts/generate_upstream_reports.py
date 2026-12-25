@@ -198,6 +198,10 @@ WEAK = {
                  "register_class/RegisterClassTest4")},
     "avm2/bom": "FP32 `for-in` order is nondeterministic",
     "avm2/loader_load": "FP32 `for-in` order is nondeterministic",
+    "avm1/file_reference_list_browse_cancel": "the golden comes from the test harness's own dialog, not from a recording",
+    "avm1/file_reference_list_browse_select": "only line 1 is from a Flash recording; the other lines are upstream's and were not recorded",
+    "avm2/sprite_dropTarget": "two debug-player error lines, recorded with one extra script in the SWF that prints `ready`",
+    "from_shumway/flash_text_TextField": "harness config: names a free font with Arial's metrics (SIL OFL 1.1); the golden is unchanged",
 }
 
 

@@ -2344,11 +2344,12 @@ FP32 LNX captures, all under `SWFRecomp-CC-history:SWFRecompDocs/plans/session32
 `w2-avm1-media/blur_zero.lnx.txt` and `w3-avm1-small/*.lnx.txt`. **Decision for all:** match Flash.
 
 - **`new FileReferenceList().fileList`** is an empty array, so it converts to `""` (`regression/avm1_native_instances_v{6,8,15}`). Ruffle's own goldens,
-  `avm1/file_reference_list_browse_cancel` and `_select`, print `undefined`; they run on the test harness's dialogs and were not recorded in Flash. What `fileList` holds
-  after a cancelled dialog has no capture. Prune criterion: Ruffle's `fileList` is an array from the start.
+  `avm1/file_reference_list_browse_cancel` and `_select`, print `undefined`; they run on the test harness's dialogs and were not recorded in Flash. After a
+  cancelled dialog Flash's list is still empty (`after-wave-3/file_cancel_dialog.lnx.txt`). Prune criterion: Ruffle's `fileList` is an array from the start.
 - **A `BlurFilter` whose rim fits on no side of the target** (`regression/avm1_blur_edges_q1`, `_q2`) stays inside the target: the source is placed there, every pass reads the
-  outermost pixels again beyond the target's edges, and the blur is at most half as wide and high as the target. Ruffle always blurs against an empty outside. Measured
-  with source and target both transparent and both opaque; the mixed case is unverified.
+  outermost pixels again beyond the target's edges, and the blur is at most half as wide and high as the target. Ruffle always blurs against an empty outside. The same for
+  every pair of opaque and transparent bitmaps (`regression/avm1_applyfilter_kernels` has the mixed one).
+- **`applyFilter` with a plain object** instead of a filter returns -5 (`regression/avm1_applyfilter_convolution_not_cm`); Ruffle returns -1.
 - **`startDrag` and `stopDrag` in one script** move nothing, even with `lockCenter` (`regression/avm1_string_targets_swf{6,8}`). How Ruffle behaves here is unverified.
 
 ## s32 Display filters: Flash works in whole levels, Ruffle in floats (s32 w2-filters, 2026-12-24)
@@ -2386,6 +2387,15 @@ covers exactly the tests named here. The captures are named in `ruffle-tests/fla
   The platforms differ mostly in the font of the labels and in how a ramp entry is chosen.
 - **`DefineTextTest` stays as it is**: it would need a change to the test's input, and it is Ruffle's test.
 
+A second ruling of the same day covers these:
+
+- **Pictures, now the Linux captures:** `visual/simple_shapes/scroll_rect_mask`, `visual/avm2_button_scroll_rect`, `from_shumway/acid/acid-text-escape`. Windows differs from Linux in 4, 6 and 6 channels.
+- **`avm1/file_reference_list_browse_cancel`**: Flash 32 on Linux, its file dialog cancelled. `fileList` is empty before the dialog and after it, where the upstream file, from Ruffle's test harness, has `undefined`.
+- **`avm1/file_reference_list_browse_select`**: **only line 1 is from Flash** (`fileList` is empty). The other lines are Ruffle's and were not recorded: they need a real choice of three files.
+- **`avm2/sprite_dropTarget`**: the two lines of `TypeError: Error #1009` (7 and 8) are added. They are from a Linux recording of the test's SWF with one extra script that prints `ready`; the other lines of that recording equal the upstream file.
+- **`from_shumway/flash_text_TextField`, `test.toml`**: the output stays Flash's. The test asks for the device font Arial, which cannot be shipped, so the file now names Liberation Sans, which has Arial's
+  metrics, cut to ASCII and renamed `SansMetricSubset`. The font and its licence (SIL Open Font License 1.1) are in `ruffle-tests/flash_fixes/from_shumway/flash_text_TextField/`.
+
 ## s32 `BitmapData.draw()` at LOW, `scrollRect` inside a mask, SWF 5 text at LOW (s32 w3-pixel-tail, 2026-12-25)
 
 Captures are FP32; paths are in `SWFRecomp-CC-history:SWFRecompDocs/plans/`. **Decision for all:** match Flash.
@@ -2417,3 +2427,13 @@ FP32 LNX captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-re
   listens to itself, and a function (its `prototype` has it as `constructor`). A `BitmapData` goes at once, unless it was the last key made: then it stayed for
   29 frames (`weak_kinds`) or 400 and more (`weak_second_*`). We drop that one at the next collection; what decides in Flash is not known.
 - **`callproplex`** calls a method with the object it was found on as `this`, as Ruffle does, and a function in a slot with none (`regression/avm2_callproplex_this`).
+
+## s32 More pictures that were not Flash's (s32 coordinator, 2026-12-24)
+
+Flash Player 32 on Linux and on Windows give the same picture for each of these, and the upstream golden is another one, so `ruffle-tests/flash_fixes/` replaces it. Captures:
+`SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/`; for the first row see its entry in `fixes.json`.
+
+- `from_shumway/acid/acid-bitmap-draw_quality_low`: the golden is Flash's picture at HIGH, but the test runs at LOW, where `BitmapData.draw()` has no antialiasing.
+- `text/auto_size/{width,height,return}`, `from_shumway/acid/acid-text-6` (the last frame; `frame5` was not captured), `from_shumway/acid/acid-text-x`: Ruffle's pictures of text at LOW.
+
+Prune criterion for each: the upstream golden equals the capture.

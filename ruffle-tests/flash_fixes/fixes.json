@@ -1923,5 +1923,148 @@
   "reason": "The upstream file lost the trailing blanks that Flash prints; nothing else differs. Mouse input cannot be replayed on Windows, so there is no second platform. Ruling of the maintainer, 2026-12-24, for exactly this row.",
   "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
   "added": "2026-12-24"
+ },
+ {
+  "test": "from_shumway/acid/acid-bitmap-draw_quality_low",
+  "file": "output.expected.png",
+  "upstream_sha256": "ed52815776243e3a2beb1685f47033758922cff24fe2444655f7cef12a8c7bcc",
+  "fix": "from_shumway/acid/acid-bitmap-draw_quality_low/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/provenance-audit/png/from_shumway__acid__acid-bitmap-draw_quality_low__output.low.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session27-fanout-reports/golden-provenance/from_shumway__acid__acid-bitmap-draw_quality_low__output.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is Flash's picture at HIGH; the test runs at LOW. 89,994 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 More pictures that were not Flash's",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "text/auto_size/width",
+  "file": "output.expected.png",
+  "upstream_sha256": "e16bd74b78e54e8c1c605229dd162b84255738b00a8352b907269c75d86101bd",
+  "fix": "text/auto_size/width/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/auto_width.lnx.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/auto_width.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output. 15,642 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 More pictures that were not Flash's",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "text/auto_size/height",
+  "file": "output.expected.png",
+  "upstream_sha256": "dc305f506e48d0bb1edf4f6c83ea1428727f691123832a0f617e7c1f4829f43f",
+  "fix": "text/auto_size/height/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/auto_height.lnx.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/auto_height.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output. 7,797 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 More pictures that were not Flash's",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "text/auto_size/return",
+  "file": "output.expected.png",
+  "upstream_sha256": "18450c3a6c61aa4ce0407605fc2dca0419b6244fba308ac6225b640f2dc6a1fc",
+  "fix": "text/auto_size/return/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/auto_return.lnx.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/auto_return.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output. 8,043 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 More pictures that were not Flash's",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "from_shumway/acid/acid-text-6",
+  "file": "output.expected.png",
+  "upstream_sha256": "8f8ea5323c92484f29f4a88bd7385768cf0f7e9bda8f379e67da15eb4d89d980",
+  "fix": "from_shumway/acid/acid-text-6/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/acid-text-6.lnx.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/acid-text-6.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output. 13,110 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 More pictures that were not Flash's",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "from_shumway/acid/acid-text-x",
+  "file": "output.expected.png",
+  "upstream_sha256": "00d1fa374709b6274c0931ed2b9f5a18bb17dd863a63c1ce4c706aaa48bc78d2",
+  "fix": "from_shumway/acid/acid-text-x/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/acid-text-x.lnx.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/acid-text-x.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output. 21,534 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 More pictures that were not Flash's",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "visual/simple_shapes/scroll_rect_mask",
+  "file": "output.expected.png",
+  "upstream_sha256": "18dae47ce8dbafa89103b8effd690cb6fd44f2de358b5d650f55ab9930dde415",
+  "fix": "visual/simple_shapes/scroll_rect_mask/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__scroll_rect_mask__output.low.png (Linux, used) and SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__simple_shapes__scroll_rect_mask__output.win.low.png (Windows), quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output: 11,612 channels off the Linux capture. The two platforms differ from each other in 4 channels. Ruling of the maintainer, 2026-12-24, for exactly this row.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "visual/avm2_button_scroll_rect",
+  "file": "output.expected.png",
+  "upstream_sha256": "154e3ab61e408a814b7651c4e1c00aae4ceaef43a0664988a0ba7e4291b44d5c",
+  "fix": "visual/avm2_button_scroll_rect/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__avm2_button_scroll_rect__output.low.png (Linux, used) and SWFRecomp-CC-history:SWFRecompDocs/plans/session28-fanout-reports/lowq-recapture/png/visual__avm2_button_scroll_rect__output.win.low.png (Windows), quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output: 54 channels off the Linux capture. The two platforms differ from each other in 6 channels. Ruling of the maintainer, 2026-12-24, for exactly this row.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "from_shumway/acid/acid-text-escape",
+  "file": "output.expected.png",
+  "upstream_sha256": "a1d3b5af29699dff8ba91eda58522bb0a930bab24676c5864e811ff3e89ae531",
+  "fix": "from_shumway/acid/acid-text-escape/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/acid-text-escape.lnx.png (Linux, used) and SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/acid-text-escape.win.png (Windows), quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output: 13,844 channels off the Linux capture. The two platforms differ from each other in 6 channels. Ruling of the maintainer, 2026-12-24, for exactly this row.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "avm1/file_reference_list_browse_cancel",
+  "file": "output.txt",
+  "upstream_sha256": "70525004c1988473605f74cc858171f86d60bcedcb576924a17dd99d7b5d046e",
+  "fix": "avm1/file_reference_list_browse_cancel/output.txt",
+  "kind": "trace",
+  "evidence": "Flash Player 32 on Linux with its file dialog cancelled (two equal runs): SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/file_cancel_dialog.lnx.txt",
+  "reason": "The upstream file comes from Ruffle's test harness. Flash's `fileList` is empty before the dialog and after it is cancelled, where the upstream file has `undefined` (lines 1 and 4). The dialog can only be operated on Linux, so there is no second platform. Ruling of the maintainer, 2026-12-24, for exactly this row.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "avm1/file_reference_list_browse_select",
+  "file": "output.txt",
+  "upstream_sha256": "655843bc069f6441f018de80354bad26e8de9fe4ea9ab8f6ac7ce3e63776b41e",
+  "fix": "avm1/file_reference_list_browse_select/output.txt",
+  "kind": "trace",
+  "evidence": "Line 1 only: Flash Player 32 on Linux, SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/file_select.lnx.txt. The other lines are NOT from a recording: they are the upstream lines",
+  "reason": "Only line 1 is Flash's: `fileList` is empty, not `undefined`. All other lines come from Ruffle's test harness and are kept as they are, because they need a real choice of three files in the player's dialog, which was not recorded. Ruling of the maintainer, 2026-12-24, for exactly this row.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "avm2/sprite_dropTarget",
+  "file": "output.txt",
+  "upstream_sha256": "d891a539e2cb47e4b63b586f23e479fb6204f5088920f3296f30133664981cbc",
+  "fix": "avm2/sprite_dropTarget/output.txt",
+  "kind": "trace",
+  "evidence": "Flash Player 32 on Linux, with the test's mouse input replayed: SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/after-wave-3/drop_target.lnx.txt. The recorded SWF is this test's with one more script, which prints `ready` before everything else; that line is left out here",
+  "reason": "The two lines of `TypeError: Error #1009` (lines 7 and 8) are added; Flash's log has them and the upstream file does not. Every other line of the recording equals the upstream file. Mouse input cannot be replayed on Windows, so there is no second platform. Ruling of the maintainer, 2026-12-24, for exactly this row.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "from_shumway/flash_text_TextField",
+  "file": "test.toml",
+  "upstream_sha256": "02f9d50e8221f06090723cff209bd4ecee8e735b2af3e74a62701caa0c936a5c",
+  "fix": "from_shumway/flash_text_TextField/test.toml",
+  "kind": "toml",
+  "evidence": "The upstream output.txt is the Flash recording and stays: its height 21, ascent 14.95 and descent 4.05 are Arial's metrics, and Liberation Sans has the same",
+  "reason": "The test asks for the device font Arial, which cannot be shipped. This names a face with the same metrics beside the fix: Liberation Sans 2.1.5, cut to ASCII and renamed as its licence (SIL Open Font License 1.1, `OFL.txt` there) asks. Nothing else in the file changes. Ruling of the maintainer, 2026-12-24, for exactly this row.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s32 Expected outputs replaced by a ruling",
+  "added": "2026-12-24"
  }
 ]
