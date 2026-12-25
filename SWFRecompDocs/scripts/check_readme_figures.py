@@ -31,7 +31,7 @@ for line in table.read_text().splitlines():
         continue
     if cells[0].startswith("**Upstream corpus**"):
         live["up_pass"], live["up_rm"], live["up_fail"], live["up_total"] = (num(c) for c in cells[1:5])
-    elif cells[0] == "regression":
+    elif cells[0] == "regression" and "reg_total" not in live:  # later tables list the suite too
         live["reg_pass"], _, _, live["reg_total"] = (num(c) for c in cells[1:5])
 missing = {"up_total", "reg_total"} - live.keys()
 if missing:
