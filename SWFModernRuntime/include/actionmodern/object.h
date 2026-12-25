@@ -353,6 +353,11 @@ typedef struct ASArray
 	// back to the builtin Array.prototype.
 	struct ASFunction* virt_ctor;
 	u8 no_proto_fallback;
+
+	// Hash table over enum_keys (index + 1, 0 = free), built once an array has many
+	// keys. enum_hash_cap 0 = none; see arrayFindKey.
+	u32* enum_hash;
+	u32 enum_hash_cap;
 } ASArray;
 
 /**

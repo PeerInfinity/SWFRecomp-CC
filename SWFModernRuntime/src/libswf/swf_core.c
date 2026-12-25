@@ -716,11 +716,6 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         ms->moved = 1;
         root_movieclip.xmouse = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f;
         root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
-        // Update virtual drag position while dragging
-        if (is_dragging) {
-            g_drag_virt_x = ms->stage_x;
-            g_drag_virt_y = ms->stage_y;
-        }
         // Update text field drag selection
         if (ms->button_down) {
             extern void actionTextFieldDragSelect(SWFAppContext* app_context);
@@ -728,10 +723,12 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         }
         // Dispatch onClipEvent(mouseMove) to all clips
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_MOVE);
-        // Dispatch onClipEvent(rollOver/rollOut/dragOver/dragOut) on hit-area transitions
-        dispatch_clip_event_roll(app_context);
         // Broadcast Mouse.onMouseMove to Mouse listeners
         actionDispatchMouseMove(app_context);
+        // The dragged clip follows only now: the handlers above still find it where
+        // the mouse was before (regression/avm1_mouse_drag, Flash Player 32).
+        g_mouse_has_moved = 1;
+        actionDragTo(ms->stage_x, ms->stage_y);
         // Ruffle skips hover re-evaluation when mouse didn't move and
         // there's a hovered object (skip_mouse_hover = true). Mirror this
         // by only running button state + roll dispatch when mouse moved,
@@ -743,13 +740,9 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
             // per-object interleaving: old rollOut completes before new rollOver.
             if (mouse_actually_moved)
                 actionEndVirtualHoverOnMouse(app_context);
-            // Run per-event button state machine
-            ng_update_button_states(app_context);
-            // Dispatch AS2 roll/drag over/out events to dynamic MCs
-            actionDispatchMCMouseMove(app_context);
+            // Buttons and clips: rollOut before rollOver
+            tagMouseRoll(app_context, 0, 1);
         }
-        // Global AS2 mc.onMouseMove dispatch to all sprite MCs
-        actionDispatchMCMouseMoveGlobal(app_context);
         // Mouse move resets focus highlight (SWF<9 only; SWF9+ only left mouse down resets)
         actionResetHighlightForEvent(0); // 0=mouse_move
         break;
@@ -767,15 +760,9 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
         // Broadcast Mouse.onMouseDown to Mouse listeners
         actionDispatchMouseDown(app_context);
-        // Global AS2 mc.onMouseDown dispatch to all sprite MCs
-        actionDispatchMCMouseDown(app_context);
         // Mouse click focus acquisition (before press dispatch so focus traces precede onPress)
         actionMouseClickFocus(app_context);
-        // Run per-event button state machine (processes OverUpToOverDown = press)
-        ng_update_button_states(app_context);
-        dispatch_clip_event_press(app_context);
-        // Re-evaluate roll/drag transitions: button-down may convert ROLL→DRAG state
-        dispatch_clip_event_roll(app_context);
+        tagMousePress(app_context);
         // Dispatch AS2 onPress to dynamic MCs
         actionDispatchMCPress(app_context);
         // Left mouse down always resets focus highlight (all SWF versions)
@@ -795,15 +782,8 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_UP);
         // Broadcast Mouse.onMouseUp to Mouse listeners
         actionDispatchMouseUp(app_context);
-        // Global AS2 mc.onMouseUp dispatch to all sprite MCs
-        actionDispatchMCMouseUp(app_context);
-        // Run per-event button state machine (processes OverDownToOverUp = release)
-        ng_update_button_states(app_context);
-        dispatch_clip_event_release(app_context);
-        // Re-evaluate roll/drag transitions: button-up may convert DRAG→ROLL state
-        dispatch_clip_event_roll(app_context);
-        // Dispatch AS2 onRelease/onReleaseOutside to dynamic MCs
-        actionDispatchMCRelease(app_context);
+        // Buttons and clips: what is let go, then what the mouse is on now
+        tagMouseRoll(app_context, 1, 1);
         // Mouse up (left) resets focus highlight (SWF<9 only)
         actionResetHighlightForEvent(2); // 2=left_up
         // Clear Tab virtual hover
@@ -820,7 +800,6 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         // Middle click fires onClipEvent(mouseDown) but NOT button press
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
         actionDispatchMouseDown(app_context);
-        actionDispatchMCMouseDown(app_context);
         break;
     case EV_MOUSE_UP_MIDDLE:
         ms->stage_x = ev->x * 20.0f + FRAME_X_MIN_TWIPS;
@@ -830,7 +809,6 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         app_context->keys.down[4] = 0;
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_UP);
         actionDispatchMouseUp(app_context);
-        actionDispatchMCMouseUp(app_context);
         break;
     case EV_MOUSE_WHEEL:
         // w2-avm1-events G2: AVM1 parsed MOUSE_WHEEL and then dropped it.
@@ -1077,7 +1055,6 @@ void swfStart(SWFAppContext* app_context)
 	extern int g_pending_mcl_load_count_this_tick;
 	extern int g_pending_mcl_load_count_next_tick;
 	// Direct loadMovie pending load dispatch
-	extern void actionFirePendingDirectLoads(SWFAppContext* app_context);
 	extern int g_pending_direct_load_count;
 
 	initTime(app_context);
@@ -1552,6 +1529,7 @@ void swfStart(SWFAppContext* app_context)
 
 		// Deliver queued input events for this tick (after frame scripts ran)
 		if (g_events) {
+			tagMouseRest(app_context);
 			input_events_pump_tick(app_context);
 		}
 
@@ -1631,21 +1609,13 @@ void swfStart(SWFAppContext* app_context)
 			actionProcessDeferredFailedLoads();
 		}
 
-		// Fire deferred direct loadMovie inits (non-MCL loads queued during frame scripts)
-		{
-			int dl_guard = 0;
-			while (g_pending_direct_load_count > 0 && dl_guard++ < 32)
-				actionFirePendingDirectLoads(app_context);
-		}
-
 		// Advance multi-frame _levelN loads by one frame this tick. Levels are
 		// not in display_list, so advance_sprite_frames doesn't reach them — but
 		// their timelines still need to play after the initial loadMovieNum.
 		{
-			// The MCL Phase-3 slot: after this tick's enterFrame broadcast,
-			// before the loaded movie's own advance. See
-			// actionDrainPendingLoadInits / regression/avm1_mcl_load_tick.
-			actionDrainPendingLoadInits(app_context);
+			// First the loads (loadMovie and loadClip): see actionDeliverLoads.
+			extern void actionDeliverLoads(SWFAppContext*);
+			actionDeliverLoads(app_context);
 			extern void actionAdvancePlayingLevels(SWFAppContext*);
 			actionAdvancePlayingLevels(app_context);
 			extern void ng_promote_loaded_movie_attached(void);

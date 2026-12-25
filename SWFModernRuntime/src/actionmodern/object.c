@@ -1613,16 +1613,64 @@ void printArray(ASArray* arr)
 // Only adds the key if it's not already in the list (first-write wins).
 static void arrayAppendKey(ASArray* arr, const char* key, u32 key_len);
 
-void arrayTrackKey(ASArray* arr, const char* key, u32 key_len)
+// The place of a tracked key: a scan while there are few, a hash table from there on
+// (an array that grows by key asks once per write).
+#define ENUM_HASH_FROM 32
+static u32 enumKeyHash(const char* key, u32 key_len)
 {
-	// Check if already tracked
+	u32 h = 2166136261u;
+	for (u32 i = 0; i < key_len; i++) h = (h ^ (u8) key[i]) * 16777619u;
+	return h ^ (h >> 15);
+}
+static void enumHashAdd(ASArray* arr, u32 index)
+{
+	const char* key = arr->enum_keys[index];
+	const u32 mask = arr->enum_hash_cap - 1;
+	u32 at = enumKeyHash(key, (u32) strlen(key)) & mask;
+	while (arr->enum_hash[at] != 0) at = (at + 1) & mask;
+	arr->enum_hash[at] = index + 1;
+}
+static void enumHashDrop(ASArray* arr)
+{
+	free(arr->enum_hash);
+	arr->enum_hash = NULL;
+	arr->enum_hash_cap = 0;
+}
+static void enumHashBuild(ASArray* arr)
+{
+	enumHashDrop(arr);
+	u32 cap = 4 * ENUM_HASH_FROM;
+	while (cap < 4 * arr->enum_count) cap *= 2;
+	arr->enum_hash = (u32*) calloc(cap, sizeof(u32));
+	if (arr->enum_hash == NULL) return;
+	arr->enum_hash_cap = cap;
+	for (u32 i = 0; i < arr->enum_count; i++) enumHashAdd(arr, i);
+}
+static int arrayHasKey(ASArray* arr, const char* key, u32 key_len)
+{
+	if (arr->enum_count >= ENUM_HASH_FROM && arr->enum_hash_cap == 0) enumHashBuild(arr);
+	if (arr->enum_hash_cap != 0)
+	{
+		const u32 mask = arr->enum_hash_cap - 1;
+		for (u32 at = enumKeyHash(key, key_len) & mask; arr->enum_hash[at] != 0; at = (at + 1) & mask)
+		{
+			const char* k = arr->enum_keys[arr->enum_hash[at] - 1];
+			if (strlen(k) == key_len && memcmp(k, key, key_len) == 0) return 1;
+		}
+		return 0;
+	}
 	for (u32 i = 0; i < arr->enum_count; i++)
 	{
 		if (strlen(arr->enum_keys[i]) == key_len &&
 		    memcmp(arr->enum_keys[i], key, key_len) == 0)
-			return;  // Already tracked
+			return 1;
 	}
-	arrayAppendKey(arr, key, key_len);
+	return 0;
+}
+
+void arrayTrackKey(ASArray* arr, const char* key, u32 key_len)
+{
+	if (!arrayHasKey(arr, key, key_len)) arrayAppendKey(arr, key, key_len);
 }
 
 // arrayTrackKey for a key known not to be tracked yet (skips the linear search).
@@ -1644,6 +1692,11 @@ static void arrayAppendKey(ASArray* arr, const char* key, u32 key_len)
 	memcpy(key_copy, key, key_len);
 	key_copy[key_len] = '\0';
 	arr->enum_keys[arr->enum_count++] = key_copy;
+	if (arr->enum_hash_cap != 0)
+	{
+		if (2 * arr->enum_count > arr->enum_hash_cap) enumHashBuild(arr);
+		else enumHashAdd(arr, arr->enum_count - 1);
+	}
 }
 
 // Remove a key from the array's enumeration order (freeing its copy) and
@@ -1660,6 +1713,7 @@ void arrayUntrackKey(ASArray* arr, const char* key, u32 key_len)
 			for (u32 j = i + 1; j < arr->enum_count; j++)
 				arr->enum_keys[j - 1] = arr->enum_keys[j];
 			arr->enum_count--;
+			enumHashDrop(arr);   // the places after it moved
 			return;
 		}
 	}
@@ -1671,7 +1725,7 @@ void arrayUntrackKey(ASArray* arr, const char* key, u32 key_len)
 void arrayReinsertKey(ASArray* arr, const char* key, u32 key_len)
 {
 	arrayUntrackKey(arr, key, key_len);
-	arrayTrackKey(arr, key, key_len);
+	arrayAppendKey(arr, key, key_len);
 }
 
 ASArray* allocArray(SWFAppContext* app_context, u32 initial_capacity)
@@ -1708,6 +1762,8 @@ ASArray* allocArray(SWFAppContext* app_context, u32 initial_capacity)
 	arr->enum_keys = NULL;
 	arr->enum_count = 0;
 	arr->enum_capacity = 0;
+	arr->enum_hash = NULL;
+	arr->enum_hash_cap = 0;
 
 	arr->mt_mark = 0;
 	arr->mt_kind = MT_KIND_PLAIN;
@@ -1821,6 +1877,7 @@ void releaseArray(SWFAppContext* app_context, ASArray* arr)
 			for (u32 i = 0; i < arr->enum_count; i++)
 				free(arr->enum_keys[i]);
 			free(arr->enum_keys);
+			enumHashDrop(arr);
 		}
 
 		// Free array itself
@@ -2248,6 +2305,7 @@ static void gcFreeArrayInnards(SWFAppContext* app_context, ASArray* a)
 	a->elements = NULL;
 	a->props = NULL;
 	a->enum_keys = NULL;
+	enumHashDrop(a);
 	a->enum_count = 0;
 	a->enum_capacity = 0;
 	a->length = 0;

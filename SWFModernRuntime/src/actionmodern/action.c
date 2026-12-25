@@ -75,8 +75,9 @@ static void initArrayPrototypeMethods(SWFAppContext* app_context);
 u32 start_time;
 
 // Mark a MovieClip's display object as transformed by script. Mirrors Ruffle's
-// DisplayObjectFlags::TRANSFORMED_BY_SCRIPT — set by AS-level matrix/visibility
-// setters so subsequent timeline PlaceObject2 modify operations don't overwrite
+// DisplayObjectFlags::TRANSFORMED_BY_SCRIPT — set by AS-level matrix setters (not by
+// _visible: a tag still moves a clip that a script hid, FP32 regression/avm1_hit_moves)
+// so subsequent timeline PlaceObject2 modify operations don't overwrite
 // script-applied transforms across natural frame wrap-back.
 static inline void markTransformedByScript(MovieClip* mc)
 {
@@ -13258,7 +13259,7 @@ static ActionVar transformPixelBoundsGetter(SWFAppContext* app_context, ActionVa
 			ASObject* bo = (ASObject*) gb.data.numeric_value;
 			double x0 = propToDouble(bo, "xMin", 4), x1 = propToDouble(bo, "xMax", 4);
 			double y0 = propToDouble(bo, "yMin", 4), y1 = propToDouble(bo, "yMax", 4);
-			if (!isnan(x0) && !isnan(y0) && !(x0 > 6710886.0 && x1 > 6710886.0)) {
+			if (!isnan(x0) && !isnan(y0) && !(x0 == x1 && y0 == y1)) {
 				_pb_xmin_tw = x0 * 20.0; _pb_xmax_tw = x1 * 20.0;
 				_pb_ymin_tw = y0 * 20.0; _pb_ymax_tw = y1 * 20.0;
 				_pb_has = 1;
@@ -13286,7 +13287,7 @@ static ActionVar transformPixelBoundsGetter(SWFAppContext* app_context, ActionVa
 				ASObject* o = (ASObject*) cb.data.numeric_value;
 				double x0 = propToDouble(o,"xMin",4), y0 = propToDouble(o,"yMin",4);
 				double x1 = propToDouble(o,"xMax",4), y1 = propToDouble(o,"yMax",4);
-				if (isnan(x0) || isnan(y0) || (x0 > 6710886.0 && x1 > 6710886.0)) continue;
+				if (isnan(x0) || isnan(y0) || (x0 == x1 && y0 == y1)) continue;   // empty
 				if (!_pb_has) { _pb_xmin_tw = x0*20; _pb_xmax_tw = x1*20; _pb_ymin_tw = y0*20; _pb_ymax_tw = y1*20; _pb_has = 1; continue; }
 				if (x0*20 < _pb_xmin_tw) _pb_xmin_tw = x0*20; if (x1*20 > _pb_xmax_tw) _pb_xmax_tw = x1*20;
 				if (y0*20 < _pb_ymin_tw) _pb_ymin_tw = y0*20; if (y1*20 > _pb_ymax_tw) _pb_ymax_tw = y1*20;
@@ -30632,8 +30633,6 @@ typedef struct {
 	char url[512]; // the URL as requested (query stripped)
 } PendingDirectLoad;
 static size_t g_load_issue_seq = 0;
-static size_t g_direct_load_min_seq = 0;   // the drain leaves clip loads older than this
-static int g_load_ages_set = 0;            // the drain's clips have their ages already
 #define MAX_PENDING_DIRECT_LOADS 16
 // s27 w2-timers-land: growable (was a fixed MAX_PENDING_DIRECT_LOADS = 16:
 // the 17th loadMovie / loadMovieNum of a tick was silently dropped and its
@@ -31020,6 +31019,18 @@ void actionRegisterChildMovieAdvance(MovieClip* mc, MovieEntry* entry, int start
 	e->playing = 1;
 	e->armed = (u8)(start_armed ? 1 : 0);
 	e->ahead = 0;
+}
+
+// Puts the clip's playhead last in the table: it is the newest load.
+static void childMovieAdvanceLast(const MovieClip* mc)
+{
+	for (int i = 0; i + 1 < g_level_advance_count; i++) {
+		if (g_level_advance[i].mc != mc) continue;
+		const LevelAdvanceEntry e = g_level_advance[i];
+		memmove(&g_level_advance[i], &g_level_advance[i + 1], (size_t)(g_level_advance_count - i - 1) * sizeof(e));
+		g_level_advance[g_level_advance_count - 1] = e;
+		return;
+	}
 }
 
 // MovieClipLoader targets.
@@ -31949,8 +31960,7 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 // the lazy substrate boot and (b) a container MovieClip whose timeline the
 // AVM2 tick advances. Both live here; the AVM2 side calls in through the two
 // entry points at the bottom.
-void actionFirePendingDirectLoads(SWFAppContext* app_context);
-static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fire_all);
+static void actionFireAllDirectLoads(SWFAppContext* app_context);
 
 static int g_avm1_under_avm2_ready = 0;
 
@@ -32511,7 +32521,7 @@ void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context)
 	// comes first (FP32, avm2/avm1_root): the direct loads then wait for the MCL drain.
 	extern int g_pending_mcl_load_count_this_tick;
 	int mcl_first = g_pending_mcl_load_count_this_tick > 0;
-	if (!mcl_first) actionFirePendingDirectLoadsImpl(app_context, 1);
+	if (!mcl_first) actionFireAllDirectLoads(app_context);
 	// The MCL Phase-3 slot, same as swf_core.c / swf.c: the previous AVM2
 	// tick's drain parked onLoadInit, and it fires here, just before the
 	// loaded movie's own advance.
@@ -32549,7 +32559,7 @@ void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context)
 	if (mcl_first) {
 		saved_quit = quit_swf;
 		quit_swf = 0;
-		actionFirePendingDirectLoadsImpl(app_context, 1);
+		actionFireAllDirectLoads(app_context);
 		quit_swf = saved_quit;
 		actionSetCurrentContext(saved_ctx);
 	}
@@ -32766,10 +32776,7 @@ void actionMouseAvm1ChildrenUnderAvm2(SWFAppContext* app_context, int kind,
                                       float x, float y, int avm2_pick_is_avm1)
 {
 	if (!g_avm1_under_avm2_ready) return;
-	extern void actionDispatchMCMouseDown(SWFAppContext*);
-	extern void actionDispatchMCMouseUp(SWFAppContext*);
 	extern void actionDispatchMCMouseMove(SWFAppContext*);
-	extern void actionDispatchMCMouseMoveGlobal(SWFAppContext*);
 	extern void actionDispatchMCPress(SWFAppContext*);
 	extern void actionDispatchMCRelease(SWFAppContext*);
 
@@ -32788,13 +32795,14 @@ void actionMouseAvm1ChildrenUnderAvm2(SWFAppContext* app_context, int kind,
 
 	Avm1ChildSwap swap;
 	avm1UnderAvm2EnterChild(app_context, &swap);
+	extern void dispatch_mouse_methods(SWFAppContext*, u32);
 	if (kind == AVM1_CHILD_MOUSE_MOVE) {
+		dispatch_mouse_methods(app_context, CLIP_EVENT_MOUSE_MOVE);
 		actionDispatchMouseMove(app_context);
 		actionDispatchMCMouseMove(app_context);
-		actionDispatchMCMouseMoveGlobal(app_context);
 	} else if (kind == AVM1_CHILD_MOUSE_DOWN) {
+		dispatch_mouse_methods(app_context, CLIP_EVENT_MOUSE_DOWN);
 		actionDispatchMouseDown(app_context);
-		actionDispatchMCMouseDown(app_context);
 		// Click focus itself already ran on the AVM2 side (one focus tracker
 		// for both VMs: update_focus_on_press -> actionAvm1UnderAvm2FocusChange,
 		// before the AVM2 mouseDown). What is left of swf_core.c's click-focus
@@ -32802,8 +32810,8 @@ void actionMouseAvm1ChildrenUnderAvm2(SWFAppContext* app_context, int kind,
 		if (avm2_pick_is_avm1) avm1UnderAvm2ClickCaret(app_context, x, y);
 		actionDispatchMCPress(app_context);
 	} else {
+		dispatch_mouse_methods(app_context, CLIP_EVENT_MOUSE_UP);
 		actionDispatchMouseUp(app_context);
-		actionDispatchMCMouseUp(app_context);
 		actionDispatchMCRelease(app_context);
 	}
 	avm1UnderAvm2RunButtons(app_context, avm2_pick_is_avm1);
@@ -32875,7 +32883,7 @@ int actionAvm1LocalConnectionDeliver(SWFAppContext* app_context, const char* key
 }
 #endif  // SWF_AVM2
 
-static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fire_all);
+static void actionFireAllDirectLoads(SWFAppContext* app_context);
 void actionCancelPendingDirectLoadsFor(MovieClip* mc)
 {
 	int w = 0, n = g_pending_direct_load_count, st = 0;
@@ -32913,13 +32921,6 @@ static void actionStampNestedDirectLoads(void)
 		g_pending_direct_loads[i].born = g_direct_load_epoch;
 	g_pending_direct_stamped = count;
 }
-static int directLoadsWithMcl(SWFAppContext* app_context);
-void actionFirePendingDirectLoads(SWFAppContext* app_context)
-{
-	if (!directLoadsWithMcl(app_context)) actionFirePendingDirectLoadsImpl(app_context, 0);
-	// Loads queued by the frame 1s this drain just ran deliver next tick.
-	actionStampNestedDirectLoads();
-}
 static void directLoadsStamp(int fire_all)
 {
 	int count = g_pending_direct_load_count;
@@ -32928,10 +32929,264 @@ static void directLoadsStamp(int fire_all)
 		g_pending_direct_loads[i].born = _born;
 	g_pending_direct_stamped = count;
 }
-static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fire_all)
+// Runs the movie of one loadMovie: its init and its frame 1.
+static void directLoadRun(SWFAppContext* app_context, const PendingDirectLoad* l)
 {
+	MovieClip* mc = l->target;
+	MovieEntry* entry = l->entry;
+	if (mc == NULL || entry == NULL) return;
+	// removeMovieClip between the loadMovie and this drain CANCELS the
+	// load — the child's init/frame0 must not run at all
+	// (avm1/load_cancel_via_removemovieclip; same rule as the MCL queue
+	// in actionFirePendingLoadInits). Level targets are never removed
+	// this way, so this only ever fires for clip targets.
+	if (mc->avm1_removed || mc->pending_removal || mc->depth == INT_MIN) {
+		return;
+	}
+#ifdef SWF_AVM2
+	// Dual-VM (session 15): an AVM1 movie sitting under an AVM2 Loader is
+	// NOT the root movie, so a load it aims at a root has nothing of its
+	// own to replace and Flash drops it silently. See
+	// actionAvm1UnderAvm2IsRootTarget. Whole statement is SWF_AVM2-only,
+	// so no AVM1 binary contains it — and the predicate is false until a
+	// dual-VM child actually boots, so a pure-AVM2 movie is unaffected.
+	if (actionAvm1UnderAvm2IsRootTarget(mc)) return;
+#endif
+
+	// Set child SWF URL, version, movie_id, frame counts, byte_size on target MC
+	constructLoadedURL(mc->url, sizeof(mc->url), l->url, entry);
+	mc->swf_version = (u16)entry->swf_version;
+	mc->movie_id = entry->movie_id;
+	mc->load_failed = 0;
+	mc->totalframes = entry->frame_count;
+	mc->framesloaded = entry->frame_count;
+	mc->currentframe = 1;
+	mc->byte_size = entry->file_size;
+
+	// Image MovieEntry (swf_version==0): set image dimensions, skip init/frame funcs
+	if (entry->swf_version == 0) {
+		mc->loaded_image_width = entry->stage_width;
+		mc->loaded_image_height = entry->stage_height;
+		// Decode bundled image bytes and attach to MC so the renderer
+		// can draw it. Mirrors the MCL Pre-phase path in
+		// actionFirePendingLoadInits — loadMovie targets a non-MCL MC
+		// but needs the same decode + attached_bitmap_pixels wiring.
+		extern int decodeAndAttachImageToMC(MovieClip*, const unsigned char*, int);
+		DataFileEntry* img_data = findDataFile(entry->filename);
+		if (img_data != NULL && img_data->content != NULL && img_data->content_length > 0) {
+			decodeAndAttachImageToMC(mc,
+			                         (const unsigned char*)img_data->content,
+			                         img_data->content_length);
+		}
+		return;
+	}
+	mc->loaded_image_width = 0;
+	mc->loaded_image_height = 0;
+
+	// Switch to child's SWF version during init
+	int _saved_ver = g_swf_version;
+	ASObject* _saved_global = global_object;
+	int _saved_child_init = g_child_swf_init;
+	u8 _saved_movie_id = g_current_movie_id;
+	g_swf_version = entry->swf_version;
+	g_child_swf_init = 1;
+	g_current_movie_id = entry->movie_id;
+	ensureSecondaryGlobalInit(app_context, entry->swf_version);
+	if (versionGroup(g_swf_version) == 0 && g_global_legacy) global_object = g_global_legacy;
+	else if (versionGroup(g_swf_version) == 1 && g_global_modern) global_object = g_global_modern;
+	MovieClip* _saved_ctx = g_current_context;
+	actionSetCurrentContext(mc);
+
+	// For _level loads: swap display_list to target MC's sprite display list
+	extern DisplayObject* display_list;
+	extern size_t max_depth;
+	extern size_t display_list_capacity;
+	DisplayObject* _saved_dl = NULL;
+	size_t _saved_max = 0, _saved_cap = 0;
+	int _did_swap = 0;
+	float (*_saved_td)[16] = NULL;
+	// Only a _levelN target gets its holder's own display list. A clip
+	// target's placements stay in the parent's GLOBAL display_list, where
+	// they have always been. Generalising this is the obvious next move --
+	// it is what a movie loaded into a clip should have (Ruffle
+	// replace_with_movie makes the movie the clip's timeline) and it is what
+	// a wrap-back needs to be able to clear -- but it is NOT free: a clip
+	// target's holder is typically a createEmptyMovieClip with no
+	// DisplayObject, and merely ALLOCATING one for it (with no list swap at
+	// all) breaks avm1/movieclip_invalid_get_bounds_1..8; swapping the list
+	// on top of that additionally breaks avm1/swf{5_to_6,6_to_5}_cross_call.
+	// Both measured. See SWFRecomp-CC-history:SWFRecompDocs/status/child-timeline-advance.md.
+	DisplayObject* _shell = NULL;
+	int _rootdl_tok = 0;
+	if (!l->is_level && (_shell = actionChildMovieShell(app_context, mc, 1)) != NULL) {
+		_rootdl_tok = ROOTDL_PUSH();
+		_saved_dl = display_list;
+		_saved_max = max_depth;
+		_saved_cap = display_list_capacity;
+		display_list = _shell->sprite_display_list;
+		max_depth = _shell->sprite_max_depth;
+		display_list_capacity = _shell->sprite_dl_capacity;
+		_did_swap = 1;
+		// A fresh load replaces the holder's previous movie's children.
+		for (size_t _cd = max_depth; _cd >= 1; _cd--) {
+			if (display_list[_cd].char_id == 0) continue;
+			tagRemoveObject2(app_context, _cd);
+		}
+	}
+	if (l->is_level) {
+		DisplayObject* dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : NULL;
+		// Lazily attach a display_obj + private sprite_display_list to a
+		// freshly-created level MC (getOrCreateLevel zeros display_obj). Without
+		// this, the child SWF's frame_funcs run on the parent's display_list
+		// and collide with the parent's placements at the same depths — e.g.
+		// avm1/swf5_xml_event_handler_context's child.swf places at depth 1
+		// where the parent already has its own char, triggering the Phase 3
+		// "Failed to place object" warning.
+		if (dobj == NULL) {
+			dobj = (DisplayObject*)HCALLOC(1, sizeof(DisplayObject));
+			dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
+			dlSetList(dobj, dlNewList(app_context, dobj->sprite_dl_capacity));
+			dobj->sprite_max_depth = 0;
+			mcSetDisplayObj(mc, dobj);
+		} else if (dobj->sprite_display_list == NULL) {
+			dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
+			dlSetList(dobj, dlNewList(app_context, dobj->sprite_dl_capacity));
+			dobj->sprite_max_depth = 0;
+		}
+		if (dobj->sprite_display_list != NULL) {
+			_saved_dl = display_list;
+			_saved_max = max_depth;
+			_saved_cap = display_list_capacity;
+			display_list = dobj->sprite_display_list;
+			max_depth = dobj->sprite_max_depth;
+			display_list_capacity = dobj->sprite_dl_capacity;
+			_did_swap = 1;
+		}
+	}
+	// s27 phase 3: a TIMELINE-placed holder (it already has a display_obj
+	// with a sprite list) gets its movie's frame 1 in that list too, the
+	// same list actionAdvancePlayingLevels runs frames 2..N in.
+	if (!_did_swap && !l->is_level && mc->display_obj != NULL
+	    && ((DisplayObject*)mc->display_obj)->sprite_display_list != NULL) {
+		DisplayObject* _hd = (DisplayObject*)mc->display_obj;
+		_rootdl_tok = ROOTDL_PUSH();
+		_saved_dl = display_list;
+		_saved_max = max_depth;
+		_saved_cap = display_list_capacity;
+		display_list = _hd->sprite_display_list;
+		max_depth = _hd->sprite_max_depth;
+		display_list_capacity = _hd->sprite_dl_capacity;
+		_did_swap = 1;
+	}
+	// Swap transform_data to child's array (for correct ng_cache_transform)
+	{
+		extern float (*g_active_transform_data)[16];
+		if (entry->transform_data_ptr != NULL) {
+			_saved_td = g_active_transform_data;
+			g_active_transform_data = entry->transform_data_ptr;
+		}
+	}
+
+	// Re-fire clip LOAD events on the target MC before child init
+	// (Flash re-dispatches onLoad when loadMovie replaces content)
+	{
+		DisplayObject* _dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : NULL;
+		if (_dobj != NULL && _dobj->clip_action_count > 0) {
+			// Temporarily restore parent context for clip LOAD dispatch
+			MovieClip* _clip_save = g_current_context;
+			actionSetCurrentContext(mc);
+			for (size_t a = 0; a < _dobj->clip_action_count; a++) {
+				if (_dobj->clip_actions[a].event_flags & 0x1) // CLIP_EVENT_LOAD
+					_dobj->clip_actions[a].action(app_context);
+			}
+			actionSetCurrentContext(_clip_save);
+		}
+	}
+
+	// Save/restore is_playing so that stop()/play() inside the child
+	// SWF cannot affect the root timeline.  For MCs with a display_obj,
+	// set g_current_sprite_obj so stop() targets the sprite properly.
+	// For dynamically created MCs (display_obj==NULL), the save/restore
+	// of is_playing is the only protection.
+	extern DisplayObject* g_current_sprite_obj;
+	DisplayObject* _saved_sprite_obj = g_current_sprite_obj;
+	DisplayObject* _holder_dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : NULL;
+	if (_holder_dobj != NULL)
+		g_current_sprite_obj = _holder_dobj;
+	extern int is_playing;
+	int _saved_is_playing = is_playing;
+
+	entry->init_func(app_context);
+	actionNoteLoadedMovieDelivered(mc);
+	// Register the loaded movie's playhead BEFORE its frame 1 runs. This used
+	// to be gated on `is_level`, which is why a movie loadMovie'd into a
+	// HOLDER CLIP never advanced past its first frame: nothing called
+	// frame_funcs[1..N-1] for it, so every tag and every DoAction after the
+	// child's frame 1 was dead code. (MovieClipLoader.loadClip never had the
+	// gate -- it registers any target -- so the freeze was specific to direct
+	// loadMovie.) Registering first is what lets a stop() in the movie's OWN
+	// frame 1 -- the preloader shape -- find the playhead to stop.
+	if (entry->frame_count > 1 && entry->frame_funcs != NULL) {
+		// Its frame 2 comes in the next tick, in a level too (FP32,
+		// regression/avm1_loads_levels).
+		actionRegisterChildMovieAdvance(mc, entry, /*start_armed=*/0);
+	}
+	if (entry->frame_count > 0 && entry->frame_funcs != NULL && entry->frame_funcs[0] != NULL) {
+		extern int quit_swf;
+		extern size_t next_frame;
+		extern int manual_next_frame;
+		MovieClip* _saved_child_mc = g_child_movie_advance_mc;
+		g_child_movie_advance_mc = mc;
+		int _saved_quit = quit_swf;
+		// See the same guard in actionAdvancePlayingLevels: a one-frame movie
+		// emits `quit_swf = 1;` (the harness strips that) but a multi-frame one
+		// emits the root wrap into next_frame/manual_next_frame, which are the
+		// PARENT's. Only reachable for a 1-frame child today; kept symmetric so
+		// the two frame-call sites cannot drift.
+		size_t _saved_next_frame = next_frame;
+		int _saved_manual_next = manual_next_frame;
+		quit_swf = 0;
+		entry->frame_funcs[0](app_context);
+		quit_swf = _saved_quit;
+		next_frame = _saved_next_frame;
+		manual_next_frame = _saved_manual_next;
+		g_child_movie_advance_mc = _saved_child_mc;
+	}
+
+	g_current_sprite_obj = _saved_sprite_obj;
+	is_playing = _saved_is_playing;
+
+	// Restore display_list if swapped
+	if (_did_swap) {
+		DisplayObject* dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : _shell;
+		if (dobj != NULL) {
+			dlSetList(dobj, display_list);
+			dobj->sprite_max_depth = max_depth;
+			dobj->sprite_dl_capacity = display_list_capacity;
+		}
+		display_list = _saved_dl;
+		max_depth = _saved_max;
+		display_list_capacity = _saved_cap;
+	}
+	ROOTDL_POP(_rootdl_tok);
+	if (entry->transform_data_ptr != NULL) {
+		extern float (*g_active_transform_data)[16];
+		g_active_transform_data = _saved_td;
+	}
+
+	actionSetCurrentContext(_saved_ctx);
+	g_swf_version = _saved_ver;
+	global_object = _saved_global;
+	g_child_swf_init = _saved_child_init;
+	g_current_movie_id = _saved_movie_id;
+}
+
+// The loadMovies that are due, in a list of their own.
+static PendingDirectLoad* directLoadsTakeDue(int fire_all, int* n_out)
+{
+	*n_out = 0;
 	int count = g_pending_direct_load_count;
-	if (count == 0) { g_pending_direct_stamped = 0; return; }
+	if (count == 0) { g_pending_direct_stamped = 0; return NULL; }
 	if (g_pending_direct_stamped > count) g_pending_direct_stamped = count;
 	// s28 w2-loaded-shell-land: entries still unstamped here were queued in
 	// THIS tick, before its drain (frame scripts, enterFrame): they deliver in
@@ -32947,12 +33202,10 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 	// Copy the due entries out (child scripts may queue more loads and grow the
 	// queue); entries born this epoch stay queued, in order.
 	PendingDirectLoad* loads = (PendingDirectLoad*) malloc((size_t)count * sizeof(PendingDirectLoad));
-	if (loads == NULL) return;
+	if (loads == NULL) return NULL;
 	int n_due = 0, n_keep = 0;
 	for (int i = 0; i < count; i++) {
-		if (fire_all || (g_pending_direct_loads[i].born < g_direct_load_epoch
-		                 && (g_pending_direct_loads[i].is_level
-		                     || g_pending_direct_loads[i].seq >= g_direct_load_min_seq))) {
+		if (fire_all || g_pending_direct_loads[i].born < g_direct_load_epoch) {
 			loads[n_due++] = g_pending_direct_loads[i];
 		} else {
 			g_pending_direct_loads[n_keep++] = g_pending_direct_loads[i];
@@ -32960,10 +33213,17 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 	}
 	g_pending_direct_load_count = n_keep;
 	g_pending_direct_stamped = n_keep;
-	count = n_due;
-	if (count == 0) { free(loads); return; }
+	*n_out = n_due;
+	if (n_due == 0) { free(loads); return NULL; }
+	return loads;
+}
 
-	for (int i = 0; i < count && !g_load_ages_set; i++) {   // in the order the loads were issued
+// Every loadMovie at once, oldest first: under AVM2, and after the last tick.
+static void actionFireAllDirectLoads(SWFAppContext* app_context)
+{
+	int count = 0;
+	PendingDirectLoad* loads = directLoadsTakeDue(1, &count);
+	for (int i = 0; i < count; i++) {   // in the order the loads were issued
 		MovieClip* t = loads[i].target;
 		if (t == NULL || loads[i].entry == NULL || loads[i].is_level
 		    || t->avm1_removed || t->pending_removal || t->depth == INT_MIN) continue;
@@ -32984,294 +33244,7 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 		}
 		loads[j] = tmp;
 	}
-	// s28 w2-loaded-shell-land: Flash runs the frame 1s of
-	// clip-target loads delivered together NEWEST first (avm1_loaded_bare_goto:
-	// `e1 d1 c1` for loads issued h, g, k; avm1_child_timeline_loop: `d1 c1`).
-	// Reverse the clip-target subsequence in place (level loads keep their
-	// slots); skipped when one target is loaded twice, where issue order is
-	// what makes the later load win.
-	int _rev_applied = 0;
-	int _adv_n0 = g_level_advance_count;
-	if (!fire_all) {
-		int _dup = 0;
-		for (int a = 0; a < count && !_dup; a++) {
-			if (loads[a].is_level) continue;
-			for (int b = a + 1; b < count; b++)
-				if (!loads[b].is_level && loads[b].target == loads[a].target) { _dup = 1; break; }
-		}
-		if (!_dup) {
-			_rev_applied = 1;
-			int a = 0, b = count - 1;
-			while (1) {
-				while (a < b && loads[a].is_level) a++;
-				while (a < b && loads[b].is_level) b--;
-				if (a >= b) break;
-				PendingDirectLoad t = loads[a]; loads[a] = loads[b]; loads[b] = t;
-				a++; b--;
-			}
-		}
-	}
-
-	for (int i = 0; i < count; i++) {
-		MovieClip* mc = loads[i].target;
-		MovieEntry* entry = loads[i].entry;
-		if (mc == NULL || entry == NULL) continue;
-		// removeMovieClip between the loadMovie and this drain CANCELS the
-		// load — the child's init/frame0 must not run at all
-		// (avm1/load_cancel_via_removemovieclip; same rule as the MCL queue
-		// in actionFirePendingLoadInits). Level targets are never removed
-		// this way, so this only ever fires for clip targets.
-		if (mc->avm1_removed || mc->pending_removal || mc->depth == INT_MIN) {
-			continue;
-		}
-#ifdef SWF_AVM2
-		// Dual-VM (session 15): an AVM1 movie sitting under an AVM2 Loader is
-		// NOT the root movie, so a load it aims at a root has nothing of its
-		// own to replace and Flash drops it silently. See
-		// actionAvm1UnderAvm2IsRootTarget. Whole statement is SWF_AVM2-only,
-		// so no AVM1 binary contains it — and the predicate is false until a
-		// dual-VM child actually boots, so a pure-AVM2 movie is unaffected.
-		if (actionAvm1UnderAvm2IsRootTarget(mc)) continue;
-#endif
-
-		// Set child SWF URL, version, movie_id, frame counts, byte_size on target MC
-		constructLoadedURL(mc->url, sizeof(mc->url), loads[i].url, entry);
-		mc->swf_version = (u16)entry->swf_version;
-		mc->movie_id = entry->movie_id;
-		mc->load_failed = 0;
-		mc->totalframes = entry->frame_count;
-		mc->framesloaded = entry->frame_count;
-		mc->currentframe = 1;
-		mc->byte_size = entry->file_size;
-
-		// Image MovieEntry (swf_version==0): set image dimensions, skip init/frame funcs
-		if (entry->swf_version == 0) {
-			mc->loaded_image_width = entry->stage_width;
-			mc->loaded_image_height = entry->stage_height;
-			// Decode bundled image bytes and attach to MC so the renderer
-			// can draw it. Mirrors the MCL Pre-phase path in
-			// actionFirePendingLoadInits — loadMovie targets a non-MCL MC
-			// but needs the same decode + attached_bitmap_pixels wiring.
-			extern int decodeAndAttachImageToMC(MovieClip*, const unsigned char*, int);
-			DataFileEntry* img_data = findDataFile(entry->filename);
-			if (img_data != NULL && img_data->content != NULL && img_data->content_length > 0) {
-				decodeAndAttachImageToMC(mc,
-				                         (const unsigned char*)img_data->content,
-				                         img_data->content_length);
-			}
-			continue;
-		}
-		mc->loaded_image_width = 0;
-		mc->loaded_image_height = 0;
-
-		// Switch to child's SWF version during init
-		int _saved_ver = g_swf_version;
-		ASObject* _saved_global = global_object;
-		int _saved_child_init = g_child_swf_init;
-		u8 _saved_movie_id = g_current_movie_id;
-		g_swf_version = entry->swf_version;
-		g_child_swf_init = 1;
-		g_current_movie_id = entry->movie_id;
-		ensureSecondaryGlobalInit(app_context, entry->swf_version);
-		if (versionGroup(g_swf_version) == 0 && g_global_legacy) global_object = g_global_legacy;
-		else if (versionGroup(g_swf_version) == 1 && g_global_modern) global_object = g_global_modern;
-		MovieClip* _saved_ctx = g_current_context;
-		actionSetCurrentContext(mc);
-
-		// For _level loads: swap display_list to target MC's sprite display list
-		extern DisplayObject* display_list;
-		extern size_t max_depth;
-		extern size_t display_list_capacity;
-		DisplayObject* _saved_dl = NULL;
-		size_t _saved_max = 0, _saved_cap = 0;
-		int _did_swap = 0;
-		float (*_saved_td)[16] = NULL;
-		// Only a _levelN target gets its holder's own display list. A clip
-		// target's placements stay in the parent's GLOBAL display_list, where
-		// they have always been. Generalising this is the obvious next move --
-		// it is what a movie loaded into a clip should have (Ruffle
-		// replace_with_movie makes the movie the clip's timeline) and it is what
-		// a wrap-back needs to be able to clear -- but it is NOT free: a clip
-		// target's holder is typically a createEmptyMovieClip with no
-		// DisplayObject, and merely ALLOCATING one for it (with no list swap at
-		// all) breaks avm1/movieclip_invalid_get_bounds_1..8; swapping the list
-		// on top of that additionally breaks avm1/swf{5_to_6,6_to_5}_cross_call.
-		// Both measured. See SWFRecomp-CC-history:SWFRecompDocs/status/child-timeline-advance.md.
-		DisplayObject* _shell = NULL;
-		int _rootdl_tok = 0;
-		if (!loads[i].is_level && (_shell = actionChildMovieShell(app_context, mc, 1)) != NULL) {
-			_rootdl_tok = ROOTDL_PUSH();
-			_saved_dl = display_list;
-			_saved_max = max_depth;
-			_saved_cap = display_list_capacity;
-			display_list = _shell->sprite_display_list;
-			max_depth = _shell->sprite_max_depth;
-			display_list_capacity = _shell->sprite_dl_capacity;
-			_did_swap = 1;
-			// A fresh load replaces the holder's previous movie's children.
-			for (size_t _cd = max_depth; _cd >= 1; _cd--) {
-				if (display_list[_cd].char_id == 0) continue;
-				tagRemoveObject2(app_context, _cd);
-			}
-		}
-		if (loads[i].is_level) {
-			DisplayObject* dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : NULL;
-			// Lazily attach a display_obj + private sprite_display_list to a
-			// freshly-created level MC (getOrCreateLevel zeros display_obj). Without
-			// this, the child SWF's frame_funcs run on the parent's display_list
-			// and collide with the parent's placements at the same depths — e.g.
-			// avm1/swf5_xml_event_handler_context's child.swf places at depth 1
-			// where the parent already has its own char, triggering the Phase 3
-			// "Failed to place object" warning.
-			if (dobj == NULL) {
-				dobj = (DisplayObject*)HCALLOC(1, sizeof(DisplayObject));
-				dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-				dlSetList(dobj, dlNewList(app_context, dobj->sprite_dl_capacity));
-				dobj->sprite_max_depth = 0;
-				mcSetDisplayObj(mc, dobj);
-			} else if (dobj->sprite_display_list == NULL) {
-				dobj->sprite_dl_capacity = INITIAL_SPRITE_DL_CAPACITY;
-				dlSetList(dobj, dlNewList(app_context, dobj->sprite_dl_capacity));
-				dobj->sprite_max_depth = 0;
-			}
-			if (dobj->sprite_display_list != NULL) {
-				_saved_dl = display_list;
-				_saved_max = max_depth;
-				_saved_cap = display_list_capacity;
-				display_list = dobj->sprite_display_list;
-				max_depth = dobj->sprite_max_depth;
-				display_list_capacity = dobj->sprite_dl_capacity;
-				_did_swap = 1;
-			}
-		}
-		// s27 phase 3: a TIMELINE-placed holder (it already has a display_obj
-		// with a sprite list) gets its movie's frame 1 in that list too, the
-		// same list actionAdvancePlayingLevels runs frames 2..N in.
-		if (!_did_swap && !loads[i].is_level && mc->display_obj != NULL
-		    && ((DisplayObject*)mc->display_obj)->sprite_display_list != NULL) {
-			DisplayObject* _hd = (DisplayObject*)mc->display_obj;
-			_rootdl_tok = ROOTDL_PUSH();
-			_saved_dl = display_list;
-			_saved_max = max_depth;
-			_saved_cap = display_list_capacity;
-			display_list = _hd->sprite_display_list;
-			max_depth = _hd->sprite_max_depth;
-			display_list_capacity = _hd->sprite_dl_capacity;
-			_did_swap = 1;
-		}
-		// Swap transform_data to child's array (for correct ng_cache_transform)
-		{
-			extern float (*g_active_transform_data)[16];
-			if (entry->transform_data_ptr != NULL) {
-				_saved_td = g_active_transform_data;
-				g_active_transform_data = entry->transform_data_ptr;
-			}
-		}
-
-		// Re-fire clip LOAD events on the target MC before child init
-		// (Flash re-dispatches onLoad when loadMovie replaces content)
-		{
-			DisplayObject* _dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : NULL;
-			if (_dobj != NULL && _dobj->clip_action_count > 0) {
-				// Temporarily restore parent context for clip LOAD dispatch
-				MovieClip* _clip_save = g_current_context;
-				actionSetCurrentContext(mc);
-				for (size_t a = 0; a < _dobj->clip_action_count; a++) {
-					if (_dobj->clip_actions[a].event_flags & 0x1) // CLIP_EVENT_LOAD
-						_dobj->clip_actions[a].action(app_context);
-				}
-				actionSetCurrentContext(_clip_save);
-			}
-		}
-
-		// Save/restore is_playing so that stop()/play() inside the child
-		// SWF cannot affect the root timeline.  For MCs with a display_obj,
-		// set g_current_sprite_obj so stop() targets the sprite properly.
-		// For dynamically created MCs (display_obj==NULL), the save/restore
-		// of is_playing is the only protection.
-		extern DisplayObject* g_current_sprite_obj;
-		DisplayObject* _saved_sprite_obj = g_current_sprite_obj;
-		DisplayObject* _holder_dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : NULL;
-		if (_holder_dobj != NULL)
-			g_current_sprite_obj = _holder_dobj;
-		extern int is_playing;
-		int _saved_is_playing = is_playing;
-
-		entry->init_func(app_context);
-		actionNoteLoadedMovieDelivered(mc);
-		// Register the loaded movie's playhead BEFORE its frame 1 runs. This used
-		// to be gated on `is_level`, which is why a movie loadMovie'd into a
-		// HOLDER CLIP never advanced past its first frame: nothing called
-		// frame_funcs[1..N-1] for it, so every tag and every DoAction after the
-		// child's frame 1 was dead code. (MovieClipLoader.loadClip never had the
-		// gate -- it registers any target -- so the freeze was specific to direct
-		// loadMovie.) Registering first is what lets a stop() in the movie's OWN
-		// frame 1 -- the preloader shape -- find the playhead to stop.
-		if (entry->frame_count > 1 && entry->frame_funcs != NULL) {
-			// A _levelN target keeps the historical double step; a clip target,
-			// which never advanced at all before, starts at one frame per tick.
-			actionRegisterChildMovieAdvance(mc, entry,
-			                                /*start_armed=*/loads[i].is_level);
-		}
-		if (entry->frame_count > 0 && entry->frame_funcs != NULL && entry->frame_funcs[0] != NULL) {
-			extern int quit_swf;
-			extern size_t next_frame;
-			extern int manual_next_frame;
-			MovieClip* _saved_child_mc = g_child_movie_advance_mc;
-			g_child_movie_advance_mc = mc;
-			int _saved_quit = quit_swf;
-			// See the same guard in actionAdvancePlayingLevels: a one-frame movie
-			// emits `quit_swf = 1;` (the harness strips that) but a multi-frame one
-			// emits the root wrap into next_frame/manual_next_frame, which are the
-			// PARENT's. Only reachable for a 1-frame child today; kept symmetric so
-			// the two frame-call sites cannot drift.
-			size_t _saved_next_frame = next_frame;
-			int _saved_manual_next = manual_next_frame;
-			quit_swf = 0;
-			entry->frame_funcs[0](app_context);
-			quit_swf = _saved_quit;
-			next_frame = _saved_next_frame;
-			manual_next_frame = _saved_manual_next;
-			g_child_movie_advance_mc = _saved_child_mc;
-		}
-
-		g_current_sprite_obj = _saved_sprite_obj;
-		is_playing = _saved_is_playing;
-
-		// Restore display_list if swapped
-		if (_did_swap) {
-			DisplayObject* dobj = mc->display_obj ? (DisplayObject*)mc->display_obj : _shell;
-			if (dobj != NULL) {
-				dlSetList(dobj, display_list);
-				dobj->sprite_max_depth = max_depth;
-				dobj->sprite_dl_capacity = display_list_capacity;
-			}
-			display_list = _saved_dl;
-			max_depth = _saved_max;
-			display_list_capacity = _saved_cap;
-		}
-		ROOTDL_POP(_rootdl_tok);
-		if (entry->transform_data_ptr != NULL) {
-			extern float (*g_active_transform_data)[16];
-			g_active_transform_data = _saved_td;
-		}
-
-		actionSetCurrentContext(_saved_ctx);
-		g_swf_version = _saved_ver;
-		global_object = _saved_global;
-		g_child_swf_init = _saved_child_init;
-		g_current_movie_id = _saved_movie_id;
-	}
-	// Frame 1s ran newest first, but the playheads registered in that order;
-	// put the ones this drain appended back in ISSUE order so the advance's
-	// newest-first walk sees the same order on later ticks.
-	if (_rev_applied && g_level_advance_count - _adv_n0 > 1) {
-		for (int a = _adv_n0, b = g_level_advance_count - 1; a < b; a++, b--) {
-			LevelAdvanceEntry t = g_level_advance[a];
-			g_level_advance[a] = g_level_advance[b];
-			g_level_advance[b] = t;
-		}
-	}
+	for (int i = 0; i < count; i++) directLoadRun(app_context, &loads[i]);
 	free(loads);
 }
 
@@ -41958,6 +41931,7 @@ static int mcGetOriginalBounds(MovieClip* mc, double* out_nat_w, double* out_nat
 			if (child->pending_removal) continue;    // pending removal
 			double cw = 0.0, ch = 0.0;
 			mcGetEffectiveSize(child, &cw, &ch);
+			if (cw == 0.0 && ch == 0.0 && !child->draw_has_bounds) continue;   // an empty clip has no box
 			double cx = (double)child->x;
 			double cy = (double)child->y;
 			// Default extent assumes the child's content origin coincides with the
@@ -46696,10 +46670,25 @@ static struct {
 	double last_mx, last_my; // stage px
 } g_drag_move;
 
+// Whether the mouse has moved since the drag began: until then the object stays, and
+// has no _droptarget (regression/avm1_mouse_resting, Flash Player 32).
+static int g_drag_moved = 0;
+
+// The mouse went to (x, y), stage twips: what is dragged follows at the next
+// ng_update_drag_droptarget.
+void actionDragTo(float x, float y)
+{
+	if (!is_dragging) return;
+	g_drag_virt_x = x;
+	g_drag_virt_y = y;
+	g_drag_moved = 1;
+}
+
 static void dragMoveBegin(SWFAppContext* app_context, MovieClip* mc, int lock_center,
                           int has_constraint, double x0, double y0, double x1, double y1)
 {
 	g_drag_move.mc = mc;
+	g_drag_moved = 0;
 	g_drag_move.lock_center = lock_center;
 	g_drag_move.has_constraint = has_constraint;
 	g_drag_move.x0 = x0 < x1 ? x0 : x1;
@@ -46976,17 +46965,14 @@ int actionFindDynamicDropTarget(float stage_x_twips, float stage_y_twips,
 	return 1;
 }
 
-// Recompute the dragged clip's stored `_droptarget`. This is Ruffle's
-// `Player::update_drag` tail (player.rs:1534): the drop target is a SNAPSHOT
-// stored on the clip, refreshed at exactly two moments — when a mouse event is
-// delivered (player.rs:1408, BEFORE that event's press/release/roll dispatch)
-// and at the end of a frame's action run (player.rs:2433, after enterFrame).
-// `startDrag` itself does NOT refresh it, so the first enterFrame after a
-// startDrag inside an onPress still reads the pre-drag value. avm1/hitarea_sweep
-// grades that one-frame lag directly.
+// Move what is dragged to the mouse and look up its `_droptarget`: a value kept on
+// the clip, renewed when a mouse event is delivered (after the handlers of the event
+// itself, before press, release and roll) and at no other time. Neither startDrag nor
+// a frame in which only the clips move renews it (regression/avm1_mouse_drag and
+// avm1_mouse_resting, Flash Player 32; Ruffle also does it once a frame).
 static void ng_update_drag_droptarget(void)
 {
-	if (!is_dragging) return;
+	if (!is_dragging || !g_drag_moved) return;
 	dragMoveUpdate();
 	if (g_drag_target_name[0] == '\0') return;
 	const char* base = strrchr(g_drag_target_name, '.');
@@ -48161,24 +48147,12 @@ static int g_ab_funcs_init = 0;
 // Forward declaration — defined later in the file, needed for root replacement in MCL loads
 static ASObject* g_stage_obj;
 
-// Deferred MCL event queue — fires at ShowFrame time
-// Events queue: onLoadStart, onLoadProgress, onLoadComplete fire in order,
-// then child init runs, then onLoadInit fires in LIFO order.
+// Deferred MCL event queue
+// deliverLoads has the order of events, frame 1s and onLoadInit.
 //
-// Two-bucket model with CONDITIONAL deferral (matches Flash's "MCL events
-// fire after the loader's next-frame DoAction" semantics — see
-// SWFRecomp-CC-history:ruffle-tests/tests/swfs/from_shumway/_investigation/complete/SHUMWAY_AVM1_SUBTREES_PLAN.md Part B):
-//   - `_this_tick` is the fire side: actionFirePendingLoadInits drains here.
-//     loadClips land here when the loader is either on its last frame or
-//     stopped (no next-frame DoAction is coming to defer past), so the
-//     existing tagShowFrame drain fires them same-tick. Preserves the
-//     pre-deferral behaviour `loadmovie_fail` /
-//     `loadmovie_var_persistence` (chained-timer) tests rely on.
-//   - `_next_tick` is the deferred side: loadClips land here when the
-//     loader is playing AND has more frames coming.
-//     actionPromotePendingMCLLoads moves them to _this_tick at the top of
-//     the next tick, so events fire AFTER the next frame's DoAction has
-//     run. Required by from_shumway/avm1/moviecliploader.
+// Two buckets: loadClip puts a load into `_next_tick`, unless a timer calls it on
+// the last frame; actionDeliverLoads moves it to `_this_tick` when it is due (its
+// comment has the rule) and deliverLoads takes it from there.
 // The exported `g_pending_mcl_load_count` is the combined total of both
 // buckets (external exit-condition checks read it).
 #define MAX_PENDING_MCL_LOADS 16
@@ -48473,21 +48447,9 @@ static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* arg
         setProperty(app_context, (ASObject*)target_mc->dynamic_props, "__mcl_bytes", 11, &sz);
     }
 
-    // Decide whether to defer MCL events to the next tick.
-    //
-    // Defer when the loader is playing AND has more root frames left to
-    // run — Flash fires MCL events AFTER the loader's next-frame DoAction
-    // (key test: from_shumway/avm1/moviecliploader, where "loader frame 2"
-    // must trace before "onLoadStart"). Otherwise (loader on last frame,
-    // stopped, or loadClip was called from a setTimeout firing past the
-    // last frame) fire same-tick via the existing tagShowFrame drain so
-    // tests with `num_frames=1` (e.g. `loadmovie_fail`) still see their
-    // events, and chained-timer patterns
-    // (`avm1/loadmovie_var_persistence`) don't run out of `num_ticks`.
+    // Which bucket. A loadClip from a timer past the last frame goes to the first
+    // one, as no slot for loads may come (avm1/loadmovie_var_persistence).
     extern int is_playing;
-    // s28 w2-loaded-shell-land (C'): Flash defers EVERY frame-script loadClip
-    // to the next tick, one-frame loaders included (Flash 32 captures of
-    // avm1_mcl_load_tick / avm1_mcl_holder_totalframes).
     extern int g_in_process_timers;
     int defer_to_next_tick = g_in_process_timers ? (is_playing && (current_frame + 1 < g_frame_count)) : 1;
 
@@ -48524,6 +48486,7 @@ static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* arg
                  sizeof(g_pending_mcl_loads_this_tick[slot].url),
                  "%s", url_utf8);
         g_pending_mcl_loads_this_tick[slot].cancelled = 0;
+        g_pending_mcl_loads_this_tick[slot].seq = ++g_load_issue_seq;
         g_pending_mcl_load_count_this_tick++;
         g_pending_mcl_load_count++;
     }
@@ -48801,10 +48764,8 @@ void actionCancelPendingLoadsFor(MovieClip* mc)
 static void mclPromoteNextTickBucket(void);
 static void mclPromoteFirst(int n);
 // A frame 1 that stops its movie must not drain the loads next to it (tagShowFrame).
-static int g_load_drain_hold = 0;
 void actionPromotePendingMCLLoads(SWFAppContext* app_context)
 {
-    if (g_load_drain_hold) return;
     { extern int g_level_advance_ran_this_tick; g_level_advance_ran_this_tick = 0; }
     { extern void actionStampCarriedDirectLoads(void); actionStampCarriedDirectLoads(); }
     (void)app_context;
@@ -48847,22 +48808,16 @@ static void mclPromoteFirst(int n)
     // Total count unchanged — entries just moved between buckets.
 }
 
-// 1. For each load (FIFO): fire onLoadStart, onLoadProgress, onLoadComplete
-// 2. For each load (FIFO): run child movie init+frame0
-// 3. For each load (LIFO): fire onLoadInit
-static void firePendingLoadInits(SWFAppContext* app_context);
-void actionFirePendingLoadInits(SWFAppContext* app_context)
-{
-    if (!g_load_drain_hold) firePendingLoadInits(app_context);
-}
-static void firePendingLoadInits(SWFAppContext* app_context)
+// The due loadClips whose clips are still there, in a list of their own.
+static PendingMCLLoad* mclTakeDue(int* live_out)
 {
     int count = g_pending_mcl_load_count_this_tick;
-    if (count == 0) return;
+    *live_out = 0;
+    if (count == 0) return NULL;
     // Copy and reset _this_tick (handlers may queue more loads into either
     // bucket via chained loadClips).
     PendingMCLLoad* loads = (PendingMCLLoad*) malloc((size_t)count * sizeof(PendingMCLLoad));
-    if (loads == NULL) return;
+    if (loads == NULL) return NULL;
     int live = 0;
     for (int i = 0; i < count; i++) {
         // A removeMovieClip between queue time and drain time CANCELS the
@@ -48883,9 +48838,14 @@ static void firePendingLoadInits(SWFAppContext* app_context)
     }
     g_pending_mcl_load_count_this_tick = 0;
     g_pending_mcl_load_count -= count;
-    count = live;
-    if (count == 0) { free(loads); return; }
+    *live_out = live;
+    if (live == 0) { free(loads); return NULL; }
+    return loads;
+}
 
+// Everything a load says before a movie runs, in the order of the loads.
+static void mclFireLoadEvents(SWFAppContext* app_context, PendingMCLLoad* loads, int count)
+{
     // Pre-phase: Set child SWF URLs and versions on target MCs (before events fire, so mc._url is correct)
     for (int i = 0; i < count; i++) {
         if (loads[i].cancelled) continue;
@@ -48977,18 +48937,26 @@ static void firePendingLoadInits(SWFAppContext* app_context)
     }
 
     // Phase 1: Fire onLoadStart, onLoadProgress, onLoadComplete for each load (FIFO)
-    // For failed .swf loads (entry==NULL && is_swf_url), skip all Phase 1 events —
-    // Flash only fires onLoadError for these (handled in Phase 3).
+    // A failed .swf load (entry==NULL && is_swf_url) fires onLoadError alone, in its
+    // place among the others (FP32, regression/avm1_loads_clips).
     // For root replacement: Ruffle replaces root BETWEEN onLoadStart and onLoadProgress,
     // so onLoadStart fires in old movie's context, then SWF version switches to child's,
     // then onLoadProgress/onLoadComplete fire in child's context.
     for (int i = 0; i < count; i++) {
         if (g_execution_halted) break;
-        if (loads[i].entry == NULL && loads[i].is_swf_url) continue;
-
         ActionVar mc_var = {0};
         mc_var.type = ACTION_STACK_VALUE_MOVIECLIP;
         mc_var.data.numeric_value = (u64)loads[i].target;
+
+        if (loads[i].entry == NULL && loads[i].is_swf_url) {
+            if (loads[i].cancelled) continue;
+            ActionVar error_args[3];
+            error_args[0] = mc_var;
+            error_args[1] = makeStringVar(app_context, "URLNotFound");
+            error_args[2] = makeF64(0.0);
+            fireMCLEvent(app_context, loads[i].mcl, "onLoadError", error_args, 3);
+            continue;
+        }
 
         // onLoadStart(target_mc) — fires in OLD movie context
         fireMCLEvent(app_context, loads[i].mcl, "onLoadStart", &mc_var, 1);
@@ -49049,147 +49017,214 @@ static void firePendingLoadInits(SWFAppContext* app_context)
             global_object = _phase1_saved_global;
         }
     }
+}
 
-    // Phase 2: Run child movie init+frame0 for each load (FIFO)
-    for (int i = 0; i < count && !g_load_ages_set; i++)
-        if (!loads[i].cancelled && loads[i].entry != NULL) clipLoadedNewest(loads[i].target);
-    for (int i = 0; i < count; i++) {
-        if (g_execution_halted) break;
-        if (loads[i].cancelled) continue;
-        if (loads[i].entry != NULL && loads[i].entry->swf_version == 0) continue; // Image: no scripts
-        if (loads[i].entry != NULL) {
-            // Root replacement: update Stage dimensions when loading into root
-            extern MovieClip root_movieclip;
-            if (loads[i].target == &root_movieclip) {
-                if (g_stage_obj != NULL && loads[i].entry->stage_width > 0 && loads[i].entry->stage_height > 0) {
-                    ActionVar sv;
-                    sv = makeF64((double)loads[i].entry->stage_width);
-                    setProperty(app_context, g_stage_obj, "width", 5, &sv);
-                    sv = makeF64((double)loads[i].entry->stage_height);
-                    setProperty(app_context, g_stage_obj, "height", 6, &sv);
-                }
-                root_movieclip.totalframes = loads[i].entry->frame_count;
-                root_movieclip.framesloaded = loads[i].entry->frame_count;
-                root_movieclip.currentframe = 1;
-            } else if (loads[i].target != NULL) {
-                // The movie's frame 1 runs below, before onLoadInit, so the
-                // handler reads _currentframe 1 (Ruffle; the progress/complete
-                // handlers before it still read 0). The per-tick driver takes
-                // it from here. Mirrors actionFirePendingDirectLoads.
-                loads[i].target->currentframe = 1;
+// Runs the movie of one loadClip: its init and its frame 1.
+static void mclRunMovie(SWFAppContext* app_context, const PendingMCLLoad* l)
+{
+    if (l->cancelled) return;
+    if (l->entry != NULL && l->entry->swf_version == 0) return; // Image: no scripts
+    if (l->entry != NULL) {
+        // Root replacement: update Stage dimensions when loading into root
+        extern MovieClip root_movieclip;
+        if (l->target == &root_movieclip) {
+            if (g_stage_obj != NULL && l->entry->stage_width > 0 && l->entry->stage_height > 0) {
+                ActionVar sv;
+                sv = makeF64((double)l->entry->stage_width);
+                setProperty(app_context, g_stage_obj, "width", 5, &sv);
+                sv = makeF64((double)l->entry->stage_height);
+                setProperty(app_context, g_stage_obj, "height", 6, &sv);
             }
-            // Run child in target MC context with child's SWF version (with per-movie global)
-            MovieClip* _saved_ctx = g_current_context;
-            int _saved_ver = g_swf_version;
-            ASObject* _saved_global = global_object;
-            int _saved_child_init = g_child_swf_init;
-            u8 _saved_movie_id = g_current_movie_id;
-            extern int quit_swf;
-            int _saved_quit = quit_swf;
-            int _saved_is_playing = is_playing;
-            g_swf_version = loads[i].entry->swf_version;
-            g_child_swf_init = 1;
-            g_current_movie_id = loads[i].entry->movie_id;
-            if (loads[i].target != NULL) loads[i].target->movie_id = loads[i].entry->movie_id;
-            ensureSecondaryGlobalInit(app_context, loads[i].entry->swf_version);
-            if (versionGroup(g_swf_version) == 0 && g_global_legacy) global_object = g_global_legacy;
-            else if (versionGroup(g_swf_version) == 1 && g_global_modern) global_object = g_global_modern;
-            if (loads[i].target != NULL) actionSetCurrentContext(loads[i].target);
+            root_movieclip.totalframes = l->entry->frame_count;
+            root_movieclip.framesloaded = l->entry->frame_count;
+            root_movieclip.currentframe = 1;
+        } else if (l->target != NULL) {
+            // The movie's frame 1 runs below, before onLoadInit, so the
+            // handler reads _currentframe 1 (Ruffle; the progress/complete
+            // handlers before it still read 0). The per-tick driver takes
+            // it from here. Mirrors actionFirePendingDirectLoads.
+            l->target->currentframe = 1;
+        }
+        // Run child in target MC context with child's SWF version (with per-movie global)
+        MovieClip* _saved_ctx = g_current_context;
+        int _saved_ver = g_swf_version;
+        ASObject* _saved_global = global_object;
+        int _saved_child_init = g_child_swf_init;
+        u8 _saved_movie_id = g_current_movie_id;
+        extern int quit_swf;
+        int _saved_quit = quit_swf;
+        int _saved_is_playing = is_playing;
+        g_swf_version = l->entry->swf_version;
+        g_child_swf_init = 1;
+        g_current_movie_id = l->entry->movie_id;
+        if (l->target != NULL) l->target->movie_id = l->entry->movie_id;
+        ensureSecondaryGlobalInit(app_context, l->entry->swf_version);
+        if (versionGroup(g_swf_version) == 0 && g_global_legacy) global_object = g_global_legacy;
+        else if (versionGroup(g_swf_version) == 1 && g_global_modern) global_object = g_global_modern;
+        if (l->target != NULL) actionSetCurrentContext(l->target);
 
-            // Swap transform_data pointer so ng_cache_transform stores correct
-            // transform values for child SWF display objects (needed for getBounds).
-            float (*_p2_saved_td)[16] = NULL;
+        // Swap transform_data pointer so ng_cache_transform stores correct
+        // transform values for child SWF display objects (needed for getBounds).
+        float (*_p2_saved_td)[16] = NULL;
+        {
+            extern float (*g_active_transform_data)[16];
+            if (l->entry->transform_data_ptr != NULL) {
+                _p2_saved_td = g_active_transform_data;
+                g_active_transform_data = l->entry->transform_data_ptr;
+            }
+        }
+
+        // s26 per-movie display list: a dynamic clip target's movie places
+        // into the holder's own shell list, not the parent's global list.
+        DisplayObject* _p2_shell = actionChildMovieShell(app_context, l->target, 1);
+        ChildDLSwap _p2_sw;
+        _p2_sw.on = 0;
+        if (_p2_shell == NULL && l->target != NULL && !isLevelRootMC(l->target)
+            && l->target->display_obj != NULL) {
+            // s27 phase 3: timeline-placed holder -> its own sprite list.
+            childDLSwapIn((DisplayObject*)l->target->display_obj, &_p2_sw);
+        } else if (_p2_shell != NULL) {
+            childDLSwapIn(_p2_shell, &_p2_sw);
+            if (_p2_sw.on) {
+                for (size_t _cd = max_depth; _cd >= 1; _cd--) {
+                    if (display_list[_cd].char_id == 0) continue;
+                    tagRemoveObject2(app_context, _cd);
+                }
+            }
+        }
+        l->entry->init_func(app_context);
+        // Register multi-frame MCL targets for per-tick frame advancement.
+        // Phase 2 only runs frame_funcs[0]; without this, frame_funcs[1..N-1]
+        // never run and the loadee's later frames are skipped (e.g. Shumway
+        // moviecliploader's "loadee frame 2" trace from frame_funcs[1]).
+        // Registered BEFORE frame 1 so a stop() in that frame can find the
+        // playhead; mirrors actionFirePendingDirectLoads.
+        if (l->target != NULL && l->entry->frame_count > 1
+            && l->entry->frame_funcs != NULL) {
             {
-                extern float (*g_active_transform_data)[16];
-                if (loads[i].entry->transform_data_ptr != NULL) {
-                    _p2_saved_td = g_active_transform_data;
-                    g_active_transform_data = loads[i].entry->transform_data_ptr;
-                }
+                // s28 C': delivered AFTER this tick's advance (the
+                // end-of-tick MCL site) -> nothing else runs a frame this
+                // tick, so the next tick's advance must run frame 2.
+                extern int g_level_advance_ran_this_tick;
+                actionRegisterChildMovieAdvance(l->target, l->entry,
+                                                g_level_advance_ran_this_tick);
             }
-
-            // s26 per-movie display list: a dynamic clip target's movie places
-            // into the holder's own shell list, not the parent's global list.
-            DisplayObject* _p2_shell = actionChildMovieShell(app_context, loads[i].target, 1);
-            ChildDLSwap _p2_sw;
-            _p2_sw.on = 0;
-            if (_p2_shell == NULL && loads[i].target != NULL && !isLevelRootMC(loads[i].target)
-                && loads[i].target->display_obj != NULL) {
-                // s27 phase 3: timeline-placed holder -> its own sprite list.
-                childDLSwapIn((DisplayObject*)loads[i].target->display_obj, &_p2_sw);
-            } else if (_p2_shell != NULL) {
-                childDLSwapIn(_p2_shell, &_p2_sw);
-                if (_p2_sw.on) {
-                    for (size_t _cd = max_depth; _cd >= 1; _cd--) {
-                        if (display_list[_cd].char_id == 0) continue;
-                        tagRemoveObject2(app_context, _cd);
-                    }
-                }
-            }
-            loads[i].entry->init_func(app_context);
-            // Register multi-frame MCL targets for per-tick frame advancement.
-            // Phase 2 only runs frame_funcs[0]; without this, frame_funcs[1..N-1]
-            // never run and the loadee's later frames are skipped (e.g. Shumway
-            // moviecliploader's "loadee frame 2" trace from frame_funcs[1]).
-            // Registered BEFORE frame 1 so a stop() in that frame can find the
-            // playhead; mirrors actionFirePendingDirectLoads.
-            if (loads[i].target != NULL && loads[i].entry->frame_count > 1
-                && loads[i].entry->frame_funcs != NULL) {
-                {
-                    // s28 C': delivered AFTER this tick's advance (the
-                    // end-of-tick MCL site) -> nothing else runs a frame this
-                    // tick, so the next tick's advance must run frame 2.
-                    extern int g_level_advance_ran_this_tick;
-                    actionRegisterChildMovieAdvance(loads[i].target, loads[i].entry,
-                                                    g_level_advance_ran_this_tick);
-                }
-            }
-            if (loads[i].entry->frame_count > 0 && loads[i].entry->frame_funcs != NULL
-                && loads[i].entry->frame_funcs[0] != NULL) {
-                // Same guard as the direct-load path: a multi-frame movie's
-                // last frame carries the root wrap into next_frame /
-                // manual_next_frame, which belong to the PARENT.
-                extern size_t next_frame;
-                extern int manual_next_frame;
-                size_t _p2_saved_next_frame = next_frame;
-                int _p2_saved_manual_next = manual_next_frame;
-                MovieClip* _p2_saved_child_mc = actionCurrentChildMovieMC();
-                actionSetCurrentChildMovieMC(loads[i].target);
-                loads[i].entry->frame_funcs[0](app_context);
-                actionSetCurrentChildMovieMC(_p2_saved_child_mc);
-                next_frame = _p2_saved_next_frame;
-                manual_next_frame = _p2_saved_manual_next;
-            }
-            childDLSwapOut(&_p2_sw);
-
-            // Restore transform_data
-            if (loads[i].entry->transform_data_ptr != NULL) {
-                extern float (*g_active_transform_data)[16];
-                g_active_transform_data = _p2_saved_td;
-            }
-
-            actionSetCurrentContext(_saved_ctx);
-            g_swf_version = _saved_ver;
-            global_object = _saved_global;
-            g_child_swf_init = _saved_child_init;
-            g_current_movie_id = _saved_movie_id;
-            quit_swf = _saved_quit;  // Restore: child's quit_swf must not terminate parent
-            is_playing = _saved_is_playing;  // Child's stop()/play() must not affect parent timeline
         }
-    }
-
-    // Phase 3: QUEUE onLoadInit / onLoadError (LIFO order, preserved by the
-    // FIFO drain). It fires on the next tick, in actionDrainPendingLoadInits —
-    // see the g_pending_load_inits comment for why the slot matters.
-    {
-        extern size_t g_tick_count;
-        for (int i = count - 1; i >= 0; i--) {
-            if (!mcl_load_init_room()) break;
-            if (loads[i].cancelled) continue;
-            g_pending_load_init_tick[g_pending_load_init_count] = g_tick_count;
-            g_pending_load_inits[g_pending_load_init_count++] = loads[i];
+        if (l->entry->frame_count > 0 && l->entry->frame_funcs != NULL
+            && l->entry->frame_funcs[0] != NULL) {
+            // Same guard as the direct-load path: a multi-frame movie's
+            // last frame carries the root wrap into next_frame /
+            // manual_next_frame, which belong to the PARENT.
+            extern size_t next_frame;
+            extern int manual_next_frame;
+            size_t _p2_saved_next_frame = next_frame;
+            int _p2_saved_manual_next = manual_next_frame;
+            MovieClip* _p2_saved_child_mc = actionCurrentChildMovieMC();
+            actionSetCurrentChildMovieMC(l->target);
+            l->entry->frame_funcs[0](app_context);
+            actionSetCurrentChildMovieMC(_p2_saved_child_mc);
+            next_frame = _p2_saved_next_frame;
+            manual_next_frame = _p2_saved_manual_next;
         }
+        childDLSwapOut(&_p2_sw);
+
+        // Restore transform_data
+        if (l->entry->transform_data_ptr != NULL) {
+            extern float (*g_active_transform_data)[16];
+            g_active_transform_data = _p2_saved_td;
+        }
+
+        actionSetCurrentContext(_saved_ctx);
+        g_swf_version = _saved_ver;
+        global_object = _saved_global;
+        g_child_swf_init = _saved_child_init;
+        g_current_movie_id = _saved_movie_id;
+        quit_swf = _saved_quit;  // Restore: child's quit_swf must not terminate parent
+        is_playing = _saved_is_playing;  // Child's stop()/play() must not affect parent timeline
     }
-    free(loads);
+}
+
+// Parks onLoadInit for the next tick (actionDrainPendingLoadInits), newest load first.
+static void mclQueueInits(const PendingMCLLoad* loads, int count)
+{
+    extern size_t g_tick_count;
+    for (int i = count - 1; i >= 0; i--) {
+        if (loads[i].cancelled || (loads[i].entry == NULL && loads[i].is_swf_url)) continue;
+        if (!mcl_load_init_room()) break;
+        g_pending_load_init_tick[g_pending_load_init_count] = g_tick_count;
+        g_pending_load_inits[g_pending_load_init_count++] = loads[i];
+    }
+}
+
+// The loads that one tick delivers, in Flash's order (FP32, regression/avm1_loads_clips,
+// _levels, _when):
+// 1. every loadClip's events up to onLoadComplete, oldest load first;
+// 2. frame 1 of every movie, loadMovie's and loadClip's, in clips and levels, newest first;
+// 3. in the next tick onLoadInit, newest first.
+// Of two loads into one clip only the later runs.
+typedef struct { size_t seq; MovieClip* mc; const PendingDirectLoad* direct; PendingMCLLoad* mcl; } DueLoad;
+static int dueLoadCmp(const void* a, const void* b)
+{
+    const size_t x = ((const DueLoad*) a)->seq, y = ((const DueLoad*) b)->seq;
+    return (x > y) - (x < y);
+}
+static void deliverLoads(SWFAppContext* app_context, const PendingDirectLoad* direct, int n_direct)
+{
+    int n_mcl = 0;
+    PendingMCLLoad* mcl = mclTakeDue(&n_mcl);
+    DueLoad* due = (n_mcl + n_direct > 0) ? (DueLoad*) malloc((size_t)(n_mcl + n_direct) * sizeof(DueLoad)) : NULL;
+    if (due == NULL) { free(mcl); return; }
+    if (n_mcl > 0) mclFireLoadEvents(app_context, mcl, n_mcl);
+
+    int n = 0;
+    for (int i = 0; i < n_direct; i++)
+        if (direct[i].target != NULL && direct[i].entry != NULL)
+            due[n++] = (DueLoad) { direct[i].seq, direct[i].target, &direct[i], NULL };
+    for (int i = 0; i < n_mcl; i++)
+        if (!mcl[i].cancelled && mcl[i].target != NULL && mcl[i].entry != NULL)
+            due[n++] = (DueLoad) { mcl[i].seq, mcl[i].target, NULL, &mcl[i] };
+    qsort(due, (size_t) n, sizeof(DueLoad), dueLoadCmp);
+    int kept = 0;
+    for (int i = 0; i < n; i++) {
+        int again = 0;
+        for (int j = i + 1; j < n && !again; j++) again = due[j].mc == due[i].mc;
+        if (again) { if (due[i].mcl != NULL) due[i].mcl->cancelled = 1; }
+        else due[kept++] = due[i];
+    }
+    n = kept;
+    for (int i = 0; i < n; i++)
+        if (!due[i].mc->avm1_removed && !due[i].mc->pending_removal && due[i].mc->depth != INT_MIN)
+            clipLoadedNewest(due[i].mc);
+    for (int i = n - 1; i >= 0 && !g_execution_halted; i--) {
+        if (due[i].direct != NULL) directLoadRun(app_context, due[i].direct);
+        else mclRunMovie(app_context, due[i].mcl);
+    }
+    // The playheads go in the order of the loads (actionAdvancePlayingLevels).
+    for (int i = 0; i < n; i++) childMovieAdvanceLast(due[i].mc);
+    if (n_mcl > 0) mclQueueInits(mcl, n_mcl);
+    free(due);
+    free(mcl);
+}
+
+// The loadClips that are due, by themselves: an AVM1 movie under AVM2, and what a timer or
+// the last tick left.
+void actionFirePendingLoadInits(SWFAppContext* app_context)
+{
+    if (g_pending_mcl_load_count_this_tick > 0) deliverLoads(app_context, NULL, 0);
+}
+
+// The tick's slot for loads, after the frame scripts and enterFrame: onLoadInit of the last
+// tick's loads, then the loads that are due. A load of the root's first frame waits a tick,
+// every other one comes in its own tick, also one that onLoadInit just asked for.
+void actionDeliverLoads(SWFAppContext* app_context)
+{
+    actionDrainPendingLoadInits(app_context);
+    if (g_direct_load_epoch > 2) mclPromoteNextTickBucket();
+    int n = 0;
+    PendingDirectLoad* direct = directLoadsTakeDue(0, &n);
+    deliverLoads(app_context, direct, n);
+    free(direct);
+    actionStampNestedDirectLoads();
 }
 
 // Fire the onLoadInit / onLoadError handlers parked by the previous drain.
@@ -49260,15 +49295,6 @@ static void drain_pending_load_inits(SWFAppContext* app_context, int force)
             fireMCLEvent(app_context, loads[i].mcl, "onLoadInit", &mc_var, 1);
             g_swf_version = _p3_saved_ver;
             global_object = _p3_saved_global;
-        } else if (loads[i].is_swf_url) {
-            // .swf URL not found in registry — fire onLoadError
-            ActionVar error_args[3];
-            error_args[0] = mc_var;
-            error_args[1] = makeStringVar(app_context, "URLNotFound");
-            error_args[2].type = ACTION_STACK_VALUE_F64;
-            VAL(double, &error_args[2].data.numeric_value) = 0.0;
-            error_args[2].str_size = 0;
-            fireMCLEvent(app_context, loads[i].mcl, "onLoadError", error_args, 3);
         } else {
             // Non-.swf URL (e.g. .txt, .jpg) — file presumed found but not executable
             // Flash/Ruffle still fires onLoadInit for non-SWF files
@@ -49276,74 +49302,6 @@ static void drain_pending_load_inits(SWFAppContext* app_context, int force)
         }
     }
     free(loads);
-}
-
-// Movies that one tick loads into clips run frame 1 newest first, whether loadMovie or
-// loadClip asked for them (FP32, regression/avm1_load_ticks). A loadClip alone runs in the
-// next tick, before the root's script; next to a loadMovie it runs in the drain of that
-// one. Returns 0 when the tick has not both.
-typedef struct { size_t seq; MovieClip* mc; } LoadAge;
-static int loadAgeCmp(const void* a, const void* b)
-{
-    const size_t x = ((const LoadAge*) a)->seq, y = ((const LoadAge*) b)->seq;
-    return (x > y) - (x < y);
-}
-static int directLoadsWithMcl(SWFAppContext* app_context)
-{
-    const int n_mcl = g_pending_mcl_load_count_next_tick;
-    const int n_direct = g_pending_direct_load_count;
-    if (n_mcl == 0 || n_direct == 0 || g_pending_mcl_load_count_this_tick != 0) return 0;
-    size_t mcl_seq = 0;
-    for (int i = 0; i < n_mcl; i++) {
-        const PendingMCLLoad* l = &g_pending_mcl_loads_next_tick[i];
-        if (l->cancelled || l->entry == NULL || l->entry->swf_version == 0 || l->target == NULL
-            || l->target == &root_movieclip || isLevelRootMC(l->target)) return 0;
-        if (l->seq > mcl_seq) mcl_seq = l->seq;
-    }
-    if (g_pending_direct_stamped > n_direct) g_pending_direct_stamped = n_direct;
-    directLoadsStamp(0);
-    LoadAge* ages = (LoadAge*) malloc((size_t)(n_mcl + n_direct) * sizeof(LoadAge));
-    if (ages == NULL) return 0;
-    int n = 0;
-    for (int i = 0; i < n_direct; i++) {
-        const PendingDirectLoad* l = &g_pending_direct_loads[i];
-        if (l->is_level || l->born >= g_direct_load_epoch || l->entry == NULL || l->target == NULL
-            || l->target == &root_movieclip) continue;
-        ages[n].seq = l->seq; ages[n++].mc = l->target;
-    }
-    if (n == 0) { free(ages); return 0; }
-    for (int i = 0; i < n_mcl; i++) {
-        ages[n].seq = g_pending_mcl_loads_next_tick[i].seq; ages[n++].mc = g_pending_mcl_loads_next_tick[i].target;
-    }
-    qsort(ages, (size_t) n, sizeof(LoadAge), loadAgeCmp);
-    for (int i = 0; i < n; i++)
-        if (!ages[i].mc->avm1_removed && !ages[i].mc->pending_removal && ages[i].mc->depth != INT_MIN)
-            clipLoadedNewest(ages[i].mc);
-    free(ages);
-
-    const int adv0 = g_level_advance_count;
-    const size_t saved_min = g_direct_load_min_seq;
-    g_load_ages_set = 1;
-    g_load_drain_hold = 1;
-    g_direct_load_min_seq = mcl_seq;
-    actionFirePendingDirectLoadsImpl(app_context, 0);
-    actionStampNestedDirectLoads();
-    mclPromoteFirst(n_mcl);
-    firePendingLoadInits(app_context);
-    actionStampNestedDirectLoads();
-    g_direct_load_min_seq = saved_min;
-    actionFirePendingDirectLoadsImpl(app_context, 0);
-    g_load_ages_set = 0;
-    g_load_drain_hold = 0;
-    // The playheads go in the order of the loads (actionAdvancePlayingLevels).
-    for (int i = adv0 + 1; i < g_level_advance_count; i++) {
-        LevelAdvanceEntry t = g_level_advance[i];
-        int j = i;
-        for (; j > adv0 && t.mc != NULL && g_level_advance[j - 1].mc != NULL
-               && clipExecSeq(g_level_advance[j - 1].mc) > clipExecSeq(t.mc); j--) g_level_advance[j] = g_level_advance[j - 1];
-        g_level_advance[j] = t;
-    }
-    return 1;
 }
 
 // The per-tick slot: fires only what an EARLIER tick queued.
@@ -49367,7 +49325,7 @@ void actionDrainPendingLoadInitsFinal(SWFAppContext* app_context)
         if (g_pending_direct_loads[i].from_load_init) g_pending_direct_loads[n++] = g_pending_direct_loads[i];
     if (n == 0) return;
     g_pending_direct_load_count = n;
-    actionFirePendingDirectLoadsImpl(app_context, 1);
+    actionFireAllDirectLoads(app_context);
 }
 
 static void levelRemove(SWFAppContext* app_context, MovieClip* mc)
@@ -50208,15 +50166,6 @@ void actionDispatchEnterFrameHandlers(SWFAppContext* app_context)
 
 	g_inside_enterframe_dispatch = 0;
 
-	// Ruffle's post-action drag refresh (`Player::update()` tail, player.rs:2433):
-	// the dragged clip's `_droptarget` snapshot is recomputed once a frame, AFTER
-	// this frame's enterFrame handlers have read the previous value. When the
-	// root arm is deferred (g_root_ef_pending) the refresh waits for it too
-	// (bit 4, run by actionFireDeferredRootEnterFrame) — otherwise _root's
-	// onEnterFrame reads the NEXT pick (avm1/hitarea_remove_owner_drag, sweep).
-	if (g_root_ef_pending) g_root_ef_pending |= 4;
-	else ng_update_drag_droptarget();
-
 	// Mark all dynamic MCs (without display_obj) as eligible for next tick's enterFrame.
 	// This ensures MCs created by createEmptyMovieClip don't fire onEnterFrame on
 	// their creation tick, but do fire on all subsequent ticks.
@@ -50323,8 +50272,6 @@ void actionFireDeferredRootEnterFrame(SWFAppContext* app_context)
 		}
 	}
 #endif
-	if (pending & 4)
-		ng_update_drag_droptarget();
 }
 
 // Check if any onEnterFrame handlers are registered (root or child MCs).
@@ -50711,11 +50658,10 @@ int actionHasPendingOnLoads(void)
 // The key event is what sets it apart from an ordinary clip, which gets key
 // events only when focused.
 static MovieClip g_hidden_clip;
-// child_mc_count when the first script ran. The clip is as old as the player's
+// The clip is as old as the player's
 // script state: older than the clips scripts create, younger than those the
 // first frame's tags placed (same golden: clip2, clip1, _global,
 // Dejagnu.instance1, Dejagnu; events go newest first).
-static int g_hidden_clip_order = 0;
 
 static void initHiddenClip(void)
 {
@@ -50728,7 +50674,8 @@ static void initHiddenClip(void)
 	mc->totalframes = mc->framesloaded = mc->currentframe = 1;
 	mc->ng_textfield_idx = -1;
 	mc->swf_version = (u16) root_movieclip.swf_version;
-	g_hidden_clip_order = child_mc_count;
+	extern size_t g_place_seq;
+	mc->exec_seq = ++g_place_seq;
 }
 
 static void hiddenClipDispatch(SWFAppContext* app_context, const char* name, u32 name_len)
@@ -68356,7 +68303,6 @@ void actionSetMember(SWFAppContext* app_context)
 						// frame-script `_visible=false` (SetProperty opcode) hid.
 						if (mc->display_obj != NULL)
 							{ ((DisplayObject*)mc->display_obj)->as_hidden = new_vis ? 0 : 1; sync_attached_entry_hidden(mc, new_vis); }
-						markTransformedByScript(mc);
 					}
 					return;
 				}
@@ -76125,7 +76071,6 @@ void actionSetProperty(SWFAppContext* app_context)
 			// at the DisplayObject. See DisplayObject::as_hidden.
 			if (mc->display_obj != NULL)
 				{ ((DisplayObject*)mc->display_obj)->as_hidden = new_vis ? 0 : 1; sync_attached_entry_hidden(mc, new_vis); }
-			markTransformedByScript(mc);
 			break;
 		}
 		case 8:  // _width
@@ -77190,7 +77135,6 @@ static int setMCBuiltinProperty(SWFAppContext* app_context, MovieClip* mc, const
 		// opcode) hid.
 		if (mc->display_obj != NULL)
 			{ ((DisplayObject*)mc->display_obj)->as_hidden = new_vis ? 0 : 1; sync_attached_entry_hidden(mc, new_vis); }
-		markTransformedByScript(mc);
 		return 1;
 	}
 	if (strcasecmp(name, "_width") == 0) { MCB_RESOLVE_NUM_PROP(); if (!num_ok) return 1; mcSetEffectiveWidth(app_context, mc, dval); markTransformedByScript(mc); return 1; }
@@ -85156,6 +85100,56 @@ extern size_t max_depth;
 	} \
 } while(0)
 
+// The box of an empty clip is the point (0x7FFFFFF, 0x7FFFFFF) in twips. Flash sends it
+// through the clip's matrix, its parent's and so on to the stage, and from there through
+// the inverse of the target's world matrix: the entries are 16.16, the products float, and
+// the place is added as whole twips. Against FP32 (w7_empty_bounds) a few numbers of nested,
+// turned clips are off by up to 32 twips in 400 million.
+static void emptyBoundsStep(const double m[6], double* x, double* y)
+{
+	const float px = (float) *x, py = (float) *y;
+	const float ax = (float) m[0] * px, cx = (float) m[2] * py, bx = (float) m[1] * px, dx = (float) m[3] * py;
+	*x = (double) (float) (ax + cx) + m[4];
+	*y = (double) (float) (bx + dx) + m[5];
+}
+static void emptyBoundsMatrix(MovieClip* mc, double m[6])
+{
+	getLocalMatrixForMC(mc, &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]);
+	for (int i = 0; i < 4; i++) m[i] = round(m[i] * 65536.0) / 65536.0;
+	m[4] = round(m[4] * 20.0); m[5] = round(m[5] * 20.0);
+}
+static void emptyBoundsEnter(MovieClip* target, double* x, double* y)
+{
+	double t[6], p[6];
+	emptyBoundsMatrix(target, t);
+	for (MovieClip* c = target->parent; c != NULL; c = c->parent) {
+		double w[6];
+		emptyBoundsMatrix(c, p);
+		composeMat2D(p[0], p[1], p[2], p[3], p[4], p[5], t[0], t[1], t[2], t[3], t[4], t[5],
+		             &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+		for (int i = 0; i < 6; i++) t[i] = i < 4 ? (double) (float) w[i] : round(w[i]);
+	}
+	const float det = (float) (t[0] * t[3] - t[1] * t[2]);
+	if (det == 0.0f) return;
+	const float r = 1.0f / det;
+	double v[6] = { (float) t[3] * r, -(float) t[1] * r, -(float) t[2] * r, (float) t[0] * r, 0, 0 };
+	v[4] = round(-(v[0] * t[4] + v[2] * t[5]));
+	v[5] = round(-(v[1] * t[4] + v[3] * t[5]));
+	emptyBoundsStep(v, x, y);
+}
+static void emptyBoundsSeenFrom(MovieClip* mc, MovieClip* target, double* out_x, double* out_y)
+{
+	double x = 134217727.0, y = 134217727.0;
+	for (MovieClip* c = mc; c != NULL; c = c->parent) {
+		double m[6];
+		emptyBoundsMatrix(c, m);
+		emptyBoundsStep(m, &x, &y);
+	}
+	emptyBoundsEnter(target, &x, &y);
+	*out_x = x / 20.0;
+	*out_y = y / 20.0;
+}
+
 // FP32 stale-matrix shape hitTest (2026-11-29; supersedes the s28
 // "stale bounds + live shape" model of 2c639b2a0).
 //
@@ -85183,7 +85177,8 @@ extern size_t max_depth;
 // read live: no FP32 capture covers a timeline move before a same-frame shape
 // query, and snapshotting them would need a display-entry lookup per clip per
 // tick. Priced on N in the closeout section of the doc above.
-static u32 g_ht_epoch = 1;
+u32 g_ht_epoch = 1;
+int g_ht_prev_on = 0;
 
 // Whether a script put a clip into `mc` or into one below it. Such clips stand in no
 // display list, so the shape test has to walk the clips as well.
@@ -85280,7 +85275,9 @@ static void htPrevWorldMatrix(MovieClip* mc,
 		for (MovieClip* cur = mc; cur != NULL && n < 32; cur = cur->parent)
 			if (cur->ht_render_epoch == g_ht_epoch) { htSwapFields(cur); swapped[n++] = cur; }
 		double w[6];
+		g_ht_prev_on = 1;
 		mcScrolledMatrix(mc, w, 1);
+		g_ht_prev_on = 0;
 		*a = w[0]; *b = w[1]; *c = w[2]; *d = w[3]; *tx = w[4]; *ty = w[5];
 		for (int i = 0; i < n; i++) htSwapFields(swapped[i]);
 		return;
@@ -90811,18 +90808,10 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 					} else {
 						sentinel = use_new ? (134217728.0 / 20.0) : (134217727.0 / 20.0);
 					}
-					// Seen from another clip it moves with the clip, in float twips:
-					// 6710936 at (50, 50) (FP32, regression/avm1_fresh_child_bounds).
+					// Seen from another clip it goes to the stage and into that clip as a
+					// point (FP32, regression/avm1_empty_bounds_seen).
 					double at_x = sentinel, at_y = sentinel;
-					if (!target_is_self && use_new) {
-						double m[6], t[6];
-						getConcatMatrixForMC(mc, &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]);
-						getConcatMatrixForMC(target_mc, &t[0], &t[1], &t[2], &t[3], &t[4], &t[5]);
-						if (memcmp(m, t, 4 * sizeof(double)) == 0 && t[0] == 1.0 && t[3] == 1.0 && t[1] == 0.0 && t[2] == 0.0) {
-							at_x = (double) (float) (134217728.0 + round((m[4] - t[4]) * 20.0)) / 20.0;
-							at_y = (double) (float) (134217728.0 + round((m[5] - t[5]) * 20.0)) / 20.0;
-						}
-					}
+					if (!target_is_self && use_new) emptyBoundsSeenFrom(mc, target_mc, &at_x, &at_y);
 					ASObject* bounds = allocObject(app_context, 8);
 					ActionVar v = {0}; v.type = ACTION_STACK_VALUE_F64;
 					VAL(double, &v.data.numeric_value) = at_x;
@@ -91140,9 +91129,14 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 							double _hwa=1, _hwb=0, _hwc=0, _hwd=1, _hwtx=0, _hwty=0;
 							htPrevWorldMatrix(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
 							_hwtx *= 20.0; _hwty *= 20.0; // pixels→twips
+							extern double g_ht_now[6];
+							mcScrolledMatrix(mc, g_ht_now, 1);
+							g_ht_now[4] *= 20.0; g_ht_now[5] *= 20.0;
+							g_ht_prev_on = 1;
 							hit = ng_hitTestShapeFromDL(_htdl, _htm,
 								_hwa, _hwb, _hwc, _hwd, _hwtx, _hwty,
 								snap_px * 20.0, snap_py * 20.0);
+							g_ht_prev_on = 0;
 						}
 						// Also check drawing API shapes
 						if (!hit && mc != NULL && mc->draw_has_bounds && mc->drawing_state != NULL) {
@@ -93341,6 +93335,30 @@ static MovieClip* pickEntryClip(DisplayObject* e, MovieClip* parent)
 	return ciNamedClip(e->instance_name, parent, 1);
 }
 
+// The clip's own matrix; for hitTest(x, y, true) the one it was drawn with.
+static void pickLocalMatrix(MovieClip* c, DisplayObject* e, double l[6])
+{
+	const int drawn = g_ht_prev_on && c->ht_render_epoch == g_ht_epoch;
+	if (drawn) htSwapFields(c);
+	if (e != NULL) getLocalMatrixForEntry(c, e, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]);
+	else getLocalMatrixForMC(c, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]);
+	if (drawn) htSwapFields(c);
+}
+
+// hitTest(x, y, true): the present box of what a tag moved since it was drawn has to have the
+// point too. `m` is the parent's matrix, `w` the drawn one of the entry (tx, ty in pixels).
+static int htEntryBoxHas(DisplayObject* e, const double m[6], const double w[6], const PickPoint* pt)
+{
+	extern double g_ht_now[6];
+	extern int ng_htGateMoved(DisplayObject* e, const double drawn[6], const double at[2], double now[6]);
+	if (!g_ht_prev_on || e->ht_prev_epoch != g_ht_epoch) return 1;
+	const double drawn[6] = { w[0], w[1], w[2], w[3], w[4] * 20.0, w[5] * 20.0 };
+	const double at[2] = { pt->x * 20.0, pt->y * 20.0 };
+	double now[6];
+	for (int i = 0; i < 6; i++) g_ht_now[i] = i < 4 ? m[i] : m[i] * 20.0;
+	return ng_htGateMoved(e, drawn, at, now);
+}
+
 static int pickEntry(DisplayObject* e, MovieClip* c, const double m[6], const PickPoint* pt, int nest)
 {
 	extern int ng_hitTestShapeChar(size_t char_id, u16 ratio,
@@ -93384,12 +93402,12 @@ static int pickDisplayList(MovieClip* mc, DisplayObject* dl, size_t max, const d
 		}
 		double l[6], w[6];
 		if (c != NULL)
-			getLocalMatrixForEntry(c, e, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]);
+			pickLocalMatrix(c, e, l);
 		else if (!ng_getMatrixFromObj(e, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]))
 			continue;
 		composeMat2D(m[0], m[1], m[2], m[3], m[4], m[5], l[0], l[1], l[2], l[3], l[4], l[5],
 		             &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
-		const int hit = pickEntry(e, c, w, pt, nest);
+		const int hit = (e->clip_depth > 0 || htEntryBoxHas(e, m, w, pt)) && pickEntry(e, c, w, pt, nest);
 		if (e->clip_depth > 0)
 			masked_to = hit ? 0 : e->clip_depth;
 		else if (hit)
@@ -93431,7 +93449,7 @@ static int pickScriptChildren(MovieClip* mc, const double m[6], const PickPoint*
 		if ((pt->flags & PICK_SKIP_INVISIBLE) && !c->visible) continue;
 		if (actionAvm1IsLiveMasker(c)) continue;
 		double l[6], w[6];
-		getLocalMatrixForMC(c, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]);
+		pickLocalMatrix(c, NULL, l);
 		composeMat2D(m[0], m[1], m[2], m[3], m[4], m[5], l[0], l[1], l[2], l[3], l[4], l[5],
 		             &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
 		if (c->ng_textfield_idx == -2) {
@@ -93506,11 +93524,41 @@ static int htMadeClipsCover(MovieClip* mc, const double w[6], double x, double y
 	size_t max;
 	DisplayObject* dl = mcContentList(mc, &max);
 	pickBegin();
-	return pickClip(mc, dl, max, w, &pt, 0);
+	g_ht_prev_on = 1;
+	const int hit = pickClip(mc, dl, max, w, &pt, 0);
+	g_ht_prev_on = 0;
+	return hit;
 }
 
 // Does the clip, picked as a unit, cover stage pixel (mx, my)? A button wrapper
 // is picked on its hit area in every state, a text field on its box.
+// Set while the clip under a resting mouse is looked up (tag.c tagMouseRest): the
+// point has to be on the clip where it is and where it was last drawn.
+int g_pick_resting = 0;
+
+static int pickCoversAsDrawn(MovieClip* mc, const PickPoint* pt)
+{
+	double w[6];
+	htPrevWorldMatrix(mc, &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+	DisplayObject* dl = NULL; size_t max = 0;
+	resolveMCDisplayList(mc, &dl, &max);
+	const PickPoint q = { pt->x, pt->y, pt->flags | PICK_SCROLLED };
+	pickBegin();
+	g_ht_prev_on = 1;
+	const int hit = pickClip(mc, dl, max, w, &q, 0);
+	g_ht_prev_on = 0;
+	return hit;
+}
+
+// Was a clip that a script moved in this frame on this point (stage pixels) when it
+// was drawn? 1 for one that did not move.
+int actionMovedClipWasAt(MovieClip* mc, float x, float y)
+{
+	if (mc->ht_render_epoch != g_ht_epoch || (mc->x == mc->ht_r_x && mc->y == mc->ht_r_y)) return 1;
+	const PickPoint pt = { x, y, 0 };
+	return pickCoversAsDrawn(mc, &pt);
+}
+
 static int mc_pick_covers_ng(MovieClip* mc, float mx, float my, int flags)
 {
 	extern int ng_buttonHitAreaCovers(size_t char_id, const double m[6], double sx, double sy);
@@ -93532,7 +93580,7 @@ static int mc_pick_covers_ng(MovieClip* mc, float mx, float my, int flags)
 	DisplayObject* dl = NULL; size_t max = 0;
 	resolveMCDisplayList(mc, &dl, &max);
 	pickBegin();
-	return pickClip(mc, dl, max, w, &pt, 0);
+	return pickClip(mc, dl, max, w, &pt, 0) && (!g_pick_resting || pickCoversAsDrawn(mc, &pt));
 }
 
 // Read the trackAsMenu property from mc->dynamic_props.
@@ -93555,6 +93603,11 @@ static int mc_get_track_as_menu_ng(MovieClip* mc)
 }
 
 // (was: #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER) — also un-gated for AS2 mouse dispatch)
+
+int actionButtonTracksAsMenu(const char* name, MovieClip* parent)
+{
+	return name != NULL && mc_get_track_as_menu_ng(ciNamedClip(name, parent, 1));
+}
 
 // Invoke a named AS2 event handler (onPress, onRelease, onDragOver, ...) stored
 // in mc->dynamic_props, with `this` bound to mc.
@@ -93982,15 +94035,18 @@ void actionDispatchMCPress(SWFAppContext* app_context)
 	}
 }
 
-// Dispatch AS2 onRelease / onReleaseOutside to pressed MCs on mouse-up.
-// Called from swf_core.c on EV_MOUSE_UP_LEFT (after dispatch_clip_event_release).
-void actionDispatchMCRelease(SWFAppContext* app_context)
+// onRelease / onReleaseOutside of the pressed clips. In two parts around the pick
+// of the buttons (tag.c tagMouseRoll): the methods of a button that is let go with
+// the mouse on it follow its own on(release).
+void actionDispatchMCReleasePart(SWFAppContext* app_context, int first)
 {
 	float mx = app_context->mouse.stage_x / 20.0f;
 	float my = app_context->mouse.stage_y / 20.0f;
 
-	ng_update_drag_droptarget();   // see actionDispatchMCPress
-	mc_hit_area_pick_begin(app_context);
+	if (first) {
+		ng_update_drag_droptarget();   // see actionDispatchMCPress
+		mc_hit_area_pick_begin(app_context);
+	}
 
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
@@ -94003,6 +94059,7 @@ void actionDispatchMCRelease(SWFAppContext* app_context)
 
 		int inside = ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
 
+		if (first && inside && mc->is_button_mc) continue;
 		mc->mc_as_pressed = 0;
 
 		if (inside)
@@ -94010,6 +94067,12 @@ void actionDispatchMCRelease(SWFAppContext* app_context)
 		else
 			mc_call_as2_handler_ng(app_context, mc, "onReleaseOutside", 16, NULL, 0);
 	}
+}
+
+void actionDispatchMCRelease(SWFAppContext* app_context)
+{
+	actionDispatchMCReleasePart(app_context, 1);
+	actionDispatchMCReleasePart(app_context, 0);
 }
 
 // Fire an AVM1 button's dynamically-assigned AS2 event handler (onPress,
@@ -94197,25 +94260,28 @@ static void mc_call_as2_handler_indexed(SWFAppContext* app_context, MovieClip* m
 	clipIndexResume(index);
 }
 
-// Dispatch AS2 onRollOver/onRollOut/onDragOver/onDragOut on mouse-move.
-// Called from swf_core.c on EV_MOUSE_MOVE (after updating mouse state).
-void actionDispatchMCMouseMove(SWFAppContext* app_context)
+// onRollOut/onDragOut (`leave`) or onRollOver/onDragOver of the clips. The pick is
+// made for the first and kept for the second; `fresh` = resolve the hitAreas,
+// which can run getters and so happens once in an event.
+void actionDispatchMCRoll(SWFAppContext* app_context, int leave, int fresh)
 {
+	static MovieClip* roll_picked;
 	float mx = app_context->mouse.stage_x / 20.0f;
 	float my = app_context->mouse.stage_y / 20.0f;
 	int btn_down = app_context->mouse.button_down;
 
-	ng_update_drag_droptarget();   // see actionDispatchMCPress
-
 	// Resolve every button-mode clip's hitArea first, topmost-depth first: the
 	// property get can run a user getter, and Ruffle orders those by depth and
 	// excludes any clip such a getter removes from the rest of the pick.
-	mc_hit_area_pick_begin(app_context);
+	if (fresh) {
+		if (!g_pick_resting) ng_update_drag_droptarget();   // see actionDispatchMCPress
+		mc_hit_area_pick_begin(app_context);
+	}
 
 	// Button-mode sprites share ONE pick: only the topmost one under the
 	// pointer is "inside" (avm1/hitarea_remove_owner_drag: btnRm at depth 2
 	// occludes btnZ at depth 1).
-	MovieClip* roll_picked = ng_defbutton_won_pick() ? NULL : ng_roll_pick_topmost(mx, my); // s27 item 1
+	if (leave) roll_picked = ng_defbutton_won_pick() ? NULL : ng_roll_pick_topmost(mx, my); // s27 item 1
 
 	const int index = clipIndexBegin();   // each handler call suspends it
 	for (int i = 0; i < child_mc_count; i++) {
@@ -94251,6 +94317,9 @@ void actionDispatchMCMouseMove(SWFAppContext* app_context)
 		else
 			now_inside = ng_mc_pick_visible(mc) &&
 			             (mx >= x1 && mx <= x2 && my >= y1 && my <= y2);
+		if (was_inside == now_inside || now_inside == leave) continue;
+		// With the button down a clip is entered only by the press it holds.
+		if (now_inside && btn_down && !mc->mc_as_pressed && !mc_get_track_as_menu_ng(mc)) continue;
 		mc->mc_mouse_inside = (u8)now_inside;
 
 		if (!was_inside && now_inside) {
@@ -94278,74 +94347,31 @@ void actionDispatchMCMouseMove(SWFAppContext* app_context)
 	clipIndexEnd(index);
 }
 
-// Global AS2 onMouseMove dispatch — fires on all sprite MCs that have onMouseMove handler.
-// Fires regardless of mouse position (global, not hit-test based).
-// Iterates in reverse order: highest-depth / most-recently-created clips fire first.
-void actionDispatchMCMouseMoveGlobal(SWFAppContext* app_context)
+void actionDispatchMCMouseMove(SWFAppContext* app_context)
 {
-	int hidden_left = 1;  // the hidden clip takes its place by age
-	for (int i = child_mc_count - 1; i >= 0; i--) {
-		if (hidden_left && i < g_hidden_clip_order) {
-			hidden_left = 0;
-			hiddenClipDispatch(app_context, "onMouseMove", 11);
-		}
-		MovieClip* mc = child_mc_cache[i];
-		// No dynamic_props guard — see actionDispatchMCMouseDown (G1).
-		if (mc == NULL) continue;
-		if (mc->is_button_mc || mc->ng_textfield_idx >= 0) continue;
-		mc_call_as2_handler_ng(app_context, mc, "onMouseMove", 11, NULL, 0);
-	}
-	if (hidden_left) hiddenClipDispatch(app_context, "onMouseMove", 11);
+	actionDispatchMCRoll(app_context, 1, 1);
+	actionDispatchMCRoll(app_context, 0, 0);
 }
 
-// Global AS2 onMouseDown dispatch — fires on all sprite MCs that have onMouseDown handler.
-// Unlike onPress (hit-test), onMouseDown fires regardless of mouse position.
-// Only fires on sprite MCs, not on buttons or text fields.
-// Iterates in reverse order: highest-depth / most-recently-created clips fire first.
-void actionDispatchMCMouseDown(SWFAppContext* app_context)
+// The clips whose own onMouseMove, onMouseDown or onMouseUp an event of the mouse
+// calls, wherever the mouse is (tag.c dispatch_clip_event_flag): the clip at
+// place `i` of the list, or the hidden clip at -1, and its age. The root comes last.
+int actionMouseMethodClip(int i, MovieClip** out, size_t* seq)
 {
-	int hidden_left = 1;  // the hidden clip takes its place by age
-	for (int i = child_mc_count - 1; i >= 0; i--) {
-		if (hidden_left && i < g_hidden_clip_order) {
-			hidden_left = 0;
-			hiddenClipDispatch(app_context, "onMouseDown", 11);
-		}
-		MovieClip* mc = child_mc_cache[i];
-		// NOTE: no dynamic_props guard — mc_call_as2_handler_ng falls back to
-		// MovieClip.prototype (w2-avm1-events G1), which is the whole point for
-		// a clip that has never had a dynamic property written to it.
-		if (mc == NULL) continue;
-		if (mc->is_button_mc || mc->ng_textfield_idx >= 0) continue;
-		mc_call_as2_handler_ng(app_context, mc, "onMouseDown", 11, NULL, 0);
-	}
-	if (hidden_left) hiddenClipDispatch(app_context, "onMouseDown", 11);
-	// Also dispatch on root MovieClip (it's not in child_mc_cache, fires after children)
-	extern MovieClip root_movieclip;
-	if (root_movieclip.dynamic_props != NULL)
-		mc_call_as2_handler_ng(app_context, &root_movieclip, "onMouseDown", 11, NULL, 0);
+	if (i < 0) { *out = &g_hidden_clip; *seq = g_hidden_clip.exec_seq; return 1; }
+	MovieClip* mc = child_mc_cache[i];
+	if (mc == NULL || mc->is_button_mc || mc->ng_textfield_idx >= 0) return 0;
+	*out = mc;
+	*seq = clipExecSeq(mc);
+	return 1;
 }
 
-// Global AS2 onMouseUp dispatch — fires on all sprite MCs that have onMouseUp handler.
-// Iterates in reverse order: highest-depth / most-recently-created clips fire first.
-void actionDispatchMCMouseUp(SWFAppContext* app_context)
+// No test for own properties: MovieClip.prototype may hold the method.
+void actionCallMouseMethod(SWFAppContext* app_context, MovieClip* mc, u32 flag)
 {
-	int hidden_left = 1;  // the hidden clip takes its place by age
-	for (int i = child_mc_count - 1; i >= 0; i--) {
-		if (hidden_left && i < g_hidden_clip_order) {
-			hidden_left = 0;
-			hiddenClipDispatch(app_context, "onMouseUp", 9);
-		}
-		MovieClip* mc = child_mc_cache[i];
-		// No dynamic_props guard — see actionDispatchMCMouseDown (G1).
-		if (mc == NULL) continue;
-		if (mc->is_button_mc || mc->ng_textfield_idx >= 0) continue;
-		mc_call_as2_handler_ng(app_context, mc, "onMouseUp", 9, NULL, 0);
-	}
-	if (hidden_left) hiddenClipDispatch(app_context, "onMouseUp", 9);
-	// Also dispatch on root MovieClip (it's not in child_mc_cache, fires after children)
-	extern MovieClip root_movieclip;
-	if (root_movieclip.dynamic_props != NULL)
-		mc_call_as2_handler_ng(app_context, &root_movieclip, "onMouseUp", 9, NULL, 0);
+	if (flag & CLIP_EVENT_MOUSE_MOVE) mc_call_as2_handler_ng(app_context, mc, "onMouseMove", 11, NULL, 0);
+	else if (flag & CLIP_EVENT_MOUSE_DOWN) mc_call_as2_handler_ng(app_context, mc, "onMouseDown", 11, NULL, 0);
+	else mc_call_as2_handler_ng(app_context, mc, "onMouseUp", 9, NULL, 0);
 }
 
 // Mouse-wheel delivery (w2-avm1-events G2). AVM1 parsed MOUSE_WHEEL into

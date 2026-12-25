@@ -439,8 +439,20 @@ static void run_char_frame(SWFAppContext* app_context, const Character* ch, fram
 	g_active_transform_data = saved_td;
 }
 
+// Before a tag fills the slot: what is new in an empty one has no place it was drawn at.
+static inline void ng_newInSlot(DisplayObject* obj) {
+	if (obj->char_id != 0) return;
+	obj->place_transform_data = NULL;
+	obj->ht_prev_epoch = 0;
+}
+
 static inline void ng_cache_transform(DisplayObject* obj, u32 tid) {
 	float (*td)[16] = g_active_transform_data ? g_active_transform_data : transform_data;
+	if (obj->place_transform_data != NULL && !obj->as_hidden && obj->ht_prev_epoch != g_ht_epoch) {
+		const float was[6] = { obj->place_a, obj->place_b, obj->place_c, obj->place_d, obj->place_tx, obj->place_ty };
+		memcpy(obj->ht_prev, was, sizeof(was));
+		obj->ht_prev_epoch = g_ht_epoch;
+	}
 	// Record WHICH table the id indexes, not just the six values. Readers that
 	// re-index `transform_id` later (ng_getTransformXY / ScaleRotation*, the
 	// AVM1 _x/_y getters) otherwise index the main movie's `transform_data`
@@ -7602,6 +7614,27 @@ static const float* btn_place_xf(SWFAppContext* app_context, const DisplayObject
 	                  : (const float*)(app_context->transform_data) + obj->transform_id * 16;
 }
 
+// Set while the mouse button goes down. The live build has no such moment: it
+// samples the button once a frame.
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+static int g_btn_going_down = 0;
+#else
+static int g_btn_going_down = 1;
+#endif
+
+// The mouse came on the button while held down from elsewhere: nothing, unless the
+// button tracks as a menu does, which the conditions of its actions tell (idle to
+// over-down exists for menus only).
+static int btn_held_from_elsewhere(MovieClip* parent, const DisplayObject* obj)
+{
+	extern int actionButtonTracksAsMenu(const char* name, MovieClip* parent);
+	if (g_btn_phase == BTN_PHASE_LEGACY || g_btn_going_down || obj->button_state != 0) return 0;
+	const Character* ch = &dictionary[obj->char_id];
+	for (size_t a = 0; a < ch->button_action_count; a++)
+		if (ch->button_actions[a].condition & (0x0080 | 0x0100)) return 0;
+	return !actionButtonTracksAsMenu(obj->instance_name, parent);
+}
+
 static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 	DisplayObject* dl, size_t dl_max,
 	const float* parent_xf, MovieClip* parent_mc,
@@ -7793,10 +7826,10 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				{
 					*found_hover = 1;
 					hit_now = 1;
-					if (app_context->mouse.button_down)
-						new_state = 2;
-					else
+					if (!app_context->mouse.button_down)
 						new_state = 1;
+					else
+						new_state = btn_held_from_elsewhere(parent_mc, obj) ? 0 : 2;
 				}
 				else
 				{
@@ -8260,6 +8293,10 @@ int ng_button_hit_in_dl(SWFAppContext* app_context, DisplayObject* dl,
 	return ng_button_hit_walk(app_context, dl, dl_max, identity, sx, sy, 0);
 }
 
+// Runs once in the next pick, after the buttons that lost the mouse and before
+// the one that gets it (tagMouseRoll).
+static void (*g_btn_between)(SWFAppContext*);
+
 int ng_update_button_states(SWFAppContext* app_context)
 {
 	if (app_context->shape_data == NULL) return 0;
@@ -8317,6 +8354,15 @@ int ng_update_button_states(SWFAppContext* app_context)
 		identity, &root_movieclip, NULL, &forced);
 	forced = 1;
 	ng_update_button_states_attached(app_context, &forced);
+
+	// What the other clips leave or let go comes before what is entered.
+	if (saved_phase == BTN_PHASE_LEGACY && g_btn_between != NULL) {
+		void (*between)(SWFAppContext*) = g_btn_between;
+		g_btn_between = NULL;
+		const int off = clipIndexSuspend();
+		between(app_context);
+		clipIndexResume(off);
+	}
 
 	// ENTER: the winning button, with its real hit test.
 	if (g_btn_pick_obj != NULL) {
@@ -13394,22 +13440,6 @@ void tagShowFrame(SWFAppContext* app_context)
 		// (e.g. children created via attachMovie inside onLoad).
 		actionFlushPendingOnLoads(app_context);
 
-		// Fire deferred onLoadInit handlers from MovieClipLoader.loadClip.
-		// If the root has stopped (e.g. script called `stop()` at end of
-		// the frame_func that called loadClip), promote any deferred MCL
-		// loads from _next_tick into _this_tick first so the events fire
-		// same-tick — there's no "next frame's DoAction" to defer past
-		// when the loader isn't going to advance. Required by
-		// avm1/string_paths_eval2 (frame 0 calls loadClip + stop, then a
-		// setInterval-based timer fires after the listener; deferring to
-		// next tick pushes the timer's fire time past num_frames).
-		extern int is_playing;
-		extern void actionPromotePendingMCLLoads(SWFAppContext* app_context);
-		if (!is_playing) {
-			actionPromotePendingMCLLoads(app_context);
-		}
-		actionFirePendingLoadInits(app_context);
-
 		// Fallback: flush pending ENTER_FRAME if not already flushed by a
 		// tagFlushPendingEnterFrame call (emitted before DoAction by the recompiler).
 		// For frames with no DoAction, this ensures ENTER_FRAME still fires.
@@ -14368,6 +14398,7 @@ static int find_drop_target_in_dl(DisplayObject* dl, size_t dl_max,
 		float sx = _etd[entry->transform_id][0];
 		float sy = _etd[entry->transform_id][5];
 
+		MovieClip* entry_mc = NULL;
 		// If this entry has an associated AS-level MC with as_set_flags
 		// (e.g. Dejagnu._y = 100), apply that delta to the entry's stage
 		// position so AS-modified positions take effect for drop_target
@@ -14376,6 +14407,7 @@ static int find_drop_target_in_dl(DisplayObject* dl, size_t dl_max,
 			extern MovieClip* actionFindMovieClipByName(const char* name);
 			MovieClip* _entry_mc = actionFindMovieClipByName(entry->instance_name);
 			if (_entry_mc != NULL && _entry_mc->display_obj == (void*)entry) {
+				entry_mc = _entry_mc;
 				if (_entry_mc->as_set_flags & 1) {
 					// Override x with AS-set value (in pixels → twips)
 					entry_stage_x = parent_stage_x + (float)_entry_mc->x * 20.0f;
@@ -14428,6 +14460,11 @@ static int find_drop_target_in_dl(DisplayObject* dl, size_t dl_max,
 			}
 		}
 
+		// As for hitTest, a clip that moved in this frame has to have been there
+		// when it was drawn too (regression/avm1_mouse_drag, Flash Player 32).
+		extern int actionMovedClipWasAt(MovieClip* mc, float x, float y);
+		if (hit && entry_mc != NULL)
+			hit = actionMovedClipWasAt(entry_mc, mouse_x / 20.0f, mouse_y / 20.0f);
 		if (!hit) continue;
 
 		// Hit!
@@ -14554,6 +14591,7 @@ static int loaded_shell_alive(const LoadedShell* s)
 	return 0;
 }
 
+static int roll_takes_part(int now_inside, int btn_down, int pressed);
 static void clone_fire_events(SWFAppContext* app_context, MovieClip* mc, uint32_t flag)
 {
 	const DisplayObject* d = (const DisplayObject*)mc->display_obj;
@@ -14605,7 +14643,8 @@ static void dispatch_clone_mouse_events(SWFAppContext* app_context, int kind)
 		} else {
 			if (!(mask & (CLIP_EVENT_ROLL_OVER | CLIP_EVENT_ROLL_OUT | CLIP_EVENT_DRAG_OVER | CLIP_EVENT_DRAG_OUT))) continue;
 			const int in = clone_under_mouse(app_context, mc);
-			if (in == d->clip_mouse_inside) continue;
+			if (in == d->clip_mouse_inside
+			    || !roll_takes_part(in, app_context->mouse.button_down, d->clip_mc_pressed)) continue;
 			d->clip_mouse_inside = (u8)in;
 			const int down = app_context->mouse.button_down;
 			clone_fire_events(app_context, mc, in ? (down ? CLIP_EVENT_DRAG_OVER : CLIP_EVENT_ROLL_OVER)
@@ -14806,6 +14845,18 @@ void dispatch_clip_event_release(SWFAppContext* app_context)
 // Hit-test based: fired on placements when the mouse transitions across their
 // hit area boundary. ROLL_* gates on button-up; DRAG_* gates on button-down.
 
+// All that the mouse leaves comes before all that it enters.
+enum { ROLL_LEAVE = 1, ROLL_ENTER = 2 };
+static int g_roll_phase = ROLL_LEAVE | ROLL_ENTER;
+
+// Does a clip whose place under the mouse changed take part in this phase? A
+// button held down that was pressed elsewhere enters nothing.
+static int roll_takes_part(int now_inside, int btn_down, int pressed)
+{
+	if (!now_inside) return g_roll_phase & ROLL_LEAVE;
+	return (g_roll_phase & ROLL_ENTER) && (!btn_down || pressed);
+}
+
 static void dispatch_clip_event_roll_dl(SWFAppContext* app_context,
     DisplayObject* dl, size_t dl_max_depth,
     double ma, double mb, double mc_m, double md, double mtx, double mty,
@@ -14854,8 +14905,14 @@ static void dispatch_clip_event_roll_dl(SWFAppContext* app_context,
 
 		if (has_roll_clip)
 		{
+			extern int g_pick_resting;
+			extern int actionMCMouseInsidePick(MovieClip* mc, float mx, float my);
 			int hit = 0;
-			if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0) {
+			if (g_pick_resting) {
+				MovieClip* mc = obj->instance_name == NULL ? NULL
+					: actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
+				hit = mc != NULL && actionMCMouseInsidePick(mc, mouse_x / 20.0f, mouse_y / 20.0f);
+			} else if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0) {
 				hit = ng_hitTestShapeFromDL(obj->sprite_display_list, obj->sprite_max_depth,
 					na, nb, nc, nd, ntx, nty, (double)mouse_x, (double)mouse_y);
 			}
@@ -14863,7 +14920,8 @@ static void dispatch_clip_event_roll_dl(SWFAppContext* app_context,
 			int was_inside = obj->clip_mouse_inside;
 			int now_inside = hit;
 
-			if (was_inside != now_inside)
+			if (was_inside != now_inside
+			    && roll_takes_part(now_inside, btn_down, obj->clip_mc_pressed))
 			{
 				obj->clip_mouse_inside = (u8)now_inside;
 				uint32_t fire_flag = 0;
@@ -14952,6 +15010,7 @@ typedef struct {
 	const ClipAction* actions;
 	size_t action_count;
 	size_t place_seq;
+	int method;   // the clip's own onMouseMove/Down/Up, not its clip events
 } ClipFlagEntry;
 
 typedef struct {
@@ -14969,7 +15028,7 @@ static int clip_event_flag_add(ClipFlagList* out, MovieClip* mc, const DisplayOb
 		out->v = nv;
 		out->cap = nc;
 	}
-	ClipFlagEntry e = { mc, obj->clip_actions, obj->clip_action_count, obj->place_seq };
+	ClipFlagEntry e = { mc, obj->clip_actions, obj->clip_action_count, obj->place_seq, 0 };
 	// Insertion keeps the list sorted, newest first. Equal keys (0 = a
 	// clip no placement path stamped) keep their walk order.
 	size_t k = out->n++;
@@ -15007,8 +15066,37 @@ static void clip_event_flag_collect(SWFAppContext* app_context, ClipFlagList* ou
 	}
 }
 
+// Newest first; of one clip, its clip events before its method.
+static int clip_flag_entry_cmp(const void* a, const void* b)
+{
+	const ClipFlagEntry* x = a;
+	const ClipFlagEntry* y = b;
+	if (x->place_seq != y->place_seq) return x->place_seq > y->place_seq ? -1 : 1;
+	return x->method - y->method;
+}
+
+// The clips' own methods, for a mouse event. Which clips there are is settled
+// here, whether one has the method when its turn comes.
+static void clip_event_flag_add_methods(ClipFlagList* out)
+{
+	extern int actionMouseMethodClip(int i, MovieClip** mc, size_t* seq);
+	const size_t cap = out->n + (size_t) child_mc_count + 1;
+	ClipFlagEntry* nv = realloc(out->v, cap * sizeof(ClipFlagEntry));
+	if (nv == NULL) return;
+	out->v = nv;
+	out->cap = cap;
+	for (int i = -1; i < child_mc_count; i++)
+	{
+		ClipFlagEntry e = { NULL, NULL, 0, 0, 1 };
+		if (actionMouseMethodClip(i, &e.mc, &e.place_seq)) out->v[out->n++] = e;
+	}
+	qsort(out->v, out->n, sizeof(ClipFlagEntry), clip_flag_entry_cmp);
+}
+
 void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag)
 {
+	const int mouse = (flag & (CLIP_EVENT_MOUSE_MOVE | CLIP_EVENT_MOUSE_DOWN | CLIP_EVENT_MOUSE_UP)) != 0;
+	extern void actionCallMouseMethod(SWFAppContext*, MovieClip*, uint32_t);
 	ClipFlagList list = {0};
 	const int index = clipIndexBegin();
 	clip_event_flag_collect(app_context, &list, display_list, max_depth, flag,
@@ -15025,9 +15113,16 @@ void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag)
 		if (clone_event_mask(d) & flag) clip_event_flag_add(&list, child_mc_cache[i], d);
 	}
 	clipIndexEnd(index);
+	if (mouse) clip_event_flag_add_methods(&list);
 	for (size_t i = 0; i < list.n; i++)
 	{
 		ClipFlagEntry* e = &list.v[i];
+		if (e->method)
+		{
+			if (!e->mc->avm1_removed && e->mc->depth != INT_MIN)
+				actionCallMouseMethod(app_context, e->mc, flag);
+			continue;
+		}
 		if (e->mc != NULL && (e->mc->avm1_removed || e->mc->pending_removal
 		                      || e->mc->depth == INT_MIN))
 			continue;
@@ -15039,6 +15134,94 @@ void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag)
 		actionSetCurrentContext(saved_ctx);
 	}
 	free(list.v);
+	if (mouse && root_movieclip.dynamic_props != NULL)
+		actionCallMouseMethod(app_context, &root_movieclip, flag);
+}
+
+// The methods alone: for an AVM1 movie inside an AVM2 one, whose clips stand in
+// no list this file walks.
+void dispatch_mouse_methods(SWFAppContext* app_context, uint32_t flag)
+{
+	extern void actionCallMouseMethod(SWFAppContext*, MovieClip*, uint32_t);
+	ClipFlagList list = {0};
+	clip_event_flag_add_methods(&list);
+	for (size_t i = 0; i < list.n; i++)
+		if (!list.v[i].mc->avm1_removed && list.v[i].mc->depth != INT_MIN)
+			actionCallMouseMethod(app_context, list.v[i].mc, flag);
+	free(list.v);
+	if (root_movieclip.dynamic_props != NULL)
+		actionCallMouseMethod(app_context, &root_movieclip, flag);
+}
+
+// ---------------------------------------------------------------------------
+// What the mouse is over
+// ---------------------------------------------------------------------------
+extern void actionDispatchMCRoll(SWFAppContext*, int leave, int fresh);
+extern void actionDispatchMCReleasePart(SWFAppContext*, int first);
+static int g_roll_release;   // the mouse button went up
+
+static void roll_clip_events(SWFAppContext* app_context, int phase)
+{
+	g_roll_phase = phase;
+	dispatch_clip_event_roll(app_context);
+	g_roll_phase = ROLL_LEAVE | ROLL_ENTER;
+}
+
+static void roll_leave(SWFAppContext* app_context)
+{
+	const int release = g_roll_release;
+	if (release) dispatch_clip_event_release(app_context);
+	roll_clip_events(app_context, ROLL_LEAVE);
+	if (release) actionDispatchMCReleasePart(app_context, 1);
+	actionDispatchMCRoll(app_context, 1, !release);
+}
+
+// After a move, a release, or a frame in which clips moved under a resting
+// mouse: releases, then rollOut and dragOut, then rollOver and dragOver, whether
+// the clip has clip events, methods or is a button (regression/avm1_mouse_order,
+// Flash Player 32). `buttons`: with the state machine of the buttons, which the
+// live build runs in tagShowFrame.
+void tagMouseRoll(SWFAppContext* app_context, int release, int buttons)
+{
+	g_roll_release = release;
+	g_btn_between = roll_leave;
+	if (buttons) ng_update_button_states(app_context);
+	if (g_btn_between != NULL)   // no buttons, or no shapes to pick from
+	{
+		g_btn_between = NULL;
+		roll_leave(app_context);
+	}
+	g_roll_release = 0;
+	roll_clip_events(app_context, ROLL_ENTER);
+	if (release) actionDispatchMCReleasePart(app_context, 0);
+	actionDispatchMCRoll(app_context, 0, 0);
+}
+
+// The button goes down: what the mouse is on is pressed.
+void tagMousePress(SWFAppContext* app_context)
+{
+	const int before = g_btn_going_down;
+	g_btn_going_down = 1;
+	ng_update_button_states(app_context);
+	g_btn_going_down = before;
+	dispatch_clip_event_press(app_context);
+	dispatch_clip_event_roll(app_context);
+}
+
+// Every frame the mouse is looked up again where it rests, once it has moved: a
+// clip that left it hears rollOut in the same frame, one that came under it
+// rollOver a frame later, as it has to be drawn there first (hitTest's rule;
+// regression/avm1_mouse_resting, Flash Player 32). Not in the live build, whose
+// pick costs too much to make in every frame.
+int g_mouse_has_moved = 0;
+extern int g_pick_resting;
+void tagMouseRest(SWFAppContext* app_context)
+{
+	extern int actionHasVirtualHover(void);
+	if (!g_mouse_has_moved || actionHasVirtualHover()) return;
+	g_pick_resting = 1;
+	tagMouseRoll(app_context, 0, 0);
+	g_pick_resting = 0;
 }
 
 void tagDefineShape(SWFAppContext* app_context, CharacterType type, size_t char_id,
@@ -16749,6 +16932,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	}
 #endif
 
+	ng_newInSlot(&display_list[depth]);
 	display_list[depth].char_id = char_id;
 	// Cross-frame REPLACE without HasMatrix: preserve the prior transform.
 	// Recompiler emits transform_id=0 as the "SWF tag had no HasMatrix" sentinel
@@ -17354,6 +17538,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 		return;
 	}
 
+	ng_newInSlot(&display_list[depth]);
 	display_list[depth].char_id = char_id;
 	display_list[depth].transform_id = transform_id;
 	ng_cache_transform(&display_list[depth], transform_id);

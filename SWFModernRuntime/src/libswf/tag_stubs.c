@@ -2149,6 +2149,15 @@ int ng_getMatrixFromObj(DisplayObject* obj,
     double* out_tx, double* out_ty)
 {
 	if (!obj) return 0;
+	if (g_ht_prev_on && obj->ht_prev_epoch == g_ht_epoch) {
+		if (out_a)  *out_a  = obj->ht_prev[0];
+		if (out_b)  *out_b  = obj->ht_prev[1];
+		if (out_c)  *out_c  = obj->ht_prev[2];
+		if (out_d)  *out_d  = obj->ht_prev[3];
+		if (out_tx) *out_tx = obj->ht_prev[4] / 20.0;
+		if (out_ty) *out_ty = obj->ht_prev[5] / 20.0;
+		return 1;
+	}
 	u32 tid = obj->transform_id;
 	// The entry's own table: `transform_id` is an index into the COMBINED
 	// placement table for anything a loaded movie placed (multi-SWF render
@@ -2299,7 +2308,8 @@ static void ng_overlay_entry_as_transform(DisplayObject* child,
     if (child == NULL || child->instance_name == NULL) return;
     MovieClip* mc = clipIndexOfEntry(child);
     if (mc != NULL) {
-        u8 flags = mc->as_set_flags;
+        const int drawn = g_ht_prev_on && mc->ht_render_epoch == g_ht_epoch;
+        const u8 flags = drawn ? mc->ht_r_as_set_flags : mc->as_set_flags;
         // Overlay TRANSLATION only (_x/_y). Deliberately NOT scale/rotation
         // (bits 4|8|16): a clip's mc->xscale/yscale can hold extreme or
         // placement-synced values that are flagged AS-set, and replacing the
@@ -2311,8 +2321,8 @@ static void ng_overlay_entry_as_transform(DisplayObject* child,
         // AS scale/rotation inside a parent's bounds is a known gap that matches
         // current Ruffle expectations.
         if ((flags & 3) == 0) return;  // no _x/_y AS-set — leave placement as-is
-        if (flags & 1) *tx = rintf(mc->x * 20.0f);
-        if (flags & 2) *ty = rintf(mc->y * 20.0f);
+        if (flags & 1) *tx = rintf((drawn ? mc->ht_r_x : mc->x) * 20.0f);
+        if (flags & 2) *ty = rintf((drawn ? mc->ht_r_y : mc->y) * 20.0f);
     }
 }
 // The same overlay for tag.c's clip-event hit tests.
@@ -2418,6 +2428,32 @@ extern int ng_hitTestShapeChar(size_t char_id, u16 ratio,
     double ma, double mb, double mc_m, double md, double mtx, double mty,
     double test_x, double test_y);
 
+// hitTest(x, y, true) asks every nested part as it asks the clip: the point has to be in the
+// part's present box and in the shape where it was last drawn (FP32: a shape of _root that a
+// tag moved is hit at neither place in that frame). g_ht_now: the present matrix of the list
+// being walked, in twips.
+double g_ht_now[6];
+int ng_htGateMoved(DisplayObject* e, const double drawn[6], const double at[2], double now[6])
+{
+	float a = e->place_a, b = e->place_b, c = e->place_c, d = e->place_d, tx = e->place_tx, ty = e->place_ty;
+	const double* p = g_ht_now;
+	g_ht_prev_on = 0;
+	ng_overlay_entry_as_transform(e, &a, &b, &c, &d, &tx, &ty);
+	now[0] = p[0]*a + p[2]*b; now[1] = p[1]*a + p[3]*b;
+	now[2] = p[0]*c + p[2]*d; now[3] = p[1]*c + p[3]*d;
+	now[4] = p[0]*tx + p[2]*ty + p[4]; now[5] = p[1]*tx + p[3]*ty + p[5];
+	int in = 1, has = 0;
+	double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+	for (int k = 0; k < 6; k++) if (fabs(now[k] - drawn[k]) > (k < 4 ? 1e-4 : 0.5)) in = 0;
+	if (!in) {
+		// The walk counts from 1: a list of this entry alone.
+		ng_computeBoundsFromDL_matrix(e - 1, 1, p[0], p[1], p[2], p[3], p[4], p[5], &has, &x0, &y0, &x1, &y1);
+		in = !has || (at[0] >= x0 - 7.5 && at[0] <= x1 + 7.5 && at[1] >= y0 - 7.5 && at[1] <= y1 + 7.5);
+	}
+	g_ht_prev_on = 1;
+	return in;
+}
+
 int ng_hitTestShapeFromDL(DisplayObject* dl, size_t dl_max,
     double ma, double mb, double mc_m, double md, double mtx, double mty,
     double test_x, double test_y)
@@ -2436,6 +2472,12 @@ int ng_hitTestShapeFromDL(DisplayObject* dl, size_t dl_max,
 		float oa = ctd[tid][0], ob = ctd[tid][1];
 		float oc = ctd[tid][4], od = ctd[tid][5];
 		float otx = ctd[tid][12], oty = ctd[tid][13];
+		if (g_ht_prev_on && child->ht_prev_epoch == g_ht_epoch) {
+			// hitTest(x, y, true): a tag moved it since it was drawn.
+			oa = child->ht_prev[0]; ob = child->ht_prev[1];
+			oc = child->ht_prev[2]; od = child->ht_prev[3];
+			otx = child->ht_prev[4]; oty = child->ht_prev[5];
+		}
 		// Overlay any AS-set transform (nested AS-moved clips otherwise hit-test
 		// at their static placement — same gap as the bounds engine above).
 		ng_overlay_entry_as_transform(child, &oa, &ob, &oc, &od, &otx, &oty);
@@ -2449,6 +2491,12 @@ int ng_hitTestShapeFromDL(DisplayObject* dl, size_t dl_max,
 		double nc = ma*cc + mc_m*cd, nd = mb*cc + md*cd;
 		double ntx = ma*ctx_v + mc_m*cty_v + mtx;
 		double nty = mb*ctx_v + md*cty_v + mty;
+		const int gated = g_ht_prev_on && child->clip_depth == 0;
+		double now[6], outer[6];
+		if (gated) {
+			const double drawn[6] = { na, nb, nc, nd, ntx, nty }, at[2] = { test_x, test_y };
+			if (!ng_htGateMoved(child, drawn, at, now)) continue;
+		}
 
 		// Clip-depth masking: this child is a clipping layer
 		if (child->clip_depth > 0) {
@@ -2476,9 +2524,11 @@ int ng_hitTestShapeFromDL(DisplayObject* dl, size_t dl_max,
 		}
 
 		if (child->sprite_display_list != NULL && child->sprite_max_depth > 0) {
-			if (ng_hitTestShapeFromDL(child->sprite_display_list, child->sprite_max_depth,
-				na, nb, nc, nd, ntx, nty, test_x, test_y))
-				return 1;
+			if (gated) { memcpy(outer, g_ht_now, sizeof(outer)); memcpy(g_ht_now, now, sizeof(now)); }
+			const int below = ng_hitTestShapeFromDL(child->sprite_display_list, child->sprite_max_depth,
+				na, nb, nc, nd, ntx, nty, test_x, test_y);
+			if (gated) memcpy(g_ht_now, outer, sizeof(outer));
+			if (below) return 1;
 			// Sprites that are also textfields (EditText with MC association):
 			// if recursive display list test fails, test textfield bounds
 			if (ng_hitTestShapeChar(child->char_id, child->ratio, na, nb, nc, nd, ntx, nty,

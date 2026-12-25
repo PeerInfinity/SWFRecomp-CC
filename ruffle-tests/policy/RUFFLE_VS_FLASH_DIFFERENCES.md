@@ -2718,3 +2718,18 @@ This settles the "Not matched" line and three points of the entry on "advanced" 
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-align-zones/` (nine pictures). Rows: `regression/avm1_text_zones`, `avm2_text_zones` and those that begin with these names.
 - **Not matched:** a few glyphs whose edge lies within .09 px of a tie; `visual/fonts/duplicate_font` has another ramp (-.29 / .78 at 12 px, thick), not explained.
 - **Decision:** match Flash.
+## s33 Order of loads, of mouse events, and `hitTest` in the frame of a move, AVM1 (2026-12-25)
+
+What Flash Player 32 does. Ruffle was not run on these movies; where a line names it, that is from its source.
+
+- **Loads.** All loads of a tick arrive in one slot after the frame scripts and `onEnterFrame`; those of the first frame a tick later. First the `onLoadInit`s of the last tick, newest first; then the events of the `loadClip`s, oldest first, `onLoadError` among them; then the frame 1s of all movies, newest first, whether `loadMovie` or `loadClip`, clip or level. Of two loads into one clip only the later runs, with one `onLoadInit`.
+- **`hitTest(x, y, true)`** needs the point in the present box and on the shape where it was last drawn, at each nested clip. The forms with two arguments, with `false` and with a clip take the new place.
+- **Mouse events.** Newest clip first, each its `onClipEvent` and then its method, `_root` last, `_root.onMouseMove` too; then the listeners; then what is released, all rollOut, all rollOver. The place of the rolls among the listener calls is a race: three runs of one movie differ there. We put the listeners first.
+- **Button held down:** another clip gets nothing until it is let go; `onRollOver` then follows `onReleaseOutside` at once.
+- **Resting mouse:** looked up each frame by the `hitTest` rule, once the mouse has moved.
+- **Drag:** the clip and its `_droptarget` follow after the handlers of a move, and only on a mouse event. Ruffle's `Player::update_drag` also runs once a frame.
+- **Bounds of an empty clip** seen from another: the point 0x7FFFFFF (twips) taken through each matrix up to the stage and back.
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-event-order/`. Rows: `regression/avm1_loads_*`, `avm1_hit_*`, `avm1_mouse_order`, `_resting`, `_drag`, `avm1_empty_bounds_seen`.
+**Not matched:** the empty bounds of turned clips nested in turned clips, up to 1.6 px in 20 million (`w7_empty_bounds`).
+**Decision:** match Flash.

@@ -23,16 +23,12 @@
 #define FRAME_Y_MIN_TWIPS 0
 #endif
 
-extern int is_dragging;
-extern float g_drag_virt_x;
-extern float g_drag_virt_y;
 extern MovieClip root_movieclip;
 
 extern void dispatch_clip_event_flag(SWFAppContext*, int);
-extern void dispatch_clip_event_roll(SWFAppContext*);
-extern void dispatch_clip_event_press(SWFAppContext*);
-extern void dispatch_clip_event_release(SWFAppContext*);
-extern void ng_update_button_states(SWFAppContext*);
+extern void tagMouseRoll(SWFAppContext*, int release, int buttons);
+extern void tagMousePress(SWFAppContext*);
+extern int g_mouse_has_moved;
 extern int  dispatch_button_key_actions(SWFAppContext*, int code);
 
 typedef enum {
@@ -175,24 +171,22 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         ms->moved = 1;
         root_movieclip.xmouse = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f;
         root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
-        if (is_dragging) {
-            g_drag_virt_x = ms->stage_x;
-            g_drag_virt_y = ms->stage_y;
-        }
         if (ms->button_down) {
             extern void actionTextFieldDragSelect(SWFAppContext* app_context);
             actionTextFieldDragSelect(app_context);
         }
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_MOVE);
-        dispatch_clip_event_roll(app_context);
         actionDispatchMouseMove(app_context);
+        // The dragged clip follows only now: the handlers above still find it where
+        // the mouse was before (regression/avm1_mouse_drag, Flash Player 32).
+        g_mouse_has_moved = 1;
+        actionDragTo(ms->stage_x, ms->stage_y);
         if (mouse_actually_moved || !actionHasVirtualHover()) {
             if (mouse_actually_moved)
                 actionEndVirtualHoverOnMouse(app_context);
-            ng_update_button_states(app_context);
-            actionDispatchMCMouseMove(app_context);
+            // Buttons and clips: rollOut before rollOver
+            tagMouseRoll(app_context, 0, 1);
         }
-        actionDispatchMCMouseMoveGlobal(app_context);
         actionResetHighlightForEvent(0);
         break;
     }
@@ -206,11 +200,8 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
         actionDispatchMouseDown(app_context);
-        actionDispatchMCMouseDown(app_context);
         actionMouseClickFocus(app_context);
-        ng_update_button_states(app_context);
-        dispatch_clip_event_press(app_context);
-        dispatch_clip_event_roll(app_context);
+        tagMousePress(app_context);
         actionDispatchMCPress(app_context);
         actionResetHighlightForEvent(1);
         actionClearVirtualHover();
@@ -225,11 +216,8 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_UP);
         actionDispatchMouseUp(app_context);
-        actionDispatchMCMouseUp(app_context);
-        ng_update_button_states(app_context);
-        dispatch_clip_event_release(app_context);
-        dispatch_clip_event_roll(app_context);
-        actionDispatchMCRelease(app_context);
+        // Buttons and clips: what is let go, then what the mouse is on now
+        tagMouseRoll(app_context, 1, 1);
         actionResetHighlightForEvent(2);
         actionClearVirtualHover();
         break;
@@ -244,7 +232,6 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         // Right click fires onClipEvent(mouseDown) but NOT button press
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
         actionDispatchMouseDown(app_context);
-        actionDispatchMCMouseDown(app_context);
         // Right mouse down resets focus highlight (SWF<9 only)
         actionResetHighlightForEvent(3); // 3=right_down
         break;
@@ -256,7 +243,6 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         app_context->keys.down[2] = 0;
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_UP);
         actionDispatchMouseUp(app_context);
-        actionDispatchMCMouseUp(app_context);
         // Right mouse up resets focus highlight (SWF<9 only)
         actionResetHighlightForEvent(4); // 4=right_up
         break;
@@ -269,7 +255,6 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         app_context->keys.toggled[4] ^= 1;
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
         actionDispatchMouseDown(app_context);
-        actionDispatchMCMouseDown(app_context);
         break;
     case EV_MOUSE_UP_MIDDLE:
         ms->stage_x = ev->x * 20.0f + FRAME_X_MIN_TWIPS;
@@ -279,7 +264,6 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         app_context->keys.down[4] = 0;
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_UP);
         actionDispatchMouseUp(app_context);
-        actionDispatchMCMouseUp(app_context);
         break;
     case EV_MOUSE_WHEEL:
         // w2-avm1-events G2: AVM1 parsed MOUSE_WHEEL and then dropped it.

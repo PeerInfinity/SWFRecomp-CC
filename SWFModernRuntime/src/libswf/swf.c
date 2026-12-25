@@ -890,12 +890,6 @@ void tagMain(SWFAppContext* app_context)
 			prev_stage_y = my;
 			prev_mouse_initialized = 1;
 			if (moved) {
-				// The dragged clip follows the pointer (dragMoveUpdate,
-				// action.c). Same point as input_events.c's EV_MOUSE_MOVE.
-				if (is_dragging) {
-					g_drag_virt_x = mx;
-					g_drag_virt_y = my;
-				}
 				// CLIP_EVENT_MOUSE_MOVE and CLIP_EVENT_ROLL_*/DRAG_* clip-action
 				// dispatch. Matches swf_core.c's EV_MOUSE_MOVE handler (line ~501-503).
 				// Without these, sprites with PlaceObject2 onClipEvent(mouseMove) /
@@ -903,10 +897,13 @@ void tagMain(SWFAppContext* app_context)
 				// browser-WASM. Doodle Jump's button cursor and roll handlers
 				// rely on dispatch_clip_event_roll.
 				dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_MOVE);
-				dispatch_clip_event_roll(app_context);
+				actionDispatchMouseMove(app_context);       // Mouse listener broadcast
+				// The dragged clip follows after the handlers (dragMoveUpdate,
+				// action.c). Same point as input_events.c's EV_MOUSE_MOVE.
+				actionDragTo(mx, my);
 				actionEndVirtualHoverOnMouse(app_context);
-				actionDispatchMCMouseMove(app_context);
-				actionDispatchMCMouseMoveGlobal(app_context);
+				// The buttons' own actions run in tagShowFrame.
+				tagMouseRoll(app_context, 0, 0);
 				actionResetHighlightForEvent(0); // 0=mouse_move
 				// Extend textfield drag selection if mouse is moved while button
 				// is held (matches swf_core.c EV_MOUSE_MOVE behavior).
@@ -925,7 +922,6 @@ void tagMain(SWFAppContext* app_context)
 				// subsequent RELEASE dispatch on mouseup.
 				dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
 				actionDispatchMouseDown(app_context);       // Mouse listener broadcast
-				actionDispatchMCMouseDown(app_context);      // Per-MC AS2 dispatch
 				actionMouseClickFocus(app_context);          // Focus acquisition
 				dispatch_clip_event_press(app_context);      // onClipEvent(press)
 				dispatch_clip_event_roll(app_context);       // ROLL→DRAG transition
@@ -942,10 +938,7 @@ void tagMain(SWFAppContext* app_context)
 				extern void actionTextFieldDragEnd(SWFAppContext*);
 				actionTextFieldDragEnd(app_context);         // Finalize drag selection
 				actionDispatchMouseUp(app_context);          // Mouse listener broadcast
-				actionDispatchMCMouseUp(app_context);        // Per-MC AS2 dispatch
-				dispatch_clip_event_release(app_context);    // onClipEvent(release)
-				dispatch_clip_event_roll(app_context);       // DRAG→ROLL transition
-				actionDispatchMCRelease(app_context);        // onRelease/onReleaseOutside
+				tagMouseRoll(app_context, 1, 0);             // release, then what is under the mouse
 				actionResetHighlightForEvent(2);             // 2=left_up
 			}
 
@@ -1450,6 +1443,9 @@ void tagMain(SWFAppContext* app_context)
 		// placement (around line 1109). No-op when no event file is loaded.
 		{
 			extern void input_events_pump_tick(SWFAppContext* app_context);
+#ifdef OFFSCREEN_RENDER
+			tagMouseRest(app_context);
+#endif
 			input_events_pump_tick(app_context);
 		}
 
@@ -1544,22 +1540,16 @@ void tagMain(SWFAppContext* app_context)
 		// tail of focusrect_property_swf{5,6,7}.
 		{
 			extern void actionProcessDeferredFailedLoads(void);
-			extern void actionFirePendingDirectLoads(SWFAppContext*);
-			extern int g_pending_direct_load_count;
 			actionProcessDeferredFailedLoads();
-			int dl_guard = 0;
-			while (g_pending_direct_load_count > 0 && dl_guard++ < 32)
-				actionFirePendingDirectLoads(app_context);
 		}
 
 		// Advance multi-frame _levelN loads (loadMovieNum into a level slot
 		// not in display_list — advance_sprite_frames doesn't reach those).
 		// Mirrors swf_core.c line ~1299.
 		{
-			// The MCL Phase-3 slot, mirroring swf_core.c: after this tick's
-			// enterFrame broadcast, before the loaded movie's own advance.
-			// See actionDrainPendingLoadInits / regression/avm1_mcl_load_tick.
-			actionDrainPendingLoadInits(app_context);
+			// First the loads (loadMovie and loadClip): see actionDeliverLoads.
+			extern void actionDeliverLoads(SWFAppContext*);
+			actionDeliverLoads(app_context);
 			extern void actionAdvancePlayingLevels(SWFAppContext*);
 			actionAdvancePlayingLevels(app_context);
 			extern void ng_promote_loaded_movie_attached(void);

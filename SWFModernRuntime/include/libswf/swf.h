@@ -416,7 +416,15 @@ typedef struct DisplayObject
 	// AVM1 TextSnapshot: selection slot of a static text (CHAR_TYPE_TEXT),
 	// assigned by the first snapshot that covers it; 0 = none.
 	u32 ts_sel_id;
+	// AVM1 hitTest(x, y, true): the matrix (a, b, c, d, tx, ty in twips) this entry had when
+	// it was last drawn, if a tag has moved it since (ht_prev_epoch == g_ht_epoch). See
+	// htPrevWorldMatrix (action.c).
+	float ht_prev[6];
+	u32 ht_prev_epoch;
 } DisplayObject;
+
+extern u32 g_ht_epoch;     // counts the drawn frames (actionRefreshHitTestSnapshots)
+extern int g_ht_prev_on;   // the matrices are read as they were drawn
 
 // Two indexes (action.c, "List names" and the clip registry) know which entries
 // have a name and which clips' entries hold a list. So these are the only ways to

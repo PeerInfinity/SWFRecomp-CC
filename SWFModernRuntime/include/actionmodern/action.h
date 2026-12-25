@@ -1281,10 +1281,9 @@ int actionGetFocusRectInfo(FocusRectInfo* out);
 void actionDispatchMCPress(SWFAppContext* app_context);
 void actionDispatchMCRelease(SWFAppContext* app_context);
 void actionDispatchMCMouseMove(SWFAppContext* app_context);
+// The mouse moved: a dragged clip follows, once the handlers of the move are done.
+void actionDragTo(float x, float y);
 // Global AS2 onMouseDown/onMouseUp/onMouseMove dispatch — fires on ALL sprite MCs.
-void actionDispatchMCMouseDown(SWFAppContext* app_context);
-void actionDispatchMCMouseUp(SWFAppContext* app_context);
-void actionDispatchMCMouseMoveGlobal(SWFAppContext* app_context);
 // Dispatch key events to focused MC — fires onKeyDown/onKeyUp on g_focused_mc.
 // Enter/Space on focused MC with onPress → simulated press+release.
 void actionDispatchKeyDownToFocused(SWFAppContext* app_context, int key_code);

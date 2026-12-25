@@ -38,6 +38,13 @@ void dispatch_clip_event_release(SWFAppContext* app_context);
 // Dispatch CLIP_EVENT_ROLL_OVER/ROLL_OUT/DRAG_OVER/DRAG_OUT on hit-area transitions.
 // Called from swf_core.c on EV_MOUSE_MOVE and from swf.c in browser-WASM.
 void dispatch_clip_event_roll(SWFAppContext* app_context);
+// After a move or a release: releases, then what the mouse leaves, then what it enters.
+void tagMouseRoll(SWFAppContext* app_context, int release, int buttons);
+// The same in a frame without a mouse event.
+void tagMouseRest(SWFAppContext* app_context);
+// The mouse button goes down.
+void tagMousePress(SWFAppContext* app_context);
+extern int g_mouse_has_moved;
 // Dispatch a generic clip event flag (CLIP_EVENT_MOUSE_DOWN/UP/MOVE, KEY_DOWN/UP)
 // to ALL clips in the display list (global events, no hit-test).
 void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag);
