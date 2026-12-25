@@ -1,37 +1,37 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T20:46:29.191992+00:00",
-    "old_git_sha": "7273812f6cf1491ca4c62f9d05d1eacc79c7e3c1",
-    "new_timestamp": "2026-12-25T22:24:32.569947+00:00",
-    "new_git_sha": "0d31a7b9474e59efb613d4797b5bdd9679a5e3cc",
+    "old_timestamp": "2026-12-25T22:24:32.569947+00:00",
+    "old_git_sha": "0d31a7b9474e59efb613d4797b5bdd9679a5e3cc",
+    "new_timestamp": "2026-12-25T23:49:17.351025+00:00",
+    "new_git_sha": "e9ecbed1fbb6220d94ddc761da303e013d841ad8",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 651,
+    "old_pass": 670,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 651,
-    "old_total": 654,
-    "old_pass_rate": 99.5,
-    "new_pass": 670,
+    "old_effective_pass": 670,
+    "old_total": 673,
+    "old_pass_rate": 99.6,
+    "new_pass": 684,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 670,
-    "new_total": 673,
-    "new_pass_rate": 99.6,
+    "new_effective_pass": 684,
+    "new_total": 686,
+    "new_pass_rate": 99.7,
     "old_mismatched_lines": 4,
-    "new_mismatched_lines": 4,
+    "new_mismatched_lines": 2,
     "increased_mismatches": 0,
-    "decreased_mismatches": 0,
-    "newly_passing": 0,
+    "decreased_mismatches": 2,
+    "newly_passing": 1,
     "newly_failing": 0,
-    "status_changed": 0,
-    "unchanged": 654,
-    "added": 19,
+    "status_changed": 1,
+    "unchanged": 672,
+    "added": 13,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm1_cached_drawn_snap_high",
+      "test": "avm1_advanced_text",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -43,7 +43,7 @@
       }
     },
     {
-      "test": "avm1_cached_drawn_snap_low",
+      "test": "avm1_draw_advanced",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -55,31 +55,59 @@
       }
     },
     {
-      "test": "avm1_clip_backgrounds_high",
+      "test": "avm1_load_ticks",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 37,
-        "expected_lines": 37,
-        "matching_lines": 37
+        "actual_lines": 21,
+        "expected_lines": 21,
+        "matching_lines": 21
       }
     },
     {
-      "test": "avm1_clip_backgrounds_low",
+      "test": "avm1_loaded_clips_order",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "pass",
+      "old_lines": {
+        "actual_lines": 64,
+        "expected_lines": 64,
+        "matching_lines": 62
+      },
+      "new_lines": {
+        "actual_lines": 64,
+        "expected_lines": 64,
+        "matching_lines": 64
+      }
+    },
+    {
+      "test": "avm1_loaded_goto_from_loaded",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 37,
-        "expected_lines": 37,
-        "matching_lines": 37
+        "actual_lines": 16,
+        "expected_lines": 16,
+        "matching_lines": 16
       }
     },
     {
-      "test": "avm1_clip_blends_high",
+      "test": "avm1_loaded_goto_unloads",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 36,
+        "expected_lines": 36,
+        "matching_lines": 36
+      }
+    },
+    {
+      "test": "avm1_root_edges_v05_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -91,7 +119,7 @@
       }
     },
     {
-      "test": "avm1_clip_blends_low",
+      "test": "avm1_root_edges_v08_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -103,127 +131,7 @@
       }
     },
     {
-      "test": "avm1_clip_readback",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 150,
-        "expected_lines": 150,
-        "matching_lines": 150
-      }
-    },
-    {
-      "test": "avm1_clip_readback_swf11",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 150,
-        "expected_lines": 150,
-        "matching_lines": 150
-      }
-    },
-    {
-      "test": "avm1_clip_readback_swf9",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 150,
-        "expected_lines": 150,
-        "matching_lines": 150
-      }
-    },
-    {
-      "test": "avm1_draw_colortransform",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 86,
-        "expected_lines": 86,
-        "matching_lines": 86
-      }
-    },
-    {
-      "test": "avm1_fresh_child_bounds",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 98,
-        "expected_lines": 98,
-        "matching_lines": 98
-      }
-    },
-    {
-      "test": "avm1_glyph_from_origin_high",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm1_glyph_from_origin_low",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
-      }
-    },
-    {
-      "test": "avm1_script_cached_low",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 14,
-        "expected_lines": 14,
-        "matching_lines": 14
-      }
-    },
-    {
-      "test": "avm1_scrolled_hits",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 266,
-        "expected_lines": 266,
-        "matching_lines": 266
-      }
-    },
-    {
-      "test": "avm1_scrolled_mouse",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 163,
-        "expected_lines": 163,
-        "matching_lines": 163
-      }
-    },
-    {
-      "test": "avm2_mask_edges_low",
+      "test": "avm1_text_mask",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -235,27 +143,63 @@
       }
     },
     {
-      "test": "cached_groups_high",
+      "test": "avm2_advanced_hints",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
       }
     },
     {
-      "test": "cached_groups_low",
+      "test": "avm2_advanced_text",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
       "old_lines": null,
       "new_lines": {
-        "actual_lines": 0,
-        "expected_lines": 0,
-        "matching_lines": 0
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_draw_advanced",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_root_edges_v15_low",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_text_mask",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
       }
     }
   ]
