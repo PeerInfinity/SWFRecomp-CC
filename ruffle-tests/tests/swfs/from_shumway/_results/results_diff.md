@@ -1,27 +1,26 @@
 # Ruffle Test Results Diff
 
-**Previous:** `ac363c83e466` (2026-12-25T00:48:10.015902+00:00)
-**Current:** `2ef4a2be87bf` (2026-12-25T03:00:43.255719+00:00)
+**Previous:** `2ef4a2be87bf` (2026-12-25T03:00:43.255719+00:00)
+**Current:** `c7f7391740a8` (2026-12-25T04:56:28.059838+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 225 | 227 | +2 |
+| Passing | 227 | 228 | +1 |
 | Total | 229 | 229 | 0 |
-| Pass rate | 98.3% | 99.1% | +0.8% |
-| Mismatched lines | 23 | 2 | -21 |
-|   Decreased | | | -21 |
+| Pass rate | 99.1% | 99.6% | +0.5% |
+| Mismatched lines | 2 | 1 | -1 |
+|   Decreased | | | -1 |
 
-## Newly Passing (2)
+## Newly Passing (1)
 
 | Test | Previous Status | Lines (prev) | Lines (now) |
 |------|----------------|--------------|-------------|
-| `avm1movie` | ruffle_matched | 1/13 | 13/13 |
-| `flash_text_TextField2` | ruffle_matched | 9/18 | 18/18 |
+| `flash_text_TextField` | ruffle_matched | 0/0 | 0/0 |
 
 ## Line Count Changed (1)
 
 | Test | Status | Lines (prev) | Lines (now) | Diff |
 |------|--------|--------------|-------------|------|
-| `flash_text_TextField` | ruffle_matched | 0/0 | 0/0 | 0 |
+| `esc` | output_mismatch | 0/2 | 1/2 | -1 |

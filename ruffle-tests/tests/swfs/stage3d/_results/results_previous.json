@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T00:48:09.995536+00:00",
-    "git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
-    "duration_seconds": 62.55,
+    "timestamp": "2026-12-25T03:00:43.242191+00:00",
+    "git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "duration_seconds": 35.44,
     "total_available": 9,
     "shards": 30,
     "expected_shards": 30
@@ -19,9 +19,9 @@
     {
       "test": "agal_dp3_attribute_formats",
       "phases": {
-        "recomp": 0.028,
-        "compile": 32.83,
-        "run": 0.007
+        "recomp": 0.019,
+        "compile": 4.305,
+        "run": 0.005
       },
       "num_frames": 1,
       "lines": {
@@ -29,15 +29,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 32.88,
+      "duration": 4.34,
       "status": "pass"
     },
     {
       "test": "draw_to_bitmap_data_unconfigured",
       "phases": {
-        "recomp": 0.008,
-        "compile": 2.449,
-        "run": 0.006
+        "recomp": 0.007,
+        "compile": 2.49,
+        "run": 0.005
       },
       "num_frames": 1,
       "lines": {
@@ -45,15 +45,15 @@
         "expected_lines": 8,
         "matching_lines": 8
       },
-      "duration": 2.47,
+      "duration": 2.51,
       "status": "pass"
     },
     {
       "test": "request_matching_profiles",
       "phases": {
-        "recomp": 0.009,
-        "compile": 2.647,
-        "run": 0.006
+        "recomp": 0.005,
+        "compile": 2.024,
+        "run": 0.005
       },
       "num_frames": 126,
       "lines": {
@@ -61,14 +61,14 @@
         "expected_lines": 190,
         "matching_lines": 190
       },
-      "duration": 2.67,
+      "duration": 2.04,
       "status": "pass"
     },
     {
       "test": "request_profiles",
       "phases": {
-        "recomp": 0.009,
-        "compile": 2.567,
+        "recomp": 0.008,
+        "compile": 2.018,
         "run": 0.005
       },
       "num_frames": 12,
@@ -77,15 +77,15 @@
         "expected_lines": 16,
         "matching_lines": 16
       },
-      "duration": 2.59,
+      "duration": 2.04,
       "status": "pass"
     },
     {
       "test": "sampler_odd_size",
       "phases": {
-        "recomp": 0.015,
-        "compile": 3.926,
-        "run": 0.017
+        "recomp": 0.021,
+        "compile": 4.453,
+        "run": 0.021
       },
       "num_frames": 1,
       "lines": {
@@ -93,15 +93,15 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 3.96,
+      "duration": 4.5,
       "status": "pass"
     },
     {
       "test": "scissor_rectangle",
       "phases": {
-        "recomp": 0.017,
-        "compile": 3.82,
-        "run": 0.013
+        "recomp": 0.019,
+        "compile": 4.488,
+        "run": 0.014
       },
       "num_frames": 1,
       "lines": {
@@ -109,15 +109,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 3.86,
+      "duration": 4.53,
       "status": "pass"
     },
     {
       "test": "scissor_rectangle_invalid",
       "phases": {
-        "recomp": 0.017,
-        "compile": 3.554,
-        "run": 0.019
+        "recomp": 0.023,
+        "compile": 5.61,
+        "run": 0.024
       },
       "num_frames": 1,
       "lines": {
@@ -125,14 +125,14 @@
         "expected_lines": 1,
         "matching_lines": 1
       },
-      "duration": 3.6,
+      "duration": 5.66,
       "status": "pass"
     },
     {
       "test": "unbound_texture",
       "phases": {
-        "recomp": 0.026,
-        "compile": 5.676,
+        "recomp": 0.025,
+        "compile": 5.581,
         "run": 0.011
       },
       "num_frames": 1,
@@ -141,15 +141,15 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 5.72,
+      "duration": 5.63,
       "status": "pass"
     },
     {
       "test": "unbound_texture_multiple",
       "phases": {
-        "recomp": 0.023,
-        "compile": 4.453,
-        "run": 0.011
+        "recomp": 0.014,
+        "compile": 3.855,
+        "run": 0.009
       },
       "num_frames": 1,
       "lines": {
@@ -157,7 +157,7 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 4.49,
+      "duration": 3.88,
       "status": "pass"
     }
   ]
