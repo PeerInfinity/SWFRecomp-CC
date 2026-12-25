@@ -1,14 +1,12 @@
 # Graphics vs Trace Mode Differences
 
-Trace: 878/882 passing | Graphics: 877/882 passing
+Trace: 878/882 passing | Graphics: 878/882 passing
 
-## Graphics Regressions (1 tests)
+## Graphics Regressions (0 tests)
 
 Tests that **pass** in trace mode but **fail** in graphics mode.
 
-| # | Test | Graphics Status | Detail |
-|---|------|-----------------|--------|
-| 1 | `get_variable_in_scope` | Output Mismatch | 3/31 lines match |
+No regressions.
 
 ## Graphics Improvements (0 tests)
 

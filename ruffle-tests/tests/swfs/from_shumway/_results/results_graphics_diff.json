@@ -1,29 +1,29 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-25T00:32:52.816305+00:00",
-    "old_git_sha": "ac363c83e46635e35aa963694f7c2bbad9272635",
-    "new_timestamp": "2026-12-25T02:46:28.564547+00:00",
-    "new_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "old_timestamp": "2026-12-25T02:46:28.564547+00:00",
+    "old_git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "new_timestamp": "2026-12-25T05:15:29.226615+00:00",
+    "new_git_sha": "c7f7391740a8a54a28dc86503ce94ffa42acbe20",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 225,
-    "old_ruffle_matched": 3,
+    "old_pass": 227,
+    "old_ruffle_matched": 1,
     "old_effective_pass": 228,
     "old_total": 229,
-    "old_pass_rate": 98.3,
+    "old_pass_rate": 99.1,
     "new_pass": 227,
-    "new_ruffle_matched": 1,
-    "new_effective_pass": 228,
+    "new_ruffle_matched": 0,
+    "new_effective_pass": 227,
     "new_total": 229,
     "new_pass_rate": 99.1,
-    "old_mismatched_lines": 23,
+    "old_mismatched_lines": 2,
     "new_mismatched_lines": 2,
-    "increased_mismatches": 0,
-    "decreased_mismatches": 21,
+    "increased_mismatches": 1,
+    "decreased_mismatches": 1,
     "newly_passing": 0,
-    "newly_failing": 0,
+    "newly_failing": 1,
     "status_changed": 2,
     "unchanged": 226,
     "added": 0,
@@ -31,51 +31,51 @@
   },
   "changes": [
     {
-      "test": "avm1movie",
+      "test": "as3-loader/bug1157243/empty",
       "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
+      "old_status": "pass",
+      "new_status": "output_mismatch",
       "old_lines": {
-        "actual_lines": 4,
-        "expected_lines": 13,
+        "actual_lines": 1,
+        "expected_lines": 1,
         "matching_lines": 1
       },
       "new_lines": {
+        "actual_lines": 0,
+        "expected_lines": 1,
+        "matching_lines": 0
+      }
+    },
+    {
+      "test": "esc",
+      "change_type": "changed",
+      "old_status": "output_mismatch",
+      "new_status": "output_mismatch",
+      "old_lines": {
         "actual_lines": 13,
-        "expected_lines": 13,
-        "matching_lines": 13
+        "expected_lines": 2,
+        "matching_lines": 0
+      },
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 2,
+        "matching_lines": 1
       }
     },
     {
       "test": "flash_text_TextField",
       "change_type": "changed",
       "old_status": "ruffle_matched",
-      "new_status": "ruffle_matched",
+      "new_status": "pass",
       "old_lines": {
-        "actual_lines": 4,
-        "expected_lines": 0,
-        "matching_lines": 0
-      },
-      "new_lines": {
         "actual_lines": 3,
         "expected_lines": 0,
         "matching_lines": 0
-      }
-    },
-    {
-      "test": "flash_text_TextField2",
-      "change_type": "changed",
-      "old_status": "ruffle_matched",
-      "new_status": "pass",
-      "old_lines": {
-        "actual_lines": 14,
-        "expected_lines": 18,
-        "matching_lines": 9
       },
       "new_lines": {
-        "actual_lines": 18,
-        "expected_lines": 18,
-        "matching_lines": 18
+        "actual_lines": 0,
+        "expected_lines": 0,
+        "matching_lines": 0
       }
     }
   ]

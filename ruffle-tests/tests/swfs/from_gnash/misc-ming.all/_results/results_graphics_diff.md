@@ -1,20 +1,22 @@
 # Ruffle Test Results Diff
 
-**Previous:** `ac363c83e466` (2026-12-25T00:32:52.837844+00:00)
-**Current:** `2ef4a2be87bf` (2026-12-25T02:46:28.593250+00:00)
+**Previous:** `2ef4a2be87bf` (2026-12-25T02:46:28.593250+00:00)
+**Current:** `c7f7391740a8` (2026-12-25T05:15:29.256607+00:00)
 
 ## Summary
 
 | Metric | Previous | Current | Delta |
 |--------|----------|---------|-------|
-| Passing | 106 | 106 | 0 |
+| Passing | 106 | 109 | +3 |
 | Total | 120 | 120 | 0 |
-| Pass rate | 88.3% | 88.3% | 0% |
-| Mismatched lines | 111 | 110 | -1 |
-|   Decreased | | | -1 |
+| Pass rate | 88.3% | 90.8% | +2.5% |
+| Mismatched lines | 110 | 96 | -14 |
+|   Decreased | | | -14 |
 
-## Line Count Changed (1)
+## Newly Passing (3)
 
-| Test | Status | Lines (prev) | Lines (now) | Diff |
-|------|--------|--------------|-------------|------|
-| `DefineTextTest` | ruffle_matched | 12/16 | 13/16 | -1 |
+| Test | Previous Status | Lines (prev) | Lines (now) |
+|------|----------------|--------------|-------------|
+| `ButtonEventsTest` | ruffle_matched | 676/679 | 679/679 |
+| `GradientFillTest` | output_mismatch | 276/278 | 278/278 |
+| `loading/loadMovieTest` | ruffle_matched | 71/80 | 80/80 |

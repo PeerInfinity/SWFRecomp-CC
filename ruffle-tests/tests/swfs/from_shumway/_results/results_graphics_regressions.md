@@ -8,7 +8,7 @@ Tests that **pass** in trace mode but **fail** in graphics mode.
 
 | # | Test | Graphics Status | Detail |
 |---|------|-----------------|--------|
-| 1 | `flash_text_TextField` | Ruffle Matched | 0/3 lines match |
+| 1 | `as3-loader/bug1157243/empty` | Output Mismatch | 0/1 lines match |
 
 ## Graphics Improvements (0 tests)
 

@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T02:46:30.395052+00:00",
+    "timestamp": "2026-12-25T05:15:31.671827+00:00",
     "suite": "avm1",
     "stem": "results_graphics",
-    "git_sha": "2ef4a2be87bf084ced6adebb2bccfcac923a25a5",
+    "git_sha": "c7f7391740a8a54a28dc86503ce94ffa42acbe20",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51704416806",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51704416806",
+    "run_id": "51723905727",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51723905727",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 34,
@@ -1919,29 +1919,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 35128 outliers exceed limit of 0, max difference 255",
+      "message": "Image comparison failed: 37 outliers exceed limit of 0, max difference 242",
       "reason": "pixel_mismatch",
-      "max_diff": 255,
+      "max_diff": 242,
       "expected_source": "repo",
       "width": 510,
       "height": 310,
       "total_channels": 632400,
-      "diff_channels": 131539,
-      "mean_diff": 1.6807,
+      "diff_channels": 42824,
+      "mean_diff": 0.0793,
       "checks": [
         {
           "tolerance": 6,
           "max_outliers": 0,
-          "outliers": 35128,
+          "outliers": 37,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 35128,
+      "outliers": 37,
       "max_outliers": 0,
       "tolerance": 6,
-      "excess_outliers": 35128
+      "excess_outliers": 37
     },
     {
       "suite": "avm1",
@@ -1980,29 +1980,29 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "fail",
-      "message": "Image comparison failed: 15697 outliers exceed limit of 0, max difference 255",
+      "message": "Image comparison failed: 21 outliers exceed limit of 0, max difference 242",
       "reason": "pixel_mismatch",
-      "max_diff": 255,
+      "max_diff": 242,
       "expected_source": "repo",
       "width": 510,
       "height": 310,
       "total_channels": 632400,
-      "diff_channels": 50727,
-      "mean_diff": 0.7684,
+      "diff_channels": 17846,
+      "mean_diff": 0.0339,
       "checks": [
         {
           "tolerance": 6,
           "max_outliers": 0,
-          "outliers": 15697,
+          "outliers": 21,
           "passed": false
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 1,
-      "outliers": 15697,
+      "outliers": 21,
       "max_outliers": 0,
       "tolerance": 6,
-      "excess_outliers": 15697
+      "excess_outliers": 21
     },
     {
       "suite": "avm1",
