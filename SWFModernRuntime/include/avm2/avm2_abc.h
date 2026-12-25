@@ -509,6 +509,8 @@ typedef struct Avm2FontData
 	// DefineFont2/3 faces in MSAA_SAMPLES == 1 builds only, else NULL.
 	const float (*glyph_path)[3];
 	const uint32_t* glyph_path_start;
+	// With them: 1 + the CSMTableHint of its DefineFontAlignZones, else 0.
+	uint8_t zones;
 } Avm2FontData;
 
 // A DefineFont4 (tag 91, EMBEDDED_CFF) face, as far as flash.text.engine
@@ -584,8 +586,8 @@ typedef struct Avm2StaticTextData
 	uint32_t has_matrix;
 	float m_a, m_b, m_c, m_d;
 	int32_t m_tx, m_ty;     // twips
-	// CSMTextSettings UseFlashType: Flash keeps this text anti-aliased at
-	// quality=LOW, so the LOW scan leaves it alone.
+	// 0, or 1 + CSMTextSettings GridFit when UseFlashType is set: Flash keeps
+	// this text anti-aliased at quality=LOW (lowq_scan_advanced).
 	uint32_t aa_advanced;
 } Avm2StaticTextData;
 

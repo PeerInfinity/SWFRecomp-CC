@@ -317,6 +317,15 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 // Enlarged fills take the integer path where they are nearest (the plain sampler
 // loses exact ties to f32 noise, x1.5 in avm2_bitmap_objects_*); HIGH smoothed ones
 // have no ties to lose. Bitmap objects decide on the CPU (draw_bitmap_object).
+// LOW: bits 20 to 27 of a solid fill's style word = 255 - the level of its pixel
+// ("advanced" text, lowq_scan_advanced). v_mip_size is free for solid fills.
+#if MSAA_SAMPLES == 1
+#define LOWQ_LOST_VS "    out.v_mip_size = vec2u((in.style.x >> 20u) & 0xFFu, 0u);\n"
+#define LOWQ_LOST_FS "  if (ftype == 0x00u) { color.a *= 1.0 - f32(in.v_mip_size.x) / 255.0; }\n"
+#else
+#define LOWQ_LOST_VS ""
+#define LOWQ_LOST_FS ""
+#endif
 #if MSAA_SAMPLES == 1
 #define BITMAP_MIP_ENLARGED "true"
 #define BITMAP_MIP_BIAS "0.0"
@@ -603,6 +612,7 @@ BITMAP_OBJ_CORNER_FN
 LOWQ_VS_POSITION
 "  if (out.v_style_type == 0x00u) {\n"
 "    out.v_args = colors[out.v_style_id];\n"
+LOWQ_LOST_VS
 "  } else if ((out.v_style_type & 0xF0u) == 0x10u) {\n"
 "    var inv_pos = inv_mats[out.v_style_id] * " LOWQ_PAINT_POS ";\n"
 LOWQ_SPREAD_FIX
@@ -968,6 +978,7 @@ HQ_CLAMP_FS
 BITMAP_OBJ_BLACK_FS
 "  if ((in.v_style_type & 0xF0u) == 0x40u && color.a <= 0.0) { return color; }\n"
 "  color = apply_cxform(color, in.v_cxform_id);\n"
+LOWQ_LOST_FS
 LOWQ_PREMUL_FS
 BITMAP_OBJ_OUT
 "  return color;\n"
@@ -5175,7 +5186,7 @@ extern u32 __attribute__((weak)) stroke_path_data[][5];
 
 #define LQS_PI 3.14159265358979323846
 typedef struct { int r, x, w; } LowqCross;
-typedef struct { int x0, y0, x1, y1; } LowqSpan;
+typedef struct { int x0, y0, x1, y1, lost; } LowqSpan;   // lost: 255 - the pixel's level (lowq_scan_advanced), else 0
 static LowqCross* lqs_cross = NULL;
 static size_t lqs_cross_n = 0, lqs_cross_cap = 0;
 static LowqSpan* lqs_span = NULL;
@@ -5409,7 +5420,7 @@ static int lqs_fill(int nonzero)
 				}
 				else
 				{
-					const LowqSpan s = { h0, r, h1, r + 1 };
+					const LowqSpan s = { h0, r, h1, r + 1, 0 };
 					cur[nc++] = (u32) lqs_span_n;
 					lqs_span[lqs_span_n++] = s;
 				}
@@ -5561,14 +5572,13 @@ static int lqs_path(const float (*path)[3], u32 n, int layer, u32 id, const doub
 //     its direction is (dx >> 1, dy >> 1): (26, 11) runs along (13, 5), and
 //     (-26, -11) along (-13, -6);
 //   - the side offset T is h times the normal of that direction, rounded;
-//   - a curve is halved while it turns by more than 90 degrees (lqs_thick_halve),
+//   - a curve is halved while it bends more than its chord is long (lqs_thick_halve),
 //     then each side is ONE quadratic between the moved end points (lqs_offset_ctl);
 //   - a round cap is four arcs from T to -T, a round join ceil(sweep / 45 degrees)
 //     equal arcs between the T of its two legs. The control points of arcs of
 //     angle p lie on the circle of radius round(h / cos(p / 2)), half an arc
 //     from the angle of T (the rounded one), and round to whole px; two arcs meet
-//     at the floored midpoint of their control points. An arc that turns back in
-//     y is halved, floored too;
+//     at the floored midpoint of their control points;
 //   - ends at most 4 px apart get no arc: a join is a bevel, a cap is flat
 //     (every join and most caps at h = 2; joins below 64 degrees at h = 4);
 //   - a square cap is T turned by exactly 90 degrees; the tip of a mitre is where
@@ -5610,22 +5620,8 @@ static void lqs_arc_pt(double cx, double cy, double h, double a, double out[2])
 	out[1] = lqs_rhe(cy + h * sin(a));
 }
 
-// One arc of a round cap or join, whole-px points.
-static void lqs_fan_arc(const double p[2], const double c[2], const double q[2], int w)
-{
-	if ((c[1] - p[1]) * (q[1] - c[1]) >= 0.0)
-	{
-		lqs_quad(p[0], p[1], c[0], c[1], q[0], q[1], w);
-		return;
-	}
-	const double l[2] = { floor(0.5 * (p[0] + c[0])), floor(0.5 * (p[1] + c[1])) };
-	const double r[2] = { floor(0.5 * (c[0] + q[0])), floor(0.5 * (c[1] + q[1])) };
-	const double m[2] = { floor(0.5 * (l[0] + r[0])), floor(0.5 * (l[1] + r[1])) };
-	lqs_quad(p[0], p[1], l[0], l[1], m[0], m[1], w);
-	lqs_quad(m[0], m[1], r[0], r[1], q[0], q[1], w);
-}
-
 // Fan of n arcs around (cx, cy), from offset A to offset B over sweep (signed).
+// An arc is walked like any other curve, also one that turns back in y.
 static void lqs_fan(double cx, double cy, double h, const double A[2], const double B[2], double sweep, int n)
 {
 	const int w = sweep > 0.0 ? 1 : -1;
@@ -5642,7 +5638,7 @@ static void lqs_fan(double cx, double cy, double h, const double A[2], const dou
 			lqs_arc_pt(cx, cy, R, a0 + sweep * (i + 0.5) / n, d);
 			q[0] = floor(0.5 * (c[0] + d[0])); q[1] = floor(0.5 * (c[1] + d[1]));
 		}
-		lqs_fan_arc(p, c, q, w);
+		lqs_quad(p[0], p[1], c[0], c[1], q[0], q[1], w);
 		p[0] = q[0]; p[1] = q[1];
 		c[0] = d[0]; c[1] = d[1];
 	}
@@ -5754,25 +5750,24 @@ static void lqs_offset_ctl(const LqsSeg* s, const double T0[2], const double T1[
 	}
 }
 
-// Does a thick curve (depth = how often it was halved already) get halved before
-// it is offset? It does when it turns by more than 90 degrees. Two limits come
-// from the few such halves in regression/lowq_thick_curves_probe: a curve with a
-// bend of 5 is left whole and one of 7 is not, and a half that turns by 98
-// degrees is left whole while one of 107 is not. A whole curve of 92 degrees is
-// halved (regression/avm2_cubic_split), so the second limit holds for halves only.
-static int lqs_thick_halve(const LqsSeg* s, const double d0[2], const double d1[2], int depth)
+// Does a thick curve get halved before it is offset? It does when its second
+// difference p0 - 2c + p1 is longer than its chord, both by lqs_quick_len: near a
+// turn of 90 degrees, but one of 88 is halved and one of 98 is not. The same rule
+// holds for the halves. Fits every halving that the pictures of
+// regression/lowq_limits_probe and lowq_thick_curves_probe decide (181 different
+// curves, no exception; widths 4 to 12 agree). Small curves stay whole: 10 px is
+// not halved, 14 px is; 12 is a choice.
+static int lqs_thick_halve(const LqsSeg* s)
 {
-	if (lqs_bend(s->x0 - 2.0 * s->cx + s->x1, s->y0 - 2.0 * s->cy + s->y1) <= 5.0) return 0;
-	const double dot = d0[0] * d1[0] + d0[1] * d1[1];
-	const double len = sqrt((d0[0] * d0[0] + d0[1] * d0[1]) * (d1[0] * d1[0] + d1[1] * d1[1]));
-	return dot < (depth > 0 ? -0.2 * len : 0.0);
+	const double bend = lqs_quick_len(s->x0 - 2.0 * s->cx + s->x1, s->y0 - 2.0 * s->cy + s->y1);
+	return bend > 12.0 && bend > lqs_quick_len(s->x1 - s->x0, s->y1 - s->y0);
 }
 
 static void lqs_seg_thick(const LqsSeg* s, double h, int depth, double e[4], int first, int last)
 {
 	double d0[4], d1[4], a[2][2], b[2][2], ca[2] = { 0.0, 0.0 }, cb[2] = { 0.0, 0.0 };
 	lqs_dirs(s, d0, d1);
-	if (s->curve && depth < 6 && lqs_thick_halve(s, d0, d1, depth))
+	if (s->curve && depth < 6 && lqs_thick_halve(s))
 	{
 		LqsSeg p, q;
 		lqs_halves(s, &p, &q);
@@ -6131,7 +6126,7 @@ static void lowq_scan_verts(u32* dst, size_t a, size_t b, const double k[7], u32
 			union { float f; u32 u; } vx, vy;
 			vx.f = (float) (( k[4] * X - k[1] * Y) / det);
 			vy.f = (float) ((-k[3] * X + k[0] * Y) / det);
-			*dst++ = vx.u; *dst++ = vy.u; *dst++ = sx; *dst++ = sy;
+			*dst++ = vx.u; *dst++ = vy.u; *dst++ = sx | (u32) s->lost << 20; *dst++ = sy;
 		}
 	}
 }
@@ -6278,6 +6273,177 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 // The drawing-API path the next draw holds (render_webgpu_lowq_*_path).
 static struct { const float (*path)[3]; u32 n, vertex_count, flags, style; int stroke, nonzero; double decl; } g_lowq_next;
 
+// "Advanced" (FlashType) text at LOW. Flash does not alias it: each pixel gets a
+// level from the distance d (device px, inside > 0) between its centre and the
+// glyph's outline, at_edge + per_px d, cut to 0 .. 254. The pair hangs on the
+// font's weight in its DefineFontAlignZones (CSMTableHint), not on the size:
+// fitted glyph by glyph on FP32 captures at LOW of lowq_static_text (no zones, 21
+// px), acid-textfield (thin, 37 px), sprite_with_frames (medium, 30 px) and
+// duplicate_font (thick, 12 px). Flash samples a distance field there, so corners
+// differ by some levels.
+static const double lqa_level[4][2] = { { 153.0, 270.4 }, { 153.0, 270.4 }, { 118.0, 215.0 }, { 70.0, 250.0 } };
+// Past this em size, px, the text is aliased like any other. Flash's limit is
+// above 100 px (acid-text-x) and below visual/fonts/glyph's, whose capitals are
+// 130 px high; where between them no capture says.
+#define LQA_MAX_EM 127.0
+#define LQA_REACH 0.6   // px; past it a level is 0 or 254
+typedef struct { double x0, y0, x1, y1; } LqaSeg;
+static LqaSeg* lqa_seg = NULL;
+static size_t lqa_seg_n = 0, lqa_seg_cap = 0;
+
+static int lqa_line(double x0, double y0, double x1, double y1)
+{
+	if (lqa_seg_n == lqa_seg_cap)
+	{
+		const size_t cap = lqa_seg_cap ? lqa_seg_cap * 2 : 1024;
+		LqaSeg* p = (LqaSeg*) realloc(lqa_seg, cap * sizeof(LqaSeg));
+		if (p == NULL) return 0;
+		lqa_seg = p;
+		lqa_seg_cap = cap;
+	}
+	const LqaSeg g = { x0, y0, x1, y1 };
+	lqa_seg[lqa_seg_n++] = g;
+	return 1;
+}
+
+// The glyph's outline in device px, moved by (dx, dy); curves in 8 chords.
+static int lqa_outline(const float (*path)[3], u32 n, const double k[7], double dx, double dy)
+{
+	double x = 0.0, y = 0.0, sx = 0.0, sy = 0.0, cx = 0.0, cy = 0.0;
+	int ok = 1;
+	lqa_seg_n = 0;
+	for (u32 i = 0; i < n && ok; i++)
+	{
+		const float cmd = path[i][0];
+		const double nx = k[0] * path[i][1] + k[1] * path[i][2] + k[2] + dx;
+		const double ny = k[3] * path[i][1] + k[4] * path[i][2] + k[5] + dy;
+		if (!(fabs(nx) < 1.0e6) || !(fabs(ny) < 1.0e6)) return 0;
+		if (cmd == 3.0f) { cx = nx; cy = ny; continue; }
+		if (cmd == 5.0f)
+		{
+			if (x != sx || y != sy) ok = lqa_line(x, y, sx, sy);
+			sx = nx; sy = ny;
+		}
+		else if (cmd == 2.0f) ok = lqa_line(x, y, nx, ny);
+		else if (cmd == 4.0f)
+		{
+			double px = x, py = y;
+			for (int j = 1; j <= 8 && ok; j++)
+			{
+				const double t = j / 8.0, u = 1.0 - t;
+				const double qx = u * u * x + 2.0 * u * t * cx + t * t * nx, qy = u * u * y + 2.0 * u * t * cy + t * t * ny;
+				ok = lqa_line(px, py, qx, qy);
+				px = qx; py = qy;
+			}
+		}
+		else return 0;
+		x = nx; y = ny;
+	}
+	return ok && (x == sx && y == sy ? 1 : lqa_line(x, y, sx, sy));
+}
+
+static int lqa_span(int x0, int x1, int y, int level)
+{
+	if (lqs_span_n == lqs_span_cap)
+	{
+		const size_t cap = lqs_span_cap ? lqs_span_cap * 2 : 1024;
+		LowqSpan* p = (LowqSpan*) realloc(lqs_span, cap * sizeof(LowqSpan));
+		if (p == NULL) return 0;
+		lqs_span = p;
+		lqs_span_cap = cap;
+	}
+	const LowqSpan s = { x0, y, x1, y + 1, 255 - level };
+	lqs_span[lqs_span_n++] = s;
+	return 1;
+}
+
+// One glyph, appended to lqs_span: runs of pixels of one level.
+static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], u32 n, const double k[7], double dx, double dy, const double level_of[2])
+{
+	lowq_scan_begin(ctx);
+	if (!lqa_outline(path, n, k, dx, dy)) return 0;
+	if (lqa_seg_n == 0) return 1;
+	double bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+	for (size_t i = 0; i < lqa_seg_n; i++)
+	{
+		const LqaSeg* g = &lqa_seg[i];
+		bx0 = fmin(bx0, fmin(g->x0, g->x1)); bx1 = fmax(bx1, fmax(g->x0, g->x1));
+		by0 = fmin(by0, fmin(g->y0, g->y1)); by1 = fmax(by1, fmax(g->y0, g->y1));
+	}
+	const int X0 = (int) fmax(floor(bx0) - 1.0, lqs_x0), X1 = (int) fmin(ceil(bx1) + 1.0, lqs_x1);
+	const int Y0 = (int) fmax(floor(by0) - 1.0, lqs_y0), Y1 = (int) fmin(ceil(by1) + 1.0, lqs_y1);
+	if (X1 <= X0 || Y1 <= Y0) return 1;
+	const size_t w = (size_t) (X1 - X0), h = (size_t) (Y1 - Y0);
+	float* dist = (float*) malloc(w * h * sizeof(float));      // squared
+	int* wind = (int*) calloc(w * h, sizeof(int));             // winding steps along x
+	if (dist == NULL || wind == NULL) { free(dist); free(wind); return 0; }
+	for (size_t i = 0; i < w * h; i++) dist[i] = 1.0f;
+	for (size_t i = 0; i < lqa_seg_n; i++)
+	{
+		const LqaSeg* g = &lqa_seg[i];
+		const double vx = g->x1 - g->x0, vy = g->y1 - g->y0, len = vx * vx + vy * vy;
+		const int c0 = (int) fmax(ceil(fmin(g->x0, g->x1) - LQA_REACH - 0.5), X0), c1 = (int) fmin(floor(fmax(g->x0, g->x1) + LQA_REACH - 0.5), X1 - 1);
+		const int r0 = (int) fmax(ceil(fmin(g->y0, g->y1) - LQA_REACH - 0.5), Y0), r1 = (int) fmin(floor(fmax(g->y0, g->y1) + LQA_REACH - 0.5), Y1 - 1);
+		for (int r = r0; r <= r1; r++)
+		{
+			const double py = r + 0.5 - g->y0;
+			for (int c = c0; c <= c1; c++)
+			{
+				const double px = c + 0.5 - g->x0;
+				const double t = len > 0.0 ? fmin(fmax((px * vx + py * vy) / len, 0.0), 1.0) : 0.0;
+				const double ex = px - t * vx, ey = py - t * vy;
+				const float d2 = (float) (ex * ex + ey * ey);
+				float* at = &dist[(size_t) (r - Y0) * w + (size_t) (c - X0)];
+				if (d2 < *at) *at = d2;
+			}
+			// The centre line of row r crosses the edge: pixels right of it turn.
+			if ((g->y0 <= r + 0.5) != (g->y1 <= r + 0.5))
+			{
+				const double x = g->x0 + vx * py / vy;
+				const int c = (int) fmax(ceil(x - 0.5), X0);
+				if (c < X1) wind[(size_t) (r - Y0) * w + (size_t) (c - X0)] += vy > 0.0 ? 1 : -1;
+			}
+		}
+	}
+	int ok = 1;
+	for (size_t r = 0; r < h && ok; r++)
+	{
+		int in = 0, from = 0, level = 0;
+		for (size_t c = 0; c <= w && ok; c++)
+		{
+			int v = 0;
+			if (c < w)
+			{
+				in += wind[r * w + c];
+				const double d = sqrt((double) dist[r * w + c]);
+				v = (int) floor(fmin(fmax(level_of[0] + level_of[1] * (in != 0 ? d : -d), 0.0), 254.0) + 0.5);
+				if (ctx->mask_capture_depth != 0) v = v >= 128 ? 255 : 0;   // a stencil has no levels
+			}
+			if (v == level) continue;
+			if (level != 0) ok = lqa_span(X0 + from, X0 + (int) c, Y0 + (int) r, level);
+			from = (int) c;
+			level = v;
+		}
+	}
+	free(dist);
+	free(wind);
+	return ok;
+}
+
+// Where Flash draws an "advanced" glyph whose pen is at `pen` and whose text
+// object at T, device px: (1/2, -1/2) further. Upright text is also fitted to the
+// grid. gridFitType "pixel" and "subpixel": the object's T.y to a whole px, then
+// the baseline to a whole px, or half a px higher in a font without alignment
+// zones. "pixel" only: T.x to a whole px, the pen in it to 1/8 px.
+static void lqa_place(const double pen[2], const double T[2], const double k[7], int fit, int zones, double out[2])
+{
+	out[0] = pen[0] + 0.5;
+	out[1] = pen[1] - 0.5;
+	if (fit == 0 || fabs(k[1]) > 1e-9 || fabs(k[3]) > 1e-9) return;
+	if (fit == 1) out[0] = floor(T[0] + 0.5) + floor((pen[0] - T[0]) * 8.0 + 0.5) * 0.125 + 1.0;
+	out[1] = floor(pen[1] - T[1] + floor(T[1] + 0.5) + 0.5) - (zones ? 0.0 : 0.5);
+}
+
 // Scans a run of glyphs, each {7, pen x, pen y} and its outline: one fill per
 // glyph, all into one span list. Flash rounds the text object's translation T,
 // then the pen relative to T, then the outline relative to the pen, each to
@@ -6286,12 +6452,15 @@ static struct { const float (*path)[3]; u32 n, vertex_count, flags, style; int s
 // 2508). T is k's translation unless the run starts with {9, x, y}, its place in
 // path space. A static glyph's own slot is rounded to whole twips, so there
 // {8, slot, 0} comes first: the object's slot, which holds the exact T (FP32
-// probe lowq_static_text: a pen at 19.4875 px read as 19.5).
+// probe lowq_static_text: a pen at 19.4875 px read as 19.5). {10, fit + 4 zones, em}
+// in front of all that or of a glyph: "advanced" text of that grid fit (0 none, 1
+// pixel, 2 subpixel), Avm2FontData's zones and em size in path space.
 static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u32 n, const double k[7])
 {
 	double tx = k[2], ty = k[5], o[2] = { 0.0, 0.0 };   // T; its place in path space
 	u32 i = 0;
-	const int slot = path[0][0] == 8.0f ? (int) path[i++][1] : -1;
+	const float* adv = path[0][0] == 10.0f ? path[i++] : NULL;
+	const int slot = path[i][0] == 8.0f ? (int) path[i++][1] : -1;
 	if (path[i][0] == 9.0f)
 	{
 		o[0] = path[i][1]; o[1] = path[i][2]; i++;
@@ -6303,11 +6472,22 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 	int ok = 1;
 	while (i < n && ok)
 	{
+		if (path[i][0] == 10.0f) adv = path[i++];
 		u32 j = i + 1;
-		while (j < n && path[j][0] != 7.0f) j++;
+		while (j < n && path[j][0] != 7.0f && path[j][0] != 10.0f) j++;
 		lqs_glyph_pen[0] = k[0] * path[i][1] + k[1] * path[i][2] + k[2];
 		lqs_glyph_pen[1] = k[3] * path[i][1] + k[4] * path[i][2] + k[5];
 		if (!(fabs(lqs_glyph_pen[0]) < 1.0e6) || !(fabs(lqs_glyph_pen[1]) < 1.0e6)) return 0;
+		if (adv != NULL && adv[2] * sqrt(fabs(k[0] * k[4] - k[1] * k[3])) <= LQA_MAX_EM)
+		{
+			const int zones = (int) adv[1] >> 2;
+			const double T[2] = { tx, ty };
+			double at[2];
+			lqa_place(lqs_glyph_pen, T, k, (int) adv[1] & 3, zones, at);
+			if (j > i + 1) ok = lowq_scan_advanced(ctx, path + i + 1, j - i - 1, k, at[0] - lqs_glyph_pen[0], at[1] - lqs_glyph_pen[1], lqa_level[zones & 3]);
+			i = j;
+			continue;
+		}
 		const double px = path[i][1] - o[0], py = path[i][2] - o[1];
 		lqs_glyph_px[0] = lqs_rhe(k[0] * px + k[1] * py) + lqs_rhe(tx);
 		lqs_glyph_px[1] = lqs_rhe(k[3] * px + k[4] * py) + lqs_rhe(ty);

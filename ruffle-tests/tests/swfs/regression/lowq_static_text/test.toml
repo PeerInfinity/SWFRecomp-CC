@@ -1,10 +1,12 @@
 num_ticks = 1
 
 # Flash Player 32 LOW. The budget is the measured residual: all but 106 px of it
-# is row 7, CSMTextSettings "advanced" text, which Flash anti-aliases at LOW.
+# is row 7, CSMTextSettings "advanced" text, which Flash draws from a distance
+# field at LOW too: we are within 36 levels but for the scaled cell (s32
+# w3-lowq-residues; it was 12564).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 12564
+max_outliers = 6195
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

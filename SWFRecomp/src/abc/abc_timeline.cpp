@@ -56,6 +56,7 @@ enum
 	TAG_DEFINE_EDIT_TEXT = 37,
 	TAG_DEFINE_SPRITE = 39,
 	TAG_DEFINE_FONT2 = 48,
+	TAG_DEFINE_FONT_ALIGN_ZONES = 73,
 	TAG_CSM_TEXT_SETTINGS = 74,
 	TAG_DEFINE_FONT3 = 75,
 	TAG_DEFINE_FONT4 = 91,
@@ -801,6 +802,7 @@ struct FontDef
 	// 4 anchor). glyph_path_start holds row indices.
 	std::vector<std::array<int32_t, 3>> glyph_path;
 	std::vector<uint32_t> glyph_path_start;     // nglyphs+1
+	int zones = 0;   // 1 + CSMTableHint of its DefineFontAlignZones, else 0
 };
 
 // One placed glyph of a DefineText/2 (StaticText). Mined from the tag's
@@ -1470,6 +1472,14 @@ struct Scanner
 				}
 				chars.push_back(ci);
 				edittexts.push_back(et);
+				break;
+			}
+			case TAG_DEFINE_FONT_ALIGN_ZONES:
+			{
+				const uint16_t font_id = body.u16();
+				const int hint = body.u8() >> 6;
+				for (auto& f : fonts)
+					if (f.font_id == font_id) f.zones = 1 + hint;
 				break;
 			}
 			case TAG_CSM_TEXT_SETTINGS:
@@ -2402,7 +2412,8 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 				    << ", font_" << i << "_contour_start\n"
 				    << "#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1\n"
 				    << "\t, .glyph_path = font_" << i << "_path"
-				    << ", .glyph_path_start = font_" << i << "_path_start\n"
+				    << ", .glyph_path_start = font_" << i << "_path_start"
+				    << ", .zones = " << fd.zones << "\n"
 				    << "#endif\n\t},\n";
 			}
 		}
@@ -2536,7 +2547,7 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 				for (auto& cs : sc.csm)
 				{
 					if (cs.char_id != sd.char_id || !cs.aa_advanced) continue;
-					out << ", .aa_advanced = 1";
+					out << ", .aa_advanced = " << 1 + (int) cs.grid_fit;
 					break;
 				}
 				out << " },\n";

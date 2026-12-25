@@ -35224,14 +35224,17 @@ static int tf_transform_positive_scale_only(float a, float b, float c, float d)
 // s29 w2-pixel-gaps-land: CSMTextSettings antiAliasType == advanced (FlashType),
 // read by tag.c tf_glyph_quarter_snap's quality=LOW arm. Only the tag's
 // CSMTextSettings is read; a runtime antiAliasType assignment is not plumbed
-// (no corpus row needs it).
+// (no corpus row needs it). 0, or 1 + the grid fit (0 none, 1 pixel, 2 subpixel).
 static int tf_glyph_csm_advanced(int tf_idx)
 {
 	extern int ng_getTextFieldCSMApplied(int idx);
 	extern const char* ng_getTextFieldCSMAntiAliasType(int idx);
 	if (tf_idx < 0 || !ng_getTextFieldCSMApplied(tf_idx)) return 0;
+	extern const char* ng_getTextFieldCSMGridFitType(int idx);
 	const char* t = ng_getTextFieldCSMAntiAliasType(tf_idx);
-	return t != NULL && strcmp(t, "advanced") == 0;
+	if (t == NULL || strcmp(t, "advanced") != 0) return 0;
+	const char* g = ng_getTextFieldCSMGridFitType(tf_idx);
+	return g != NULL && strcmp(g, "pixel") == 0 ? 2 : g != NULL && strcmp(g, "subpixel") == 0 ? 3 : 1;
 }
 
 // s27 w2-avm1-text-layout: fill TextFieldGlyphInfo's world-matrix fields.

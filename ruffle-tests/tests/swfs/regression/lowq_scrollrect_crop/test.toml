@@ -1,0 +1,9 @@
+num_ticks = 1
+
+# The image is OUR render, not Flash's: no Flash Player 32 capture yet.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

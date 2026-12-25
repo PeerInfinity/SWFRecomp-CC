@@ -1000,3 +1000,9 @@ from_shumway/acid/acid-bitmap-draw_quality_low      # cpu_lowq_rects, bd_lowq_ts
 visual/simple_shapes/scroll_rect_mask               # avm1_scroll_rect_for_entry    1 cmp
 from_gnash/misc-ming.all/place_object_test          # lqs_add, SWF 5 ties           1 cmp
 from_shumway/gradientTransform                      # lqs_stroke range              1 cmp
+
+# s32 w3-lowq-residues: distance-field text, thick strokes and an AVM1 crop at LOW.
+# tier=1
+regression/lowq_static_text                         # lowq_scan_advanced            1 cmp
+regression/lowq_limits_probe                        # lqs_thick_halve, lqs_fan      1 cmp
+regression/lowq_scrollrect_crop                     # AVM1 scrollRect crop          1 cmp

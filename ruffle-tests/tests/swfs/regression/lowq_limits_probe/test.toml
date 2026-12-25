@@ -1,0 +1,15 @@
+num_ticks = 1
+
+# s32 w3-lowq-residues. Golden = Flash Player 32 quality LOW (Linux capture,
+# SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/
+# wave-1-captures/w2-lowq-strokes/lowq_limits).
+# When a thick curve is halved (render_webgpu.c lqs_thick_halve), three-arc round
+# joins (lqs_fan) and when a cubic is halved. Curves and cubics match. Budget =
+# the measured residual, 24 px (72 channels) in 8 of 96 joins: control points that
+# come out within 0.04 px of a half.
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 72
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

@@ -21873,7 +21873,7 @@ int avm2_text_box_info(struct Avm2EditTextExt* et, int32_t* out_xywh,
                        uint32_t* out_flags, uint32_t* out_bg,
                        uint32_t* out_border);
 int avm2_text_is_device_font(struct Avm2EditTextExt* et);
-int avm2_text_low_aliased(struct Avm2EditTextExt* et);
+int avm2_text_advanced(struct Avm2EditTextExt* et);
 uint32_t avm2_edittext_collect_selection(Avm2Context* ctx, Avm2Object* tf_obj,
                                          int32_t** out, uint32_t* out_color);
 // avm2_text.c: per-layout-box underline segments, {x, y, w, 0xRRGGBB} in
@@ -22367,18 +22367,37 @@ static float (*g_avm2_glyph_raw)[3];
 static uint32_t g_avm2_glyph_raw_n, g_avm2_glyph_raw_cap;
 static int g_avm2_glyph_raw_ok;   // every glyph of the batch is in it
 static int g_avm2_glyph_low;      // the text object being drawn takes the scan
+static int g_avm2_glyph_adv;      // 0, or 1 + the grid fit of its "advanced" text
 // The text object's origin in glyph space, when the slot's translation is not
 // it (a DefineText with its own matrix).
 static const float* g_avm2_glyph_origin;
 
+// "Advanced" text of a field: Flash adds up the exact advances, the layout whole
+// twips (acid-textfield, duplicate_font at LOW: 1 px over a line). How far, in
+// twips, the glyph lies behind its x_twips; gi's own advance goes to the next.
+static double g_avm2_glyph_late;
+static int g_avm2_glyph_field;
+
+static void avm2_glyph_late(const Avm2GlyphPlacement* gl, uint32_t gi)
+{
+	if (gi == 0 || g_avm2_glyph_adv == 0 || !g_avm2_glyph_field) { g_avm2_glyph_late = 0.0; return; }
+	const Avm2GlyphPlacement* p = &gl[gi - 1];
+	if (p->y_twips != gl[gi].y_twips || gl[gi].x_twips < p->x_twips) { g_avm2_glyph_late = 0.0; return; }
+	if (p->font == NULL || p->font->advances == NULL) return;
+	const double a = (double) p->scale * p->font->advances[p->glyph];
+	g_avm2_glyph_late += a - floor(a);
+}
+
 static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 {
 	const Avm2FontData* fd = gl->font;
+	const double gx = (double) gl->x_twips + g_avm2_glyph_late;
 	if (!g_avm2_glyph_low || !g_avm2_glyph_raw_ok) return;
 	if (fd->glyph_path == NULL) { g_avm2_glyph_raw_ok = 0; return; }
 	const uint32_t a = fd->glyph_path_start[gl->glyph], b = fd->glyph_path_start[gl->glyph + 1];
-	const uint32_t lead = g_avm2_glyph_raw_n == 0 && g_avm2_glyph_origin != NULL;
-	const uint32_t need = g_avm2_glyph_raw_n + lead + (b - a) + 1;
+	const uint32_t first = g_avm2_glyph_raw_n == 0;
+	const uint32_t lead = first && g_avm2_glyph_origin != NULL, adv = g_avm2_glyph_adv != 0;
+	const uint32_t need = g_avm2_glyph_raw_n + adv + lead + (b - a) + 1;
 	if (need > g_avm2_glyph_raw_cap)
 	{
 		float (*p)[3] = (float (*)[3]) realloc(g_avm2_glyph_raw, (size_t) need * 2 * sizeof(*p));
@@ -22387,17 +22406,23 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 		g_avm2_glyph_raw_cap = need * 2;
 	}
 	float (*o)[3] = g_avm2_glyph_raw + g_avm2_glyph_raw_n;
+	if (adv)
+	{
+		(*o)[0] = 10.0f; (*o)[1] = (float) (g_avm2_glyph_adv - 1 + 4 * fd->zones);
+		(*o)[2] = (float) (gl->scale * fd->em_square);
+		o++;
+	}
 	if (lead)
 	{
 		(*o)[0] = 9.0f; (*o)[1] = g_avm2_glyph_origin[0]; (*o)[2] = g_avm2_glyph_origin[1];
 		o++;
 	}
-	(*o)[0] = 7.0f; (*o)[1] = (float) gl->x_twips; (*o)[2] = (float) gl->y_twips;
+	(*o)[0] = 7.0f; (*o)[1] = (float) gx; (*o)[2] = (float) gl->y_twips;
 	for (uint32_t i = a; i < b; i++)
 	{
 		o++;
 		(*o)[0] = fd->glyph_path[i][0];
-		(*o)[1] = (float) ((double) gl->x_twips + (double) gl->scale * fd->glyph_path[i][1]);
+		(*o)[1] = (float) (gx + (double) gl->scale * fd->glyph_path[i][1]);
 		(*o)[2] = (float) ((double) gl->y_twips + (double) gl->scale * fd->glyph_path[i][2]);
 	}
 	g_avm2_glyph_raw_n = need;
@@ -22438,6 +22463,9 @@ static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
 
 	for (uint32_t gi = 0; gi < n; gi++)
 	{
+#if MSAA_SAMPLES == 1
+		avm2_glyph_late(gl, gi);
+#endif
 		const Avm2FontData* fd = gl[gi].font;
 		if (fd == NULL || fd->glyph_pts == NULL) continue;
 		uint32_t g = gl[gi].glyph;
@@ -22626,11 +22654,15 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 			avm2_text_slots(&gworld, alpha, &gxid, &gcx);
 		}
 #if MSAA_SAMPLES == 1
-		g_avm2_glyph_low = avm2_text_low_aliased(ext->edittext);
+		g_avm2_glyph_low = !avm2_text_is_device_font(ext->edittext);
+		g_avm2_glyph_adv = avm2_text_advanced(ext->edittext);
+		g_avm2_glyph_field = 1;
 #endif
 		if (!clip_empty) avm2_render_glyphs(ctx, gl, n, gxid, cxid);
 #if MSAA_SAMPLES == 1
 		g_avm2_glyph_low = 0;
+		g_avm2_glyph_adv = 0;
+		g_avm2_glyph_field = 0;
 #endif
 		// Underlines last, still inside the field mask (Ruffle draws them at the
 		// end of render_layout_box, under the same transform stack as the
@@ -22688,12 +22720,14 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 		origin[1] = (float) ((tw.a * y - tw.b * x) / det);
 		g_avm2_glyph_origin = origin;
 	}
-	g_avm2_glyph_low = !st->aa_advanced;
+	g_avm2_glyph_low = 1;
+	g_avm2_glyph_adv = (int) st->aa_advanced;
 #endif
 	avm2_render_glyphs(ctx, gl, n, xid, cxid);
 #if MSAA_SAMPLES == 1
 	g_avm2_glyph_origin = NULL;
 	g_avm2_glyph_low = 0;
+	g_avm2_glyph_adv = 0;
 #endif
 	heap_free(ctx->app, gl);
 }

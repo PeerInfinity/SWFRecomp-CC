@@ -507,6 +507,7 @@ static struct ng_font_ent {
 	size_t kern_count;
 	/* s30 w2-rm-avm1-gnash-land: DefineFont2/3 SmallText flag (0x20). */
 	u8 small_text;
+	u8 zones;   /* 1 + CSMTableHint of its DefineFontAlignZones, else 0 */
 } *ng_fonts;
 static size_t ng_fonts_cap = 0;
 
@@ -710,6 +711,24 @@ void ng_record_font_small_text(u16 font_id)
 	for (size_t i = 0; i < ng_font_count; i++) {
 		if (ng_fonts[i].font_id == font_id) { ng_fonts[i].small_text = 1; return; }
 	}
+}
+
+void ng_record_font_zones(u16 font_id, int hint)
+{
+	for (size_t i = 0; i < ng_font_count; i++)
+		if (ng_fonts[i].font_id == font_id) { ng_fonts[i].zones = (u8) (1 + hint); return; }
+}
+
+// The embedded font that owns a glyph of the combined table, -1 if none.
+int ng_font_of_glyph(size_t global_idx, int* zones, int* em_square)
+{
+	int at = -1;
+	for (size_t i = 0; i < ng_font_count; i++)
+		if (!ng_fonts[i].is_builtin && ng_fonts[i].glyph_base <= global_idx
+		    && (at < 0 || ng_fonts[i].glyph_base > ng_fonts[at].glyph_base)) at = (int) i;
+	*zones = at < 0 ? 0 : ng_fonts[at].zones;
+	*em_square = at < 0 ? 0 : ng_fonts[at].em_square;
+	return at;
 }
 
 int ng_font_small_text(int font_idx)

@@ -69,8 +69,9 @@ extern float __attribute__((weak)) glyph_path_data[][3];
 // outline rounds relative to it, and it rounds relative to the text object's
 // origin `origin` (render_webgpu.c lowq_scan_glyphs); NULL = the points are
 // placed already. slot >= 0: the object's transform slot, for the exact origin.
+// adv: 0, or 1 + the grid fit of "advanced" text (lowq_scan_advanced).
 static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pen,
-	const float* origin, int slot, size_t verts)
+	const float* origin, int slot, size_t verts, int adv)
 {
 	static int on = -1;
 	if (on < 0) {
@@ -83,14 +84,20 @@ static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pe
 	const u32 n = glyph_path_index[global_idx][1];
 	const float (*src)[3] = (const float (*)[3]) glyph_path_data + glyph_path_index[global_idx][0];
 	if (n == 0) return;
-	if (n + 3 > cap) {
-		float (*p)[3] = (float (*)[3]) realloc(buf, (n + 3) * sizeof(*p));
+	if (n + 4 > cap) {
+		float (*p)[3] = (float (*)[3]) realloc(buf, (n + 4) * sizeof(*p));
 		if (p == NULL) return;
 		buf = p;
-		cap = n + 3;
+		cap = n + 4;
 	}
 	u32 o = 0;
 	if (pen != NULL) {
+		if (adv != 0) {
+			int zones, em;
+			ng_font_of_glyph(global_idx, &zones, &em);
+			buf[o][0] = 10.0f; buf[o][1] = (float) (adv - 1 + 4 * zones);
+			buf[o][2] = (float) em * sqrtf(fabsf(m[0] * m[3] - m[1] * m[2])); o++;
+		}
 		if (slot >= 0) { buf[o][0] = 8.0f; buf[o][1] = (float) slot; buf[o][2] = 0.0f; o++; }
 		buf[o][0] = 9.0f; buf[o][1] = origin[0]; buf[o][2] = origin[1]; o++;
 		buf[o][0] = 7.0f; buf[o][1] = pen[0]; buf[o][2] = pen[1]; o++;
@@ -111,9 +118,9 @@ static void lowq_static_glyph(SWFAppContext* app_context, const Character* ch, s
 	const float* g = (const float*) app_context->transform_data + (ch->transform_start + j) * 16;
 	const u32 idx = app_context->text_data[ch->text_start + j];
 	const float det = g[0] * g[5] - g[1] * g[4];
-	if (ch->text_flashtype || !(fabsf(det) > 1e-12f)) return;
+	if (!(fabsf(det) > 1e-12f)) return;
 	const float origin[2] = { (g[4] * g[13] - g[5] * g[12]) / det, (g[1] * g[12] - g[0] * g[13]) / det };
-	lowq_glyph_path(idx, id, pen, origin, (int) slot, (size_t) app_context->glyph_data[4 * idx + 1]);
+	lowq_glyph_path(idx, id, pen, origin, (int) slot, (size_t) app_context->glyph_data[4 * idx + 1], (int) ch->text_flashtype);
 }
 #define LOWQ_STATIC_GLYPH(app, ch, j, slot) lowq_static_glyph(app, ch, j, slot)
 #else
@@ -6620,6 +6627,10 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 		{
 			scroll_crop_saved_clip = renderer_clip_ref(context);
 			renderer_begin_clip_mask(context);
+			// quality=LOW: scan-converted like any fill (avm2_push_scroll_rect_mask).
+			const float crop_path[5][3] = { { 5, 0, 0 }, { 2, scroll_crop->w, 0 },
+				{ 2, scroll_crop->w, scroll_crop->h }, { 2, 0, scroll_crop->h }, { 2, 0, 0 } };
+			renderer_lowq_fill_path(context, crop_path, 5, 0, 6);
 			renderer_draw_rect(context, 0.0f, 0.0f, scroll_crop->w, scroll_crop->h,
 				1.0f, 1.0f, 1.0f, 1.0f, scroll_crop->slot, 0);
 			renderer_end_clip_mask(context);
@@ -9463,7 +9474,7 @@ static void tf_low_glyph_soup(size_t global_idx, float px_per_em, size_t* off, s
 static void tf_low_glyph_path(size_t global_idx, float scale, float x, float y, size_t verts)
 {
 	const float m[6] = { scale, 0.0f, 0.0f, scale, x, y }, pen[2] = { x, y }, origin[2] = { 0.0f, 0.0f };
-	lowq_glyph_path(global_idx, m, pen, origin, -1, verts);
+	lowq_glyph_path(global_idx, m, pen, origin, -1, verts, 0);
 }
 #endif
 static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
@@ -10390,7 +10401,13 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 				vy.u = _sd[g_offset][1];
 				tf_low_glyph_path(global_idx, scale, xy_buf[0] - vx.f * scale, xy_buf[1] - vy.f * scale, g_size);
 			}
-			else if (tf_mm && !info->device_font && !info->csm_advanced) {
+			else if (!tf_mm && !info->device_font) {
+				// "Advanced" text: anti-aliased, also at LOW.
+				const float pen[2] = { x_pos, y_pos }, org[2] = { info->x * 20.0f, info->y * 20.0f };
+				const float gm[6] = { scale, 0.0f, 0.0f, scale, x_pos, y_pos };
+				lowq_glyph_path(global_idx, gm, pen, org, -1, g_size, info->csm_advanced);
+			}
+			else if (tf_mm && !info->device_font) {
 				// Scaled / rotated field: the pen without the whole-twip roundings.
 				const float ox = (par_idx < par_count) ? par_x_offset[par_idx] : 0.0f;
 				const float lx = ox + (x_pos - tf_lx - ox), ly = (y_pos - tf_y0_base) + tf_asc0;
@@ -10399,7 +10416,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 					tf_w[4] + tf_w[0] * tf_lx + tf_w[2] * tf_ly + m[0] * lx + m[2] * ly,
 					tf_w[5] + tf_w[1] * tf_lx + tf_w[3] * tf_ly + m[1] * lx + m[3] * ly };
 				const float gm[6] = { m[0] * scale, m[1] * scale, m[2] * scale, m[3] * scale, pen[0], pen[1] };
-				lowq_glyph_path(global_idx, gm, pen, &tf_w[4], -1, g_size);
+				lowq_glyph_path(global_idx, gm, pen, &tf_w[4], -1, g_size, info->csm_advanced);
 			}
 #endif
 			renderer_draw_text_tris(context, xy_buf, (u32)g_size, r, g, b, 1.0f, 0, 0);
@@ -13486,7 +13503,8 @@ void tagCSMTextSettings(size_t text_id, const char* anti_alias_type, const char*
 	// rendering; needed wherever text rendering runs (incl. browser-WASM).
 	ng_record_csm(text_id, anti_alias_type, grid_fit_type, thickness, sharpness);
 	if (text_id < dictionary_capacity && dictionary[text_id].type == CHAR_TYPE_TEXT)
-		dictionary[text_id].text_flashtype = strcmp(anti_alias_type, "advanced") == 0;
+		dictionary[text_id].text_flashtype = strcmp(anti_alias_type, "advanced") != 0 ? 0
+			: strcmp(grid_fit_type, "pixel") == 0 ? 2 : strcmp(grid_fit_type, "subpixel") == 0 ? 3 : 1;
 }
 
 // Initialize cx_* fields of a display object to identity color transform.
@@ -18298,6 +18316,12 @@ void tagDefineFontKerning(u16 font_id, const s32* pairs, size_t count)
 void tagDefineFontSmallText(u16 font_id)
 {
 	ng_record_font_small_text(font_id);
+}
+
+// DefineFontAlignZones: the font's CSMTableHint (0 thin, 1 medium, 2 thick).
+void tagDefineFontZones(u16 font_id, int hint)
+{
+	ng_record_font_zones(font_id, hint);
 }
 
 void tagDefineFontGlyphBase(u16 font_id, size_t glyph_base)

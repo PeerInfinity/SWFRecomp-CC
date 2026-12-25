@@ -5987,6 +5987,18 @@ namespace SWFRecomp
 			}
 
 			case SWF_TAG_DEFINE_FONT_ALIGN_ZONES:
+			{
+				// FontID (UI16), CSMTableHint (UB[2]); the zones are not used.
+				if (tag.length >= 3)
+				{
+					const u16 zones_font_id = (u8) cur_pos[0] | ((u8) cur_pos[1] << 8);
+					tag_init << "\ttagDefineFontZones(" << charId(zones_font_id) << ", "
+					         << (int) ((u8) cur_pos[2] >> 6) << ");" << endl;
+				}
+				cur_pos += tag.length;
+				break;
+			}
+
 			case SWF_TAG_DEFINE_FONT_NAME:
 			case SWF_TAG_FREE_CHARACTER:
 			{
@@ -12743,13 +12755,11 @@ namespace SWFRecomp
 		const u8 join_style = style.line_join;
 		const double miter_limit = style.miter_limit;
 
-		if (width != 0 && width < 20)
+		// A line of width 0 is 1 px wide too (Ruffle's max(1.0); FP32 LOW:
+		// regression/lowq_sample_point_probe).
+		if (width < 20)
 		{
 			width = 20;
-		}
-		else if (width == 0)
-		{
-			return true;
 		}
 
 		const size_t n = path.verts.size();
@@ -13067,14 +13077,9 @@ namespace SWFRecomp
 		const u8 join_style = style.line_join;
 		const double miter_limit = style.miter_limit;
 
-		if (width != 0 && width < 20)
+		if (width < 20)
 		{
 			width = 20;
-		}
-		
-		else if (width == 0)
-		{
-			return;
 		}
 		
 		double halfwidth = width/2.0;

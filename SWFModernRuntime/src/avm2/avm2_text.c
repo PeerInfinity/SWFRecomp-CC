@@ -4592,6 +4592,16 @@ int avm2_edittext_collect_caret(Avm2Context* ctx, Avm2Object* tf_obj,
 	return found;
 }
 
+static int64_t et_first_clipped_line(Avm2Context* ctx, Avm2EditTextExt* et);
+
+// Flash paints no line that only partly fits the field's height, the top one
+// aside: bottomScrollV's lines (text/auto_size/return, FP32 LOW: the third line
+// of a 75 px field, 1 px too tall, is missing).
+static int et_line_painted(const Avm2EditTextExt* et, const LLine* line, int64_t first_clipped)
+{
+	return first_clipped < 0 || (int64_t) line->index < first_clipped || (int32_t) line->index < et->scroll;
+}
+
 // Underline segments in field-local twips — Ruffle render_layout_box
 // (edit_text.rs:1318-1329) + render_underline (:1365-1378). The underline is a
 // property of the LAYOUT BOX, not of a character run: it spans the box's full
@@ -4619,9 +4629,11 @@ uint32_t avm2_edittext_collect_underlines(Avm2Context* ctx, Avm2Object* tf_obj,
 
 	int32_t* r = NULL;
 	uint32_t n = 0, cap = 0;
+	const int64_t first_clipped = et_first_clipped_line(ctx, et);
 	for (uint32_t li = 0; li < l->line_count; li++)
 	{
 		LLine* line = &l->lines[li];
+		if (!et_line_painted(et, line, first_clipped)) continue;
 		for (uint32_t bi = 0; bi < line->box_count; bi++)
 		{
 			LBox* b = &line->boxes[bi];
@@ -4711,9 +4723,11 @@ uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
 
 	uint32_t cap = 0, n = 0;
 	Avm2GlyphPlacement* gl = NULL;
+	const int64_t first_clipped = et_first_clipped_line(ctx, et);
 	for (uint32_t li = 0; li < l->line_count; li++)
 	{
 		LLine* line = &l->lines[li];
+		if (!et_line_painted(et, line, first_clipped)) continue;
 		for (uint32_t bi = 0; bi < line->box_count; bi++)
 		{
 			LBox* b = &line->boxes[bi];
@@ -9232,17 +9246,17 @@ int avm2_text_box_info(Avm2EditTextExt* et, int32_t* out_xywh,
 
 // Ruffle EditText::is_device_font (edit_text.rs:651) — render_self's
 // rotate/shear/reflect cull keys off it.
-// quality=LOW draws the field's glyphs aliased, on whole px: an embedded face
-// with antiAliasType "normal". Flash keeps "advanced" (FlashType) text
-// anti-aliased at LOW, and device text is the OS font engine's.
-int avm2_text_low_aliased(Avm2EditTextExt* et)
-{
-	return et != NULL && et->device_font == 0 && !et->aa_advanced;
-}
-
 int avm2_text_is_device_font(Avm2EditTextExt* et)
 {
 	return et != NULL && et->device_font != 0;
+}
+
+// 0, or 1 + the grid fit (0 none, 1 pixel, 2 subpixel) of a field whose
+// antiAliasType is "advanced" (FlashType): anti-aliased also at quality LOW,
+// where every other embedded face is aliased (render_webgpu.c lowq_scan_advanced).
+int avm2_text_advanced(Avm2EditTextExt* et)
+{
+	return et == NULL || !et->aa_advanced ? 0 : 1 + (int) et->grid_fit;
 }
 
 // Temporarily suppress pending lazy bounds (pixelBounds reads the raw
