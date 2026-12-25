@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# Twenty cells of objects with a 3D property, 140 px each, five in a row: FP32's trace and
+# picture. The outliers are ours: single pixels on the edges of a mask (7), of circles (18) and of texels (9, 13).
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 70
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 50
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

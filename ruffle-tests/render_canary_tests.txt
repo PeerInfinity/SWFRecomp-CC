@@ -975,3 +975,7 @@ regression/lowq_square_miter_probe                  # square caps and mitres, LO
 #   font at HIGH (tag.c textfield_glyph_render_cb). No member drew one at HIGH.
 # tier=1
 regression/avm1_textfield_layout_v8                 # AVM1 SmallText pens at HIGH   1 cmp
+# s32 w2-3d-layers: turned objects under filters, masks and draw(); the quad's outline.
+# tier=1
+regression/avm2_turned_layers_high                  # turned_quad_params            1 cmp
+regression/avm2_turned_layers_low                   # nearest texel, whole px       1 cmp

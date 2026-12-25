@@ -70,7 +70,7 @@ void render_webgpu_draw_bitmap_quad(WebGPURenderContext* c, const uint32_t* px, 
 void render_webgpu_draw_bitmap_quad_scaled(WebGPURenderContext* c, const uint32_t* px, u32 sw, u32 sh, u32 dw, u32 dh, float x, float y, u32 t, u32 cx) { (void)c; (void)px; (void)sw; (void)sh; (void)dw; (void)dh; (void)x; (void)y; (void)t; (void)cx; }
 void render_webgpu_draw_bitmap_object(WebGPURenderContext* c, const uint32_t* px, u32 w, u32 h, int smo, int kind, uint64_t ver, u32 t, u32 cx) { (void)c; (void)px; (void)w; (void)h; (void)smo; (void)kind; (void)ver; (void)t; (void)cx; }
 void render_webgpu_draw_bitmap_quad_turned(WebGPURenderContext* c, const uint32_t* px, u32 w, u32 h, float x, float y, u32 t, u32 cx) { (void)c; (void)px; (void)w; (void)h; (void)x; (void)y; (void)t; (void)cx; }
-int render_webgpu_begin_turned_layer(WebGPURenderContext* c, int x, int y, u32 w, u32 h) { (void)c; (void)x; (void)y; (void)w; (void)h; return 0; }
+int render_webgpu_begin_turned_layer(WebGPURenderContext* c, int x, int y, u32 w, u32 h, int f) { (void)c; (void)x; (void)y; (void)w; (void)h; (void)f; return 0; }
 void render_webgpu_end_turned_layer(WebGPURenderContext* c, const float* m) { (void)c; (void)m; }
 void render_webgpu_draw_bitmap_tris(WebGPURenderContext* c, const float* v, u32 n, const uint32_t* px, u32 sw, u32 sh, const float* m6, int rep, int smo, u32 t, u32 cx) { (void)c; (void)v; (void)n; (void)px; (void)sw; (void)sh; (void)m6; (void)rep; (void)smo; (void)t; (void)cx; }
 void render_webgpu_begin_clip_mask(WebGPURenderContext* c) { (void)c; }

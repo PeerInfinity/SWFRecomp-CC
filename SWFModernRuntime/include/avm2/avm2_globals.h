@@ -1066,6 +1066,27 @@ void avm2_display_wire_url_stream(Avm2Context* ctx, Avm2Class* us);
 Avm2Class* avm2_url_variables_class(void);
 // NULL when obj is not a DisplayObject descendant.
 Avm2DisplayObjectExt* avm2_display_ext_of(Avm2Context* ctx, Avm2Object* obj);
+
+// The part of a node's world transform that a 2D matrix has no room for, used
+// from the first node down the tree that is turned out of the stage plane
+// (`on`): where the node's z axis goes, and the depth of its x axis, y axis, z
+// axis and origin. Lengths in twips.
+typedef struct { int on; double xz, yz, zx, zy, zz, z0; } Avm2W3;
+
+// Turned objects for BitmapData.draw() (avm2_display.c).
+typedef struct Avm2TurnedDraw
+{
+	int x0, y0, w, h;    // the flat bitmap, in px of the object's own space
+	double inv[3][3];    // target px (centre) -> texel, homogeneous
+	int nearest;
+} Avm2TurnedDraw;
+void avm2_draw_3d_child(const Avm2DisplayObjectExt* child, Avm2W3* w3, const double parent[6],
+                        double out[6]);
+int avm2_draw_flat_kind(Avm2Context* ctx, Avm2Object* obj);   // 1 = whole, 2 = own content
+int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double world[6],
+                     const Avm2W3* w3, uint32_t dst_w, uint32_t dst_h, Avm2TurnedDraw* out);
+void avm2_draw_3d_eye(Avm2Context* ctx, Avm2Object* obj, const double world[6], double saved[4]);
+void avm2_draw_3d_eye_restore(const double saved[4]);
 // Build a flash.text.engine.TextLine. The ONLY sanctioned path: script
 // `new TextLine()` is #2012 (the class is [Ruffle(Abstract)]), and going
 // through the normal display allocation is what makes the line consume an

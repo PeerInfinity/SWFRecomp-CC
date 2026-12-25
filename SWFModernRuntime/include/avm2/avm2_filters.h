@@ -90,6 +90,9 @@ typedef struct Avm2FilterVal
 	int32_t ext_left, ext_right, ext_top, ext_bottom;
 } Avm2FilterVal;
 
+// How far a filter grows a bitmap: left, top, right, bottom, in pixels (avm2_bitmap.c).
+void avm2_filter_growth(const Avm2FilterVal* f, int g[4]);
+
 // flash.filters registration. MUST run before avm2_register_pixelbender —
 // ShaderFilter extends the BitmapFilter base minted here.
 void avm2_register_filters(Avm2Context* ctx);

@@ -1,0 +1,14 @@
+num_ticks = 1
+
+# Twenty cells of objects with a 3D property, 140 px each, five in a row: FP32's trace and
+# picture. The outliers are ours: antialiased edges of the mask (cell 7) and of the circles (3, 18).
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 420
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 4
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

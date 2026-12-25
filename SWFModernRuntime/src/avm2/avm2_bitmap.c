@@ -2924,27 +2924,12 @@ static void bd_draw_cm_filtered(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 	free(layer);
 }
 
-static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
-                               Avm2Object* obj,
-                               double wa, double wb, double wc, double wd,
-                               double wtx, double wty, double alpha, int depth)
+// The node's own content, without its children.
+static void bd_draw_own_content(Avm2Context* ctx, Avm2BitmapDataExt* dst,
+                                Avm2Object* obj, Avm2DisplayObjectExt* ext,
+                                double wa, double wb, double wc, double wd,
+                                double wtx, double wty, double alpha)
 {
-	if (obj == NULL || depth > 64) return;
-	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
-	if (ext == NULL) return;
-	if (!ext->is_stage && !ext->visible) return;
-	if (obj != g_bd_cm_skip && dst->pixels != NULL && bd_node_has_cm(ext))
-	{
-		bd_draw_cm_filtered(ctx, dst, obj, ext, wa, wb, wc, wd, wtx, wty,
-		                    alpha, depth);
-		return;
-	}
-	if (ext->mask != NULL && dst->pixels != NULL)
-	{
-		bd_draw_masked(ctx, dst, obj, ext, wa, wb, wc, wd, wtx, wty, alpha, depth);
-		return;
-	}
-
 	// s27 w2-draw-cx-text: a DEVICE-font TextField's box goes straight onto
 	// the target, untinted (Flash), under the node's glyphs. s27 w2b: an
 	// EMBEDDED-font box is tinted (Flash), so it goes into the cx layer below.
@@ -3019,6 +3004,111 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		bd_cx_compose_layer(dst, cxlayer);
 		free(cxlayer);
 	}
+}
+
+// Turned objects under draw(): the depth part of the walk's world transform, and the
+// object whose flat bitmap is being painted (`own`: without its children).
+static Avm2W3 g_bd_w3 = { 0, 0, 0, 0, 0, 1, 0 };
+static Avm2Object* g_bd_flat_root = NULL;
+static int g_bd_flat_own = 0;
+
+static uint32_t bd_turned_texel(const uint32_t* px, int w, int h, double u, double v, int nearest)
+{
+	if (!nearest) { u -= 0.5; v -= 0.5; }
+	int i = (int) floor(u), j = (int) floor(v);
+	const double fu = nearest ? 0.0 : u - i, fv = nearest ? 0.0 : v - j;
+	double c[4] = { 0, 0, 0, 0 };
+	for (int k = 0; k < (nearest ? 1 : 4); k++)
+	{
+		const double f = ((k & 1) ? fu : 1.0 - fu) * ((k & 2) ? fv : 1.0 - fv);
+		int x = i + (k & 1), y = j + (k >> 1);
+		x = x < 0 ? 0 : x >= w ? w - 1 : x;
+		y = y < 0 ? 0 : y >= h ? h - 1 : y;
+		const uint32_t p = px[(size_t) y * (size_t) w + (size_t) x];
+		for (int n = 0; n < 4; n++) c[n] += f * ((p >> (n * 8)) & 0xFF);
+	}
+	uint32_t out = 0;
+	for (int n = 0; n < 4; n++) out |= (uint32_t) (c[n] + 0.5) << (n * 8);
+	return out;
+}
+
+// `obj` (`own`: its own content), turned: flat into a bitmap, and that over its quad
+// (avm2_draw_turned). 0 = not possible.
+static int bd_draw_turned(Avm2Context* ctx, Avm2BitmapDataExt* dst, Avm2Object* obj, int own,
+                          const double world[6], double alpha, int depth)
+{
+	Avm2TurnedDraw t;
+	if (!avm2_draw_turned(ctx, obj, own, world, &g_bd_w3, dst->width, dst->height, &t)) return 0;
+	uint32_t* flat = (uint32_t*) calloc((size_t) t.w * (size_t) t.h, sizeof(uint32_t));
+	if (flat == NULL) return 0;
+	Avm2BitmapDataExt fdst = *dst;
+	fdst.pixels = flat;
+	fdst.width = (uint32_t) t.w;
+	fdst.height = (uint32_t) t.h;
+	fdst.transparency = 1;
+	const Avm2W3 saved_w3 = g_bd_w3;
+	Avm2Object* saved_root = g_bd_flat_root;
+	const int saved_own = g_bd_flat_own;
+	g_bd_w3 = (Avm2W3) { 0, 0, 0, 0, 0, 1, 0 };
+	g_bd_flat_root = obj;
+	g_bd_flat_own = own;
+	bd_draw_shape_walk(ctx, &fdst, obj, 1.0, 0.0, 0.0, 1.0, -20.0 * t.x0, -20.0 * t.y0, alpha, depth);
+	g_bd_w3 = saved_w3;
+	g_bd_flat_root = saved_root;
+	g_bd_flat_own = saved_own;
+	const int opaque_dst = !dst->transparency;
+	for (uint32_t y = 0; y < dst->height; y++)
+		for (uint32_t x = 0; x < dst->width; x++)
+		{
+			const double px = x + 0.5, py = y + 0.5;
+			const double w = t.inv[2][0] * px + t.inv[2][1] * py + t.inv[2][2];
+			if (!(w > 0.0)) continue;
+			const double u = (t.inv[0][0] * px + t.inv[0][1] * py + t.inv[0][2]) / w;
+			const double v = (t.inv[1][0] * px + t.inv[1][1] * py + t.inv[1][2]) / w;
+			if (!(u >= 0.5 && u < t.w - 0.5 && v >= 0.5 && v < t.h - 0.5)) continue;
+			const uint32_t c = bd_turned_texel(flat, t.w, t.h, u, v, t.nearest);
+			if (CA(c) == 0) continue;
+			uint32_t* o = &dst->pixels[(size_t) y * dst->width + x];
+			const uint32_t r = blend_over_round(*o, c);
+			*o = opaque_dst ? with_alpha(r, 0xFF) : r;
+		}
+	free(flat);
+	return 1;
+}
+
+static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
+                               Avm2Object* obj,
+                               double wa, double wb, double wc, double wd,
+                               double wtx, double wty, double alpha, int depth)
+{
+	if (obj == NULL || depth > 64) return;
+	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
+	if (ext == NULL) return;
+	if (!ext->is_stage && !ext->visible) return;
+	const double world[6] = { wa, wb, wc, wd, wtx, wty };
+	const int flat = dst->pixels != NULL && obj != g_bd_flat_root && !ext->is_stage
+	                 && (g_bd_w3.on || ext->is_3d) ? avm2_draw_flat_kind(ctx, obj) : 0;
+	if (flat == 1 && bd_draw_turned(ctx, dst, obj, 0, world, alpha, depth)) return;
+	if (obj != g_bd_cm_skip && dst->pixels != NULL && bd_node_has_cm(ext))
+	{
+		bd_draw_cm_filtered(ctx, dst, obj, ext, wa, wb, wc, wd, wtx, wty,
+		                    alpha, depth);
+		return;
+	}
+	// A turned mask masks nothing (as on the stage).
+	const Avm2DisplayObjectExt* mext = ext->mask != NULL ? avm2_display_ext_of(ctx, ext->mask) : NULL;
+	if (ext->mask != NULL && !(mext != NULL && mext->is_3d) && dst->pixels != NULL)
+	{
+		bd_draw_masked(ctx, dst, obj, ext, wa, wb, wc, wd, wtx, wty, alpha, depth);
+		return;
+	}
+
+	const int children = !(obj == g_bd_flat_root && g_bd_flat_own);
+	if (flat != 2 || !bd_draw_turned(ctx, dst, obj, 1, world, alpha, depth))
+		bd_draw_own_content(ctx, dst, obj, ext, wa, wb, wc, wd, wtx, wty, alpha);
+	if (!children) return;
+	double saved_eye[4];
+	avm2_draw_3d_eye(ctx, obj, world, saved_eye);
 
 	// SimpleButton: BitmapData.draw(container) must see the button's current
 	// state child, which is NOT in render_list (a button is not a container).
@@ -3033,13 +3123,15 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 			double sc = sext->mtx_c, sd = sext->mtx_d;
 			double stx = (double) sext->mtx_tx, sty = (double) sext->mtx_ty;
 			BdCx saved_cx = bd_cx_push(sext);
-			bd_draw_shape_walk(ctx, dst, bst,
-			                   wa * sa + wc * sb, wb * sa + wd * sb,
-			                   wa * sc + wc * sd, wb * sc + wd * sd,
-			                   wa * stx + wc * sty + wtx,
-			                   wb * stx + wd * sty + wty,
+			double n[6] = { wa * sa + wc * sb, wb * sa + wd * sb,
+			                wa * sc + wc * sd, wb * sc + wd * sd,
+			                wa * stx + wc * sty + wtx, wb * stx + wd * sty + wty };
+			const Avm2W3 saved_w3 = g_bd_w3;
+			if (g_bd_w3.on || sext->is_3d) avm2_draw_3d_child(sext, &g_bd_w3, world, n);
+			bd_draw_shape_walk(ctx, dst, bst, n[0], n[1], n[2], n[3], n[4], n[5],
 			                   alpha * ((double) sext->alpha_fixed8 / 256.0),
 			                   depth + 1);
+			g_bd_w3 = saved_w3;
 			g_bd_cx = saved_cx;
 		}
 	}
@@ -3055,18 +3147,19 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		// child local matrix (twips->twips): compose world * child (mat_mul).
 		double ca = cext->mtx_a, cb = cext->mtx_b, cc = cext->mtx_c, cd = cext->mtx_d;
 		double ctx_ = (double) cext->mtx_tx, cty = (double) cext->mtx_ty;
-		double na = wa * ca + wc * cb;
-		double nb = wb * ca + wd * cb;
-		double nc = wa * cc + wc * cd;
-		double nd = wb * cc + wd * cd;
-		double ntx = wa * ctx_ + wc * cty + wtx;
-		double nty = wb * ctx_ + wd * cty + wty;
+		double n[6] = { wa * ca + wc * cb, wb * ca + wd * cb,
+		                wa * cc + wc * cd, wb * cc + wd * cd,
+		                wa * ctx_ + wc * cty + wtx, wb * ctx_ + wd * cty + wty };
+		const Avm2W3 saved_w3 = g_bd_w3;
+		if (g_bd_w3.on || cext->is_3d) avm2_draw_3d_child(cext, &g_bd_w3, world, n);
 		double calpha = alpha * ((double) cext->alpha_fixed8 / 256.0);
 		BdCx saved_cx = bd_cx_push(cext);
-		bd_draw_shape_walk(ctx, dst, child, na, nb, nc, nd, ntx, nty,
+		bd_draw_shape_walk(ctx, dst, child, n[0], n[1], n[2], n[3], n[4], n[5],
 		                   calpha, depth + 1);
+		g_bd_w3 = saved_w3;
 		g_bd_cx = saved_cx;
 	}
+	avm2_draw_3d_eye_restore(saved_eye);
 }
 
 // BitmapData.draw(<Bitmap display object>, ..., BlendMode.ALPHA / .ERASE).
@@ -3337,6 +3430,10 @@ static Avm2Value bd_draw(Avm2Activation* act)
 		// lets a TextField's box stay untinted (Flash) inside a tinted draw.
 		BdCx saved_cx = g_bd_cx;
 		g_bd_cx = BD_CX_IDENTITY;
+		const Avm2W3 saved_w3 = g_bd_w3;
+		g_bd_w3 = (Avm2W3) { 0, 0, 0, 0, 0, 1, 0 };
+		double saved_eye[4];
+		avm2_draw_3d_eye(ctx, NULL, NULL, saved_eye);
 		if (has_cxform)
 		{
 			g_bd_cx.m[0] = rm / 256.0; g_bd_cx.m[1] = gm / 256.0;
@@ -3372,6 +3469,8 @@ static Avm2Value bd_draw(Avm2Activation* act)
 		else
 			bd_draw_shape_walk(ctx, dst, shape_src, ma, mb, mc, md,
 			                   mtx * 20.0, mty * 20.0, 1.0, 0);
+		avm2_draw_3d_eye_restore(saved_eye);
+		g_bd_w3 = saved_w3;
 		g_bd_cx = saved_cx;
 		avm2_cpu_raster_set_aa(prev_aa);
 		bd_clip_end(dst, clip_snap, clip_px);
@@ -4364,6 +4463,66 @@ static void fb_bevel_offset(const Avm2FilterVal* f, double* ox, double* oy)
 	*ox = v[0] / 256.0; *oy = v[1] / 256.0;
 }
 
+// How far `f` grows a bitmap: left, top, right, bottom (px). For a glow, a shadow or a
+// bevel: fb_glowlike_region.
+static void fb_glowlike_growth(const Avm2FilterVal* f, int ex, int ey, int iox, int ioy, int g[4])
+{
+	if (f->kind == AVM2_FILTER_DROP_SHADOW || f->kind == AVM2_FILTER_GRADIENT_GLOW)
+	{
+		// GradientGlow carries a distance / angle and is offset exactly like a
+		// DropShadow (probe `gradientglow outer`: nothing left of x=5, the
+		// glow runs to x=19 on the right).
+		g[0] = ex - iox > 0 ? ex - iox : 0; g[2] = ex + iox > 0 ? ex + iox : 0;
+		g[1] = ey - ioy > 0 ? ey - ioy : 0; g[3] = ey + ioy > 0 ? ey + ioy : 0;
+	}
+	else if (f->kind == AVM2_FILTER_BEVEL || f->kind == AVM2_FILTER_GRADIENT_BEVEL)
+	{
+		g[0] = g[2] = ex + (iox < 0 ? -iox : iox);
+		g[1] = g[3] = ey + (ioy < 0 ? -ioy : ioy);
+	}
+	else
+	{
+		g[0] = g[2] = ex;
+		g[1] = g[3] = ey;
+	}
+}
+
+#ifndef AVM2_BITMAP_KERNELS_ONLY
+void avm2_filter_growth(const Avm2FilterVal* f, int g[4])
+{
+	g[0] = g[1] = g[2] = g[3] = 0;
+	switch (f->kind)
+	{
+		case AVM2_FILTER_BLUR:
+		case AVM2_FILTER_GLOW:
+		case AVM2_FILTER_DROP_SHADOW:
+		case AVM2_FILTER_BEVEL:
+		case AVM2_FILTER_GRADIENT_GLOW:
+		case AVM2_FILTER_GRADIENT_BEVEL:
+		{
+			FlashBlurK kx, ky;
+			int has_x, has_y, ex, ey, ox = 0, oy = 0;
+			fb_reach(f, &kx, &ky, &has_x, &has_y, &ex, &ey);
+			if (f->kind != AVM2_FILTER_GLOW && f->kind != AVM2_FILTER_BLUR)
+			{
+				const float dist = (float) ((double) f->distance / 65536.0);
+				const float ang = (float) ((double) f->angle / 65536.0);
+				ox = (int) (cosf(ang) * dist);
+				oy = (int) (sinf(ang) * dist);
+			}
+			fb_glowlike_growth(f, ex, ey, ox, oy, g);
+			break;
+		}
+		case AVM2_FILTER_CONVOLUTION:
+			g[0] = g[2] = f->conv_cols / 2;
+			g[1] = g[3] = f->conv_rows / 2;
+			break;
+		default:
+			break;
+	}
+}
+#endif // AVM2_BITMAP_KERNELS_ONLY
+
 // Glow / DropShadow / Bevel / GradientGlow / GradientBevel over `region`,
 // Flash model. Returns a calloc'd premultiplied grid of the region grown by
 // g[0..3] = left, top, right, bottom.
@@ -4388,24 +4547,7 @@ static uint32_t* fb_glowlike_region(Avm2BitmapDataExt* src, const PixelRegion* r
 		cy_off = sinf(ang) * dist;
 	}
 	int iox = (int) cx_off, ioy = (int) cy_off;   // truncated
-	if (f->kind == AVM2_FILTER_DROP_SHADOW || f->kind == AVM2_FILTER_GRADIENT_GLOW)
-	{
-		// GradientGlow carries a distance / angle and is offset exactly like a
-		// DropShadow (probe `gradientglow outer`: nothing left of x=5, the
-		// glow runs to x=19 on the right).
-		g[0] = ex - iox > 0 ? ex - iox : 0; g[2] = ex + iox > 0 ? ex + iox : 0;
-		g[1] = ey - ioy > 0 ? ey - ioy : 0; g[3] = ey + ioy > 0 ? ey + ioy : 0;
-	}
-	else if (is_bevel)
-	{
-		g[0] = g[2] = ex + (iox < 0 ? -iox : iox);
-		g[1] = g[3] = ey + (ioy < 0 ? -ioy : ioy);
-	}
-	else
-	{
-		g[0] = g[2] = ex;
-		g[1] = g[3] = ey;
-	}
+	fb_glowlike_growth(f, ex, ey, iox, ioy, g);
 	int ow = rw + g[0] + g[2], oh = rh + g[1] + g[3];
 	// The blur window must cover every bilinear tap: the grown rect plus the
 	// offset plus one texel.

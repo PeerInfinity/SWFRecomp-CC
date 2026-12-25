@@ -2300,3 +2300,21 @@ Captures (FP32): `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-repo
 - **`LocalConnection.send()` from inside that poll** (a `complete` handler) reaches a listener that connects in the next tick
   (`mixed_avm/avm2_loads_avm1_v9`, `_v10`: 3 Windows runs each; the Linux runs vary). Elsewhere a send before `connect()` gives `error`
   (`avm2/localconnection`). That the poll is what makes the difference is our reading, UNVERIFIED (probe `localconnection` of the slot).
+## s32 Turned AVM2 objects: layers, projections and `BitmapData.draw` (s32 w2-3d-layers, 2026-12-24)
+
+FP32 LNX captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session32-fanout-reports/wave-1-captures/wave-2-prep/turned_layers.{high,low}.lnx.png` and
+`turned_layers.lnx.txt`; the cells are numbered as in `w1-3d-objects-oracle/turned_layers/README.md` there. Fixtures: `regression/avm2_turned_layers_{high,low}`.
+Ruffle paints no object turned out of the stage plane, so all of this differs. **Decision for all:** match Flash. Prune criterion: Ruffle draws `rotationY`.
+
+- **One flat bitmap for each turned object**, with its filters (whose reach makes it larger), masks and children in it, stretched over the projected quad. The
+  outline of the quad has its corners on whole pixels at LOW and on quarters at HIGH; the picture in it is read half a pixel off, bilinear at HIGH and by the nearest
+  texel at LOW (cells 0, 1, 2, 6, 7, 18). The bitmap has one texel for each unit of the object's own space, whatever its scale (12, 13).
+- **`opaqueBackground`** fills the whole bitmap, its transparent margin too (18). **`alpha`** goes to each shape, not to the group (5).
+- **A turned child in a turned parent** has a bitmap of its own, and so have its flat siblings and the parent's own drawing (8).
+- **A mask on a turned object** is painted into the flat bitmap unturned, as if the corner of the projected box were the bitmap's (3; one sample). **A turned mask**
+  masks nothing (11). **A turned object ignores its `scrollRect`** (9).
+- **`transform.perspectiveProjection` set by a script** applies to the children: the angle spans the stage's width and the centre is a point of that object's space (16, 17).
+  `getBounds` uses other numbers: the angle over 500 px, the centre at (250, 250) of the stage whatever `projectionCenter` says (trace lines 16, 17).
+- **The size of a turned object that is off the stage** is its flat size (trace line 20).
+- **`BitmapData.draw`** ignores the drawn object's own turn but still takes it through the flat bitmap, which softens it (14); a turned child is seen from the middle of
+  the BitmapData, 55 degrees across its width (15).

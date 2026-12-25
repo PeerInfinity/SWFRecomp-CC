@@ -101,8 +101,8 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
 
 1. **The 15 gnash `TextField-v6..v8` rows** (all rm, 9 to 13 lines each, about 6 causes). Best value on the trace axis.
 2. **The other bare rm rows with Flash goldens** (register §1a, "priced, not worked").
-3. **3D objects:** nested turned objects, filters, masks, `BitmapData.draw` and a script-set `perspectiveProjection` wait for the
-   FP32 capture `turned_layers` requested in `w1-3d-objects-report.md` (s32, history repo).
+3. **3D objects:** blend modes inside a turned object, and a filter or mask on a container that holds a turned child, still go
+   the old way; no FP32 capture shows them (`w2-3d-layers-report.md`, s32, history repo, "LOCAL ORACLE REQUESTS").
 4. **Pixels, LOW:** round caps on slanted legs, flat curve starts, curves that turn back in y, thin-stroke chord counts. Three FP32
    captures are requested in `w3-low-curves-report.md` (history repo).
 5. **Pixels, bitmaps:** turned `attachBitmap` outlines and the first column and row of shrunk smoothed bitmaps at HIGH; cache the mip

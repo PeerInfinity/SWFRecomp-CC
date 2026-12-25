@@ -9271,6 +9271,8 @@ void render_webgpu_end_nested_filter(WebGPURenderContext* ctx)
 }
 
 static void pad_finish(WebGPURenderContext* ctx); // padded filter layer, below
+static int turned_layer_resume(WebGPURenderContext* ctx);   // with begin_turned_layer
+static int turned_layer_open(void);
 
 void render_webgpu_suspend_pass(WebGPURenderContext* ctx)
 {
@@ -9293,6 +9295,7 @@ void render_webgpu_resume_pass(WebGPURenderContext* ctx)
 		begin_group_pass_on(ctx, cs->view, cs->msaa_view, cs->ds_view);
 		return;
 	}
+	if (turned_layer_resume(ctx)) return;
 	// Resume the main render pass with loadOp=Load to preserve existing content + stencil
 	WGPURenderPassColorAttachment color_att = {0};
 	color_att.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
@@ -9389,17 +9392,9 @@ static void pad_set_release(FilterPadSet* ps)
 	ps->w = ps->h = 0;
 }
 
-// The pad set for bucket P, (re)created when missing or when the stage size
-// changed. Only ever called with no padded capture open, so the set holds its
-// own padded textures, never the swapped-in stage-sized ones.
-static FilterPadSet* ensure_pad_resources(WebGPURenderContext* ctx, int P)
+// (Re)creates the textures of a set at pw_i x ph_i. A turned layer has a set too.
+static void pad_set_textures(WebGPURenderContext* ctx, FilterPadSet* ps, int pw_i, int ph_i)
 {
-	int k = P / FILTER_PAD_BUCKET - 1;
-	if (k < 0 || k >= (int) (sizeof(ctx->pad_sets) / sizeof(ctx->pad_sets[0])))
-		return NULL;
-	FilterPadSet* ps = &ctx->pad_sets[k];
-	int pw_i = ctx->width + 2 * P, ph_i = ctx->height + 2 * P;
-	if (ps->tex_a != NULL && ps->w == pw_i && ps->h == ph_i) return ps;
 	pad_set_release(ps);
 	u32 pw = (u32) pw_i, ph = (u32) ph_i;
 
@@ -9452,6 +9447,22 @@ static FilterPadSet* ensure_pad_resources(WebGPURenderContext* ctx, int P)
 	vd.arrayLayerCount = 1;
 	ps->ds_view = wgpuTextureCreateView(ps->ds_texture, &vd);
 
+	ps->w = pw_i;
+	ps->h = ph_i;
+}
+
+// The pad set for bucket P, (re)created when missing or when the stage size
+// changed. Only ever called with no padded capture open, so the set holds its
+// own padded textures, never the swapped-in stage-sized ones.
+static FilterPadSet* ensure_pad_resources(WebGPURenderContext* ctx, int P)
+{
+	int k = P / FILTER_PAD_BUCKET - 1;
+	if (k < 0 || k >= (int) (sizeof(ctx->pad_sets) / sizeof(ctx->pad_sets[0])))
+		return NULL;
+	FilterPadSet* ps = &ctx->pad_sets[k];
+	int pw_i = ctx->width + 2 * P, ph_i = ctx->height + 2 * P;
+	if (ps->tex_a != NULL && ps->w == pw_i && ps->h == ph_i) return ps;
+	pad_set_textures(ctx, ps, pw_i, ph_i);
 	if (ps->stage_buf == NULL)
 	{
 		WGPUBufferDescriptor bd = {0};
@@ -9473,8 +9484,6 @@ static FilterPadSet* ensure_pad_resources(WebGPURenderContext* ctx, int P)
 		bgd.entries = e;
 		ps->vertex_uniform_bg = wgpuDeviceCreateBindGroup(ctx->device, &bgd);
 	}
-	ps->w = pw_i;
-	ps->h = ph_i;
 	return ps;
 }
 
@@ -9524,6 +9533,7 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 	{
 		int P = ctx->filter_pad_request;
 		ctx->filter_pad_request = 0;
+		if (turned_layer_open()) P = 0;   // its box has the filters' reach already
 		if (P > 0 && ctx->offscreen_depth == 0 && ctx->filter_pad == 0)
 		{
 			FilterPadSet* ps = ensure_pad_resources(ctx, P);
@@ -10719,9 +10729,11 @@ void render_webgpu_run_color_matrix(WebGPURenderContext* ctx, const float* m20)
 // of the first texel to the centre of the last, with a bilinear filter (FP32,
 // regression/avm2_turned_paint, avm2_turned_text). Between begin and end every draw
 // lands in the bitmap, whose own stage is the box (x0, y0, w, h), in whole pixels of
-// the object's space. The textures are kept from frame to frame by size, so an object
-// that stays the same size allocates nothing. Not nested; the caller draws the
-// geometry itself when begin returns 0.
+// the object's space. At LOW the bitmap is read with the nearest texel. With `filters`
+// the filter layer (filter_tex_*) is the bitmap's size too while it is open, so filters
+// in it run on the flat picture (regression/avm2_turned_layers_*). The textures are kept
+// from frame to frame by size, so an object that stays the same size allocates nothing.
+// Not nested; the caller draws the geometry itself when begin returns 0.
 // ---------------------------------------------------------------------------
 #define TURNED_LAYER_MAX 64
 #define TURNED_LAYER_TEXELS (4u << 20)
@@ -10734,6 +10746,7 @@ typedef struct
 	WGPUTextureView view, msaa_view, ds_view;
 	WGPUBuffer stage_buf, quad_buf;
 	WGPUBindGroup stage_bg, quad_bg;
+	FilterPadSet filters;   // made on first use
 } TurnedLayer;
 
 static TurnedLayer g_turned_layers[TURNED_LAYER_MAX];
@@ -10751,6 +10764,7 @@ static struct
 	WGPUTextureView view, msaa, ds;
 	u32 mask_ref;
 	int mask_capture_depth;
+	int filters, offscreen_depth, child_layer_open, nested_level, filter_pad;
 } g_turned;
 
 static void turned_layers_new_frame(void)
@@ -10759,23 +10773,171 @@ static void turned_layers_new_frame(void)
 	note_pass_target(NULL, NULL, NULL);
 }
 
+// The quad (FP32, regression/avm2_turned_layers_*): its outline is filled like any
+// shape's, corners on whole pixels at LOW and on quarters at HIGH, while the picture in
+// it is read half a pixel off. `pts`: the outline, clipped to the target, relative to
+// `box`; `inv`: pixel (relative to `box`) -> texel, homogeneous.
+#define TURNED_QUAD_POINTS 12
+#define TURNED_QUAD_FLOATS (12 + 4 + 4 + TURNED_QUAD_POINTS * 4)
 static const char* turned_layer_wgsl =
-	"struct Q { m: mat4x4f, rect: vec4f, size: vec4f };\n"
+	"struct Q { inv: array<vec4f, 3>, box: vec4f, size: vec4f, pts: array<vec4f, 12> };\n"
 	"@group(0) @binding(0) var tex: texture_2d<f32>;\n"
 	"@group(0) @binding(1) var samp: sampler;\n"
 	"@group(0) @binding(2) var<uniform> q: Q;\n"
-	"struct VSOut { @builtin(position) pos: vec4f, @location(0) texel: vec2f };\n"
-	"@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> VSOut {\n"
+	"@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {\n"
 	"  var c = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0),\n"
 	"                          vec2f(1.0, 0.0), vec2f(1.0, 1.0), vec2f(0.0, 1.0));\n"
-	"  var out: VSOut;\n"
-	"  out.pos = q.m * vec4f(mix(q.rect.xy, q.rect.zw, c[vi]), 0.0, 1.0);\n"
-	"  out.texel = 0.5 + c[vi] * (q.size.xy - 1.0);\n"
-	"  return out;\n"
+	"  let p = mix(q.box.xy, q.box.zw, c[vi]) / q.size.zw;\n"
+	"  return vec4f(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);\n"
 	"}\n"
-	"@fragment fn fs_main(@location(0) texel: vec2f) -> @location(0) vec4f {\n"
-	"  return textureSampleLevel(tex, samp, texel / q.size.xy, 0.0);\n"
+	"fn span(y: f32) -> vec2f {\n"
+	"  var r = vec2f(1e9, -1e9);\n"
+	"  for (var i = 0; i < 12; i++) {\n"
+	"    let e = q.pts[i];\n"
+	"    if (min(e.y, e.w) <= y && y < max(e.y, e.w)) {\n"
+	"      let x = e.x + (e.z - e.x) * ((y - e.y) / (e.w - e.y));\n"
+	"      r = vec2f(min(r.x, x), max(r.y, x));\n"
+	"    }\n"
+	"  }\n"
+	"  return r;\n"
+	"}\n"
+	"@fragment fn fs_main(@builtin(position) pos: vec4f) -> @location(0) vec4f {\n"
+	"  let p = floor(pos.xy) - q.box.xy;\n"
+#if MSAA_SAMPLES == 1
+	"  let s = round(span(p.y));\n"   // ties to even
+	"  let cov = select(0.0, 1.0, s.x <= p.x && p.x < s.y);\n"
+#else
+	"  var cov = 0.0;\n"
+	"  for (var k = 0; k < 4; k++) {\n"
+	"    let s = span(p.y + f32(k) * 0.25);\n"
+	"    cov += clamp(min(p.x + 1.0, s.y) - max(p.x, s.x), 0.0, 1.0);\n"
+	"  }\n"
+	"  cov = floor(cov * 4.0 + 0.5) / 16.0;\n"
+#endif
+	"  let h = vec3f(p + 0.5, 1.0);\n"
+	"  let w = dot(q.inv[2].xyz, h);\n"
+	"  if (cov == 0.0 || w <= 0.0) { discard; }\n"
+	"  let t = vec2f(dot(q.inv[0].xyz, h), dot(q.inv[1].xyz, h)) / w;\n"
+	"  return textureSampleLevel(tex, samp, t / q.size.xy, 0.0) * cov;\n"
 	"}\n";
+
+// Clips the polygon p[0..n) of (x, y, w) to a x + b y + c w >= 0. At most one more point.
+static int turned_clip(double p[][3], int n, double a, double b, double c)
+{
+	double o[TURNED_QUAD_POINTS + 1][3];
+	int k = 0;
+	for (int i = 0; i < n; i++)
+	{
+		const double* u = p[i];
+		const double* v = p[(i + 1) % n];
+		const double du = a * u[0] + b * u[1] + c * u[2], dv = a * v[0] + b * v[1] + c * v[2];
+		if (du >= 0.0) { memcpy(o[k++], u, sizeof(o[0])); }
+		if ((du >= 0.0) != (dv >= 0.0))
+		{
+			const double t = du / (du - dv);
+			for (int j = 0; j < 3; j++) o[k][j] = u[j] + (v[j] - u[j]) * t;
+			k++;
+		}
+		if (k >= TURNED_QUAD_POINTS) break;
+	}
+	memcpy(p, o, sizeof(o[0]) * (size_t) k);
+	return k;
+}
+
+// The uniforms of a layer's quad. `m`: its space (twips) -> clip space, column-major;
+// tw x th: the target. 0 = nothing to see.
+static int turned_quad_params(const double m[16], double x0, double y0, u32 w, u32 h,
+                              double tw, double th, float q[TURNED_QUAD_FLOATS])
+{
+	// Local twips -> pixels, homogeneous, with the half pixel in it.
+	double a[3][3];
+	for (int c = 0; c < 3; c++)
+	{
+		const int k = c < 2 ? c * 4 : 12;
+		a[2][c] = m[k + 3];
+		a[0][c] = (m[k] + m[k + 3]) * 0.5 * tw;
+		a[1][c] = (m[k + 3] - m[k + 1]) * 0.5 * th;
+	}
+	double p[TURNED_QUAD_POINTS + 1][3];
+	for (int i = 0; i < 4; i++)
+	{
+		const double x = x0 + (i == 1 || i == 2 ? (double) w * 20.0 : 0.0);
+		const double y = y0 + (i >= 2 ? (double) h * 20.0 : 0.0);
+		for (int r = 0; r < 3; r++) p[i][r] = a[r][0] * x + a[r][1] * y + a[r][2];
+	}
+	int n = turned_clip(p, 4, 0.0, 0.0, 1.0);
+	// Not quite to the eye's plane, where the points are at infinity.
+	double wmax = 0.0;
+	for (int i = 0; i < n; i++) if (p[i][2] > wmax) wmax = p[i][2];
+	if (n < 3 || !(wmax > 0.0) || !isfinite(wmax)) return 0;
+	for (int i = 0; i < n; i++)
+	{
+		double d = p[i][2] > wmax * 1e-6 ? p[i][2] : wmax * 1e-6;
+		for (int r = 0; r < 2; r++)
+		{
+			p[i][r] = p[i][r] / d - 0.5;
+#if MSAA_SAMPLES == 1
+			p[i][r] = nearbyint(p[i][r]);
+#else
+			p[i][r] = nearbyint(p[i][r] * 4.0) / 4.0;
+#endif
+		}
+		p[i][2] = 1.0;
+	}
+	n = turned_clip(p, n, 1.0, 0.0, 2.0);
+	n = turned_clip(p, n, -1.0, 0.0, tw + 2.0);
+	n = turned_clip(p, n, 0.0, 1.0, 2.0);
+	n = turned_clip(p, n, 0.0, -1.0, th + 2.0);
+	if (n < 3) return 0;
+	double lo[2] = { 1e9, 1e9 }, hi[2] = { -1e9, -1e9 };
+	for (int i = 0; i < n; i++)
+		for (int r = 0; r < 2; r++)
+		{
+			if (p[i][r] < lo[r]) lo[r] = p[i][r];
+			if (p[i][r] > hi[r]) hi[r] = p[i][r];
+		}
+	for (int r = 0; r < 2; r++) { lo[r] = floor(lo[r]) - 1.0; hi[r] = ceil(hi[r]) + 1.0; }
+
+	// Texel -> local twips: the centres of the first and last texel lie on the edges.
+	double b[3][3];
+	const double kx = (double) w * 20.0 / (w > 1 ? (double) w - 1.0 : 1.0);
+	const double ky = (double) h * 20.0 / (h > 1 ? (double) h - 1.0 : 1.0);
+	for (int r = 0; r < 3; r++)
+	{
+		b[r][0] = a[r][0] * kx;
+		b[r][1] = a[r][1] * ky;
+		b[r][2] = a[r][2] + a[r][0] * (x0 - 0.5 * kx) + a[r][1] * (y0 - 0.5 * ky);
+	}
+	for (int c = 0; c < 3; c++)
+	{
+		b[0][c] -= lo[0] * b[2][c];
+		b[1][c] -= lo[1] * b[2][c];
+	}
+	const double det = b[0][0] * (b[1][1] * b[2][2] - b[1][2] * b[2][1])
+	                   - b[0][1] * (b[1][0] * b[2][2] - b[1][2] * b[2][0])
+	                   + b[0][2] * (b[1][0] * b[2][1] - b[1][1] * b[2][0]);
+	if (det == 0.0 || !isfinite(det)) return 0;
+	memset(q, 0, sizeof(float) * TURNED_QUAD_FLOATS);
+	for (int r = 0; r < 3; r++)
+		for (int c = 0; c < 3; c++)
+		{
+			const int r1 = (c + 1) % 3, r2 = (c + 2) % 3, c1 = (r + 1) % 3, c2 = (r + 2) % 3;
+			q[r * 4 + c] = (float) ((b[r1][c1] * b[r2][c2] - b[r1][c2] * b[r2][c1]) / det);
+		}
+	q[12] = (float) lo[0]; q[13] = (float) lo[1];
+	q[14] = (float) hi[0]; q[15] = (float) hi[1];
+	q[16] = (float) w; q[17] = (float) h;
+	q[18] = (float) tw; q[19] = (float) th;
+	for (int i = 0; i < n; i++)
+	{
+		const double* u = p[i];
+		const double* v = p[(i + 1) % n];
+		float* e = q + 20 + i * 4;
+		e[0] = (float) (u[0] - lo[0]); e[1] = (float) (u[1] - lo[1]);
+		e[2] = (float) (v[0] - lo[0]); e[3] = (float) (v[1] - lo[1]);
+	}
+	return 1;
+}
 
 static int turned_pipeline_ready(WebGPURenderContext* ctx)
 {
@@ -10783,7 +10945,11 @@ static int turned_pipeline_ready(WebGPURenderContext* ctx)
 	WGPUSamplerDescriptor sd = {0};
 	sd.label = WGPU_LABEL("turned_layer_sampler");
 	sd.addressModeU = sd.addressModeV = sd.addressModeW = WGPUAddressMode_ClampToEdge;
+#if MSAA_SAMPLES == 1
+	sd.magFilter = sd.minFilter = WGPUFilterMode_Nearest;
+#else
 	sd.magFilter = sd.minFilter = WGPUFilterMode_Linear;
+#endif
 	sd.mipmapFilter = WGPUMipmapFilterMode_Nearest;
 	sd.lodMaxClamp = 32.0f;
 	sd.maxAnisotropy = 1;
@@ -10841,6 +11007,7 @@ static void turned_layer_release(TurnedLayer* l)
 	if (l->tex) wgpuTextureRelease(l->tex);
 	if (l->msaa) wgpuTextureRelease(l->msaa);
 	if (l->ds) wgpuTextureRelease(l->ds);
+	pad_set_release(&l->filters);
 	memset(l, 0, sizeof(*l));
 }
 
@@ -10892,7 +11059,7 @@ static TurnedLayer* turned_layer_acquire(WebGPURenderContext* ctx, u32 w, u32 h)
 	bd.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
 	bd.size = 64;
 	pick->stage_buf = wgpuDeviceCreateBuffer(ctx->device, &bd);
-	bd.size = 96;
+	bd.size = sizeof(float) * TURNED_QUAD_FLOATS;
 	pick->quad_buf = wgpuDeviceCreateBuffer(ctx->device, &bd);
 	if (pick->tex == NULL || pick->ds == NULL || pick->stage_buf == NULL || pick->quad_buf == NULL)
 	{
@@ -10923,7 +11090,7 @@ static TurnedLayer* turned_layer_acquire(WebGPURenderContext* ctx, u32 w, u32 h)
 	e[1].sampler = g_turned_sampler;
 	e[2].binding = 2;
 	e[2].buffer = pick->quad_buf;
-	e[2].size = 96;
+	e[2].size = sizeof(float) * TURNED_QUAD_FLOATS;
 	WGPUBindGroupLayout bgl = wgpuRenderPipelineGetBindGroupLayout(g_turned_pipeline, 0);
 	bgd.layout = bgl;
 	bgd.entryCount = 3;
@@ -10935,7 +11102,21 @@ static TurnedLayer* turned_layer_acquire(WebGPURenderContext* ctx, u32 w, u32 h)
 	return pick;
 }
 
-int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u32 w, u32 h)
+static int turned_layer_open(void)
+{
+	return g_turned.open != NULL;
+}
+
+// A filter in the bitmap is done: go on painting the bitmap.
+static int turned_layer_resume(WebGPURenderContext* ctx)
+{
+	const TurnedLayer* l = g_turned.open;
+	if (l == NULL || !g_turned.filters) return 0;
+	begin_group_pass_on(ctx, l->view, l->msaa_view, l->ds_view);
+	return 1;
+}
+
+int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u32 w, u32 h, int filters)
 {
 	if (!ctx->renderer_ok || ctx->render_pass == NULL || g_turned.open != NULL
 	    || ctx->mask_capture_depth > 0) return 0;
@@ -10944,9 +11125,19 @@ int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u
 	if (!turned_pipeline_ready(ctx)) return 0;
 	TurnedLayer* l = turned_layer_acquire(ctx, w, h);
 	if (l == NULL) return 0;
+	if (filters)
+	{
+		// Made here, where ctx->width is still the stage's.
+		render_webgpu_ensure_filter_resources(ctx);
+		render_webgpu_ensure_blend_resources(ctx);
+		if (l->filters.tex_a == NULL) pad_set_textures(ctx, &l->filters, (int) w, (int) h);
+		if (l->filters.tex_a == NULL || l->filters.ds_texture == NULL) return 0;
+	}
 
 	render_webgpu_suspend_pass(ctx);
 	g_turned.open = l;
+	g_turned.filters = filters;
+	g_turned.offscreen_depth = ctx->offscreen_depth;
 	g_turned.width = ctx->width;
 	g_turned.height = ctx->height;
 	g_turned.scale = ctx->stage_scale;
@@ -10972,9 +11163,19 @@ int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u
 	ctx->height = (int) h;
 	ctx->stage_scale = 1.0f;
 	ctx->stage_to_ndc = m;
-	ctx->vertex_uniform_bg = l->stage_bg;
 	ctx->mask_ref = 0;
 	ctx->offscreen_depth++;
+	if (filters)
+	{
+		// The bitmap is a stage of its own.
+		pad_swap(ctx, &l->filters);
+		g_turned.child_layer_open = ctx->child_layer_open;
+		g_turned.nested_level = g_nested_filter_level;
+		g_turned.filter_pad = ctx->filter_pad;
+		ctx->offscreen_depth = ctx->child_layer_open = ctx->filter_pad = 0;
+		g_nested_filter_level = -1;
+	}
+	ctx->vertex_uniform_bg = l->stage_bg;
 	hairline_note_stage(m);
 	float t[16];
 	memcpy(t, m, sizeof(t));
@@ -10993,7 +11194,7 @@ int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u
 #else
 	color_att.view = l->msaa_view;
 	color_att.resolveTarget = l->view;
-	color_att.storeOp = WGPUStoreOp_Discard;
+	color_att.storeOp = filters ? WGPUStoreOp_Store : WGPUStoreOp_Discard;
 #endif
 	color_att.loadOp = WGPULoadOp_Clear;
 	WGPURenderPassDepthStencilAttachment ds_att = {0};
@@ -11002,7 +11203,7 @@ int render_webgpu_begin_turned_layer(WebGPURenderContext* ctx, int x0, int y0, u
 	ds_att.depthStoreOp = WGPUStoreOp_Discard;
 	ds_att.depthClearValue = 1.0f;
 	ds_att.stencilLoadOp = WGPULoadOp_Clear;
-	ds_att.stencilStoreOp = WGPUStoreOp_Discard;
+	ds_att.stencilStoreOp = filters ? WGPUStoreOp_Store : WGPUStoreOp_Discard;
 	WGPURenderPassDescriptor rp_desc = {0};
 	rp_desc.label = WGPU_LABEL("turned_layer_pass");
 	rp_desc.colorAttachmentCount = 1;
@@ -11029,10 +11230,18 @@ void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world
 	ctx->height = g_turned.height;
 	ctx->stage_scale = g_turned.scale;
 	ctx->stage_to_ndc = g_turned.stage;
+	if (g_turned.filters)
+	{
+		pad_swap(ctx, &l->filters);
+		l->filters.vertex_uniform_bg = NULL;   // it was only lent
+		ctx->child_layer_open = g_turned.child_layer_open;
+		ctx->filter_pad = g_turned.filter_pad;
+		g_nested_filter_level = g_turned.nested_level;
+	}
 	ctx->vertex_uniform_bg = g_turned.uniform_bg;
 	ctx->mask_ref = g_turned.mask_ref;
 	ctx->mask_capture_depth = g_turned.mask_capture_depth;
-	ctx->offscreen_depth--;
+	ctx->offscreen_depth = g_turned.offscreen_depth;
 	hairline_note_stage(g_turned.stage_copy);
 	if (g_turned.view != NULL)
 		begin_group_pass_on(ctx, g_turned.view, g_turned.msaa, g_turned.ds);
@@ -11040,7 +11249,8 @@ void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world
 		render_webgpu_resume_pass(ctx);
 	if (world == NULL) return;
 
-	float q[24], s[16];
+	float q[TURNED_QUAD_FLOATS], s[16];
+	double m[16];
 	memcpy(s, g_turned.stage_copy, sizeof(s));
 	if (ctx->filter_pad > 0)   // the padded target's stage matrix (begin_offscreen_pass)
 	{
@@ -11051,15 +11261,10 @@ void render_webgpu_end_turned_layer(WebGPURenderContext* ctx, const float* world
 	}
 	for (int c = 0; c < 4; c++)
 		for (int r = 0; r < 4; r++)
-			q[c * 4 + r] = s[r] * world[c * 4] + s[4 + r] * world[c * 4 + 1]
-			             + s[8 + r] * world[c * 4 + 2] + s[12 + r] * world[c * 4 + 3];
-	q[16] = g_turned.x0;
-	q[17] = g_turned.y0;
-	q[18] = g_turned.x0 + (float) l->w * 20.0f;
-	q[19] = g_turned.y0 + (float) l->h * 20.0f;
-	q[20] = (float) l->w;
-	q[21] = (float) l->h;
-	q[22] = q[23] = 0.0f;
+			m[c * 4 + r] = (double) s[r] * world[c * 4] + (double) s[4 + r] * world[c * 4 + 1]
+			             + (double) s[8 + r] * world[c * 4 + 2] + (double) s[12 + r] * world[c * 4 + 3];
+	if (!turned_quad_params(m, g_turned.x0, g_turned.y0, l->w, l->h, (double) filter_tex_w(ctx),
+	                        (double) filter_tex_h(ctx), q)) return;
 	wgpuQueueWriteBuffer(ctx->queue, l->quad_buf, 0, q, sizeof(q));
 	wgpuRenderPassEncoderSetPipeline(ctx->render_pass, g_turned_pipeline);
 	wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, l->quad_bg, 0, NULL);
