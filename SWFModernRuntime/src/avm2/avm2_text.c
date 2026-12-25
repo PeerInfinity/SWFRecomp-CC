@@ -24,6 +24,7 @@
 #include <avm2/avm2_ops.h>
 #include <avm2/avm2_globals.h>
 #include <avm2/avm2_abc.h>
+#include <libswf/swf.h>   // textAdvancedCode
 #include <avm2/avm2_main.h>
 
 // ===========================================================================
@@ -9543,12 +9544,12 @@ int avm2_text_is_device_font(Avm2EditTextExt* et)
 	return et != NULL && et->device_font != 0;
 }
 
-// 0, or 1 + the grid fit (0 none, 1 pixel, 2 subpixel) of a field whose
+// 0, or the textAdvancedCode of a field whose
 // antiAliasType is "advanced" (FlashType): anti-aliased also at quality LOW,
-// where every other embedded face is aliased (render_webgpu.c lowq_scan_advanced).
+// where every other embedded face is aliased (render_webgpu.c lqa_glyph).
 int avm2_text_advanced(Avm2EditTextExt* et)
 {
-	return et == NULL || !et->aa_advanced ? 0 : 1 + (int) et->grid_fit;
+	return et == NULL || !et->aa_advanced ? 0 : textAdvancedCode((int) et->grid_fit, et->thickness, et->sharpness);
 }
 
 // Temporarily suppress pending lazy bounds (pixelBounds reads the raw

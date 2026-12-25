@@ -22568,7 +22568,7 @@ static float (*g_avm2_glyph_raw)[3];
 static uint32_t g_avm2_glyph_raw_n, g_avm2_glyph_raw_cap;
 static int g_avm2_glyph_raw_ok;   // every glyph of the batch is in it
 static int g_avm2_glyph_low;      // the text object being drawn takes the scan
-static int g_avm2_glyph_adv;      // 0, or 1 + the grid fit of its "advanced" text
+static int g_avm2_glyph_adv;      // 0, or the textAdvancedCode of its "advanced" text
 // The text object's origin in glyph space, when the slot's translation is not
 // it (a DefineText with its own matrix).
 static const float* g_avm2_glyph_origin;
@@ -22655,7 +22655,7 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	float (*o)[3] = g_avm2_glyph_raw + g_avm2_glyph_raw_n;
 	if (adv)
 	{
-		(*o)[0] = 10.0f; (*o)[1] = (float) (g_avm2_glyph_adv - 1 + 4 * fd->zones);
+		(*o)[0] = 10.0f; (*o)[1] = (float) (g_avm2_glyph_adv - 1 + 4 * fd->zones + (g_avm2_glyph_field ? 16 : 0));   // lqa_glyph
 		(*o)[2] = (float) (gl->scale * fd->em_square);
 		o++;
 	}

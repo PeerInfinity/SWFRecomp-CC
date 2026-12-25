@@ -2679,3 +2679,15 @@ Flash has two ways to walk an edge, and it picks one by the version of the movie
 - **What it does to captures:** the root of `tools/flash-oracle/run_image.py` is a movie of version 13, so a picture of a movie of version 11 or less taken through it is not what the player shows for that movie. Use `direct_shot.py`. The rows that still have such a golden are in `ruffle-tests/wrapper_goldens.txt` and are drawn as under that root.
 - **Unverified:** roots of version 7, 10, 12 and 14. We put the borders at 8 and at 12.
 - **Decision:** match Flash (`SWFModernRuntime/include/rendering/root_version.h`).
+## s33 "Advanced" text, text as a mask, and `_alpha` of AVM1 fields (2026-12-25)
+
+- **`antiAliasType = "advanced"`** (FlashType) is a second way to draw embedded text: each pixel takes a level from its distance to the outline. In AVM1, too, the property works when a script sets it, and so do `gridFitType`, `thickness` and `sharpness`. Setting `antiAliasType` in a later frame counts from then on. Ruffle was not run on any of this.
+- **The ramp hangs on the size on the screen.** Without alignment zones: 0.79 px wide at 8 px, 0.65 at 12, 0.70 at 14, 0.94 at 24, 1.01 from 27 px on; its middle lies 0.09 to 0.13 px outside the outline. A font whose DefineFontAlignZones says medium or thick has its middle 0.08 px inside from 12 px on. `thickness` and `sharpness` move the two ends as the SWF specification says, in 1/10000 of the size, from -200 to 200 and from -400 to 400.
+- **Place of upright text:** pens on 1/4 px, along the line on 1/8 px with `gridFitType` "pixel"; the baseline on a whole pixel with "pixel" and "subpixel", on 1/4 px with "none". AVM2 draws all of it half a pixel to the right; AVM1 one pixel to the right and half a pixel up. Static text without alignment zones stands as in AVM1; with zones half a pixel to the right, and one pixel with "pixel". Glyphs keep the fractions of a twip of their advances.
+- **Turned text** is not rounded and stands where its matrix puts it, in AVM1 half a pixel further right and up.
+- **Text as a mask** cuts in sixteenths, as text is drawn at HIGH. "Advanced" text masks as plain text does. In AVM1 a clip whose only content is a text field works as a mask.
+- **`_alpha`** of an AVM1 field with an embedded font fades its text.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-5-captures/w5-text-runtime/` (five pictures), `.../wave-3-captures/draw_text/`, `.../pre-launch-oracles/high_text/`.
+- **Not matched:** the alignment zones themselves (`acid-text-4` stands half a pixel further right in Flash); levels at corners and in curves, up to 25 of 255: Flash samples a stored distance field.
+- **Unverified:** how the place of a text object is rounded at LOW between .40 and .45 px (from three rows); above which size "advanced" text is aliased (not up to 144 px); the medium and thick ramps in AVM1; `_alpha` of a clip around a field, and of the box of a field.
+- **Decision:** match Flash.

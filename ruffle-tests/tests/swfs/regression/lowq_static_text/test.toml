@@ -6,7 +6,7 @@ num_ticks = 1
 # w3-lowq-residues; it was 12564).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 6195
+max_outliers = 5835
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

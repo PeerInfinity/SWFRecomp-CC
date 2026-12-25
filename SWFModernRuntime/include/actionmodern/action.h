@@ -993,6 +993,7 @@ void actionDrawingInlineSkip(void* mc);
 typedef struct {
 	int path_count;
 	const DrawingRenderInfo* paths;   // array of path_count entries
+	void* mc;                         // actionIterateMaskedDrawings: the clip itself
 } DrawingMCInfo;
 
 typedef void (*DrawingMaskedCallback)(const DrawingMCInfo* masked, const DrawingMCInfo* mask, void* user_data);
@@ -1016,6 +1017,8 @@ int actionAvm1MaskPairCount(void);
 int actionAvm1GetMaskPairs(void** out_maskees, void** out_maskers, int max);
 // 1 when `mc_ptr` is the masker of a live pair (skip it as content).
 int actionAvm1IsLiveMasker(const void* mc_ptr);
+int actionAvm1UnderLiveMasker(const void* mc_ptr);              // it or a clip around it
+int actionMcIsWithin(const void* mc_ptr, const void* root_ptr); // root itself or anything in it
 // The masker MovieClip* of the live pair whose maskee is `mc_ptr`, else NULL.
 void* actionAvm1MaskerForMC(const void* mc_ptr);
 
@@ -1228,10 +1231,13 @@ typedef struct TextFieldGlyphInfo {
     int device_xform;
     float m_a, m_b, m_c, m_d;
     float m_tx, m_ty;
-    // s29 w2-pixel-gaps-land (tag.c tf_glyph_quarter_snap LOW arm): 1 + the grid fit when the field's CSMTextSettings
+    // s29 w2-pixel-gaps-land (tag.c tf_glyph_quarter_snap LOW arm): textAdvancedCode when the field's CSMTextSettings
     // say antiAliasType "advanced" (FlashType). Flash anti-aliases those even
     // at quality LOW; plain ("normal") fields are aliased and pen-snapped there.
     int csm_advanced;
+    // The _alpha of the field and of its parents, 0 .. 1, but for what the composite of a group applies.
+    // Embedded fonts only (tag.c): Flash Player 32, regression/avm1_advanced_text.
+    float alpha;
 } TextFieldGlyphInfo;
 
 typedef void (*TextFieldGlyphCallback)(const TextFieldGlyphInfo* info, void* user_data);

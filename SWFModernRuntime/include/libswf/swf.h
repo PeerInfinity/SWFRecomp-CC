@@ -3,6 +3,15 @@
 #include <string.h>
 #include <stackvalue.h>
 
+// "Advanced" text as one number: 1 + the grid fit (0 none, 1 pixel, 2 subpixel) + 32 x thickness (9 bits) +
+// 16384 x sharpness (10 bits), both whole and signed. Exact in a float; render_webgpu.c lqa_glyph.
+static inline int textAdvancedCode(int grid_fit, double thickness, double sharpness)
+{
+	const double t = !(thickness > -200.0) ? (thickness <= -200.0 ? -200.0 : 0.0) : thickness < 200.0 ? thickness : 200.0;
+	const double s = !(sharpness > -400.0) ? (sharpness <= -400.0 ? -400.0 : 0.0) : sharpness < 400.0 ? sharpness : 400.0;
+	return 1 + grid_fit + ((int) (t < 0.0 ? t - 0.5 : t + 0.5) & 511) * 32 + ((int) (s < 0.0 ? s - 0.5 : s + 0.5) & 1023) * 16384;
+}
+
 // Forward declaration for o1heap
 typedef struct O1HeapInstance O1HeapInstance;
 

@@ -7851,18 +7851,35 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 // "Advanced" (FlashType) text, the same at LOW and at HIGH (Flash Player 32,
 // regression/avm2_text_high and _low: equal in every channel). Flash does not alias it: each pixel gets a
 // level from the distance d (device px, inside > 0) between its centre and the
-// glyph's outline, at_edge + per_px d, cut to 0 .. 254. The pair hangs on the
-// font's weight in its DefineFontAlignZones (CSMTableHint), not on the size:
-// fitted glyph by glyph on FP32 captures at LOW of lowq_static_text (no zones, 21
-// px), acid-textfield (thin, 37 px), sprite_with_frames (medium, 30 px) and
-// duplicate_font (thick, 12 px). Flash samples a distance field there, so corners
-// differ by some levels.
-static const double lqa_level[4][2] = { { 153.0, 270.4 }, { 153.0, 270.4 }, { 118.0, 215.0 }, { 70.0, 250.0 } };
+// glyph's outline: 0 at d = lo, 255 at d = hi, linear between, cut to 0 .. 254.
+// lo and hi hang on the size (the em's height on the screen, px) and on the font's weight in its
+// DefineFontAlignZones (CSMTableHint; thin is the same as no tag). Read off
+// regression/avm1_advanced_text, avm2_advanced_text and avm2_advanced_hints glyph by glyph, median error under
+// 2 levels. Flash samples a distance field there, so corners and curves differ by more.
+typedef struct { double em, lo, hi; } LqaRamp;
+static const LqaRamp lqa_thin[] = { { 8.0, -0.528, 0.258 }, { 12.0, -0.440, 0.207 }, { 13.0, -0.439, 0.236 }, { 14.0, -0.4457, 0.2529 }, { 26.8, -0.600, 0.412 } };
+static const LqaRamp lqa_medium[] = { { 8.0, -0.442, 0.442 }, { 9.0, -0.433, 0.465 }, { 10.0, -0.429, 0.480 }, { 11.0, -0.427, 0.521 },
+                                      { 12.0, -0.422, 0.574 }, { 18.0, -0.422, 0.574 }, { 28.0, -0.470, 0.626 } };
+static const LqaRamp lqa_thick[] = { { 18.0, -0.422, 0.574 }, { 28.0, -0.470, 0.626 } };
+
+// The ramp as {level at the outline, levels per px}. thickness and sharpness move
+// its ends as the SWF specification says, in 1/10000 em.
+static void lqa_ramp(int weight, double em, double thickness, double sharpness, double out[2])
+{
+	const LqaRamp* t = weight == 2 ? lqa_medium : weight == 3 ? lqa_thick : lqa_thin;
+	const int n = weight == 2 ? 7 : weight == 3 ? 2 : 5;
+	int i = 0;
+	while (i < n - 2 && em > t[i + 1].em) i++;
+	const double f = fmin(fmax((em - t[i].em) / (t[i + 1].em - t[i].em), 0.0), 1.0), u = em * 1.0e-4;
+	const double lo = t[i].lo + f * (t[i + 1].lo - t[i].lo) + u * (0.5 * sharpness - thickness);
+	const double hi = t[i].hi + f * (t[i + 1].hi - t[i].hi) - u * (0.5 * sharpness + thickness);
+	out[1] = 255.0 / fmax(hi - lo, 1.0e-3);
+	out[0] = -lo * out[1];
+}
 // Past this em size, px, the text is aliased like any other. Flash's limit is
-// above 100 px (acid-text-x) and below visual/fonts/glyph's, whose capitals are
+// above 144 px (regression/avm2_advanced_hints) and below visual/fonts/glyph's, whose capitals are
 // 130 px high; where between them no capture says.
-#define LQA_MAX_EM 127.0
-#define LQA_REACH 0.6   // px; past it a level is 0 or 254
+#define LQA_MAX_EM 145.0
 typedef struct { double x0, y0, x1, y1; } LqaSeg;
 static LqaSeg* lqa_seg = NULL;
 static size_t lqa_seg_n = 0, lqa_seg_cap = 0;
@@ -7939,6 +7956,8 @@ static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], 
 {
 	if (!lqa_outline(path, n, k, dx, dy)) return 0;
 	if (lqa_seg_n == 0) return 1;
+	// Past this distance, px, a level is 0 or 254.
+	const double reach = fmax(fabs(level_of[0]), fabs(255.0 - level_of[0])) / level_of[1], edge = ceil(reach);
 	double bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
 	for (size_t i = 0; i < lqa_seg_n; i++)
 	{
@@ -7946,20 +7965,20 @@ static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], 
 		bx0 = fmin(bx0, fmin(g->x0, g->x1)); bx1 = fmax(bx1, fmax(g->x0, g->x1));
 		by0 = fmin(by0, fmin(g->y0, g->y1)); by1 = fmax(by1, fmax(g->y0, g->y1));
 	}
-	const int X0 = (int) fmax(floor(bx0) - 1.0, lqs_x0), X1 = (int) fmin(ceil(bx1) + 1.0, lqs_x1);
-	const int Y0 = (int) fmax(floor(by0) - 1.0, lqs_y0), Y1 = (int) fmin(ceil(by1) + 1.0, lqs_y1);
+	const int X0 = (int) fmax(floor(bx0) - edge, lqs_x0), X1 = (int) fmin(ceil(bx1) + edge, lqs_x1);
+	const int Y0 = (int) fmax(floor(by0) - edge, lqs_y0), Y1 = (int) fmin(ceil(by1) + edge, lqs_y1);
 	if (X1 <= X0 || Y1 <= Y0) return 1;
 	const size_t w = (size_t) (X1 - X0), h = (size_t) (Y1 - Y0);
 	float* dist = (float*) malloc(w * h * sizeof(float));      // squared
 	int* wind = (int*) calloc(w * h, sizeof(int));             // winding steps along x
 	if (dist == NULL || wind == NULL) { free(dist); free(wind); return 0; }
-	for (size_t i = 0; i < w * h; i++) dist[i] = 1.0f;
+	for (size_t i = 0; i < w * h; i++) dist[i] = (float) (reach * reach);
 	for (size_t i = 0; i < lqa_seg_n; i++)
 	{
 		const LqaSeg* g = &lqa_seg[i];
 		const double vx = g->x1 - g->x0, vy = g->y1 - g->y0, len = vx * vx + vy * vy;
-		const int c0 = (int) fmax(ceil(fmin(g->x0, g->x1) - LQA_REACH - 0.5), X0), c1 = (int) fmin(floor(fmax(g->x0, g->x1) + LQA_REACH - 0.5), X1 - 1);
-		const int r0 = (int) fmax(ceil(fmin(g->y0, g->y1) - LQA_REACH - 0.5), Y0), r1 = (int) fmin(floor(fmax(g->y0, g->y1) + LQA_REACH - 0.5), Y1 - 1);
+		const int c0 = (int) fmax(ceil(fmin(g->x0, g->x1) - reach - 0.5), X0), c1 = (int) fmin(floor(fmax(g->x0, g->x1) + reach - 0.5), X1 - 1);
+		const int r0 = (int) fmax(ceil(fmin(g->y0, g->y1) - reach - 0.5), Y0), r1 = (int) fmin(floor(fmax(g->y0, g->y1) + reach - 0.5), Y1 - 1);
 		for (int r = r0; r <= r1; r++)
 		{
 			const double py = r + 0.5 - g->y0;
@@ -8006,18 +8025,36 @@ static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], 
 	return ok;
 }
 
-// Where Flash draws an "advanced" glyph whose pen is at `pen` and whose text
-// object at T, device px: (1/2, -1/2) further. Upright text is also fitted to the
-// grid. gridFitType "pixel" and "subpixel": the object's T.y to a whole px, then
-// the baseline to a whole px, or half a px higher in a font without alignment
-// zones. "pixel" only: T.x to a whole px, the pen in it to 1/8 px.
-static void lqa_place(const double pen[2], const double T[2], const double k[7], int fit, int zones, double out[2])
+// Draws one "advanced" glyph of the row adv = {10, code, em} (textAdvancedCode + 4 x the
+// weight + 16 for an AVM2 field), whose pen is at `pen` and whose text object at T, device px; k is the affine of
+// its outline, grid the sub-pixels per px of the quality.
+// The place (FP32, regression/avm1_advanced_text, avm2_advanced_text): T to the grid of the quality (1/4 px at
+// HIGH), then to a whole px. The pen in it to 1/4 px. Upright text with a grid fit has its baseline on a whole px,
+// and "pixel" its pen on 1/8 px along it. All of it half a px to the right. Turned text is not rounded nor moved.
+// - AVM2 fields: a half of T goes up. At LOW .45 px goes up, .4 px down (sprite_with_frames, acid-textfield): 1/8 px.
+// - AVM1 fields, static text without alignment zones and turned static text: half a px further right and up. A half
+//   goes to even.
+// - Upright static text with alignment zones: only "pixel" is further right. A half goes down (acid-text, acid-chars).
+static double lqa_round(double v, double q) { return floor(v * q + 0.5) / q; }
+static double lqa_em(const float* adv, const double k[7]) { return adv[2] * hypot(k[1], k[4]); }
+static int lqa_glyph(WebGPURenderContext* ctx, const float* adv, const float (*path)[3], u32 n, const double k[7],
+                     const double pen[2], const double T[2], double grid)
 {
-	out[0] = pen[0] + 0.5;
-	out[1] = pen[1] - 0.5;
-	if (fit == 0 || fabs(k[1]) > 1e-9 || fabs(k[3]) > 1e-9) return;
-	if (fit == 1) out[0] = floor(T[0] + 0.5) + floor((pen[0] - T[0]) * 8.0 + 0.5) * 0.125 + 1.0;
-	out[1] = floor(pen[1] - T[1] + floor(T[1] + 0.5) + 0.5) - (zones ? 0.0 : 0.5);
+	const int code = (int) adv[1], avm2 = code >> 4 & 1, weight = code >> 2 & 3;
+	const int fit = code & 3, turned = fit == 3 || fabs(k[1]) > 1e-9 || fabs(k[3]) > 1e-9;
+	const double thickness = (code >> 5 & 511) - (code >> 13 & 1) * 512, sharpness = (code >> 14 & 1023) - (code >> 23 & 1) * 1024;
+	const double more = avm2 || (weight != 0 && !turned) ? 0.0 : 0.5;
+	double at[2], ramp[2];
+	for (int c = 0; c < 2; c++)
+	{
+		if (turned) { at[c] = pen[c]; continue; }
+		const double t = grid > 1.0 ? lqa_round(T[c], grid) : avm2 ? lqa_round(T[c], 8.0) : T[c];
+		at[c] = (avm2 ? floor(t + 0.5) : more == 0.0 ? ceil(t - 0.5 - 1.0e-4) : lqs_rhe(t)) + lqa_round(pen[c] - T[c], c == 0 ? (fit == 1 ? 8.0 : 4.0) : (fit != 0 ? 1.0 : 4.0));
+	}
+	at[0] += (fit == 1 && !avm2 ? 0.5 : more) + (turned ? 0.0 : 0.5);
+	at[1] -= more;
+	lqa_ramp(weight, lqa_em(adv, k), thickness, sharpness, ramp);
+	return lowq_scan_advanced(ctx, path, n, k, at[0] - pen[0], at[1] - pen[1], ramp);
 }
 #endif
 
@@ -8057,14 +8094,11 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 		lqs_glyph_pen[0] = k[0] * path[i][1] + k[1] * path[i][2] + k[2];
 		lqs_glyph_pen[1] = k[3] * path[i][1] + k[4] * path[i][2] + k[5];
 		if (!(fabs(lqs_glyph_pen[0]) < 1.0e6) || !(fabs(lqs_glyph_pen[1]) < 1.0e6)) return 0;
-		if (adv != NULL && adv[2] * sqrt(fabs(k[0] * k[4] - k[1] * k[3])) <= LQA_MAX_EM)
+		if (adv != NULL && lqa_em(adv, k) <= LQA_MAX_EM)
 		{
-			const int zones = (int) adv[1] >> 2;
 			const double T[2] = { tx, ty };
-			double at[2];
-			lqa_place(lqs_glyph_pen, T, k, (int) adv[1] & 3, zones, at);
 			lowq_scan_begin(ctx);
-			if (j > i + 1) ok = lowq_scan_advanced(ctx, path + i + 1, j - i - 1, k, at[0] - lqs_glyph_pen[0], at[1] - lqs_glyph_pen[1], lqa_level[zones & 3]);
+			if (j > i + 1) ok = lqa_glyph(ctx, adv, path + i + 1, j - i - 1, k, lqs_glyph_pen, T, 1.0);
 			i = j;
 			continue;
 		}
@@ -8359,18 +8393,12 @@ int render_webgpu_draw_scan_glyphs(const float (*path)[3], u32 n, const double w
 		if (m == 0) continue;
 		lqs_cross_n = 0;
 		lqs_fail = 0;
-		if (adv != NULL && adv[2] * sqrt(fabs(det)) <= LQA_MAX_EM)
+		if (adv != NULL && lqa_em(adv, kd) <= LQA_MAX_EM)
 		{
-			const int zones = (int) adv[1] >> 2;
 			const size_t first = lqs_span_n;
-			double at[2];
 			lqs_x1 = W; lqs_y1 = H;
 			lqs_high = 0;
-			lqa_place(pen, T, kd, (int) adv[1] & 3, zones, at);
-			// AVM2's draw() leaves out the stage's (1/2, -1/2) (regression/avm2_draw_text's
-			// movie; AVM1's does not).
-			if (!g_draw_scan_fixed) { at[0] -= 0.5; at[1] += 0.5; }
-			ok = lowq_scan_advanced(NULL, outline, m, kd, at[0] - pen[0], at[1] - pen[1], lqa_level[zones & 3]);
+			ok = lqa_glyph(NULL, adv, outline, m, kd, pen, T, z);
 			for (size_t s = first; s < lqs_span_n; s++) lqs_span[s].lost = -1 - lqs_span[s].lost;
 			continue;
 		}
@@ -9629,7 +9657,8 @@ static int hqt_join(void)
 
 // kd = the drawn affine in px. Appends the glyphs of the run to hqt_part, and the
 // rects of its "advanced" glyphs to hqs_v. 0 = keep the triangles.
-static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n, const double kd[7], u32 sx, u32 sy)
+// As a mask (`mask`; hqm_scan) the same sub-pixels are appended to lqs_span instead.
+static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n, const double kd[7], u32 sx, u32 sy, int mask)
 {
 	double k[7];
 	for (int i = 0; i < 7; i++) k[i] = 4.0 * kd[i];
@@ -9676,17 +9705,14 @@ static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n
 		i = j;
 		if (m == 0) continue;
 		hqs_begin(ctx);
-		if (adv != NULL && adv[2] * sqrt(fabs(kd[0] * kd[4] - kd[1] * kd[3])) <= LQA_MAX_EM)
+		if (adv != NULL && !mask && lqa_em(adv, kd) <= LQA_MAX_EM)   // a mask is plain text
 		{
-			const int zones = (int) adv[1] >> 2;
 			const double T[2] = { 0.25 * tx, 0.25 * ty };
 			const size_t first = lqs_span_n;
-			double at[2];
 			pen[0] *= 0.25; pen[1] *= 0.25;
-			lqa_place(pen, T, kd, (int) adv[1] & 3, zones, at);
 			lqs_x0 /= 4; lqs_x1 /= 4; lqs_y0 /= 4; lqs_y1 /= 4;
 			lqs_high = 0;   // the picture of LOW
-			if (!lowq_scan_advanced(ctx, outline, m, kd, at[0] - pen[0], at[1] - pen[1], lqa_level[zones & 3])) return 0;
+			if (!lqa_glyph(ctx, adv, outline, m, kd, pen, T, 4.0)) return 0;
 			for (size_t s = first; s < lqs_span_n; s++)
 			{
 				const LowqSpan* p = &lqs_span[s];
@@ -9703,11 +9729,12 @@ static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n
 		lqs_glyph_px[1] = lqs_rhe(k[3] * lx + k[4] * ly) + lqs_rhe(ty);
 		lqs_glyph_on = 1;
 		lqs_glyph_units = units;
-		const int ok = lqs_path(outline, m, -1, 0, k) && hqs_fill(1);
+		const int ok = lqs_path(outline, m, -1, 0, k) && (mask ? lqs_fill(1) : hqs_fill(1));
 		lqs_glyph_on = 0;
 		lqs_glyph_units = NULL;
 		lqs_tie = 1.0 / 1024.0;
 		if (!ok) return 0;
+		if (mask) continue;
 		HQS_GROW(hqt_part, hqt_part_cap, hqt_part_n + 1);
 		const HqtPart part = { hqs_last.y0, hqs_last.rows, hqs_last.at };
 		hqt_part[hqt_part_n++] = part;
@@ -9748,7 +9775,7 @@ static int hqs_text_flush(WebGPURenderContext* ctx)
 		HqsTextRun* t = &hqt_runs[r];
 		t->kd[2] += t->frame[0] - hqs_frame[0];
 		t->kd[5] += t->frame[1] - hqs_frame[1];
-		if (!hqs_glyph_run(ctx, (const float (*)[3]) hqt_points + t->at, t->n, t->kd, t->sx, t->sy))
+		if (!hqs_glyph_run(ctx, (const float (*)[3]) hqt_points + t->at, t->n, t->kd, t->sx, t->sy, 0))
 		{
 			hqt_part_n = from;
 			if (runs == 1) ok = 0;
@@ -10004,6 +10031,15 @@ void render_webgpu_hq_cached(int add)
 #else
 	lqs_cached += add;
 #endif
+}
+
+// The same for glyphs, whose outlines also make a mask (hqm_scan).
+int render_webgpu_high_glyphs(const WebGPURenderContext* ctx)
+{
+#if HQM
+	if (ctx != NULL && ctx->renderer_ok && ctx->mask_capture_depth != 0) return hqm_collecting;
+#endif
+	return render_webgpu_high_scan(ctx);
 }
 
 int render_webgpu_high_scan(const WebGPURenderContext* ctx)
@@ -10298,13 +10334,17 @@ static void hqm_tris(const u32* v, size_t n, const double k[7])
 }
 
 // Scans one draw of the masker, appended to lqs_span. 0 = it has to stay a stencil.
-static int hqm_scan(const WebGPURenderContext* ctx, size_t offset, size_t n, const double k[7])
+static int hqm_scan(WebGPURenderContext* ctx, size_t offset, size_t n, const double k[7])
 {
 	const int is_static = offset < ctx->dynamic_vertex_base;
 	const u32* v;
 	if (is_static) v = ctx->shape_data != NULL && !g_ext_blind ? (const u32*) ctx->shape_data + offset * 4 : NULL;
 	else v = ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4 : NULL;
 	if (v == NULL) return 0;
+	if (g_lowq_next.path != NULL && g_lowq_next.vertex_count == n && g_lowq_next.n != 0 && g_lowq_next.path[0][0] >= 7.0f)
+	{
+		return hqs_glyph_run(ctx, g_lowq_next.path, g_lowq_next.n, g_hqm.kd, 0, 0, 1);
+	}
 	if (!is_static && g_lowq_next.path != NULL && g_lowq_next.vertex_count == n && !(v[2] & 0x10000u))
 	{
 		hqs_begin(ctx);

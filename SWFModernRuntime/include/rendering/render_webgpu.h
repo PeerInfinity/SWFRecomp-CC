@@ -476,6 +476,7 @@ void render_webgpu_draw_selection_box(WebGPURenderContext* context, float x, flo
                                       float r, float g, float b, u32 transform_id, u32 cxform_id);
 // 1 = quality HIGH, and the next draw may be scanned (hqs_*).
 int render_webgpu_high_scan(const WebGPURenderContext* context);
+int render_webgpu_high_glyphs(const WebGPURenderContext* context);
 // 1 = also, the objects of a scene share their sub-pixels (HIGH_SCENE, scn_*).
 int render_webgpu_high_scene(const WebGPURenderContext* context);
 // A text field's border as Flash strokes it: p = the 4 corners of its box in twips.

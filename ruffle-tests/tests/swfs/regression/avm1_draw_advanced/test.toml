@@ -1,0 +1,10 @@
+# "Advanced" embedded text in draw(); golden built from a Flash Player 32 trace, see avm2_draw_text/create_test_swf.py.
+# Every glyph is in Flash's place; the levels at corners and in curves differ (Flash samples a distance field).
+num_ticks = 12
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 3960
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

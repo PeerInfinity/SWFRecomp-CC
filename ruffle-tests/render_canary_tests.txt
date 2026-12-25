@@ -1126,6 +1126,13 @@ regression/avm1_morph_masks_low                     # root clip mask, LOW       
 # tier=1
 regression/avm1_draw_text                           # exact                        1 cmp
 regression/avm2_draw_text                           # exact                        1 cmp
+regression/avm1_draw_advanced                       # "advanced" by script         1 cmp
+regression/avm2_draw_advanced                       # the same, AVM2               1 cmp
+regression/avm1_advanced_text                       # "advanced", 8 to 48 px       1 cmp
+regression/avm2_advanced_text                       # the same, AVM2               1 cmp
+regression/avm2_advanced_hints                      # font weights, 8 to 144 px    1 cmp
+regression/avm1_text_mask                           # fields as masks, HIGH        1 cmp
+regression/avm2_text_mask                           # the same, AVM2               1 cmp
 # s33 w3-fill-paints: matrices of gradients after bitmap fills, premultiplied bitmaps, smoothing in 8-bit steps (render_webgpu.c fill_level, bilinear_cut).
 # tier=1
 regression/avm2_gradient_after_bitmap_low           # the matrix table, LOW        1 cmp

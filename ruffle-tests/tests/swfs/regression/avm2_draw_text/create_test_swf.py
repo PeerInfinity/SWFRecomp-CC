@@ -4,6 +4,8 @@ shape) at LOW, MEDIUM and HIGH, read back with getPixel32.
   create_test_swf.py <repo root> <output dir>                       the movies that trace, for Flash
   create_test_swf.py <repo root> <regression dir> show              the fixtures: the same bitmaps put on the stage
   create_test_swf.py golden <avm1|avm2> <Flash's trace> <png>       a fixture's picture, from what Flash traced
+With `advanced` as a last word more, the last two make regression/avm1_draw_advanced and avm2_draw_advanced:
+the "advanced" cells alone, which are not exact yet.
 
 Line: "<quality> <source> <place> <target> <row>: <pixels>"; "." is the untouched ground, rows of ground alone
 are left out. Sources: F field, FH field in a clip, FF field at (.3, .6) in a clip, FA the same clip at half alpha,
@@ -17,6 +19,9 @@ import zlib
 from pathlib import Path
 
 TEXT, PX, BW, BH, COLS = 'gOx', 14, 40, 30, 16
+ADVANCED = sys.argv[-1] == 'advanced'
+if ADVANCED:
+    sys.argv.pop()
 PLACES = [(1, 0, 0, 1, 2, 2), (1, 0, 0, 1, 2.25, 2.5), (1, 0, 0, 1, 2.3, 2.6), (1, 0, 0, 1, 2.7, 2.9)]
 GROUND = {'T': (True, 0), 'W': (False, 0xFFFFFF), 'N': (False, 0x203050)}
 
@@ -46,7 +51,7 @@ def name(q, s, p, t):
 
 def shown(avm):
     """(case, x, y) of the fixture's picture: a T target shows its alpha as grey."""
-    todo = [c for c in cases() if c[1] != 'DV' and not skipped(avm, c)]
+    todo = [c for c in cases() if (c[1] == 'AD' if ADVANCED else c[1] != 'DV' and not skipped(avm, c))]
     return [(c, i % COLS * BW, i // COLS * BH) for i, c in enumerate(todo)]
 
 
@@ -73,8 +78,8 @@ def golden(avm, trace, png):
     im.save(png)
 
 
-# Cells the fixtures leave out: (avm, quality, source, the matrix's first number); None = any. The ramp of
-# "advanced" glyphs is not Flash's yet; in the others 1 to 2 sub-pixels are a crossing on the other side of a tie.
+# Cells the fixtures leave out: (avm, quality, source, the matrix's first number); None = any. The levels of
+# "advanced" glyphs are not all Flash's yet (fixtures of their own); in the others 1 to 2 sub-pixels are a crossing on the other side of a tie.
 SKIP = [(None, None, 'AD', None), ('avm1', 'HIGH', 'T', None), ('avm1', 'MEDIUM', 'F', None), ('avm1', 'MEDIUM', 'S', None),
         ('avm1', 'HIGH', 'F', 1.5), ('avm1', 'HIGH', 'S', 1.5), ('avm1', 'HIGH', 'F', .9), ('avm1', 'HIGH', 'S', .9),
         ('avm2', 'HIGH', 'S', .9)]
@@ -378,5 +383,6 @@ def avm2(out):
     (out / 'test.swf').write_bytes(b'FWS' + bytes([15]) + struct.pack('<I', len(b) + 8) + b)
 
 
-avm1(OUT / 'avm1_draw_text')
-avm2(OUT / 'avm2_draw_text')
+KIND = '_draw_advanced' if ADVANCED else '_draw_text'
+avm1(OUT / ('avm1' + KIND))
+avm2(OUT / ('avm2' + KIND))

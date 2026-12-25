@@ -49,6 +49,7 @@ typedef WebGPURenderContext RenderContext;
 #define renderer_hq_group(ctx, open)               render_webgpu_hq_group(ctx, open)
 #define renderer_draw_selection_box(ctx, x, y, w, h, r, g, b, tid, cid) render_webgpu_draw_selection_box(ctx, x, y, w, h, r, g, b, tid, cid)
 #define renderer_high_scan(ctx)                     render_webgpu_high_scan(ctx)
+#define renderer_high_glyphs(ctx)                   render_webgpu_high_glyphs(ctx)
 #define renderer_high_scene(ctx)                    render_webgpu_high_scene(ctx)
 #define renderer_draw_border(ctx, p, r, g, b, a, tid, cid) render_webgpu_draw_border(ctx, p, r, g, b, a, tid, cid)
 #define renderer_high_text_clip(ctx, k, t, v, size) render_webgpu_high_text_clip(ctx, k, t, v, size)
@@ -160,6 +161,7 @@ typedef FlashbangContext RenderContext;
 #define renderer_hq_group(ctx, open) ((void)0)
 #define renderer_draw_selection_box(ctx, x, y, w, h, r, g, b, tid, cid) renderer_draw_rect(ctx, x, y, w, h, r, g, b, 1.0f, tid, cid)
 #define renderer_high_scan(ctx) 0
+#define renderer_high_glyphs(ctx) 0
 #define renderer_high_scene(ctx) 0
 #define renderer_draw_border(ctx, p, r, g, b, a, tid, cid) ((void)0)
 #define renderer_high_text_clip(ctx, k, t, v, size) ((void)0)

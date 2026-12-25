@@ -36839,20 +36839,48 @@ static int tf_transform_positive_scale_only(float a, float b, float c, float d)
 	    && a > 0.0f && d > 0.0f;
 }
 
-// s29 w2-pixel-gaps-land: CSMTextSettings antiAliasType == advanced (FlashType),
-// read by tag.c tf_glyph_quarter_snap's quality=LOW arm. Only the tag's
-// CSMTextSettings is read; a runtime antiAliasType assignment is not plumbed
-// (no corpus row needs it). 0, or 1 + the grid fit (0 none, 1 pixel, 2 subpixel).
-static int tf_glyph_csm_advanced(int tf_idx)
+// An "advanced" (FlashType) field: 0, or its textAdvancedCode.
+// The field's own antiAliasType, gridFitType, thickness and sharpness decide (SWF 8 and up; the tag's
+// CSMTextSettings gave them their first values), else the tag's.
+static int tf_csm_word(ASObject* props, const char* name, u32 len, char out[16])
+{
+	ActionVar* v = props != NULL ? getProperty(props, name, len) : NULL;
+	const uint16_t* s = v != NULL && v->type == ACTION_STACK_VALUE_STRING ? varGetU16Ptr(v) : NULL;
+	if (s == NULL || v->str_size == 0 || v->str_size >= 16) return 0;
+	for (u32 i = 0; i < v->str_size; i++) out[i] = s[i] < 128 ? (char) s[i] : '?';
+	out[v->str_size] = '\0';
+	return 1;
+}
+
+static int tf_glyph_csm_advanced(int tf_idx, ASObject* props)
 {
 	extern int ng_getTextFieldCSMApplied(int idx);
 	extern const char* ng_getTextFieldCSMAntiAliasType(int idx);
-	if (tf_idx < 0 || !ng_getTextFieldCSMApplied(tf_idx)) return 0;
 	extern const char* ng_getTextFieldCSMGridFitType(int idx);
-	const char* t = ng_getTextFieldCSMAntiAliasType(tf_idx);
-	if (t == NULL || strcmp(t, "advanced") != 0) return 0;
-	const char* g = ng_getTextFieldCSMGridFitType(tf_idx);
-	return g != NULL && strcmp(g, "pixel") == 0 ? 2 : g != NULL && strcmp(g, "subpixel") == 0 ? 3 : 1;
+	extern float ng_getTextFieldCSMThickness(int idx);
+	extern float ng_getTextFieldCSMSharpness(int idx);
+	char type[16] = "", fit[16] = "";
+	double thickness = 0.0, sharpness = 0.0;
+	if (g_swf_version < 8 || !tf_csm_word(props, "antiAliasType", 13, type))
+	{
+		if (tf_idx < 0 || !ng_getTextFieldCSMApplied(tf_idx)) return 0;
+		const char* t = ng_getTextFieldCSMAntiAliasType(tf_idx);
+		const char* g = ng_getTextFieldCSMGridFitType(tf_idx);
+		snprintf(type, sizeof(type), "%s", t != NULL ? t : "");
+		snprintf(fit, sizeof(fit), "%s", g != NULL ? g : "");
+		thickness = ng_getTextFieldCSMThickness(tf_idx);
+		sharpness = ng_getTextFieldCSMSharpness(tf_idx);
+	}
+	else
+	{
+		tf_csm_word(props, "gridFitType", 11, fit);
+		ActionVar* t = getProperty(props, "thickness", 9);
+		ActionVar* s = getProperty(props, "sharpness", 9);
+		if (t != NULL) thickness = varToDoubleSimple(t);
+		if (s != NULL) sharpness = varToDoubleSimple(s);
+	}
+	if (strcmp(type, "advanced") != 0) return 0;
+	return textAdvancedCode(strcmp(fit, "pixel") == 0 ? 1 : strcmp(fit, "subpixel") == 0 ? 2 : 0, thickness, sharpness);
 }
 
 // s27 w2-avm1-text-layout: fill TextFieldGlyphInfo's world-matrix fields.
@@ -37182,9 +37210,9 @@ int actionHasTextFieldAtDepth(int swf_depth)
 // transform into the text colour (edit_text.rs render_self ->
 // set_mult_color under context.transform_stack). We compose the RGB diag
 // mult + add of every entry on the chain here and apply it on the CPU to the
-// background, border, default text colour and every run colour. ALPHA is
-// deliberately untouched: _alpha / cx alpha already reach text through the
-// existing group-alpha routes, so composing it here would apply it twice.
+// background, border, default text colour and every run colour. ALPHA goes to
+// TextFieldGlyphInfo.alpha, and stops at an entry whose group takes it at its
+// composite (tag_entry_groups_alpha): it would be applied twice.
 // `g_tf_cx_app` is set once by swfStart (actionTextFieldCxSetApp); the baked
 // table is app_context->cxform_data (the combined table once a child movie is
 // linked), indexed by the entry's ORIGINAL slot (tag_entry_baked_cxform_id).
@@ -37192,6 +37220,7 @@ static SWFAppContext* g_tf_cx_app = NULL;
 static float g_tf_cx_mult[3] = { 1.0f, 1.0f, 1.0f };
 static float g_tf_cx_add[3]  = { 0.0f, 0.0f, 0.0f };
 static int g_tf_cx_on = 0;
+static float g_tf_cx_alpha = 1.0f;
 
 void actionTextFieldCxSetApp(SWFAppContext* app_context)
 {
@@ -37200,14 +37229,23 @@ void actionTextFieldCxSetApp(SWFAppContext* app_context)
 
 #ifndef NO_GRAPHICS
 extern u32 tag_entry_baked_cxform_id(const DisplayObject* obj);
+extern int tag_entry_groups_alpha(const DisplayObject* obj);
+
+static void tf_cx_push_alpha(const DisplayObject* obj, double alpha)
+{
+	if (tag_entry_groups_alpha(obj)) g_tf_cx_alpha = 1.0f;   // its row holds the parents' too
+	else g_tf_cx_alpha *= (float) (alpha > 0.0 ? alpha < 1.0 ? alpha : 1.0 : 0.0);
+}
 
 // The RGB part of one display entry's own colour transform. 0 = identity.
-static int tf_entry_cx(const DisplayObject* obj, float mult[3], float add[3])
+static int tf_entry_cx(const DisplayObject* obj, float mult[3], float add[3], double* alpha)
 {
+	*alpha = 1.0;
 	if (obj == NULL) return 0;
 	if (obj->cx_overridden) {
 		mult[0] = (float)(obj->cx_ra / 100.0); mult[1] = (float)(obj->cx_ga / 100.0);
 		mult[2] = (float)(obj->cx_ba / 100.0);
+		*alpha = obj->cx_aa / 100.0;
 		add[0] = (float)(obj->cx_rb / 255.0); add[1] = (float)(obj->cx_gb / 255.0);
 		add[2] = (float)(obj->cx_bb / 255.0);
 	} else {
@@ -37219,6 +37257,7 @@ static int tf_entry_cx(const DisplayObject* obj, float mult[3], float add[3])
 		if (id == 0 || id >= baked) return 0;
 		const float* c = (const float*)app->cxform_data + (size_t)id * 20;
 		mult[0] = c[0]; mult[1] = c[5]; mult[2] = c[10];
+		*alpha = c[15];
 		add[0] = c[16]; add[1] = c[17]; add[2] = c[18];
 	}
 	for (int i = 0; i < 3; i++)
@@ -37227,10 +37266,14 @@ static int tf_entry_cx(const DisplayObject* obj, float mult[3], float add[3])
 }
 
 // Compose `obj`'s own transform UNDER the running g_tf_cx (outer o inner).
-static void tf_cx_push_entry(const DisplayObject* obj)
+// `mc`: the clip of the entry, whose _alpha counts then, or NULL.
+static void tf_cx_push_entry(const DisplayObject* obj, MovieClip* mc)
 {
 	float m[3], a[3];
-	if (!tf_entry_cx(obj, m, a)) return;
+	double alpha;
+	const int on = tf_entry_cx(obj, m, a, &alpha);
+	tf_cx_push_alpha(obj, mc != NULL ? mcReadAlpha(mc) / 100.0 : alpha);
+	if (!on) return;
 	for (int i = 0; i < 3; i++) {
 		g_tf_cx_add[i] = g_tf_cx_mult[i] * a[i] + g_tf_cx_add[i];
 		g_tf_cx_mult[i] = g_tf_cx_mult[i] * m[i];
@@ -37242,6 +37285,7 @@ static void tf_cx_reset(void)
 {
 	for (int i = 0; i < 3; i++) { g_tf_cx_mult[i] = 1.0f; g_tf_cx_add[i] = 0.0f; }
 	g_tf_cx_on = 0;
+	g_tf_cx_alpha = 1.0f;
 }
 
 // World colour transform of a TextField MovieClip: its own display entry and
@@ -37257,7 +37301,7 @@ static void tf_cx_for_mc(MovieClip* mc)
 		if (chain[k]->depth == INT_MIN) continue;
 		const DisplayObject* e = (const DisplayObject*)chain[k]->display_obj;
 		if (e == NULL) e = resolveMCDisplayEntry(chain[k]);
-		tf_cx_push_entry(e);
+		tf_cx_push_entry(e, chain[k]);
 	}
 }
 #else
@@ -37297,7 +37341,7 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		if (tf_ancestor_hidden(mc)) continue;
 		// A live setMask masker is never painted as ordinary content — it only
 		// contributes to its maskee's stencil (mask defect B).
-		if (actionAvm1IsLiveMasker(mc)) continue;
+		if (actionAvm1UnderLiveMasker(mc)) continue;
 
 		ASObject* props = (ASObject*)mc->dynamic_props;
 
@@ -38057,6 +38101,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		info.font_id = font_id;
 		info.font_height = font_height;
 		info.text_color = tf_cx_rgb(text_color);
+		info.alpha = g_tf_cx_alpha;
 		info.x = world_x + vis_off_x;
 		info.y = world_y + vis_off_y;
 		info.w = mc->width;
@@ -38090,7 +38135,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		// bounds — leave at 0 (their mc->x already encodes the visual origin).
 		info.bounds_xmin_twips = 0;
 		info.bounds_ymin_twips = 0;
-		info.csm_advanced = tf_glyph_csm_advanced(mc->ng_textfield_idx);
+		info.csm_advanced = tf_glyph_csm_advanced(mc->ng_textfield_idx, props);
 		if (mc->ng_textfield_idx >= 0) {
 			s32 _bxmin, _bxmax, _bymin, _bymax;
 			ng_getTextFieldBounds(mc->ng_textfield_idx, &_bxmin, &_bxmax, &_bymin, &_bymax);
@@ -38482,6 +38527,7 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 	info.font_id = font_id;
 	info.font_height = font_height;
 	info.text_color = tf_cx_rgb(text_color);
+	info.alpha = g_tf_cx_alpha;
 	info.x = field_x_px;
 	info.y = field_y_px;
 	info.w = field_w_px;
@@ -38502,7 +38548,7 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 	info.mc = NULL;
 	info.device_font = !(ng_getTextFieldFlags(tf_idx) & 0x0080);
 	info.word_wrap = (ng_getTextFieldFlags(tf_idx) & 0x0001) ? 1 : 0; // s27 w1-text-wordwrap
-	info.csm_advanced = tf_glyph_csm_advanced(tf_idx);
+	info.csm_advanced = tf_glyph_csm_advanced(tf_idx, NULL);
 	info.sel_begin = -1;
 	info.sel_end = -1;
 	// s27 w2-avm1-text-layout: scale / rotation of the placement and its
@@ -38523,10 +38569,10 @@ extern DisplayObject* display_list;
 // s26 w2-text-cx-jpeg3: the orphan walk carries the running ancestor colour
 // transform down the display-list recursion (g_tf_cx_*), saved and restored
 // around each sprite / field.
-#define OTF_CX_SAVE() float _cxm[3], _cxa[3]; int _cxon = g_tf_cx_on; \
+#define OTF_CX_SAVE() float _cxm[3], _cxa[3]; int _cxon = g_tf_cx_on; const float _cxal = g_tf_cx_alpha; \
 	memcpy(_cxm, g_tf_cx_mult, sizeof _cxm); memcpy(_cxa, g_tf_cx_add, sizeof _cxa)
 #define OTF_CX_RESTORE() do { memcpy(g_tf_cx_mult, _cxm, sizeof _cxm); \
-	memcpy(g_tf_cx_add, _cxa, sizeof _cxa); g_tf_cx_on = _cxon; } while (0)
+	memcpy(g_tf_cx_add, _cxa, sizeof _cxa); g_tf_cx_on = _cxon; g_tf_cx_alpha = _cxal; } while (0)
 static void otf_walk_dl(SWFAppContext* app_context,
 	DisplayObject* dl, size_t dl_max,
 	MovieClip* parent_mc, float parent_tx_px, float parent_ty_px,
@@ -38568,7 +38614,7 @@ static void otf_walk_dl(SWFAppContext* app_context,
 			MovieClip* tf_mc = otf_find_child_mc(parent_mc, obj->instance_name);
 			if (tf_mc == NULL || !MC_IS_TEXTFIELD(tf_mc)) {
 				OTF_CX_SAVE();
-				tf_cx_push_entry(obj);
+				tf_cx_push_entry(obj, NULL);
 				memcpy(g_otf_field_m, entry_m, sizeof g_otf_field_m);
 				otf_emit_textfield(app_context, tf_idx, obj,
 					world_x, world_y, render_cb, glyph_cb, user_data);
@@ -38596,7 +38642,7 @@ static void otf_walk_dl(SWFAppContext* app_context,
 		{
 			MovieClip* child_mc = otf_find_child_mc(parent_mc, obj->instance_name);
 			OTF_CX_SAVE();
-			tf_cx_push_entry(obj);
+			tf_cx_push_entry(obj, NULL);
 			float saved_pm[6];
 			memcpy(saved_pm, g_otf_parent_m, sizeof saved_pm);
 			memcpy(g_otf_parent_m, entry_m, sizeof g_otf_parent_m);
@@ -38649,7 +38695,7 @@ int actionEmitOrphanRootTextField(SWFAppContext* app_context, int depth,
 	u32 tid = ng_get_original_transform_id(obj);
 	float (*otd)[16] = ng_entryTransformData(obj);
 	tf_cx_reset();
-	tf_cx_push_entry(obj);
+	tf_cx_push_entry(obj, NULL);
 	{
 		static const float ident_m[6] = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
 		otf_compose_entry_m(g_otf_field_m, ident_m, otd[tid]);
@@ -41305,6 +41351,22 @@ int actionAvm1IsLiveMasker(const void* mc_ptr)
 	return avm1_mask_mc_live((const MovieClip*)mc->maskee_mc);
 }
 
+int actionAvm1UnderLiveMasker(const void* mc_ptr)
+{
+	int guard = 0;
+	for (const MovieClip* p = (const MovieClip*) mc_ptr; p != NULL && guard < 256; p = p->parent, guard++)
+		if (actionAvm1IsLiveMasker(p)) return 1;
+	return 0;
+}
+
+int actionMcIsWithin(const void* mc_ptr, const void* root_ptr)
+{
+	int guard = 0;
+	for (const MovieClip* p = (const MovieClip*) mc_ptr; p != NULL && guard < 256; p = p->parent, guard++)
+		if ((const void*) p == root_ptr) return 1;
+	return 0;
+}
+
 void* actionAvm1MaskerForMC(const void* mc_ptr)
 {
 	const MovieClip* mc = (const MovieClip*)mc_ptr;
@@ -41611,8 +41673,8 @@ int actionIterateMaskedDrawings(DrawingMaskedCallback cb, void* user_data)
 		int mask_n = fillDrawingInfos(mask, mask_infos, 64);
 		if (masked_n == 0 && mask_n == 0) continue;
 
-		DrawingMCInfo masked_info = { masked_n, masked_infos };
-		DrawingMCInfo mask_info = { mask_n, mask_infos };
+		DrawingMCInfo masked_info = { masked_n, masked_infos, mc };
+		DrawingMCInfo mask_info = { mask_n, mask_infos, mask };
 		cb(&masked_info, &mask_info, user_data);
 		count++;
 	}

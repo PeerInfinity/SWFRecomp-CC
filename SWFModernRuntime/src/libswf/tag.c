@@ -96,12 +96,23 @@ static const LowqGlyphTables* lowq_glyph_tables(size_t* idx)
 		return &t;
 	}
 }
+// The row {10, code, em} of an "advanced" glyph whose outline is baked through a matrix a b c d: grid fit 3
+// = turned already (lqa_glyph sees only the rest of the matrix).
+static void lowq_advanced_row(float o[3], size_t global_idx, int adv, float b, float c, float d)
+{
+	int zones, em;
+	ng_font_of_glyph(global_idx, &zones, &em);
+	if (b != 0.0f || c != 0.0f) adv = ((adv - 1) | 3) + 1;
+	o[0] = 10.0f; o[1] = (float) (adv - 1 + 4 * zones);
+	o[2] = (float) em * hypotf(c, d);
+}
+
 // LOW, and HIGH with HIGH_SCAN: hands glyph `global_idx`'s raw outline, mapped by m (a b c d tx
 // ty), to the scan rasteriser for the draw that follows. pen (path space): the
 // outline rounds relative to it, and it rounds relative to the text object's
 // origin `origin` (render_webgpu.c lowq_scan_glyphs); NULL = the points are
 // placed already. slot >= 0: the object's transform slot, for the exact origin.
-// adv: 0, or 1 + the grid fit of "advanced" text (lowq_scan_advanced).
+// adv: 0, or the textAdvancedCode of "advanced" text (render_webgpu.c lqa_glyph).
 static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pen,
 	const float* origin, int slot, size_t verts, int adv)
 {
@@ -127,10 +138,7 @@ static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pe
 	u32 o = 0;
 	if (pen != NULL) {
 		if (adv != 0) {
-			int zones, em;
-			ng_font_of_glyph(global_idx, &zones, &em);
-			buf[o][0] = 10.0f; buf[o][1] = (float) (adv - 1 + 4 * zones);
-			buf[o][2] = (float) em * sqrtf(fabsf(m[0] * m[3] - m[1] * m[2])); o++;
+			lowq_advanced_row(buf[o++], global_idx, adv, m[1], m[2], m[3]);
 		}
 		if (slot >= 0) { buf[o][0] = 8.0f; buf[o][1] = (float) slot; buf[o][2] = 0.0f; o++; }
 		buf[o][0] = 9.0f; buf[o][1] = origin[0]; buf[o][2] = origin[1]; o++;
@@ -193,10 +201,7 @@ int actionStaticTextRows(SWFAppContext* app_context, const Character* ch, int hi
 		}
 		if (n == 0) continue;
 		if (adv != 0) {
-			int zones, em;
-			ng_font_of_glyph(idx, &zones, &em);
-			buf[o][0] = 10.0f; buf[o][1] = (float) (adv - 1 + 4 * zones);
-			buf[o][2] = (float) em * sqrtf(fabsf(g[0] * g[5] - g[1] * g[4])); o++;
+			lowq_advanced_row(buf[o++], idx, adv, g[1], g[4], g[5]);
 		}
 		const int units = high && adv == 0;   // the outline as it is, and its matrix
 		if (units) {
@@ -4967,6 +4972,12 @@ static int lga_index(const DisplayObject* obj)
 	return -1;
 }
 
+// action.c tf_cx_push_alpha: 1 when the composite of obj's group applies its alpha.
+int tag_entry_groups_alpha(const DisplayObject* obj)
+{
+	return obj != NULL && lga_index(obj) >= 0;
+}
+
 // Hand obj's recorded group alpha row (if any) to the NEXT group composite.
 static void lga_set_for_entry(const DisplayObject* obj)
 {
@@ -9325,7 +9336,6 @@ tf_cov_undo:
 	return 0;
 }
 
-
 // s21 w2-px-b: Ruffle `draw_text_box` (core/src/display_object/edit_text.rs ~2939) border for an
 // EMBEDDED-font field whose world matrix rotates or shears it. The old path
 // drew four locally-thickened rects through the field's transform slot, so the
@@ -10203,7 +10213,7 @@ static int tf_glyph_quarter_writes(const TextFieldGlyphInfo* info)
 static int tf_high_glyphs(const TextFieldGlyphInfo* info, size_t global_idx)
 {
 #if HIGH_SCAN
-	const LowqGlyphTables* t = info->device_font || !renderer_high_scan(context) ? NULL : lowq_glyph_tables(&global_idx);
+	const LowqGlyphTables* t = info->device_font || !renderer_high_glyphs(context) ? NULL : lowq_glyph_tables(&global_idx);
 	return t != NULL && t->index != NULL && t->index[global_idx][1] != 0;
 #else
 	(void) info; (void) global_idx;
@@ -10441,14 +10451,18 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	size_t glyph_data_entries = _gd_ctx ? (_gd_ctx->glyph_data_size / sizeof(u32)) : 0;
 
 	// AVM1 setMask (mask defect B). While draw_mc_mask_geometry replays a
-	// masker field into the stencil only that field is drawn; in the ordinary
-	// glyph pass a live masker field is not drawn as content at all.
+	// masker into the stencil only it, or the fields in it, are drawn; in the ordinary
+	// glyph pass a field that is a live masker or lies in one is not drawn at all.
 	if (TF_ROWS_ON) {
 	} else if (g_avm1_mask_glyph_only_mc != NULL) {
-		if (info->mc != (void*)g_avm1_mask_glyph_only_mc) return;
-	} else if (info->mc != NULL && actionAvm1IsLiveMasker(info->mc)) {
+		if (info->mc == NULL || !actionMcIsWithin(info->mc, g_avm1_mask_glyph_only_mc)) return;
+	} else if (info->mc != NULL && actionAvm1UnderLiveMasker(info->mc)) {
 		return;
 	}
+
+	// (a mask has no alpha, and device fonts show none)
+	const float field_alpha = info->device_font || TF_ROWS_ON || g_avm1_mask_glyph_only_mc != NULL ? 1.0f : info->alpha;
+	if (!(field_alpha > 0.0f)) return;
 
 	int font_idx = ng_find_font_with_metrics(info->font_id);
 	if (font_idx < 0) return;
@@ -10918,6 +10932,9 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 
 	int par_idx = 0;
 	float x_pos = base_x + (par_count > 0 ? par_x_offset[0] : 0.0f);
+	// Flash draws "advanced" glyphs at the unrounded advances: the twips' fractions dropped so far in
+	// the line (avm2_display.c avm2_glyph_late; regression/avm1_advanced_text).
+	float x_late = 0.0f;
 	int at_par_start = 1;
 	(void)at_par_start;
 
@@ -11052,6 +11069,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			sb_di++;
 			par_idx++;
 			x_pos = base_x + (par_idx < par_count ? par_x_offset[par_idx] : 0.0f);
+			x_late = 0.0f;
 			y_pos += tf_line_pitch_twips(ascent, descent, em_square,
 			                             info->font_height, info->leading_twips);
 			line_no++;
@@ -11114,6 +11132,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		if (cp == '\n' || cp == '\r') {
 			par_idx++;
 			x_pos = base_x + (par_idx < par_count ? par_x_offset[par_idx] : 0.0f);
+			x_late = 0.0f;
 			y_pos += tf_line_pitch_twips(ascent, descent, em_square,
 			                             info->font_height, info->leading_twips);
 			line_no++;
@@ -11125,6 +11144,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			                                 em_square, cur_fh,
 			                                 par_idx < par_count ? TF_TAB_REF(pars[par_idx]) : gutter_twips,
 			                                 tab_stops, tab_stop_count);
+			x_late = 0.0f;
 			continue;
 		}
 
@@ -11189,7 +11209,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 
 #if defined(LOWQ_RAW_PATH)
 		if (TF_ROWS_ON)
-			tf_rows_glyph(global_idx, scale, x_pos, y_pos, cur_color & 0xFFFFFFu, info->csm_advanced, run_em == 1024);
+			tf_rows_glyph(global_idx, scale, x_pos + x_late, y_pos, cur_color & 0xFFFFFFu, info->csm_advanced, run_em == 1024);
 		else
 #endif
 		if (g_size > 0 && g_size <= TF_GLYPH_MAX_VERTS) {
@@ -11273,10 +11293,10 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			if (tf_high_glyphs(info, global_idx)) {
 				// As at LOW: the pen without any rounding, and the field's origin.
 				static const float unit[4] = { 1.0f, 0.0f, 0.0f, 1.0f };
-				float org[2] = { info->x * 20.0f, info->y * 20.0f }, px = x_pos, py = y_pos;
+				float org[2] = { info->x * 20.0f, info->y * 20.0f }, px = x_pos + x_late, py = y_pos;
 				if (tf_mm) {
 					const float ox = (par_idx < par_count) ? par_x_offset[par_idx] : 0.0f;
-					const float lx = ox + (x_pos - tf_lx - ox), ly = (y_pos - tf_y0_base) + tf_asc0;
+					const float lx = ox + (x_pos + x_late - tf_lx - ox), ly = (y_pos - tf_y0_base) + tf_asc0;
 					org[0] = tf_w[4]; org[1] = tf_w[5];
 					px = tf_w[4] + tf_w[0] * tf_lx + tf_w[2] * tf_ly + tf_m2[0] * lx + tf_m2[2] * ly;
 					py = tf_w[5] + tf_w[1] * tf_lx + tf_w[3] * tf_ly + tf_m2[1] * lx + tf_m2[3] * ly;
@@ -11300,14 +11320,14 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			}
 			else if (!tf_mm && !info->device_font) {
 				// "Advanced" text: anti-aliased, also at LOW.
-				const float pen[2] = { x_pos, y_pos }, org[2] = { info->x * 20.0f, info->y * 20.0f };
-				const float gm[6] = { scale, 0.0f, 0.0f, scale, x_pos, y_pos };
+				const float pen[2] = { x_pos + x_late, y_pos }, org[2] = { info->x * 20.0f, info->y * 20.0f };
+				const float gm[6] = { scale, 0.0f, 0.0f, scale, pen[0], pen[1] };
 				lowq_glyph_path(global_idx, gm, pen, org, -1, g_size, info->csm_advanced);
 			}
 			else if (tf_mm && !info->device_font) {
 				// Scaled / rotated field: the pen without the whole-twip roundings.
 				const float ox = (par_idx < par_count) ? par_x_offset[par_idx] : 0.0f;
-				const float lx = ox + (x_pos - tf_lx - ox), ly = (y_pos - tf_y0_base) + tf_asc0;
+				const float lx = ox + (x_pos + x_late - tf_lx - ox), ly = (y_pos - tf_y0_base) + tf_asc0;
 				const float* m = tf_m2;
 				const float pen[2] = {
 					tf_w[4] + tf_w[0] * tf_lx + tf_w[2] * tf_ly + m[0] * lx + m[2] * ly,
@@ -11316,7 +11336,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 				lowq_glyph_path(global_idx, gm, pen, &tf_w[4], -1, g_size, info->csm_advanced);
 			}
 #endif
-			renderer_draw_text_tris(context, xy_buf, (u32)g_size, r, g, b, 1.0f, 0, 0);
+			renderer_draw_text_tris(context, xy_buf, (u32)g_size, r, g, b, field_alpha, 0, 0);
 #if MSAA_SAMPLES > 1
 			tf_glyph_drawn:;
 #endif
@@ -11327,7 +11347,9 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		s32 adv = ng_font_glyph_advance_by_idx(run_font_idx, glyph_idx);
 		if (adv >= 0) {
 			adv += tf_kern_units(info, run_idx, run_font_idx, cp, pos);
-			x_pos += tf_glyph_advance_twips(adv, scale, info->device_font);
+			const float step = tf_glyph_advance_twips(adv, scale, info->device_font);
+			x_pos += step;
+			if (info->csm_advanced) x_late += (float) adv * scale - step;
 		}
 	}
 	if (!TF_ROWS_ON) {
@@ -11572,7 +11594,9 @@ static void render_drawing_mc_paths_fill_only(const DrawingMCInfo* mc_info)
 // Called between renderer_begin_clip_mask / renderer_end_clip_mask. A masker
 // can be more than one of the three kinds, so all that apply are drawn.
 // `masker->display_obj` is read FRESH here and never stored.
-static void draw_mc_mask_geometry(SWFAppContext* app_context, MovieClip* masker)
+// `drawings` = 0: the caller draws its Drawing-API paths.
+static void draw_mc_mask_text(SWFAppContext* app_context, MovieClip* masker);
+static void draw_mc_mask_parts(SWFAppContext* app_context, MovieClip* masker, int drawings)
 {
 	if (masker == NULL) return;
 
@@ -11594,28 +11618,38 @@ static void draw_mc_mask_geometry(SWFAppContext* app_context, MovieClip* masker)
 		g_clip_mask_capture--;
 	}
 
+	if (!drawings) { draw_mc_mask_text(app_context, masker); return; }
+
 	// (2) Drawing-API geometry drawn into the masker. Fill triangles only —
 	//     Flash masks ignore the mask clip's line style.
 	if (masker->drawing_state != NULL && masker->name[0] != '\0') {
 		DrawingRenderInfo dinfos[64];
 		int dn = actionGetMCDrawingPathsByName(masker->name, dinfos, 64);
 		if (dn > 0) {
-			DrawingMCInfo dmc = { dn, dinfos };
+			DrawingMCInfo dmc = { dn, dinfos, masker };
 			render_drawing_mc_paths_fill_only(&dmc);
 		}
 	}
 
-	// (3) EditText wrapper — its glyph fills. The field-bounds clip inside
+	draw_mc_mask_text(app_context, masker);
+}
+
+static void draw_mc_mask_geometry(SWFAppContext* app_context, MovieClip* masker)
+{
+	draw_mc_mask_parts(app_context, masker, 1);
+}
+
+static void draw_mc_mask_text(SWFAppContext* app_context, MovieClip* masker)
+{
+	// (3) EditText wrapper, and the fields in a clip — their glyph fills. The field-bounds clip inside
 	//     textfield_glyph_render_cb is a NESTED mask, which Ruffle's renderer
 	//     ignores inside a capture, so it is suppressed while g_clip_mask_capture
 	//     is set: the stencil becomes the glyph silhouette, not the field box.
-	if (masker->ng_textfield_idx >= 0 || masker->ng_textfield_idx == -2) {
-		g_clip_mask_capture++;
-		g_avm1_mask_glyph_only_mc = masker;
-		actionIterateTextFieldGlyphs(textfield_glyph_render_cb, app_context);
-		g_avm1_mask_glyph_only_mc = NULL;
-		g_clip_mask_capture--;
-	}
+	g_clip_mask_capture++;
+	g_avm1_mask_glyph_only_mc = masker;
+	actionIterateTextFieldGlyphs(textfield_glyph_render_cb, app_context);
+	g_avm1_mask_glyph_only_mc = NULL;
+	g_clip_mask_capture--;
 }
 
 // Callback for actionIterateMaskedDrawings: stencil-masked rendering.
@@ -11624,11 +11658,15 @@ static void masked_drawing_render_cb(const DrawingMCInfo* masked, const DrawingM
 	SWFAppContext* app_context = (SWFAppContext*) user_data;
 
 	// 1. Write mask shape into stencil buffer — fill geometry only (Flash
-	//    masks ignore the mask clip's stroke).
+	//    masks ignore the mask clip's stroke) — and what else the masker holds.
 	renderer_begin_clip_mask(context);
 	MovieClip* masker = masked->path_count > 0 ? (MovieClip*) actionAvm1MaskerForMC(masked->paths[0].mc) : NULL;
 	if (masker != NULL && masker->display_obj != NULL) draw_mc_mask_geometry(app_context, masker);
-	else render_drawing_mc_paths_fill_only(mask);
+	else
+	{
+		render_drawing_mc_paths_fill_only(mask);
+		draw_mc_mask_parts(app_context, (MovieClip*) mask->mc, 0);
+	}
 	renderer_end_clip_mask(context);
 
 	// 2. Render masked MC content with stencil test
@@ -15122,7 +15160,7 @@ void tagCSMTextSettings(size_t text_id, const char* anti_alias_type, const char*
 	ng_record_csm(text_id, anti_alias_type, grid_fit_type, thickness, sharpness);
 	if (text_id < dictionary_capacity && dictionary[text_id].type == CHAR_TYPE_TEXT)
 		dictionary[text_id].text_flashtype = strcmp(anti_alias_type, "advanced") != 0 ? 0
-			: strcmp(grid_fit_type, "pixel") == 0 ? 2 : strcmp(grid_fit_type, "subpixel") == 0 ? 3 : 1;
+			: (u32) textAdvancedCode(strcmp(grid_fit_type, "pixel") == 0 ? 1 : strcmp(grid_fit_type, "subpixel") == 0 ? 2 : 0, thickness, sharpness);
 }
 
 // Initialize cx_* fields of a display object to identity color transform.
