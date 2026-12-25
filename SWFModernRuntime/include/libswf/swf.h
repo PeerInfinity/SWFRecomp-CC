@@ -21,6 +21,13 @@ typedef struct ButtonAction {
 	frame_func action;    // function to call
 } ButtonAction;
 
+// One character of a button's hit area (tagSetButtonHits).
+typedef struct ButtonHitRecord {
+	size_t char_id;
+	u32 transform_id;     // row of the defining movie's transform_data
+	u16 ratio;            // morph ratio
+} ButtonHitRecord;
+
 // Clip action: event bitmask + function to call on matching event
 typedef struct ClipAction {
 	u32 event_flags;      // bitmask of triggering events
@@ -149,6 +156,11 @@ typedef struct Character
 			u32 button_hit_transform_id;     // transform for hit-test shape
 			ButtonAction* button_actions;    // condition→action pairs
 			size_t button_action_count;
+			// The whole hit area when it is more than the one character above;
+			// NULL otherwise.
+			const ButtonHitRecord* button_hits;
+			size_t button_hit_count;
+			const float (*button_hit_td)[16];   // the transform table of the defining movie
 		};
 	};
 } Character;

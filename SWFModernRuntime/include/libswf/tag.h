@@ -197,6 +197,9 @@ void tagSetSpriteNoEndTag(SWFAppContext* app_context, size_t char_id);
 void tagSetSpriteFrameCounts(SWFAppContext* app_context, size_t char_id,
                              size_t func_count, size_t loaded_frames);
 void tagDefineButton(SWFAppContext* app_context, size_t char_id, frame_func* state_funcs, size_t hit_char_id, u32 hit_transform_id, ButtonAction* actions, size_t action_count);
+// The hit area of a button with several HIT records (or a sprite as one): the
+// union of `hits`. Follows the button's tagDefineButton, whose hit character is hits[0].
+void tagSetButtonHits(SWFAppContext* app_context, size_t char_id, const ButtonHitRecord* hits, size_t count);
 // `data` is the EMITTING movie's own bitmap_data array and `offset` a byte
 // offset into it. A loaded child SWF has its own array (renamed
 // <prefix>_bitmap_data by the child-movie wrapper), so the offset alone does

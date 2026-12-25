@@ -6640,29 +6640,123 @@ void tagSetBackgroundColor(u8 red, u8 green, u8 blue)
 #endif
 }
 
-// Resolve a button's hit-test character ID to a shape or morph shape, following
-// through nested buttons (e.g. button 6 whose hit char is button 5 → shape 4).
-// Returns the resolved character (SHAPE or MORPH_SHAPE), or NULL if none.
-// out_hit_char_id receives the resolved character's char_id (for ng_hitTestShapeChar).
-static Character* resolve_hit_shape(size_t hit_char_id, u32* out_hit_transform_id,
-                                    size_t* out_hit_char_id, int depth)
+// ---- The hit area of a button: the union of its HIT records ----------------
+// A record is a shape, morph, text or text field, or a nested button, which
+// stands for its own hit area. Sprites are already replaced by what their first
+// frame shows (SWFRecomp expandHitRecord).
+#define BUTTON_HIT_MAX_NEST 4   // guard against loops
+
+static size_t button_hit_count(const Character* ch)
 {
-	if (depth > 4) return NULL;  // guard against loops
-	if (hit_char_id >= dictionary_capacity) return NULL;
-	Character* hit_ch = &dictionary[hit_char_id];
-	if (hit_ch->type == CHAR_TYPE_SHAPE || hit_ch->type == CHAR_TYPE_MORPH_SHAPE)
+	if (ch->button_hits != NULL) return ch->button_hit_count;
+	return ch->button_hit_char_id != 0 ? 1 : 0;
+}
+
+static ButtonHitRecord button_hit_at(const Character* ch, size_t k)
+{
+	if (ch->button_hits != NULL) return ch->button_hits[k];
+	return (ButtonHitRecord) { ch->button_hit_char_id, ch->button_hit_transform_id, 0 };
+}
+
+static int char_can_be_hit(size_t char_id)
+{
+	if (char_id >= dictionary_capacity) return 0;
+	const CharacterType t = dictionary[char_id].type;
+	return t == CHAR_TYPE_SHAPE || t == CHAR_TYPE_MORPH_SHAPE || t == CHAR_TYPE_TEXT
+	    || ng_find_textfield(char_id) >= 0;
+}
+
+// Whether the button has a hit area at all.
+static int button_has_hit_area(size_t char_id, int nest)
+{
+	if (nest > BUTTON_HIT_MAX_NEST || char_id >= dictionary_capacity) return 0;
+	const Character* ch = &dictionary[char_id];
+	if (ch->type != CHAR_TYPE_BUTTON) return char_can_be_hit(char_id);
+	const size_t n = button_hit_count(ch);
+	for (size_t k = 0; k < n; k++)
+		if (button_has_hit_area(button_hit_at(ch, k).char_id, nest + 1)) return 1;
+	return 0;
+}
+
+// Does the hit area of button `char_id`, placed by `xf` (button space to
+// stage twips), cover (sx, sy)?
+static int button_hit_area_covers(size_t char_id, const float* xf, double sx, double sy, int nest)
+{
+	extern int ng_hitTestShapeChar(size_t char_id, u16 ratio,
+	    double ma, double mb, double mc_m, double md, double mtx, double mty,
+	    double test_x, double test_y);
+	if (nest > BUTTON_HIT_MAX_NEST) return 0;
+	const Character* ch = &dictionary[char_id];
+	const size_t n = button_hit_count(ch);
+	for (size_t k = 0; k < n; k++)
 	{
-		if (out_hit_char_id) *out_hit_char_id = hit_char_id;
-		return hit_ch;
+		const ButtonHitRecord rec = button_hit_at(ch, k);
+		if (rec.char_id >= dictionary_capacity) continue;
+		float c[16];
+		hit_test_mat4_multiply(c, xf, ch->button_hit_td[rec.transform_id]);
+		if (dictionary[rec.char_id].type == CHAR_TYPE_BUTTON)
+		{
+			if (button_hit_area_covers(rec.char_id, c, sx, sy, nest + 1)) return 1;
+		}
+		else if (char_can_be_hit(rec.char_id)
+		         && ng_hitTestShapeChar(rec.char_id, rec.ratio, c[0], c[1], c[4], c[5],
+		                                c[12], c[13], sx, sy))
+			return 1;
 	}
-	if (hit_ch->type == CHAR_TYPE_BUTTON)
+	return 0;
+}
+
+// The same for action.c's clip pick: `m` is the button's world matrix
+// (a, b, c, d, tx, ty in twips). 0 when char_id is not a button.
+int ng_buttonHitAreaCovers(size_t char_id, const double m[6], double sx, double sy)
+{
+	if (char_id >= dictionary_capacity || dictionary[char_id].type != CHAR_TYPE_BUTTON) return 0;
+	const float xf[16] = {
+		(float) m[0], (float) m[1], 0, 0,  (float) m[2], (float) m[3], 0, 0,
+		0, 0, 1, 0,  (float) m[4], (float) m[5], 0, 1
+	};
+	return button_hit_area_covers(char_id, xf, sx, sy, 0);
+}
+
+// Union of the hit area's bounds in button space (twips). 0 = no hit area.
+static int button_hit_area_bounds(size_t char_id, int nest,
+	float* x0, float* y0, float* x1, float* y1)
+{
+	int found = 0;
+	if (nest > BUTTON_HIT_MAX_NEST) return 0;
+	const Character* ch = &dictionary[char_id];
+	const size_t n = button_hit_count(ch);
+	for (size_t k = 0; k < n; k++)
 	{
-		// Follow through to the nested button's hit shape
-		*out_hit_transform_id = hit_ch->button_hit_transform_id;
-		return resolve_hit_shape(hit_ch->button_hit_char_id, out_hit_transform_id,
-		                        out_hit_char_id, depth + 1);
+		const ButtonHitRecord rec = button_hit_at(ch, k);
+		if (rec.char_id >= dictionary_capacity) continue;
+		float bx0, by0, bx1, by1;
+		if (dictionary[rec.char_id].type == CHAR_TYPE_BUTTON)
+		{
+			if (!button_hit_area_bounds(rec.char_id, nest + 1, &bx0, &by0, &bx1, &by1)) continue;
+		}
+		else
+		{
+			s32 cx0, cx1, cy0, cy1;
+			const int tf = ng_find_textfield(rec.char_id);
+			if (!char_can_be_hit(rec.char_id)) continue;
+			if (tf >= 0) ng_getTextFieldBounds(tf, &cx0, &cx1, &cy0, &cy1);
+			else if (!ng_getCharBoundsForRatio(rec.char_id, rec.ratio, &cx0, &cx1, &cy0, &cy1)) continue;
+			bx0 = (float) cx0; bx1 = (float) cx1; by0 = (float) cy0; by1 = (float) cy1;
+		}
+		const float* t = ch->button_hit_td[rec.transform_id];
+		for (int i = 0; i < 4; i++)
+		{
+			const float lx = (i & 1) ? bx1 : bx0, ly = (i & 2) ? by1 : by0;
+			const float x = lx * t[0] + ly * t[4] + t[12], y = lx * t[1] + ly * t[5] + t[13];
+			if (!found) { *x0 = *x1 = x; *y0 = *y1 = y; found = 1; continue; }
+			if (x < *x0) *x0 = x;
+			if (x > *x1) *x1 = x;
+			if (y < *y0) *y0 = y;
+			if (y > *y1) *y1 = y;
+		}
 	}
-	return NULL;
+	return found;
 }
 
 // All modes (browser-WASM, OFFSCREEN, NO_GRAPHICS): also update DefineButton2
@@ -6683,11 +6777,6 @@ static void ng_update_button_states_attached(SWFAppContext* app_context, int* fo
 // parent_xf is the composed transform of the enclosing button's placement,
 // and parent_mc is the enclosing button's MovieClip context (used as the
 // "this" scope when firing the nested button's actions).
-// A button's hit-record transform id indexes the DEFINING movie's own table:
-// unlike placement ids (ng_cache_transform), tagDefineButton never re-bases it
-// onto the combined table. NULL = app_context->transform_data, the pure-AVM1
-// behaviour; ng_update_button_states_in_level sets it for an AVM1 child level.
-static const float (*g_btn_hit_td)[16] = NULL;
 
 // s26 w2-attached-holder-render: ng_update_button_states runs the walk below
 // in three phases so that (a) ONE topmost interactive object wins across the
@@ -6929,39 +7018,14 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 		}
 		else if (!(*found_hover))
 		{
-			// Resolve hit-test shape (follows through nested buttons)
-			u32 resolved_hit_xf_id = ch->button_hit_transform_id;
-			size_t resolved_hit_char_id = ch->button_hit_char_id;
-			Character* hit_ch = resolve_hit_shape(ch->button_hit_char_id,
-			                                      &resolved_hit_xf_id,
-			                                      &resolved_hit_char_id, 0);
-			if (hit_ch != NULL)
+			if (button_has_hit_area(obj->char_id, 0))
 			{
-				// Compose: parent_xf * placement * hit-record transform
 				const float* place_xf = (const float*)(app_context->transform_data) + obj->transform_id * 16;
-				const float* hit_xf = g_btn_hit_td != NULL
-					? g_btn_hit_td[resolved_hit_xf_id]
-					: (const float*)(app_context->transform_data) + resolved_hit_xf_id * 16;
-				float temp[16], composed[16];
-				hit_test_mat4_multiply(temp, parent_xf, place_xf);
-				hit_test_mat4_multiply(composed, temp, hit_xf);
-
-				// Use char-aware hit testing: in NO_GRAPHICS mode, shapes carry
-				// path data (not triangulated geometry), so we must call into
-				// ng_hitTestShapeChar which understands path data + bounds.
-				extern int ng_hitTestShapeChar(size_t char_id, u16 ratio,
-				    double ma, double mb, double mc_m, double md, double mtx, double mty,
-				    double test_x, double test_y);
-				double ma  = (double)composed[0];
-				double mb  = (double)composed[1];
-				double mc_m = (double)composed[4];
-				double md  = (double)composed[5];
-				double mtx = (double)composed[12];
-				double mty = (double)composed[13];
-				int hit = ng_hitTestShapeChar(resolved_hit_char_id, obj->ratio,
-					ma, mb, mc_m, md, mtx, mty,
+				float xf[16];
+				hit_test_mat4_multiply(xf, parent_xf, place_xf);
+				int hit = button_hit_area_covers(obj->char_id, xf,
 					(double)app_context->mouse.stage_x,
-					(double)app_context->mouse.stage_y);
+					(double)app_context->mouse.stage_y, 0);
 
 				if (hit)
 				{
@@ -7374,22 +7438,17 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 // AVM1-under-AVM2 (action.c actionMouseAvm1ChildrenUnderAvm2): the state
 // machine above over an AVM1 child's level display list, with the level root
 // as the timeline its buttons belong to. The caller swaps `dl` in as the global
-// display_list, exactly as it does around the child's frame funcs. `hit_td`
-// is the child movie's own transform table (see g_btn_hit_td).
+// display_list, exactly as it does around the child's frame funcs.
 int ng_update_button_states_in_level(SWFAppContext* app_context,
-	DisplayObject* dl, size_t dl_max, MovieClip* level_mc,
-	const float (*hit_td)[16])
+	DisplayObject* dl, size_t dl_max, MovieClip* level_mc)
 {
 	if (app_context->shape_data == NULL) return 0;
 	static const float identity[16] = {
 		1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
 	};
 	int found_hover = 0;
-	const float (*saved_hit_td)[16] = g_btn_hit_td;
-	g_btn_hit_td = hit_td;
 	ng_update_button_states_in_dl(app_context, dl, dl_max, identity, level_mc,
 		NULL, &found_hover);
-	g_btn_hit_td = saved_hit_td;
 	return found_hover;
 }
 
@@ -7397,15 +7456,10 @@ int ng_update_button_states_in_level(SWFAppContext* app_context,
 // actionAvm1ChildMousePick): does a visible DefineButton's hit shape in `dl`,
 // or in any sprite below it, cover stage twips (sx, sy)? No state changes.
 // Same hit composition as ng_update_button_states_in_dl (placement, then the
-// hit record), but each placement id is read from the table it indexes and the
-// hit record from `hit_td`, the defining movie's own table (g_btn_hit_td).
+// hit record), but each placement id is read from the table it indexes.
 static int ng_button_hit_walk(SWFAppContext* app_context, DisplayObject* dl,
-	size_t dl_max, const float* parent_xf, const float (*hit_td)[16],
-	double sx, double sy, int depth)
+	size_t dl_max, const float* parent_xf, double sx, double sy, int depth)
 {
-	extern int ng_hitTestShapeChar(size_t char_id, u16 ratio,
-	    double ma, double mb, double mc_m, double md, double mtx, double mty,
-	    double test_x, double test_y);
 	if (depth > 32) return 0;
 	for (size_t i = dl_max; i >= 1; i--)
 	{
@@ -7420,33 +7474,24 @@ static int ng_button_hit_walk(SWFAppContext* app_context, DisplayObject* dl,
 		{
 			if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0
 			    && ng_button_hit_walk(app_context, obj->sprite_display_list,
-			                          obj->sprite_max_depth, xf, hit_td, sx, sy,
-			                          depth + 1))
+			                          obj->sprite_max_depth, xf, sx, sy, depth + 1))
 				return 1;
 			continue;
 		}
 		if (ch->type != CHAR_TYPE_BUTTON) continue;
-		u32 xf_id = ch->button_hit_transform_id;
-		size_t hc = ch->button_hit_char_id;
-		if (resolve_hit_shape(ch->button_hit_char_id, &xf_id, &hc, 0) == NULL) continue;
-		const float* hit_xf = hit_td != NULL ? hit_td[xf_id]
-			: (const float*)(app_context->transform_data) + xf_id * 16;
-		float c[16];
-		hit_test_mat4_multiply(c, xf, hit_xf);
-		if (ng_hitTestShapeChar(hc, obj->ratio, c[0], c[1], c[4], c[5], c[12], c[13], sx, sy))
-			return 1;
+		if (button_hit_area_covers(obj->char_id, xf, sx, sy, 0)) return 1;
 	}
 	return 0;
 }
 
 int ng_button_hit_in_dl(SWFAppContext* app_context, DisplayObject* dl,
-	size_t dl_max, const float (*hit_td)[16], double sx, double sy)
+	size_t dl_max, double sx, double sy)
 {
 	if (app_context == NULL || app_context->shape_data == NULL || dl == NULL) return 0;
 	static const float identity[16] = {
 		1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
 	};
-	return ng_button_hit_walk(app_context, dl, dl_max, identity, hit_td, sx, sy, 0);
+	return ng_button_hit_walk(app_context, dl, dl_max, identity, sx, sy, 0);
 }
 
 int ng_update_button_states(SWFAppContext* app_context)
@@ -7476,7 +7521,9 @@ int ng_update_button_states(SWFAppContext* app_context)
 	memcpy(saved_key, g_btn_pick_key, sizeof(saved_key));
 	memcpy(saved_path, g_btn_path, sizeof(saved_path));
 
-	// PICK
+	// PICK (no script runs in it)
+	extern void actionHoldPickTable(int held);
+	actionHoldPickTable(1);
 	g_btn_phase = BTN_PHASE_PICK;
 	g_btn_pick_obj = NULL;
 	g_btn_pick_sprite = NULL;
@@ -7488,6 +7535,7 @@ int ng_update_button_states(SWFAppContext* app_context)
 		identity, &root_movieclip, NULL, &unit_hover);
 	g_btn_path_n = 0;
 	ng_update_button_states_attached(app_context, &unit_hover);
+	actionHoldPickTable(0);
 	int found_hover = g_btn_pick_key_n > 0;
 	// s27 w1-avm1-leftovers (item 1): publish the outermost pick's winner so
 	// action.c's AS-handler clip dispatch (actionDispatchMCPress /
@@ -17420,6 +17468,12 @@ void tagDefineButton(SWFAppContext* app_context, size_t char_id, frame_func* sta
 	dictionary[char_id].button_hit_transform_id = hit_transform_id;
 	dictionary[char_id].button_actions = actions;
 	dictionary[char_id].button_action_count = action_count;
+	dictionary[char_id].button_hits = NULL;
+	dictionary[char_id].button_hit_count = 0;
+	// The matrix ids of the HIT records are rows of the defining movie's own table:
+	// unlike placement ids (ng_cache_transform), nothing moves them to the combined one.
+	dictionary[char_id].button_hit_td = (const float (*)[16])
+		(g_active_transform_data ? g_active_transform_data : transform_data);
 
 	// Every build, browser-WASM included: ng_find_button feeds
 	// ng_isScriptableAtDepth (GetVariable's name lookup), the auto-instance
@@ -17429,16 +17483,12 @@ void tagDefineButton(SWFAppContext* app_context, size_t char_id, frame_func* sta
 	ng_record_button(char_id);
 }
 
-// Public accessor: returns the hit-shape character ID for a button character,
-// or 0 if char_id is not a button. Used by mc_get_pixel_aabb_ng so a sprite
-// whose only child is a button (with no shape bounds of its own) can derive
-// an AABB from the button's hit shape — required for onRollOver/onRollOut
-// dispatch on the wrapping sprite (e.g. ButtonEventsTest's `_root.square1`).
-size_t ng_getButtonHitCharId(size_t char_id)
+void tagSetButtonHits(SWFAppContext* app_context, size_t char_id, const ButtonHitRecord* hits, size_t count)
 {
-	if (char_id >= dictionary_capacity) return 0;
-	if (dictionary[char_id].type != CHAR_TYPE_BUTTON) return 0;
-	return dictionary[char_id].button_hit_char_id;
+	(void)app_context;
+	if (char_id >= dictionary_capacity || dictionary[char_id].type != CHAR_TYPE_BUTTON) return;
+	dictionary[char_id].button_hits = hits;
+	dictionary[char_id].button_hit_count = count;
 }
 
 // Focus-highlight bounds for a BUTTON character (Ruffle
@@ -17448,8 +17498,8 @@ size_t ng_getButtonHitCharId(size_t char_id)
 // automatic tab order) off the hit area is what keeps both stable.
 //
 // Returns:
-//    1 = char_id is a button; out_* hold its hit shape's LOCAL (button-space)
-//        twips AABB with the hit record's placement matrix applied,
+//    1 = char_id is a button; out_* hold its hit area's LOCAL (button-space)
+//        twips AABB: the union of all HIT records, each under its own matrix,
 //   -1 = char_id is a button whose hit area resolves to nothing (no highlight),
 //    0 = char_id is not a button (caller falls back to display-list bounds).
 int ng_getButtonHighlightBounds(size_t char_id, s32* out_xmin, s32* out_xmax,
@@ -17458,32 +17508,9 @@ int ng_getButtonHighlightBounds(size_t char_id, s32* out_xmin, s32* out_xmax,
 	if (char_id >= dictionary_capacity) return 0;
 	if (dictionary[char_id].type != CHAR_TYPE_BUTTON) return 0;
 
-	u32 hit_xf_id = dictionary[char_id].button_hit_transform_id;
-	size_t hit_cid = 0;
-	Character* hit_ch = resolve_hit_shape(dictionary[char_id].button_hit_char_id,
-	                                      &hit_xf_id, &hit_cid, 0);
-	if (hit_ch == NULL || hit_cid == 0) return -1;
-
-	s32 xmin, xmax, ymin, ymax;
-	if (!ng_getCharBoundsForRatio(hit_cid, 0, &xmin, &xmax, &ymin, &ymax))
-		return -1;
-
-	// Apply the hit record's own placement matrix (scale + translate; button
-	// records are axis-aligned in practice, and the rotation terms would only
-	// widen an AABB we immediately re-AABB in world space anyway).
-	if (hit_xf_id > 0) {
-		float (*td)[16] =
-			g_active_transform_data ? g_active_transform_data : transform_data;
-		float sx = td[hit_xf_id][0];
-		float sy = td[hit_xf_id][5];
-		float tx = td[hit_xf_id][12];
-		float ty = td[hit_xf_id][13];
-		float x0 = (float)xmin * sx + tx, x1 = (float)xmax * sx + tx;
-		float y0 = (float)ymin * sy + ty, y1 = (float)ymax * sy + ty;
-		if (x1 < x0) { float t = x0; x0 = x1; x1 = t; }
-		if (y1 < y0) { float t = y0; y0 = y1; y1 = t; }
-		xmin = (s32)x0; xmax = (s32)x1; ymin = (s32)y0; ymax = (s32)y1;
-	}
+	float x0, y0, x1, y1;
+	if (!button_hit_area_bounds(char_id, 0, &x0, &y0, &x1, &y1)) return -1;
+	const s32 xmin = (s32) x0, xmax = (s32) x1, ymin = (s32) y0, ymax = (s32) y1;
 
 	if (out_xmin) *out_xmin = xmin;
 	if (out_xmax) *out_xmax = xmax;

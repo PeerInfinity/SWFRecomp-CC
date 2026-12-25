@@ -428,6 +428,13 @@ namespace SWFRecomp
 		// our test corpus. See `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md`.
 		std::set<u16> defined_chars;
 
+		// A character of a button's hit area, under its matrix in button space.
+		struct HitPiece { u16 char_id; u16 ratio; MATRIX matrix; };
+		// Frame 1 of every DefineSprite so far, by depth (expandHitRecord).
+		std::map<u16, std::map<u16, HitPiece>> hit_sprite_frames;
+		static MATRIX identityMatrix();
+		void expandHitRecord(const HitPiece& rec, std::vector<HitPiece>& out, int depth);
+
 		// Cross-DoAction backward-jump support: maps the absolute SWF address of
 		// each DoAction body's first byte to the script function name we emitted
 		// for that DoAction. Consulted by parseActions when a JUMP/IF target

@@ -6186,6 +6186,8 @@ namespace SWFRecomp
 					u8 has_clip_actions;
 				};
 				std::vector<std::vector<LocalFramePlacement>> sprite_placements_per_frame;
+				// What frame 1 shows, for a button that has this sprite as a HIT record.
+				std::map<u16, HitPiece> sprite_first_frame;
 
 				sprite_definitions << "void " << sp << "_frame_" << to_string(sprite_frame_i)
 								   << "(SWFAppContext* app_context)" << endl
@@ -6348,6 +6350,7 @@ namespace SWFRecomp
 								while (sprite_placements_per_frame.size() <= fi)
 									sprite_placements_per_frame.push_back({});
 								sprite_placements_per_frame[fi].push_back({depth, char_id, (u16)0, (u8)0, (u8)0});
+								if (fi == 0) sprite_first_frame[depth] = { char_id, 0, matrix };
 							}
 
 							break;
@@ -6439,10 +6442,12 @@ namespace SWFRecomp
 							// time, after the full root dictionary is built).
 
 							size_t transform_id = current_transform;
+							MATRIX sp_matrix = identityMatrix();
 							if (has_matrix)
 							{
 								MATRIX matrix;
 								parseMatrix(matrix);
+								sp_matrix = matrix;
 								recompileMatrix(matrix, transform_data);
 								current_transform += 1;
 							}
@@ -7121,6 +7126,20 @@ namespace SWFRecomp
 									(u8)0,
 									(u8)(clip_action_count > 0 ? 1 : 0)
 								});
+								if (fi == 0)
+								{
+									if (has_clip_depth)
+										sprite_first_frame.erase(depth);
+									else if (has_character && !(move && sprite_first_frame.count(depth)))
+										sprite_first_frame[depth] = { char_id, has_ratio ? ratio_val : (u16)0, sp_matrix };
+									else if (sprite_first_frame.count(depth))
+									{
+										HitPiece& piece = sprite_first_frame[depth];
+										if (has_character) piece.char_id = char_id;
+										if (has_ratio) piece.ratio = ratio_val;
+										if (has_matrix) piece.matrix = sp_matrix;
+									}
+								}
 							}
 
 							break;
@@ -7143,6 +7162,7 @@ namespace SWFRecomp
 								while (sprite_placements_per_frame.size() <= fi)
 									sprite_placements_per_frame.push_back({});
 								sprite_placements_per_frame[fi].push_back({depth, (u16)0, (u16)0, (u8)1, (u8)0});
+								if (fi == 0) sprite_first_frame.erase(depth);
 								(void)char_id;
 							}
 
@@ -7164,6 +7184,7 @@ namespace SWFRecomp
 								while (sprite_placements_per_frame.size() <= fi)
 									sprite_placements_per_frame.push_back({});
 								sprite_placements_per_frame[fi].push_back({depth, (u16)0, (u16)0, (u8)1, (u8)0});
+								if (fi == 0) sprite_first_frame.erase(depth);
 							}
 
 							break;
@@ -7493,6 +7514,8 @@ namespace SWFRecomp
 						 << sp << "_frame_starts, "
 						 << to_string(sprite_frame_i) << ");";
 
+				hit_sprite_frames[sprite_id] = sprite_first_frame;
+
 				// Generate per-sprite frame label table and registration call
 				if (!sprite_labels.empty())
 				{
@@ -7705,8 +7728,7 @@ namespace SWFRecomp
 				// Collect button records by state
 				struct ButtonRecord { u16 char_id; u16 depth; MATRIX matrix; u32 cxform_id; };
 				std::vector<ButtonRecord> up_records, over_records, down_records;
-				int hit_char_id = -1;
-				MATRIX hit_matrix;
+				std::vector<HitPiece> hit_records;
 
 				while (true)
 				{
@@ -7873,36 +7895,14 @@ namespace SWFRecomp
 					if (flags & 0x01) up_records.push_back(rec);
 					if (flags & 0x02) over_records.push_back(rec);
 					if (flags & 0x04) down_records.push_back(rec);
-					if (flags & 0x08) {
-						// A button's StateHitTest region is the union of ALL
-						// HitTest records; we approximate it with a single shape.
-						// Rank candidates so we keep the one that best represents
-						// the clickable face:
-						//   2 = filled shape (the invisible hit rectangle — the
-						//       real clickable area; its interior hit-tests)
-						//   1 = stroke-only shape (only its edges hit-test, so
-						//       the interior of the button face misses)
-						//   0 = non-shape (sprite/button: no graphics, resolves
-						//       to NULL hit shape)
-						// Prefer a strictly higher rank; on a tie keep the LAST
-						// (matches the prior "last shape wins" behavior so
-						// single-hit-shape buttons are unchanged). This fixes
-						// buttons (e.g. Minesweeper's Start, cid 53) whose last
-						// HitTest record is a stroke-only border (cid 52) placed
-						// after the filled hit rectangle (cid 48).
-						auto rank_of = [&](u16 cid) -> int {
-							if (context.filled_shape_char_ids.count(cid) > 0) return 2;
-							if (context.shape_char_ids.count(cid) > 0) return 1;
-							return 0;
-						};
-						int new_rank = rank_of(char_id);
-						int prev_rank = (hit_char_id < 0) ? -1 : rank_of((u16)hit_char_id);
-						if (new_rank >= prev_rank) {
-							hit_char_id = char_id;
-							hit_matrix = matrix;
-						}
-					}
+					if (flags & 0x08) hit_records.push_back({ char_id, 0, matrix });
 				}
+
+				// The hit area is the union of all HIT records. A sprite counts with
+				// what its first frame shows.
+				std::vector<HitPiece> hit_pieces;
+				for (auto& rec : hit_records)
+					expandHitRecord(rec, hit_pieces, 0);
 
 				// A state without records shows nothing: Flash takes the previous
 				// state's children off the stage and puts none on (golden
@@ -7948,13 +7948,25 @@ namespace SWFRecomp
 								   << "\t" << bp << "_frame_down," << endl
 								   << "};" << endl << endl;
 
-				// Emit hit-test shape transform
-				u32 hit_transform_id = 0;
-				if (hit_char_id >= 0)
+				// Emit the hit area: the first piece goes in the tagDefineButton call,
+				// a longer list in its own table.
+				u32 hit_transform_id = (u32) current_transform;
+				for (auto& piece : hit_pieces)
 				{
-					hit_transform_id = (u32) current_transform;
-					recompileMatrix(hit_matrix, transform_data);
+					recompileMatrix(piece.matrix, transform_data);
 					current_transform += 1;
+				}
+				bool hit_table = hit_pieces.size() > 1 || (hit_pieces.size() == 1 && hit_pieces[0].ratio != 0);
+				if (hit_table)
+				{
+					sprite_forward_decls << "extern ButtonHitRecord " << bp << "_hits[];" << endl;
+					sprite_definitions << "ButtonHitRecord " << bp << "_hits[] =" << endl
+									   << "{" << endl;
+					for (size_t i = 0; i < hit_pieces.size(); i++)
+						sprite_definitions << "\t" << "{ " << charId(hit_pieces[i].char_id) << ", "
+										   << to_string(hit_transform_id + i) << ", "
+										   << to_string(hit_pieces[i].ratio) << " }," << endl;
+					sprite_definitions << "};" << endl << endl;
 				}
 
 				// Parse button actions
@@ -8048,10 +8060,15 @@ namespace SWFRecomp
 				context.tag_main << "\t" << "tagDefineButton(app_context, "
 								 << charId(button_id) << ", "
 								 << bp << "_state_funcs, "
-								 << charId(hit_char_id >= 0 ? hit_char_id : 0) << ", "
-								 << to_string(hit_transform_id) << ", "
+								 << charId(hit_pieces.empty() ? 0 : hit_pieces[0].char_id) << ", "
+								 << to_string(hit_pieces.empty() ? 0 : hit_transform_id) << ", "
 								 << (btn_actions.empty() ? "NULL" : bp + "_actions") << ", "
 								 << to_string(btn_actions.size()) << ");" << endl;
+				if (hit_table)
+					context.tag_main << "\t" << "tagSetButtonHits(app_context, "
+									 << charId(button_id) << ", "
+									 << bp << "_hits, "
+									 << to_string(hit_pieces.size()) << ");" << endl;
 
 				// Skip any remaining bytes
 				cur_pos = tag_body_start + button_tag_length;
@@ -8073,6 +8090,38 @@ namespace SWFRecomp
 	{
 		int diff = end - start;
 		return (u8) (start + t*diff);
+	}
+
+	MATRIX SWF::identityMatrix()
+	{
+		return { 1.0f, 1.0f, 0.0f, 0.0f, 0, 0 };
+	}
+
+	// One HIT record of a button as the drawable characters it is made of. Only
+	// sprites are replaced: by the characters of their first frame, with the
+	// matrices composed. A mask inside such a sprite neither hits nor clips.
+	void SWF::expandHitRecord(const HitPiece& rec, std::vector<HitPiece>& out, int depth)
+	{
+		auto it = hit_sprite_frames.find(rec.char_id);
+		if (it == hit_sprite_frames.end())
+		{
+			out.push_back(rec);
+			return;
+		}
+		if (depth > 16) return;
+		const MATRIX& o = rec.matrix;
+		for (auto& entry : it->second)
+		{
+			const MATRIX& i = entry.second.matrix;
+			HitPiece piece = entry.second;
+			piece.matrix.scale_x = o.scale_x * i.scale_x + o.rotateskew_1 * i.rotateskew_0;
+			piece.matrix.rotateskew_0 = o.rotateskew_0 * i.scale_x + o.scale_y * i.rotateskew_0;
+			piece.matrix.rotateskew_1 = o.scale_x * i.rotateskew_1 + o.rotateskew_1 * i.scale_y;
+			piece.matrix.scale_y = o.rotateskew_0 * i.rotateskew_1 + o.scale_y * i.scale_y;
+			piece.matrix.translate_x = (s32) lroundf(o.scale_x * i.translate_x + o.rotateskew_1 * i.translate_y) + o.translate_x;
+			piece.matrix.translate_y = (s32) lroundf(o.rotateskew_0 * i.translate_x + o.scale_y * i.translate_y) + o.translate_y;
+			expandHitRecord(piece, out, depth + 1);
+		}
 	}
 
 	void SWF::recompileMatrix(MATRIX matrix, std::stringstream& out)
@@ -9339,7 +9388,7 @@ namespace SWFRecomp
 					shape_bounds_ymax = (s32) shape_tag.fields[5].value;
 
 					// Track this char_id as a shape (SHAPE or MORPH_SHAPE) so
-					// DefineButton2 can prefer shape hit records over sprite ones.
+					// placements can tell shapes from other characters.
 					context.shape_char_ids.insert(shape_id);
 
 					// Register shape/morph/font char_id for place-before-define tracking.
@@ -9481,12 +9530,6 @@ namespace SWFRecomp
 						all_fill_styles.push_back(parseFillStyles(fill_style_count));
 					}
 					all_fill_style_counts.push_back(fill_style_count);
-
-					// Track shapes that carry at least one fill style so
-					// DefineButton2 can prefer a filled hit shape (the real
-					// clickable area) over a stroke-only one.
-					if (fill_style_count > 0)
-						context.filled_shape_char_ids.insert(shape_id);
 
 					// LINESTYLEARRAY
 					shape_tag.clearFields();

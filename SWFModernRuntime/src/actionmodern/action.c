@@ -12239,11 +12239,9 @@ static void mcFieldsMatrix(const MovieClip* mc, double* a, double* b, double* c,
 // Get local matrix (in pixels) for a MC.
 // Uses ng_getMatrixFromEntry as the base (from transform_data), then overlays any
 // AS-set fields (xscale/yscale/rotation via as_set_flags bits 4/8/16, tx/ty via bits 1/2).
-static void getLocalMatrixForMC(MovieClip* mc,
+static void getLocalMatrixForEntry(MovieClip* mc, DisplayObject* entry,
 	double* a, double* b, double* c, double* d, double* tx, double* ty)
 {
-	// Try to get base matrix from the MC's display entry (transform_data)
-	DisplayObject* entry = resolveMCDisplayEntry(mc);
 	double ba = 1.0, bb = 0.0, bc = 0.0, bd = 1.0, btx = 0.0, bty = 0.0;
 	int has_base = (entry != NULL) && ng_getMatrixFromObj(entry, &ba, &bb, &bc, &bd, &btx, &bty);
 	if (!has_base) {
@@ -12255,6 +12253,12 @@ static void getLocalMatrixForMC(MovieClip* mc,
 	if (mc->as_set_flags & 1) btx = (double)mc->x;
 	if (mc->as_set_flags & 2) bty = (double)mc->y;
 	*a = ba; *b = bb; *c = bc; *d = bd; *tx = btx; *ty = bty;
+}
+static void getLocalMatrixForMC(MovieClip* mc,
+	double* a, double* b, double* c, double* d, double* tx, double* ty)
+{
+	// Try to get base matrix from the MC's display entry (transform_data)
+	getLocalMatrixForEntry(mc, resolveMCDisplayEntry(mc), a, b, c, d, tx, ty);
 }
 
 // Makes the scale/rotation/skew fields and the exact matrix describe the matrix
@@ -30750,6 +30754,8 @@ void actionTickAvm1ChildrenUnderAvm2(SWFAppContext* app_context,
 //     their AABB: an L-shaped or ring sprite, or the level root's union box,
 //     must not claim the empty space inside it (avm2/mouse_pick_loader_avm1).
 static int mc_is_focusable_by_click(MovieClip* mc);
+int actionMCMouseInsidePick(MovieClip* mc, float mx, float my);
+static int mc_mouse_inside_box_ng(MovieClip* mc, float mx, float my);
 
 static int avm1UnderAvm2IsTimelineClip(MovieClip* mc)
 {
@@ -30766,9 +30772,7 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 	extern MovieClip* child_mc_cache[];
 	extern int child_mc_count;
 	extern int actionMCHasButtonHandlers(MovieClip*);
-	extern int actionMCMouseInsidePick(MovieClip*, float, float);
-	extern int ng_button_hit_in_dl(SWFAppContext*, DisplayObject*, size_t,
-	                               const float (*)[16], double, double);
+	extern int ng_button_hit_in_dl(SWFAppContext*, DisplayObject*, size_t, double, double);
 	extern int ng_hitTestShapeFromDL(DisplayObject*, size_t, double, double,
 	                                 double, double, double, double, double, double);
 
@@ -30785,7 +30789,7 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 			for (int j = 0; j < g_avm1u2_count; j++)
 				if (g_avm1u2[j].mc == p) { owned = 1; break; }
 		if (!owned) continue;
-		if (!actionMCMouseInsidePick(mc, x, y)) continue;
+		if (!mc_mouse_inside_box_ng(mc, x, y)) continue;
 		// Text fields take focus rather than onPress/onRelease, exactly as in
 		// actionDispatchMCPress; a selectable one is the pick target itself.
 		if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) {
@@ -30795,7 +30799,7 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 		}
 		// A timeline clip's box is not its shape: the exact walk below decides.
 		if (!avm1UnderAvm2IsTimelineClip(mc)) found = AVM1_CHILD_PICK_CONTENT;
-		if (actionMCHasButtonHandlers(mc)) return AVM1_CHILD_PICK_BUTTON;
+		if (actionMCHasButtonHandlers(mc) && actionMCMouseInsidePick(mc, x, y)) return AVM1_CHILD_PICK_BUTTON;
 	}
 	// Timeline DefineButtons (never in child_mc_cache as button-mode clips).
 	for (int j = 0; j < g_avm1u2_count; j++) {
@@ -30803,10 +30807,8 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 		if (r == NULL || r->depth == INT_MIN || r->unloaded || !r->visible) continue;
 		DisplayObject* d = (DisplayObject*) r->display_obj;
 		if (d == NULL || d->sprite_display_list == NULL) continue;
-		const float (*td)[16] = g_avm1u2[j].entry != NULL
-			? (const float (*)[16]) g_avm1u2[j].entry->transform_data_ptr : NULL;
 		if (ng_button_hit_in_dl(app_context, d->sprite_display_list,
-		                        d->sprite_max_depth, td, x * 20.0, y * 20.0))
+		                        d->sprite_max_depth, x * 20.0, y * 20.0))
 			return AVM1_CHILD_PICK_BUTTON;
 	}
 	if (found != AVM1_CHILD_PICK_MISS) return found;
@@ -30857,8 +30859,7 @@ int actionAvm1ChildMousePick(SWFAppContext* app_context, float x, float y)
 // container above the Loader must not let an AVM1 button fire).
 static void avm1UnderAvm2ClickCaret(SWFAppContext* app_context, float x, float y);
 extern int ng_update_button_states_in_level(SWFAppContext* app_context,
-	DisplayObject* dl, size_t dl_max, MovieClip* level_mc,
-	const float (*hit_td)[16]);
+	DisplayObject* dl, size_t dl_max, MovieClip* level_mc);
 
 static void avm1UnderAvm2RunButtons(SWFAppContext* app_context, int avm2_pick_is_avm1)
 {
@@ -30886,8 +30887,7 @@ static void avm1UnderAvm2RunButtons(SWFAppContext* app_context, int avm2_pick_is
 		float (*td)[16] = g_avm1u2[j].entry != NULL
 			? g_avm1u2[j].entry->transform_data_ptr : NULL;
 		if (td != NULL) g_active_transform_data = td;
-		ng_update_button_states_in_level(app_context, display_list, max_depth, r,
-		                                 (const float (*)[16]) td);
+		ng_update_button_states_in_level(app_context, display_list, max_depth, r);
 		g_active_transform_data = std;
 		d->sprite_display_list = display_list;
 		d->sprite_max_depth = max_depth;
@@ -37321,6 +37321,62 @@ static int drawingCmdStrokeHitTest(const DrawingState* ds, const HtStage* st, do
 	return hit;
 }
 
+// Does what was drawn in a clip cover the whole stage pixel (snap_px, snap_py)
+// (htSnapStagePx)? `m` is the clip's world matrix in stage px, `gate` the clip's
+// world bounds in stage px. Used by hitTest(x, y, true) and the mouse pick.
+static int drawingCoversStagePx(const DrawingState* ds, const double m[6],
+	double snap_px, double snap_py, const double gate[4])
+{
+	const double det = m[0]*m[3] - m[1]*m[2];
+	if (ds == NULL || det == 0.0) return 0;
+	const double inv = 1.0 / det;
+	// The snapped stage point in local px, for the fills.
+	const double sdx = snap_px - m[4], sdy = snap_py - m[5];
+	const double slx = (m[3]*sdx - m[2]*sdy) * inv;
+	const double sly = (-m[1]*sdx + m[0]*sdy) * inv;
+	const HtStage st = { m, snap_px, snap_py, { gate[0], gate[1], gate[2], gate[3] } };
+	// Commands without an endFill yet, tested on the command list. Ruffle
+	// Drawing::hit_test order: the pending fill (auto-closes) only when a fill
+	// style is live, then the pending stroke.
+	if (ds->cmd_count > 0) {
+		const int pf = ds->has_fill || ds->has_gradient || ds->has_bitmap_fill;
+		if (pf && drawingCmdWindingHitTestStage(ds, m, snap_px, snap_py)) return 1;
+		if (ds->has_line) {
+			const double sx = sqrt(m[0]*m[0] + m[1]*m[1]), sy = sqrt(m[2]*m[2] + m[3]*m[3]);
+			const double ws = (sx > sy) ? sx : sy;
+			const double minw = (ws > 0.0) ? 1.0 / ws : 1.0;
+			const double w = (ds->line_w > minw) ? ds->line_w : minw;
+			if (drawingCmdStrokeHitTest(ds, &st, slx, sly, 0.5 * w, pf)) return 1;
+		}
+	}
+	for (u32 p = 0; p < ds->path_count; p++) {
+		const DrawPath* path = &ds->paths[p];
+		// FP32 stage-space model (htSnapStagePx): the snapped point, the triangle
+		// quantized to 1/4 stage px, edge ties nudged down then left. A zero-area
+		// triangle (a hairline's width-0 stroke quad, a collapsed cap) never hits
+		// (gnash DrawingApiTest.as:125).
+		for (u32 v = 0; v + 5 < path->fill_vert_count * 2; v += 6)
+			if (drawingTriHitStage(&path->fill_verts[v], m[0], m[1], m[2], m[3], m[4], m[5],
+			                       snap_px, snap_py))
+				return 1;
+		// Wider than what it goes round: its outline, hole included
+		if (path->stroke_outline.pts != NULL) {
+			if (stroke_outline_contains(&path->stroke_outline, slx * 20.0 + STROKE_PICK_DX,
+			                            sly * 20.0 + STROKE_PICK_DY))
+				return 1;
+			continue;
+		}
+		if (path->has_line && path->stroke_poly != NULL && htStrokeGate(&st, path->line_width)) {
+			const HtStrokeStyle hs = { path->line_width, path->line_miter, path->line_joints,
+			                           path->line_caps, path->line_flags, path->stroke_filled };
+			if (htStrokePolyHit(&st, path->stroke_poly, path->stroke_poly_count,
+			                    path->stroke_contours, path->stroke_contour_count, &hs))
+				return 1;
+		}
+	}
+	return 0;
+}
+
 static void drawingUpdateBounds(MovieClip* mc, float x, float y)
 {
 	if (!mc->draw_has_bounds) {
@@ -39822,9 +39878,10 @@ static int mcGetOriginalBounds(MovieClip* mc, double* out_nat_w, double* out_nat
 		if (btn_dobj_fb != NULL) {
 			size_t cid = btn_dobj_fb->char_id;
 			if (cid > 0 && dictionary[cid].type == CHAR_TYPE_BUTTON) {
-				size_t hit_cid = dictionary[cid].button_hit_char_id;
+				extern int ng_getButtonHighlightBounds(size_t char_id, s32* out_xmin,
+					s32* out_xmax, s32* out_ymin, s32* out_ymax);
 				s32 hxmin, hxmax, hymin, hymax;
-				if (ng_getCharBounds(hit_cid, &hxmin, &hxmax, &hymin, &hymax)) {
+				if (ng_getButtonHighlightBounds(cid, &hxmin, &hxmax, &hymin, &hymax) > 0) {
 					*out_nat_w = (double)(hxmax - hxmin) / 20.0;
 					*out_nat_h = (double)(hymax - hymin) / 20.0;
 					return 1;
@@ -88946,71 +89003,10 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 							// Inverse-transform test point to MC's local space (twips)
 							double _hwa=1, _hwb=0, _hwc=0, _hwd=1, _hwtx=0, _hwty=0;
 							htPrevWorldMatrix(mc, &_hwa, &_hwb, &_hwc, &_hwd, &_hwtx, &_hwty);
-							double ddet = _hwa*_hwd - _hwb*_hwc;
-							if (ddet != 0.0) {
-								double dinv = 1.0 / ddet;
-								// The snapped stage point in local px, for the fills.
-								double sdx = snap_px - _hwtx, sdy = snap_py - _hwty;
-								double slx = (_hwd*sdx - _hwc*sdy) * dinv;
-								double sly = (-_hwb*sdx + _hwa*sdy) * dinv;
-								double _hm[6] = { _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty };
-								const HtStage _hst = { _hm, snap_px, snap_py,
-								                       { gxmin / 20.0, gymin / 20.0, gxmax / 20.0, gymax / 20.0 } };
-								DrawingState* _hds = (DrawingState*)mc->drawing_state;
-								// Un-finalized commands (no endFill called yet) — do a
-								// winding-number test directly on the cmd list. Mirrors
-								// Ruffle's `Drawing::hit_test` over `current_fill`
-								// (`core/src/drawing.rs:359`) and gives proper corner
-								// behavior (Flash excludes bottom-right corner via the
-								// half-open y interval), which the previous "any cmds →
-								// hit" fallback over-approximated.
-								// s25 w1-pixel-drawing PROTOTYPE: Ruffle Drawing::hit_test
-								// order: the pending fill (auto-closes) only when a fill
-								// style is live, then the pending stroke by distance.
-								if (_hds->cmd_count > 0) {
-									int _pf = _hds->has_fill || _hds->has_gradient || _hds->has_bitmap_fill;
-									if (_pf && drawingCmdWindingHitTestStage(_hds, _hm, snap_px, snap_py))
-										hit = 1;
-									if (!hit && _hds->has_line) {
-										double _sx = sqrt(_hwa*_hwa + _hwb*_hwb), _sy = sqrt(_hwc*_hwc + _hwd*_hwd);
-										double _ws = (_sx > _sy) ? _sx : _sy;
-										double _minw = (_ws > 0.0) ? 1.0 / _ws : 1.0;
-										double _w = (_hds->line_w > _minw) ? _hds->line_w : _minw;
-										hit = drawingCmdStrokeHitTest(_hds, &_hst, slx, sly, 0.5 * _w, _pf);
-									}
-								}
-								for (u32 _hdp = 0; _hdp < _hds->path_count && !hit; _hdp++) {
-									DrawPath* _hdpath = &_hds->paths[_hdp];
-									// Test fill triangles
-									for (u32 _hdv = 0; _hdv + 5 < _hdpath->fill_vert_count * 2 && !hit; _hdv += 6) {
-										float* fv = &_hdpath->fill_verts[_hdv];
-										// FP32 stage-space model (htSnapStagePx): the snapped point,
-										// the triangle quantized to 1/4 stage px, edge ties nudged
-										// down then left. Was local, closed (every edge in). A
-										// zero-area triangle (a hairline's width-0 stroke quad, a
-										// collapsed cap) never hits (s25 w2-avm1-with-scope: gnash
-										// DrawingApiTest.as:125).
-										if (drawingTriHitStage(fv, _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty,
-										                       snap_px, snap_py))
-											hit = 1;
-									}
-									// Wider than what it goes round: its outline, hole included
-									if (!hit && _hdpath->stroke_outline.pts != NULL) {
-										hit = stroke_outline_contains(&_hdpath->stroke_outline,
-										                              slx * 20.0 + STROKE_PICK_DX,
-										                              sly * 20.0 + STROKE_PICK_DY);
-										continue;
-									}
-									if (!hit && _hdpath->has_line && _hdpath->stroke_poly != NULL
-									    && htStrokeGate(&_hst, _hdpath->line_width)) {
-										const HtStrokeStyle _hss = { _hdpath->line_width, _hdpath->line_miter,
-											_hdpath->line_joints, _hdpath->line_caps, _hdpath->line_flags,
-											_hdpath->stroke_filled };
-										hit = htStrokePolyHit(&_hst, _hdpath->stroke_poly, _hdpath->stroke_poly_count,
-											_hdpath->stroke_contours, _hdpath->stroke_contour_count, &_hss);
-									}
-								}
-							}
+							const double _hm[6] = { _hwa, _hwb, _hwc, _hwd, _hwtx, _hwty };
+							const double _hgate[4] = { gxmin / 20.0, gymin / 20.0, gxmax / 20.0, gymax / 20.0 };
+							hit = drawingCoversStagePx((const DrawingState*)mc->drawing_state, _hm,
+							                           snap_px, snap_py, _hgate);
 						} else if (!hit && mc != NULL && mc->draw_has_bounds) {
 							// Fallback: bounds check if no drawing_state (shouldn't happen normally)
 							double _hwa=1, _hwb=0, _hwc=0, _hwd=1, _hwtx=0, _hwty=0;
@@ -90982,18 +90978,17 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 		DisplayObject* sdl = dobj->sprite_display_list;
 		size_t sdl_max = dobj->sprite_max_depth;
 		if (sdl_max >= dobj->sprite_dl_capacity) sdl_max = dobj->sprite_dl_capacity - 1;
-		extern size_t ng_getButtonHitCharId(size_t char_id);
+		extern int ng_getButtonHighlightBounds(size_t char_id, s32* out_xmin,
+			s32* out_xmax, s32* out_ymin, s32* out_ymax);
 		for (size_t d = 1; d <= sdl_max; d++) {
 			if (sdl[d].char_id == 0) continue;
 			s32 cxmin, cxmax, cymin, cymax;
 			if (!ng_getCharBoundsForRatio(sdl[d].char_id, sdl[d].ratio, &cxmin, &cxmax, &cymin, &cymax)) {
 				// Fallback for button characters (which have no shape bounds of
-				// their own): use their hit shape's bounds. Required so that
+				// their own): use the bounds of their hit area. Required so that
 				// sprites containing buttons (with no other graphics) get a
 				// non-empty AABB for onRollOver/onRollOut dispatch.
-				size_t hit_cid = ng_getButtonHitCharId(sdl[d].char_id);
-				if (hit_cid == 0 ||
-				    !ng_getCharBoundsForRatio(hit_cid, 0, &cxmin, &cxmax, &cymin, &cymax))
+				if (ng_getButtonHighlightBounds(sdl[d].char_id, &cxmin, &cxmax, &cymin, &cymax) <= 0)
 					continue;
 			}
 			// Character bounds are in twips; convert to pixels for the local coordinate space
@@ -91155,6 +91150,242 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 	return 1;
 }
 
+// ---------------------------------------------------------------------------
+// The mouse pick of a button-mode clip: its art, not its box. Flash picks a
+// clip with a text child on the glyphs, and the middle of an "O" is a hole
+// (from_gnash/misc-ming.all/DefineTextTest). Structure from Ruffle's
+// MovieClip::hit_test_shape: masks and invisible children never hit, a clip's
+// own mask and the masks of its display list limit it. Text fields, bitmaps and
+// videos count with their box. Everything runs under the current matrices.
+// ---------------------------------------------------------------------------
+#define PICK_SKIP_INVISIBLE 1
+#define PICK_MAX_NEST 32
+typedef struct { double x, y; int flags; } PickPoint;   // stage px
+static u32 g_pick_epoch = 0;   // MovieClip.pick_epoch: walked through a display list
+static u32 g_pick_table_epoch = 0;   // MovieClip.pick_child_epoch, pick_script_epoch (pickBegin)
+static int pickClip(MovieClip* mc, DisplayObject* dl, size_t max, const double m[6],
+	const PickPoint* pt, int nest);
+
+static int mc_is_avm1_gone_ng(MovieClip* mc);
+
+static int pickBox(const double m[6], double x0, double y0, double x1, double y1, const PickPoint* pt)
+{
+	const double det = m[0]*m[3] - m[1]*m[2];
+	if (det == 0.0) return 0;
+	const double dx = pt->x - m[4], dy = pt->y - m[5];
+	const double lx = (m[3]*dx - m[2]*dy) / det, ly = (-m[1]*dx + m[0]*dy) / det;
+	return lx >= x0 && lx <= x1 && ly >= y0 && ly <= y1;
+}
+
+// The size of a createTextField field, as mc_get_pixel_aabb_ng reads it.
+static void pickDynamicFieldSize(MovieClip* mc, double* w, double* h)
+{
+	*w = mc->width; *h = mc->height;
+	if (mc->dynamic_props == NULL) return;
+	ActionVar* wp = getProperty((ASObject*)mc->dynamic_props, "_width", 6);
+	ActionVar* hp = getProperty((ASObject*)mc->dynamic_props, "_height", 7);
+	if (wp != NULL) *w = varToDouble(wp);
+	if (hp != NULL) *h = varToDouble(hp);
+}
+
+// The clip of a display-list entry, or NULL. Reads the entry's cached clip and
+// never creates one.
+static MovieClip* pickEntryClip(DisplayObject* e, MovieClip* parent)
+{
+	if (e->instance_name == NULL) return NULL;
+	MovieClip* c = (MovieClip*) e->resolved_mc;
+	if (c != NULL && c->depth != INT_MIN && !c->name_displaced && c->parent == parent
+	    && swf_name_match(c->name, e->instance_name))
+		return c;
+	if (parent != NULL && parent->pick_child_epoch != g_pick_table_epoch) return NULL;
+	MovieClip* named = NULL;
+	for (int i = 0; i < child_mc_count; i++) {
+		c = child_mc_cache[i];
+		if (c == NULL || c->depth == INT_MIN) continue;
+		if (c->display_obj == (void*) e) return c;
+		if (named == NULL && parent != NULL && c->parent == parent && !c->name_displaced
+		    && !mc_is_avm1_gone_ng(c) && swf_name_match(c->name, e->instance_name))
+			named = c;
+	}
+	return named;
+}
+
+static int pickEntry(DisplayObject* e, MovieClip* c, const double m[6], const PickPoint* pt, int nest)
+{
+	extern int ng_hitTestShapeChar(size_t char_id, u16 ratio,
+		double ma, double mb, double mc_m, double md, double mtx, double mty,
+		double test_x, double test_y);
+	extern int ng_buttonHitAreaCovers(size_t char_id, const double m[6], double sx, double sy);
+	extern int ng_getCharBoundsForRatio(size_t char_id, u16 ratio, s32* out_xmin, s32* out_xmax, s32* out_ymin, s32* out_ymax);
+	const CharacterType type = dictionary[e->char_id].type;
+	const double tw[6] = { m[0], m[1], m[2], m[3], m[4] * 20.0, m[5] * 20.0 };
+	if (type == CHAR_TYPE_SPRITE)
+		return pickClip(c, e->sprite_display_list, e->sprite_max_depth, m, pt, nest + 1);
+	if (type == CHAR_TYPE_BUTTON) {
+		// The state on show, as Ruffle has it, or the hit area (which the box
+		// counted). No Flash capture separates the two.
+		return pickClip(c, e->sprite_display_list, e->sprite_max_depth, m, pt, nest + 1)
+		    || ng_buttonHitAreaCovers(e->char_id, tw, pt->x * 20.0, pt->y * 20.0);
+	}
+	if (type == CHAR_TYPE_SHAPE || type == CHAR_TYPE_MORPH_SHAPE || type == CHAR_TYPE_TEXT
+	    || ng_getCharTextfieldIdx(e->char_id) >= 0)
+		return ng_hitTestShapeChar(e->char_id, e->ratio, tw[0], tw[1], tw[2], tw[3], tw[4], tw[5],
+		                           pt->x * 20.0, pt->y * 20.0);
+	s32 x0, x1, y0, y1;
+	return ng_getCharBoundsForRatio(e->char_id, e->ratio, &x0, &x1, &y0, &y1)
+	    && pickBox(m, x0 / 20.0, y0 / 20.0, x1 / 20.0, y1 / 20.0, pt);
+}
+
+static int pickDisplayList(MovieClip* mc, DisplayObject* dl, size_t max, const double m[6],
+	const PickPoint* pt, int nest)
+{
+	extern size_t dictionary_capacity;
+	size_t masked_to = 0;   // entries up to this depth are behind a mask the point misses
+	for (size_t i = 1; i <= max; i++) {
+		DisplayObject* e = &dl[i];
+		if (e->char_id == 0 || e->char_id >= dictionary_capacity) continue;
+		MovieClip* c = pickEntryClip(e, mc);
+		if (c != NULL) c->pick_epoch = g_pick_epoch;
+		if (e->clip_depth == 0) {
+			if (i <= masked_to) continue;
+			if ((pt->flags & PICK_SKIP_INVISIBLE) && (e->as_hidden || (c != NULL && !c->visible))) continue;
+			if (c != NULL && (c->unloaded || mc_is_avm1_gone_ng(c) || actionAvm1IsLiveMasker(c))) continue;
+		}
+		double l[6], w[6];
+		if (c != NULL)
+			getLocalMatrixForEntry(c, e, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]);
+		else if (!ng_getMatrixFromObj(e, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]))
+			continue;
+		composeMat2D(m[0], m[1], m[2], m[3], m[4], m[5], l[0], l[1], l[2], l[3], l[4], l[5],
+		             &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+		const int hit = pickEntry(e, c, w, pt, nest);
+		if (e->clip_depth > 0)
+			masked_to = hit ? 0 : e->clip_depth;
+		else if (hit)
+			return 1;
+	}
+	return 0;
+}
+
+// One pass over the clip table notes who has children, so that the walk need not
+// search the table once for every sprite. While `held` (a loop of picks in which
+// no script runs) the notes serve until the table grows.
+static int g_pick_table_held = 0, g_pick_table_count = -1;
+
+void actionHoldPickTable(int held)
+{
+	g_pick_table_held = held;
+	g_pick_table_count = -1;
+}
+
+static void pickBegin(void)
+{
+	g_pick_epoch++;
+	if (g_pick_table_held && g_pick_table_count == child_mc_count) return;
+	g_pick_table_count = child_mc_count;
+	g_pick_table_epoch++;
+	for (int i = 0; i < child_mc_count; i++) {
+		const MovieClip* c = child_mc_cache[i];
+		if (c == NULL || c->depth == INT_MIN || c->parent == NULL) continue;
+		c->parent->pick_child_epoch = g_pick_table_epoch;
+		if (c->as_created || c->ng_textfield_idx == -2) c->parent->pick_script_epoch = g_pick_table_epoch;
+	}
+}
+
+// Clips that scripts made in `mc` and that have no entry in its display list.
+static int pickScriptChildren(MovieClip* mc, const double m[6], const PickPoint* pt, int nest)
+{
+	if (mc->pick_script_epoch != g_pick_table_epoch) return 0;
+	for (int i = 0; i < child_mc_count; i++) {
+		MovieClip* c = child_mc_cache[i];
+		if (c == NULL || c->parent != mc || c->pick_epoch == g_pick_epoch) continue;
+		if (c->depth == INT_MIN || c->unloaded || mc_is_avm1_gone_ng(c)) continue;
+		if (!c->as_created && c->ng_textfield_idx != -2) continue;
+		if ((pt->flags & PICK_SKIP_INVISIBLE) && !c->visible) continue;
+		if (actionAvm1IsLiveMasker(c)) continue;
+		double l[6], w[6];
+		getLocalMatrixForMC(c, &l[0], &l[1], &l[2], &l[3], &l[4], &l[5]);
+		composeMat2D(m[0], m[1], m[2], m[3], m[4], m[5], l[0], l[1], l[2], l[3], l[4], l[5],
+		             &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+		if (c->ng_textfield_idx == -2) {
+			double fw, fh;
+			pickDynamicFieldSize(c, &fw, &fh);
+			if (pickBox(w, 0, 0, fw, fh, pt)) return 1;
+			continue;
+		}
+		DisplayObject* dl = NULL; size_t max = 0;
+		resolveMCDisplayList(c, &dl, &max);
+		if (pickClip(c, dl, max, w, pt, nest + 1)) return 1;
+	}
+	return 0;
+}
+
+// `mc` is NULL for a sprite that has no clip of its own.
+static int pickClip(MovieClip* mc, DisplayObject* dl, size_t max, const double m[6],
+	const PickPoint* pt, int nest)
+{
+	if (nest > PICK_MAX_NEST) return 0;
+	if (mc != NULL) {
+		MovieClip* masker = htMaskOf(mc);
+		if (masker != NULL && avm1_mask_mc_live(masker) && masker != mc) {
+			double w[6];
+			DisplayObject* mdl = NULL; size_t mmax = 0;
+			getConcatMatrixForMC(masker, &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+			resolveMCDisplayList(masker, &mdl, &mmax);
+			if (!pickClip(masker, mdl, mmax, w, pt, nest + 1)) return 0;
+		}
+	}
+	if (dl == NULL && mc != NULL && mc->loaded_dl_shell != NULL) {
+		DisplayObject* shell = (DisplayObject*) mc->loaded_dl_shell;
+		dl = shell->sprite_display_list; max = shell->sprite_max_depth;
+	}
+	if (dl != NULL && pickDisplayList(mc, dl, max, m, pt, nest)) return 1;
+	if (mc == NULL) return 0;
+	if (mc->loaded_image_width > 0
+	    && pickBox(m, 0, 0, mc->loaded_image_width, mc->loaded_image_height, pt)) return 1;
+	if (mc->attached_bitmap_pixels != NULL
+	    && pickBox(m, 0, 0, mc->attached_bitmap_width, mc->attached_bitmap_height, pt)) return 1;
+	if (mc->draw_has_bounds && mc->drawing_state != NULL) {
+		double g[4] = { 0, 0, 0, 0 };
+		for (int k = 0; k < 4; k++) {
+			const double lx = (k & 1) ? mc->draw_xmax : mc->draw_xmin;
+			const double ly = (k & 2) ? mc->draw_ymax : mc->draw_ymin;
+			const double x = m[0]*lx + m[2]*ly + m[4], y = m[1]*lx + m[3]*ly + m[5];
+			if (k == 0 || x < g[0]) g[0] = x;
+			if (k == 0 || y < g[1]) g[1] = y;
+			if (k == 0 || x > g[2]) g[2] = x;
+			if (k == 0 || y > g[3]) g[3] = y;
+		}
+		if (drawingCoversStagePx((const DrawingState*) mc->drawing_state, m, pt->x, pt->y, g)) return 1;
+	}
+	return pickScriptChildren(mc, m, pt, nest);
+}
+
+// Does the clip, picked as a unit, cover stage pixel (mx, my)? A button wrapper
+// is picked on its hit area in every state, a text field on its box.
+static int mc_pick_covers_ng(MovieClip* mc, float mx, float my, int flags)
+{
+	extern int ng_buttonHitAreaCovers(size_t char_id, const double m[6], double sx, double sy);
+	if (mc == NULL || mc->unloaded) return 0;
+	if (MC_IS_TEXTFIELD(mc)) {
+		float x1, y1, x2, y2;
+		return mc_get_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)
+		    && mx >= x1 && mx <= x2 && my >= y1 && my <= y2;
+	}
+	double w[6];
+	getConcatMatrixForMC(mc, &w[0], &w[1], &w[2], &w[3], &w[4], &w[5]);
+	const DisplayObject* d = (const DisplayObject*) mc->display_obj;
+	if (mc->is_button_mc && d != NULL && d->char_id != 0) {
+		const double tw[6] = { w[0], w[1], w[2], w[3], w[4] * 20.0, w[5] * 20.0 };
+		return ng_buttonHitAreaCovers(d->char_id, tw, mx * 20.0, my * 20.0);
+	}
+	const PickPoint pt = { mx, my, flags };
+	DisplayObject* dl = NULL; size_t max = 0;
+	resolveMCDisplayList(mc, &dl, &max);
+	pickBegin();
+	return pickClip(mc, dl, max, w, &pt, 0);
+}
+
 // Read the trackAsMenu property from mc->dynamic_props.
 static int mc_get_track_as_menu_ng(MovieClip* mc)
 {
@@ -91293,8 +91524,8 @@ static void mc_call_as2_handler_ng(SWFAppContext* app_context, MovieClip* mc,
 // the walk is depth-DESCENDING (topmost first), and a clip removed by such a
 // getter is excluded from the remainder of that pick.
 //
-// Our AVM1 picking is AABB-based (mc_get_pixel_aabb_ng), so the substitution
-// is "use the hit-area clip's AABB instead of the owner's". The property is
+// The substitution is "pick on the hit-area clip instead of the owner"
+// (mc_hit_covers_ng). The property is
 // resolved once per pick into a small side table (mc_hit_area_pick_begin) that
 // every consumer in the pick then reads — a getter must not run once per
 // consumer.
@@ -91302,7 +91533,7 @@ static void mc_call_as2_handler_ng(SWFAppContext* app_context, MovieClip* mc,
 // Deliberate deviation from Ruffle, forced by the surrounding model: Ruffle
 // stops at the FIRST (topmost) hit, so a lower clip's getter never runs once a
 // higher one hits. Our rollover dispatch is not a topmost pick (every
-// AABB-containing button-mode clip fires), so the pre-pass resolves every
+// button-mode clip under the pointer fires), so the pre-pass resolves every
 // button-mode clip's hitArea. That is only observable when two clips both
 // install a side-effecting hitArea getter; the depth-descending ORDER, which is
 // what `hitarea_remove_sibling` grades, is exact.
@@ -91478,7 +91709,7 @@ static int ng_hit_order_cmp(const void* a, const void* b)
 }
 
 // Begin one mouse pick: resolve every button-mode clip's hitArea, topmost
-// first. Must run before any mc_hit_pixel_aabb_ng consumer in that pick.
+// first. Must run before any mc_hit_covers_ng consumer in that pick.
 static void mc_hit_area_pick_begin(SWFAppContext* app_context)
 {
 	extern int actionMCHasButtonHandlers(MovieClip* mc);
@@ -91523,20 +91754,20 @@ static void mc_hit_area_pick_begin(SWFAppContext* app_context)
 	}
 }
 
-// The AABB a clip picks on for this pick: its resolved hitArea clip's if it has
-// one, otherwise its own.
-static int mc_hit_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, float* y2)
+// Does this pick hit the clip: on its resolved hitArea clip if it has one,
+// otherwise on itself?
+static int mc_hit_covers_ng(MovieClip* mc, float mx, float my)
 {
 	for (int i = 0; i < s_hit_area_tbl_count; i++) {
 		if (s_hit_area_tbl[i].owner == mc) {
 			MovieClip* area = s_hit_area_tbl[i].area;
 			if (s_hit_area_tbl[i].blocked) return 0;   // masked hit area: hits nothing
 			if (area != NULL && !mc_is_avm1_gone_ng(area))
-				return mc_get_pixel_aabb_ng(area, x1, y1, x2, y2);
+				return mc_pick_covers_ng(area, mx, my, 0);   // an invisible one still hits
 			break;
 		}
 	}
-	return mc_get_pixel_aabb_ng(mc, x1, y1, x2, y2);
+	return mc_pick_covers_ng(mc, mx, my, PICK_SKIP_INVISIBLE);
 }
 
 // s27 w1-avm1-leftovers (item 1): AS-handler clips and DefineButtons share ONE
@@ -91581,10 +91812,7 @@ void actionDispatchMCPress(SWFAppContext* app_context)
 		if (mc_removed_during_pick_ng(mc)) continue;
 		if (!ng_mc_pick_visible(mc)) continue;   // invisible owner never picks
 
-		float x1, y1, x2, y2;
-		if (!mc_hit_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)) continue;
-
-		if (mx < x1 || mx > x2 || my < y1 || my > y2) continue;
+		if (mc->is_button_mc && !mc_hit_covers_ng(mc, mx, my)) continue;
 
 		mc->mc_as_pressed = 1;
 		mc->mc_mouse_inside = 1;
@@ -91611,10 +91839,7 @@ void actionDispatchMCRelease(SWFAppContext* app_context)
 			continue;
 		}
 
-		float x1, y1, x2, y2;
-		int have_bounds = mc_hit_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2);
-		int inside = have_bounds && ng_mc_pick_visible(mc) &&
-		             (mx >= x1 && mx <= x2 && my >= y1 && my <= y2);
+		int inside = ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
 
 		mc->mc_as_pressed = 0;
 
@@ -91683,10 +91908,16 @@ int actionMCHasButtonHandlers(MovieClip* mc)
 	return 0;
 }
 
-// Whether the mouse (in pixel coords) is inside the MC's pixel AABB.
+// Whether the mouse (in pixel coords) is on the clip's art.
 // Used by ng_update_button_states to decide whether a button-mode sprite
 // catches the current hover.
 int actionMCMouseInsidePick(MovieClip* mc, float mx, float my)
+{
+	return mc_pick_covers_ng(mc, mx, my, PICK_SKIP_INVISIBLE);
+}
+
+// Whether the mouse (in pixel coords) is inside the clip's box.
+static int mc_mouse_inside_box_ng(MovieClip* mc, float mx, float my)
 {
 	float x1, y1, x2, y2;
 	if (!mc_get_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)) return 0;
@@ -91749,17 +91980,17 @@ static int ng_roll_pick_order_cmp(MovieClip* a, MovieClip* b)
 static MovieClip* ng_roll_pick_topmost(float mx, float my)
 {
 	MovieClip* picked = NULL;
+	actionHoldPickTable(1);
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (!ng_roll_pick_candidate(mc)) continue;
 		if (mc_removed_during_pick_ng(mc) || mc_is_avm1_gone_ng(mc)) continue;
 		if (!ng_mc_pick_visible(mc)) continue;
-		float x1, y1, x2, y2;
-		if (!mc_hit_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)) continue;
-		if (mx < x1 || mx > x2 || my < y1 || my > y2) continue;
-		if (picked == NULL || ng_roll_pick_order_cmp(mc, picked) > 0)
-			picked = mc;
+		// The order test is cheap, the hit test is not: it goes last.
+		if (picked != NULL && ng_roll_pick_order_cmp(mc, picked) <= 0) continue;
+		if (mc_hit_covers_ng(mc, mx, my)) picked = mc;
 	}
+	actionHoldPickTable(0);
 	return picked;
 }
 
@@ -91791,10 +92022,11 @@ void actionDispatchMCMouseMove(SWFAppContext* app_context)
 		// Removed mid-pick by another clip's hitArea getter — no events for it.
 		if (mc_removed_during_pick_ng(mc)) continue;
 
+		const int roll_candidate = ng_roll_pick_candidate(mc);
 		float x1, y1, x2, y2;
-		if (!mc_hit_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)) {
+		// A clip without handlers of its own keeps the box.
+		if (!roll_candidate && !mc->is_button_mc && !mc_get_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2))
 			continue;
-		}
 
 		// Skip this MC if a button-mode ancestor is currently catching the
 		// mouse (Ruffle's mouse_pick_avm1 returns the topmost button-mode MC,
@@ -91807,10 +92039,14 @@ void actionDispatchMCMouseMove(SWFAppContext* app_context)
 		// gate). Modelled as "not inside" rather than a `continue` so a clip
 		// hidden while hovered still gets its RollOut, exactly as Ruffle's
 		// previous-picked vs current-picked derivation would produce.
-		int now_inside = ng_mc_pick_visible(mc) &&
-		                 (mx >= x1 && mx <= x2 && my >= y1 && my <= y2);
-		if (ng_roll_pick_candidate(mc))
+		int now_inside;
+		if (roll_candidate)
 			now_inside = (mc == roll_picked);
+		else if (mc->is_button_mc)
+			now_inside = ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
+		else
+			now_inside = ng_mc_pick_visible(mc) &&
+			             (mx >= x1 && mx <= x2 && my >= y1 && my <= y2);
 		mc->mc_mouse_inside = (u8)now_inside;
 
 		if (!was_inside && now_inside) {
@@ -93152,16 +93388,12 @@ void actionEndVirtualHoverOnMouse(SWFAppContext* app_context)
 	// If the mouse is still over the Tab-hovered MC, no rollOut fires —
 	// the virtual hover silently transitions to a real mouse hover.
 	// Matches Ruffle: old hovered == new hovered → no events.
-	float x1, y1, x2, y2;
-	if (mc_get_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)) {
-		float mx = app_context->mouse.stage_x / 20.0f;
-		float my = app_context->mouse.stage_y / 20.0f;
-		if (mx >= x1 && mx <= x2 && my >= y1 && my <= y2) {
-			// Mouse is over the MC — transition to real hover, no events
-			g_tab_hovered_mc = NULL;
-			g_mouse_hovered_mc = mc;
-			return;
-		}
+	if (mc_pick_covers_ng(mc, app_context->mouse.stage_x / 20.0f,
+	                      app_context->mouse.stage_y / 20.0f, PICK_SKIP_INVISIBLE)) {
+		// Mouse is over the MC — transition to real hover, no events
+		g_tab_hovered_mc = NULL;
+		g_mouse_hovered_mc = mc;
+		return;
 	}
 	g_tab_hovered_mc = NULL;
 	// Fire DoAction rollOut (overUpToIdle = 0x0002)

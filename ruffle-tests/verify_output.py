@@ -2322,6 +2322,8 @@ def generate_child_movie_file(child_swf_name, child_recomp_dir, build_dir, swf_f
             lines.append(f"extern frame_func {prefix}_{m.group(1)}[];")
         for m in re.finditer(r'^ButtonAction\s+(button_\d+_actions)\s*\[\]', tag_main_text, re.MULTILINE):
             lines.append(f"extern ButtonAction {prefix}_{m.group(1)}[];")
+        for m in re.finditer(r'^ButtonHitRecord\s+(button_\d+_hits)\s*\[\]', tag_main_text, re.MULTILINE):
+            lines.append(f"extern ButtonHitRecord {prefix}_{m.group(1)}[];")
         for m in re.finditer(r'^ClipAction\s+(clip_actions_\d+)\s*\[\]', tag_main_text, re.MULTILINE):
             lines.append(f"extern ClipAction {prefix}_{m.group(1)}[];")
     # Forward declarations for any draws.c arrays referenced from tagMain.

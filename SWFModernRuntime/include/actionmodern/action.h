@@ -218,6 +218,9 @@ struct MovieClip {
 	u8 sr_read, sr_stale;
 	double sr_xscale, sr_yscale, sr_rotation, sr_skew;
 	u32 mask_seq;          // order of the setMask call that set mask_mc (htMaskSuperseded)
+	u32 pick_epoch;   // action.c mouse pick: last pick that met this clip in a display list
+	u32 pick_child_epoch;    // ... last pick that found a clip with this one as parent
+	u32 pick_script_epoch;   // ... and one that a script made
 };
 
 static inline int mc_same_number(double a, double b)
