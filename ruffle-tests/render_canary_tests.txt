@@ -1100,3 +1100,14 @@ regression/lowq_scaled_strokes_1_5x                 # 1.5x, half-px bounds      
 # tier=1
 regression/avm1_morph_ties_high                     # interpolated edges, HIGH     1 cmp
 visual/cache_as_bitmap/morph                        # interpolated colour, LOW     1 cmp
+# s33 w3-morph-scan, second delivery: both ends of a morph round to device units before they are interpolated (morph_paths.h MorphGrid).
+# tier=1
+regression/avm1_morph_ties_low                      # exact, LOW                    1 cmp
+regression/avm1_morph_shapes_high                   # edges, strokes, HIGH          1 cmp
+regression/avm1_morph_shapes_low                    # edges, strokes, LOW           1 cmp
+regression/avm1_morph_paints_high                   # ramps and bitmaps, HIGH       1 cmp
+regression/avm1_morph_paints_low                    # ramps and bitmaps, LOW        1 cmp
+regression/avm2_morph_paints_high                   # the same, AVM2                1 cmp
+regression/avm2_morph_paints_low                    # the same, AVM2                1 cmp
+regression/avm1_morph_masks_high                    # root clip mask, HIGH          1 cmp
+regression/avm1_morph_masks_low                     # root clip mask, LOW           1 cmp

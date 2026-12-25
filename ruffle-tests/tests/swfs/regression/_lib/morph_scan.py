@@ -23,9 +23,9 @@ masks          the same morphs as clip masks on the root; one has a stroke, whic
 ties           squares whose left and top edge end up 50 + k twips from the origin,
                k = -3 .. 3 from left to right: 50 is a tie at LOW. Rows: the ratios 1/3,
                1/2, 2/3 with the contour starting at the upper left corner, then the same
-               three with it starting at the lower right one. avm{1,2}_child_shapes_low
-               has a MoveTo at such a tie that Flash rounds up, and a LineTo that it
-               rounds to even.
+               three with it starting at the lower right one. Flash rounds both ends to
+               whole px before it interpolates (morph_paths.h MorphGrid), so the row of
+               the ratio 1/2 is at 3 px throughout.
 """
 import struct
 import sys

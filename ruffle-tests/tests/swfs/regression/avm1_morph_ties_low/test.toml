@@ -1,4 +1,9 @@
 num_ticks = 2
 
+[image_comparisons.output]
+# Golden: Flash Player 32 (Linux, direct_shot.py), 2026-12-25. Exact.
+tolerance = 0
+max_outliers = 0
+
 [player_options]
 with_renderer = { optional = false, quality = "low" }

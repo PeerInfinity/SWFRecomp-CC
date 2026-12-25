@@ -6227,6 +6227,15 @@ static int lqs_y0, lqs_y1, lqs_x0, lqs_x1;   // clip, device px
 static int lqs_fail;
 static int lqs_strip;   // height of one of Flash's 16 strips, see lqs_bent
 static int lqs_high;    // 1 = the rows are the quarter rows of HIGH, see lqs_bent
+// 1 = the paths are those of ONE morph shape. Its fills lie beside each other, none over
+// another (hqs_scan_path).
+// 2 = also: the slope of a line is cut to 16.16 and a crossing at exactly half a unit goes
+// up, not to the even unit. Flash Player 32 draws the morphs of regression/avm1_morph_*
+// and avm1_child_shapes_low (SWF 8) that way (585 channels off without both, 45 with),
+// those of avm2_morph_paints_low and avm2_child_shapes_low (SWF 15) as plain shapes. Why is
+// not known: plain shapes of avm1_child_shapes_* gain from it too, those of
+// lowq_stroke_probe and avm1_stroke_turned_curves (SWF 8) do not.
+static int lqs_morph = 0;
 
 static int lowq_scan_opt(const char* name, int dflt)
 {
@@ -6286,7 +6295,7 @@ static void lqs_add(int r, double x, int w)
 	int q = (int) x;
 	if (x < q) q--;
 	const double d = x - q;
-	if (fabs(d - 0.5) < 1e-7) q += g_swf_version > 5 ? q & 1 : 1;
+	if (fabs(d - 0.5) < 1e-7) q += lqs_morph == 2 ? d >= 0.5 : g_swf_version > 5 ? q & 1 : 1;
 	else q += d > 0.5;
 	if (q < lqs_x0) q = lqs_x0;
 	if (q > lqs_x1) q = lqs_x1;
@@ -6304,7 +6313,8 @@ static void lqs_line(double x0, double y0, double x1, double y1, int w)
 	}
 	const int end = (int) ceil(y1 < lqs_y1 ? y1 : (double) lqs_y1);
 	if (!(y1 > y0) || y0 >= end) return;
-	const double sl = y1 - y0 > 1e-9 ? (x1 - x0) / (y1 - y0) : 0.0;
+	double sl = y1 - y0 > 1e-9 ? (x1 - x0) / (y1 - y0) : 0.0;
+	if (lqs_morph == 2) sl = trunc(sl * 65536.0) / 65536.0;
 	int r = (int) ceil(y0);
 	if (r < lqs_y0) r = lqs_y0;
 	for (; r < end; r++) lqs_add(r, x0 + sl * (r - y0), w);
@@ -9026,7 +9036,6 @@ static HqsPath* hqs_paths = NULL;
 static size_t hqs_path_cap = 0;
 
 // Scans path i of the waiting object into hqs_items[i].
-static int hqs_apart = 0;   // the paths are the fills of ONE shape: none lies over another (morphs)
 static int hqs_scan_path(const WebGPURenderContext* ctx, u32 i)
 {
 	const HqsPath* p = &hqs_paths[i];
@@ -9039,7 +9048,7 @@ static int hqs_scan_path(const WebGPURenderContext* ctx, u32 i)
 		hqs_begin(ctx);
 		if (!lqs_path(p->path, p->n, -1, 0, g_hqs.k) || !hqs_fill(p->nonzero)) return 0;
 	}
-	hqs_items[i] = hqs_item(ctx, p->sx, p->sy, g_hqs.cxform_id, p->stroke || !hqs_apart);
+	hqs_items[i] = hqs_item(ctx, p->sx, p->sy, g_hqs.cxform_id, p->stroke || !lqs_morph);
 	hqs_paths[i].done = 1;
 	return 1;
 }
@@ -9433,7 +9442,7 @@ static int hqs_dynamic(WebGPURenderContext* ctx, size_t offset, size_t num_verts
 		memcpy(g_hqs.k, k, sizeof(k));
 	}
 	uint64_t h[2] = { 5, 6 };
-	const u32 what[5] = { p.n, p.style, (u32) p.stroke, (u32) p.nonzero, (u32) p.hinted | (u32) hqs_apart << 1 };
+	const u32 what[5] = { p.n, p.style, (u32) p.stroke, (u32) p.nonzero, (u32) p.hinted | (u32) lqs_morph << 1 };
 	hqs_hash(h, what, sizeof(what));
 	hqs_hash(h, &p.w_px, sizeof(p.w_px));
 	hqs_hash(h, path, (size_t) p.n * sizeof(*path));
@@ -11692,6 +11701,9 @@ static void morph_draw_gradient(WebGPURenderContext* ctx, const float* xy, u32 n
 	                                 ramp, fwd, transform_id, cxform_id);
 }
 
+// Flash does not cut the mitres of a morph at the limit the line style names: with a
+// limit of 3 it draws one that is 3.8 long (regression/avm1_morph_shapes_*, row 4).
+#define MORPH_NO_MITER_LIMIT 0xFFFF0000u
 int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, const u32* start, const float* end,
                                    u32 ratio, u32 transform_id, u32 cxform_id)
 {
@@ -11704,6 +11716,12 @@ int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, co
 	if (!hqs_on()) return 0;
 #endif
 	if ((runs = morph_scan_find(vert, &m)) == 0) return 0;
+	double k[7], scale;
+	if (!stroke_device_affine(ctx, transform_id, k, &scale)) return 0;
+	const double unit = MSAA_SAMPLES == 1 ? 1.0 : 4.0;
+	MorphGrid g = { { unit * k[0], unit * k[1], unit * k[3], unit * k[4] }, 0.0 };
+	g.det = g.k[0] * g.k[3] - g.k[1] * g.k[2];
+	if (!(fabs(g.det) > 1e-12)) return 0;
 	for (u32 i = 0; i < runs; i++) paints += m.paint[m.runs[i][5]] != 0;
 	if (ctx->dynamic_gradient_used + paints > ctx->dynamic_gradient_capacity
 	    || ctx->dynamic_rect_count + runs > MAX_DYNAMIC_RECTS
@@ -11714,12 +11732,11 @@ int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, co
 	for (u32 i = 0; ok && i < runs; i++)
 	{
 		const u32* d = m.runs[i];
-		ok = morph_run_path(m.paths + d[2], d[3], d[4] >> 31, (int) (d[4] & 0x3FFFFFFFu), ratio, &path[i]);
+		ok = morph_run_path(m.paths + d[2], d[3], d[4] >> 31, (int) (d[4] & 0x3FFFFFFFu), ratio, &g, &path[i]);
 	}
 	if (ok) render_webgpu_hq_group(ctx, 1);
-#if MSAA_SAMPLES != 1
-	hqs_apart = 1;
-#endif
+	extern int g_swf_version;
+	lqs_morph = g_swf_version < 9 ? 2 : 1;
 	for (u32 i = 0; ok && i < runs; i++)
 	{
 		const u32* d = m.runs[i];
@@ -11730,7 +11747,7 @@ int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, co
 		const u32 count = morph_run_soup(&m, d, vert, n, start, end, ratio, xy);
 		if (stroke)
 			render_webgpu_lowq_stroke_path(ctx, (const float (*)[3]) path[i].v, path[i].n,
-			                               morph_lerp(d[6] & 0xFFFFu, d[6] >> 16, ratio), d[8], d[7], count);
+			                               morph_lerp(d[6] & 0xFFFFu, d[6] >> 16, ratio), d[8], d[7] | MORPH_NO_MITER_LIMIT, count);
 		else render_webgpu_lowq_fill_path(ctx, (const float (*)[3]) path[i].v, path[i].n, (d[4] >> 30) & 1u, count);
 		if (p[0] == 0)
 		{
@@ -11748,9 +11765,7 @@ int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, co
 		}
 	}
 	if (ok) render_webgpu_hq_group(ctx, 0);
-#if MSAA_SAMPLES != 1
-	hqs_apart = 0;
-#endif
+	lqs_morph = 0;
 	for (u32 i = 0; path != NULL && i < runs; i++) free(path[i].v);
 	free(path);
 	free(xy);

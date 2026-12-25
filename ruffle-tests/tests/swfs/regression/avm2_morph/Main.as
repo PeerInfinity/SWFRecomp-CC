@@ -12,9 +12,8 @@ package {
 	//   - ratio 0.5 (mid band, edge x=70): x=60 inside / x=80 outside (position
 	//     interpolation); x=30 fill = the RED->BLUE midpoint colour.
 	//   - ratio 1   (bottom band, edge x=90): fill = pure END = blue; x=80 inside.
-	// Endpoints are exact by construction; the expected midpoint values come from
-	// a Ruffle --graphics gl run of THIS swf (see output.txt) — CPU == GPU ==
-	// Ruffle.
+	// Endpoints are exact by construction; the midpoint is 800080 in Flash Player 32
+	// (output.txt is its trace; Ruffle, which cuts, says 7f007f).
 	public class Main extends MovieClip {
 		public function Main() {
 			trace("morph children=" + this.numChildren

@@ -8,8 +8,42 @@
 #include <string.h>
 #include <morph_lerp.h>
 
+// How Flash Player 32 places a point (regression/avm1_morph_ties_low, avm1_morph_shapes_*):
+// BOTH ends go through the object's matrix (without its translation) and round to whole
+// device units, 1 px at LOW and 1/4 px at HIGH, ties to even; what lies between them is
+// interpolated in those units and rounded half up. So left edges at 0.85 and 3.85 px meet
+// at 3 px at the ratio 1/2 (1 and 4, 2.5), not at 2.35. A line that is a curve at the
+// other end gets the midpoint of its two rounded points, rounded down.
+// k = that matrix in device units, x = k[0] x + k[1] y, y = k[2] x + k[3] y. The points are
+// handed on in the object's own space, where the scan finds the same whole units again.
+typedef struct { double k[4], det; } MorphGrid;
+
 typedef struct { float (*v)[3]; unsigned n; } MorphPath;
 typedef struct { unsigned from, to; int back, used; } MorphPiece;   // rows of the scratch list
+
+static double morph_rhe(double v)
+{
+	const double f = floor(v), d = v - f;
+	if (fabs(d - 0.5) < 1.0 / 1024.0) return fmod(f, 2.0) == 0.0 ? f : f + 1.0;
+	return floor(v + 0.5);
+}
+
+static void morph_unit(const MorphGrid* g, const float* p, double q[2])
+{
+	q[0] = morph_rhe(g->k[0] * p[0] + g->k[1] * p[1]);
+	q[1] = morph_rhe(g->k[2] * p[0] + g->k[3] * p[1]);
+}
+
+// One end of a row's point. `pen` = that end of the point before; `next` = of the one after a control point.
+static void morph_end_unit(const MorphGrid* g, const float* pen, const float* p, const float* next, double q[2])
+{
+	morph_unit(g, p, q);
+	if (next == NULL || p[0] != 0.5f * (pen[0] + next[0]) || p[1] != 0.5f * (pen[1] + next[1])) return;
+	double a[2], b[2];
+	morph_unit(g, pen, a);
+	morph_unit(g, next, b);
+	q[0] = floor(0.5 * (a[0] + b[0])); q[1] = floor(0.5 * (a[1] + b[1]));
+}
 
 static void morph_path_put(MorphPath* p, float cmd, const float* at)
 {
@@ -20,12 +54,14 @@ static void morph_path_put(MorphPath* p, float cmd, const float* at)
 // The edges that `id` paints, cut at each style change: every piece is a MoveTo and
 // the edges after it. `stroke`: id is a line style, else a fill style, and
 // `back` says that the fill is on the FillStyle0 side only.
-static unsigned morph_pieces(const float (*rows)[3], unsigned n, int stroke, int id, unsigned ratio,
+static unsigned morph_pieces(const float (*rows)[3], unsigned n, int stroke, int id, unsigned ratio, const MorphGrid* g,
                              MorphPath* out, MorphPiece* piece)
 {
 	int f0 = 0, f1 = 0, line = 0, open = 0;
 	unsigned pieces = 0;
 	float pen[2] = { 0.0f, 0.0f };
+	const float zero[3] = { 0.0f, 0.0f, 0.0f };
+	const float* pen0 = zero; const float* pen1 = zero;   // the same point at both ends
 	for (unsigned i = 0; i < n; i++)
 	{
 		const float cmd = rows[i][0];
@@ -34,7 +70,13 @@ static unsigned morph_pieces(const float (*rows)[3], unsigned n, int stroke, int
 		if (cmd == 1.5f) { line = (int) rows[i][1]; if (stroke) open = 0; continue; }
 		if (cmd == 9.0f) continue;
 		const float* e = i + 1 < n && rows[i + 1][0] == 9.0f ? rows[i + 1] : rows[i];
-		const float at[2] = { (float) morph_lerp(rows[i][1], e[1], ratio), (float) morph_lerp(rows[i][2], e[2], ratio) };
+		const float* next = NULL; const float* next_end = NULL;
+		if (cmd == 3.0f && i + 3 < n && rows[i + 2][0] == 4.0f && rows[i + 3][0] == 9.0f) { next = rows[i + 2]; next_end = rows[i + 3]; }
+		double q0[2], q1[2];
+		morph_end_unit(g, pen0 + 1, rows[i] + 1, next ? next + 1 : NULL, q0);
+		morph_end_unit(g, pen1 + 1, e + 1, next ? next_end + 1 : NULL, q1);
+		const double qx = morph_lerp(q0[0], q1[0], ratio), qy = morph_lerp(q0[1], q1[1], ratio);
+		const float at[2] = { (float) ((g->k[3] * qx - g->k[1] * qy) / g->det), (float) ((g->k[0] * qy - g->k[2] * qx) / g->det) };
 		if (cmd != 5.0f && (stroke ? line == id : (f0 == id) != (f1 == id)))
 		{
 			if (!open)
@@ -50,7 +92,7 @@ static unsigned morph_pieces(const float (*rows)[3], unsigned n, int stroke, int
 			piece[pieces - 1].to = out->n;
 		}
 		if (cmd == 5.0f) open = 0;
-		if (cmd != 3.0f) { pen[0] = at[0]; pen[1] = at[1]; }
+		if (cmd != 3.0f) { pen[0] = at[0]; pen[1] = at[1]; pen0 = rows[i]; pen1 = e; }
 	}
 	return pieces;
 }
@@ -120,7 +162,7 @@ static void morph_stroke_contours(const MorphPath* from, const MorphPiece* piece
 }
 
 // The path of one fill or line style. 0 = no memory. The caller frees out->v.
-static int morph_run_path(const float (*rows)[3], unsigned n, int stroke, int id, unsigned ratio, MorphPath* out)
+static int morph_run_path(const float (*rows)[3], unsigned n, int stroke, int id, unsigned ratio, const MorphGrid* g, MorphPath* out)
 {
 	MorphPath cut = { malloc((2 * (size_t) n + 2) * sizeof(*cut.v)), 0 };
 	MorphPiece* piece = malloc(((size_t) n + 1) * sizeof(*piece));
@@ -129,7 +171,7 @@ static int morph_run_path(const float (*rows)[3], unsigned n, int stroke, int id
 	const int ok = cut.v != NULL && piece != NULL && out->v != NULL;
 	if (ok)
 	{
-		const unsigned pieces = morph_pieces(rows, n, stroke, id, ratio, &cut, piece);
+		const unsigned pieces = morph_pieces(rows, n, stroke, id, ratio, g, &cut, piece);
 		if (stroke) morph_stroke_contours(&cut, piece, pieces, out);
 		else morph_fill_contours(&cut, piece, pieces, out);
 	}
@@ -139,10 +181,12 @@ static int morph_run_path(const float (*rows)[3], unsigned n, int stroke, int id
 	return ok;
 }
 
-// A matrix a, b, c, d (16.16), tx, ty of morph_paint_data.
+// A matrix a, b, c, d (16.16), tx, ty (twips) of morph_paint_data. Unlike the rest it is NOT
+// rounded, and at the ratio 65535 it is 1/65536 short of its end: a row of
+// regression/avm1_morph_paints_low is then exact, else up to 2 levels off.
 static void morph_matrix(const int* start, const int* end, unsigned ratio, double m[6])
 {
-	for (int i = 0; i < 6; i++) m[i] = morph_lerp(start[i], end[i], ratio) / (i < 4 ? 65536.0 : 1.0);
+	for (int i = 0; i < 6; i++) m[i] = (start[i] + ((double) end[i] - start[i]) * (ratio / 65536.0)) / (i < 4 ? 65536.0 : 1.0);
 }
 
 static void morph_color(int start, int end, unsigned ratio, unsigned char out[4])

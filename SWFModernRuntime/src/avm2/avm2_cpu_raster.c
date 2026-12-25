@@ -22,6 +22,7 @@
 // Flash's brute-forced table) round-trips exactly. We do NOT use action.c's
 // premultiplyAlpha.
 
+#include <morph_lerp.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <limits.h>
@@ -1381,18 +1382,15 @@ void avm2_cpu_raster_morph(uint32_t* buf, int W, int H, int transparent,
 			dY[k] = (wb * sx + wd * sy + wty) / 20.0;
 		}
 
-		// Ruffle lerp_color: (a*start + b*end) as u8 — TRUNCATION, per channel.
-		// color_data / morph_end_color_data hold the u8 SWF colour / 255.
+		// color_data / morph_end_color_data hold the u8 SWF colour / 255. Rounded, as on
+		// the stage (morph_lerp.h; Flash Player 32 traces 800080 in regression/avm2_morph).
+		const unsigned r16 = (unsigned) (ratio * 65535.0 + 0.5);
 		uint32_t sid = style_index & 0xFFFFu;
 		uint32_t eid = (style_index >> 16) & 0xFFFFu;
-		uint32_t sr = f2b(cd[sid][0]), er = f2b(mecd[eid][0]);
-		uint32_t sg = f2b(cd[sid][1]), eg = f2b(mecd[eid][1]);
-		uint32_t sb = f2b(cd[sid][2]), eb = f2b(mecd[eid][2]);
-		uint32_t sa = f2b(cd[sid][3]), ea = f2b(mecd[eid][3]);
-		uint32_t cr = (uint32_t) (a_w * sr + b_w * er);
-		uint32_t cg = (uint32_t) (a_w * sg + b_w * eg);
-		uint32_t cb = (uint32_t) (a_w * sb + b_w * eb);
-		uint32_t ca = (uint32_t) (a_w * sa + b_w * ea);
+		uint32_t cr = (uint32_t) morph_lerp(f2b(cd[sid][0]), f2b(mecd[eid][0]), r16);
+		uint32_t cg = (uint32_t) morph_lerp(f2b(cd[sid][1]), f2b(mecd[eid][1]), r16);
+		uint32_t cb = (uint32_t) morph_lerp(f2b(cd[sid][2]), f2b(mecd[eid][2]), r16);
+		uint32_t ca = (uint32_t) morph_lerp(f2b(cd[sid][3]), f2b(mecd[eid][3]), r16);
 		// node_alpha scales the (straight) alpha, matching the solid shape path.
 		uint32_t a_out = f2b((double) ca / 255.0 * node_alpha);
 

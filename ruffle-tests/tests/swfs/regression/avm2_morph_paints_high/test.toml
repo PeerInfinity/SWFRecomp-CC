@@ -1,4 +1,10 @@
 num_ticks = 2
 
+[image_comparisons.output]
+# Golden: Flash Player 32 (Linux, direct_shot.py), 2026-12-25. The budget is the distance on that day:
+# bitmap fills, up to 21 levels, also at the ratio 0: not the morph. Lower it when it gets closer.
+tolerance = 2
+max_outliers = 11545
+
 [player_options]
 with_renderer = { optional = false, quality = "high" }
