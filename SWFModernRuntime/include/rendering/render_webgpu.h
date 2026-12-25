@@ -39,6 +39,7 @@ typedef struct BitmapPool
 	u32 levels;      // mip levels allocated (1 = no mips)
 	BitmapLayer* kept;   // dynamic: one entry per layer
 	u32 next;            // dynamic: no layer before it is free and keeps nothing
+	u32 found;           // dynamic: the kept layer used last
 } BitmapPool;
 #define BITMAP_STATIC_POOLS 8
 #define BITMAP_DYNAMIC_POOLS 4
@@ -297,31 +298,15 @@ typedef struct WebGPURenderContext
 	// wgpuQueueWriteBuffer per shape — hundreds per frame, and the per-call
 	// marshalling overhead dominated browser frame CPU (writeBuffer was ~88% on the
 	// Minesweeper difficulty screen). Instead, draws now memcpy into these CPU
-	// arrays and render_webgpu_close_pass flushes each as a SINGLE writeBuffer of
-	// the used range. Same bytes, same offsets → pixel-identical output.
+	// arrays and render_webgpu_close_pass sends the blocks that changed (up_* in
+	// render_webgpu.c): what the arrays hold is what the GPU has, frame after frame.
 	u32* dyn_vtx_staging;       // [MAX_DYNAMIC_VERTICES * 4] u32 (mirror of dynamic vertex region)
 	float* dyn_color_staging;   // [MAX_DYNAMIC_RECTS * 4] float (mirror of dynamic color region)
 
-	// Retained-mode upload skip (browser only). Exact CPU copy of the LAST data
-	// uploaded to the dynamic vertex/color regions; render_webgpu_close_pass skips
-	// the writeBuffer when this frame's staging is byte-identical (the GPU buffer
-	// still holds the retained data → pixel-identical, zero re-upload). NULL in
-	// native/OFFSCREEN builds, where the skip is disabled (always upload).
-	u32* prev_dyn_vtx;          // [MAX_DYNAMIC_VERTICES * 4] u32, or NULL
-	float* prev_dyn_color;      // [MAX_DYNAMIC_RECTS * 4] float, or NULL
-	u32 prev_dyn_vtx_used;      // vertex count of the last upload (0 = none/invalid)
-	u32 prev_dyn_rect_count;    // color slot count of the last upload (0 = none/invalid)
-
-	// Retained-mode transform-upload skip (browser only). compose_children
-	// recomputes and re-uploads EVERY transform slot via render_webgpu_write_transform
-	// each frame; a static screen re-uploads ~hundreds of byte-identical 64-byte
-	// matrices (each a separate wgpuQueueWriteBuffer that serializes against present
-	// on a software backend). xform_mirror holds the last bytes written to each
-	// xform_buffer slot; write_transform skips the upload when the slot is unchanged.
-	// Invariant: xform_mirror_valid[i] != 0  =>  GPU xform_buffer slot i == xform_mirror[i].
-	// NULL in native/OFFSCREEN (skip disabled → graphics-native suite bit-for-bit).
+	// Browser only (NULL in native builds): the CPU copy of xform_buffer, and which
+	// slots a frame has composed. tag.c entry_world_matrix reads them.
 	float* xform_mirror;        // [xform_slot_count * 16] float, or NULL
-	u8* xform_mirror_valid;     // [xform_slot_count] u8 (0 = unknown/never written), or NULL
+	u8* xform_mirror_valid;     // [xform_slot_count] u8 (0 = never written), or NULL
 
 	// Dynamic gradient rendering (Drawing API beginGradientFill/lineGradientStyle)
 	u32 static_gradient_count;   // number of gradients from recompiler (static)

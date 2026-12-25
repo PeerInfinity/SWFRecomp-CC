@@ -192,6 +192,13 @@ static void hashIndexOnInsert(ASObject* obj, u32 slot)
 	}
 }
 
+static u32 proto_name_hash(void)
+{
+	static u32 h = 0;
+	if (h == 0) h = name_fold_hash("__proto__", 9);
+	return h;
+}
+
 // Core property lookup. Returns the slot index of the matching property or
 // PROP_HASH_EMPTY. `qhash` must be name_fold_hash(name, name_length). Uses the
 // hash index when present, else a hash-gated linear scan.
@@ -818,7 +825,18 @@ bool hasPropertyRaw(ASObject* obj, const char* name, u32 name_length)
 	return findPropertyRaw(obj, name, name_length) != NULL;
 }
 
+u32 propertyNameHash(const char* name, u32 name_length)
+{
+	return name_fold_hash(name, name_length);
+}
+
 ActionVar* getProperty(ASObject* obj, const char* name, u32 name_length)
+{
+	if (obj == NULL || name == NULL) return NULL;
+	return getPropertyHashed(obj, name, name_length, name_fold_hash(name, name_length));
+}
+
+ActionVar* getPropertyHashed(ASObject* obj, const char* name, u32 name_length, u32 name_hash)
 {
 	if (obj == NULL || name == NULL)
 	{
@@ -832,7 +850,7 @@ ActionVar* getProperty(ASObject* obj, const char* name, u32 name_length)
 		return NULL;
 	}
 
-	u32 s = findPropertySlot(obj, name, name_length, name_fold_hash(name, name_length));
+	u32 s = findPropertySlot(obj, name, name_length, name_hash);
 	if (s == PROP_HASH_EMPTY)
 		return NULL;  // Property not found
 	// Check version-based hiding (ASSetPropFlags)
@@ -865,7 +883,7 @@ ActionVar* getPropertyWithPrototype(ASObject* obj, const char* name, u32 name_le
 	int max_depth = 256;  // Prevent infinite loops in deep prototype chains
 	int depth = 0;
 	u32 qhash = name_fold_hash(name, name_length);   // hashed once for the whole walk
-	u32 proto_h = name_fold_hash("__proto__", 9);
+	const u32 proto_h = proto_name_hash();
 
 	while (current != NULL && depth < max_depth)
 	{
@@ -930,7 +948,7 @@ ASProperty* findPropertyStructWithPrototype(ASObject* obj, const char* name, u32
 	int max_depth = 256;
 	int depth = 0;
 	u32 qhash = name_fold_hash(name, name_length);   // hashed once for the whole walk
-	u32 proto_h = name_fold_hash("__proto__", 9);
+	const u32 proto_h = proto_name_hash();
 
 	while (current != NULL && depth < max_depth)
 	{

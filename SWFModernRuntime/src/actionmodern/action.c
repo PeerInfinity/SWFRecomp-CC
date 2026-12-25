@@ -35943,7 +35943,7 @@ static int tf_nested_anchor_depth(MovieClip* mc, int swf_max_depth)
 // root-timeline sprite keep their depth windows above. Empty set (every
 // caller that does not build one) = the historical REST behaviour.
 #define TF_ANCHOR_MAX 1024
-typedef struct { MovieClip* field; MovieClip* unit; } TfAnchor;
+typedef struct { MovieClip* field; MovieClip* unit; int at; } TfAnchor;   // at: its child_mc_cache index
 static TfAnchor g_tf_anchor[TF_ANCHOR_MAX];        // sorted by field
 static MovieClip* g_tf_anchor_units[TF_ANCHOR_MAX]; // sorted, unique
 static int g_tf_anchor_n = 0;
@@ -35951,6 +35951,7 @@ static int g_tf_anchor_units_n = 0;
 static MovieClip* g_tf_window_unit = NULL;
 static MovieClip* g_tf_unit_fields[TF_ANCHOR_MAX];  // the window unit's fields
 static int g_tf_unit_fields_n = 0;
+static int g_tf_unit_lo = 0, g_tf_unit_hi = 0;     // where child_mc_cache holds them: lo .. hi - 1
 static int g_tf_pass_swf_max = -1;
 static void** g_tf_units_sorted = NULL;
 static int g_tf_units_sorted_cap = 0;
@@ -35968,7 +35969,7 @@ static int tf_anchor_cmp(const void* a, const void* b)
 static MovieClip* tf_anchor_of(const MovieClip* mc)
 {
 	if (g_tf_anchor_n == 0) return NULL;
-	TfAnchor key = { (MovieClip*) mc, NULL };
+	TfAnchor key = { (MovieClip*) mc, NULL, 0 };
 	const TfAnchor* hit = (const TfAnchor*) bsearch(&key, g_tf_anchor,
 		(size_t) g_tf_anchor_n, sizeof(TfAnchor), tf_anchor_cmp);
 	return hit != NULL ? hit->unit : NULL;
@@ -36013,6 +36014,7 @@ void actionTextFieldAnchorsBuild(void** units, int n)
 			if (bsearch(&key, g_tf_units_sorted, (size_t) n, sizeof(void*), tf_ptr_cmp) != NULL) {
 				g_tf_anchor[g_tf_anchor_n].field = mc;
 				g_tf_anchor[g_tf_anchor_n].unit = a;
+				g_tf_anchor[g_tf_anchor_n].at = i;
 				g_tf_anchor_units[g_tf_anchor_n] = a;
 				g_tf_anchor_n++;
 				break;
@@ -36041,9 +36043,30 @@ void actionSetTextFieldAnchorWindow(void* unit)
 	g_tf_window_mode = TF_WINDOW_ANCHOR;
 	g_tf_window_unit = (MovieClip*) unit;
 	g_tf_unit_fields_n = 0;
+	g_tf_unit_lo = INT_MAX;
+	g_tf_unit_hi = 0;
 	for (int i = 0; i < g_tf_anchor_n; i++)
-		if (g_tf_anchor[i].unit == (MovieClip*) unit)
-			g_tf_unit_fields[g_tf_unit_fields_n++] = g_tf_anchor[i].field;
+	{
+		if (g_tf_anchor[i].unit != (MovieClip*) unit) continue;
+		const int at = g_tf_anchor[i].at;
+		g_tf_unit_fields[g_tf_unit_fields_n++] = g_tf_anchor[i].field;
+		if (at >= child_mc_count || child_mc_cache[at] != g_tf_anchor[i].field)
+		{
+			g_tf_unit_lo = 0;   // the cache was rebuilt since: walk all of it
+			g_tf_unit_hi = INT_MAX;
+		}
+		if (at < g_tf_unit_lo) g_tf_unit_lo = at;
+		if (at >= g_tf_unit_hi) g_tf_unit_hi = at + 1;
+	}
+}
+
+// The part of child_mc_cache a text pass has to walk. With one clip per field a walk of
+// all of it for every clip made the passes quadratic.
+static int tf_walk_from(void) { return g_tf_window_mode == TF_WINDOW_ANCHOR && g_tf_unit_fields_n > 0 ? g_tf_unit_lo : 0; }
+static int tf_walk_to(void)
+{
+	return g_tf_window_mode == TF_WINDOW_ANCHOR && g_tf_unit_fields_n > 0 && g_tf_unit_hi < child_mc_count
+		? g_tf_unit_hi : child_mc_count;
 }
 
 static int tf_in_window_unit(const MovieClip* mc)
@@ -36234,10 +36257,13 @@ static u32 tf_cx_rgb(u32 rgb)
 	return out;
 }
 
+// A field's property by literal name; the text passes read a dozen per field and frame.
+#define TF_PROP(props, name, len) ({ static u32 h_ = 0; if (h_ == 0) h_ = propertyNameHash(name, len); \
+	getPropertyHashed(props, name, len, h_); })
 int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 {
 	int count = 0;
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = tf_walk_from(); i < tf_walk_to(); i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
 		if (!MC_IS_TEXTFIELD(mc)) continue;
@@ -36255,12 +36281,12 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		int has_bg = 0;
 		u32 bg_color = 0xFFFFFF;
 		{
-			ActionVar* v = getProperty(props, "background", 10);
+			ActionVar* v = TF_PROP(props, "background", 10);
 			if (v && v->type == ACTION_STACK_VALUE_BOOLEAN && v->data.numeric_value)
 				has_bg = 1;
 		}
 		if (has_bg) {
-			ActionVar* v = getProperty(props, "backgroundColor", 15);
+			ActionVar* v = TF_PROP(props, "backgroundColor", 15);
 			if (v) bg_color = (u32)varToDoubleSimple(v);
 		}
 
@@ -36268,12 +36294,12 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		int has_border = 0;
 		u32 bd_color = 0x000000;
 		{
-			ActionVar* v = getProperty(props, "border", 6);
+			ActionVar* v = TF_PROP(props, "border", 6);
 			if (v && v->type == ACTION_STACK_VALUE_BOOLEAN && v->data.numeric_value)
 				has_border = 1;
 		}
 		if (has_border) {
-			ActionVar* v = getProperty(props, "borderColor", 11);
+			ActionVar* v = TF_PROP(props, "borderColor", 11);
 			if (v) bd_color = (u32)varToDoubleSimple(v);
 		}
 
@@ -36282,9 +36308,9 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		// Check for visual offset (negative createTextField dimensions)
 		float vis_off_x = 0.0f, vis_off_y = 0.0f;
 		{
-			ActionVar* vox = getProperty(props, "_tf_visualOffX", 14);
+			ActionVar* vox = TF_PROP(props, "_tf_visualOffX", 14);
 			if (vox) vis_off_x = (float)varToDoubleSimple(vox);
-			ActionVar* voy = getProperty(props, "_tf_visualOffY", 14);
+			ActionVar* voy = TF_PROP(props, "_tf_visualOffY", 14);
 			if (voy) vis_off_y = (float)varToDoubleSimple(voy);
 		}
 
@@ -36300,7 +36326,7 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		// nothing at all.
 		int embed_fonts = 0;
 		{
-			ActionVar* v = getProperty(props, "embedFonts", 10);
+			ActionVar* v = TF_PROP(props, "embedFonts", 10);
 			if (v && varToDoubleSimple(v) != 0.0) embed_fonts = 1;
 			if (!embed_fonts
 			    && !tf_transform_positive_scale_only(wm_a, wm_b, wm_c, wm_d))
@@ -36680,7 +36706,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 	static char _tfg_utf8[4096]; // shared buffer for UTF-8 conversion (no-table fallback)
 	static char _tfg_styled_text[4096]; // styled-parse output buffer
 	static TextFieldGlyphRun _tfg_runs[TF_MAX_RUNS]; // shared run buffer
-	for (int i = 0; i < child_mc_count; i++) {
+	for (int i = tf_walk_from(); i < tf_walk_to(); i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
 		if (!MC_IS_TEXTFIELD(mc)) continue;
@@ -36696,8 +36722,8 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		u16 font_height = 240; // 12px default
 		int embed_fonts = 0;
 		{
-			ActionVar* fid_prop = getProperty(props, "_tf_fontId", 10);
-			ActionVar* fh_prop = getProperty(props, "_tf_fontHeight", 14);
+			ActionVar* fid_prop = TF_PROP(props, "_tf_fontId", 10);
+			ActionVar* fh_prop = TF_PROP(props, "_tf_fontHeight", 14);
 			if (fid_prop) font_id = (u16)varToDoubleSimple(fid_prop);
 			else if (mc->ng_textfield_idx >= 0) font_id = ng_getTextFieldFontId(mc->ng_textfield_idx);
 			if (fh_prop) font_height = (u16)varToDoubleSimple(fh_prop);
@@ -36714,7 +36740,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 			// Fonts already named with a "_" device alias point at the
 			// synthesized set, so they're left untouched.
 			{
-				ActionVar* ef = getProperty(props, "embedFonts", 10);
+				ActionVar* ef = TF_PROP(props, "embedFonts", 10);
 				int embed = (ef && ef->type == ACTION_STACK_VALUE_BOOLEAN &&
 				             ef->data.numeric_value != 0);
 				embed_fonts = embed;
@@ -36737,16 +36763,16 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		// Get text color (fallback when no run table or run color missing)
 		u32 text_color = 0x000000;
 		{
-			ActionVar* tc = getProperty(props, "textColor", 9);
+			ActionVar* tc = TF_PROP(props, "textColor", 9);
 			if (tc) text_color = (u32)varToDoubleSimple(tc);
 		}
 
 		// Get visual offset (negative createTextField dimensions)
 		float vis_off_x = 0.0f, vis_off_y = 0.0f;
 		{
-			ActionVar* vox = getProperty(props, "_tf_visualOffX", 14);
+			ActionVar* vox = TF_PROP(props, "_tf_visualOffX", 14);
 			if (vox) vis_off_x = (float)varToDoubleSimple(vox);
-			ActionVar* voy = getProperty(props, "_tf_visualOffY", 14);
+			ActionVar* voy = TF_PROP(props, "_tf_visualOffY", 14);
 			if (voy) vis_off_y = (float)varToDoubleSimple(voy);
 		}
 
@@ -36765,11 +36791,11 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		// `html` = true; many AS2 scripts rely on styleSheet alone.)
 		int used_styled = 0;
 		if (table == NULL || table->run_count == 0) {
-			ActionVar* ss_var = getProperty(props, "styleSheet", 10);
+			ActionVar* ss_var = TF_PROP(props, "styleSheet", 10);
 			int ss_active = (ss_var != NULL && ss_var->type == ACTION_STACK_VALUE_OBJECT &&
 				ss_var->data.numeric_value != 0);
 			if (ss_active) {
-				ActionVar* ht_var = getProperty(props, "htmlText", 8);
+				ActionVar* ht_var = TF_PROP(props, "htmlText", 8);
 				if (ht_var != NULL && ht_var->type == ACTION_STACK_VALUE_STRING &&
 				    ht_var->str_size > 0) {
 					const uint16_t* ht_u16 = varGetU16Ptr(ht_var);
@@ -36838,7 +36864,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 			runs_out = _tfg_runs;
 			run_count_out = rc;
 		} else {
-			ActionVar* text_var = getProperty(props, "text", 4);
+			ActionVar* text_var = TF_PROP(props, "text", 4);
 			if (!text_var || text_var->type != ACTION_STACK_VALUE_STRING) continue;
 			if (text_var->str_size == 0) {
 				// An empty field has no glyphs, but Ruffle still lays out one
@@ -36909,28 +36935,28 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		// actionTextFieldWidthOrTextWidth (action.c around line 44010).
 		s32 left_margin_twips = 0, right_margin_twips = 0, indent_twips = 0;
 		{
-			ActionVar* lm_prop = getProperty(props, "_tf_leftMargin", 14);
+			ActionVar* lm_prop = TF_PROP(props, "_tf_leftMargin", 14);
 			if (lm_prop != NULL && lm_prop->type == ACTION_STACK_VALUE_F64) {
 				double lm; memcpy(&lm, &lm_prop->data.numeric_value, sizeof(double));
 				left_margin_twips = (s32)(lm * 20.0);
 			} else if (mc->ng_textfield_idx >= 0) {
 				left_margin_twips = (s32)ng_getTextFieldLeftMargin(mc->ng_textfield_idx);
 			}
-			ActionVar* rm_prop = getProperty(props, "_tf_rightMargin", 15);
+			ActionVar* rm_prop = TF_PROP(props, "_tf_rightMargin", 15);
 			if (rm_prop != NULL && rm_prop->type == ACTION_STACK_VALUE_F64) {
 				double rm; memcpy(&rm, &rm_prop->data.numeric_value, sizeof(double));
 				right_margin_twips = (s32)(rm * 20.0);
 			} else if (mc->ng_textfield_idx >= 0) {
 				right_margin_twips = (s32)ng_getTextFieldRightMargin(mc->ng_textfield_idx);
 			}
-			ActionVar* ind_prop = getProperty(props, "_tf_indent", 10);
+			ActionVar* ind_prop = TF_PROP(props, "_tf_indent", 10);
 			if (ind_prop != NULL && ind_prop->type == ACTION_STACK_VALUE_F64) {
 				double ind; memcpy(&ind, &ind_prop->data.numeric_value, sizeof(double));
 				indent_twips = (s32)(ind * 20.0);
 			} else if (mc->ng_textfield_idx >= 0) {
 				indent_twips = (s32)ng_getTextFieldIndent(mc->ng_textfield_idx);
 			}
-			ActionVar* bi_prop = getProperty(props, "_tf_blockIndent", 15);
+			ActionVar* bi_prop = TF_PROP(props, "_tf_blockIndent", 15);
 			if (bi_prop != NULL && bi_prop->type == ACTION_STACK_VALUE_F64) {
 				double bi; memcpy(&bi, &bi_prop->data.numeric_value, sizeof(double));
 				left_margin_twips += (s32)(bi * 20.0);
@@ -37005,7 +37031,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		// fields line up with the golden at zero.
 		{
 			s32 _ld = 0;
-			ActionVar* _ld_prop = getProperty(props, "_tf_leading", 11);
+			ActionVar* _ld_prop = TF_PROP(props, "_tf_leading", 11);
 			if (_ld_prop != NULL && _ld_prop->type == ACTION_STACK_VALUE_F64) {
 				double _ldv; memcpy(&_ldv, &_ld_prop->data.numeric_value, sizeof(double));
 				_ld = (s32)_ldv;
@@ -37034,7 +37060,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		{
 			// s27 w1-text-wordwrap (landed s27 w2-avm1-text-layout): the same `wordWrap` read the
 			// metric path uses (actionTextFieldMetric's word_wrap).
-			ActionVar* _ww = getProperty(props, "wordWrap", 8);
+			ActionVar* _ww = TF_PROP(props, "wordWrap", 8);
 			info.word_wrap = (_ww != NULL && _ww->type == ACTION_STACK_VALUE_BOOLEAN
 			                  && _ww->data.numeric_value) ? 1 : 0;
 		}
@@ -37046,7 +37072,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		{
 			float _wa, _wb, _wc, _wd, _wtx, _wty;
 			tf_world_matrix(mc, &_wa, &_wb, &_wc, &_wd, &_wtx, &_wty);
-			ActionVar* _ef = getProperty(props, "embedFonts", 10);
+			ActionVar* _ef = TF_PROP(props, "embedFonts", 10);
 			int _dev = !(_ef && varToDoubleSimple(_ef) != 0.0);
 			if (!tf_glyph_set_matrix(&info, _wa, _wb, _wc, _wd, _wtx, _wty, _dev,
 			                         vis_off_x, vis_off_y))
@@ -37069,7 +37095,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		info.sel_begin = -1;
 		info.sel_end = -1;
 		if (mc == g_focused_mc) {
-			ActionVar* _sel_tp = getProperty(props, "text", 4);
+			ActionVar* _sel_tp = TF_PROP(props, "text", 4);
 			int _sel_tl = (_sel_tp != NULL && _sel_tp->type == ACTION_STACK_VALUE_STRING)
 				? (int)_sel_tp->str_size : 0;
 			int _sel_lo, _sel_hi, _caret;
@@ -40285,12 +40311,28 @@ float actionDynamicFilterGroupAlpha(void* root_mc)
 #define DRAW_INLINE_MAX 256
 static MovieClip* g_draw_inline_done[DRAW_INLINE_MAX];
 static int g_draw_inline_count = 0;
-void actionDrawingInlineReset(void) { g_draw_inline_count = 0; }
+// The same clips by address, so that the pass over all clips does not search the list for
+// each: 0 = free, else 1 + the place in g_draw_inline_done. Never full.
+static u16 g_draw_inline_index[4 * DRAW_INLINE_MAX];
+#define DRAW_INLINE_SLOT(mc) ((u32) (((uintptr_t) (mc) >> 4) * 2654435761u) % (4 * DRAW_INLINE_MAX))
+void actionDrawingInlineReset(void)
+{
+	if (g_draw_inline_count != 0) memset(g_draw_inline_index, 0, sizeof(g_draw_inline_index));
+	g_draw_inline_count = 0;
+}
 static int drawingInlineDone(const MovieClip* mc)
 {
-	for (int i = 0; i < g_draw_inline_count; i++)
-		if (g_draw_inline_done[i] == mc) return 1;
+	if (g_draw_inline_count == 0) return 0;
+	for (u32 i = DRAW_INLINE_SLOT(mc); g_draw_inline_index[i] != 0; i = (i + 1) % (4 * DRAW_INLINE_MAX))
+		if (g_draw_inline_done[g_draw_inline_index[i] - 1] == mc) return 1;
 	return 0;
+}
+static void drawingInlineNote(MovieClip* mc)
+{
+	u32 i = DRAW_INLINE_SLOT(mc);
+	while (g_draw_inline_index[i] != 0) i = (i + 1) % (4 * DRAW_INLINE_MAX);
+	g_draw_inline_done[g_draw_inline_count++] = mc;
+	g_draw_inline_index[i] = (u16) g_draw_inline_count;
 }
 void* actionFindMCForDisplayObj(const void* obj)
 {
@@ -40320,7 +40362,7 @@ int actionRenderMCDrawingsInline(void* mc_v, DrawingRenderCallback cb, void* use
 	if (mc == NULL || mc->drawing_state == NULL || !mc->visible) return 0;
 	if (mc->is_mask || mc->mask_mc != NULL) return 0;   // masked routes unchanged
 	if (g_draw_inline_count >= DRAW_INLINE_MAX) return 0;
-	g_draw_inline_done[g_draw_inline_count++] = mc;
+	drawingInlineNote(mc);
 	DrawingRenderInfo infos[64];
 	int n = fillDrawingInfos(mc, infos, 64);
 	for (int j = 0; j < n; j++) cb(&infos[j], user_data);

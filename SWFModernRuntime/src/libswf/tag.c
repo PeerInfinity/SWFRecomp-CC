@@ -9645,6 +9645,7 @@ static float tf_tab_stop(float line_x, s16 ascent, s16 descent, int em, u16 fh, 
 // s30 w2b-lowq-text: the em square of the glyph run being snapped (the
 // caller's run_em), read by the LOW field-local pen arm.
 static int g_tf_low_pen_run_em = 1024;
+#define TF_GLYPH_MAX_VERTS 8192   // of a drawn glyph; a larger one is dropped
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
 // s31 w1-lowq-pixels: at LOW, Flash flattens a glyph's curves coarsely, into
 // ceil(d / 0.5 px) lines for a curve d device px off its chord (FP32: gnash
@@ -9685,6 +9686,52 @@ static void tf_low_glyph_path(size_t global_idx, float scale, float x, float y, 
 	lowq_glyph_path(global_idx, m, pen, origin, -1, verts, 0);
 }
 #endif
+#if !defined(TF_GLYPH_NO_QSNAP) && defined(MSAA_SAMPLES) && MSAA_SAMPLES > 1
+// A glyph's outline at `scale`, rounded to the grid q, before the pen is added. Kept,
+// because a page of text uses few glyphs and draws them again in every frame.
+static const float* tf_quarter_outline(const u32 (*sd)[4], size_t off, size_t n, float scale, float q)
+{
+	static struct { const void* sd; size_t off, n; float scale, q; u32 probe[6]; float* xy; } kept[512];
+	static float big[TF_GLYPH_MAX_VERTS * 2];
+	const int keep = n <= 1024;
+	const size_t k = (off / 3 * 31 + (size_t) fabsf(scale) + (size_t) fabsf(scale * 4096.0f)) % (sizeof(kept) / sizeof(kept[0]));
+	// Six coordinates of the outline, in case the table is another one at the same address.
+	const u32* a = sd[off], * b = sd[off + n / 2], * c = sd[off + n - 1];
+	const u32 probe[6] = { a[0], a[1], b[0], b[1], c[0], c[1] };
+	if (keep && kept[k].xy != NULL && kept[k].sd == (const void*) sd && kept[k].off == off && kept[k].n == n
+	    && kept[k].scale == scale && kept[k].q == q && memcmp(kept[k].probe, probe, sizeof(probe)) == 0)
+		return kept[k].xy;
+	float* o = big;
+	if (keep)
+	{
+		float* p = (float*) realloc(kept[k].xy, n * 2 * sizeof(float));
+		if (p != NULL)
+		{
+			o = kept[k].xy = p;
+			kept[k].sd = sd; kept[k].off = off; kept[k].n = n; kept[k].scale = scale; kept[k].q = q;
+			memcpy(kept[k].probe, probe, sizeof(probe));
+		}
+	}
+	for (size_t v = 0; v < n; v++) {
+		union { u32 u; float f; } vx, vy;
+		vx.u = sd[off + v][0];
+		vy.u = sd[off + v][1];
+		o[2 * v]     = rintf(vx.f * scale / q) * q;
+		o[2 * v + 1] = rintf(vy.f * scale / q) * q;
+	}
+	return o;
+}
+#endif
+// Whether tf_glyph_quarter_snap writes the vertices anew (else it moves what is there).
+static int tf_glyph_quarter_writes(const TextFieldGlyphInfo* info)
+{
+#if !defined(TF_GLYPH_NO_QSNAP) && defined(MSAA_SAMPLES) && MSAA_SAMPLES > 1
+	return !info->device_font;
+#else
+	(void) info;
+	return 0;
+#endif
+}
 #if defined(MSAA_SAMPLES) && MSAA_SAMPLES > 1
 // 1 = this glyph's outline goes to the renderer's scan at HIGH (render_webgpu.c
 // hqs_glyph_run).
@@ -9722,12 +9769,10 @@ static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
 	const float q = 5.0f / dscale;   // 1/4 device px, in stage twips
 	const float px = rintf(x_pos / q) * q;
 	const float py = rintf(y_pos / q) * q;
+	const float* o = tf_quarter_outline(sd, g_offset, g_size, scale, q);
 	for (size_t v = 0; v < g_size; v++) {
-		union { u32 u; float f; } vx, vy;
-		vx.u = sd[g_offset + v][0];
-		vy.u = sd[g_offset + v][1];
-		xy[2 * v]     = rintf(vx.f * scale / q) * q + px;
-		xy[2 * v + 1] = rintf(vy.f * scale / q) * q + py;
+		xy[2 * v]     = o[2 * v] + px;
+		xy[2 * v + 1] = o[2 * v + 1] + py;
 	}
 #elif !defined(TF_GLYPH_NO_QSNAP) && !defined(TF_GLYPH_NO_LOW_PEN) \
       && defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
@@ -10043,7 +10088,6 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	// Vera Sans '8' is 582 vertices = 1164 floats). 8192 vertices (16384
 	// floats / 64KB) covers anything reasonable; oversized glyphs hit the
 	// guard below and are dropped, matching the previous behavior.
-	#define TF_GLYPH_MAX_VERTS 8192
 	static float xy_buf[TF_GLYPH_MAX_VERTS * 2];
 
 	const char* text = info->text_utf8;
@@ -10601,7 +10645,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		if (g_size > 0 && g_size <= TF_GLYPH_MAX_VERTS) {
 			// Transform glyph vertices: scale from EM space + translate to position
 			if (!tf_mm) {
-			for (size_t v = 0; v < g_size; v++) {
+			for (size_t v = 0; v < g_size && !tf_glyph_quarter_writes(info); v++) {
 				union { u32 u; float f; } vx, vy;
 				vx.u = _sd[g_offset + v][0];
 				vy.u = _sd[g_offset + v][1];

@@ -212,6 +212,11 @@ void releaseObject(SWFAppContext* app_context, ASObject* obj);
 // Get property by name (returns NULL if not found)
 ActionVar* getProperty(ASObject* obj, const char* name, u32 name_length);
 
+// getProperty with the hash of the name given: for a literal that is read often, whose
+// hash the caller keeps.
+u32 propertyNameHash(const char* name, u32 name_length);
+ActionVar* getPropertyHashed(ASObject* obj, const char* name, u32 name_length, u32 name_hash);
+
 // Get property by name with prototype chain traversal (returns NULL if not found)
 // Walks up the __proto__ chain to find inherited properties
 ActionVar* getPropertyWithPrototype(ASObject* obj, const char* name, u32 name_length);

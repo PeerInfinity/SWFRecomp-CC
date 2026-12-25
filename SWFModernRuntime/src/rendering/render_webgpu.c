@@ -99,7 +99,308 @@ EM_JS(void, swf_render_stats, (double wb_calls, double wb_bytes, double draws, d
 	push('wt', wt_calls); push('wtbytes', wt_bytes);
 	if (R.wb.length >= R.cap) R.i = (R.i + 1) % R.cap;
 });
+#elif defined(RENDER_COUNTERS)
+// -DRENDER_COUNTERS (native measurement builds only, SWFRECOMP_EXTRA_DEFINES): one stderr
+// line per frame with what the renderer handed to WebGPU, and the bytes per buffer.
+// RENDER_NULL=1 in the environment picks Dawn's null backend (no rasteriser), so that
+// callgrind sees the CPU work of the renderer and of Dawn's front end only. Its counts
+// start after frame RENDER_CG_FROM (default 4): SWFRECOMP_EXTRA_DEFINES also needs -DRENDER_CALLGRIND.
+#ifdef RENDER_CALLGRIND
+#include <valgrind/callgrind.h>
 #endif
+enum { RC_WB, RC_WB_BYTES, RC_WT, RC_WT_BYTES, RC_DRAW, RC_VERTS, RC_PIPE, RC_BIND, RC_VBUF, RC_PASS, RC_COPY, RC_COPY_PX, RC_NEW_BG, RC_N };
+static unsigned long g_rc[RC_N];
+static struct { WGPUBuffer buf; const char* label; unsigned long calls, bytes; } g_rc_buf[24];
+static void rc_buffer(WGPUBuffer buf, const char* label, size_t bytes)
+{
+	int i = 0;
+	while (i < 23 && g_rc_buf[i].buf != NULL && g_rc_buf[i].buf != buf) i++;
+	if (g_rc_buf[i].buf == NULL) { g_rc_buf[i].buf = buf; g_rc_buf[i].label = label ? label : "other"; }
+	if (bytes) { g_rc_buf[i].calls++; g_rc_buf[i].bytes += bytes; }
+}
+static void rc_flush(void)
+{
+	static int frame = 0;
+	static const char* const name[RC_N] = { "wb", "wbB", "wt", "wtB", "draw", "verts", "pipe", "bind", "vbuf", "pass", "copy", "copyPx", "newbg" };
+	fprintf(stderr, "RC %d", frame++);
+	for (int i = 0; i < RC_N; i++) fprintf(stderr, " %s=%lu", name[i], g_rc[i]);
+	for (int i = 0; i < 24; i++)
+	{
+		if (g_rc_buf[i].bytes) fprintf(stderr, " %s=%lu/%lu", g_rc_buf[i].label, g_rc_buf[i].calls, g_rc_buf[i].bytes);
+		g_rc_buf[i].calls = g_rc_buf[i].bytes = 0;
+	}
+	fputc('\n', stderr);
+	memset(g_rc, 0, sizeof(g_rc));
+#ifdef RENDER_CALLGRIND
+	if (frame == (getenv("RENDER_CG_FROM") ? atoi(getenv("RENDER_CG_FROM")) : 4)) { CALLGRIND_ZERO_STATS; }
+#endif
+}
+#define wgpuQueueWriteBuffer(q, b, o, d, s) \
+	do { g_rc[RC_WB]++; g_rc[RC_WB_BYTES] += (s); rc_buffer(b, NULL, s); (wgpuQueueWriteBuffer)(q, b, o, d, s); } while (0)
+#define wgpuQueueWriteTexture(q, d, data, sz, l, e) \
+	do { g_rc[RC_WT]++; g_rc[RC_WT_BYTES] += (sz); (wgpuQueueWriteTexture)(q, d, data, sz, l, e); } while (0)
+#define wgpuRenderPassEncoderDraw(p, vc, ic, fv, fi) \
+	do { g_rc[RC_DRAW]++; g_rc[RC_VERTS] += (vc) * (ic); (wgpuRenderPassEncoderDraw)(p, vc, ic, fv, fi); } while (0)
+#define wgpuRenderPassEncoderSetPipeline(p, x) \
+	do { g_rc[RC_PIPE]++; (wgpuRenderPassEncoderSetPipeline)(p, x); } while (0)
+#define wgpuRenderPassEncoderSetBindGroup(p, i, g, n, o) \
+	do { g_rc[RC_BIND]++; (wgpuRenderPassEncoderSetBindGroup)(p, i, g, n, o); } while (0)
+#define wgpuRenderPassEncoderSetVertexBuffer(p, i, b, o, n) \
+	do { g_rc[RC_VBUF]++; (wgpuRenderPassEncoderSetVertexBuffer)(p, i, b, o, n); } while (0)
+#define wgpuCommandEncoderBeginRenderPass(e, d) (g_rc[RC_PASS]++, (wgpuCommandEncoderBeginRenderPass)(e, d))
+#define wgpuDeviceCreateBindGroup(e, d) (g_rc[RC_NEW_BG]++, (wgpuDeviceCreateBindGroup)(e, d))
+#define wgpuCommandEncoderCopyTextureToTexture(e, a, b, x) \
+	do { g_rc[RC_COPY]++; g_rc[RC_COPY_PX] += (unsigned long) (x)->width * (x)->height; (wgpuCommandEncoderCopyTextureToTexture)(e, a, b, x); } while (0)
+#endif
+
+// ---------------------------------------------------------------------------
+// up_*: buffer writes, collected during a frame and sent by render_webgpu_close_pass.
+// A write to a registered buffer lands in its CPU copy; the 256-byte (vertices: 4 KB)
+// blocks it changed are sent once, neighbours less than UP_GAP bytes apart in one call.
+// The frame has one submit, and a queue write takes effect before the submit however
+// early it was made, so the last write to a place wins, as it did before.
+// The copy equals the GPU's buffer outside the marked blocks (both start as zeros), so
+// with up_diff a write that changes nothing marks nothing. That is on in the browser;
+// native builds count every write as a change unless SWF_PARTIAL_UPLOAD=1.
+// The dynamic vertices and colours use their staging arrays as the copy (`from` = where
+// that region starts); a write in front of it goes straight to the queue.
+// Every wgpuQueueWriteBuffer below this block goes through up_write.
+// ---------------------------------------------------------------------------
+#define UP_MAX 16
+#define UP_GAP 4096u
+typedef struct { WGPUBuffer buf; u8* now; u8* dirty; size_t from, size, lo, hi; u32 shift; int owned; } UpBuf;
+static UpBuf g_up[UP_MAX];
+static int g_up_n = 0;
+static int up_diff = 0;
+static u32 g_up_frame = 1;      // frames closed so far, + 1
+
+static UpBuf* up_find(WGPUBuffer buf)
+{
+	for (int i = 0; i < g_up_n; i++)
+		if (g_up[i].buf == buf) return &g_up[i];
+	return NULL;
+}
+
+// now = NULL: a zeroed copy is made. Without memory the buffer keeps its direct writes.
+static UpBuf* up_register(WGPUBuffer buf, void* now, size_t from, size_t size, u32 shift)
+{
+	if (g_up_n == UP_MAX || buf == NULL || size == 0) return NULL;
+	UpBuf u = { buf, (u8*) now, NULL, from, size, 1, 0, shift, now == NULL };
+	u.dirty = (u8*) calloc((size >> shift) + 1, 1);
+	if (now == NULL) u.now = (u8*) calloc(size, 1);
+	if (u.dirty == NULL || u.now == NULL)
+	{
+		free(u.dirty);
+		if (u.owned) free(u.now);
+		return NULL;
+	}
+	g_up[g_up_n] = u;
+	return &g_up[g_up_n++];
+}
+
+static void up_free(void)
+{
+	for (int i = 0; i < g_up_n; i++)
+	{
+		free(g_up[i].dirty);
+		if (g_up[i].owned) free(g_up[i].now);
+	}
+	memset(g_up, 0, sizeof(g_up));
+	g_up_n = 0;
+}
+
+// Bytes [at, at + n) of the copy differ from the GPU's.
+static inline void up_mark(UpBuf* u, size_t at, size_t n)
+{
+	const size_t a = at >> u->shift, b = (at + n - 1) >> u->shift;
+	memset(u->dirty + a, 1, b - a + 1);
+	if (u->lo > u->hi) { u->lo = a; u->hi = b; return; }
+	if (a < u->lo) u->lo = a;
+	if (b > u->hi) u->hi = b;
+}
+
+static void up_write(WGPUQueue queue, WGPUBuffer buf, uint64_t offset, const void* data, size_t n)
+{
+	UpBuf* u = up_find(buf);
+	if (n == 0) return;
+	if (u == NULL || offset < u->from || offset - u->from + n > u->size)
+	{
+		wgpuQueueWriteBuffer(queue, buf, offset, data, n);
+		return;
+	}
+	const size_t at = (size_t) offset - u->from;
+	if (up_diff && memcmp(u->now + at, data, n) == 0) return;
+	memcpy(u->now + at, data, n);
+	up_mark(u, at, n);
+}
+
+static void up_flush(WGPUQueue queue)
+{
+	for (int i = 0; i < g_up_n; i++)
+	{
+		UpBuf* u = &g_up[i];
+		const size_t gap = UP_GAP >> u->shift;
+		size_t b = u->lo;
+		while (b <= u->hi)
+		{
+			if (!u->dirty[b]) { b++; continue; }
+			size_t last = b;
+			for (size_t e = b + 1; e <= u->hi && e - last <= gap + 1; e++)
+				if (u->dirty[e]) last = e;
+			const size_t at = b << u->shift;
+			size_t end = (last + 1) << u->shift;
+			if (end > u->size) end = u->size;
+			wgpuQueueWriteBuffer(queue, u->buf, (uint64_t) (u->from + at), u->now + at, end - at);
+			b = last + 1;
+		}
+		if (u->lo <= u->hi) memset(u->dirty + u->lo, 0, u->hi - u->lo + 1);
+		u->lo = 1; u->hi = 0;
+	}
+	g_up_frame++;
+}
+#undef wgpuQueueWriteBuffer
+#define wgpuQueueWriteBuffer(q, b, o, d, s) up_write(q, b, o, d, s)
+
+// ---------------------------------------------------------------------------
+// rp_*: the state of the open render pass. A pipeline, bind group or stencil reference
+// is sent only when a draw needs another one than the last draw did. The vertex buffer
+// is bound once per pass; a draw names its first vertex instead (the vertex shader of a
+// mesh draw does not read vertex_index). A mesh draw that goes on where the last one
+// ended, with the same state and instance, is made longer instead of sent: the triangles
+// come in the same order, so blending and the stencil see the same thing.
+// Every pass call below this block goes through here. A mesh draw is a Draw with a
+// SetVertexBuffer of its own in front of it; any other Draw makes its own vertices.
+// ---------------------------------------------------------------------------
+#define RP_GROUPS 4   // WebGPU's own limit (maxBindGroups)
+static struct
+{
+	WGPURenderPassEncoder pass;
+	WGPURenderPipeline pipe, pipe_set;      // wanted, and what the pass has
+	WGPUBindGroup group[RP_GROUPS], group_set[RP_GROUPS];
+	u32 ref, ref_set;
+	WGPUBuffer vb, vb_set;                  // vb != NULL: the next Draw is a mesh draw
+	u32 vb_first;
+	u32 first, n, instance;                 // the draw not sent yet, n = 0: none
+} g_rp;
+
+static void rp_send(void)
+{
+	if (g_rp.n == 0) return;
+	const u32 n = g_rp.n;
+	g_rp.n = 0;
+	wgpuRenderPassEncoderDraw(g_rp.pass, n, 1, g_rp.first, g_rp.instance);
+}
+
+static inline void rp_on(WGPURenderPassEncoder p)
+{
+	if (g_rp.pass == p) return;
+	memset(&g_rp, 0, sizeof(g_rp));
+	g_rp.pass = p;
+}
+
+static void rp_draw(WGPURenderPassEncoder p, u32 n, u32 instances, u32 first, u32 instance)
+{
+	rp_on(p);
+	const int mesh = g_rp.vb != NULL;
+	int same = g_rp.pipe == g_rp.pipe_set && g_rp.ref == g_rp.ref_set && (!mesh || g_rp.vb == g_rp.vb_set);
+	for (int i = 0; i < RP_GROUPS; i++) same &= g_rp.group[i] == g_rp.group_set[i];
+	if (mesh) first += g_rp.vb_first;
+	if (mesh && same && g_rp.n != 0 && instances == 1 && instance == g_rp.instance && first == g_rp.first + g_rp.n)
+	{
+		g_rp.n += n;
+		g_rp.vb = NULL;
+		return;
+	}
+	rp_send();
+	if (!same)
+	{
+		if (g_rp.pipe != g_rp.pipe_set) wgpuRenderPassEncoderSetPipeline(p, g_rp.pipe);
+		if (g_rp.ref != g_rp.ref_set) wgpuRenderPassEncoderSetStencilReference(p, g_rp.ref);
+		for (u32 i = 0; i < RP_GROUPS; i++)
+			if (g_rp.group[i] != g_rp.group_set[i] && g_rp.group[i] != NULL)
+				wgpuRenderPassEncoderSetBindGroup(p, i, g_rp.group[i], 0, NULL);
+		if (mesh && g_rp.vb != g_rp.vb_set)
+		{
+			wgpuRenderPassEncoderSetVertexBuffer(p, 0, g_rp.vb, 0, WGPU_WHOLE_SIZE);
+			g_rp.vb_set = g_rp.vb;
+		}
+		g_rp.pipe_set = g_rp.pipe;
+		g_rp.ref_set = g_rp.ref;
+		memcpy(g_rp.group_set, g_rp.group, sizeof(g_rp.group));
+	}
+	g_rp.vb = NULL;
+	if (mesh && instances == 1) { g_rp.first = first; g_rp.n = n; g_rp.instance = instance; }
+	else wgpuRenderPassEncoderDraw(p, n, instances, first, instance);
+}
+
+static void rp_vertices(WGPURenderPassEncoder p, WGPUBuffer buf, uint64_t offset)
+{
+	rp_on(p);
+	assert(offset % 16 == 0);
+	g_rp.vb = buf;
+	g_rp.vb_first = (u32) (offset / 16);
+}
+
+static void rp_scissor(WGPURenderPassEncoder p, u32 x, u32 y, u32 w, u32 h)
+{
+	rp_on(p);
+	rp_send();
+	wgpuRenderPassEncoderSetScissorRect(p, x, y, w, h);
+}
+
+static void rp_end(WGPURenderPassEncoder p)
+{
+	rp_on(p);
+	rp_send();
+	memset(&g_rp, 0, sizeof(g_rp));
+	wgpuRenderPassEncoderEnd(p);
+}
+
+// A new group can get the address of a released one: it must be set all the same.
+static void rp_group_release(WGPUBindGroup bg)
+{
+	for (int i = 0; i < RP_GROUPS; i++)
+		if (g_rp.group_set[i] == bg) g_rp.group_set[i] = NULL;
+	wgpuBindGroupRelease(bg);
+}
+
+// Which part of the two stage-sized layers that pad_finish fills can hold something:
+// all that is outside is transparent. Any other pass or copy into the texture ends that.
+static struct { WGPUTexture tex; WGPUTextureView view; u32 x0, y0, x1, y1; } g_kept_rect[2];
+
+static WGPURenderPassEncoder rp_begin(WGPUCommandEncoder e, const WGPURenderPassDescriptor* d)
+{
+	for (size_t k = 0; k < d->colorAttachmentCount; k++)
+		for (int i = 0; i < 2; i++)
+			if (g_kept_rect[i].tex != NULL && (d->colorAttachments[k].view == g_kept_rect[i].view
+			                                   || d->colorAttachments[k].resolveTarget == g_kept_rect[i].view))
+				g_kept_rect[i].tex = NULL;
+	return wgpuCommandEncoderBeginRenderPass(e, d);
+}
+
+static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, const WGPUTexelCopyTextureInfo* to,
+                    const WGPUExtent3D* size)
+{
+	for (int i = 0; i < 2; i++)
+		if (g_kept_rect[i].tex == to->texture) g_kept_rect[i].tex = NULL;
+	wgpuCommandEncoderCopyTextureToTexture(e, from, to, size);
+}
+#undef wgpuCommandEncoderBeginRenderPass
+#undef wgpuCommandEncoderCopyTextureToTexture
+#define wgpuCommandEncoderBeginRenderPass(e, d) rp_begin(e, d)
+#define wgpuCommandEncoderCopyTextureToTexture(e, a, b, x) rp_copy(e, a, b, x)
+#undef wgpuRenderPassEncoderDraw
+#undef wgpuRenderPassEncoderSetPipeline
+#undef wgpuRenderPassEncoderSetBindGroup
+#undef wgpuRenderPassEncoderSetVertexBuffer
+#define wgpuRenderPassEncoderDraw(p, vc, ic, fv, fi) rp_draw(p, vc, ic, fv, fi)
+#define wgpuRenderPassEncoderSetPipeline(p, x) do { rp_on(p); g_rp.pipe = (x); } while (0)
+#define wgpuRenderPassEncoderSetStencilReference(p, r) do { rp_on(p); g_rp.ref = (r); } while (0)
+#define wgpuRenderPassEncoderSetBindGroup(p, i, g, n, o) do { rp_on(p); g_rp.group[i] = (g); } while (0)
+#define wgpuRenderPassEncoderSetVertexBuffer(p, i, b, o, n) rp_vertices(p, b, o)
+#define wgpuRenderPassEncoderSetScissorRect(p, x, y, w, h) rp_scissor(p, x, y, w, h)
+#define wgpuRenderPassEncoderEnd(p) rp_end(p)
+#define wgpuBindGroupRelease(g) rp_group_release(g)
 
 // ---------------------------------------------------------------------------
 // Embedded WGSL shader sources
@@ -1253,6 +1554,9 @@ static WGPUBuffer create_buffer(WGPUDevice device, WGPUQueue queue,
 	desc.mappedAtCreation = false;
 
 	WGPUBuffer buffer = wgpuDeviceCreateBuffer(device, &desc);
+#if defined(RENDER_COUNTERS) && defined(OFFSCREEN_RENDER)
+	rc_buffer(buffer, label, 0);
+#endif
 	if (data && data_size > 0)
 	{
 		wgpuQueueWriteBuffer(queue, buffer, 0, data, data_size);
@@ -1853,6 +2157,9 @@ void render_webgpu_init(SWFAppContext* app_context, WebGPURenderContext* ctx)
 		opts.compatibleSurface = ctx->surface;
 #endif
 		opts.powerPreference = WGPUPowerPreference_HighPerformance;
+#if defined(RENDER_COUNTERS) && defined(OFFSCREEN_RENDER)
+		if (getenv("RENDER_NULL") != NULL) opts.backendType = WGPUBackendType_Null;
+#endif
 
 		request_adapter_sync(ctx, &opts);
 		assert(ctx->adapter != NULL);
@@ -2328,8 +2635,7 @@ static void bitmap_write_mips(WebGPURenderContext* ctx, BitmapPool* p, u32 layer
 }
 
 // --- Kept layers -------------------------------------------------------------
-// A bitmap shrunk 2x or more needs mip levels, built on the CPU and uploaded. Its
-// pool layer is therefore kept: the next draw of the same pixels, in this frame or a
+// The pool layer of a bitmap is kept: the next draw of the same pixels, in this frame or a
 // later one, uses the layer again and uploads nothing. No memory is added: the layers
 // are the pool's own, and any other upload may take one no draw has used this frame,
 // the one unused for longest first.
@@ -2378,7 +2684,7 @@ static u64 bitmap_hash(const u32* px, size_t n, u64 h)
 // The key of a draw, 0 = keep nothing. `wrap`: the edge column and row are a wrap copy.
 static u64 bitmap_keep_key(const u32* px, u32 w, u32 h, u32 mips, int wrap, u64 version)
 {
-	if (mips == 0 || !bitmap_keep_opt(0)) return 0;
+	if (!bitmap_keep_opt(0)) return 0;
 	const u64 k = version ? version << 2 | 3u : (bitmap_hash(px, (size_t) w * h, 0) & ~(u64) 3) | 1u;
 	return wrap ? k ^ (1ull << 63) : k;
 }
@@ -2457,8 +2763,9 @@ static void write_bitmap_slot(WebGPURenderContext* ctx, u32 slot, u32 cw, u32 ch
 static void dynamic_bitmap_capacity_hit(WebGPURenderContext* ctx, u32 pi)
 {
 	static int warned = 0;
-	if (warned || getenv("SWF_WARN_BITMAP_CAP") == NULL) return;
+	if (warned) return;
 	warned = 1;
+	if (getenv("SWF_WARN_BITMAP_CAP") == NULL) return;
 	if (pi < BITMAP_POOL_COUNT)
 	{
 		BitmapPool* p = &ctx->bitmap_pools[pi];
@@ -2513,8 +2820,11 @@ static int dynamic_bitmap_acquire(WebGPURenderContext* ctx, u32 src_w, u32 src_h
 	// frame keep the old texture).
 	int resized = p->w != 0 && (p->w != pw || p->h != ph);
 	if (key != 0 && !resized && p->kept != NULL)
-		for (u32 i = 0; i < p->layers; i++)
+		// The bitmaps of a frame mostly come in the order of the last one, so the
+		// search goes on where it ended.
+		for (u32 n = 0; n < p->layers; n++)
 		{
+			const u32 i = (p->found + 1 + n) % p->layers;
 			BitmapLayer* e = &p->kept[i];
 			if (e->key != key || e->w != src_w || e->h != src_h || e->levels < mips) continue;
 			if (e->check != 0 && e->check != bitmap_hash(px, (size_t) src_w * src_h, 1))
@@ -2524,6 +2834,7 @@ static int dynamic_bitmap_acquire(WebGPURenderContext* ctx, u32 src_w, u32 src_h
 			}
 			if (e->frame != g_bitmap_frame) { e->frame = g_bitmap_frame; p->used++; }
 			g_bitmap_stats.reused++;
+			p->found = i;
 			*out_layer = i;
 			*out_pool = pi;
 			*out_slot = ctx->dynamic_bitmap_base + ctx->dynamic_bitmap_used++;
@@ -3362,6 +3673,12 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 		u32 orig_verts = (u32)(ctx->shape_data_size / (4 * sizeof(u32)));
 		size_t extra_bytes = (size_t)MAX_DYNAMIC_VERTICES * 4 * sizeof(u32);
 		size_t total_size = ctx->shape_data_size + extra_bytes;
+		up_free();
+#ifdef __EMSCRIPTEN__
+		up_diff = 1;
+#else
+		up_diff = getenv("SWF_PARTIAL_UPLOAD") != NULL && getenv("SWF_PARTIAL_UPLOAD")[0] == '1';
+#endif
 		ctx->vertex_buffer = create_buffer(ctx->device, ctx->queue,
 			WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst,
 			NULL, total_size, "vertex_buffer");
@@ -3391,6 +3708,14 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 		ctx->xform_buffer = create_buffer(ctx->device, ctx->queue,
 			WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
 			NULL, total_size, "xform_buffer");
+		UpBuf* up = up_register(ctx->xform_buffer, NULL, 0, total_size, 8);
+#ifdef __EMSCRIPTEN__
+		// tag.c reads composed matrices back from here (entry_world_matrix).
+		ctx->xform_mirror = up != NULL ? (float*) up->now : NULL;
+		ctx->xform_mirror_valid = (u8*) calloc((size_t) total_slots, 1);
+#else
+		(void) up;
+#endif
 		// Upload original data into the first orig_slots
 		if (ctx->transform_data && ctx->transform_data_size > 0)
 			wgpuQueueWriteBuffer(ctx->queue, ctx->xform_buffer, 0,
@@ -3415,22 +3740,20 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 
 	// CPU staging mirrors for the dynamic vertex/color regions (batched upload —
 	// see the comment on dyn_vtx_staging in render_webgpu.h).
-	ctx->dyn_vtx_staging = (u32*)malloc((size_t)MAX_DYNAMIC_VERTICES * 4 * sizeof(u32));
-	ctx->dyn_color_staging = (float*)malloc((size_t)MAX_DYNAMIC_RECTS * 4 * sizeof(float));
-
-	// Retained-upload-skip mirrors (browser only — see prev_dyn_vtx in the header).
-	// Native/OFFSCREEN leave these NULL so the skip is disabled and every frame
-	// uploads as before (keeps the graphics-native test suite bit-for-bit).
-#ifdef __EMSCRIPTEN__
-	ctx->prev_dyn_vtx = (u32*)malloc((size_t)MAX_DYNAMIC_VERTICES * 4 * sizeof(u32));
-	ctx->prev_dyn_color = (float*)malloc((size_t)MAX_DYNAMIC_RECTS * 4 * sizeof(float));
-	// Transform-slot retained-skip mirror (zeroed → all slots start "invalid", so the
-	// first write_transform per slot always uploads and syncs the mirror to the GPU).
-	ctx->xform_mirror = (float*)calloc((size_t)ctx->xform_slot_count * 16, sizeof(float));
-	ctx->xform_mirror_valid = (u8*)calloc((size_t)ctx->xform_slot_count, 1);
-#endif
-	ctx->prev_dyn_vtx_used = 0;
-	ctx->prev_dyn_rect_count = 0;
+	ctx->dyn_vtx_staging = (u32*)calloc((size_t)MAX_DYNAMIC_VERTICES * 4, sizeof(u32));
+	ctx->dyn_color_staging = (float*)calloc((size_t)MAX_DYNAMIC_RECTS * 4, sizeof(float));
+	if (ctx->dyn_vtx_staging != NULL && up_register(ctx->vertex_buffer, ctx->dyn_vtx_staging,
+		(size_t)ctx->dynamic_vertex_base * 4 * sizeof(u32), (size_t)MAX_DYNAMIC_VERTICES * 4 * sizeof(u32), 12) == NULL)
+	{
+		free(ctx->dyn_vtx_staging);
+		ctx->dyn_vtx_staging = NULL;
+	}
+	if (ctx->dyn_color_staging != NULL && up_register(ctx->color_buffer, ctx->dyn_color_staging,
+		(size_t)ctx->dynamic_color_base * 4 * sizeof(float), (size_t)MAX_DYNAMIC_RECTS * 4 * sizeof(float), 8) == NULL)
+	{
+		free(ctx->dyn_color_staging);
+		ctx->dyn_color_staging = NULL;
+	}
 
 	hairline_init(ctx);
 
@@ -3453,6 +3776,7 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 		ctx->inv_mat_buffer = create_buffer(ctx->device, ctx->queue,
 			WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
 			NULL, total_mat_size, "inv_mat_buffer");
+		up_register(ctx->inv_mat_buffer, NULL, 0, total_mat_size, 8);
 
 		ctx->static_mat_count = static_mats;
 		ctx->dynamic_gradient_capacity = MAX_DYNAMIC_GRADIENTS;
@@ -3464,6 +3788,7 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 		ctx->bitmap_sizes_buffer = create_buffer(ctx->device, ctx->queue,
 			WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
 			NULL, 8 * sizeof(u32) * total_bmp_slots, "bitmap_sizes_buffer");
+		up_register(ctx->bitmap_sizes_buffer, NULL, 0, 8 * sizeof(u32) * total_bmp_slots, 8);
 		ctx->dynamic_bitmap_base = (u32)ctx->bitmap_count;
 		ctx->dynamic_bitmap_capacity = dynamic_bitmap_cap;
 		ctx->dynamic_bitmap_used = 0;
@@ -3480,6 +3805,7 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 		ctx->cxform_buffer = create_buffer(ctx->device, ctx->queue,
 			WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
 			NULL, total_cxform_size, "cxform_buffer");
+		up_register(ctx->cxform_buffer, NULL, 0, total_cxform_size, 8);
 		if (ctx->cxform_data && ctx->cxform_data_size > 0)
 			wgpuQueueWriteBuffer(ctx->queue, ctx->cxform_buffer, 0,
 				ctx->cxform_data, ctx->cxform_data_size);
@@ -3510,6 +3836,12 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 	ctx->cxform_uniform_buf = create_buffer(ctx->device, ctx->queue,
 		WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
 		NULL, 80, "cxform_uniform");  // 20 floats = 80 bytes
+
+	up_register(ctx->stage_to_ndc_buf, NULL, 0, 64, 8);
+	up_register(ctx->extra_transform_id_buf, NULL, 0, 16, 8);
+	up_register(ctx->extra_transform_buf, NULL, 0, 64, 8);
+	up_register(ctx->cxform_id_buf, NULL, 0, 16, 8);
+	up_register(ctx->cxform_uniform_buf, NULL, 0, 80, 8);
 }
 
 // ---------------------------------------------------------------------------
@@ -5045,16 +5377,26 @@ static void hairline_flash_offset(double m00, double m01, double m10, double m11
 
 // Drawing-API stroke snap cache (render_webgpu_stroke_snap), keyed on the
 // soup generation + device affine: a static drawing restages (and, when
-// translucent, re-unions) once instead of every frame.
+// translucent, re-unions) once instead of every frame. A probe looks at
+// STROKE_SNAP_CACHE_WAYS slots. When all of them were used in this frame or the last
+// one, the table doubles: 1,000 strokes in 1,024 slots of one way each threw a third
+// of each other out in every frame. Entries no frame has used for
+// STROKE_SNAP_CACHE_KEEP frames are freed (a moving stroke leaves one per position).
 typedef struct {
 	unsigned long long gen;
 	double key[7];
 	float* xy;        // NULL = empty
 	unsigned n;
 	int lq;           // s30 w2-lowq-land: restaged under the LOW stroke rule
+	u32 frame;        // g_up_frame of the last use
+	uint64_t h;
 } StrokeSnapCacheEntry;
-#define STROKE_SNAP_CACHE_SLOTS 1024u
+#define STROKE_SNAP_CACHE_SLOTS 1024u         // at first
+#define STROKE_SNAP_CACHE_MAX 16384u
+#define STROKE_SNAP_CACHE_WAYS 8u
+#define STROKE_SNAP_CACHE_KEEP 120u
 static StrokeSnapCacheEntry* stroke_snap_cache = NULL;
+static u32 stroke_snap_cache_slots = 0;
 static float* stroke_snap_scratch = NULL;
 static int stroke_snap_cache_on = -1;
 
@@ -5062,8 +5404,54 @@ static void stroke_snap_cache_clear(void)
 {
 	if (stroke_snap_cache != NULL)
 	{
-		for (u32 i = 0; i < STROKE_SNAP_CACHE_SLOTS; i++) free(stroke_snap_cache[i].xy);
-		memset(stroke_snap_cache, 0, STROKE_SNAP_CACHE_SLOTS * sizeof(StrokeSnapCacheEntry));
+		for (u32 i = 0; i < stroke_snap_cache_slots; i++) free(stroke_snap_cache[i].xy);
+		memset(stroke_snap_cache, 0, stroke_snap_cache_slots * sizeof(StrokeSnapCacheEntry));
+	}
+}
+
+// The slot for a new entry of hash h: an empty one, else the one unused for longest.
+static StrokeSnapCacheEntry* stroke_snap_cache_slot(uint64_t h)
+{
+	StrokeSnapCacheEntry* old = NULL;
+	for (u32 i = 0; i < STROKE_SNAP_CACHE_WAYS; i++)
+	{
+		StrokeSnapCacheEntry* e = &stroke_snap_cache[(h + i) & (stroke_snap_cache_slots - 1)];
+		if (e->xy == NULL) return e;
+		if (old == NULL || e->frame < old->frame) old = e;
+	}
+	return old;
+}
+
+static void stroke_snap_cache_grow(void)
+{
+	StrokeSnapCacheEntry* from = stroke_snap_cache;
+	const u32 n = stroke_snap_cache_slots, want = n != 0 ? 2 * n : STROKE_SNAP_CACHE_SLOTS;
+	StrokeSnapCacheEntry* to = (StrokeSnapCacheEntry*) calloc(want, sizeof(StrokeSnapCacheEntry));
+	if (to == NULL) return;
+	stroke_snap_cache = to;
+	stroke_snap_cache_slots = want;
+	for (u32 i = 0; i < n; i++)
+	{
+		if (from[i].xy == NULL) continue;
+		StrokeSnapCacheEntry* e = stroke_snap_cache_slot(from[i].h);
+		free(e->xy);
+		*e = from[i];
+	}
+	free(from);
+}
+
+// Frees what was not used for a while: a sixteenth of the table per frame.
+static void stroke_snap_cache_sweep(void)
+{
+	static u32 done = 0, at = 0;
+	if (done == g_up_frame || stroke_snap_cache == NULL) return;
+	done = g_up_frame;
+	for (u32 i = 0; i < stroke_snap_cache_slots / 16; i++)
+	{
+		StrokeSnapCacheEntry* e = &stroke_snap_cache[at++ & (stroke_snap_cache_slots - 1)];
+		if (e->xy == NULL || g_up_frame - e->frame <= STROKE_SNAP_CACHE_KEEP) continue;
+		free(e->xy);
+		e->xy = NULL;
 	}
 }
 
@@ -5164,6 +5552,28 @@ static const u8* stroke_outline_select(const float* xy, int xs, const float* cen
 	(void) xy; (void) xs; (void) cen; (void) n;
 	return NULL;
 #endif
+}
+
+// stroke_outline_select of a stroke that keeps its generation: the answer is about the
+// stroke's own space, so a stroke that moves has the same one in every frame.
+static const u8* stroke_outline_of(const StrokeSnapSrc* src)
+{
+	static struct { u64 gen; u32 n; int none; u8* q; } kept[2048];
+	const u32 k = (u32) (src->gen % (sizeof(kept) / sizeof(kept[0])));
+	if (src->gen != 0 && kept[k].gen == src->gen && kept[k].n == src->n) return kept[k].none ? NULL : kept[k].q;
+	const u8* q = stroke_outline_select(src->xy, 2, src->cen, src->n);
+	if (src->gen == 0) return q;
+	if (q != NULL)
+	{
+		u8* to = (u8*) realloc(kept[k].q, src->n);
+		if (to == NULL) { kept[k].gen = 0; return q; }
+		memcpy(to, q, src->n);
+		kept[k].q = to;
+	}
+	kept[k].gen = src->gen;
+	kept[k].n = src->n;
+	kept[k].none = q == NULL;
+	return q;
 }
 
 static size_t hairline_restage(WebGPURenderContext* ctx, size_t offset,
@@ -5469,22 +5879,39 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 			const char* e = getenv("SWF_STROKE_SNAP_CACHE");
 			stroke_snap_cache_on = !(e != NULL && e[0] == '0');
 		}
-		if (stroke_snap_cache_on && stroke_snap_cache == NULL)
-			stroke_snap_cache = (StrokeSnapCacheEntry*) calloc(STROKE_SNAP_CACHE_SLOTS,
-			                                                   sizeof(StrokeSnapCacheEntry));
+		if (stroke_snap_cache_on && stroke_snap_cache == NULL) stroke_snap_cache_grow();
 		if (stroke_snap_cache_on && stroke_snap_cache != NULL)
 		{
-			uint64_t h = 1469598103934665603ull;
-			const unsigned char* kb = (const unsigned char*) key;
-			for (size_t i = 0; i < sizeof(key); i++) { h ^= kb[i]; h *= 1099511628211ull; }
-			h ^= src->gen * 0x9E3779B97F4A7C15ull;
-			ce = &stroke_snap_cache[(h ^ (h >> 29)) & (STROKE_SNAP_CACHE_SLOTS - 1)];
-			if (ce->xy != NULL && ce->gen == src->gen && memcmp(ce->key, key, sizeof(key)) == 0)
+			uint64_t h = src->gen * 0x9E3779B97F4A7C15ull;
+			for (int i = 0; i < 7; i++)
 			{
-				*out_n = ce->n;
-				g_lowq_stroke_soup_next = ce->lq;
-				return ce->xy;
+				uint64_t w;
+				memcpy(&w, &key[i], sizeof(w));
+				h = (h ^ w) * 0xD6E8FEB86659FD93ull;
+				h ^= h >> 32;
 			}
+			stroke_snap_cache_sweep();
+			for (u32 i = 0; i < STROKE_SNAP_CACHE_WAYS; i++)
+			{
+				ce = &stroke_snap_cache[(h + i) & (stroke_snap_cache_slots - 1)];
+				if (ce->xy != NULL && ce->h == h && ce->gen == src->gen && memcmp(ce->key, key, sizeof(key)) == 0)
+				{
+					ce->frame = g_up_frame;
+					*out_n = ce->n;
+					g_lowq_stroke_soup_next = ce->lq;
+					return ce->xy;
+				}
+			}
+			ce = stroke_snap_cache_slot(h);
+			if (ce->xy != NULL && ce->frame + 1 >= g_up_frame && stroke_snap_cache_slots < STROKE_SNAP_CACHE_MAX)
+			{
+				stroke_snap_cache_grow();
+				ce = stroke_snap_cache_slot(h);
+			}
+			free(ce->xy);
+			ce->xy = NULL;
+			ce->h = h;
+			ce->frame = g_up_frame;
 		}
 	}
 
@@ -5545,7 +5972,7 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 	}
 	float* out = (float*) malloc((size_t) src->n * 2 * sizeof(float));
 	if (out == NULL) return NULL;
-	const u8* oq = stroke_outline_select(src->xy, 2, src->cen, src->n);
+	const u8* oq = stroke_outline_of(src);
 	for (unsigned v = 0; v < src->n; v++)
 	{
 		const double vx = src->xy[v * 2], vy = src->xy[v * 2 + 1];
@@ -5611,7 +6038,6 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 
 	if (ce != NULL)
 	{
-		free(ce->xy);
 		ce->gen = src->gen;
 		memcpy(ce->key, key, sizeof(key));
 		ce->xy = out;
@@ -9261,11 +9687,12 @@ static void over_run(OverDraw* r, size_t a, size_t b, int see)
 		over_box(ctx, r->v + a * 4, r->n - a, r->k, have);
 		see = over_copy(ctx, r->target, have);
 		memset(dirty, 0, 4 * sizeof(int));
-		wgpuRenderPassEncoderSetVertexBuffer(ctx->render_pass, 0, ctx->vertex_buffer,
-		                                     (uint64_t) r->offset * 16, (uint64_t) r->n * 16);
 		over_bind(r, see);
 	}
 	else if (r->own != see) over_bind(r, see);
+	// Before every draw (rp_draw): a repeated bind is not sent.
+	wgpuRenderPassEncoderSetVertexBuffer(ctx->render_pass, 0, ctx->vertex_buffer,
+	                                     (uint64_t) r->offset * 16, (uint64_t) r->n * 16);
 	wgpuRenderPassEncoderDraw(ctx->render_pass, (u32) (b - a), 1, (u32) a, r->id);
 	const int fresh = dirty[2] <= dirty[0];
 	for (int c = 0; c < 4; c++)
@@ -9471,8 +9898,56 @@ static inline void stage_dyn_verts(WebGPURenderContext* ctx, u32 vert_base,
 			(uint64_t)vert_base * 4 * sizeof(u32), verts, (size_t)vcount * 4 * sizeof(u32));
 		return;
 	}
-	memcpy(&ctx->dyn_vtx_staging[(size_t)(vert_base - ctx->dynamic_vertex_base) * 4],
+	up_write(ctx->queue, ctx->vertex_buffer, (uint64_t)vert_base * 4 * sizeof(u32),
 		verts, (size_t)vcount * 4 * sizeof(u32));
+}
+
+// stage_dyn_verts for a soup of one style: written in place, 16 bytes per vertex.
+static void stage_dyn_soup(WebGPURenderContext* ctx, u32 vert_base, const float* xy_pairs, u32 vcount, u32 sx, u32 sy)
+{
+	const u32 word[2] = { sx, sy };
+	u64 style, p, diff = 0;
+	memcpy(&style, word, 8);
+	UpBuf* u = up_find(ctx->vertex_buffer);
+	const size_t at = (size_t)(vert_base - ctx->dynamic_vertex_base) * 16;
+	if (vcount == 0) return;
+	if (ctx->dyn_vtx_staging == NULL || u == NULL)
+	{
+		for (u32 i = 0; i < vcount; i++)
+		{
+			u32 v[4] = { 0, 0, sx, sy };
+			memcpy(v, xy_pairs + (size_t)i * 2, 8);
+			stage_dyn_verts(ctx, vert_base + i, v, 1);
+		}
+		return;
+	}
+	u64* d = (u64*)(void*)(u->now + at);
+	u32 i = 0;
+#if defined(__SSE2__) || defined(__wasm_simd128__) || defined(__ARM_NEON)
+	// Two vertices at a time: this loop is the largest part of a frame of drawings.
+	typedef u64 V2 __attribute__((vector_size(16)));
+	V2 diff2 = { 0, 0 };
+	for (; i + 2 <= vcount; i += 2)
+	{
+		V2 xy, old0, old1;
+		memcpy(&xy, xy_pairs + (size_t)i * 2, 16);
+		memcpy(&old0, d + (size_t)i * 2, 16);
+		memcpy(&old1, d + (size_t)i * 2 + 2, 16);
+		const V2 v0 = { xy[0], style }, v1 = { xy[1], style };
+		diff2 |= (old0 ^ v0) | (old1 ^ v1);
+		memcpy(d + (size_t)i * 2, &v0, 16);
+		memcpy(d + (size_t)i * 2 + 2, &v1, 16);
+	}
+	diff = diff2[0] | diff2[1];
+#endif
+	for (; i < vcount; i++)
+	{
+		memcpy(&p, xy_pairs + (size_t)i * 2, 8);
+		diff |= (d[(size_t)i * 2] ^ p) | (d[(size_t)i * 2 + 1] ^ style);
+		d[(size_t)i * 2] = p;
+		d[(size_t)i * 2 + 1] = style;
+	}
+	if (diff != 0 || !up_diff) up_mark(u, at, (size_t)vcount * 16);
 }
 
 static inline void stage_dyn_color(WebGPURenderContext* ctx, u32 color_idx,
@@ -9483,8 +9958,7 @@ static inline void stage_dyn_color(WebGPURenderContext* ctx, u32 color_idx,
 			(uint64_t)color_idx * 4 * sizeof(float), color, 4 * sizeof(float));
 		return;
 	}
-	float* dst = &ctx->dyn_color_staging[(size_t)(color_idx - ctx->dynamic_color_base) * 4];
-	dst[0] = color[0]; dst[1] = color[1]; dst[2] = color[2]; dst[3] = color[3];
+	up_write(ctx->queue, ctx->color_buffer, (uint64_t)color_idx * 4 * sizeof(float), color, 4 * sizeof(float));
 }
 
 // ---------------------------------------------------------------------------
@@ -9755,20 +10229,8 @@ void render_webgpu_draw_tris(WebGPURenderContext* ctx,
 #endif
 	g_lowq_stroke_soup_next = 0;
 	u32 sy = color_idx;
-	u32* verts = (u32*)malloc(vertex_count * 4 * sizeof(u32));
-	for (u32 i = 0; i < vertex_count; i++) {
-		union { float f; u32 u; } xv, yv;
-		xv.f = xy_pairs[i * 2];
-		yv.f = xy_pairs[i * 2 + 1];
-		verts[i * 4 + 0] = xv.u;
-		verts[i * 4 + 1] = yv.u;
-		verts[i * 4 + 2] = sx;
-		verts[i * 4 + 3] = sy;
-	}
-
 	// Write vertices to the dynamic area
-	stage_dyn_verts(ctx, vert_base, verts, vertex_count);
-	free(verts);
+	stage_dyn_soup(ctx, vert_base, xy_pairs, vertex_count, sx, sy);
 
 	// Issue draw call
 #if MSAA_SAMPLES != 1
@@ -9898,19 +10360,7 @@ void render_webgpu_draw_gradient_tris(WebGPURenderContext* ctx,
 	u16 focal_encoded = (u16)(focal_enc_src * 16384.0f + 32768.0f);
 	u32 sy = (u32)grad_id | ((u32)focal_encoded << 16);
 
-	u32* verts = (u32*)malloc(vertex_count * 4 * sizeof(u32));
-	for (u32 i = 0; i < vertex_count; i++) {
-		union { float f; u32 u; } xv, yv;
-		xv.f = xy_pairs[i * 2];
-		yv.f = xy_pairs[i * 2 + 1];
-		verts[i * 4 + 0] = xv.u;
-		verts[i * 4 + 1] = yv.u;
-		verts[i * 4 + 2] = sx;
-		verts[i * 4 + 3] = sy;
-	}
-
-	stage_dyn_verts(ctx, vert_base, verts, vertex_count);
-	free(verts);
+	stage_dyn_soup(ctx, vert_base, xy_pairs, vertex_count, sx, sy);
 
 #if MSAA_SAMPLES != 1
 	g_hqs.defer = 1;
@@ -9972,7 +10422,8 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	// Allocate a dynamic slot + a pool layer that fits the source.
 	u32 bmp_slot, bmp_pool, bmp_layer;
 	const int got = dynamic_bitmap_acquire(ctx, src_w, src_h, mips,
-		bitmap_keep_key(argb_pixels, src_w, src_h, mips, 0, version), argb_pixels,
+		// Pixels that come from a texture (g_quad_src) can't be hashed: never kept.
+		g_quad_src.tex != NULL ? 0 : bitmap_keep_key(argb_pixels, src_w, src_h, mips, 0, version), argb_pixels,
 		&bmp_slot, &bmp_pool, &bmp_layer);
 	if (!got) return;
 	BitmapPool* pool = &ctx->bitmap_pools[bmp_pool];
@@ -10426,18 +10877,7 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 	u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
 	ctx->dynamic_vertex_used += vertex_count;
 
-	u32* verts = (u32*)malloc((size_t)vertex_count * 4 * sizeof(u32));
-	for (u32 i = 0; i < vertex_count; i++) {
-		union { float f; u32 u; } xv, yv;
-		xv.f = xy_pairs[i * 2];
-		yv.f = xy_pairs[i * 2 + 1];
-		verts[i * 4 + 0] = xv.u;
-		verts[i * 4 + 1] = yv.u;
-		verts[i * 4 + 2] = sx_word;
-		verts[i * 4 + 3] = sy_word;
-	}
-	stage_dyn_verts(ctx, vert_base, verts, vertex_count);
-	free(verts);
+	stage_dyn_soup(ctx, vert_base, xy_pairs, vertex_count, sx_word, sy_word);
 
 	// Premultiplied blend (bitmap data is pre-multiplied via fillRect), through
 	// bind_premul_pipeline so an open clip mask survives the switch.
@@ -10583,63 +11023,9 @@ void render_webgpu_close_pass(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok) return;
 
-	// Flush this frame's batched dynamic vertex/color staging — ONE writeBuffer per
-	// buffer instead of one tiny writeBuffer per shape (the per-call overhead
-	// dominated browser frame CPU). queue.writeBuffer is ordered before the submit
-	// below, so the dynamic regions hold their final data before any recorded draw
-	// executes. The used ranges are fully populated (each draw writes its slice
-	// contiguously from offset 0), so flushing [0, used) is exact.
-	// Retained-mode upload skip: a fully static screen (e.g. the Minesweeper
-	// difficulty screen) re-tessellates and re-stages byte-identical dynamic
-	// geometry every frame — ~281 KB/frame of vertices that never change. The
-	// vertex/color buffers still hold the previous frame's bytes (we never clear
-	// them), and the per-frame draw calls reference the same offsets, so when this
-	// frame's staged content matches what was last uploaded we can skip the
-	// writeBuffer entirely and the GPU reads the identical retained data →
-	// pixel-identical output, zero re-upload. We compare against an exact CPU copy
-	// of the last upload (memcmp, not a hash) so correctness is provable, and skip
-	// the vertex and color regions independently. writeBuffer bytes were the only
-	// frame-CPU cost that survives on a real GPU (the SwiftShader createView cost
-	// is a software-present artifact), so cutting them is the lever toward 30fps.
-	if (ctx->dyn_vtx_staging != NULL && ctx->dynamic_vertex_used > 0)
-	{
-		size_t vbytes = (size_t)ctx->dynamic_vertex_used * 4 * sizeof(u32);
-		int unchanged = (ctx->prev_dyn_vtx != NULL &&
-			ctx->prev_dyn_vtx_used == ctx->dynamic_vertex_used &&
-			memcmp(ctx->prev_dyn_vtx, ctx->dyn_vtx_staging, vbytes) == 0);
-		if (!unchanged)
-		{
-			wgpuQueueWriteBuffer(ctx->queue, ctx->vertex_buffer,
-				(uint64_t)ctx->dynamic_vertex_base * 4 * sizeof(u32),
-				ctx->dyn_vtx_staging, vbytes);
-			if (ctx->prev_dyn_vtx != NULL)
-			{
-				memcpy(ctx->prev_dyn_vtx, ctx->dyn_vtx_staging, vbytes);
-				ctx->prev_dyn_vtx_used = ctx->dynamic_vertex_used;
-			}
-		}
-	}
-	else { ctx->prev_dyn_vtx_used = 0; }  // empty frame: invalidate retained copy
-
-	if (ctx->dyn_color_staging != NULL && ctx->dynamic_rect_count > 0)
-	{
-		size_t cbytes = (size_t)ctx->dynamic_rect_count * 4 * sizeof(float);
-		int unchanged = (ctx->prev_dyn_color != NULL &&
-			ctx->prev_dyn_rect_count == ctx->dynamic_rect_count &&
-			memcmp(ctx->prev_dyn_color, ctx->dyn_color_staging, cbytes) == 0);
-		if (!unchanged)
-		{
-			wgpuQueueWriteBuffer(ctx->queue, ctx->color_buffer,
-				(uint64_t)ctx->dynamic_color_base * 4 * sizeof(float),
-				ctx->dyn_color_staging, cbytes);
-			if (ctx->prev_dyn_color != NULL)
-			{
-				memcpy(ctx->prev_dyn_color, ctx->dyn_color_staging, cbytes);
-				ctx->prev_dyn_rect_count = ctx->dynamic_rect_count;
-			}
-		}
-	}
-	else { ctx->prev_dyn_rect_count = 0; }  // empty frame: invalidate retained copy
+	// Send what this frame changed in the buffers (up_*). queue.writeBuffer is ordered
+	// before the submit below, so every recorded draw sees the final data.
+	up_flush(ctx->queue);
 
 	wgpuRenderPassEncoderEnd(ctx->render_pass);
 
@@ -10693,6 +11079,9 @@ void render_webgpu_close_pass(WebGPURenderContext* ctx)
 	double _submit_t0 = emscripten_get_now();
 #endif
 	wgpuQueueSubmit(ctx->queue, 1, &cmd);
+#if defined(RENDER_COUNTERS) && defined(OFFSCREEN_RENDER)
+	rc_flush();
+#endif
 #if defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)
 	// Publish this frame's render workload (writeBuffer calls/bytes, draw calls,
 	// queue-submit time) and reset the per-frame counters for the next pass.
@@ -10897,23 +11286,15 @@ static void mat4_multiply(float* out, const float* A, const float* B)
 
 // ---------------------------------------------------------------------------
 // xform_slot_write: write one composed 16-float matrix to GPU xform_buffer at
-// `transform_id`, with the retained-skip described on xform_mirror in the header.
-// Single choke point for ALL per-frame xform_buffer writers so the mirror stays
-// consistent (compose_text/sprite/write_transform). Mirror NULL → always upload.
+// `transform_id` (up_write sends it, if it changed). The one place for ALL per-frame
+// xform_buffer writers (compose_text/sprite/write_transform).
 // ---------------------------------------------------------------------------
 static inline void xform_slot_write(WebGPURenderContext* ctx, u32 transform_id,
                                     const float composed[16])
 {
 	hairline_note_xform(transform_id, composed);
-	if (ctx->xform_mirror != NULL && transform_id < ctx->xform_slot_count)
-	{
-		float* slot = &ctx->xform_mirror[(size_t)transform_id * 16];
-		if (ctx->xform_mirror_valid[transform_id] &&
-			memcmp(slot, composed, 16 * sizeof(float)) == 0)
-			return;  // unchanged — GPU still holds identical bytes
-		memcpy(slot, composed, 16 * sizeof(float));
+	if (ctx->xform_mirror_valid != NULL && transform_id < ctx->xform_slot_count)
 		ctx->xform_mirror_valid[transform_id] = 1;
-	}
 	uint64_t offset = (uint64_t)transform_id * 16 * sizeof(float);
 	wgpuQueueWriteBuffer(ctx->queue, ctx->xform_buffer, offset,
 	                     composed, 16 * sizeof(float));
@@ -11453,6 +11834,7 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 		buf_desc.size = (u64)FILTER_UNIFORM_SLOT * FILTER_UNIFORM_SLOTS;
 		buf_desc.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
 		ctx->filter_uniform_ring = wgpuDeviceCreateBuffer(ctx->device, &buf_desc);
+		up_register(ctx->filter_uniform_ring, NULL, 0, (size_t) FILTER_UNIFORM_SLOT * FILTER_UNIFORM_SLOTS, 8);
 		ctx->filter_uniform_cursor = 0;
 	}
 
@@ -12926,6 +13308,51 @@ static void pad_swap(WebGPURenderContext* ctx, FilterPadSet* ps)
 	PAD_SWAP(WGPUBindGroup, ctx->vertex_uniform_bg, ps->vertex_uniform_bg);
 }
 
+// Copies the stage window of a padded layer into the stage-sized one: only what holds
+// something, and what the stage-sized one still holds of the object before.
+static void pad_copy_window(WebGPURenderContext* ctx, int which, WGPUTexture from, WGPUTexture to, WGPUTextureView to_view)
+{
+	const u32 P = (u32) ctx->filter_pad, w = (u32) ctx->width, h = (u32) ctx->height;
+	u32 r[4];
+	filter_ext_rect(ctx, 0.0, 0.0, r);
+	#define PAD_CLIP(v, hi) ((v) < P ? 0 : (v) - P > (hi) ? (hi) : (v) - P)
+	const u32 x0 = PAD_CLIP(r[0], w), y0 = PAD_CLIP(r[1], h);
+	const u32 x1 = PAD_CLIP(r[0] + r[2], w), y1 = PAD_CLIP(r[1] + r[3], h);
+	#undef PAD_CLIP
+	u32 cx0 = x0, cy0 = y0, cx1 = x1, cy1 = y1;
+	if (g_kept_rect[which].tex != to || g_kept_rect[which].view != to_view)
+	{
+		cx0 = cy0 = 0;
+		cx1 = w; cy1 = h;
+	}
+	else if (g_kept_rect[which].x0 < g_kept_rect[which].x1 && g_kept_rect[which].y0 < g_kept_rect[which].y1)
+	{
+		const int empty = x0 >= x1 || y0 >= y1;
+		if (empty || g_kept_rect[which].x0 < cx0) cx0 = g_kept_rect[which].x0;
+		if (empty || g_kept_rect[which].y0 < cy0) cy0 = g_kept_rect[which].y0;
+		if (empty || g_kept_rect[which].x1 > cx1) cx1 = g_kept_rect[which].x1;
+		if (empty || g_kept_rect[which].y1 > cy1) cy1 = g_kept_rect[which].y1;
+	}
+	if (cx0 < cx1 && cy0 < cy1)
+	{
+		WGPUTexelCopyTextureInfo src = {0}, dst = {0};
+		src.texture = from;
+		src.aspect = WGPUTextureAspect_All;
+		src.origin = (WGPUOrigin3D){cx0 + P, cy0 + P, 0};
+		dst.texture = to;
+		dst.aspect = WGPUTextureAspect_All;
+		dst.origin = (WGPUOrigin3D){cx0, cy0, 0};
+		const WGPUExtent3D extent = {cx1 - cx0, cy1 - cy0, 1};
+		wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	}
+	g_kept_rect[which].tex = filter_bounds_on() ? to : NULL;
+	g_kept_rect[which].view = to_view;
+	g_kept_rect[which].x0 = x0; g_kept_rect[which].y0 = y0;
+	g_kept_rect[which].x1 = x1; g_kept_rect[which].y1 = y1;
+}
+
+static int g_pad_snapped = 0;   // the padded capture has a source snapshot
+
 // Close a padded capture: copy the stage window of the padded layer (and of
 // the padded source snapshot) into the stage-sized textures, then unswap.
 // Encoder-level copies: the caller must have no render pass open.
@@ -12933,17 +13360,9 @@ static void pad_finish(WebGPURenderContext* ctx)
 {
 	if (ctx->filter_pad <= 0) return;
 	FilterPadSet* ps = &ctx->pad_sets[ctx->filter_pad_set];
-	u32 P = (u32) ctx->filter_pad;
-	WGPUExtent3D extent = {(u32) ctx->width, (u32) ctx->height, 1};
-	WGPUTexelCopyTextureInfo src = {0}, dst = {0};
-	src.aspect = WGPUTextureAspect_All;
-	dst.aspect = WGPUTextureAspect_All;
-	src.origin = (WGPUOrigin3D){P, P, 0};
-	dst.origin = (WGPUOrigin3D){0, 0, 0};
-	src.texture = ctx->filter_tex_a;  dst.texture = ps->tex_a;
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
-	src.texture = ctx->filter_src_tex; dst.texture = ps->src_tex;
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	const int P = ctx->filter_pad;
+	pad_copy_window(ctx, 0, ctx->filter_tex_a, ps->tex_a, ps->view_a);
+	if (g_pad_snapped) pad_copy_window(ctx, 1, ctx->filter_src_tex, ps->src_tex, ps->src_view);
 	pad_swap(ctx, ps);
 	ctx->filter_pad = 0;
 	g_ext.x0 -= P; g_ext.x1 -= P;
@@ -12985,6 +13404,7 @@ void render_webgpu_begin_offscreen_pass(WebGPURenderContext* ctx)
 				wgpuQueueWriteBuffer(ctx->queue, ps->stage_buf, 0, m, sizeof(m));
 				pad_swap(ctx, ps);
 				ctx->filter_pad = P;
+				g_pad_snapped = 0;
 				ctx->filter_pad_set = (int) (ps - ctx->pad_sets);
 			}
 		}
@@ -13439,6 +13859,7 @@ void render_webgpu_snapshot_filter_source(WebGPURenderContext* ctx)
 		wgpuRenderPassEncoderRelease(pass);
 	}
 	filter_ext_copy(ctx, ctx->filter_tex_a, ctx->filter_src_tex, 0.0, 0.0);
+	if (ctx->filter_pad > 0) g_pad_snapped = 1;
 }
 
 // Compose the blurred filter against the snapshotted source; see compose_wgsl.
@@ -14894,6 +15315,8 @@ void render_webgpu_free(SWFAppContext* app_context, WebGPURenderContext* ctx)
 	over_free();
 #endif
 	release_color_matrix_resources();
+	up_free();
+	memset(g_kept_rect, 0, sizeof(g_kept_rect));
 
 	// Nested-filter backdrop twins (render_webgpu_begin_nested_filter). Only
 	// unparked twins live here; a parked one is in ctx->filter_tex_b.
