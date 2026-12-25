@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-25 11:19 UTC
+**Date**: 2026-12-25 12:38 UTC
 
-**Git SHA**: `0b350c1826`
+**Git SHA**: `e89027e44f`
 
-**Run Duration**: 1m 1s
+**Run Duration**: 0m 57s
 
 ## Summary
 
@@ -23,9 +23,9 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `avm1_imports_avm1` | 6 | 4.2s |  |
-| 2 | `avm1_non_swf_import` | 6 | 26.1s |  |
-| 3 | `empty_url` | 2 | 30.6s |  |
+| 1 | `avm1_imports_avm1` | 6 | 5.8s |  |
+| 2 | `avm1_non_swf_import` | 6 | 25.0s |  |
+| 3 | `empty_url` | 2 | 26.0s |  |
 
 ## Near-Passing Tests
 

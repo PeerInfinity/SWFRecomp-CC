@@ -1,8 +1,8 @@
 {
 "metadata": {
-"generated": "2026-12-25T11:24:14.884495+00:00",
+"generated": "2026-12-25T12:39:33.519214+00:00",
 "suite": "from_avmplus",
-"ruffle_commit": "8ac301c9348f11229d988b301eec4727d758e2fe",
+"ruffle_commit": "3901ab5e47c4b2e0d42abd686c3efa995754fad6",
 "tests": 1574
 },
 "tests": {
@@ -3196,7 +3196,7 @@
 },
 "e4x/XML/e13_4_4_30": {
 "toml": true,
-"known_failure": "trace",
+"known_failure": null,
 "output_txt": true
 },
 "e4x/XML/e13_4_4_31": {
@@ -3381,7 +3381,7 @@
 },
 "e4x/XMLList/e13_5_4_18": {
 "toml": true,
-"known_failure": "trace",
+"known_failure": null,
 "output_txt": true
 },
 "e4x/XMLList/e13_5_4_19": {
