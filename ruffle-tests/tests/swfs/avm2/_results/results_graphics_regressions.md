@@ -1,12 +1,14 @@
 # Graphics vs Trace Mode Differences
 
-Trace: 1383/1392 passing | Graphics: 1384/1392 passing
+Trace: 1384/1392 passing | Graphics: 1384/1392 passing
 
-## Graphics Regressions (0 tests)
+## Graphics Regressions (1 tests)
 
 Tests that **pass** in trace mode but **fail** in graphics mode.
 
-No regressions.
+| # | Test | Graphics Status | Detail |
+|---|------|-----------------|--------|
+| 1 | `xml_property_is_enumerable` | Output Mismatch | 171/194 lines match |
 
 ## Graphics Improvements (1 tests)
 

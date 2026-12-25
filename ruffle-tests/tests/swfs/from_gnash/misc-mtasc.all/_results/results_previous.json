@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-25T11:24:01.802689+00:00",
-    "git_sha": "0b350c182684f990e9097a1594ab9f49bf14fe57",
-    "duration_seconds": 15.16,
+    "timestamp": "2026-12-25T14:52:18.924893+00:00",
+    "git_sha": "97eb01fd044a742d6d7a86f28ca7ae33c56bfa6f",
+    "duration_seconds": 15.17,
     "total_available": 9,
     "shards": 30,
     "expected_shards": 30
@@ -20,8 +20,8 @@
       "test": "TextFieldTest",
       "phases": {
         "recomp": 0.012,
-        "compile": 1.433,
-        "run": 0.006
+        "compile": 1.517,
+        "run": 0.005
       },
       "num_frames": 30,
       "lines": {
@@ -29,7 +29,7 @@
         "expected_lines": 8,
         "matching_lines": 7
       },
-      "duration": 1.46,
+      "duration": 1.54,
       "ruffle_diff_count": 1,
       "ours_diff_count": 1,
       "status": "ruffle_matched",
@@ -39,7 +39,7 @@
       "test": "enum",
       "phases": {
         "recomp": 0.007,
-        "compile": 1.237,
+        "compile": 1.495,
         "run": 0.005
       },
       "num_frames": 30,
@@ -48,14 +48,14 @@
         "expected_lines": 19,
         "matching_lines": 19
       },
-      "duration": 1.25,
+      "duration": 1.51,
       "status": "pass"
     },
     {
       "test": "exception",
       "phases": {
-        "recomp": 0.008,
-        "compile": 1.923,
+        "recomp": 0.007,
+        "compile": 1.363,
         "run": 0.005
       },
       "num_frames": 30,
@@ -64,14 +64,14 @@
         "expected_lines": 35,
         "matching_lines": 35
       },
-      "duration": 1.94,
+      "duration": 1.38,
       "status": "pass"
     },
     {
       "test": "function_test",
       "phases": {
-        "recomp": 0.009,
-        "compile": 1.377,
+        "recomp": 0.007,
+        "compile": 1.235,
         "run": 0.005
       },
       "num_frames": 30,
@@ -80,15 +80,15 @@
         "expected_lines": 26,
         "matching_lines": 26
       },
-      "duration": 1.39,
+      "duration": 1.25,
       "status": "pass"
     },
     {
       "test": "hello",
       "phases": {
-        "recomp": 0.007,
-        "compile": 1.257,
-        "run": 0.005
+        "recomp": 0.004,
+        "compile": 1.007,
+        "run": 0.004
       },
       "num_frames": 30,
       "lines": {
@@ -96,15 +96,15 @@
         "expected_lines": 8,
         "matching_lines": 8
       },
-      "duration": 1.27,
+      "duration": 1.02,
       "status": "pass"
     },
     {
       "test": "implementsOpTest",
       "phases": {
-        "recomp": 0.005,
-        "compile": 1.402,
-        "run": 0.004
+        "recomp": 0.008,
+        "compile": 1.677,
+        "run": 0.005
       },
       "num_frames": 30,
       "lines": {
@@ -112,14 +112,14 @@
         "expected_lines": 28,
         "matching_lines": 28
       },
-      "duration": 1.41,
+      "duration": 1.69,
       "status": "pass"
     },
     {
       "test": "inheritance",
       "phases": {
         "recomp": 0.007,
-        "compile": 1.352,
+        "compile": 1.605,
         "run": 0.005
       },
       "num_frames": 30,
@@ -128,15 +128,15 @@
         "expected_lines": 22,
         "matching_lines": 22
       },
-      "duration": 1.37,
+      "duration": 1.62,
       "status": "pass"
     },
     {
       "test": "levels",
       "phases": {
         "recomp": 0.007,
-        "compile": 2.939,
-        "run": 0.006
+        "compile": 3.627,
+        "run": 0.007
       },
       "num_frames": 30,
       "lines": {
@@ -144,15 +144,15 @@
         "expected_lines": 68,
         "matching_lines": 68
       },
-      "duration": 2.96,
+      "duration": 3.65,
       "status": "pass"
     },
     {
       "test": "super_test1",
       "phases": {
-        "recomp": 0.008,
-        "compile": 1.77,
-        "run": 0.006
+        "recomp": 0.004,
+        "compile": 1.18,
+        "run": 0.004
       },
       "num_frames": 30,
       "lines": {
@@ -160,7 +160,7 @@
         "expected_lines": 17,
         "matching_lines": 17
       },
-      "duration": 1.79,
+      "duration": 1.19,
       "status": "pass"
     }
   ]

@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-25T14:53:47.458409+00:00",
+"generated": "2026-12-25T16:35:51.779680+00:00",
 "suite": "visual",
 "ruffle_commit": "3901ab5e47c4b2e0d42abd686c3efa995754fad6",
 "tests": 157
@@ -268,7 +268,10 @@
 "cache_as_bitmap/morph": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "cache_as_bitmap/nested_color_transform": {
 "toml": true,
