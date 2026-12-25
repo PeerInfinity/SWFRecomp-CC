@@ -936,6 +936,7 @@ typedef struct {
 	u32 raw_style;             // cap / join codes + miter limit, see renderer.h
 	const StrokeOutline* line_hole;  // painted from its outline (actionDrawingHolePost)
 	int last_path;             // the clip's last one (renderer_hq_group)
+	const void* mc;            // the MovieClip that owns the path
 } DrawingRenderInfo;
 
 // Non-zero union of a stroke triangle soup (translucent drawing-API strokes);
@@ -1002,6 +1003,7 @@ typedef struct Avm1ScrollRect {
 int actionAvm1ScrollRectCount(void);
 // Copy up to `max` live (clip, rect) pairs out. Returns the number written.
 int actionAvm1GetScrollRects(void** out_mcs, Avm1ScrollRect* out_rects, int max);
+int actionMCRenderMatrixTwips(const void* mc, double out[6], int own, int below_root);
 
 // Attached bitmap iteration: callback for rendering BitmapData attached to MCs
 typedef struct AttachedBitmapInfo {
@@ -1025,6 +1027,7 @@ typedef struct AttachedBitmapInfo {
 	// 1 / 2: attachBitmap, smoothing off / on, + 4 when the BitmapData has no alpha.
 	// 0: an image loaded into the clip.
 	int sampling;
+	const void* mc;            // the MovieClip that holds the bitmap
 } AttachedBitmapInfo;
 
 typedef void (*AttachedBitmapCallback)(const AttachedBitmapInfo* info, void* user_data);

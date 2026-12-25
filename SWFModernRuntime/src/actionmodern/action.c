@@ -12684,10 +12684,13 @@ static void getConcatMatrixForMC(MovieClip* mc,
 	}
 }
 
+static int g_avm1_scroll_rect_count = 0;   // clips with a scrollRect (g_avm1_scroll_rect_mcs)
+
 // s25 w1-pixel-drawing PROTOTYPE: world matrix (a,b,c,d in units, tx/ty in
 // TWIPS) of the nearest timeline-placed (display_obj != NULL), non-root
 // ancestor of a dynamic clip, crossing only dynamic intermediate parents.
 // Returns 0 when the dynamic chain ends at _root (no extra composition).
+int actionMCRenderMatrixTwips(const void* mc_v, double out[6], int own, int below_root);
 int actionGetPlacedAncestorWorldMatrix(void* mc_v, double out[6])
 {
 	MovieClip* mc = (MovieClip*) mc_v;
@@ -12695,22 +12698,56 @@ int actionGetPlacedAncestorWorldMatrix(void* mc_v, double out[6])
 	for (MovieClip* p = mc ? mc->parent : NULL; p != NULL && guard < 64; p = p->parent, guard++) {
 		if (p == &root_movieclip || p->depth == INT_MIN) return 0;
 		if (p->display_obj == NULL) continue;
-		double a, b, c, d, tx, ty;
-		getConcatMatrixForMC(p, &a, &b, &c, &d, &tx, &ty);
-		out[0] = a; out[1] = b; out[2] = c; out[3] = d;
-		out[4] = tx * 20.0; out[5] = ty * 20.0;
-		return 1;
+		return actionMCRenderMatrixTwips(p, out, 1, 0);
 	}
 	return 0;
 }
 
-// s25 w1-pixel-drawing PROTOTYPE: full world matrix of `mc` (tx/ty in twips).
-int actionGetMCWorldMatrixTwips(void* mc_v, double out[6])
+// The matrix the renderer draws `mc` with, tx/ty in twips: every ancestor's
+// scrollRect moves what it holds, and with `own` the clip's own does too.
+// A clip inside a setMask mask is not scrolled (tag.c avm1_scroll_rect_for_entry).
+// `below_root` leaves out _root's matrix, which the stage transform carries.
+#ifndef NO_GRAPHICS
+double tag_scroll_offset_twips(double d);   // tag.c
+#endif
+int actionMCRenderMatrixTwips(const void* mc_v, double out[6], int own, int below_root)
 {
 	MovieClip* mc = (MovieClip*) mc_v;
 	if (mc == NULL) return 0;
-	double a, b, c, d, tx, ty;
-	getConcatMatrixForMC(mc, &a, &b, &c, &d, &tx, &ty);
+	if (g_avm1_scroll_rect_count == 0 && !below_root) {
+		double a, b, c, d, tx, ty;
+		getConcatMatrixForMC(mc, &a, &b, &c, &d, &tx, &ty);
+		out[0] = a; out[1] = b; out[2] = c; out[3] = d;
+		out[4] = tx * 20.0; out[5] = ty * 20.0;
+		return 1;
+	}
+	MovieClip* chain[32];
+	int n = 0;
+	for (MovieClip* m = mc; m != NULL && n < 32; m = m->parent) {
+		if (below_root && m == &root_movieclip) break;
+		chain[n++] = m;
+	}
+	double a = 1.0, b = 0.0, c = 0.0, d = 1.0, tx = 0.0, ty = 0.0;
+	int masked = 0;
+	while (n-- > 0) {
+		double la, lb, lc, ld, lx, ly, ra, rb, rc, rd, rx, ry, snap_x = 0.0, snap_y = 0.0;
+		getLocalMatrixForMC(chain[n], &la, &lb, &lc, &ld, &lx, &ly);
+		if (chain[n]->has_scroll_rect && !masked && (own || n > 0)) {
+			const double sx = -chain[n]->sr_xmin / 20.0, sy = -chain[n]->sr_ymin / 20.0;
+#ifndef NO_GRAPHICS
+			// The offset snaps in stage space (tag_scroll_offset_twips).
+			const double gx = la * sx + lc * sy, gy = lb * sx + ld * sy;
+			snap_x = tag_scroll_offset_twips((a * gx + c * gy) * 20.0) / 20.0;
+			snap_y = tag_scroll_offset_twips((b * gx + d * gy) * 20.0) / 20.0;
+#else
+			snap_x = a * (la * sx + lc * sy) + c * (lb * sx + ld * sy);
+			snap_y = b * (la * sx + lc * sy) + d * (lb * sx + ld * sy);
+#endif
+		}
+		masked |= chain[n]->is_mask;
+		composeMat2D(a, b, c, d, tx, ty, la, lb, lc, ld, lx, ly, &ra, &rb, &rc, &rd, &rx, &ry);
+		a = ra; b = rb; c = rc; d = rd; tx = rx + snap_x; ty = ry + snap_y;
+	}
 	out[0] = a; out[1] = b; out[2] = c; out[3] = d;
 	out[4] = tx * 20.0; out[5] = ty * 20.0;
 	return 1;
@@ -40120,6 +40157,7 @@ static int fillDrawingInfos(MovieClip* mc, DrawingRenderInfo* out, int max_out)
 		// dynamic ancestors) — tag.c apply_dynamic_mc_transforms mints the
 		// slot. Its alpha multiplier is left at 1: `_alpha` stays the fold
 		// above. 0 (identity) for placed clips and untinted dynamic ones.
+		info->mc = mc;
 		info->cxform_id = use_entry_cx ? g_fill_entry_cx_slot : mc->dynamic_cxform_slot;
 
 		// Flash renders every stroke at a minimum of 1 on-screen pixel. Our
@@ -40360,7 +40398,6 @@ static int htSkippedAsMask(const MovieClip* mc)
 // have none).
 #define AVM1_SCROLL_RECT_MAX 64
 static MovieClip* g_avm1_scroll_rect_mcs[AVM1_SCROLL_RECT_MAX];
-static int g_avm1_scroll_rect_count = 0;
 
 static void avm1_scroll_rect_register(MovieClip* mc)
 {
@@ -40774,6 +40811,7 @@ int actionGetMCDrawingPathsByName(const char* instance_name, DrawingRenderInfo* 
 
 static void fillAttachedBitmapInfo(MovieClip* mc, AttachedBitmapInfo* info)
 {
+	info->mc = mc;
 	info->pixels = mc->attached_bitmap_pixels;
 	info->width = mc->attached_bitmap_width;
 	info->height = mc->attached_bitmap_height;
@@ -40852,6 +40890,7 @@ int actionIterateAttachedBitmaps(AttachedBitmapCallback cb, void* user_data)
 		if (claimed && mc->display_obj == NULL && dynFilterRootOf(mc) != NULL) continue;
 
 		AttachedBitmapInfo info;
+		info.mc = mc;
 		info.pixels = mc->attached_bitmap_pixels;
 		info.width = mc->attached_bitmap_width;
 		info.height = mc->attached_bitmap_height;
@@ -71536,6 +71575,11 @@ static void actionGetMemberImpl(SWFAppContext* app_context)
 			// of the native property below (avm1/rotation_table "new clip").
 			if (prop != NULL && g_swf_version >= 8 && prop_name_len == 9
 			    && strncmp(prop_name, "transform", 9) == 0
+			    && prop->type == ACTION_STACK_VALUE_UNDEFINED)
+				prop = NULL;
+			// The same for a scrollRect the clip has (regression/avm1_scrollrect_made_clips).
+			if (prop != NULL && g_swf_version >= 8 && mc->has_scroll_rect && prop_name_len == 10
+			    && strncmp(prop_name, "scrollRect", 10) == 0
 			    && prop->type == ACTION_STACK_VALUE_UNDEFINED)
 				prop = NULL;
 			if (prop != NULL)

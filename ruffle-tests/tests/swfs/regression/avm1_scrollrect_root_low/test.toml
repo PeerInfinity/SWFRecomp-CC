@@ -1,0 +1,10 @@
+num_ticks = 1
+
+# The image is Flash Player 32's (Linux), a direct shot of its window. The outliers are ours: 38 px
+# in the turned cells, all where an edge crosses a row at exactly half a px (README.md).
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 114
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

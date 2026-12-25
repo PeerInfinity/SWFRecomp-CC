@@ -97,7 +97,7 @@ typedef WebGPURenderContext RenderContext;
 	render_webgpu_compose_filter_to_layer(ctx, k, ox, oy, c1r, c1g, c1b, c1a, c2r, c2g, c2b, c2a, st, va, ko, cs)
 #define renderer_ensure_filter_resources(ctx)          render_webgpu_ensure_filter_resources(ctx)
 // s17 P3: composite the alpha-mask pair (maskee layer x mask layer alpha).
-#define renderer_composite_alpha_mask(ctx)             render_webgpu_composite_alpha_mask(ctx)
+#define renderer_composite_alpha_mask(ctx, m, o)       render_webgpu_composite_alpha_mask(ctx, m, o)
 #define renderer_run_displacement(ctx, mp, mw, mh, rx, ry, rw, rh, px, py, sx, sy, vs, cx, cy, md, cr, cg, cb, ca) \
 	render_webgpu_run_displacement(ctx, mp, mw, mh, rx, ry, rw, rh, px, py, sx, sy, vs, cx, cy, md, cr, cg, cb, ca)
 #define renderer_run_color_matrix(ctx, m20)            render_webgpu_run_color_matrix(ctx, m20)
@@ -201,7 +201,7 @@ static inline LowqBox renderer_lowq_box(LowqBox b) { return b; }
 #define renderer_compose_filter(ctx, k, ox, oy, c1r, c1g, c1b, c1a, c2r, c2g, c2b, c2a, st, va, ko, cs) ((void)0)
 #define renderer_compose_filter_to_layer(ctx, k, ox, oy, c1r, c1g, c1b, c1a, c2r, c2g, c2b, c2a, st, va, ko, cs) ((void)0)
 #define renderer_ensure_filter_resources(ctx)          ((void)0)
-#define renderer_composite_alpha_mask(ctx)             ((void)0)
+#define renderer_composite_alpha_mask(ctx, m, o)       ((void)(m), (void)(o))
 #define renderer_run_displacement(ctx, mp, mw, mh, rx, ry, rw, rh, px, py, sx, sy, vs, cx, cy, md, cr, cg, cb, ca) ((void)0)
 #define renderer_run_color_matrix(ctx, m20)            ((void)0)
 #define renderer_set_cm_keep_empty(ctx, on)           ((void)0)

@@ -1,0 +1,13 @@
+num_ticks = 1
+
+# The image is Flash Player 32's (Linux). The outliers are ours, all in one cell.
+[[image_comparisons.output.checks]]
+tolerance = 16
+max_outliers = 70
+
+[[image_comparisons.output.checks]]
+tolerance = 64
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

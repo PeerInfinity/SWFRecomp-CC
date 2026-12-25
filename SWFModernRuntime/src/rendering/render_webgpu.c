@@ -13003,6 +13003,7 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 			"@group(0) @binding(0) var maskee_tex: texture_2d<f32>;\n"
 			"@group(0) @binding(1) var in_samp: sampler;\n"
 			"@group(0) @binding(3) var mask_tex: texture_2d<f32>;\n"
+			"@group(0) @binding(2) var<uniform> mask_row: vec4f;\n"
 			"struct VSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }\n"
 			"@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> VSOut {\n"
 			"  var positions = array<vec2f, 6>(\n"
@@ -13021,7 +13022,7 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 			"@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
 			"  let c = textureSample(maskee_tex, in_samp, uv);\n"
 			"  let m = textureSample(mask_tex, in_samp, uv);\n"
-			"  let a8 = round(m.a * 255.0);\n"
+			"  let a8 = clamp(floor(round(m.a * 255.0) * mask_row.x + mask_row.y * 255.0), 0.0, 255.0);\n"
 			"  return " HQM_CUT("floor(round(c * 255.0) * a8 / 256.0) / 255.0") ";\n"
 			"}\n";
 
@@ -14980,14 +14981,14 @@ void render_webgpu_compose_filter_to_layer(WebGPURenderContext* ctx, int kind,
 // This is ruffle's CommandList::render_alpha_mask — the arm
 // apply_standard_mask_and_scroll takes when both maskee and masker are
 // bitmap-cached (display_object.rs::get_render_mask). The uniform at binding 2
-// is unused by alpha_mask_wgsl but the shared compose_bgl still requires a
-// buffer there, so a zeroed 80-byte block is pushed for it.
-void render_webgpu_composite_alpha_mask(WebGPURenderContext* ctx)
+// holds what the mask's own alpha does to the layer's: a' = a * mask_alpha + mask_add,
+// 1 and 0 when it is in the layer already.
+void render_webgpu_composite_alpha_mask(WebGPURenderContext* ctx, float mask_alpha, float mask_add)
 {
 	if (!ctx->renderer_ok || ctx->render_pass == NULL) return;
 	if (ctx->alpha_mask_pipeline == NULL) return;
 
-	float params[20] = {0};
+	float params[20] = { mask_alpha, mask_add };
 	u32 params_offset = filter_uniform_push(ctx, params, 80);
 
 	WGPUBindGroupEntry bg_entries[4] = {0};

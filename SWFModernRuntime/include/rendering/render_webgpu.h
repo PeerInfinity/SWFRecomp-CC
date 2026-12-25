@@ -571,7 +571,7 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* context);
 // Composite an alpha mask (s17 P3): filter_tex_a = maskee layer, filter_src_tex
 // = mask layer; draws maskee * mask.a over the RESUMED main pass. Ruffle's
 // CommandList::render_alpha_mask (display_object.rs RenderMask::Alpha arm).
-void render_webgpu_composite_alpha_mask(WebGPURenderContext* context);
+void render_webgpu_composite_alpha_mask(WebGPURenderContext* context, float mask_alpha, float mask_add);
 // One DisplacementMapFilter pass over the offscreen layer (filters cut 2).
 // Call with the main pass SUSPENDED, in the same slot as render_webgpu_run_blur
 // — it consumes filter_tex_a and leaves the result there.

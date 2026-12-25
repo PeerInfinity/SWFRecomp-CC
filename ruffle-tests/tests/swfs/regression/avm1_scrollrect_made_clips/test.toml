@@ -1,0 +1,9 @@
+num_ticks = 1
+
+# The image and the trace are Flash Player 32's (README.md).
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

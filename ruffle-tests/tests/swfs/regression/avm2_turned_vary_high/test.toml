@@ -6,13 +6,9 @@ number_patterns = ['\(x=([-0-9.]+), y=([-0-9.]+)\)$']
 epsilon = 0.051
 
 # Forty-two cells of objects with a 3D property, 140 px each, six in a row: FP32's picture and trace.
-# The outliers are ours (README.md says which cells).
-[[image_comparisons.output.checks]]
+# Ours is within 11 levels of it.
+[image_comparisons.output]
 tolerance = 16
-max_outliers = 745
-
-[[image_comparisons.output.checks]]
-tolerance = 64
 max_outliers = 0
 
 [player_options]

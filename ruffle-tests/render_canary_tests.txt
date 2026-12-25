@@ -1021,6 +1021,14 @@ avm2/graphics_draw_triangles                        # hqs_fill                  
 # tier=1
 from_shumway/acid/acid-filter                       # exact against Flash Player 32  1 cmp
 
+# s33 w1-clip-masks: scrollRect on root and script-made clips (tag.c scroll_*), bitmap masks and Bitmaps in turned objects.
+# tier=1
+regression/avm1_scrollrect_root_low                 # crop + scroll snap, LOW       1 cmp
+regression/avm1_scrollrect_root_high                # the same at HIGH              1 cmp
+regression/avm1_scrollrect_made_clips               # attached and drawn clips      1 cmp
+regression/avm2_turned_masks_low                    # alpha masks, LOW              1 cmp
+regression/avm2_turned_masks_high                   # the same at HIGH              1 cmp
+regression/lowq_turned_bitmap                       # nearest texel                 1 cmp
 # s33 w1-stage3d: Stage3D on the GPU (avm2_stage3d.c s3g_*: AGAL -> WGSL) and its quad (render_webgpu_draw_texture_quad).
 # tier=1
 avm2/stage3d_raytrace                               # 833-token shader, cube texture 1 cmp

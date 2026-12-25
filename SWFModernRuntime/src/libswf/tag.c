@@ -3198,6 +3198,51 @@ static int avm1_scroll_rect_for_entry(const DisplayObject* obj, Avm1ScrollRect* 
 	return 0;
 }
 
+// The stage-space offset (twips) a scrollRect's scroll adds. The scroll is a level of
+// its own in Flash's per-level snap (lowq_tsnap_level): its offset ends on a whole px,
+// and the child's snaps after it. At LOW it rounds, ties to even; at HIGH it is taken to
+// the quarter px and then UP to the whole one (FP32
+// regression/avm1_scrollrect_root_{low,high}, 32 of 32 clips each).
+int lowq_tsnap_on(void);
+double lowq_tsnap_round(double t);
+double tag_scroll_offset_twips(double d)
+{
+	const double k = 20.0 / ((context != NULL && context->stage_scale > 0.0f)
+		? (double) context->stage_scale : 1.0);
+	if (!lowq_tsnap_on() || !(fabs(d / k) < 1e8)) return d;
+	d = lowq_tsnap_round(d / k);
+#if !(defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1)
+	d = ceil(d);
+#endif
+	return d * k;
+}
+
+// `m` = m x translate(-xmin, -ymin): what the clip draws is moved by its scroll.
+// transform_data translations are twips, and so is the rect. `acc`, if given, counts
+// what the snap added; a cacheAsBitmap clip (`snap` 0) snaps as a whole instead.
+static void scroll_rect_translate(const Avm1ScrollRect* sr, float m[16], int snap, float* acc)
+{
+	const double x = -(double) sr->xmin, y = -(double) sr->ymin;
+	for (int i = 0; i < 2; i++)
+	{
+		const double d = m[i] * x + m[4 + i] * y, to = snap ? tag_scroll_offset_twips(d) : d;
+		m[12 + i] += (float) to;
+		if (acc != NULL) acc[i] += (float) (to - d);
+	}
+}
+
+// The scrollRect of `mc` as the renderer applies it (avm1_scroll_rect_for_entry), 0 for none.
+static int scroll_rect_of_mc(const MovieClip* mc, Avm1ScrollRect* out)
+{
+	if (mc == NULL || !mc->has_scroll_rect) return 0;
+	int up = 0;
+	for (const MovieClip* m = mc->parent; m != NULL && up < 256; m = m->parent, up++)
+		if (m->is_mask) return 0;
+	out->xmin = mc->sr_xmin; out->ymin = mc->sr_ymin;
+	out->xmax = mc->sr_xmax; out->ymax = mc->sr_ymax;
+	return 1;
+}
+
 static int g_attached_entry_open;   // 1 = open, 2 = chains made: attached_entry_next
 static void xform_overrides_reset(void)
 {
@@ -3415,7 +3460,7 @@ static int dyn_mc_chain_has_xform(const MovieClip* mc)
 	for (MovieClip* p = dyn_mc_dynamic_parent(mc); p != NULL && guard < 64;
 	     p = dyn_mc_dynamic_parent(p), guard++)
 	{
-		if (p->as_set_flags & (1|2|4|8|16)) return 1;
+		if ((p->as_set_flags & (1|2|4|8|16)) || p->has_scroll_rect) return 1;
 	}
 	return 0;
 }
@@ -3428,14 +3473,16 @@ static void dyn_mc_compose_parent_chain(float xform[16], const MovieClip* mc)
 	for (MovieClip* p = dyn_mc_dynamic_parent(mc); p != NULL && guard < 64;
 	     p = dyn_mc_dynamic_parent(p), guard++)
 	{
-		if ((p->as_set_flags & (1|2|4|8|16)) == 0) continue;
+		if ((p->as_set_flags & (1|2|4|8|16)) == 0 && !p->has_scroll_rect) continue;
 		float P[16] = {
 			1.0f, 0.0f, 0.0f, 0.0f,
 			0.0f, 1.0f, 0.0f, 0.0f,
 			0.0f, 0.0f, 1.0f, 0.0f,
 			0.0f, 0.0f, 0.0f, 1.0f,
 		};
-		apply_as_transform(P, p, (u8)(1|2|4|8|16));
+		if (p->as_set_flags & (1|2|4|8|16)) apply_as_transform(P, p, (u8)(1|2|4|8|16));
+		Avm1ScrollRect sr;
+		if (scroll_rect_of_mc(p, &sr)) scroll_rect_translate(&sr, P, 1, NULL);
 		float a = xform[0], b = xform[1], c = xform[4], d = xform[5];
 		float tx = xform[12], ty = xform[13];
 		xform[0]  = P[0] * a  + P[4] * b;
@@ -3570,10 +3617,10 @@ static void apply_dynamic_mc_transforms(SWFAppContext* app_context)
 			// AS-moved or nested a world slot. Root-level timeline clips with
 			// no AS edits keep the old route (local == world there).
 			if (mc->drawing_state == NULL) continue;
-			if (mc->as_set_flags == 0 && (mc->parent == NULL || mc->parent == &root_movieclip)) continue;
-			extern int actionGetMCWorldMatrixTwips(void* mc_v, double out[6]);
+			if (mc->as_set_flags == 0 && !mc->has_scroll_rect
+			    && (mc->parent == NULL || mc->parent == &root_movieclip)) continue;
 			double w[6];
-			if (!actionGetMCWorldMatrixTwips(mc, w)) continue;
+			if (!actionMCRenderMatrixTwips(mc, w, 1, 0)) continue;
 			u32 ws = g_next_dynamic_xform_slot;
 			if (ws >= g_xform_slot_capacity) continue;
 			g_next_dynamic_xform_slot++;
@@ -3607,7 +3654,7 @@ static void apply_dynamic_mc_transforms(SWFAppContext* app_context)
 		double placed_w[6];
 		int has_placed = actionGetPlacedAncestorWorldMatrix(mc, placed_w);
 		int cached = 0;   // inside a cacheAsBitmap / filter layer, which snaps as a whole
-		if (mc->as_set_flags == 0 && !chain_xf && !has_placed) continue;  // identity — fall through to last_transform_id
+		if (mc->as_set_flags == 0 && !mc->has_scroll_rect && !chain_xf && !has_placed) continue;  // identity — fall through to last_transform_id
 
 		u32 new_slot = g_next_dynamic_xform_slot;
 		if (new_slot >= g_xform_slot_capacity) continue;  // exhausted
@@ -3626,6 +3673,8 @@ static void apply_dynamic_mc_transforms(SWFAppContext* app_context)
 		// just _xscale).
 		if (mc->as_set_flags != 0)
 			apply_as_transform(xform, mc, (u8)(1|2|4|8|16));
+		Avm1ScrollRect sr;
+		if (scroll_rect_of_mc(mc, &sr)) scroll_rect_translate(&sr, xform, 1, NULL);
 		if (chain_xf) dyn_mc_compose_parent_chain(xform, mc);
 		// s25 w1-pixel-drawing PROTOTYPE: the dynamic chain ends at a
 		// timeline-placed sprite; compose its world matrix on top.
@@ -4894,6 +4943,121 @@ static inline void lga_leave(const DisplayObject* obj)
 	if (obj->blend_mode > 1 || lga_fold_group(obj)) g_lga_blend_anc--;
 }
 
+// MovieClip.scrollRect: record the crop of `obj` at `composed` (its world matrix
+// before the scroll) and move `composed` by the scroll. Shared by compose_children,
+// the root loops and the attached pass.
+// `acc`: the snap's running total for text and hairlines (g_tsnap_acc or its seed).
+static void scroll_rect_enter(DisplayObject* obj, const Avm1ScrollRect* sr, float composed[16], float acc[2])
+{
+	// If the dynamic pool is exhausted, record NO crop rather than
+	// falling back to slot 0: slot 0 is identity, so the crop quad
+	// would land as a (0,0)-(w,h)-TWIPS box at the stage origin —
+	// a ~5x5 px window that blanks the entry. A missing crop is a
+	// far smaller error than a crop in the wrong place. (s13's
+	// AVM2 avm2_push_scroll_rect_mask takes the identity fallback;
+	// this is a deliberate divergence.)
+	if (g_next_dynamic_xform_slot < g_xform_slot_capacity) {
+		const u32 crop_slot = g_next_dynamic_xform_slot++;
+		float crop_m[16];
+		memcpy(crop_m, composed, sizeof(crop_m));
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+		// s28 w2-lowq-sample-point: the scrollRect crop keeps the
+		// pixel-centre rule at quality=low (z-column flag, see
+		// cab_snap_in_place; it changes no position).
+		crop_m[11] = 1.0f;
+#else
+		// s31 w1-lowq-pixels: at HIGH, Flash cuts an unfiltered
+		// cacheAsBitmap clip's scrollRect at whole device pixels
+		// (FP32 visual/cache_as_bitmap/scroll_rect_scaled: crop
+		// origin 33.4 px, edges exactly 33 and 233) while the
+		// content keeps its sub-pixel place (its arc).
+		// SWF_CAB_CROP_SNAP=0 off.
+		static int crop_snap = -1;
+		if (crop_snap < 0) {
+			const char* e = getenv("SWF_CAB_CROP_SNAP");
+			crop_snap = !(e != NULL && e[0] == '0');
+		}
+		if (crop_snap && obj->cache_as_bitmap && obj->filter_type == 0) {
+			const double px = 20.0 / ((context != NULL && context->stage_scale > 0.0f)
+				? (double) context->stage_scale : 1.0);
+			// Floored, not rounded: an origin at 33.8 also cuts at 33 and
+			// 233 (FP32 crop_snap_probe); an uncached crop is not cut.
+			crop_m[12] = (float) (floor((double) crop_m[12] / px + 1e-4) * px);
+			crop_m[13] = (float) (floor((double) crop_m[13] / px + 1e-4) * px);
+		}
+#endif
+		renderer_write_transform(context, crop_slot, crop_m);
+		scroll_crops_push(obj, crop_slot,
+			(float)(sr->xmax - sr->xmin), (float)(sr->ymax - sr->ymin));
+	}
+	scroll_rect_translate(sr, composed, !cab_snaps(obj), acc);
+}
+
+// The same for a sprite or button on the root timeline, whose matrix the root
+// loops hand to compose_children: as cab_snap_world, the entry's own slot moves too.
+// Called after the LOW snap and before the cacheAsBitmap snap, the order of
+// compose_children.
+static const float* scroll_rect_world(DisplayObject* obj, const float* in, float out[16])
+{
+	Avm1ScrollRect sr;
+	if (!avm1_scroll_rect_for_entry(obj, &sr)) return in;
+	if (in != out) memcpy(out, in, 16 * sizeof(float));
+	scroll_rect_enter(obj, &sr, out, g_tsnap_seed_acc);
+	if (g_next_dynamic_xform_slot < g_xform_slot_capacity)
+	{
+		const u32 slot = g_next_dynamic_xform_slot++;
+		xform_overrides_push(obj, obj->transform_id);
+		obj->transform_id = slot;
+		renderer_write_transform(context, slot, out);
+	}
+	return out;
+}
+
+static int g_clip_mask_capture;   // set while a subtree is drawn as a mask (defined with render_display_list)
+
+// Cut everything drawn until the matching renderer_restore_clip(*saved) at a crop.
+// Returns 0 (nothing pushed) without one, or inside a mask, which Flash does not crop.
+static int scroll_crop_push(const ScrollCropEntry* crop, u32* saved)
+{
+	if (crop == NULL || g_clip_mask_capture) return 0;
+	*saved = renderer_clip_ref(context);
+	renderer_begin_clip_mask(context);
+	const float crop_path[5][3] = { { 5, 0, 0 }, { 2, crop->w, 0 },
+		{ 2, crop->w, crop->h }, { 2, 0, crop->h }, { 2, 0, 0 } };
+	renderer_lowq_fill_path(context, crop_path, 5, 0, 6);
+	renderer_draw_rect(context, 0.0f, 0.0f, crop->w, crop->h,
+		1.0f, 1.0f, 1.0f, 1.0f, crop->slot, 0);
+	renderer_end_clip_mask(context);
+	return 1;
+}
+
+// The crops of a script-made clip, which no display-list walk draws: those of its
+// ancestors, outermost first, and with `own` its own. One restore undoes them all.
+static int scroll_chain_push(const MovieClip* mc, int own, u32* saved)
+{
+	if (actionAvm1ScrollRectCount() == 0 || mc == NULL || g_clip_mask_capture) return 0;
+	const MovieClip* chain[64];
+	int n = 0, pushed = 0;
+	for (const MovieClip* m = own ? mc : mc->parent; m != NULL && m != &root_movieclip && n < 64; m = m->parent)
+		if (m->has_scroll_rect) chain[n++] = m;
+	while (n-- > 0)
+	{
+		double w[6];
+		if (!actionMCRenderMatrixTwips(chain[n], w, 0, 1) || g_next_dynamic_xform_slot >= g_xform_slot_capacity) continue;
+		float m[16] = { (float) w[0], (float) w[1], 0, 0, (float) w[2], (float) w[3], 0, 0,
+		                0, 0, 1, 0, (float) w[4], (float) w[5], 0, 1 };
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+		m[11] = 1.0f;
+#endif
+		const ScrollCropEntry crop = { NULL, g_next_dynamic_xform_slot++,
+			(float) (chain[n]->sr_xmax - chain[n]->sr_xmin), (float) (chain[n]->sr_ymax - chain[n]->sr_ymin) };
+		renderer_write_transform(context, crop.slot, m);
+		u32 ref;
+		if (scroll_crop_push(&crop, &ref) && !pushed) { *saved = ref; pushed = 1; }
+	}
+	return pushed;
+}
+
 #ifndef NO_GRAPHICS
 static int attached_mc_local_cxform(float out[20], const MovieClip* mc);
 #endif
@@ -5049,67 +5213,8 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 		// through the per-frame side table.
 		{
 			Avm1ScrollRect sr;
-			if (avm1_scroll_rect_for_entry(obj, &sr)) {
-				// If the dynamic pool is exhausted, record NO crop rather than
-				// falling back to slot 0: slot 0 is identity, so the crop quad
-				// would land as a (0,0)-(w,h)-TWIPS box at the stage origin —
-				// a ~5x5 px window that blanks the entry. A missing crop is a
-				// far smaller error than a crop in the wrong place. (s13's
-				// AVM2 avm2_push_scroll_rect_mask takes the identity fallback;
-				// this is a deliberate divergence.)
-				int have_crop_slot = 0;
-				u32 crop_slot = 0;
-				if (g_next_dynamic_xform_slot < g_xform_slot_capacity) {
-					crop_slot = g_next_dynamic_xform_slot++;
-					// s28 w2-lowq-sample-point: the scrollRect crop keeps the
-					// pixel-centre rule at quality=low (z-column flag, see
-					// cab_snap_in_place; it changes no position).
-#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
-					float crop_m[16];
-					memcpy(crop_m, composed, sizeof(crop_m));
-					crop_m[11] = 1.0f;
-					renderer_write_transform(context, crop_slot, crop_m);
-#else
-					// s31 w1-lowq-pixels: at HIGH, Flash cuts an unfiltered
-					// cacheAsBitmap clip's scrollRect at whole device pixels
-					// (FP32 visual/cache_as_bitmap/scroll_rect_scaled: crop
-					// origin 33.4 px, edges exactly 33 and 233) while the
-					// content keeps its sub-pixel place (its arc).
-					// SWF_CAB_CROP_SNAP=0 off.
-					float crop_m[16];
-					memcpy(crop_m, composed, sizeof(crop_m));
-					static int crop_snap = -1;
-					if (crop_snap < 0) {
-						const char* e = getenv("SWF_CAB_CROP_SNAP");
-						crop_snap = !(e != NULL && e[0] == '0');
-					}
-					if (crop_snap && obj->cache_as_bitmap && obj->filter_type == 0) {
-						const double px = 20.0 / ((context != NULL && context->stage_scale > 0.0f)
-							? (double) context->stage_scale : 1.0);
-						// Floored, not rounded: an origin at 33.8 also cuts at 33 and
-						// 233 (FP32 crop_snap_probe); an uncached crop is not cut.
-						crop_m[12] = (float) (floor((double) crop_m[12] / px + 1e-4) * px);
-						crop_m[13] = (float) (floor((double) crop_m[13] / px + 1e-4) * px);
-					}
-					renderer_write_transform(context, crop_slot, crop_m);
-#endif
-					have_crop_slot = 1;
-				}
-				// transform_data translations are twips (apply_as_transform:
-				// slot[12] = rintf(mc->x * 20.0f)), and sr is already twips.
-				float scroll_tr[16] = {
-					1.0f, 0.0f, 0.0f, 0.0f,
-					0.0f, 1.0f, 0.0f, 0.0f,
-					0.0f, 0.0f, 1.0f, 0.0f,
-					-(float) sr.xmin, -(float) sr.ymin, 0.0f, 1.0f
-				};
-				float scrolled[16];
-				hit_test_mat4_multiply(scrolled, composed, scroll_tr);
-				memcpy(composed, scrolled, sizeof(scrolled));
-				if (have_crop_slot)
-					scroll_crops_push(obj, crop_slot,
-						(float)(sr.xmax - sr.xmin), (float)(sr.ymax - sr.ymin));
-			}
+			if (avm1_scroll_rect_for_entry(obj, &sr))
+				scroll_rect_enter(obj, &sr, composed, g_tsnap_acc);
 		}
 
 		// cacheAsBitmap PixelSnapping::Always — applied AFTER the scrollRect
@@ -6880,21 +6985,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 		// hides the subtree — Ruffle's and Flash's behaviour for a zero-sized
 		// scrollRect, not an accident.
 		u32 scroll_crop_saved_clip = 0;
-		int pushed_scroll_crop = 0;
-		const ScrollCropEntry* scroll_crop = scroll_crop_for_entry(obj);
-		if (scroll_crop != NULL && !g_clip_mask_capture)
-		{
-			scroll_crop_saved_clip = renderer_clip_ref(context);
-			renderer_begin_clip_mask(context);
-			// quality=LOW: scan-converted like any fill (avm2_push_scroll_rect_mask).
-			const float crop_path[5][3] = { { 5, 0, 0 }, { 2, scroll_crop->w, 0 },
-				{ 2, scroll_crop->w, scroll_crop->h }, { 2, 0, scroll_crop->h }, { 2, 0, 0 } };
-			renderer_lowq_fill_path(context, crop_path, 5, 0, 6);
-			renderer_draw_rect(context, 0.0f, 0.0f, scroll_crop->w, scroll_crop->h,
-				1.0f, 1.0f, 1.0f, 1.0f, scroll_crop->slot, 0);
-			renderer_end_clip_mask(context);
-			pushed_scroll_crop = 1;
-		}
+		const int pushed_scroll_crop = scroll_crop_push(scroll_crop_for_entry(obj), &scroll_crop_saved_clip);
 
 		Character* ch = &dictionary[obj->char_id];
 
@@ -10991,8 +11082,12 @@ static void render_drawing_path(const DrawingRenderInfo* info)
 // Callback for actionIterateDrawings: render Drawing API fills and strokes (unmasked).
 static void drawing_render_cb(const DrawingRenderInfo* info, void* user_data)
 {
-	(void)user_data;
+	// The passes after the attached clips say so with `user_data`: no walk has
+	// pushed the crops of these clips.
+	u32 saved = 0;
+	const int cropped = user_data != NULL && scroll_chain_push((const MovieClip*) info->mc, 1, &saved);
 	render_drawing_path(info);
+	if (cropped) renderer_restore_clip(context, saved);
 }
 
 // AVM1 runtime filters on a dynamic clip (avm1-runtime-filters): the
@@ -11027,7 +11122,10 @@ static void dyn_filter_root_cb(void* mc, const void* filter_list, void* user_dat
 		dyn_filter_root_draw(app_context, mc);
 		return;
 	}
+	u32 saved = 0;
+	const int cropped = scroll_chain_push((const MovieClip*) mc, 1, &saved);
 	render_filtered_core(app_context, NULL, &src);
+	if (cropped) renderer_restore_clip(context, saved);
 }
 
 // Helper: render all paths in a DrawingMCInfo
@@ -11118,7 +11216,11 @@ static void masked_drawing_render_cb(const DrawingMCInfo* masked, const DrawingM
 	renderer_end_clip_mask(context);
 
 	// 2. Render masked MC content with stencil test
+	u32 saved = 0;
+	const int cropped = masked->path_count > 0
+		&& scroll_chain_push((const MovieClip*) masked->paths[0].mc, 1, &saved);
 	render_drawing_mc_paths(masked);
+	if (cropped) renderer_restore_clip(context, saved);
 
 	// 3. End stencil clip
 	renderer_end_clip(context);
@@ -11127,7 +11229,9 @@ static void masked_drawing_render_cb(const DrawingMCInfo* masked, const DrawingM
 // Callback for actionIterateAttachedBitmaps: render BitmapData attached to dynamic MCs.
 static void attached_bitmap_render_cb(const AttachedBitmapInfo* info, void* user_data)
 {
-	(void)user_data;
+	// As drawing_render_cb: `user_data` marks the pass no walk has pushed crops for.
+	u32 saved = 0;
+	const int cropped = user_data != NULL && scroll_chain_push((const MovieClip*) info->mc, 1, &saved);
 	// Every attached / loaded bitmap used to be drawn with transform_id 0
 	// (identity) and its position BAKED into the quad's twips, so _xscale,
 	// _yscale, _rotation, transform.matrix and _alpha were all discarded —
@@ -11163,10 +11267,12 @@ static void attached_bitmap_render_cb(const AttachedBitmapInfo* info, void* user
 			: (info->sampling & 4) ? BITMAP_KIND_ATTACHED_OPAQUE : BITMAP_KIND_ATTACHED;
 		renderer_draw_bitmap_object(context, info->pixels, info->width,
 			info->height, (info->sampling & 3) == 2, kind, 0, info->xform_slot, cx_slot);
+		if (cropped) renderer_restore_clip(context, saved);
 		return;
 	}
 	renderer_draw_bitmap_quad(context, info->pixels, info->width, info->height,
 		info->x_twips, info->y_twips, 0, dyn_cx_slot);
+	if (cropped) renderer_restore_clip(context, saved);
 }
 
 // Paint the EditText box + glyphs of the root-timeline fields sitting at
@@ -11460,7 +11566,7 @@ static MovieClip** attached_pass_list(int need)
 #endif
 
 #ifdef OFFSCREEN_RENDER
-static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, float out[16]);
+static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, float out[16], int scrolled);
 // s26 w2-attached-holder-render: OFFSCREEN membership of the post-loop
 // attached pass. Root-attached clips always. A NON-root attached clip is
 // normally drawn through ng_attachMovie's attach_registration alias in its
@@ -11634,10 +11740,14 @@ void tagRerenderFrame(SWFAppContext* app_context)
 				}
 				// cacheAsBitmap PixelSnapping::Always (root sprite): the snapped
 				// matrix has to be the one compose_children sees as the parent.
-				float cab_sprite_buf[16];
-				sprite_xform = cab_snap_world(obj, sprite_xform, cab_sprite_buf);
+				// Only one of the two snaps acts; the scroll stands between them, as in
+				// compose_children.
 				float tsnap_sprite_buf[16]; (void) tsnap_sprite_buf;
 				sprite_xform = LOWQ_TSNAP_WORLD(obj, sprite_xform, tsnap_sprite_buf);   // s29 w2-lowq-tsnap (no-op when cab snapped)
+				float scroll_sprite_buf[16];
+				sprite_xform = scroll_rect_world(obj, sprite_xform, scroll_sprite_buf);
+				float cab_sprite_buf[16];
+				sprite_xform = cab_snap_world(obj, sprite_xform, cab_sprite_buf);
 				float seed_cx[20];
 				const float* seed = root_seed_cxform(app_context, obj, seed_cx)
 					? seed_cx : NULL;
@@ -11678,10 +11788,14 @@ void tagRerenderFrame(SWFAppContext* app_context)
 				} else {
 					btn_xform = (const float*)app_context->transform_data + obj->transform_id * 16;
 				}
-				float cab_btn_buf[16];
-				btn_xform = cab_snap_world(obj, btn_xform, cab_btn_buf);
+				// Only one of the two snaps acts; the scroll stands between them, as in
+				// compose_children.
 				float tsnap_btn_buf[16]; (void) tsnap_btn_buf;
 				btn_xform = LOWQ_TSNAP_WORLD(obj, btn_xform, tsnap_btn_buf);   // s29 w2-lowq-tsnap (no-op when cab snapped)
+				float scroll_btn_buf[16];
+				btn_xform = scroll_rect_world(obj, btn_xform, scroll_btn_buf);
+				float cab_btn_buf[16];
+				btn_xform = cab_snap_world(obj, btn_xform, cab_btn_buf);
 				float seed_cx[20];
 				const float* seed = root_seed_cxform(app_context, obj, seed_cx)
 					? seed_cx : NULL;
@@ -11832,6 +11946,8 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		u32 avm1_mask_saved_clip = 0;
 		if (avm1_masker != NULL)
 			avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
+		u32 scroll_saved_clip = 0;
+		const int scroll_cropped = scroll_crop_push(scroll_crop_for_entry(obj), &scroll_saved_clip);
 		if (obj->blend_mode > 1 && !blend_layered && !blend_skip)
 			renderer_set_blend_mode(context, obj->blend_mode);
 		if (blend_skip) {
@@ -11857,6 +11973,8 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		}
 		if (obj->blend_mode > 1 && !blend_layered && !blend_skip)
 			renderer_set_blend_mode(context, 0);
+		if (scroll_cropped)
+			renderer_restore_clip(context, scroll_saved_clip);
 		if (avm1_masker != NULL)
 			renderer_restore_clip(context, avm1_mask_saved_clip);
 	}
@@ -11896,7 +12014,10 @@ void tagRerenderFrame(SWFAppContext* app_context)
 			do {
 			if (mc->display_obj == NULL && mc->loaded_dl_shell == NULL) {
 				// s27 prototype: drawing-only holder, as render_attached_child.
+				u32 saved = 0;
+				const int cropped = scroll_chain_push(mc, 1, &saved);
 				actionRenderHolderDrawingsInline(mc, drawing_render_cb, NULL);
+				if (cropped) renderer_restore_clip(context, saved);
 				continue;
 			}
 			// AS-set _visible=false: tagShowFrame's pass skips it inside
@@ -11927,7 +12048,7 @@ void tagRerenderFrame(SWFAppContext* app_context)
 					if (!a->visible) { hidden = 1; break; }
 				if (hidden) continue;
 				float pw[16];
-				compute_mc_world_xform(app_context, mc->parent, pw);
+				compute_mc_world_xform(app_context, mc->parent, pw, 1);
 				float loc[16];
 				memcpy(loc, mc_xform, sizeof(loc));
 				apply_as_transform(loc, mc, (u8)(1|2|4|8|16));
@@ -11935,6 +12056,9 @@ void tagRerenderFrame(SWFAppContext* app_context)
 			} else if (mc->as_set_flags != 0) {
 				apply_as_transform(mc_xform, mc, (u8)(1|2|4|8|16));
 			}
+			Avm1ScrollRect sr;
+			const int own_crop = scroll_rect_of_mc(mc, &sr);
+			if (own_crop) scroll_rect_enter(d, &sr, mc_xform, g_tsnap_seed_acc);
 			float att_cx[20];
 			u32 att_cx_slot = 0;
 			int att_has_cx = attached_mc_world_cxform(mc, att_cx, &att_cx_slot);
@@ -11943,10 +12067,15 @@ void tagRerenderFrame(SWFAppContext* app_context)
 				d->sprite_max_depth, mc_xform,
 				att_has_cx ? att_cx : NULL, att_cx_slot);
 			lga_leave(d);
+			u32 anc_saved = 0, own_saved = 0;
+			const int anc_cropped = scroll_chain_push(mc, 0, &anc_saved);
+			const int own_cropped = own_crop && scroll_crop_push(scroll_crop_for_entry(d), &own_saved);
 			actionRenderMCDrawingsInlineEntryCx(mc, drawing_render_cb, NULL,
 				att_has_cx ? att_cx_slot : 0);
 			render_display_list(app_context, d->sprite_display_list,
 				d->sprite_max_depth);
+			if (own_cropped) renderer_restore_clip(context, own_saved);
+			if (anc_cropped) renderer_restore_clip(context, anc_saved);
 			} while (0);
 			tf_draw_for_attached_unit(app_context, mc);
 		}
@@ -11965,12 +12094,12 @@ void tagRerenderFrame(SWFAppContext* app_context)
 
 	// Drawing API fills and strokes
 	actionSetDynamicFilterRootHook(dyn_filter_root_cb, app_context);
-	actionIterateDrawings(drawing_render_cb, NULL);
+	actionIterateDrawings(drawing_render_cb, app_context);
 	actionSetDynamicFilterRootHook(NULL, NULL);
 	actionIterateMaskedDrawings(masked_drawing_render_cb, NULL);
 
 	// Attached bitmaps (from attachBitmap on dynamic MCs)
-	actionIterateAttachedBitmaps(attached_bitmap_render_cb, NULL);
+	actionIterateAttachedBitmaps(attached_bitmap_render_cb, app_context);
 
 	// Focus rect (pre-computed before compose_children)
 	// Drawn as 3-pixel thick border INSIDE the object's world AABB.
@@ -11997,8 +12126,9 @@ void tagRerenderFrame(SWFAppContext* app_context)
 // a non-root sprite (e.g. Tetris's block cells parented to b_mc). _root itself
 // returns identity — the root's own transform is applied globally via the
 // uploaded stage transform, so folding it in here would double-apply it.
-static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, float out[16])
+static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, float out[16], int scrolled)
 {
+	Avm1ScrollRect sr;
 	static const float identity[16] = {
 		1.0f, 0.0f, 0.0f, 0.0f,
 		0.0f, 1.0f, 0.0f, 0.0f,
@@ -12026,16 +12156,18 @@ static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, fl
 			16 * sizeof(float));
 		if (mc->as_set_flags != 0)
 			apply_as_transform(out, mc, mc->as_set_flags);
+		if (scrolled && scroll_rect_of_mc(mc, &sr)) scroll_rect_translate(&sr, out, 1, NULL);
 		return;
 	}
 	// Standalone attachMovie entry (transform_id left at 0): build the local
 	// matrix from AS state and compose under the parent's world.
 	float parent_world[16];
-	compute_mc_world_xform(app_context, mc->parent, parent_world);
+	compute_mc_world_xform(app_context, mc->parent, parent_world, scrolled);
 	float local[16];
 	memcpy(local, identity, sizeof(identity));
 	apply_as_transform(local, mc, (u8)(1|2|4|8|16));
 	hit_test_mat4_multiply(out, parent_world, local);
+	if (scrolled && scroll_rect_of_mc(mc, &sr)) scroll_rect_translate(&sr, out, 1, NULL);
 }
 
 #ifndef OFFSCREEN_RENDER
@@ -12100,7 +12232,10 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 	if (_content == NULL) {                         // no sprite content
 		// s27 prototype: a drawing-only holder paints its Graphics here, at
 		// its sorted attached position (beneath its children).
+		u32 saved = 0;
+		const int cropped = scroll_chain_push(mc, 1, &saved);
 		actionRenderHolderDrawingsInline(mc, drawing_render_cb, NULL);
+		if (cropped) renderer_restore_clip(context, saved);
 		return;
 	}
 	if (!mc->visible) return;                       // AS-set _visible=false
@@ -12142,7 +12277,7 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 		if (!_a->visible) return;
 
 	float parent_world[16];
-	compute_mc_world_xform(app_context, mc->parent, parent_world);
+	compute_mc_world_xform(app_context, mc->parent, parent_world, 1);
 	float mc_local[16] = {
 		1.0f, 0.0f, 0.0f, 0.0f,
 		0.0f, 1.0f, 0.0f, 0.0f,
@@ -12153,6 +12288,9 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 	float mc_xform[16];
 	hit_test_mat4_multiply(mc_xform, parent_world, mc_local);
 	LOWQ_TSNAP_ATTACHED(d, mc_xform);   // s29 w2-lowq-tsnap
+	Avm1ScrollRect sr;
+	const int own_crop = scroll_rect_of_mc(mc, &sr);
+	if (own_crop) scroll_rect_enter(d, &sr, mc_xform, g_tsnap_seed_acc);
 	float att_cx[20];
 	u32 att_cx_slot = 0;
 	int att_has_cx = attached_mc_world_cxform(mc, att_cx, &att_cx_slot);
@@ -12163,16 +12301,24 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 	lga_leave(d);
 	// setMask maskee: dynamic clips with display-list content get the same
 	// stencil push/restore as timeline entries (mask defect B).
+	u32 anc_saved = 0;
+	const int anc_cropped = scroll_chain_push(mc, 0, &anc_saved);
 	MovieClip* avm1_masker = (MovieClip*)actionAvm1MaskerForMC(mc);
 	u32 avm1_mask_saved_clip = 0;
 	if (avm1_masker != NULL)
 		avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
+	u32 own_saved = 0;
+	const int own_cropped = own_crop && scroll_crop_push(scroll_crop_for_entry(d), &own_saved);
 	actionRenderMCDrawingsInlineEntryCx(mc, drawing_render_cb, NULL,
 		att_has_cx ? att_cx_slot : 0);
 	render_display_list(app_context, d->sprite_display_list,
 		d->sprite_max_depth);
+	if (own_cropped)
+		renderer_restore_clip(context, own_saved);
 	if (avm1_masker != NULL)
 		renderer_restore_clip(context, avm1_mask_saved_clip);
+	if (anc_cropped)
+		renderer_restore_clip(context, anc_saved);
 }
 
 #endif // !NO_GRAPHICS (compute_mc_world_xform / render_attached_child)
@@ -12185,7 +12331,7 @@ static void btn_attached_world_xform(SWFAppContext* app_context, MovieClip* mc, 
 {
 #ifndef NO_GRAPHICS
 	float parent_world[16];
-	compute_mc_world_xform(app_context, mc->parent, parent_world);
+	compute_mc_world_xform(app_context, mc->parent, parent_world, 0);
 	float mc_local[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
 	apply_as_transform(mc_local, mc, (u8)(1|2|4|8|16));
 	hit_test_mat4_multiply(out, parent_world, mc_local);
@@ -12749,10 +12895,14 @@ void tagShowFrame(SWFAppContext* app_context)
 				}
 				// cacheAsBitmap PixelSnapping::Always (root sprite): the snapped
 				// matrix has to be the one compose_children sees as the parent.
-				float cab_sprite_buf[16];
-				sprite_xform = cab_snap_world(obj, sprite_xform, cab_sprite_buf);
+				// Only one of the two snaps acts; the scroll stands between them, as in
+				// compose_children.
 				float tsnap_sprite_buf[16]; (void) tsnap_sprite_buf;
 				sprite_xform = LOWQ_TSNAP_WORLD(obj, sprite_xform, tsnap_sprite_buf);   // s29 w2-lowq-tsnap (no-op when cab snapped)
+				float scroll_sprite_buf[16];
+				sprite_xform = scroll_rect_world(obj, sprite_xform, scroll_sprite_buf);
+				float cab_sprite_buf[16];
+				sprite_xform = cab_snap_world(obj, sprite_xform, cab_sprite_buf);
 				float seed_cx[20];
 				const float* seed = root_seed_cxform(app_context, obj, seed_cx)
 					? seed_cx : NULL;
@@ -12816,10 +12966,14 @@ void tagShowFrame(SWFAppContext* app_context)
 				} else {
 					btn_xform = (const float*)app_context->transform_data + obj->transform_id * 16;
 				}
-				float cab_btn_buf[16];
-				btn_xform = cab_snap_world(obj, btn_xform, cab_btn_buf);
+				// Only one of the two snaps acts; the scroll stands between them, as in
+				// compose_children.
 				float tsnap_btn_buf[16]; (void) tsnap_btn_buf;
 				btn_xform = LOWQ_TSNAP_WORLD(obj, btn_xform, tsnap_btn_buf);   // s29 w2-lowq-tsnap (no-op when cab snapped)
+				float scroll_btn_buf[16];
+				btn_xform = scroll_rect_world(obj, btn_xform, scroll_btn_buf);
+				float cab_btn_buf[16];
+				btn_xform = cab_snap_world(obj, btn_xform, cab_btn_buf);
 				float seed_cx[20];
 				const float* seed = root_seed_cxform(app_context, obj, seed_cx)
 					? seed_cx : NULL;
@@ -12982,6 +13136,8 @@ void tagShowFrame(SWFAppContext* app_context)
 		u32 avm1_mask_saved_clip = 0;
 		if (avm1_masker != NULL)
 			avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
+		u32 scroll_saved_clip = 0;
+		const int scroll_cropped = scroll_crop_push(scroll_crop_for_entry(obj), &scroll_saved_clip);
 
 		// Set blend mode if non-default
 		if (obj->blend_mode > 1 && !blend_layered && !blend_skip)
@@ -13023,6 +13179,8 @@ void tagShowFrame(SWFAppContext* app_context)
 		if (obj->blend_mode > 1 && !blend_layered && !blend_skip)
 			renderer_set_blend_mode(context, 0);
 
+		if (scroll_cropped)
+			renderer_restore_clip(context, scroll_saved_clip);
 		if (avm1_masker != NULL)
 			renderer_restore_clip(context, avm1_mask_saved_clip);
 
@@ -13117,12 +13275,12 @@ void tagShowFrame(SWFAppContext* app_context)
 
 	// --- Render Drawing API fills and strokes ---
 	actionSetDynamicFilterRootHook(dyn_filter_root_cb, app_context);
-	actionIterateDrawings(drawing_render_cb, NULL);
+	actionIterateDrawings(drawing_render_cb, app_context);
 	actionSetDynamicFilterRootHook(NULL, NULL);
 	actionIterateMaskedDrawings(masked_drawing_render_cb, NULL);
 
 	// --- Render attached bitmaps (from attachBitmap on dynamic MCs) ---
-	actionIterateAttachedBitmaps(attached_bitmap_render_cb, NULL);
+	actionIterateAttachedBitmaps(attached_bitmap_render_cb, app_context);
 
 	// --- Render focus rect (pre-computed before compose_children) ---
 	// Drawn as 3-pixel thick border INSIDE the object's world AABB.

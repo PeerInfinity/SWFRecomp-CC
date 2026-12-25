@@ -9,11 +9,11 @@ epsilon = 0.11
 # The outliers are ours (README.md says which cells).
 [[image_comparisons.output.checks]]
 tolerance = 16
-max_outliers = 511
+max_outliers = 11
 
 [[image_comparisons.output.checks]]
 tolerance = 64
-max_outliers = 158
+max_outliers = 7
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

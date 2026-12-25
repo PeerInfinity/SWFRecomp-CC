@@ -1,10 +1,9 @@
 num_ticks = 1
 
-# The image is Flash Player 32's (Linux and Windows are the same). The outliers are
-# ours: 496 px in twelve turned cells, eight of them scaled.
+# The image is Flash Player 32's (Linux and Windows are the same), and ours is equal.
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 1488
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

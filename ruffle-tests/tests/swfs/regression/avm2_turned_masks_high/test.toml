@@ -1,0 +1,9 @@
+num_ticks = 1
+
+# The image is Flash Player 32's (Linux). Ours is within 2 levels of it.
+[image_comparisons.output]
+tolerance = 2
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

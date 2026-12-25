@@ -21240,13 +21240,19 @@ static int avm2_flat_matrix(Avm2Context* ctx, Avm2Object* obj, const Avm2Object*
 	return 1;
 }
 
-// Does the bitmap of a turned object take the alpha arm for its mask? The object counts
-// as cached, so it does when the mask is (FP32, session 33's capture turned_masks: a filter
-// or cacheAsBitmap on the mask). LOW still cuts it with the stencil.
+#ifndef NO_GRAPHICS
+static int avm2_bitmap_cache_size_ok(Avm2Context* ctx, Avm2Object* obj);
+#else
+#define avm2_bitmap_cache_size_ok(ctx, obj) 1   // nothing is painted
+#endif
+// Whether the mask of a turned object cuts its flat bitmap by the mask's alpha: a turned
+// object counts as cached, so the mask need only be a bitmap itself (it has a filter or
+// cacheAsBitmap). FP32, regression/avm2_turned_masks_*. Needs the bitmap's own filter layer.
 static int avm2_flat_alpha_mask(Avm2Context* ctx, const Avm2DisplayObjectExt* ext)
 {
-	const Avm2DisplayObjectExt* me = MSAA_SAMPLES != 1 && ext->mask != NULL ? avm2_display_ext_of(ctx, ext->mask) : NULL;
-	return me != NULL && !me->is_3d && avm2_is_bitmap_cached(ext->mask, me);
+	const Avm2DisplayObjectExt* me = ext->mask != NULL ? avm2_display_ext_of(ctx, ext->mask) : NULL;
+	return me != NULL && !me->is_3d && avm2_is_bitmap_cached(ext->mask, me)
+	    && avm2_bitmap_cache_size_ok(ctx, ext->mask);
 }
 
 // Can everything in `obj` be painted into the bitmap of `root`? Not a turned object (it
@@ -21348,10 +21354,11 @@ void avm2_draw_3d_eye_restore(const double saved[4])
 }
 
 // The transparent texels a flat bitmap has at the right and bottom: three, for a container
-// two (FP32 at LOW, regression/avm2_turned_{layers,more,vary}_low).
+// or a Bitmap two (FP32 at LOW, regression/avm2_turned_{layers,more,vary}_low, lowq_turned_bitmap).
 static double flat_far(Avm2Context* ctx, Avm2Object* obj)
 {
-	return is_container(ctx, obj) ? 2.0 : 3.0;
+	const Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, obj);
+	return is_container(ctx, obj) || (e != NULL && e->is_bitmap) ? 2.0 : 3.0;
 }
 
 // The flat bitmap of `obj` (`own`: of its own content) and where it goes. 0 = not possible
@@ -21666,6 +21673,7 @@ static const Avm2SfCache* sf_bitmap_output(Avm2Context* ctx,
 // textured quad under the node's world matrix + concatenated alpha. The
 // renderer uses a premultiplied-alpha blend, and the pixel store is already
 // premultiplied ARGB (0xAARRGGBB), so no conversion is needed.
+static Avm2Object* g_avm2_flat_root;
 static void avm2_render_bitmap(Avm2Context* ctx, Avm2Object* obj,
                                const Mat* world, double alpha)
 {
@@ -21714,9 +21722,10 @@ static void avm2_render_bitmap(Avm2Context* ctx, Avm2Object* obj,
 	}
 
 	// Too large to take the border: drawn like any other Bitmap.
-	if (ext->is_3d && renderer_fit_dynamic_bitmap(context, pw + 4, ph + 4))
+	const int turned = ext->is_3d && obj != g_avm2_flat_root;
+	if (turned && renderer_fit_dynamic_bitmap(context, pw + 4, ph + 4))
 		renderer_draw_bitmap_quad_turned(context, px, pw, ph, px_x, px_y, xid, cxid);
-	else if (px == bd->pixels && !ext->is_3d)
+	else if (px == bd->pixels && !turned)
 		renderer_draw_bitmap_object(context, px, pw, ph, ext->smoothing, BITMAP_KIND_AVM2,
 		                            bd->version, xid, cxid);
 	else
@@ -24026,21 +24035,59 @@ static int g_avm2_layer_group_depth = 0;
 static Avm2Object* g_bs_root = NULL;
 static Mat g_bs_root_world;
 
+// The matrix the mask of `obj` is drawn under: that of the mask's parent on the stage, or,
+// while a flat bitmap is painted, in that bitmap.
+static Avm2Object* g_avm2_flat_root;
+static double g_avm2_flat_mask[2];
+static Mat avm2_mask_parent_matrix(Avm2Context* ctx, const Avm2Object* obj,
+                                   const Avm2DisplayObjectExt* mext)
+{
+	Mat m = mext->parent != NULL ? display_world_matrix(ctx, mext->parent) : mat_identity();
+	Mat in_flat;
+	if (g_avm2_flat_root != NULL
+	    && avm2_flat_matrix(ctx, mext->parent, g_avm2_flat_root, &in_flat))
+		return in_flat;
+	if (g_avm2_flat_root != NULL && obj == g_avm2_flat_root)
+	{
+		m.tx += g_avm2_flat_mask[0];
+		m.ty += g_avm2_flat_mask[1];
+	}
+	return m;
+}
+
+// At LOW a filtered mask is rasterised in a bitmap of its own, like any filtered object
+// (avm2_render_filtered): its translation goes to whole px and the ties of its spans
+// follow that bitmap. Moves `parent` and returns the surface to put back.
+static FilterSurface avm2_mask_surface(Avm2Object* mask, const Avm2DisplayObjectExt* mext, Mat* parent)
+{
+	FilterSurface s = { 0, 0, 0 };
+#if MSAA_SAMPLES == 1
+	if (mext->filter_count > 0)
+	{
+		const Mat own = avm2_drawn_matrix(mask, mext), w = mat_mul(parent, &own);
+		const double q = 20.0 / (context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0);
+		const double x = nearbyint(nearbyint(w.tx / q * 1024.0) / 1024.0);
+		const double y = nearbyint(nearbyint(w.ty / q * 1024.0) / 1024.0);
+		parent->tx += x * q - w.tx;
+		parent->ty += y * q - w.ty;
+		// The edge of a mask's bitmap is an even number of px from the mask, where that
+		// of a filtered object is an odd one (columns 1 and 5, flat and turned alike).
+		s = renderer_filter_surface_at(x + 1.0, y);
+	}
+#else
+	(void) mask; (void) mext; (void) parent;
+#endif
+	return renderer_filter_surface(s);
+}
+
 static void avm2_render_alpha_masked(Avm2Context* ctx, Avm2Object* obj,
                                      Avm2DisplayObjectExt* ext,
                                      Avm2DisplayObjectExt* mext,
                                      const Mat* parent_world,
                                      double parent_alpha,
-                                     const Avm2Cx* parent_cx,
-                                     const double mask_at[2])
+                                     const Avm2Cx* parent_cx)
 {
-	Mat mpw = mext->parent != NULL
-		? display_world_matrix(ctx, mext->parent) : mat_identity();
-	if (mask_at != NULL)   // in the bitmap of a turned object
-	{
-		mpw.tx += mask_at[0];
-		mpw.ty += mask_at[1];
-	}
+	Mat mpw = avm2_mask_parent_matrix(ctx, obj, mext);
 
 	Avm2Object* saved_maskee = g_avm2_alpha_maskee;
 	Avm2Object* saved_masker = g_avm2_alpha_masker;
@@ -24068,7 +24115,16 @@ static void avm2_render_alpha_masked(Avm2Context* ctx, Avm2Object* obj,
 	Mat saved_bs_world = g_bs_root_world;
 	g_bs_root = ext->mask;
 	g_bs_root_world = mpw;
+	const FilterSurface saved_surface = avm2_mask_surface(ext->mask, mext, &mpw);
+	// Its own alpha counts after its filters (column 5).
+	Avm2Cx unused;
+	float mask_alpha = 1.0f, mask_add = 0.0f;
+	Avm2Object* saved_strip = g_avm2_lga_strip;
+	if (mext->filter_count > 0 && avm2_lga_split(&AVM2_CX_IDENTITY, mext, &unused, &mask_alpha, &mask_add))
+		g_avm2_lga_strip = ext->mask;
 	avm2_render_node(ctx, ext->mask, &mpw, 1.0, &AVM2_CX_IDENTITY);
+	g_avm2_lga_strip = saved_strip;
+	renderer_filter_surface(saved_surface);
 	g_bs_root = saved_bs_root;
 	g_bs_root_world = saved_bs_world;
 	renderer_end_offscreen_pass(context);
@@ -24092,7 +24148,7 @@ static void avm2_render_alpha_masked(Avm2Context* ctx, Avm2Object* obj,
 	renderer_end_offscreen_pass(context);
 
 	renderer_resume_pass(context);
-	renderer_composite_alpha_mask(context);
+	renderer_composite_alpha_mask(context, mask_alpha, mask_add);
 
 	g_avm2_alpha_maskee = saved_maskee;
 	g_avm2_alpha_masker = saved_masker;
@@ -24179,6 +24235,13 @@ static int avm2_holds_turned(Avm2Context* ctx, const Avm2DisplayObjectExt* ext)
 	return m3d_in_subtree(ctx, avm2_button_state_child(ext));
 }
 
+// A Bitmap with neither filters nor a mask: at HIGH renderer_draw_bitmap_quad_turned draws
+// it, at LOW it goes through a flat bitmap like everything else (regression/lowq_turned_bitmap).
+static int avm2_flat_bare(const Avm2DisplayObjectExt* ext)
+{
+	return ext->is_bitmap && ext->filter_count == 0 && ext->mask == NULL;
+}
+
 static int avm2_flat_kind(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext,
                           int* filters)
 {
@@ -24186,9 +24249,9 @@ static int avm2_flat_kind(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayOb
 	if ((!g_avm2_w3.on && !ext->is_3d) || obj == g_avm2_flat_root || obj == g_avm2_flat_off
 	    || g_avm2_mask_capture > 0 || g_avm2_blend_per_draw || ext->is_stage)
 		return FLAT_NO;
-	// A Bitmap is one already.
-	if (ext->is_bitmap && ext->filter_count == 0 && ext->mask == NULL) return FLAT_NO;
-	if (avm2_flat_paintable(ctx, obj, obj, filters)) return FLAT_ALL;
+	if (MSAA_SAMPLES != 1 && avm2_flat_bare(ext)) return FLAT_NO;
+	if (avm2_flat_paintable(ctx, obj, obj, filters))
+		return FLAT_ALL;
 	*filters = 0;
 	return FLAT_OWN;
 }
@@ -24848,26 +24911,18 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 	// filter capture and on re-entry for the node we are already masking, all
 	// three because the offscreen ping-pong does not nest.
 	if (ext->mask != NULL && g_avm2_mask_capture == 0
-	    && obj != g_avm2_alpha_maskee && g_avm2_filter_active == 0 && !flat_root && !unmasked
-	    && avm2_is_bitmap_cached(obj, ext)
-	    && avm2_bitmap_cache_size_ok(ctx, obj))
+	    && obj != g_avm2_alpha_maskee && g_avm2_filter_active == 0 && !unmasked
+	    && (flat_root ? !g_avm2_flat_own && avm2_flat_alpha_mask(ctx, ext)
+	                  : avm2_is_bitmap_cached(obj, ext) && avm2_bitmap_cache_size_ok(ctx, obj)))
 	{
 		Avm2DisplayObjectExt* amext = avm2_display_ext_of(ctx, ext->mask);
 		if (amext != NULL && avm2_is_bitmap_cached(ext->mask, amext)
 		    && avm2_bitmap_cache_size_ok(ctx, ext->mask))
 		{
 			avm2_render_alpha_masked(ctx, obj, ext, amext, parent_world,
-			                         parent_alpha, parent_cx, NULL);
+			                         parent_alpha, parent_cx);
 			return;
 		}
-	}
-
-	if (flat_root && !g_avm2_flat_own && g_avm2_mask_capture == 0 && obj != g_avm2_alpha_maskee
-	    && g_avm2_filter_active == 0 && avm2_flat_alpha_mask(ctx, ext))
-	{
-		avm2_render_alpha_masked(ctx, obj, ext, avm2_display_ext_of(ctx, ext->mask), parent_world,
-		                         parent_alpha, parent_cx, g_avm2_flat_mask);
-		return;
 	}
 
 	const Avm2W3 saved_w3 = g_avm2_w3, saved_w3_paint = g_avm2_w3_paint;
@@ -24953,17 +25008,7 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 		// A turned mask masks nothing (regression/avm2_turned_layers_*, cell 11).
 		if (mext != NULL && !mext->is_3d)
 		{
-			Mat mpw = mext->parent != NULL
-				? display_world_matrix(ctx, mext->parent) : mat_identity();
-			Mat in_flat;
-			if (g_avm2_flat_root != NULL
-			    && avm2_flat_matrix(ctx, mext->parent, g_avm2_flat_root, &in_flat))
-				mpw = in_flat;
-			else if (flat_root)
-			{
-				mpw.tx += g_avm2_flat_mask[0];
-				mpw.ty += g_avm2_flat_mask[1];
-			}
+			const Mat mpw = avm2_mask_parent_matrix(ctx, obj, mext);
 			saved_clip_ref = renderer_clip_ref(context);
 			const Avm2W3 own_w3 = g_avm2_w3;
 			g_avm2_w3 = (Avm2W3) { 0, 0, 0, 0, 0, 1, 0 };
