@@ -2337,3 +2337,18 @@ Captures: Flash Player 32, Linux and Windows, at each test's own quality:
 - **A filtered object at quality LOW** (`drop_shadow_angles`) is rasterised in its own bitmap, placed at its translation rounded to whole pixels, ties
   to even, and laid over the stage with `src + (dst * (256 - alpha) >> 8)` (`from_shumway/acid/acid-filter`).
 - **A group alpha on a filtered bitmap** is `c * floor(256 * alpha) >> 8` (`empty_child_filter_bounds`; its golden is Flash's).
+
+## s32 Expected outputs replaced by a ruling (⚖ the maintainer 2026-12-24)
+
+An expected output is replaced without asking only when Flash Player 32 gives the same result on Linux and on Windows. These do not meet that rule; the ruling
+covers exactly the tests named here. The captures are named in `ruffle-tests/flash_fixes/fixes.json`.
+
+- **`GradientFillTest`, `output.fp10.txt`**: a Flash 10 recording; Flash 32 on Windows gives `0xfefe00` where it has `0xfffe00` (lines 225 and 230). The old recording is kept beside it.
+- **`avm1/global_proto_decls_delete`**: a Windows recording; on Linux one line comes three lines earlier. The Windows file is kept beside it.
+- **`avm1/get_variable_in_scope`**: an older recording; Flash 32 prints the "Parameters of primitive types" line twice, the same on Linux and Windows. The old one is kept beside it.
+- **gnash `loadMovieTest` and `ButtonEventsTest`**: Flash 32 on Linux, mouse input included, equals them but for trailing blanks. The mouse cannot be replayed on Windows.
+- **Pictures, now the Linux captures:** six with gradients (`from_shumway/gradient`, `acid/acid-gradient`, `acid/acid-gradient-0`, `avm1/movieclip_line_gradient_style`,
+  `avm1/movieclip_begin_gradient_fill`, `visual/simple_shapes/gradients/radial`); eleven of `visual/filters` (`bevel`, `bevel_full`, `bevel_inner`, `bevel_outer`, `glow`,
+  `glow_with_alpha_strength`, `glow_without_composite_source`, `drop_shadow`, `drop_shadow_angles`, `displacement_map`, `blur_size_grows`); `avm2/bitmapdata_applyfilter_blur`.
+  The platforms differ mostly in the font of the labels and in how a ramp entry is chosen.
+- **`DefineTextTest` stays as it is**: it would need a change to the test's input, and it is Ruffle's test.

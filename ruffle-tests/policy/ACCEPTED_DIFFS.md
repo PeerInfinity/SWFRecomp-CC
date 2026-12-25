@@ -1171,7 +1171,11 @@ players disagree on this row, and the `global_proto_decls` capabilities section 
 with the LNX order. Since s30 W2-a (the generated native-object table) our order IS the LNX order
 (`avm1NativeTableApply`, generated from `global_proto_decls`), deterministically.
 
-**Decision: accept (host-dependent FP32 order); keep the golden, no flash_fixes swap** (the flash_fixes
+**Update 2026-12-24:** the golden of `global_proto_decls_delete` is the Linux capture now (⚖ the maintainer 2026-12-24), so the order line no longer
+differs. Two lines are left: `Warning: 'i' has no property 'prototype'`, which the player prints with error reporting on when it reads a property of
+undefined. Most goldens were recorded with error reporting off, so we do not print it. The gnash rows are unchanged.
+
+**Decision (2026-11, still valid for the gnash rows): accept (host-dependent FP32 order); keep the golden, no flash_fixes swap** (the flash_fixes
 rule keeps a Flash golden whose host is unknown). These 2 lines per row are the ceiling once every
 other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_tests.txt` /
 `from_gnash/actionscript.all/ignored_tests.txt` for their other (real) gaps.
@@ -1214,5 +1218,5 @@ other mechanism of these rows is fixed. The rows stay in `ruffle-tests/ignored_t
 | `from_avmplus/ecma3/Statements/eforin_002` | Implementation-defined `for...in` order (Category 12) | 10 of 10 | Accept; ours IS insertion order (the ES2015+ rule); `ruffle_matched` unreachable because Ruffle's order differs from ours too |
 | `avm2/swz`, `avm2/loader_applicationDomain` | Signed `.swz` loadBytes (Category 13) | all lines match | **RESOLVED s31**: CMS unwrap plus the inner SWF as a recompiled child movie |
 | `avm2/number_tostring` | Corrupt upstream oracle: 31 impossible base-N digits in the Flash capture; upstream `ignore = true` (Category 14) | 168 of 1050 | **RESOLVED s28** (w2b-avm2-d2a): the "impossible digits" ARE Flash's base-N printer, and the exact avmplus D2A port reproduces them: passes (168 → 0). Ignore entry pruned |
-| `global_proto_decls_delete`, gnash `argstest-v6/v7` | Host-dependent FP32 member order: `System.capabilities.manufacturer` (Category 15) | 2 each | Accept; WIN golden ≠ LNX (3/3 fresh LNX captures agree with ours); no swap |
+| `global_proto_decls_delete`, gnash `argstest-v6/v7` | Host-dependent FP32 member order: `System.capabilities.manufacturer` (Category 15) | 2 each | Accept; WIN golden ≠ LNX (3/3 fresh LNX captures agree with ours); swapped for `global_proto_decls_delete` on 2026-12-24, 2 warning lines left |
 | `avm2/displayobjectcontainer_stopallmovieclips_nonconstructed` | Flash Player crashes on the SWF; the golden stops there (Category 4) | 15 extra | Accept; ours equals Ruffle; never replicate a crash |

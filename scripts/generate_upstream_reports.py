@@ -161,6 +161,11 @@ WEAK = {
         "Math-v7", "Math-v8", "ASnative-v5", "ASnative-v6", "ASnative-v7", "ASnative-v8")},
     "from_avmplus/as3/Types/Number/cos": _HOST,
     "avm2/error_1034_debug_string": "capture-host time zone in one `Date` line",
+    "from_gnash/misc-ming.all/GradientFillTest": "the golden is a Flash 10 recording; Flash 32 gives one gradient pixel another value",
+    "avm1/global_proto_decls_delete": "both files are real Flash output; on Linux one line stands three lines earlier than on Windows",
+    "avm1/get_variable_in_scope": "the golden is an older recording; Flash 32 prints a debug line twice more",
+    "from_gnash/misc-ming.all/loading/loadMovieTest": "trailing blanks on nine lines",
+    "from_gnash/misc-ming.all/ButtonEventsTest": "trailing blanks on three lines",
     "avm1/asnative_instrument": "both files are real Flash output; the upstream host had a camera and a microphone",
     **{f"from_gnash/actionscript.all/getvariable-v{v}": "the golden is a Flash 10 recording; Flash 32 prints a debug line more"
        for v in (6, 7, 8)},

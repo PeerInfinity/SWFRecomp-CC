@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 152,
+ "fixes_entries": 175,
  "reports": [
   {
    "test": "avm1/asnative_instrument",
@@ -19,11 +19,27 @@
    "fixes_entries": 1
   },
   {
+   "test": "avm1/get_variable_in_scope",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "avm1/get_variable_in_scope.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "avm1/global_instance_decls",
    "source": "flash_fixes",
    "kind": "config",
    "strength": "host-dependent or trivial",
    "report": "avm1/global_instance_decls.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/global_proto_decls_delete",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "avm1/global_proto_decls_delete.md",
    "fixes_entries": 1
   },
   {
@@ -91,11 +107,27 @@
    "fixes_entries": 1
   },
   {
+   "test": "avm1/movieclip_begin_gradient_fill",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "avm1/movieclip_begin_gradient_fill.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "avm1/movieclip_hittest_shapeflag",
    "source": "flash_fixes",
    "kind": "trace",
    "strength": "strong",
    "report": "avm1/movieclip_hittest_shapeflag.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm1/movieclip_line_gradient_style",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "avm1/movieclip_line_gradient_style.md",
    "fixes_entries": 1
   },
   {
@@ -120,6 +152,14 @@
    "kind": "config",
    "strength": "host-dependent or trivial",
    "report": "avm2/array_sort_swf10_32bit.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "avm2/bitmapdata_applyfilter_blur",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "avm2/bitmapdata_applyfilter_blur.md",
    "fixes_entries": 1
   },
   {
@@ -595,6 +635,22 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_gnash/misc-ming.all/ButtonEventsTest",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/ButtonEventsTest.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/GradientFillTest",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/GradientFillTest.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_gnash/misc-ming.all/NetStream-SquareTest",
    "source": "flash_fixes",
    "kind": "toml/trace",
@@ -624,6 +680,14 @@
    "kind": "config",
    "strength": "host-dependent or trivial",
    "report": "from_gnash/misc-ming.all/action_order/PlaceAndRemove.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_gnash/misc-ming.all/loading/loadMovieTest",
+   "source": "flash_fixes",
+   "kind": "trace",
+   "strength": "host-dependent or trivial",
+   "report": "from_gnash/misc-ming.all/loading/loadMovieTest.md",
    "fixes_entries": 1
   },
   {
@@ -715,6 +779,22 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_shumway/acid/acid-gradient",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/acid/acid-gradient.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/acid/acid-gradient-0",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/acid/acid-gradient-0.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_shumway/acid/acid-gradient-1",
    "source": "flash_fixes",
    "kind": "image",
@@ -752,6 +832,14 @@
    "kind": "trace",
    "strength": "strong",
    "report": "from_shumway/flash_net_SharedObject.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/gradient",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/gradient.md",
    "fixes_entries": 1
   },
   {
@@ -939,6 +1027,38 @@
    "fixes_entries": 1
   },
   {
+   "test": "visual/filters/bevel",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/bevel.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/bevel_full",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/bevel_full.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/bevel_inner",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/bevel_inner.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/bevel_outer",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/bevel_outer.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/filters/blur_pass_scaling",
    "source": "flash_fixes",
    "kind": "image",
@@ -955,11 +1075,27 @@
    "fixes_entries": 1
   },
   {
+   "test": "visual/filters/blur_size_grows",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/blur_size_grows.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/filters/color_matrix",
    "source": "flash_fixes",
    "kind": "image",
    "strength": "image",
    "report": "visual/filters/color_matrix.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/displacement_map",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/displacement_map.md",
    "fixes_entries": 1
   },
   {
@@ -971,11 +1107,51 @@
    "fixes_entries": 1
   },
   {
+   "test": "visual/filters/drop_shadow",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/drop_shadow.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/drop_shadow_angles",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/drop_shadow_angles.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/glow",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/glow.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/filters/glow_pass_scaling",
    "source": "flash_fixes",
    "kind": "image",
    "strength": "image",
    "report": "visual/filters/glow_pass_scaling.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/glow_with_alpha_strength",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/glow_with_alpha_strength.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/filters/glow_without_composite_source",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/filters/glow_without_composite_source.md",
    "fixes_entries": 1
   },
   {
@@ -1008,6 +1184,14 @@
    "kind": "image",
    "strength": "image",
    "report": "visual/simple_shapes/gradients/gradients.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "visual/simple_shapes/gradients/radial",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/simple_shapes/gradients/radial.md",
    "fixes_entries": 1
   },
   {
@@ -1083,14 +1267,6 @@
    "fixes_entries": 1
   },
   {
-   "test": "avm2/bitmapdata_applyfilter_blur",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "avm2/bitmapdata_applyfilter_blur.md",
-   "fixes_entries": 0
-  },
-  {
    "test": "from_shumway/acid/acid-chars",
    "source": "no swap",
    "kind": "image",
@@ -1107,22 +1283,6 @@
    "fixes_entries": 0
   },
   {
-   "test": "from_shumway/acid/acid-gradient",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/acid/acid-gradient.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "from_shumway/acid/acid-gradient-0",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/acid/acid-gradient-0.md",
-   "fixes_entries": 0
-  },
-  {
    "test": "from_shumway/acid/acid-text",
    "source": "no swap",
    "kind": "image",
@@ -1131,43 +1291,11 @@
    "fixes_entries": 0
   },
   {
-   "test": "from_shumway/gradient",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/gradient.md",
-   "fixes_entries": 0
-  },
-  {
    "test": "visual/drawing_api/fills_and_lines",
    "source": "no swap",
    "kind": "image",
    "strength": "image",
    "report": "visual/drawing_api/fills_and_lines.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "visual/filters/blur_size_grows",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "visual/filters/blur_size_grows.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "visual/filters/displacement_map",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "visual/filters/displacement_map.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "visual/filters/drop_shadow_angles",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "visual/filters/drop_shadow_angles.md",
    "fixes_entries": 0
   },
   {
