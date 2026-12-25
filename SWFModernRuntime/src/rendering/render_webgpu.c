@@ -5910,13 +5910,12 @@ static void lqs_cap(double x, double y, const double d[4], int h, int cap, int s
 // local twips; moves start further contours) at W device px. 0 = out of range
 // or nothing left after rounding.
 static int lqs_stroke(const float (*path)[3], u32 n, double x0, double y0, int W, u32 style,
-                      int floor_pt, const double k[6])
+                      const double k[6])
 {
 	#define LQS_ST(px, py, X, Y) do { \
 		X = k[0] * (px) + k[1] * (py) + k[2]; Y = k[3] * (px) + k[4] * (py) + k[5]; \
 		if (!(fabs(X) < 1.0e6) || !(fabs(Y) < 1.0e6)) return 0; \
-		if (floor_pt) { X = floor(floor(4.0 * X + 0.5) * 0.25); Y = floor(floor(4.0 * Y + 0.5) * 0.25); } \
-		else { X = lqs_pt(X, k[2], lqs_stage_o[0]); Y = lqs_pt(Y, k[5], lqs_stage_o[1]); } } while (0)
+		X = lqs_pt(X, k[2], lqs_stage_o[0]); Y = lqs_pt(Y, k[5], lqs_stage_o[1]); } while (0)
 	const int h = W / 2, join = (int) ((style >> 4) & 3u);
 	const double miter = (double) (style >> 16) / 256.0;
 	double x, y, cx = 0.0, cy = 0.0, first[4] = { 0 }, prev[4] = { 0 }, sx, sy;
@@ -6061,15 +6060,6 @@ static int lowq_scan_stroke_on(void)
 	return on;
 }
 
-// Do the path points of a stroke of w device px round down (lqs_stroke floor_pt)?
-// Below 1 px they do. A width of exactly 0 does not: a no-scale stroke under a turned
-// matrix whose terms cancel (stroke_noscale_axis) has the points of a 1-px pen
-// (from_shumway/acid/acid-stroke-0, a Flash golden).
-static int lqs_points_down(double w)
-{
-	return w > 0.0 && w < 1.0 - 1e-6;
-}
-
 typedef struct { size_t vs, vn, a, b; } LowqItem;   // vertex run -> spans [a, b)
 
 // render_webgpu_draw_shape's pass: replaces the fill and stroke runs of a
@@ -6140,8 +6130,7 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 			union { float f; u32 u; } x, y;
 			x.u = d[2]; y.u = d[3];
 			lowq_scan_begin(ctx);
-			ok = lqs_stroke((const float (*)[3]) path_data + d[0], d[1], x.f, y.f, W, d[4],
-			                lqs_points_down(w_px), k) && lqs_fill(1);
+			ok = lqs_stroke((const float (*)[3]) path_data + d[0], d[1], x.f, y.f, W, d[4], k) && lqs_fill(1);
 			s++;
 		}
 		if (!ok) continue;
@@ -6257,8 +6246,7 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 		int W = ((int) floor(4.0 * w_px + 0.5) + 2) / 4;
 		if (W < 1) W = 1;
 		lowq_scan_begin(ctx);
-		if (!lqs_stroke(path, g_lowq_next.n, path[0][1], path[0][2], W, g_lowq_next.style,
-		                lqs_points_down(w_px), k) || !lqs_fill(1)) return;
+		if (!lqs_stroke(path, g_lowq_next.n, path[0][1], path[0][2], W, g_lowq_next.style, k) || !lqs_fill(1)) return;
 	}
 	const size_t o = 6 * lqs_span_n;
 	if (ctx->dynamic_vertex_used + o > MAX_DYNAMIC_VERTICES) return;
