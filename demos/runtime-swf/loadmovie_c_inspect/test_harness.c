@@ -53,18 +53,18 @@ static void format_value(ActionVar* v, char* buf, int buf_size)
 static void dump_object_props(ASObject* obj, const char* label, int max_show)
 {
 	if (obj == NULL) { printf("  %s: (null)\n", label); return; }
-	printf("  %s: %u used / %u allocated\n", label, obj->num_used, obj->num_properties);
+	printf("  %s: %u used / %u allocated\n", label, obj->num_live, obj->num_properties);
 	int shown = 0;
 	for (u32 i = 0; i < obj->num_properties && shown < max_show; i++) {
 		ASProperty* p = &obj->properties[i];
-		if (p->name == NULL) continue;
+		if (i >= obj->num_slots || propIsHole(obj, i)) continue;
 		char val_buf[256];
 		format_value(&p->value, val_buf, sizeof(val_buf));
 		printf("    %s = %s\n", p->name, val_buf);
 		shown++;
 	}
-	if (shown < (int)obj->num_used)
-		printf("    ... and %d more\n", (int)obj->num_used - shown);
+	if (shown < (int)obj->num_live)
+		printf("    ... and %d more\n", (int)obj->num_live - shown);
 }
 
 static void after_tick(SWFAppContext* ctx, int tick)
@@ -98,7 +98,7 @@ static void after_tick(SWFAppContext* ctx, int tick)
 			printf("  value: %s\n", buf);
 		}
 		/* Show a few _global properties to see what's there */
-		printf("  _global property count: %u\n", global_object->num_used);
+		printf("  _global property count: %u\n", global_object->num_live);
 	}
 
 	/* 4. var_array scan */

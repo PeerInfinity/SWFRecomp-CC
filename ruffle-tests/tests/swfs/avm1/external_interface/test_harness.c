@@ -171,7 +171,7 @@ static int ev_format(SWFAppContext* ctx, ActionVar* v, char* buf, int sz, int de
 		/* Collect enumerable properties, sort by key */
 		KeyVal kvs[128];
 		int kv_count = 0;
-		for (u32 i = 0; i < obj->num_used && kv_count < 128; i++)
+		for (u32 i = propNext(obj, 0); i < obj->num_slots && kv_count < 128; i = propNext(obj, i + 1))
 		{
 			if (!(obj->properties[i].flags & 0x01)) continue; /* skip non-enumerable */
 			char name_buf[256];

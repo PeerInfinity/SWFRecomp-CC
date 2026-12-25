@@ -132,12 +132,19 @@ static u32 name_fold_hash(const char* name, u32 len)
 // Large objects (mainly prototypes and _global) get an open-addressing index
 // mapping name_fold_hash -> slot in properties[], so lookups jump to the entry
 // instead of scanning. Small objects keep the hash-gated linear scan (index
-// stays NULL). The index stores slot indices into properties[]; since
-// deleteProperty compacts the array (shifting indices), the index is rebuilt
-// after a delete (deletes are rare). Array growth via realloc keeps slot
-// indices valid (logical positions don't move), so it needs no index update.
+// stays NULL). The index stores slot indices into properties[]. In a large object
+// deleteProperty leaves a hole there, so no slot moves and one entry leaves the
+// index; a small one closes the gap and rebuilds the index. Array growth via
+// realloc keeps slot indices valid (logical positions don't move), so it needs
+// no index update.
 #define PROP_HASH_EMPTY     0xFFFFFFFFu
 #define PROP_HASH_THRESHOLD 12   // build an index once an object has >= this many props
+// A delete in an object with fewer slots in use than this closes the gap.
+#ifdef SWF_PROP_HOLES_VERIFY
+#define PROP_HOLE_MIN_SLOTS 0    // =1: never close the holes; =2: close them as usual
+#else
+#define PROP_HOLE_MIN_SLOTS 32
+#endif
 
 static void prop_hash_insert(u32* table, u32 cap, u32 hash, u32 slot)
 {
@@ -148,7 +155,7 @@ static void prop_hash_insert(u32* table, u32 cap, u32 hash, u32 slot)
 	table[probe] = slot;
 }
 
-// (Re)build the index sized for the current num_used. On allocation failure the
+// (Re)build the index sized for the current num_live. On allocation failure the
 // index is left NULL and callers transparently fall back to the linear scan.
 static void rebuildHashIndex(ASObject* obj)
 {
@@ -159,11 +166,11 @@ static void rebuildHashIndex(ASObject* obj)
 		obj->hash_capacity = 0;
 	}
 	u32 cap = 16;
-	while (cap < obj->num_used * 2) cap <<= 1;   // keep load factor <= 0.5
+	while (cap < obj->num_live * 2) cap <<= 1;   // keep load factor <= 0.5
 	u32* table = (u32*) malloc(sizeof(u32) * cap);
 	if (table == NULL) return;                    // fall back to linear scan
 	for (u32 i = 0; i < cap; i++) table[i] = PROP_HASH_EMPTY;
-	for (u32 i = 0; i < obj->num_used; i++)
+	for (u32 i = propNext(obj, 0); i < obj->num_slots; i = propNext(obj, i + 1))
 	{
 		if (obj->properties[i].name == NULL || (uintptr_t)obj->properties[i].name < 4096)
 			continue;
@@ -180,16 +187,47 @@ static void hashIndexOnInsert(ASObject* obj, u32 slot)
 {
 	if (obj->hash_index != NULL)
 	{
-		if (obj->num_used * 2 > obj->hash_capacity)
+		if (obj->num_live * 2 > obj->hash_capacity)
 			rebuildHashIndex(obj);   // grow + reinsert all (incl. the new slot)
 		else
 			prop_hash_insert(obj->hash_index, obj->hash_capacity,
 			                 obj->properties[slot].name_hash, slot);
 	}
-	else if (obj->num_used >= PROP_HASH_THRESHOLD)
+	else if (obj->num_live >= PROP_HASH_THRESHOLD)
 	{
 		rebuildHashIndex(obj);
 	}
+}
+
+// Take `slot` out of the index. The entries after it move up, each no further than
+// its own first place, so equal hashes stay in insertion order, as a rebuild has them.
+static void hashIndexRemove(ASObject* obj, u32 slot)
+{
+	u32* table = obj->hash_index;
+	if (table == NULL) return;
+	u32 mask = obj->hash_capacity - 1;
+	u32 gap = obj->properties[slot].name_hash & mask;
+	while (table[gap] != slot)
+	{
+		if (table[gap] == PROP_HASH_EMPTY) return;
+		gap = (gap + 1) & mask;
+	}
+	for (u32 k = (gap + 1) & mask; table[k] != PROP_HASH_EMPTY; k = (k + 1) & mask)
+	{
+		u32 home = obj->properties[table[k]].name_hash & mask;
+		if (((k - home) & mask) >= ((k - gap) & mask))
+		{
+			table[gap] = table[k];
+			gap = k;
+		}
+	}
+	table[gap] = PROP_HASH_EMPTY;
+}
+
+static void makeHole(ASProperty* p)
+{
+	memset(p, 0, sizeof(*p));
+	p->name = PROP_HOLE_NAME;
 }
 
 static u32 proto_name_hash(void)
@@ -217,7 +255,7 @@ static u32 findPropertySlot(ASObject* obj, const char* name, u32 name_length, u3
 				return slot;
 		}
 	}
-	for (u32 i = 0; i < obj->num_used; i++)
+	for (u32 i = propNext(obj, 0); i < obj->num_slots; i = propNext(obj, i + 1))
 	{
 		if (obj->properties[i].name == NULL || (uintptr_t)obj->properties[i].name < 4096)
 			continue;
@@ -236,6 +274,20 @@ void objectRehashIndex(ASObject* obj)
 {
 	if (obj != NULL && obj->hash_index != NULL)
 		rebuildHashIndex(obj);
+}
+
+void objectCloseHoles(ASObject* obj)
+{
+	if (obj == NULL || obj->num_live == obj->num_slots) return;
+	u32 w = 0;
+	for (u32 i = propNext(obj, 0); i < obj->num_slots; i = propNext(obj, i + 1))
+	{
+		if (w != i) obj->properties[w] = obj->properties[i];
+		w++;
+	}
+	memset(&obj->properties[w], 0, sizeof(ASProperty) * (obj->num_slots - w));
+	obj->num_slots = w;
+	if (obj->hash_index != NULL) rebuildHashIndex(obj);
 }
 
 // Null-terminated SWF version-aware name comparison (exposed for tag_stubs.c)
@@ -395,7 +447,7 @@ void swfMemReport(void)
 	for (ASObject* o = g_mt_obj_head; o != NULL; o = o->mt_next) o->mt_mark = 0;
 	for (ASObject* o = g_mt_obj_head; o != NULL; o = o->mt_next)
 	{
-		for (u32 i = 0; i < o->num_used; i++)
+		for (u32 i = propNext(o, 0); i < o->num_slots; i = propNext(o, i + 1))
 		{
 			if (o->properties == NULL) break;
 			if (o->properties[i].value.type == ACTION_STACK_VALUE_ARRAY)
@@ -502,7 +554,8 @@ ASObject* allocObject(SWFAppContext* app_context, u32 initial_capacity)
 
 	obj->refcount = 1;  // Initial reference owned by caller
 	obj->num_properties = initial_capacity;
-	obj->num_used = 0;
+	obj->num_live = 0;
+	obj->num_slots = 0;
 	obj->hash_index = NULL;
 	obj->hash_capacity = 0;
 
@@ -736,7 +789,7 @@ void releaseObject(SWFAppContext* app_context, ASObject* obj)
 #endif
 
 		// Release all property values
-		for (u32 i = 0; i < obj->num_used; i++)
+		for (u32 i = propNext(obj, 0); i < obj->num_slots; i = propNext(obj, i + 1))
 		{
 			// Free property name (always heap-allocated)
 			if (obj->properties[i].name != NULL)
@@ -805,7 +858,7 @@ ASProperty* findPropertyRaw(ASObject* obj, const char* name, u32 name_length)
 {
 	if (obj == NULL || name == NULL) return NULL;
 	GC_POISON_OBJ(obj, "findPropertyRaw");
-	if (obj->num_used > 16384 || (obj->num_used > 0 && obj->properties == NULL)) return NULL;
+	if (obj->num_live > 16384 || (obj->num_live > 0 && obj->properties == NULL)) return NULL;
 	u32 s = findPropertySlot(obj, name, name_length, name_fold_hash(name, name_length));
 	return (s == PROP_HASH_EMPTY) ? NULL : &obj->properties[s];
 }
@@ -815,7 +868,7 @@ ASProperty* findPropertyRaw(ASObject* obj, const char* name, u32 name_length)
 static ASProperty* findPropertyRawH(ASObject* obj, const char* name, u32 name_length, u32 qhash)
 {
 	if (obj == NULL || name == NULL) return NULL;
-	if (obj->num_used > 16384 || (obj->num_used > 0 && obj->properties == NULL)) return NULL;
+	if (obj->num_live > 16384 || (obj->num_live > 0 && obj->properties == NULL)) return NULL;
 	u32 s = findPropertySlot(obj, name, name_length, qhash);
 	return (s == PROP_HASH_EMPTY) ? NULL : &obj->properties[s];
 }
@@ -844,8 +897,8 @@ ActionVar* getPropertyHashed(ASObject* obj, const char* name, u32 name_length, u
 	}
 	GC_POISON_OBJ(obj, "getProperty");
 
-	// Safety: reject obviously corrupt objects (garbage num_used or NULL properties with nonzero count)
-	if (obj->num_used > 16384 || (obj->num_used > 0 && obj->properties == NULL))
+	// Safety: reject obviously corrupt objects (garbage num_live or NULL properties with nonzero count)
+	if (obj->num_live > 16384 || (obj->num_live > 0 && obj->properties == NULL))
 	{
 		return NULL;
 	}
@@ -876,7 +929,7 @@ ActionVar* getPropertyWithPrototype(ASObject* obj, const char* name, u32 name_le
 	GC_POISON_OBJ(obj, "getPropertyWithPrototype");
 
 	// Safety: reject obviously corrupt objects
-	if (obj->num_used > 16384 || (obj->num_used > 0 && obj->properties == NULL))
+	if (obj->num_live > 16384 || (obj->num_live > 0 && obj->properties == NULL))
 		return NULL;
 
 	ASObject* current = obj;
@@ -889,7 +942,7 @@ ActionVar* getPropertyWithPrototype(ASObject* obj, const char* name, u32 name_le
 	{
 		depth++;
 
-		if (current->num_used > 16384 || (current->num_used > 0 && current->properties == NULL))
+		if (current->num_live > 16384 || (current->num_live > 0 && current->properties == NULL))
 			break;
 
 		// Search own properties first (mirrors getProperty, incl. version hiding)
@@ -954,7 +1007,7 @@ ASProperty* findPropertyStructWithPrototype(ASObject* obj, const char* name, u32
 	{
 		depth++;
 
-		if (current->num_used > 16384 || (current->num_used > 0 && current->properties == NULL))
+		if (current->num_live > 16384 || (current->num_live > 0 && current->properties == NULL))
 			break;
 
 		// Search own properties
@@ -1055,8 +1108,29 @@ void setProperty(SWFAppContext* app_context, ASObject* obj, const char* name, u3
 
 	// Property doesn't exist - create new one
 
-	// Check if we need to grow the property array
-	if (obj->num_used >= obj->num_properties)
+#ifdef SWF_PROP_HOLES_VERIFY
+	const u32 need = 2;  // a hole, and the property
+#else
+	const u32 need = 1;
+#endif
+
+	// Check if we need to grow the property array. If a quarter of it is holes,
+	// closing them makes the room. Both can move the properties, and `value` may
+	// point at one of them.
+	ActionVar held;
+	if (obj->num_slots + need > obj->num_properties)
+	{
+		held = *value;
+		value = &held;
+	}
+	if (obj->num_slots + need > obj->num_properties && obj->num_slots >= 4 &&
+	    (obj->num_slots - obj->num_live) >= obj->num_slots / 4
+#ifdef SWF_PROP_HOLES_VERIFY
+	    && SWF_PROP_HOLES_VERIFY == 2
+#endif
+	    )
+		objectCloseHoles(obj);
+	if (obj->num_slots + need > obj->num_properties)
 	{
 		// Grow by 50% or at least 4 slots, ensuring at least +1
 		u32 grow = (obj->num_properties * 3) / 2;
@@ -1073,8 +1147,8 @@ void setProperty(SWFAppContext* app_context, ASObject* obj, const char* name, u3
 		obj->num_properties = new_capacity;
 
 		// Zero out new slots
-		memset(&obj->properties[obj->num_used], 0,
-		       sizeof(ASProperty) * (new_capacity - obj->num_used));
+		memset(&obj->properties[obj->num_slots], 0,
+		       sizeof(ASProperty) * (new_capacity - obj->num_slots));
 	}
 
 	// Placed clips look for an inherited onConstruct only once one exists.
@@ -1082,15 +1156,21 @@ void setProperty(SWFAppContext* app_context, ASObject* obj, const char* name, u3
 		g_onconstruct_defined = 1;
 
 	// Add new property
-	u32 index = obj->num_used;
-	obj->num_used++;
+#ifdef SWF_PROP_HOLES_VERIFY
+	makeHole(&obj->properties[obj->num_slots++]);
+#endif
+	u32 index = obj->num_slots;
+	obj->num_slots++;
+	obj->num_live++;
 
 	// Allocate and copy property name
 	obj->properties[index].name = (char*) HALLOC(name_length + 1);
 	if (obj->properties[index].name == NULL)
 	{
 		fprintf(stderr, "ERROR: Failed to allocate property name\n");
-		obj->num_used--;
+		obj->num_slots--;
+		obj->num_live--;
+		while (obj->num_slots > 0 && propIsHole(obj, obj->num_slots - 1)) obj->num_slots--;
 		return;
 	}
 	memcpy(obj->properties[index].name, name, name_length);
@@ -1131,8 +1211,8 @@ void setProperty(SWFAppContext* app_context, ASObject* obj, const char* name, u3
 	hashIndexOnInsert(obj, index);
 
 #ifdef DEBUG
-	printf("[DEBUG] setProperty: obj=%p, created property '%.*s', num_used=%u\n",
-		(void*)obj, name_length, name, obj->num_used);
+	printf("[DEBUG] setProperty: obj=%p, created property '%.*s', num_live=%u\n",
+		(void*)obj, name_length, name, obj->num_live);
 #endif
 }
 
@@ -1177,9 +1257,9 @@ void setPropertyWithFlags(SWFAppContext* app_context, ASObject* obj, const char*
 	setProperty(app_context, obj, name, name_length, value);
 
 	// Override flags on the newly created property (last in array)
-	if (obj->num_used > 0)
+	if (obj->num_live > 0)
 	{
-		ASProperty* new_prop = &obj->properties[obj->num_used - 1];
+		ASProperty* new_prop = &obj->properties[obj->num_slots - 1];
 		if (prop_name_match(new_prop->name, new_prop->name_length, name, name_length))
 		{
 			new_prop->flags = flags;
@@ -1232,25 +1312,37 @@ bool deleteProperty(SWFAppContext* app_context, ASObject* obj, const char* name,
 			free(obj->properties[i].value.data.string_data.heap_ptr);
 		}
 
-		// 2. Free the property name
+		// 2. Take it out of the lookup index, which needs its hash
+		int leave_hole = obj->num_slots >= PROP_HOLE_MIN_SLOTS || obj->num_live != obj->num_slots;
+		if (leave_hole) hashIndexRemove(obj, i);
+
+		// 3. Free the property name
 		if (obj->properties[i].name != NULL)
 		{
 			FREE(obj->properties[i].name);
 		}
 
-		// 3. Shift remaining properties down to fill the gap
-		for (u32 j = i; j < obj->num_used - 1; j++)
+		// 4. Leave a hole (large objects: nothing moves), or shift the later
+		// properties down over the gap
+		obj->num_live--;
+		if (leave_hole)
+		{
+			makeHole(&obj->properties[i]);
+			while (obj->num_slots > 0 && propIsHole(obj, obj->num_slots - 1))
+			{
+				obj->num_slots--;
+				memset(&obj->properties[obj->num_slots], 0, sizeof(ASProperty));
+			}
+			return true;
+		}
+		for (u32 j = i; j < obj->num_slots - 1; j++)
 		{
 			obj->properties[j] = obj->properties[j + 1];
 		}
+		obj->num_slots--;
+		memset(&obj->properties[obj->num_slots], 0, sizeof(ASProperty));
 
-		// 4. Decrement the number of used slots
-		obj->num_used--;
-
-		// 5. Zero out the last slot
-		memset(&obj->properties[obj->num_used], 0, sizeof(ASProperty));
-
-		// 6. Compaction shifted slot indices — rebuild the lookup index.
+		// 5. The shift changed slot indices — rebuild the lookup index.
 		if (obj->hash_index != NULL)
 			rebuildHashIndex(obj);
 
@@ -1422,10 +1514,10 @@ void printObject(ASObject* obj)
 	printf("Object: %p\n", (void*)obj);
 	printf("  refcount: %u\n", obj->refcount);
 	printf("  num_properties: %u\n", obj->num_properties);
-	printf("  num_used: %u\n", obj->num_used);
+	printf("  num_live: %u\n", obj->num_live);
 	printf("  properties:\n");
 
-	for (u32 i = 0; i < obj->num_used; i++)
+	for (u32 i = propNext(obj, 0); i < obj->num_slots; i = propNext(obj, i + 1))
 	{
 		printf("    [%u] '%.*s' = ",
 			i, obj->properties[i].name_length, obj->properties[i].name);
@@ -1951,7 +2043,7 @@ static void gcPush(void* p, u8 is_array)
 // Enrollment filter: the clear pass stamps bit 1 ("member of the live list
 // this cycle") on every listed object/array; marking requires it. OBJECT/
 // ARRAY-typed edges can dangle at freed memory (the runtime's own
-// num_used>16384 corruption guards exist for the same reason), and a garbage
+// num_live>16384 corruption guards exist for the same reason), and a garbage
 // pointer that merely LOOKS like an object must be neither traced nor swept
 // (first observed: N title tick 60, a property whose ASProperty bytes were
 // recycled heap garbage — tracing its "getter" segfaulted).
@@ -2003,8 +2095,8 @@ void swfGcMarkVar(ActionVar* v)
 // Trace one object's outgoing edges (same corruption guards as getProperty).
 static void gcTraceObject(ASObject* o)
 {
-	if (o->num_used <= 16384 && o->properties != NULL) {
-		for (u32 i = 0; i < o->num_used; i++) {
+	if (o->num_live <= 16384 && o->properties != NULL) {
+		for (u32 i = propNext(o, 0); i < o->num_slots; i = propNext(o, i + 1)) {
 			swfGcMarkVar(&o->properties[i].value);
 			if (o->properties[i].getter != NULL)
 				swfGcMarkFunctionPtr(o->properties[i].getter);
@@ -2062,8 +2154,8 @@ static void gcReleaseIfLiveArray(ASArray* a)
 
 static void gcNeutralizeObject(ASObject* o)
 {
-	if (o->num_used <= 16384 && o->properties != NULL) {
-		for (u32 i = 0; i < o->num_used; i++) {
+	if (o->num_live <= 16384 && o->properties != NULL) {
+		for (u32 i = propNext(o, 0); i < o->num_slots; i = propNext(o, i + 1)) {
 			ActionVar* v = &o->properties[i].value;
 			if (v->type == ACTION_STACK_VALUE_OBJECT)
 				gcReleaseIfLiveObject((ASObject*)(uintptr_t)v->data.numeric_value);
@@ -2099,8 +2191,8 @@ static void gcNeutralizeArray(ASArray* a)
 // struct itself for the caller (free now, or poison + park in quarantine).
 static void gcFreeObjectInnards(SWFAppContext* app_context, ASObject* o)
 {
-	if (o->num_used <= 16384 && o->properties != NULL) {
-		for (u32 i = 0; i < o->num_used; i++) {
+	if (o->num_live <= 16384 && o->properties != NULL) {
+		for (u32 i = propNext(o, 0); i < o->num_slots; i = propNext(o, i + 1)) {
 			if (o->properties[i].name != NULL)
 				FREE(o->properties[i].name);
 			if (o->properties[i].value.type == ACTION_STACK_VALUE_STRING &&
@@ -2115,7 +2207,8 @@ static void gcFreeObjectInnards(SWFAppContext* app_context, ASObject* o)
 	o->hash_index = NULL;
 	o->interfaces = NULL;
 	o->interface_count = 0;
-	o->num_used = 0;
+	o->num_live = 0;
+	o->num_slots = 0;
 	o->num_properties = 0;
 }
 

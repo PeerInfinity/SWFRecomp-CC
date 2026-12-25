@@ -395,6 +395,9 @@ void avm2_register_function_builtins(Avm2Context* ctx)
 		if (cls->prototype_obj != NULL)
 		{
 			// Preserve the constructor link created by builtin_class.
+			// Two objects with one list: an index of one would miss what the other adds.
+			avm2_object_drop_dyn_index(cls->prototype_obj);
+			cls->prototype_obj->dyn_index = fproto->dyn_index = AVM2_DYN_NO_INDEX;
 			fproto->dyn_props = cls->prototype_obj->dyn_props;
 			fproto->dyn_tail = cls->prototype_obj->dyn_tail;
 		}

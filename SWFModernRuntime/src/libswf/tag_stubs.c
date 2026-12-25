@@ -2422,22 +2422,25 @@ int ng_hitTestShapeFromDL(DisplayObject* dl, size_t dl_max,
 // Depth manipulation (swapDepths, updateDepth)
 // ---------------------------------------------------------------------------
 
+// Re-aim every cached clip's display_obj that pointed at entry a to b, and at b to a.
+static void retargetEntryClips(DisplayObject* a, DisplayObject* b)
+{
+	extern MovieClip* child_mc_cache[];
+	static DisplayObject parked;  // no list, no name: where a's clips wait
+	DisplayObject* const from[3] = { a, b, &parked };
+	DisplayObject* const to[3] = { &parked, a, b };
+	for (int k = 0; k < 3; k++)
+		for (int i = clipEntryNext(from[k], -1); i >= 0; i = clipEntryNext(from[k], i))
+			if (child_mc_cache[i] != NULL && child_mc_cache[i]->display_obj == (void*)from[k])
+				mcSetDisplayObj(child_mc_cache[i], to[k]);
+}
+
 void ng_updateDisplayDepth(SWFAppContext* app_context, const char* name, int new_as_depth)
 {
 	size_t new_swf_depth = (size_t)(new_as_depth + 16384);
 
 	// Find the entry by name
-	size_t old_depth = SIZE_MAX;
-	for (size_t d = 0; d <= max_depth; d++)
-	{
-		if (display_list[d].char_id == 0) continue;
-		if (display_list[d].instance_name != NULL &&
-		    strcmp(display_list[d].instance_name, name) == 0)
-		{
-			old_depth = d;
-			break;
-		}
-	}
+	size_t old_depth = clipIndexNamedEntry(display_list, 0, max_depth, name, 1);
 	if (old_depth == SIZE_MAX || old_depth == new_swf_depth) return;
 
 	// Ensure display_list is large enough for new_swf_depth
@@ -2499,10 +2502,9 @@ void ng_updateDisplayDepth(SWFAppContext* app_context, const char* name, int new
 		// Update the other MC's cached depth (AS depth = SWF depth - 16384)
 		if (display_list[old_depth].instance_name != NULL)
 		{
-			extern int child_mc_count;
 			extern MovieClip* child_mc_cache[];
 			const char* other_name = display_list[old_depth].instance_name;
-			for (int _ci = 0; _ci < child_mc_count; _ci++)
+			for (int _ci = clipAnyNameNext(other_name, -1); _ci >= 0; _ci = clipAnyNameNext(other_name, _ci))
 			{
 				if (child_mc_cache[_ci] != NULL &&
 				    strcmp(child_mc_cache[_ci]->name, other_name) == 0)
@@ -2533,19 +2535,7 @@ void ng_updateDisplayDepth(SWFAppContext* app_context, const char* name, int new
 	// a move past the capacity left these pointing into the leaked pre-grow
 	// buffer, which still held the entry at its old slot -- right by accident
 	// for the mover, and still wrong for in-capacity moves (negative depths).
-	{
-		extern int child_mc_count;
-		extern MovieClip* child_mc_cache[];
-		DisplayObject* udd_a = &display_list[old_depth];
-		DisplayObject* udd_b = &display_list[new_swf_depth];
-		for (int _ci = 0; _ci < child_mc_count; _ci++)
-		{
-			MovieClip* _m = child_mc_cache[_ci];
-			if (_m == NULL) continue;
-			if (_m->display_obj == (void*)udd_a) mcSetDisplayObj(_m, udd_b);
-			else if (_m->display_obj == (void*)udd_b) mcSetDisplayObj(_m, udd_a);
-		}
-	}
+	retargetEntryClips(&display_list[old_depth], &display_list[new_swf_depth]);
 
 	// Update max_depth
 	if (new_swf_depth > max_depth) max_depth = new_swf_depth;
@@ -2622,20 +2612,6 @@ DisplayObject* ng_nestedDLSlotOf(MovieClip* mc, size_t* out_idx)
 	return holder;
 }
 
-// Re-aim every cached clip's display_obj that pointed at slot a/b of `base`.
-static void nested_dl_retarget(DisplayObject* a, DisplayObject* b)
-{
-	extern int child_mc_count;
-	extern MovieClip* child_mc_cache[];
-	for (int _ci = 0; _ci < child_mc_count; _ci++)
-	{
-		MovieClip* _m = child_mc_cache[_ci];
-		if (_m == NULL) continue;
-		if (_m->display_obj == (void*)a) mcSetDisplayObj(_m, b);
-		else if (_m->display_obj == (void*)b) mcSetDisplayObj(_m, a);
-	}
-}
-
 // swapDepths(number) for a non-root clip. Returns 1 when handled (the caller
 // must NOT also run the global by-name ng_updateDisplayDepth), 0 to fall back.
 // Same slot semantics as ng_updateDisplayDepth: placed_at_frame / place_gen
@@ -2670,9 +2646,8 @@ int ng_nestedUpdateDisplayDepth(SWFAppContext* app_context, MovieClip* mc, int n
 		dl[old_idx].depth_swapped = 1;
 		dl[new_idx].depth_swapped = 1;
 		// The displaced clip (same parent) takes mc's old depth.
-		extern int child_mc_count;
 		extern MovieClip* child_mc_cache[];
-		for (int _ci = 0; _ci < child_mc_count; _ci++)
+		for (int _ci = clipEntryNext(&dl[new_idx], -1); _ci >= 0; _ci = clipEntryNext(&dl[new_idx], _ci))
 		{
 			MovieClip* _m = child_mc_cache[_ci];
 			if (_m != NULL && _m != mc && _m->parent == mc->parent &&
@@ -2691,7 +2666,7 @@ int ng_nestedUpdateDisplayDepth(SWFAppContext* app_context, MovieClip* mc, int n
 		dl[new_idx].depth_swapped = 1;
 		memset(&dl[old_idx], 0, sizeof(DisplayObject));
 	}
-	nested_dl_retarget(&dl[old_idx], &dl[new_idx]);
+	retargetEntryClips(&dl[old_idx], &dl[new_idx]);
 	if (new_idx > holder->sprite_max_depth) holder->sprite_max_depth = new_idx;
 	while (holder->sprite_max_depth > 0 && dl[holder->sprite_max_depth].char_id == 0)
 		holder->sprite_max_depth--;
@@ -2719,16 +2694,11 @@ int ng_nestedRemoveDisplayEntry(MovieClip* mc)
 
 void ng_swapDisplayDepths(const char* name1, const char* name2)
 {
+	// The highest depth of each name; one name for both finds no second entry.
 	size_t d1 = SIZE_MAX, d2 = SIZE_MAX;
-	for (size_t d = 0; d <= max_depth; d++)
-	{
-		if (display_list[d].char_id == 0) continue;
-		if (display_list[d].instance_name != NULL)
-		{
-			if (strcmp(display_list[d].instance_name, name1) == 0) d1 = d;
-			else if (strcmp(display_list[d].instance_name, name2) == 0) d2 = d;
-		}
-	}
+	for (size_t d = 0; (d = clipIndexNamedEntry(display_list, d, max_depth, name1, 1)) != SIZE_MAX; d++) d1 = d;
+	if (strcmp(name1, name2) != 0)
+		for (size_t d = 0; (d = clipIndexNamedEntry(display_list, d, max_depth, name2, 1)) != SIZE_MAX; d++) d2 = d;
 	if (d1 != SIZE_MAX && d2 != SIZE_MAX)
 	{
 		// Swap the entire display entries (including their transform_ids etc.).
@@ -2757,23 +2727,16 @@ void ng_swapDisplayDepths(const char* name1, const char* name2)
 
 void ng_renameDisplayEntry(const char* old_name, const char* new_name)
 {
-	for (size_t d = 0; d <= max_depth; d++)
+	const size_t d = clipIndexNamedEntry(display_list, 0, max_depth, old_name, 1);
+	if (d == SIZE_MAX) return;
+	// If we own the old name, free it
+	if (display_list[d].instance_name_owned)
 	{
-		if (display_list[d].char_id == 0) continue;
-		if (display_list[d].instance_name != NULL &&
-		    strcmp(display_list[d].instance_name, old_name) == 0)
-		{
-			// If we own the old name, free it
-			if (display_list[d].instance_name_owned)
-			{
-				free(display_list[d].instance_name);
-			}
-			// Must strdup since new_name may point to a stack buffer
-			dlSetName(&display_list[d], strdup(new_name));
-			display_list[d].instance_name_owned = 1;
-			return;
-		}
+		free(display_list[d].instance_name);
 	}
+	// Must strdup since new_name may point to a stack buffer
+	dlSetName(&display_list[d], strdup(new_name));
+	display_list[d].instance_name_owned = 1;
 }
 
 // ---------------------------------------------------------------------------

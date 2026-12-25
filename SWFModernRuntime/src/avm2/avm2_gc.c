@@ -769,6 +769,7 @@ static void purge_dead_dyn_props(Avm2Context* ctx, Avm2Object* o)
 	}
 	if (purged)
 	{
+		avm2_object_drop_dyn_index(o);
 		o->dyn_tail = tail;
 		o->dyn_enum_pos = NULL;
 		o->dyn_enum_public = 0;
@@ -779,6 +780,7 @@ static void free_innards(Avm2Context* ctx, Avm2Object* o)
 {
 	SWFAppContext* app = ctx->app;
 	if (o->slots != NULL) heap_free(app, o->slots);
+	avm2_object_drop_dyn_index(o);
 	for (Avm2DynProp* p = o->dyn_props; p != NULL; )
 	{
 		Avm2DynProp* next = p->next;

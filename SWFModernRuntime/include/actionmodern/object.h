@@ -80,7 +80,10 @@ typedef struct ASObject
 {
 	u32 refcount;           // Reference count (starts at 1 on allocation)
 	u32 num_properties;     // Number of properties allocated
-	u32 num_used;           // Number of properties actually used
+	u32 num_live;           // Number of properties
+	u32 num_slots;          // Slots of properties[] in use: the properties, in insertion
+	                        // order, and the holes that deletes left between them.
+	                        // Walk with propNext / propPrev, which pass over the holes.
 	ASProperty* properties; // Dynamic array of properties
 
 	// Optional open-addressing name_hash->slot index, built lazily once an
@@ -134,6 +137,48 @@ struct ASProperty
 	                        // getter/setter re-entry counter: delete + re-addProperty
 	                        // creates a new zeroed slot and therefore a fresh counter.
 };
+
+/**
+ * Holes
+ *
+ * deleteProperty leaves a hole in a large object instead of moving every later
+ * property down, so a delete costs the same whatever the size. A hole has no name.
+ * The last slot in use is never a hole. setProperty closes the holes when the array
+ * is full, at the point where it may move the properties anyway. A delete in a small
+ * object (PROP_HOLE_MIN_SLOTS in object.c) still closes the gap at once.
+ *
+ * Every walk has this form, or the same with propPrev from num_slots:
+ *     for (u32 i = propNext(o, 0); i < o->num_slots; i = propNext(o, i + 1))
+ *
+ * -DSWF_PROP_HOLES_VERIFY=1 or =2 tests the walks: every new property gets a hole in
+ * front of it, in every object, and a hole holds a name that cannot be read. With =2
+ * the holes are closed as usual, with =1 never.
+ */
+#ifdef SWF_PROP_HOLES_VERIFY
+#define PROP_HOLE_NAME ((char*)(uintptr_t)0xDEAD000000000000ull)
+#else
+#define PROP_HOLE_NAME ((char*)0)
+#endif
+
+static inline int propIsHole(const ASObject* obj, u32 i)
+{
+	return obj->properties[i].name == PROP_HOLE_NAME;
+}
+
+// The first property at slot i or after it; num_slots (or i, if larger) if there is none.
+static inline u32 propNext(const ASObject* obj, u32 i)
+{
+	while (i < obj->num_slots && propIsHole(obj, i)) i++;
+	return i;
+}
+
+// The last property before slot i; -1 if there is none.
+static inline s32 propPrev(const ASObject* obj, u32 i)
+{
+	if (i > obj->num_slots) i = obj->num_slots;
+	while (i > 0 && propIsHole(obj, i - 1)) i--;
+	return (s32)i - 1;
+}
 
 /**
  * Global Objects
@@ -240,6 +285,9 @@ ASProperty* findPropertyRaw(ASObject* obj, const char* name, u32 name_length);
 // Rebuild the property lookup index after directly reordering/removing entries
 // in obj->properties[] outside object.c (no-op if the object has no index).
 void objectRehashIndex(ASObject* obj);
+
+// Close the holes, for code that moves the properties itself. Moves them.
+void objectCloseHoles(ASObject* obj);
 
 // Check if a property with given flash_flags is hidden at the current SWF version
 int isPropertyHiddenAtVersion(u16 flash_flags);

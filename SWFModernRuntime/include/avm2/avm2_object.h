@@ -40,6 +40,7 @@ typedef struct Avm2DynProp
 	// enumeration cursor survives deletion, mirroring Ruffle's
 	// dynamic_map.rs stable bucket indices (dictionary_iter_modify).
 	uint8_t dead;
+	uint32_t hash;  // of the key, once the entry is in a dyn_index (in the padding)
 	// Dictionary object-space key (identity, no namespace). When set, the
 	// entry lives in "object space" (Ruffle dictionary_object.rs) and
 	// `name` is unused; string finders skip it. Interleaved in the same
@@ -137,7 +138,15 @@ struct Avm2Object
 
 	// AVM2_OBJ_CLASS payload.
 	Avm2Class* class_ref;
+
+	// Where an entry of a long dyn_props list is (avm2_object.c, "Index of the dynamic
+	// properties"); NULL if there is no index, AVM2_DYN_NO_INDEX if there may be none.
+	struct Avm2DynIndex* dyn_index;
 };
+#define AVM2_DYN_NO_INDEX ((struct Avm2DynIndex*) (uintptr_t) 1)
+
+// Must be called when entries of dyn_props are freed.
+void avm2_object_drop_dyn_index(Avm2Object* obj);
 
 // Array storage (Ruffle array.rs ArrayStorage): a dense region with holes
 // plus a sorted sparse overflow list for far indices (a[4294967294] must

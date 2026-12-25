@@ -427,7 +427,7 @@ void initMathObject(SWFAppContext* app_context)
 	// Math properties (constants + methods) are DONT_ENUM in Flash/Ruffle.
 	// setProperty defaults to ENUMERABLE, so clear the flag after init.
 	// Gnash Math-v6/v7/v8 tests expect `for (m in Math) count++; count == 0`.
-	for (u32 i = 0; i < g_math_object->num_used; i++)
+	for (u32 i = propNext(g_math_object, 0); i < g_math_object->num_slots; i = propNext(g_math_object, i + 1))
 		g_math_object->properties[i].flags &= ~PROPERTY_FLAG_ENUMERABLE;
 
 	g_math_init_done = 1;

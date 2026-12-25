@@ -443,7 +443,7 @@ static void av_note_key(AmfView* v, const AmfEntry* e);
 
 static void view_add_level(AmfView* v, ASObject* cur, int is_inherited, int is_array)
 {
-	for (u32 i = 0; i < cur->num_used; i++)
+	for (u32 i = propNext(cur, 0); i < cur->num_slots; i = propNext(cur, i + 1))
 	{
 		const ASProperty* p = &cur->properties[i];
 		const char* name = p->name;
@@ -1805,9 +1805,9 @@ static ActionVar builtin_so_clear(SWFAppContext* app_context, ActionVar* args,
 	if (data == NULL) return ret;
 	// Emptied IN PLACE: script references to so.data keep pointing at the same
 	// bag, which is what Flash does.
-	for (u32 i = data->num_used; i > 0; i--)
+	for (s32 i = propPrev(data, data->num_slots); i >= 0; i = propPrev(data, i))
 	{
-		ASProperty* p = &data->properties[i - 1];
+		ASProperty* p = &data->properties[i];
 		if (p->name == NULL || (uintptr_t) p->name < 4096) continue;
 		if (amf_name_eq(p->name, p->name_length, "__proto__")) continue;
 		deleteProperty(app_context, data, p->name, p->name_length);

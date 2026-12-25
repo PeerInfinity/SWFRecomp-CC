@@ -8,6 +8,7 @@
 // persistent root graph between ticks and sweeps the rest. See avm2_gc.h.
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <avm2/avm2_gc.h>
@@ -22,8 +23,8 @@
 // free per construction (o1heapAllocate 2.60% -> 1.48% Ir, -489M) but grew the
 // live heap 22% (138 -> 169 MB at 1560 ticks) and cut GC=0 headroom ~17%.
 // Cause: o1heap bins by `roundUpToPowerOf2(amount + O1HEAP_ALIGNMENT)` with
-// ALIGNMENT 32, and sizeof(Avm2Object) is 208 -> a 256-byte fragment with only
-// 16 bytes of slack. Combining crosses a power of 2 for every class with more
+// ALIGNMENT 32, and sizeof(Avm2Object) is 216 -> a 256-byte fragment with only
+// 8 bytes of slack. Combining crosses a power of 2 for every class with more
 // than one slot: FlxList (2 slots, 64% of constructions) 320 -> 512 bytes,
 // FlxQuadTree (21 slots, 30%) 768 -> 1024. It only pays above ~57 slots, i.e.
 // on classes with negligible construction volume. Do not retry without first
@@ -45,18 +46,170 @@ Avm2Object* avm2_object_alloc(Avm2Context* ctx, uint8_t kind, uint32_t slot_coun
 	return obj;
 }
 
+// ---------------------------------------------------------------------------
+// Index of the dynamic properties
+//
+// dyn_props is a list in enumeration order, and finding a key was a walk of it:
+// an object with n members cost n for every read, write and delete. Once a walk
+// passes more than DYN_INDEX_MIN entries, the object gets an open-addressing
+// table of its live entries by key. The list, and with it the order of for..in,
+// is the same with and without a table.
+//
+// A deleted entry stays in the table, as in the list; a lookup passes over
+// it because it is dead, so whoever sets `dead` need not know of the table. When
+// the collector frees entries it drops the table, and the next long walk builds
+// a new one. Two live entries never have the same key.
+//
+// -DAVM2_DYN_INDEX_VERIFY gives every object a table and compares each answer
+// with the walk.
+// ---------------------------------------------------------------------------
+#ifdef AVM2_DYN_INDEX_VERIFY
+#define DYN_INDEX_MIN 0
+#else
+#define DYN_INDEX_MIN 32
+#endif
+typedef struct Avm2DynIndex
+{
+	uint32_t cap, used;       // a power of two; entries in it, dead ones included
+	Avm2DynProp* last_int;    // the last of the integer-spelled keys that lead the list
+	Avm2DynProp* slots[];
+} Avm2DynIndex;
+
+static int dyn_key_is_index(const char* name, uint32_t name_len);
+
+static uint32_t dyn_hash(const char* name, uint32_t name_len, const Avm2Object* key)
+{
+	if (key != NULL)
+	{
+		uint64_t v = (uint64_t) (uintptr_t) key * 0x9E3779B97F4A7C15ull;
+		return (uint32_t) (v >> 32);
+	}
+	uint32_t h = 2166136261u;
+	for (uint32_t i = 0; i < name_len; i++) h = (h ^ (uint8_t) name[i]) * 16777619u;
+	return h ^ (h >> 15);
+}
+
+static int dyn_is(const Avm2DynProp* p, const char* name, uint32_t name_len,
+                  const Avm2Object* key)
+{
+	if (p->dead || p->key_obj != key) return 0;
+	return key != NULL
+	       || (p->name.len == name_len && memcmp(p->name.utf8, name, name_len) == 0);
+}
+
+void avm2_object_drop_dyn_index(Avm2Object* obj)
+{
+	if (obj->dyn_index == NULL || obj->dyn_index == AVM2_DYN_NO_INDEX) return;
+	free(obj->dyn_index);
+	obj->dyn_index = NULL;
+}
+
+static Avm2DynIndex* dyn_index_new(uint32_t live)
+{
+	uint32_t cap = 64;
+	while (cap < live * 4) cap <<= 1;
+	Avm2DynIndex* x = calloc(1, sizeof(Avm2DynIndex) + cap * sizeof(Avm2DynProp*));
+	if (x != NULL) x->cap = cap;
+	return x;
+}
+
+static void dyn_index_put(Avm2DynIndex* x, Avm2DynProp* p)
+{
+	uint32_t i = p->hash & (x->cap - 1);
+	while (x->slots[i] != NULL) i = (i + 1) & (x->cap - 1);
+	x->slots[i] = p;
+	x->used++;
+}
+
+static void dyn_index_build(Avm2Object* obj)
+{
+	uint32_t live = 0;
+	for (Avm2DynProp* p = obj->dyn_props; p != NULL; p = p->next) live += !p->dead;
+	Avm2DynIndex* x = dyn_index_new(live);
+	if (x == NULL) return;  // the walk stays
+	int leading = 1;
+	for (Avm2DynProp* p = obj->dyn_props; p != NULL; p = p->next)
+	{
+		leading = leading && p->key_obj == NULL
+		          && dyn_key_is_index(p->name.utf8, p->name.len);
+		if (leading) x->last_int = p;
+		if (p->dead) continue;
+		p->hash = dyn_hash(p->name.utf8, p->name.len, p->key_obj);
+		dyn_index_put(x, p);
+	}
+	obj->dyn_index = x;
+}
+
+// The entry just linked into the list.
+static void dyn_index_add(Avm2Object* obj, Avm2DynProp* p)
+{
+	Avm2DynIndex* x = obj->dyn_index;
+	if (x == NULL || x == AVM2_DYN_NO_INDEX) return;
+	p->hash = dyn_hash(p->name.utf8, p->name.len, p->key_obj);
+	if ((x->used + 1) * 2 > x->cap)
+	{
+		uint32_t live = 1;
+		for (uint32_t i = 0; i < x->cap; i++) live += x->slots[i] != NULL && !x->slots[i]->dead;
+		Avm2DynIndex* n = dyn_index_new(live);
+		if (n == NULL)
+		{
+			avm2_object_drop_dyn_index(obj);
+			return;
+		}
+		for (uint32_t i = 0; i < x->cap; i++)
+			if (x->slots[i] != NULL && !x->slots[i]->dead) dyn_index_put(n, x->slots[i]);
+		n->last_int = x->last_int;
+		free(x);
+		obj->dyn_index = x = n;
+	}
+	dyn_index_put(x, p);
+}
+
+static Avm2DynProp* dyn_walk(Avm2Object* obj, const char* name, uint32_t name_len,
+                             const Avm2Object* key, uint32_t* passed)
+{
+	uint32_t n = 0;
+	Avm2DynProp* p = obj->dyn_props;
+	for (; p != NULL; p = p->next, n++)
+	{
+		if (dyn_is(p, name, name_len, key)) break;
+	}
+	*passed = n;
+	return p;
+}
+
+// The live entry of a name (key NULL) or of an object key, or NULL.
+static Avm2DynProp* dyn_find(Avm2Object* obj, const char* name, uint32_t name_len,
+                             const Avm2Object* key)
+{
+	uint32_t passed;
+	Avm2DynIndex* x = obj->dyn_index;
+	if (x == NULL || x == AVM2_DYN_NO_INDEX)
+	{
+		Avm2DynProp* p = dyn_walk(obj, name, name_len, key, &passed);
+		if (passed > DYN_INDEX_MIN && x == NULL) dyn_index_build(obj);
+		return p;
+	}
+	const uint32_t h = dyn_hash(name, name_len, key);
+	Avm2DynProp* p = NULL;
+	for (uint32_t i = h & (x->cap - 1); (p = x->slots[i]) != NULL; i = (i + 1) & (x->cap - 1))
+	{
+		if (p->hash == h && dyn_is(p, name, name_len, key)) break;
+	}
+#ifdef AVM2_DYN_INDEX_VERIFY
+	if (p != dyn_walk(obj, name, name_len, key, &passed))
+	{
+		fprintf(stderr, "dynamic property index: wrong entry\n");
+		abort();
+	}
+#endif
+	return p;
+}
+
 Avm2DynProp* avm2_object_find_dynamic_entry(Avm2Object* obj, const char* name,
                                             uint32_t name_len)
 {
-	for (Avm2DynProp* p = obj->dyn_props; p != NULL; p = p->next)
-	{
-		if (!p->dead && p->key_obj == NULL && p->name.len == name_len
-		    && memcmp(p->name.utf8, name, name_len) == 0)
-		{
-			return p;
-		}
-	}
-	return NULL;
+	return dyn_find(obj, name, name_len, NULL);
 }
 
 Avm2Value* avm2_object_find_dynamic(Avm2Object* obj, const char* name, uint32_t name_len)
@@ -67,11 +220,8 @@ Avm2Value* avm2_object_find_dynamic(Avm2Object* obj, const char* name, uint32_t 
 
 Avm2Value* avm2_object_find_dynamic_obj(Avm2Object* obj, Avm2Object* key)
 {
-	for (Avm2DynProp* p = obj->dyn_props; p != NULL; p = p->next)
-	{
-		if (!p->dead && p->key_obj == key) return &p->value;
-	}
-	return NULL;
+	Avm2DynProp* p = dyn_find(obj, "", 0, key);
+	return (p != NULL) ? &p->value : NULL;
 }
 
 void avm2_object_set_dynamic_obj(Avm2Context* ctx, Avm2Object* obj, Avm2Object* key,
@@ -90,19 +240,15 @@ void avm2_object_set_dynamic_obj(Avm2Context* ctx, Avm2Object* obj, Avm2Object* 
 	if (obj->dyn_tail != NULL) obj->dyn_tail->next = p;
 	else obj->dyn_props = p;
 	obj->dyn_tail = p;
+	dyn_index_add(obj, p);
 }
 
 int avm2_object_delete_dynamic_obj(Avm2Object* obj, Avm2Object* key)
 {
-	for (Avm2DynProp* p = obj->dyn_props; p != NULL; p = p->next)
-	{
-		if (!p->dead && p->key_obj == key)
-		{
-			p->dead = 1;  // tombstone (see Avm2DynProp.dead)
-			return 1;
-		}
-	}
-	return 0;
+	Avm2DynProp* p = dyn_find(obj, "", 0, key);
+	if (p == NULL) return 0;
+	p->dead = 1;  // tombstone (see Avm2DynProp.dead)
+	return 1;
 }
 
 // Is this name the CANONICAL spelling of a dynamic INTEGER key? ("0" yes, "00"
@@ -142,16 +288,13 @@ static int dyn_key_is_index(const char* name, uint32_t name_len)
 Avm2DynProp* avm2_object_set_dynamic(Avm2Context* ctx, Avm2Object* obj, const char* name,
                                      uint32_t name_len, Avm2Value value)
 {
-	for (Avm2DynProp* p = obj->dyn_props; p != NULL; p = p->next)
+	Avm2DynProp* p = dyn_find(obj, name, name_len, NULL);
+	if (p != NULL)
 	{
-		if (!p->dead && p->key_obj == NULL && p->name.len == name_len
-		    && memcmp(p->name.utf8, name, name_len) == 0)
-		{
-			p->value = value;
-			return p;
-		}
+		p->value = value;
+		return p;
 	}
-	Avm2DynProp* p = avm2_alloc(ctx, sizeof(Avm2DynProp));
+	p = avm2_alloc(ctx, sizeof(Avm2DynProp));
 	memset(p, 0, sizeof(*p));  // key_obj/dead MUST start 0 — string finders skip
 	                           // non-NULL key_obj, and the GC traces key_obj; an
 	                           // uninitialized value (o1heap reuses freed memory
@@ -176,9 +319,10 @@ Avm2DynProp* avm2_object_set_dynamic(Avm2Context* ctx, Avm2Object* obj, const ch
 	if (dyn_key_is_index(name, name_len))
 	{
 		// Insert after the last integer-like entry: the list stays partitioned,
-		// so that entry is always found by scanning from the head.
-		Avm2DynProp* prev = NULL;
-		for (Avm2DynProp* q = obj->dyn_props; q != NULL; q = q->next)
+		// so that entry is always found by scanning from the head. An index keeps it.
+		const int indexed = obj->dyn_index != NULL && obj->dyn_index != AVM2_DYN_NO_INDEX;
+		Avm2DynProp* prev = indexed ? obj->dyn_index->last_int : NULL;
+		for (Avm2DynProp* q = indexed ? NULL : obj->dyn_props; q != NULL; q = q->next)
 		{
 			if (q->key_obj != NULL
 			    || !dyn_key_is_index(q->name.utf8, q->name.len)) break;
@@ -195,6 +339,8 @@ Avm2DynProp* avm2_object_set_dynamic(Avm2Context* ctx, Avm2Object* obj, const ch
 			prev->next = p;
 		}
 		if (p->next == NULL) obj->dyn_tail = p;
+		if (indexed) obj->dyn_index->last_int = p;
+		dyn_index_add(obj, p);
 		return p;
 	}
 	if (obj->dyn_tail != NULL)
@@ -206,23 +352,18 @@ Avm2DynProp* avm2_object_set_dynamic(Avm2Context* ctx, Avm2Object* obj, const ch
 		obj->dyn_props = p;
 	}
 	obj->dyn_tail = p;
+	dyn_index_add(obj, p);
 	return p;
 }
 
 int avm2_object_delete_dynamic(Avm2Object* obj, const char* name, uint32_t name_len)
 {
-	for (Avm2DynProp* p = obj->dyn_props; p != NULL; p = p->next)
-	{
-		if (!p->dead && p->key_obj == NULL && p->name.len == name_len
-		    && memcmp(p->name.utf8, name, name_len) == 0)
-		{
-			// A `static const` value prop is DontDelete (see read_only).
-			if (p->read_only) return -1;
-			p->dead = 1;  // tombstone (see Avm2DynProp.dead)
-			return 1;
-		}
-	}
-	return 0;
+	Avm2DynProp* p = dyn_find(obj, name, name_len, NULL);
+	if (p == NULL) return 0;
+	// A `static const` value prop is DontDelete (see read_only).
+	if (p->read_only) return -1;
+	p->dead = 1;  // tombstone (see Avm2DynProp.dead)
+	return 1;
 }
 
 // ---------------------------------------------------------------------------
