@@ -293,11 +293,20 @@ void actionDrainSuppressLeave(void);
 int actionDrainSuppressed(void);
 
 // Hide the entries queued so far, and the removals that wait for their unload
-// handlers, from every drain until the matching release. Used around
-// the frame replay of a goto on a loaded movie.
+// handlers (also what is queued before the release), from every drain until the matching
+// release. Used around the frame replay of a goto on a loaded movie.
 void actionQueueHoldPending(void);
 void actionQueueReleasePending(void);
 int actionQueueHeld(void);
+int actionQueueHoldDepth(void);
+// A script that is to run behind everything the running one queued: the attach inits
+// queued so far keep their place, and it waits for the loaded movies' frames as they do.
+void actionQueueGotoScript(ActionQueueFn fn, void* user);
+
+// A queued script or unload handler is running, so what it queues runs in this drain.
+extern int g_aq_script_depth;
+int actionQueueScriptWaitsForLoaded(void);   // ...of a clip in a loaded movie, before the movies' frames
+static inline int actionQueueInScript(void) { return g_aq_script_depth > 0; }
 
 // Stage 3 collector root helper — iterate queued (fn, user) pairs so the
 // root walk can mark object refs inside heap payloads (see actionGcMarkRoots).

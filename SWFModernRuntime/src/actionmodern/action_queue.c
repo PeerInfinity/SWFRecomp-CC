@@ -86,6 +86,8 @@ static inline void aq_pre_dispatch(SWFAppContext* app_context, const ActionQueue
 // run_pending_finalize are held with it (ngPendingFinalizeHold, tag.c). Calls nest.
 static int g_aq_hold_depth = 0;
 int actionQueueHeld(void) { return g_aq_hold_depth > 0; }
+int g_aq_script_depth = 0;
+int actionQueueHoldDepth(void) { return g_aq_hold_depth; }
 
 void actionDrainSuppressEnter(void) { g_drain_suppress_depth++; }
 void actionDrainSuppressLeave(void) { g_drain_suppress_depth--; }
@@ -295,7 +297,7 @@ void actionQueueCallbackEx(SWFAppContext* app_context,
 	e->order_key = g_aq_order_key;
 	e->exec_key = 0;
 	e->late = 0;
-	e->held = 0;
+	e->held = is_unload ? g_aq_hold_depth : 0;   // the replay's own removals wait too
 	e->wait_load = 0;
 	if (g_aq_script_clip != NULL
 	    && (is_unload || kind == AQ_KIND_ATTACH_INIT || (g_aq_attach_live && kind == AQ_KIND_SCRIPT))) {
@@ -388,6 +390,28 @@ int actionAQReleaseHeld(void)
 	}
 	g_aq_wait_load_n = 0;
 	return 1;
+}
+
+int actionQueueScriptWaitsForLoaded(void)
+{
+	return g_aq_script_clip != NULL && actionLoadedFramePending(g_aq_script_clip);
+}
+
+void actionQueueGotoScript(ActionQueueFn fn, void* user)
+{
+	for (size_t i = 0; i < g_aq_count; i++) {
+		ActionQueueEntry* e = aq_at(i);
+		if (e->kind != AQ_KIND_ATTACH_INIT || e->wait_load || e->held) continue;
+		aq_count_entry(e, 0);
+		e->kind = AQ_KIND_SCRIPT;
+		aq_count_entry(e, 1);
+		if (g_aq_from[AQ_KIND_SCRIPT] > i) g_aq_from[AQ_KIND_SCRIPT] = i;
+	}
+	actionQueueCallbackEx(NULL, fn, user, AQ_PRIORITY_NORMAL, NULL, 0, AQ_KIND_SCRIPT);
+	ActionQueueEntry* e = aq_at(g_aq_count - 1);
+	if (e->fn != fn || e->user != user || g_aq_script_clip == NULL || e->wait_load) return;
+	e->wait_load = actionLoadedFramePending(g_aq_script_clip);
+	g_aq_wait_load_n += (size_t)e->wait_load;
 }
 
 // Release at the next drain: the last frame function is about to run, and drains once
@@ -993,7 +1017,9 @@ static void aq_dispatch_script(SWFAppContext* app_context, void* user)
 	PendingScript* p = (PendingScript*)user;
 	MovieClip* saved_script_clip = g_aq_script_clip;
 	g_aq_script_clip = actionChildMovieAdvancing();
+	g_aq_script_depth++;
 	if (p && p->fn) p->fn(app_context);
+	g_aq_script_depth--;
 	g_aq_script_clip = saved_script_clip;
 	free(p);
 }
@@ -1149,7 +1175,9 @@ static void aq_dispatch_sprite_script(SWFAppContext* app_context, void* user)
 	ng_bumpSpriteInitDepth();
 	MovieClip* saved_script_clip = g_aq_script_clip;
 	g_aq_script_clip = p->ctx_mc;
+	g_aq_script_depth++;
 	if (p->fn) p->fn(app_context);
+	g_aq_script_depth--;
 	g_aq_script_clip = saved_script_clip;
 	ng_unbumpSpriteInitDepth();
 	actionSetCurrentContext(saved_ctx);

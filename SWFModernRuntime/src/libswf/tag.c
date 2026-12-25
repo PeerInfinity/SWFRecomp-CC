@@ -15855,6 +15855,36 @@ void ng_queue_placement_clip_events(SWFAppContext* app_context, size_t depth)
 // in graphics_stubs.c, so a swapDepths'd + removeMovieClip'd timeline clip
 // never ran its onClipEvent(unload); regression/
 // avm1_swapdepths_remove_clipevent_unload).
+static int ng_list_slot_removed(const DisplayObject* list, size_t depth);
+// The onClipEvent(unload) handlers of the clips in a loaded movie whose holder is removed,
+// inner clips first. Returns how many.
+static int queue_list_unload_events(SWFAppContext* app_context, DisplayObject* dl, size_t dl_max, MovieClip* parent)
+{
+	int n = 0;
+	for (size_t d = 1; dl != NULL && d <= dl_max; d++) {
+		DisplayObject* e = &dl[d];
+		if (e->char_id == 0 || e->instance_name == NULL || ng_list_slot_removed(dl, d)) continue;
+		int own = 0;
+		for (size_t a = 0; a < e->clip_action_count; a++) own |= e->clip_actions[a].event_flags & CLIP_EVENT_UNLOAD;
+		const int below = e->sprite_display_list != NULL && e->sprite_max_depth > 0;
+		if (!own && !below) continue;
+		MovieClip* mc = actionFindOrCreateMovieClip(app_context, e->instance_name, parent);
+		if (mc == NULL) continue;
+		if (below) n += queue_list_unload_events(app_context, e->sprite_display_list, e->sprite_max_depth, mc);
+		for (size_t a = 0; own && a < e->clip_action_count; a++)
+			if (e->clip_actions[a].event_flags & CLIP_EVENT_UNLOAD) {
+				actionQueueClipActionUnload(e->clip_actions[a].action, mc);
+				n++;
+			}
+	}
+	return n;
+}
+int ng_queueLoadedMovieUnloads(SWFAppContext* app_context, MovieClip* holder)
+{
+	const DisplayObject* sh = (const DisplayObject*)holder->loaded_dl_shell;
+	return sh != NULL ? queue_list_unload_events(app_context, sh->sprite_display_list, sh->sprite_max_depth, holder) : 0;
+}
+
 void ng_queue_slot_unload_events(SWFAppContext* app_context, size_t depth, MovieClip* mc)
 {
 	if (depth > max_depth) return;
@@ -16040,6 +16070,7 @@ static void rewindDropButtonWrapper(SWFAppContext* app_context, size_t depth)
 }
 
 static int ng_vacate_pending_removal(size_t depth);
+static void ng_childRewindPlace(SWFAppContext* app_context, size_t depth, size_t char_id, u16 ratio);
 void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u32 transform_id, u32 cxform_id, u16 clip_depth, u8 is_replace)
 {
 	// g_tag_skip_mode (a goto's scripts-only target replay): every build since s28
@@ -16058,6 +16089,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 		return;
 	}
 #endif
+	if (char_id != 0) ng_childRewindPlace(app_context, depth, char_id, 0);
 	if (char_id != 0 && ng_vacate_pending_removal(depth))
 	{
 		// Name lookups made by the placement must not return the dying clip.
@@ -17015,6 +17047,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	}
 #endif
 	ng_ensureDisplayListSize(app_context, depth);
+	if (char_id != 0) ng_childRewindPlace(app_context, depth, char_id, ratio);
 	if (char_id != 0 && ng_vacate_pending_removal(depth))
 	{
 		int saved_skip = g_skip_pending_removal_mc;
@@ -18294,6 +18327,18 @@ int ng_depth_has_pending_finalize(size_t depth)
 	return 0;
 }
 
+// True when the clip in this slot of the active list is removed already and only waits
+// for its unload handler.
+static int ng_list_slot_removed(const DisplayObject* list, size_t depth)
+{
+	for (int i = 0; i < ng_pending_finalize_count; i++) {
+		const PendingFinalizeEntry* e = &ng_pending_finalize_entries[i];
+		if (e->depth == depth && e->parked == NULL && e->queued_dl_array == (const void*)list) return 1;
+	}
+	return 0;
+}
+static int ng_slot_removed(size_t depth) { return ng_list_slot_removed(display_list, depth); }
+
 // s31 w1-exec-order: kill switch for the Remove+Place vacate and the class
 // onLoad slot. SWF_REMOVE_PLACE_VACATE=0 (browser -DSWF_REMOVE_PLACE_VACATE_OFF).
 int ng_remove_place_vacate_enabled(void)
@@ -18361,7 +18406,7 @@ void queue_pending_finalize_mc(MovieClip* mc, int swf_depth, size_t depth)
 	slot->depth = depth;
 	slot->queued_dl_array = (void*)display_list;
 	slot->parked = NULL;
-	slot->held = 0;
+	slot->held = actionQueueHoldDepth();
 	slot->orig_char_id = (depth <= max_depth) ? display_list[depth].char_id : 0;
 	slot->orig_instance_name[0] = '\0';
 	if (depth <= max_depth && display_list[depth].instance_name != NULL) {
@@ -18611,6 +18656,7 @@ static void clear_display_entry(SWFAppContext* app_context, size_t depth)
 	display_list[depth].transformed_by_script = 0;
 	display_list[depth].cx_overridden = 0;
 	display_list[depth].clone_replaced = 0;
+	display_list[depth].child_rewind = 0;
 	display_list[depth].as_hidden = 0;  // fresh placement at this depth defaults visible
 	// Reset enterFrame-eligibility so a subsequent fresh placement at this depth
 	// re-runs the init cycle (sprite_initialized 0→1 on place, 1→2 next tick) and
@@ -18773,10 +18819,15 @@ static void fire_recursive_child_unloads(SWFAppContext* app_context,
 		fire_entry_unloads(app_context, dl, i, parent_mc);
 }
 
+static int ng_replayQueuesUnloads(void);
 void tagRemoveObject(SWFAppContext* app_context, size_t depth)
 {
 	if (depth <= max_depth && display_list[depth].char_id != 0)
 	{
+		if (ng_replayQueuesUnloads()) {   // a loaded movie: the same rules as there
+			tagRemoveObject2(app_context, depth);
+			return;
+		}
 		// Defer removal during catch_up_mode for entries with UNLOAD handlers
 		// (same rationale as tagRemoveObject2 — see comment there).
 		if (catch_up_mode)
@@ -18849,11 +18900,89 @@ void tagRemoveObject(SWFAppContext* app_context, size_t depth)
 #endif
 }
 
+// The movie whose frames a goto replays: a loaded one, or the main one.
+static MovieClip* ng_replayedMovie(void)
+{
+	extern MovieClip* actionCurrentChildMovieMC(void);
+	MovieClip* mc = actionCurrentChildMovieMC();
+	return mc != NULL ? mc : &root_movieclip;
+}
+
+// A goto on a loaded movie holds the queue while it replays the frames, so their removals
+// can take the normal path: the unload handlers wait for the script that jumps, and the
+// depth is free for the next Place (ng_vacate_pending_removal). FP32,
+// regression/avm1_loaded_goto_unloads.
+static int ng_replayQueuesUnloads(void)
+{
+	return catch_up_mode && actionQueueHeld() && ng_replayedMovie() != &root_movieclip;
+}
+
+// A backward goto on a loaded movie compares the frames up to the target with what is on
+// the stage (FP32, regression/avm1_loaded_goto_unloads): a clip whose depth they fill again
+// lives on, one whose depth they leave empty is unloaded behind the target's script, and a
+// clip they place and remove never exists.
+enum ChildRewind { CR_NONE, CR_OLD, CR_REMOVED, CR_KEPT, CR_KEPT_NEW };   // _NEW: not run yet
+
+void ng_childRewindBegin(MovieClip* movie)
+{
+	for (size_t d = 1; d <= max_depth; d++) {
+		DisplayObject* e = &display_list[d];
+		if (e->char_id != 0 && e->placed_by_holder == (void*)movie && !ng_slot_removed(d))
+			e->child_rewind = CR_OLD;
+	}
+}
+
+static void ng_childRewindPlace(SWFAppContext* app_context, size_t depth, size_t char_id, u16 ratio)
+{
+	if (depth > max_depth || display_list[depth].char_id == 0) return;
+	DisplayObject* e = &display_list[depth];
+	if (e->child_rewind != CR_OLD && e->child_rewind != CR_REMOVED) return;
+	const int is_clip = e->sprite_display_list != NULL && dictionary[e->char_id].type != CHAR_TYPE_BUTTON;
+	if (e->ratio == ratio && !e->clone_replaced && (is_clip || e->char_id == char_id)) {
+		e->child_rewind = e->sprite_needs_init ? CR_KEPT_NEW : CR_KEPT;
+		return;
+	}
+	const int saved = catch_up_mode;
+	e->child_rewind = CR_NONE;
+	catch_up_mode = 0;
+	tagRemoveObject2(app_context, depth);
+	catch_up_mode = saved;
+}
+
+// A Remove tag of the replay. Returns 1 when it is dealt with.
+static int ng_childRewindRemove(SWFAppContext* app_context, size_t depth)
+{
+	extern int catch_up_backward;
+	DisplayObject* e = &display_list[depth];
+	if (e->child_rewind != CR_NONE) {
+		e->child_rewind = CR_REMOVED;
+		return 1;
+	}
+	if (!catch_up_backward || !ng_replayQueuesUnloads()
+	    || e->placed_by_holder != (void*)ng_replayedMovie()) return 0;
+	if (e->instance_name != NULL) actionInvalidateCachedMovieClip(app_context, e->instance_name, (int)depth);
+	clear_display_entry(app_context, depth);
+	return 1;
+}
+
+void ng_childRewindEnd(SWFAppContext* app_context)
+{
+	for (size_t d = max_depth; d >= 1; d--) {
+		const u8 state = display_list[d].child_rewind;
+		display_list[d].child_rewind = CR_NONE;
+		if (display_list[d].char_id == 0 || state == CR_NONE || state == CR_KEPT) continue;
+		if (state == CR_KEPT_NEW) display_list[d].sprite_needs_init = 1;
+		else tagRemoveObject2(app_context, d);
+	}
+}
+
 void tagRemoveObject2(SWFAppContext* app_context, size_t depth)
 {
 	if (g_tag_skip_mode) return;
 	if (depth <= max_depth && display_list[depth].char_id != 0)
 	{
+		if (ng_replayedMovie() != &root_movieclip
+		    && (ng_slot_removed(depth) || ng_childRewindRemove(app_context, depth))) return;
 		// During backward catch-up, the replay loop runs frames 0..target. PlaceObject2
 		// at frame X re-asserts entries; RemoveObject2 at frame Y > X must take effect
 		// so the post-replay display list reflects target's actual state. Only protect
@@ -18865,7 +18994,8 @@ void tagRemoveObject2(SWFAppContext* app_context, size_t depth)
 		extern int catch_up_backward;
 		extern size_t catch_up_target;
 		(void)catch_up_target;
-		if (catch_up_backward && display_list[depth].placed_at_frame == current_frame)
+		if (catch_up_backward && display_list[depth].placed_at_frame == current_frame
+		    && !ng_replayQueuesUnloads())
 			return;
 
 		// During catch_up_mode (ng_executeGotoTagsOnly from nextFrame/gotoAndStop),
@@ -18903,7 +19033,7 @@ void tagRemoveObject2(SWFAppContext* app_context, size_t depth)
 			&& current_frame < catch_up_target
 			&& display_list[depth].sprite_needs_init
 			&& ng_replay_remove_enabled();
-		if (catch_up_mode)
+		if (catch_up_mode && !ng_replayQueuesUnloads())
 		{
 			int has_own_unload_cu = 0;
 			for (size_t a = 0; a < display_list[depth].clip_action_count; a++) {

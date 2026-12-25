@@ -312,6 +312,7 @@ typedef struct DisplayObject
 	// put there and must therefore take away?" A movie loaded twice into two
 	// different holders has two identities here and one `movie_id`, which is why
 	// this records the holder and not `g_current_movie_id`.
+	u8 child_rewind;        // ChildRewind (tag.c): this slot in the backward goto of a loaded movie
 	void* placed_by_holder;
 	// Cached transform values (populated at placement time for correct bounds on child SWFs)
 	float place_a, place_b, place_c, place_d, place_tx, place_ty;

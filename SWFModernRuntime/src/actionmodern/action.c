@@ -30053,9 +30053,27 @@ void actionMarkMCPendingRemoval(SWFAppContext* app_context, const char* name, in
 // Check if a named MC has an AS-level onUnload property on its dynamic_props.
 // Used by ng_on_remove_object to decide whether to persist the MC after removal.
 // swf_depth disambiguates when multiple MCs share the same name.
+// Two loaded movies can each have a clip of one name at one depth: while the frames of one
+// run, its own clip is meant. NULL when there is none.
+MovieClip* actionChildMovieAdvancing(void);
+static MovieClip* loadedMovieClipAt(const char* name, int as_depth)
+{
+	if (actionChildMovieAdvancing() == NULL || g_current_context == NULL) return NULL;
+	for (int i = clipNamedChildNext(name, g_current_context, -1); i >= 0; i = clipNamedChildNext(name, g_current_context, i)) {
+		MovieClip* c = child_mc_cache[i];
+		if (c != NULL && c->parent == g_current_context && !c->pending_removal && c->depth == as_depth
+		    && strcmp(c->name, name) == 0) return c;
+	}
+	return NULL;
+}
 int actionMCHasOnUnloadProperty(const char* name, int swf_depth)
 {
 	int as_depth = swf_depth - 16384;
+	const MovieClip* own = loadedMovieClipAt(name, as_depth);
+	if (own != NULL) {
+		ActionVar* h = own->dynamic_props != NULL ? getProperty((ASObject*)own->dynamic_props, "onUnload", 8) : NULL;
+		return h != NULL && h->type == ACTION_STACK_VALUE_FUNCTION;
+	}
 	for (int i = clipNameNext(name, -1); i >= 0; i = clipNameNext(name, i)) {
 		if (child_mc_cache[i] != NULL &&
 		    !child_mc_cache[i]->pending_removal &&
@@ -30249,6 +30267,9 @@ void actionQueueChildUnloadsFiltered(MovieClip* parent_mc,
 // four sites never pushed one and pass NULL. The receiver-context bracket
 // (actionSetCurrentContext) stays at the call sites, whose save/restore
 // shapes differ.
+// The clip whose onUnload runs. Its name still reads as its full path, also when the clip
+// went with its parent (FP32, regression/avm1_loaded_goto_unloads `_level0.h.a.in`).
+static MovieClip* g_unload_this = NULL;
 static void invokeUnloadHandler(SWFAppContext* app_context, ASFunction* func,
                                 MovieClip* this_mc)
 {
@@ -30346,7 +30367,12 @@ static void aq_dispatch_timeline_unload(SWFAppContext* app_context, void* user)
 			enterUnloadHandlerBaseClip(app_context, pu->func, pu->mc);
 		MovieClip* saved_unloading = g_unloading_clip;
 		g_unloading_clip = pu->mc;
+		g_aq_script_depth++;
+		MovieClip* saved_this = g_unload_this;
+		g_unload_this = pu->mc;
 		invokeUnloadHandler(app_context, pu->func, pu->mc);
+		g_unload_this = saved_this;
+		g_aq_script_depth--;
 		g_unloading_clip = saved_unloading;
 		actionSetCurrentContext(saved_context);
 	}
@@ -30365,8 +30391,8 @@ int actionFireOnUnload(SWFAppContext* app_context, const char* instance_name, in
 
 	// Find the live MC by name+depth (skip pending/dead MCs with same name)
 	int as_depth = swf_depth - 16384;
-	MovieClip* target_mc = NULL;
-	for (int i = 0; i < child_mc_count; i++) {
+	MovieClip* target_mc = loadedMovieClipAt(instance_name, as_depth);
+	for (int i = 0; i < child_mc_count && target_mc == NULL; i++) {
 		if (child_mc_cache[i] != NULL &&
 		    !child_mc_cache[i]->pending_removal &&
 		    child_mc_cache[i]->depth != INT_MIN &&
@@ -30573,8 +30599,12 @@ typedef struct {
 	int is_level;  // 1 if target is a _levelN MC (needs display_list swap)
 	int from_load_init;  // issued by an onLoadInit handler (actionDrainPendingLoadInitsFinal)
 	unsigned born; // s27 w2-loaded-shell-land: drain epoch that first saw the entry (stamped lazily)
+	size_t seq;    // order of the loadMovie and loadClip calls
 	char url[512]; // the URL as requested (query stripped)
 } PendingDirectLoad;
+static size_t g_load_issue_seq = 0;
+static size_t g_direct_load_min_seq = 0;   // the drain leaves clip loads older than this
+static int g_load_ages_set = 0;            // the drain's clips have their ages already
 #define MAX_PENDING_DIRECT_LOADS 16
 // s27 w2-timers-land: growable (was a fixed MAX_PENDING_DIRECT_LOADS = 16:
 // the 17th loadMovie / loadMovieNum of a tick was silently dropped and its
@@ -30588,7 +30618,10 @@ static int direct_load_room(void)
 	int room = (size_t)g_pending_direct_load_count < g_pending_direct_loads_cap
 		|| ng_table_grow((void**)&g_pending_direct_loads, &g_pending_direct_loads_cap,
 		                 sizeof(PendingDirectLoad), MAX_PENDING_DIRECT_LOADS);
-	if (room) g_pending_direct_loads[g_pending_direct_load_count].from_load_init = 0;
+	if (room) {
+		g_pending_direct_loads[g_pending_direct_load_count].from_load_init = 0;
+		g_pending_direct_loads[g_pending_direct_load_count].seq = ++g_load_issue_seq;
+	}
 	return room;
 }
 // s27 w2-loaded-shell-land: FLASH delivery tick. A direct loadMovie issued in
@@ -30843,6 +30876,7 @@ typedef struct {
 	                       //   target of a DIRECT loadMovieNum still starts
 	                       //   ARMED -- nothing grades it, and unarming it
 	                       //   widens the blast radius for no measured gain.
+	size_t ahead;          // this tick's frame + 1 when a goto already took it (childMovieStepAhead)
 } LevelAdvanceEntry;
 #define MAX_LEVEL_ADVANCE 128
 static LevelAdvanceEntry g_level_advance[MAX_LEVEL_ADVANCE];
@@ -30926,6 +30960,7 @@ void actionRegisterChildMovieAdvance(MovieClip* mc, MovieEntry* entry, int start
 			g_level_advance[i].current_frame = 1;
 			g_level_advance[i].playing = 1;
 			g_level_advance[i].armed = (u8)(start_armed ? 1 : 0);
+			g_level_advance[i].ahead = 0;
 			return;
 		}
 	}
@@ -30946,6 +30981,7 @@ void actionRegisterChildMovieAdvance(MovieClip* mc, MovieEntry* entry, int start
 		g_level_advance[victim].current_frame = 1;
 		g_level_advance[victim].playing = 1;
 		g_level_advance[victim].armed = (u8)(start_armed ? 1 : 0);
+		g_level_advance[victim].ahead = 0;
 		return;
 	}
 	LevelAdvanceEntry* e = &g_level_advance[g_level_advance_count++];
@@ -30954,6 +30990,7 @@ void actionRegisterChildMovieAdvance(MovieClip* mc, MovieEntry* entry, int start
 	e->current_frame = 1;
 	e->playing = 1;
 	e->armed = (u8)(start_armed ? 1 : 0);
+	e->ahead = 0;
 }
 
 // MovieClipLoader targets.
@@ -30981,11 +31018,28 @@ void actionRegisterLevelAdvance(MovieClip* mc, MovieEntry* entry)
 // in — enough to reach a child SWF's terminal "TEST FAILURE" frame in graphics
 // mode where the loop doesn't exit early on root stop. Key tests:
 // avm1/mcl_unloadclip, avm1/unloadmovienum.
+// A movie unloaded in this tick keeps its frames until the shell is cleared: a goto that
+// waits for its script, or a later one, still runs (FP32, regression/avm1_loaded_goto_unloads).
+static int childDeferredScriptsAllowed(void);
+#define MAX_DYING_MOVIES 16
+static LevelAdvanceEntry g_dying_movies[MAX_DYING_MOVIES];
+static int g_dying_movie_count = 0;
+static LevelAdvanceEntry* childMovieGotoEntryFor(MovieClip* mc)
+{
+	LevelAdvanceEntry* e = childMovieEntryFor(mc);
+	for (int i = 0; e == NULL && mc != NULL && i < g_dying_movie_count; i++)
+		if (g_dying_movies[i].mc == mc) e = &g_dying_movies[i];
+	return e;
+}
+
 void actionUnregisterLevelAdvance(MovieClip* mc)
 {
 	if (mc == NULL) return;
 	for (int i = 0; i < g_level_advance_count; i++) {
 		if (g_level_advance[i].mc == mc) {
+			if (g_level_advance[i].entry != NULL && mc->loaded_dl_shell != NULL && actionQueueInScript()
+			    && childDeferredScriptsAllowed() && g_dying_movie_count < MAX_DYING_MOVIES)
+				g_dying_movies[g_dying_movie_count++] = g_level_advance[i];
 			g_level_advance[i].mc = NULL;
 			g_level_advance[i].entry = NULL;
 		}
@@ -31171,6 +31225,7 @@ static void actionDrainDeferredShellClears(void)
 	extern int child_mc_count;
 	int n = g_deferred_shell_clear_count;
 	g_deferred_shell_clear_count = 0;
+	g_dying_movie_count = 0;
 	for (int i = 0; i < n; i++) {
 		MovieClip* mc = g_deferred_shell_clear[i];
 		int live = 0;
@@ -31188,12 +31243,18 @@ static void actionClearChildMovieShellNow(SWFAppContext* app_context, MovieClip*
 	extern size_t max_depth;
 	ChildDLSwap sw;
 	childDLSwapIn(sh, &sw);
+	MovieClip* _saved_ctx = g_current_context;
+	MovieClip* _saved_child_mc = g_child_movie_advance_mc;
+	actionSetCurrentContext(mc);
+	g_child_movie_advance_mc = mc;
 	if (sw.on || display_list == sh->sprite_display_list) {
 		for (size_t d = max_depth; d >= 1; d--) {
 			if (display_list[d].char_id == 0) continue;
 			tagRemoveObject2(app_context, d);
 		}
 	}
+	g_child_movie_advance_mc = _saved_child_mc;
+	actionSetCurrentContext(_saved_ctx);
 	childDLSwapOut(&sw);
 }
 
@@ -31310,14 +31371,42 @@ static void childMovieRunDeferredScript(SWFAppContext* app_context, MovieClip* m
 	g_current_movie_id = _saved_movie_id;
 }
 
+typedef struct { MovieClip* mc; MovieEntry* entry; size_t frame0; } ChildGotoScript;
+static void aq_dispatch_child_goto(SWFAppContext* app_context, void* user)
+{
+	ChildGotoScript* g = (ChildGotoScript*) user;
+	LevelAdvanceEntry* e = g->mc->depth != INT_MIN && !g->mc->avm1_removed ? childMovieGotoEntryFor(g->mc) : NULL;
+	if (e != NULL && e->entry == g->entry && !g->mc->pending_removal) {
+		actionQueueHoldPending();
+		childMovieRunDeferredScript(app_context, g->mc, g->entry, g->frame0);
+		actionQueueReleasePending();
+	}
+	free(g);
+}
+static int childGotoScriptQueue(MovieClip* mc, MovieEntry* entry, size_t frame0)
+{
+	ChildGotoScript* g = (ChildGotoScript*) malloc(sizeof(*g));
+	if (g == NULL) return 0;
+	g->mc = mc; g->entry = entry; g->frame0 = frame0;
+	actionQueueGotoScript(aq_dispatch_child_goto, g);
+	return 1;
+}
+
 // holder.gotoAndStop(n) / gotoAndPlay(n) on a loaded movie's holder: move the
 // loaded movie's OWN playhead (the advance entry owns the cursor), not the
 // root's. Tags-only catch-up under the movie's full context swap. Returns 1
 // when handled. HOLD: the target frame's DoAction is suppressed (Flash queues
-// it) and a backward goto clears every placement (no survives_rewind).
+// it) and a backward goto keeps the clips the frames place again (ng_childRewindBegin).
+static void childMovieStepAhead(SWFAppContext* app_context, MovieClip* mc);
+static int childMovieGotoQueue(SWFAppContext* app_context, MovieClip* mc, size_t frame0, int play, int queue_script);
 int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame0, int play)
 {
-	LevelAdvanceEntry* e = childMovieEntryFor(mc);
+	childMovieStepAhead(app_context, mc);
+	return childMovieGotoQueue(app_context, mc, frame0, play, 1);
+}
+static int childMovieGotoQueue(SWFAppContext* app_context, MovieClip* mc, size_t frame0, int play, int queue_script)
+{
+	LevelAdvanceEntry* e = childMovieGotoEntryFor(mc);
 	if (e == NULL || e->entry == NULL || e->entry->frame_funcs == NULL) {
 		// s26 w2 phase 4 bullet 3: a ONE-frame loaded movie never registers an
 		// advance entry, so it has no cursor to move -- but it is still a loaded
@@ -31381,12 +31470,14 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 	extern size_t catch_up_target;
 	extern void ng_display_clear_after(SWFAppContext*, size_t);
 	extern void ng_display_cleanup_unplaced_after(SWFAppContext*, size_t);
+	extern void ng_childRewindBegin(MovieClip*);
+	extern void ng_childRewindEnd(SWFAppContext*);
 	if (frame0 < shown) {
 		if (_root_rules) {
 			ng_display_clear_after(app_context, frame0);
 			catch_up_target = frame0;
 		} else {
-			actionClearChildMoviePlacements(app_context, mc);
+			ng_childRewindBegin(mc);
 		}
 		from = 0;
 	}
@@ -31418,7 +31509,12 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 #ifdef SWF_AVM2
 	if (_root_rules) _own = avm1UnderAvm2GotoScriptDue(mc);
 #endif
-	if (_own && entry->frame_funcs[frame0] != NULL
+	if (!queue_script) {
+		// The movie's slot runs it (childMovieStepAhead).
+	} else if (_own && !_root_rules && _saved_child_mc != mc && actionQueueInScript()
+	    && childGotoScriptQueue(mc, entry, frame0)) {
+		// Behind what already waits, one entry per goto (FP32, regression/avm1_loaded_goto_unloads).
+	} else if (_own && entry->frame_funcs[frame0] != NULL
 	    && (_root_rules || !childDeferredScriptPush(mc, entry, frame0))) {
 		extern int g_tag_skip_mode;
 		int _sts = g_tag_skip_mode;
@@ -31430,6 +31526,11 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 		entry->frame_funcs[frame0](app_context);
 		actionDrainSuppressLeave();
 		g_tag_skip_mode = _sts;
+	}
+	if (!_root_rules && frame0 < shown) {
+		catch_up_mode = 0;
+		catch_up_backward = 0;
+		ng_childRewindEnd(app_context);
 	}
 	if (_root_rules) { g_aq_hold_scripts = _saved_hold; actionDrainSuppressLeave(); }
 	current_frame = _saved_current;
@@ -31444,7 +31545,7 @@ int actionChildMovieGoto(SWFAppContext* app_context, MovieClip* mc, size_t frame
 	g_child_swf_init = _saved_child_init;
 	g_current_movie_id = _saved_movie_id;
 
-	e = childMovieEntryFor(mc);
+	e = childMovieGotoEntryFor(mc);
 	if (e != NULL) {
 		e->current_frame = frame0 + 1;
 		e->playing = (u8)(play ? 1 : 0);
@@ -31488,7 +31589,7 @@ int actionChildMovieBareGoto(SWFAppContext* app_context, long frame0, int rel, i
 // 1 when the entry's movie runs a frame in actionAdvancePlayingLevels.
 static int levelEntryRuns(const LevelAdvanceEntry* e)
 {
-	return e->mc != NULL && e->entry != NULL && e->armed && e->playing
+	return e->mc != NULL && e->entry != NULL && ((e->armed && e->playing) || e->ahead != 0)
 	       && e->mc->depth != INT_MIN && !e->mc->unloaded && !e->mc->avm1_removed;
 }
 
@@ -31505,6 +31606,21 @@ int actionLoadedFramePending(MovieClip* mc)
 	for (int i = 0; i < g_level_advance_count; i++)
 		if (levelEntryRuns(&g_level_advance[i])) return 1;
 	return 0;
+}
+
+// In Flash every movie takes its next frame before the first script of the tick runs. Here
+// a clip of a loaded movie runs its script before that, so a goto it issues finds the frame
+// of the last tick. Take the step now; the movie's slot then runs the script of that frame.
+// Not at the loop back to frame 1. FP32, regression/avm1_loaded_goto_from_loaded.
+static void childMovieStepAhead(SWFAppContext* app_context, MovieClip* mc)
+{
+	if (!actionQueueScriptWaitsForLoaded()) return;
+	LevelAdvanceEntry* e = childMovieEntryFor(mc);
+	if (e == NULL || e->ahead != 0 || !levelEntryRuns(e) || e->current_frame >= e->entry->frame_count
+	    || g_level_run_left >= 0) return;
+	const size_t next = e->current_frame;
+	if (!childMovieGotoQueue(app_context, mc, next, 1, 0)) return;
+	if ((e = childMovieEntryFor(mc)) != NULL) e->ahead = next + 1;
 }
 
 extern void ng_dispatch_loaded_shell_enterframe(SWFAppContext* app_context);
@@ -31536,6 +31652,15 @@ void actionAdvancePlayingLevels(SWFAppContext* app_context)
 		// covers removeMovieClip on the holder: script execution halts for that
 		// clip, so its loaded movie's timeline must not keep running either.
 		if (e.mc->depth == INT_MIN || e.mc->unloaded || e.mc->avm1_removed) continue;
+		if (e.ahead != 0) {
+			g_level_advance[read].ahead = 0;
+			if (g_level_run_left == 0) actionAQReleaseHeldAtDrain(1);
+			childMovieRunDeferredScript(app_context, e.mc, e.entry, e.ahead - 1);
+			actionAQReleaseHeldAtDrain(0);
+			LevelAdvanceEntry* _lv = childMovieEntryFor(e.mc);
+			if (_lv != NULL) g_level_advance[write++] = *_lv;
+			continue;
+		}
 		{
 			size_t _df0 = 0;
 			if (childDeferredScriptTake(e.mc, e.entry, &_df0)) {
@@ -32759,11 +32884,20 @@ static void actionStampNestedDirectLoads(void)
 		g_pending_direct_loads[i].born = g_direct_load_epoch;
 	g_pending_direct_stamped = count;
 }
+static int directLoadsWithMcl(SWFAppContext* app_context);
 void actionFirePendingDirectLoads(SWFAppContext* app_context)
 {
-	actionFirePendingDirectLoadsImpl(app_context, 0);
+	if (!directLoadsWithMcl(app_context)) actionFirePendingDirectLoadsImpl(app_context, 0);
 	// Loads queued by the frame 1s this drain just ran deliver next tick.
 	actionStampNestedDirectLoads();
+}
+static void directLoadsStamp(int fire_all)
+{
+	int count = g_pending_direct_load_count;
+	unsigned _born = (g_direct_load_epoch > 2 && !fire_all) ? g_direct_load_epoch - 1 : g_direct_load_epoch;
+	for (int i = g_pending_direct_stamped; i < count; i++)
+		g_pending_direct_loads[i].born = _born;
+	g_pending_direct_stamped = count;
 }
 static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fire_all)
 {
@@ -32780,19 +32914,16 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 	// from frame 1). Loads carried over from after the previous drain were
 	// stamped at this tick's start (actionStampCarriedDirectLoads) and loads
 	// queued inside this drain are stamped at its end: both wait a tick.
-	{
-		unsigned _born = (g_direct_load_epoch > 2 && !fire_all) ? g_direct_load_epoch - 1 : g_direct_load_epoch;
-		for (int i = g_pending_direct_stamped; i < count; i++)
-			g_pending_direct_loads[i].born = _born;
-	}
-	g_pending_direct_stamped = count;
+	directLoadsStamp(fire_all);
 	// Copy the due entries out (child scripts may queue more loads and grow the
 	// queue); entries born this epoch stay queued, in order.
 	PendingDirectLoad* loads = (PendingDirectLoad*) malloc((size_t)count * sizeof(PendingDirectLoad));
 	if (loads == NULL) return;
 	int n_due = 0, n_keep = 0;
 	for (int i = 0; i < count; i++) {
-		if (fire_all || g_pending_direct_loads[i].born < g_direct_load_epoch) {
+		if (fire_all || (g_pending_direct_loads[i].born < g_direct_load_epoch
+		                 && (g_pending_direct_loads[i].is_level
+		                     || g_pending_direct_loads[i].seq >= g_direct_load_min_seq))) {
 			loads[n_due++] = g_pending_direct_loads[i];
 		} else {
 			g_pending_direct_loads[n_keep++] = g_pending_direct_loads[i];
@@ -32803,7 +32934,7 @@ static void actionFirePendingDirectLoadsImpl(SWFAppContext* app_context, int fir
 	count = n_due;
 	if (count == 0) { free(loads); return; }
 
-	for (int i = 0; i < count; i++) {   // in the order the loads were issued
+	for (int i = 0; i < count && !g_load_ages_set; i++) {   // in the order the loads were issued
 		MovieClip* t = loads[i].target;
 		if (t == NULL || loads[i].entry == NULL || loads[i].is_level
 		    || t->avm1_removed || t->pending_removal || t->depth == INT_MIN) continue;
@@ -33172,7 +33303,12 @@ static void aq_dispatch_unload(SWFAppContext* app_context, void* user)
 		// checked MAX_SCOPE_DEPTH (32) — divergent only at depths 32..63,
 		// unreachable at queue-drain time — and the core copies a
 		// zero-initialized str_size where the old push left it stale.
+		g_aq_script_depth++;
+		MovieClip* saved_this = g_unload_this;
+		g_unload_this = pu->mc;
 		invokeUnloadHandler(app_context, pu->func, pu->mc);
+		g_unload_this = saved_this;
+		g_aq_script_depth--;
 		actionSetCurrentContext(saved);
 	}
 	free(pu);
@@ -42727,7 +42863,7 @@ ActionStackValueType convertString(SWFAppContext* app_context, char* var_str)
 				// Try to resolve the stored path from root. If a LIVE clip exists
 				// at that path (even a different clip), return the stored path.
 				// If no clip found at the path, return empty string.
-				int dead_mc_found_live = 0;
+				int dead_mc_found_live = mc == g_unload_this;
 				const char* tgt = mc->original_target;
 				if (tgt[0] == '/' && tgt[1] != '\0') {
 					// Strip leading "/" to get path segments
@@ -45820,7 +45956,7 @@ void actionTrace(SWFAppContext* app_context)
 			if (mc != NULL && mc->depth == INT_MIN) {
 				// Dead MovieClip: check if a live clip still exists at original_target
 				const char* tgt = mc->original_target;
-				int found_live = 0;
+				int found_live = mc == g_unload_this;
 				if (tgt[0] == '/' && tgt[1] != '\0') {
 					const char* path_start = tgt + 1;
 					u32 path_len = (u32)strlen(path_start);
@@ -48251,6 +48387,7 @@ typedef struct {
     int is_swf_url;      // 1 if URL ends in .swf (affects error vs init behavior)
     char url[128];       // Requested URL (for _url update on failed loads)
     u8 cancelled;        // s28: unloadMovie after loadClip -> onLoadStart only
+    size_t seq;          // PendingDirectLoad.seq
 } PendingMCLLoad;
 // s27 w2-timers-land: the three MCL queues were fixed arrays of
 // MAX_PENDING_MCL_LOADS (16): the 17th loadClip of a tick (a thumbnail
@@ -48566,6 +48703,7 @@ static ActionVar builtin_mcl_loadClip(SWFAppContext* app_context, ActionVar* arg
                  sizeof(g_pending_mcl_loads_next_tick[slot].url),
                  "%s", url_utf8);
         g_pending_mcl_loads_next_tick[slot].cancelled = 0;
+        g_pending_mcl_loads_next_tick[slot].seq = ++g_load_issue_seq;
         g_pending_mcl_load_count_next_tick++;
         g_pending_mcl_load_count++;
     } else if (mcl_queue_room(&g_pending_mcl_loads_this_tick,
@@ -48858,8 +48996,12 @@ void actionCancelPendingLoadsFor(MovieClip* mc)
     actionCancelPendingDirectLoadsFor(mc);
 }
 static void mclPromoteNextTickBucket(void);
+static void mclPromoteFirst(int n);
+// A frame 1 that stops its movie must not drain the loads next to it (tagShowFrame).
+static int g_load_drain_hold = 0;
 void actionPromotePendingMCLLoads(SWFAppContext* app_context)
 {
+    if (g_load_drain_hold) return;
     { extern int g_level_advance_ran_this_tick; g_level_advance_ran_this_tick = 0; }
     { extern void actionStampCarriedDirectLoads(void); actionStampCarriedDirectLoads(); }
     (void)app_context;
@@ -48878,7 +49020,10 @@ void actionPromotePendingMCLLoadsUnderAvm2(void)
 }
 static void mclPromoteNextTickBucket(void)
 {
-    int n = g_pending_mcl_load_count_next_tick;
+    mclPromoteFirst(g_pending_mcl_load_count_next_tick);
+}
+static void mclPromoteFirst(int n)
+{
     if (n == 0) return;
     while ((size_t)(g_pending_mcl_load_count_this_tick + n) > g_pending_mcl_loads_this_tick_cap)
         if (!ng_table_grow((void**)&g_pending_mcl_loads_this_tick, &g_pending_mcl_loads_this_tick_cap,
@@ -48902,7 +49047,12 @@ static void mclPromoteNextTickBucket(void)
 // 1. For each load (FIFO): fire onLoadStart, onLoadProgress, onLoadComplete
 // 2. For each load (FIFO): run child movie init+frame0
 // 3. For each load (LIFO): fire onLoadInit
+static void firePendingLoadInits(SWFAppContext* app_context);
 void actionFirePendingLoadInits(SWFAppContext* app_context)
+{
+    if (!g_load_drain_hold) firePendingLoadInits(app_context);
+}
+static void firePendingLoadInits(SWFAppContext* app_context)
 {
     int count = g_pending_mcl_load_count_this_tick;
     if (count == 0) return;
@@ -49098,7 +49248,7 @@ void actionFirePendingLoadInits(SWFAppContext* app_context)
     }
 
     // Phase 2: Run child movie init+frame0 for each load (FIFO)
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < count && !g_load_ages_set; i++)
         if (!loads[i].cancelled && loads[i].entry != NULL) clipLoadedNewest(loads[i].target);
     for (int i = 0; i < count; i++) {
         if (g_execution_halted) break;
@@ -49323,6 +49473,74 @@ static void drain_pending_load_inits(SWFAppContext* app_context, int force)
         }
     }
     free(loads);
+}
+
+// Movies that one tick loads into clips run frame 1 newest first, whether loadMovie or
+// loadClip asked for them (FP32, regression/avm1_load_ticks). A loadClip alone runs in the
+// next tick, before the root's script; next to a loadMovie it runs in the drain of that
+// one. Returns 0 when the tick has not both.
+typedef struct { size_t seq; MovieClip* mc; } LoadAge;
+static int loadAgeCmp(const void* a, const void* b)
+{
+    const size_t x = ((const LoadAge*) a)->seq, y = ((const LoadAge*) b)->seq;
+    return (x > y) - (x < y);
+}
+static int directLoadsWithMcl(SWFAppContext* app_context)
+{
+    const int n_mcl = g_pending_mcl_load_count_next_tick;
+    const int n_direct = g_pending_direct_load_count;
+    if (n_mcl == 0 || n_direct == 0 || g_pending_mcl_load_count_this_tick != 0) return 0;
+    size_t mcl_seq = 0;
+    for (int i = 0; i < n_mcl; i++) {
+        const PendingMCLLoad* l = &g_pending_mcl_loads_next_tick[i];
+        if (l->cancelled || l->entry == NULL || l->entry->swf_version == 0 || l->target == NULL
+            || l->target == &root_movieclip || isLevelRootMC(l->target)) return 0;
+        if (l->seq > mcl_seq) mcl_seq = l->seq;
+    }
+    if (g_pending_direct_stamped > n_direct) g_pending_direct_stamped = n_direct;
+    directLoadsStamp(0);
+    LoadAge* ages = (LoadAge*) malloc((size_t)(n_mcl + n_direct) * sizeof(LoadAge));
+    if (ages == NULL) return 0;
+    int n = 0;
+    for (int i = 0; i < n_direct; i++) {
+        const PendingDirectLoad* l = &g_pending_direct_loads[i];
+        if (l->is_level || l->born >= g_direct_load_epoch || l->entry == NULL || l->target == NULL
+            || l->target == &root_movieclip) continue;
+        ages[n].seq = l->seq; ages[n++].mc = l->target;
+    }
+    if (n == 0) { free(ages); return 0; }
+    for (int i = 0; i < n_mcl; i++) {
+        ages[n].seq = g_pending_mcl_loads_next_tick[i].seq; ages[n++].mc = g_pending_mcl_loads_next_tick[i].target;
+    }
+    qsort(ages, (size_t) n, sizeof(LoadAge), loadAgeCmp);
+    for (int i = 0; i < n; i++)
+        if (!ages[i].mc->avm1_removed && !ages[i].mc->pending_removal && ages[i].mc->depth != INT_MIN)
+            clipLoadedNewest(ages[i].mc);
+    free(ages);
+
+    const int adv0 = g_level_advance_count;
+    const size_t saved_min = g_direct_load_min_seq;
+    g_load_ages_set = 1;
+    g_load_drain_hold = 1;
+    g_direct_load_min_seq = mcl_seq;
+    actionFirePendingDirectLoadsImpl(app_context, 0);
+    actionStampNestedDirectLoads();
+    mclPromoteFirst(n_mcl);
+    firePendingLoadInits(app_context);
+    actionStampNestedDirectLoads();
+    g_direct_load_min_seq = saved_min;
+    actionFirePendingDirectLoadsImpl(app_context, 0);
+    g_load_ages_set = 0;
+    g_load_drain_hold = 0;
+    // The playheads go in the order of the loads (actionAdvancePlayingLevels).
+    for (int i = adv0 + 1; i < g_level_advance_count; i++) {
+        LevelAdvanceEntry t = g_level_advance[i];
+        int j = i;
+        for (; j > adv0 && t.mc != NULL && g_level_advance[j - 1].mc != NULL
+               && clipExecSeq(g_level_advance[j - 1].mc) > clipExecSeq(t.mc); j--) g_level_advance[j] = g_level_advance[j - 1];
+        g_level_advance[j] = t;
+    }
+    return 1;
 }
 
 // The per-tick slot: fires only what an EARLIER tick queued.
@@ -76772,6 +76990,8 @@ void actionRemoveSprite(SWFAppContext* app_context)
 			// Queue AS-set onUnload handlers for deferred firing at ShowFrame:
 			// children's subtrees first, then this clip (post-order, as in
 			// the method form; see queueSubtreeOnUnloadsPostOrder).
+			extern int ng_queueLoadedMovieUnloads(SWFAppContext*, MovieClip*);
+			if (ng_queueLoadedMovieUnloads(app_context, _rs_mc) > 0) _rs_has_unload = 1;
 			queueSubtreeOnUnloadsPostOrder(_rs_mc, 0);
 			if (_rs_unload_func != NULL)
 				queueOnUnload(_rs_unload_func, _rs_mc);
@@ -91929,6 +92149,8 @@ void actionCallMethod(SWFAppContext* app_context, char* str_buffer)
 				// Queue onUnload handlers for deferred firing at ShowFrame (matches
 				// Flash behavior): children's subtrees first, then this clip
 				// (Flash fp10 / Ruffle avm1_unload post-order).
+				extern int ng_queueLoadedMovieUnloads(SWFAppContext*, MovieClip*);
+				if (ng_queueLoadedMovieUnloads(app_context, mc) > 0) _rmc_has_unload = 1;
 				queueSubtreeOnUnloadsPostOrder(mc, 0);
 				if (_rmc_unload_func != NULL)
 					queueOnUnload(_rmc_unload_func, mc);
@@ -97961,6 +98183,7 @@ static void clipSweepRoots(void)
 			actionSweepMarkClip((const void*)(uintptr_t) g_construct_params[i].value.data.numeric_value);
 	}
 	for (int i = 0; i < g_level_advance_count; i++) actionSweepMarkClip(g_level_advance[i].mc);
+	for (int i = 0; i < g_dying_movie_count; i++) actionSweepMarkClip(g_dying_movies[i].mc);
 	for (size_t i = 0; i < g_delivered_count; i++) actionSweepMarkClip(g_delivered_mc[i]);
 	for (int i = 0; i < g_unbound_textfield_count; i++) actionSweepMarkClip(g_unbound_textfields[i]);
 	for (int i = 0; i < g_avm1_mask_pair_count; i++) {
