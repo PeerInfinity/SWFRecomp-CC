@@ -370,6 +370,14 @@ static void rp_scissor(WGPURenderPassEncoder p, u32 x, u32 y, u32 w, u32 h)
 #endif
 }
 
+// For one draw of a layer's quad: what scn_* follows is not cut by it.
+static void rp_scissor_own(WGPURenderPassEncoder p, u32 x, u32 y, u32 w, u32 h)
+{
+	rp_on(p);
+	rp_send();
+	wgpuRenderPassEncoderSetScissorRect(p, x, y, w, h);
+}
+
 static void rp_end(WGPURenderPassEncoder p)
 {
 	rp_on(p);
@@ -608,6 +616,9 @@ static void rp_copy(WGPUCommandEncoder e, const WGPUTexelCopyTextureInfo* from, 
 #define LOWQ_PAINT_POS "hq_grad"
 #define LOWQ_BMP_POS "hq_paint"
 #endif
+// Shader text for a run that blends exactly and for one that does not
+// (exact_blend_on): create_shader keeps one. Not inside an HQ_PICK.
+#define EB_PICK(on, off) "\x04" on "\x05" off "\x06"
 // s32 w4-high-raster: rects of the HIGH scan (hqs_*). Style bit 0x80000 = on
 // whole pixels already; bits 20 to 30 = coverage in 1/1024 (0 = full), carried
 // to the fragment stage in the upper half of v_cxform_id; fill type 1 = the
@@ -1367,7 +1378,7 @@ HQS_VS_BAND
 // Flash cuts what a colour transform gives to whole levels: 255 at 50 % is 127 (Flash
 // Player 32, regression/cached_groups_{low,high}).
 #if EXACT_BLEND
-#define CXFORM_OUT(v) "  if (cxform_id == 0u) { return " v "; }\n  return floor(" v " * 255.0 + 0.01) / 255.0;\n"
+#define CXFORM_OUT(v) EB_PICK("  if (cxform_id == 0u) { return " v "; }\n  return floor(" v " * 255.0 + 0.01) / 255.0;\n", "  return " v ";\n")
 #else
 #define CXFORM_OUT(v) "  return " v ";\n"
 #endif
@@ -1850,16 +1861,16 @@ static WGPUShaderModule create_shader(WGPUDevice device, const char* wgsl,
                                       const char* label)
 {
 	char* one = NULL;
-#ifdef HQ_PICK
-	if (strchr(wgsl, 1) != NULL && (one = (char*) malloc(strlen(wgsl) + 1)) != NULL)
+#if defined(HQ_PICK) || EXACT_BLEND
+	if (strpbrk(wgsl, "\x01\x04") != NULL && (one = (char*) malloc(strlen(wgsl) + 1)) != NULL)
 	{
-		const int drop = edge_scan_on() ? 2 : 1;
+		const int drop[2] = { edge_scan_on() ? 2 : 1, exact_blend_on() ? 5 : 4 };
 		char* o = one;
 		int part = 0;
 		for (const char* p = wgsl; *p != '\0'; p++)
 		{
-			if (*p <= 3 && *p > 0) part = *p == 3 ? 0 : *p;
-			else if (part != drop) *o++ = *p;
+			if (*p <= 6 && *p > 0) part = *p % 3 == 0 ? 0 : *p;
+			else if (part == 0 || (part != drop[0] && part != drop[1])) *o++ = *p;
 		}
 		*o = '\0';
 		wgsl = one;
@@ -4532,15 +4543,18 @@ static int fill_premul_bind(WebGPURenderContext* ctx, const u32* v, size_t n)
 	return 0;
 }
 #endif
+static int turned_layer_open(void);
+static int g_backdrop_due = 0;   // render_webgpu_capture_backdrop
+static int g_exact_layers = 0;   // in this frame: see exact_layer_room
 #if OVER_ON
 static WGPUTextureView g_pass_view, g_pass_msaa, g_pass_ds;
 static int g_nested_filter_level;
-static int turned_layer_open(void);
 static void bind_premul_pipeline(WebGPURenderContext* ctx);
 static void begin_group_pass_on(WebGPURenderContext* ctx, WGPUTextureView view, WGPUTextureView msaa_view, WGPUTextureView ds_view);
 static void over_note_cxform(u32 slot, const float* cx);
 #endif
 #if SCN
+static int scn_on(void);
 static void scn_create_pipeline(WebGPURenderContext* ctx, WGPURenderPipelineDescriptor rp, const WGPUDepthStencilState* normal);
 static void scn_note_cxform(u32 slot, const float* cx);
 static void scn_frame(WebGPURenderContext* ctx);
@@ -4550,7 +4564,6 @@ static void scn_pop(void);
 static void scn_free(void);
 static WGPUTextureView g_pass_view, g_pass_msaa, g_pass_ds;
 static int g_nested_filter_level;
-static int turned_layer_open(void);
 static void begin_group_pass_on(WebGPURenderContext* ctx, WGPUTextureView view, WGPUTextureView msaa_view, WGPUTextureView ds_view);
 static int scn_mark_layer = 0;         // the layer opened next is an ALPHA child's
 static int scn_last_ok = 0;            // see scn_last
@@ -5074,7 +5087,7 @@ static void create_pipelines(WebGPURenderContext* ctx)
 	over_create_pipelines(ctx, rp_desc, &ds_normal, &ds_test);
 #endif
 #if SCN
-	scn_create_pipeline(ctx, rp_desc, &ds_normal);
+	if (scn_on()) scn_create_pipeline(ctx, rp_desc, &ds_normal);
 #endif
 
 	wgpuShaderModuleRelease(vs_module);
@@ -5632,6 +5645,7 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 
 	ctx->render_pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
 	g_over_kind = 1;
+	g_exact_layers = 0;
 #if OVER_ON
 	g_over.copies = 0;
 #endif
@@ -8800,7 +8814,7 @@ static int hqs_on(void)
 }
 
 static u32 hqs_layer;      // style bit 31 of the rects: the target is a layer
-static int hqs_frame[2];   // mode 2: the shape's own frame, px
+static int hqs_frame[2];   // mode 2: the frame of the shape in hand, px; at a draw that of what is drawn (scn_*)
 
 static void* hqs_grow(void* p, size_t* cap, size_t need, size_t size)
 {
@@ -9476,7 +9490,6 @@ static u32* scn_rec = NULL;            // the object being composed
 static int scn_soup = 0;               // it has parts that were not scanned: no record
 #define SCN_RECORD scn_rec
 #define SCN_RECORD_SIZE scn_record_size()
-static int scn_on(void);
 static int scn_filter_ran = 0, scn_filtered = 0;   // a filter's picture is in the layer; the next draw is that
 static int scn_cached = 0;             // an AVM2 or AVM1 cacheAsBitmap group is open
 static void scn_cache_open(void);
@@ -9815,7 +9828,7 @@ static void hqs_restage(WebGPURenderContext* ctx, size_t offset, size_t* num_ver
 // hqs_flush paints them, before anything else is drawn. A path that was scanned
 // before is not scanned again unless the whole object has to be.
 typedef struct { const float (*path)[3]; u32 n, style; int stroke, nonzero, hinted; double w_px; u32 sx, sy; int done; } HqsPath;
-static struct { u32 m, transform_id, cxform_id; int open, defer; double kd[7], k[7]; uint64_t h[2]; } g_hqs;
+static struct { u32 m, transform_id, cxform_id; int open, defer, frame[2]; double kd[7], k[7]; uint64_t h[2]; } g_hqs;
 static HqsPath* hqs_paths = NULL;
 static size_t hqs_path_cap = 0;
 
@@ -9890,7 +9903,10 @@ static void hqs_flush(WebGPURenderContext* ctx)
 		r = hqs_r; rn = hqs_rn;
 		rec = SCN_RECORD; sn = SCN_RECORD_SIZE;
 	}
+	const int frame[2] = { hqs_frame[0], hqs_frame[1] };   // that of the shape that comes next
+	memcpy(hqs_frame, g_hqs.frame, sizeof(hqs_frame));
 	hqs_draw(ctx, v, n, r, rn, rec, sn, g_hqs.transform_id, g_hqs.cxform_id);
+	memcpy(hqs_frame, frame, sizeof(hqs_frame));
 }
 
 // Text at HIGH. A run of glyphs comes in lowq_scan_glyphs' format; the runs of one
@@ -10075,15 +10091,16 @@ static int hqs_text_flush(WebGPURenderContext* ctx)
 	const size_t runs = g_hqt.runs;
 	const u32 transform_id = g_hqt.transform_id, cxform_id = g_hqt.cxform_id;
 	g_hqt.runs = g_hqt.points = 0;
+	// All runs in the frame of the first.
+	const int frame[2] = { hqs_frame[0], hqs_frame[1] };   // the caller's
+	memcpy(hqs_frame, hqt_runs[0].frame, sizeof(hqs_frame));
 	const HqsKept* kept = hqs_find(g_hqt.h);
 	if (kept != NULL)
 	{
 		if (!kept->bad) hqs_draw(ctx, kept->v, kept->n, kept->v + kept->n * 4, kept->rn, kept->v + (kept->n + kept->rn) * 4, kept->sn, transform_id, cxform_id);
+		memcpy(hqs_frame, frame, sizeof(hqs_frame));
 		return !kept->bad;
 	}
-	// All runs in the frame of the first.
-	const int frame[2] = { hqs_frame[0], hqs_frame[1] };   // the caller's
-	memcpy(hqs_frame, hqt_runs[0].frame, sizeof(hqs_frame));
 	int ok = 1;
 	hqs_vn = hqs_rn = 0;
 #if SCN
@@ -10132,9 +10149,9 @@ static int hqs_text_flush(WebGPURenderContext* ctx)
 			if ((hqs_v[4 * v + 2] >> 20 & 0x7FFu) == 0) hqs_v[4 * v + 2] |= 1024u << 20;
 	}
 	lqs_span_n = 0;
-	memcpy(hqs_frame, frame, sizeof(hqs_frame));
 	hqs_keep(g_hqt.h, ok ? hqs_vn : 0, !ok);
 	if (ok) hqs_draw(ctx, hqs_v, hqs_vn, hqs_r, hqs_rn, SCN_RECORD, SCN_RECORD_SIZE, transform_id, cxform_id);
+	memcpy(hqs_frame, frame, sizeof(hqs_frame));
 	return ok;
 }
 #endif
@@ -10317,6 +10334,7 @@ static int hqs_dynamic(WebGPURenderContext* ctx, size_t offset, size_t num_verts
 		g_hqs.h[0] = 3; g_hqs.h[1] = 4;
 		g_hqs.transform_id = transform_id;
 		g_hqs.cxform_id = cxform_id;
+		memcpy(g_hqs.frame, hqs_frame, sizeof(hqs_frame));
 		memcpy(g_hqs.kd, kd, sizeof(kd));
 		memcpy(g_hqs.k, k, sizeof(k));
 	}
@@ -10386,6 +10404,26 @@ int render_webgpu_high_scan(const WebGPURenderContext* ctx)
 	(void) ctx;
 	return 0;
 #endif
+}
+
+// The layers that only exact blending opens: a cached clip's, and that of a blend mode
+// inside another layer. Each breaks the pass in two and copies what is below, so in a
+// real-time build a frame gets a few; what comes after them is drawn as without it.
+#define EXACT_LAYERS_MAX 16
+static int exact_layer_room(void)
+{
+	return exact_blend_on() && (EXACT_BLEND == 1 || g_exact_layers++ < EXACT_LAYERS_MAX);
+}
+
+int render_webgpu_cab_group(WebGPURenderContext* ctx, int layer)
+{
+	(void) ctx;
+	if (layer) return exact_blend_on();   // with its children's alpha, not the layer's
+#if SCN
+	// The scene averages a cached clip's sub-pixels by itself (scn_cached).
+	if (EXACT_BLEND == 2 && scn_on()) return 0;
+#endif
+	return exact_layer_room();
 }
 
 int render_webgpu_high_scene(const WebGPURenderContext* ctx)
@@ -11123,7 +11161,7 @@ static void hqm_bind_draw(WebGPURenderContext* ctx)
 //   from_shumway/acid/acid-blend-2: an edge is cut over the stage's own sub-pixels).
 //   An object with cacheAsBitmap is averaged first, though we draw it straight to the
 //   stage (scn_cached).
-// HIGH_SCENE (stroke_snap.h) builds it in; SWF_HIGH_SCENE=0 turns it off.
+// HIGH_SCENE (stroke_snap.h) builds it in; SWF_HIGH_SCENE=0 or 1 turns it off or on.
 // ---------------------------------------------------------------------------
 enum { SCN_ONE = 0, SCN_CELL = 1, SCN_UNKNOWN = 2, SCN_KIND = 3, SCN_WRONG = 4, SCN_HELD = 8 };
 // unknown: one bit per sub-pixel. held: those show what scn_hold copied, and nothing else.
@@ -11136,6 +11174,7 @@ typedef struct
 	int stage, dead;          // the stage, not a layer; nothing is known about it
 	u32 fill;                 // the colour it starts with
 	int foreign;              // some pixels are SCN_UNKNOWN
+	int gaps;                 // some pixels or sub-pixels are, or were, unknown
 	int late;                 // after the break (scn_break)
 	int mark;                 // an ALPHA child: paint of alpha 0 counts, and is stored as red 1
 	u32* px;                  // premultiplied RGBA, or the number of the cell
@@ -11155,14 +11194,13 @@ static u32 scn_ground = 0;                                // the stage's colour
 static int scn_last[4];                                   // the box of the layer closed last; scn_last_ok: 1 = nothing was drawn since, 2 = the next draw is that layer (scn_lay)
 static WGPURenderPipeline scn_pipeline = NULL;
 
-// SWF_HIGH_SCENE=0 turns it off.
 static int scn_on(void)
 {
 	static int on = -1;
 	if (on < 0)
 	{
 		const char* e = getenv("SWF_HIGH_QGRID");         // then the shaders do not know the target's size
-		on = lowq_scan_opt("SWF_HIGH_SCENE", HIGH_SCENE) && !(e != NULL && e[0] == '0');
+		on = lowq_scan_opt("SWF_HIGH_SCENE", HIGH_SCENE == 1) && !(e != NULL && e[0] == '0');
 	}
 	return on && hqs_on();
 }
@@ -11223,7 +11261,7 @@ static void scn_start(ScnTarget* t, int w, int h, int pad, int stage)
 	t->w = w; t->h = h; t->pad = pad;
 	t->fill = c;
 	t->stage = stage;
-	t->mark = t->foreign = t->late = 0;
+	t->mark = t->foreign = t->gaps = t->late = 0;
 	t->cell_n = 0;
 	t->box[0] = w; t->box[1] = h; t->box[2] = t->box[3] = 0;
 	memcpy(t->fresh, t->box, sizeof(t->fresh));
@@ -11255,7 +11293,7 @@ static u32 scn_flat(const ScnCell* e)
 static void scn_lose(ScnTarget* t, size_t i, size_t n)
 {
 	memset(t->st + i, SCN_UNKNOWN, n);
-	t->foreign = 1;
+	t->foreign = t->gaps = 1;
 	if (!t->stage) return;
 	memset(t->px + i, 0, n * sizeof(u32));
 	memset(t->top + i, 0, n * sizeof(u32));
@@ -11280,13 +11318,14 @@ static ScnCell* scn_cell(ScnTarget* t, size_t i)
 	if (t->cell_n == t->cell_cap)
 	{
 		ScnCell* q = (ScnCell*) hqs_grow(t->cell, &t->cell_cap, t->cell_n + 1, sizeof(ScnCell));
-		if (q == NULL) { t->st[i] = SCN_UNKNOWN; return NULL; }
+		if (q == NULL) { t->st[i] = SCN_UNKNOWN; t->gaps = 1; return NULL; }
 		t->cell = q;
 	}
 	ScnCell* e = &t->cell[t->cell_n];
 	e->late = t->late || (kind == SCN_UNKNOWN && t->stage);
 	e->base = e->late ? t->base[i] : t->px[i];
-	for (int s = 0; s < 16; s++) e->c[s] = e->late ? t->top[i] : t->px[i];
+	const u32 c = e->late ? t->top[i] : t->px[i];
+	for (int s = 0; s < 16; s++) e->c[s] = c;
 	e->unknown = kind == SCN_UNKNOWN ? 0xFFFFu : 0;
 	e->held = (t->st[i] & SCN_HELD) != 0;
 	t->px[i] = (u32) t->cell_n++;
@@ -11309,7 +11348,7 @@ static void scn_paint_px(ScnTarget* t, int x, int y, u32 mask, ScnPaint c)
 	const int right = kind == SCN_ONE && *st == SCN_ONE && t->stage && t->px[i] == scn_ground && c.a == 255 && !t->late;
 	ScnCell* e = scn_cell(t, i);
 	if (e == NULL) return;
-	if (!c.solid) { e->unknown |= (u16) mask; e->held = 0; }
+	if (!c.solid) { e->unknown |= (u16) mask; e->held = 0; t->gaps = 1; }
 	else if (c.a == 255)
 	{
 		if (!e->late) e->unknown &= (u16) ~mask;
@@ -11318,10 +11357,12 @@ static void scn_paint_px(ScnTarget* t, int x, int y, u32 mask, ScnPaint c)
 	else
 	{
 		if (!e->late && (e->unknown & mask)) e->held = 0;
+		u32 from = 0, to = scn_over(0, c.p, c.a);   // most sub-pixels are like their neighbour
 		for (u32 m = mask; m != 0; m &= m - 1)
 		{
-			const int s = __builtin_ctz(m);
-			e->c[s] = scn_over(e->c[s], c.p, c.a);
+			u32* d = &e->c[__builtin_ctz(m)];
+			if (*d != from) { from = *d; to = scn_over(from, c.p, c.a); }
+			*d = to;
 		}
 	}
 	*st = SCN_CELL;
@@ -11616,16 +11657,23 @@ static void scn_merge(void)
 	const int late = t->late;
 	t->late = 0;   // the bitmap is ground (scn_break came before it)
 	for (int y = s->box[1]; y < s->box[3]; y++)
-		for (int x = s->box[0]; x < s->box[2]; x++)
+		for (int x = s->box[0], x1; x < s->box[2]; x = x1)
 		{
 			const size_t i = (size_t) y * s->w + x;
 			const int kind = s->st[i] & SCN_KIND;
+			x1 = x + 1;
+			if (kind == SCN_ONE)   // a run of one colour
+				while (x1 < s->box[2] && s->st[i + (x1 - x)] == s->st[i] && s->px[i + (x1 - x)] == s->px[i]) x1++;
 			const ScnCell* e = kind == SCN_CELL ? &s->cell[s->px[i]] : NULL;
 			const u32 p = e != NULL ? scn_flat(e) : s->px[i];
 			ScnPaint c = { p, p >> 24, kind != SCN_UNKNOWN && (e == NULL || e->unknown == 0) };
 			if (c.solid && c.a == 0) continue;
-			scn_paint_run(t, x, x + 1, y, c);
-			if (c.solid && c.a == 255 && (s->st[i] & SCN_WRONG)) { t->st[i] |= SCN_WRONG; scn_wrong(t, x, x + 1, y); }
+			scn_paint_run(t, x, x1, y, c);
+			if (c.solid && c.a == 255 && (s->st[i] & SCN_WRONG))
+			{
+				for (int k = 0; k < x1 - x; k++) t->st[i + k] |= SCN_WRONG;
+				scn_wrong(t, x, x1, y);
+			}
 		}
 	t->late = late;
 	scn_box_add(t, s->box[0], s->box[1], s->box[2], s->box[3]);
@@ -11701,17 +11749,19 @@ static void scn_flush(WebGPURenderContext* ctx)
 		const size_t from = n;
 		size_t p = y == last + 1 ? a : b;
 		u8* st = t->st + (size_t) y * t->w;
+		u32 c2 = 0, o2 = 0, t2 = 0;
+		int next = -1;   // the pixel that c2, o2 and t2 are of
 		for (int x = t->wrong[y][0]; x < x1;)
 		{
 			if (!(st[x] & SCN_WRONG)) { x++; continue; }
 			const size_t i0 = (size_t) y * t->w;
-			u32 over, two, o2, t2;
-			const u32 c = scn_set_word(t, i0 + x, &over, &two);
+			u32 over = o2, two = t2;
+			const u32 c = x == next ? c2 : scn_set_word(t, i0 + x, &over, &two);
 			const int same = two || over == 0;   // the same for a run
 			held |= (over | two) != 0;
 			int e = x;
 			do st[e++] &= (u8) ~SCN_WRONG;
-			while (same && e < x1 && (st[e] & SCN_WRONG) && scn_set_word(t, i0 + e, &o2, &t2) == c && o2 == over && t2 == two);
+			while (same && e < x1 && (st[e] & SCN_WRONG) && (c2 = scn_set_word(t, i0 + (next = e), &o2, &t2)) == c && o2 == over && t2 == two);
 			const u32 at = (u32) x | (u32) y << 16;
 			while (p < b && (q[p][0] & 0xFFFFu) < (u32) x) p++;
 			u32 (*r)[4] = hqs_grow(q, &cap, n + 1, sizeof(*q));
@@ -11841,8 +11891,26 @@ static void scn_hold(WebGPURenderContext* ctx)
 	src.aspect = WGPUTextureAspect_All;
 	dst.texture = scn_held.t;
 	dst.aspect = WGPUTextureAspect_All;
-	const WGPUExtent3D extent = {(u32) t->w, (u32) t->h, 1};
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	int box[4] = { t->w, t->h, 0, 0 };   // of the pixels that are held
+	for (int y = t->box[1]; y < t->box[3]; y++)
+		for (int x = t->box[0]; x < t->box[2]; x++)
+		{
+			const size_t i = (size_t) y * t->w + x;
+			if ((t->st[i] & SCN_KIND) == SCN_CELL && t->cell[t->px[i]].unknown != 0) scn_lose(t, i, 1);   // set already
+			if ((t->st[i] & SCN_KIND) != SCN_UNKNOWN) continue;
+			if (t->stage && t->top[i] != 0) scn_lose(t, i, 1);   // the copy has it
+			t->st[i] = SCN_UNKNOWN | SCN_HELD;
+			if (x < box[0]) box[0] = x;
+			if (x >= box[2]) box[2] = x + 1;
+			if (y < box[1]) box[1] = y;
+			box[3] = y + 1;
+		}
+	if (box[2] > box[0])
+	{
+		src.origin = dst.origin = (WGPUOrigin3D){(u32) box[0], (u32) box[1], 0};
+		const WGPUExtent3D extent = {(u32) (box[2] - box[0]), (u32) (box[3] - box[1]), 1};
+		wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	}
 	if (view == NULL) render_webgpu_resume_pass(ctx);
 	else begin_group_pass_on(ctx, view, msaa, ds);
 	g_rp.pass = ctx->render_pass;
@@ -11854,13 +11922,6 @@ static void scn_hold(WebGPURenderContext* ctx)
 	hqm_bound = bound;
 	scn_held.level = scn_level;
 	scn_held.copies++;
-	for (size_t i = 0, n = (size_t) t->w * t->h; i < n; i++)
-	{
-		if ((t->st[i] & SCN_KIND) == SCN_CELL && t->cell[t->px[i]].unknown != 0) scn_lose(t, i, 1);   // set already
-		if ((t->st[i] & SCN_KIND) != SCN_UNKNOWN) continue;
-		if (t->stage && t->top[i] != 0) scn_lose(t, i, 1);   // the copy has it
-		t->st[i] = SCN_UNKNOWN | SCN_HELD;
-	}
 }
 
 // Is a part of the target cut off by a scissor?
@@ -11941,7 +12002,6 @@ static u32 scn_blend(int mode, u32 s, u32 d)
 static u32 scn_row_alpha(u32 s)
 {
 	const float mul = scn_how.mul, add = scn_how.add;
-	if (mul == 1.0f && add == 0.0f) return s;
 	u32 r = 0;
 	const float a = (float) (s >> 24);
 	const float to = add != 0.0f ? fminf(fmaxf(floorf(a * mul + add * 255.0f + 0.004f), 0.0f), 255.0f) : 0.0f;
@@ -11955,6 +12015,34 @@ static u32 scn_row_alpha(u32 s)
 	return r;
 }
 
+// Both for scn_lay, which meets the same few pairs of colours again and again.
+static struct { u32 s, d, r; } scn_met[256];
+static struct { u32 from, to; int whole; } scn_row_met;
+static void scn_lay_start(void)
+{
+	scn_row_met.whole = scn_how.mul == 1.0f && scn_how.add == 0.0f;
+	scn_row_met.from = 0;
+	scn_row_met.to = scn_row_alpha(0);
+	const u32 r = scn_blend(scn_how.mode, 0, 0);
+	for (int i = 0; i < 256; i++) { scn_met[i].s = scn_met[i].d = 0; scn_met[i].r = r; }
+}
+static inline u32 scn_layer_color(u32 s)
+{
+	if (scn_row_met.whole) return s;
+	if (s != scn_row_met.from) { scn_row_met.from = s; scn_row_met.to = scn_row_alpha(s); }
+	return scn_row_met.to;
+}
+static inline u32 scn_laid(u32 s, u32 d)
+{
+	const u32 h = (s * 0x9E3779B1u ^ d * 0x85EBCA6Bu) >> 24;
+	if (scn_met[h].s != s || scn_met[h].d != d)
+	{
+		scn_met[h].s = s; scn_met[h].d = d;
+		scn_met[h].r = scn_blend(scn_how.mode, s, d);
+	}
+	return scn_met[h].r;
+}
+
 // Lays the layer closed last over the open target, sub-pixel by sub-pixel.
 static void scn_lay(WebGPURenderContext* ctx)
 {
@@ -11965,7 +12053,7 @@ static void scn_lay(WebGPURenderContext* ctx)
 	const int dx = t->pad - l->pad;
 	const int box[4] = { scn_last[0] + dx, scn_last[1] + dx, scn_last[2] + dx, scn_last[3] + dx };
 	if (l->dead || scn_clipped(t) || !scn_mask(ctx, &mask)) { scn_forget(box); return; }
-	u32 s0 = 0, d0 = 0, r0 = scn_blend(scn_how.mode, 0, 0);
+	scn_lay_start();
 	for (int y = box[1] > 0 ? box[1] : 0; y < box[3] && y < t->h; y++)
 	{
 		int hit0 = t->w, hit1 = 0;
@@ -11983,17 +12071,16 @@ static void scn_lay(WebGPURenderContext* ctx)
 			hit1 = x + 1;
 			if (e == NULL && tk == SCN_ONE && m == 0xFFFFu && t->late)
 			{
-				const u32 s = scn_row_alpha(l->px[j]);
+				const u32 s = scn_layer_color(l->px[j]);
 				if (s >> 24 == 0 && scn_how.mode != 11) continue;
-				t->px[i] = scn_blend(scn_how.mode, s, t->px[i]);
-				t->top[i] = scn_how.mode <= 2 ? scn_blend(scn_how.mode, s, t->top[i]) : t->px[i];
+				t->px[i] = scn_laid(s, t->px[i]);
+				t->top[i] = scn_how.mode <= 2 ? scn_laid(s, t->top[i]) : t->px[i];
 				t->st[i] = SCN_ONE | SCN_WRONG;
 				continue;
 			}
 			if (e == NULL && tk == SCN_ONE && m == 0xFFFFu)
 			{
-				if (l->px[j] != s0 || t->px[i] != d0) { s0 = l->px[j]; d0 = t->px[i]; r0 = scn_blend(scn_how.mode, scn_row_alpha(s0), d0); }
-				t->px[i] = r0;
+				t->px[i] = scn_laid(scn_layer_color(l->px[j]), t->px[i]);
 				t->st[i] = SCN_ONE | SCN_WRONG;
 				continue;
 			}
@@ -12004,22 +12091,55 @@ static void scn_lay(WebGPURenderContext* ctx)
 				if (e != NULL && e->unknown != 0) { scn_lose(t, i, 1); continue; }
 				for (int k = 0; k < 16; k++)
 				{
-					const u32 s = scn_row_alpha(e != NULL ? e->c[k] : l->px[j]);
+					const u32 s = scn_layer_color(e != NULL ? e->c[k] : l->px[j]);
 					if (!(m >> k & 1u) || (s >> 24 == 0 && scn_how.mode != 11)) continue;
-					c->c[k] = scn_blend(scn_how.mode, s, scn_how.mode <= 2 ? c->c[k] : scn_over(c->base, c->c[k], c->c[k] >> 24));
+					c->c[k] = scn_laid(s, scn_how.mode <= 2 ? c->c[k] : scn_over(c->base, c->c[k], c->c[k] >> 24));
 				}
 				t->st[i] = SCN_CELL | SCN_WRONG;
 				continue;
 			}
+			const u32 one = e == NULL ? l->px[j] : 0;
+			u32 s0 = 0, d0 = 0, r0 = scn_laid(scn_layer_color(0), 0);   // the sub-pixel before
 			for (int k = 0; k < 16; k++)
-				if (m >> k & 1u) c->c[k] = scn_blend(scn_how.mode, scn_row_alpha(e != NULL ? e->c[k] : l->px[j]), c->c[k]);
+			{
+				if (!(m >> k & 1u)) continue;
+				const u32 s = e != NULL ? e->c[k] : one, d = c->c[k];
+				if (s != s0 || d != d0) { s0 = s; d0 = d; r0 = scn_laid(scn_layer_color(s), d); }
+				c->c[k] = r0;
+			}
 			if ((c->unknown | (e != NULL ? e->unknown : 0)) & m) c->held = 0;
 			c->unknown |= (u16) (e != NULL ? e->unknown & m : 0);
+			if (c->unknown != 0) t->gaps = 1;
 			t->st[i] = SCN_CELL | (c->unknown == 0 || c->held ? SCN_WRONG : 0);
 		}
 		if (hit1 > hit0) scn_wrong(t, hit0, hit1, y);
 	}
 	scn_box_add(t, box[0] > 0 ? box[0] : 0, box[1] > 0 ? box[1] : 0, box[2] < t->w ? box[2] : t->w, box[3] < t->h ? box[3] : t->h);
+}
+
+// Whether scn_lay will know every pixel that the layer closed last changes. Then
+// scn_flush sets them all, and the GPU need not lay the layer, nor copy what is below.
+// Real-time builds only: a graded one keeps the GPU's picture below the CPU's.
+static int scn_lay_known(const WebGPURenderContext* ctx)
+{
+	const ScnTarget* t = scn_top();
+	const ScnTarget* l = scn_level + 1 < SCN_LEVELS ? &scn_target[scn_level + 1] : NULL;
+	const HqmMask* mask;
+	if (HIGH_SCENE != 2 || !scn_last_ok || t == NULL || l == NULL || l->dead || t->mark || !scn_mask(ctx, &mask)) return 0;
+	if (!t->gaps && !l->gaps) return 1;
+	const int d = t->pad - l->pad;
+	const int x0 = scn_last[0] + d > 0 ? scn_last[0] + d : 0, x1 = scn_last[2] + d < t->w ? scn_last[2] + d : t->w;
+	const int y0 = scn_last[1] + d > 0 ? scn_last[1] + d : 0, y1 = scn_last[3] + d < t->h ? scn_last[3] + d : t->h;
+	for (int y = y0; y < y1; y++)
+		for (int x = x0; x < x1; x++)
+		{
+			const size_t i = (size_t) y * t->w + x, j = (size_t) (y - d) * l->w + (x - d);
+			const int lk = l->st[j] & SCN_KIND, tk = t->st[i] & SCN_KIND;
+			if (lk == SCN_ONE && l->px[j] == 0) continue;
+			if (lk == SCN_UNKNOWN || tk == SCN_UNKNOWN || (lk == SCN_CELL && l->cell[l->px[j]].unknown != 0)
+			    || (tk == SCN_CELL && t->cell[t->px[i]].unknown != 0)) return 0;
+		}
+	return 1;
 }
 
 // Around the draw of an object of n vertices at `offset`; `rec` is its record (rn = 0:
@@ -12115,7 +12235,7 @@ static void scn_pop(void)
 
 static void scn_frame(WebGPURenderContext* ctx)
 {
-	scn_ctx = ctx;
+	scn_ctx = scn_on() ? ctx : NULL;   // NULL: the draws and passes are not followed
 	scn_level = -1;
 	scn_cached = scn_last_ok = scn_own = 0;
 	scn_held.level = -1;
@@ -12344,17 +12464,6 @@ static int over_copy(WebGPURenderContext* ctx, WGPUTexture from, const int box[4
 	return 1;
 }
 
-static int over_on(void)
-{
-	static int on = -1;
-	if (on < 0)
-	{
-		const char* e = getenv("SWF_EXACT_BLEND");
-		on = !(e != NULL && e[0] == '0');
-	}
-	return on;
-}
-
 typedef struct
 {
 	WebGPURenderContext* ctx;
@@ -12412,7 +12521,7 @@ static void over_run(OverDraw* r, size_t a, size_t b, int see)
 static int over_draw(WebGPURenderContext* ctx, size_t offset, size_t n, u32 transform_id, u32 cxform_id)
 {
 	const int kind = g_over_kind == 1 && g_pass_view != NULL ? 3 : g_over_kind;
-	if (kind == 0 || !over_on() || ctx->mask_capture_depth > 0) return 0;
+	if (kind == 0 || !exact_blend_on() || ctx->mask_capture_depth > 0) return 0;
 	// An ALPHA child layer has a pipeline of its own (draw_pipeline).
 	if (ctx->child_layer_open > 0 && g_child_layer_mark[ctx->child_layer_open - 1]) return 0;
 	const WGPUTexture target = over_target(ctx);
@@ -15207,10 +15316,10 @@ void render_webgpu_ensure_filter_resources(WebGPURenderContext* ctx)
 // (0,0,0,0) and draws into with SrcAlpha/OneMinusSrcAlpha — so it comes out
 // PREMULTIPLIED, exactly ruffle's layer surface.
 
-// SCREEN cuts to a whole level, the blend unit rounds: graded builds use the shader,
-// real-time builds keep the blend unit, which needs no copy of the backdrop.
-#define SCREEN_SHADER EXACT_BLEND
-#define LAYER_SHADER (EXACT_BLEND || MSAA_SAMPLES == 1)   // LAYER, for the same reason
+// SCREEN cuts to a whole level, the blend unit rounds: exact blending uses the shader,
+// a run without it keeps the blend unit, which needs no copy of the backdrop.
+#define SCREEN_SHADER exact_blend_on()
+#define LAYER_SHADER (MSAA_SAMPLES == 1 || exact_blend_on())   // LAYER, for the same reason
 #define BLEND_TEXT 15   // not a mode of Flash: render_webgpu_end_text_layer
 static int blend_mode_is_trivial_layer(u8 m)
 {
@@ -15306,7 +15415,7 @@ static const char* blend_shader_wgsl_frag =
 	"  return " HQM_MIX("compose(s, d, %s)") ";\n"
 	"}\n";
 
-#if LAYER_SHADER
+#if EXACT_BLEND || MSAA_SAMPLES == 1
 // The groups in Flash's integers. A LAYER over what is below it: s + (d * (256 - a) >> 8),
 // so the backdrop is never rounded up (visual/blend_modes/layer_alpha, Flash golden:
 // fixed-function blending left up to 3 levels too much). An ALPHA or ERASE child
@@ -15365,18 +15474,21 @@ static const BlendShaderDef blend_shader_defs[] = {
 	{ 13, "fs_overlay",    "hard_mix(s, d, 2 * d.rgb <= vec3i(d.a))" },
 	{ 14, "fs_hardlight",  "hard_mix(s, d, 2 * s.rgb <= vec3i(s.a))" },
 	{ BLEND_TEXT, "fs_text", NULL },
-#if SCREEN_SHADER
-	{  4, "fs_screen",     "s.rgb * (d.a - d.rgb) + d.rgb * s.a" },
-#endif
-#if LAYER_SHADER
+#if EXACT_BLEND || MSAA_SAMPLES == 1
 	{  2, "fs_layer",      NULL },
 #endif
-#if EXACT_BLEND
+#if EXACT_BLEND   // blend_shader_wanted
+	{  4, "fs_screen",     "s.rgb * (d.a - d.rgb) + d.rgb * s.a" },
 	{ 11, "fs_alpha",      NULL },
 	{ 12, "fs_erase",      NULL },
 #endif
 };
 #define BLEND_SHADER_COUNT ((int)(sizeof(blend_shader_defs) / sizeof(blend_shader_defs[0])))
+static int blend_shader_wanted(int i)
+{
+	const u8 m = blend_shader_defs[i].mode;
+	return m == 2 ? LAYER_SHADER : (m != 4 && m != 11 && m != 12) || exact_blend_on();
+}
 
 static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 {
@@ -15520,18 +15632,18 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 		for (int i = 0; i < BLEND_SHADER_COUNT; i++)
 			cap += strlen(blend_shader_wgsl_frag) + strlen(blend_shader_defs[i].entry)
 			     + (blend_shader_defs[i].func ? strlen(blend_shader_defs[i].func) : 0) + 8;
-#if LAYER_SHADER
+#if EXACT_BLEND || MSAA_SAMPLES == 1
 		cap += strlen(blend_layer_wgsl_frag);
 #endif
 		cap += strlen(blend_text_wgsl_frag);
 		char* src = (char*) malloc(cap);
 		size_t len = (size_t) snprintf(src, cap, "%s%s", blend_shader_wgsl_head, blend_text_wgsl_frag);
 		for (int i = 0; i < BLEND_SHADER_COUNT; i++)
-			if (blend_shader_defs[i].func)
+			if (blend_shader_defs[i].func && blend_shader_wanted(i))
 				len += (size_t) snprintf(src + len, cap - len, blend_shader_wgsl_frag,
 					blend_shader_defs[i].entry, blend_shader_defs[i].func);
-#if LAYER_SHADER
-		len += (size_t) snprintf(src + len, cap - len, "%s", blend_layer_wgsl_frag);
+#if EXACT_BLEND || MSAA_SAMPLES == 1
+		if (LAYER_SHADER) len += (size_t) snprintf(src + len, cap - len, "%s", blend_layer_wgsl_frag);
 #endif
 
 		WGPUShaderModule sm = create_shader(ctx->device, src, "blend_shader");
@@ -15556,6 +15668,7 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 
 		for (int i = 0; i < BLEND_SHADER_COUNT; i++)
 		{
+			if (!blend_shader_wanted(i)) continue;
 			WGPUFragmentState fs = {0};
 			fs.module = sm;
 			fs.entryPoint = WGPU_LABEL(blend_shader_defs[i].entry);
@@ -15579,30 +15692,77 @@ static void render_webgpu_ensure_blend_resources(WebGPURenderContext* ctx)
 	}
 }
 
-// Snapshot the frame so far into filter_tex_b, the "parent" the complex blends
-// sample. MUST be called while the main pass is SUSPENDED — that is when the
-// MSAA resolve into surface_view/offscreen_view has already happened.
+// The px box of the target that the layer closed last can change; 0 = nothing.
+static int layer_box(const WebGPURenderContext* ctx, int box[4])
+{
+	const int w = (int) ctx->width, h = (int) ctx->height;
+	box[0] = box[1] = 0; box[2] = w; box[3] = h;
+	if (turned_layer_open()) return 1;
+	if (!g_ext.full)
+	{
+		if (g_ext.empty) return 0;
+		box[0] = (int) fmin(fmax(floor(g_ext.x0), 0.0), w); box[1] = (int) fmin(fmax(floor(g_ext.y0), 0.0), h);
+		box[2] = (int) fmin(fmax(ceil(g_ext.x1), box[0]), w); box[3] = (int) fmin(fmax(ceil(g_ext.y1), box[1]), h);
+	}
+#if SCN
+	else if (scn_last_ok)
+		for (int i = 0; i < 4; i++)
+			if (i < 2 ? scn_last[i] > box[i] : scn_last[i] < box[i]) box[i] = scn_last[i];
+#endif
+	return box[2] > box[0] && box[3] > box[1];
+}
+
+// Draws the full-screen quad of a composite inside the box only.
+static void draw_in_box(WebGPURenderContext* ctx, const int box[4])
+{
+	const int cut = box[0] > 0 || box[1] > 0 || box[2] < (int) ctx->width || box[3] < (int) ctx->height;
+	if (cut)
+	{
+#if SCN
+		scn_flush(ctx);   // the draw would do it, inside the box
+#endif
+		rp_scissor_own(ctx->render_pass, (u32) box[0], (u32) box[1], (u32) (box[2] - box[0]), (u32) (box[3] - box[1]));
+	}
+	wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
+	if (cut) rp_scissor_own(ctx->render_pass, 0, 0, (u32) ctx->width, (u32) ctx->height);
+}
+
+static void copy_box(WebGPURenderContext* ctx, WGPUTexture from, WGPUTexture to, const int box[4])
+{
+	WGPUTexelCopyTextureInfo src = {0}, dst = {0};
+	src.texture = from;
+	src.aspect = WGPUTextureAspect_All;
+	src.origin = (WGPUOrigin3D){(u32) box[0], (u32) box[1], 0};
+	dst.texture = to;
+	dst.aspect = WGPUTextureAspect_All;
+	dst.origin = src.origin;
+	const WGPUExtent3D extent = {(u32) (box[2] - box[0]), (u32) (box[3] - box[1]), 1};
+	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+}
+
+// The frame so far goes into filter_tex_b, the "parent" the complex blends sample,
+// but only when the layer is complete and its box known (backdrop_copy): the main
+// target does not change while the layer is open.
 void render_webgpu_capture_backdrop(WebGPURenderContext* ctx, u8 blend_mode)
 {
 	if (!ctx->renderer_ok) return;
 	if (!blend_mode_is_complex(blend_mode)) return;   // trivial modes blend in HW
 	if (ctx->main_color_texture == NULL) return;
 	render_webgpu_ensure_blend_resources(ctx);
+	g_backdrop_due = 1;
+}
 
-	WGPUTexelCopyTextureInfo src = {0};
-	src.texture = ctx->main_color_texture;
-	src.mipLevel = 0;
-	src.origin = (WGPUOrigin3D){0, 0, 0};
-	src.aspect = WGPUTextureAspect_All;
-
-	WGPUTexelCopyTextureInfo dst = {0};
-	dst.texture = ctx->filter_tex_b;
-	dst.mipLevel = 0;
-	dst.origin = (WGPUOrigin3D){0, 0, 0};
-	dst.aspect = WGPUTextureAspect_All;
-
-	WGPUExtent3D extent = {(u32)ctx->width, (u32)ctx->height, 1};
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+// Before the main pass goes on (render_webgpu_resume_pass).
+static void backdrop_copy(WebGPURenderContext* ctx)
+{
+	int box[4];
+	if (!g_backdrop_due || ctx->offscreen_depth != 0) return;
+	g_backdrop_due = 0;
+	if (ctx->main_color_texture == NULL || !layer_box(ctx, box)) return;
+#if SCN
+	if (scn_lay_known(ctx)) return;
+#endif
+	copy_box(ctx, ctx->main_color_texture, ctx->filter_tex_b, box);
 }
 
 // s27 w2-layer-alpha-group: Flash renders a blendMode = LAYER object as a
@@ -15679,6 +15839,17 @@ void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 
 	if (!ctx->renderer_ok) return;
 	render_webgpu_ensure_blend_resources(ctx);
 
+	int box[4];
+	if (!layer_box(ctx, box)) return;
+#if SCN
+	if (scn_lay_known(ctx))
+	{
+		scn_how.mode = blend_mode; scn_how.mul = group_alpha; scn_how.add = group_off;
+		scn_lay(ctx);
+		scn_last_ok = 0;
+		return;
+	}
+#endif
 	WGPUBindGroup bg = NULL;
 	WGPURenderPipeline pipeline = NULL;
 
@@ -15748,7 +15919,7 @@ void render_webgpu_composite_blend(WebGPURenderContext* ctx, u8 blend_mode, u32 
 	if (scn_last_ok) scn_last_ok = 2;
 	scn_how.mode = blend_mode; scn_how.mul = group_alpha; scn_how.add = group_off;
 #endif
-	wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
+	draw_in_box(ctx, box);
 
 	// Restore the normal pipeline + bind groups the display loop expects.
 	restore_draw_pipeline(ctx);
@@ -15936,7 +16107,7 @@ static WGPUTexture g_child_under_tex;
 static WGPUTextureView g_child_under_view;
 static WGPUDevice g_child_under_dev;
 static u32 g_child_under_w, g_child_under_h;
-static int child_under_copy(WebGPURenderContext* ctx)
+static int child_under_copy(WebGPURenderContext* ctx, const int box[4])
 {
 	const u32 w = (u32) ctx->width, h = (u32) ctx->height;
 	if (g_child_under_tex != NULL && (g_child_under_dev != ctx->device || g_child_under_w != w || g_child_under_h != h))
@@ -15962,13 +16133,7 @@ static int child_under_copy(WebGPURenderContext* ctx)
 		g_child_under_w = w;
 		g_child_under_h = h;
 	}
-	WGPUTexelCopyTextureInfo src = {0}, dst = {0};
-	src.texture = ctx->filter_tex_a;
-	src.aspect = WGPUTextureAspect_All;
-	dst.texture = g_child_under_tex;
-	dst.aspect = WGPUTextureAspect_All;
-	const WGPUExtent3D extent = {w, h, 1};
-	wgpuCommandEncoderCopyTextureToTexture(ctx->encoder, &src, &dst, &extent);
+	copy_box(ctx, ctx->filter_tex_a, g_child_under_tex, box);
 	return 1;
 }
 #endif
@@ -15976,7 +16141,6 @@ static int child_under_copy(WebGPURenderContext* ctx)
 int render_webgpu_begin_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 {
 	if (!ctx->renderer_ok || ctx->render_pass == NULL) return 0;
-	if (!EXACT_BLEND && blend_mode != 2 && blend_mode != 11 && blend_mode != 12) return 0;   // needs a copy of the group
 	if (blend_mode > 14) return 0;   // no pipeline: the tables end at HARDLIGHT
 	int level = ctx->child_layer_open;
 	// The open offscreen must be the outermost one or a child layer of ours:
@@ -15984,6 +16148,7 @@ int render_webgpu_begin_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	// is not on this stack.
 	if (level >= CHILD_LAYER_MAX || ctx->offscreen_depth != 1 + level
 	    || ctx->filter_pad != 0) return 0;
+	if (blend_mode != 2 && blend_mode != 11 && blend_mode != 12 && !exact_layer_room()) return 0;   // needs a copy of the group
 	if (!ensure_child_layer_resources(ctx, level)) return 0;
 	wgpuRenderPassEncoderEnd(ctx->render_pass);
 	wgpuRenderPassEncoderRelease(ctx->render_pass);
@@ -16014,8 +16179,13 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	int level = --ctx->child_layer_open;
 	render_webgpu_end_offscreen_pass(ctx);      // offscreen_depth -> parent; un-parks clip
 	child_layer_swap(ctx, level);
+	int box[4], drawn = layer_box(ctx, box), known = 0;
+#if SCN
+	known = drawn && scn_lay_known(ctx);
+#endif
 #if EXACT_BLEND
-	const int exact = child_under_copy(ctx);
+	const int exact = exact_blend_on(), copied = exact && drawn && !known && blend_mode != 8 && blend_mode != 9
+	                                             && child_under_copy(ctx, box);
 #endif
 
 	// Resume the parent offscreen (its colour AND its stencil: begin_offscreen
@@ -16045,6 +16215,14 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	rp_desc.colorAttachments = &color_att;
 	rp_desc.depthStencilAttachment = &ds_att;
 	ctx->render_pass = wgpuCommandEncoderBeginRenderPass(ctx->encoder, &rp_desc);
+#if SCN
+	if (known)
+	{
+		scn_how.mode = blend_mode; scn_how.mul = group_alpha; scn_how.add = group_off;
+		scn_lay(ctx);
+		scn_last_ok = 0;
+	}
+#endif
 
 	int k = blend_mode == 11 ? 0 : blend_mode == 12 ? 1 : 2;
 	WGPUBindGroupEntry e[3] = {0};
@@ -16071,8 +16249,8 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	bd.entries = e;
 #if EXACT_BLEND
 	WGPUBindGroupEntry x[4] = {0};   // blend_shader_wgsl's layout: the group as it was, the child
-	if (blend_mode == 8 || blend_mode == 9) pl = ctx->blend_layer_pipeline[blend_mode];   // the blend unit is exact
-	else if (exact && ctx->blend_shader_pipeline[blend_mode] != NULL)
+	if (exact && (blend_mode == 8 || blend_mode == 9)) pl = ctx->blend_layer_pipeline[blend_mode];   // the blend unit is exact
+	else if (copied && ctx->blend_shader_pipeline[blend_mode] != NULL)
 	{
 		x[0].binding = 0;
 		x[0].textureView = g_child_under_view;
@@ -16084,7 +16262,7 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 	}
 #endif
 	WGPUBindGroup bg = wgpuDeviceCreateBindGroup(ctx->device, &bd);
-	if (bg != NULL && pl != NULL)
+	if (bg != NULL && pl != NULL && drawn && !known)
 	{
 		wgpuRenderPassEncoderSetPipeline(ctx->render_pass, pl);
 		wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 0, bg, 0, NULL);
@@ -16094,7 +16272,7 @@ void render_webgpu_end_child_layer(WebGPURenderContext* ctx, u8 blend_mode)
 		if (scn_last_ok) scn_last_ok = 2;
 		scn_how.mode = blend_mode; scn_how.mul = group_alpha; scn_how.add = group_off;
 #endif
-		wgpuRenderPassEncoderDraw(ctx->render_pass, 6, 1, 0, 0);
+		draw_in_box(ctx, box);
 	}
 	if (bg != NULL) wgpuBindGroupRelease(bg);
 	restore_draw_pipeline(ctx);
@@ -16256,6 +16434,7 @@ void render_webgpu_resume_pass(WebGPURenderContext* ctx)
 {
 	if (!ctx->renderer_ok) return;
 	pad_finish(ctx);
+	backdrop_copy(ctx);
 	if (g_nested_filter_level >= 0)
 	{
 		struct WebGPUChildLayerSet* cs = &ctx->child_layers[g_nested_filter_level];

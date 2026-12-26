@@ -11,6 +11,14 @@
 // A page shows the switch by having an empty element with the id "swf-edges".
 var EDGES_DEFAULT = 'accurate';   // or 'fast': the only place that says it
 
+// Two more parts of Flash's drawing are in the build, for "Accurate" only and off:
+// SCENE_DEFAULT  the 16 sub-pixels of a pixel belong to the whole scene (HIGH_SCENE)
+// BLEND_DEFAULT  layers, SCREEN, colour transforms in Flash's whole levels (EXACT_BLEND)
+// '1' turns one on for every page. ?scene=0 or 1 and ?blend=0 or 1 in the address win,
+// for measuring; no control shows them, and they are not stored.
+var SCENE_DEFAULT = '0';
+var BLEND_DEFAULT = '0';
+
 (function() {
     var KEY = 'swfrecomp.edges';
     function known(v) { return v === 'fast' || v === 'accurate' ? v : null; }
@@ -20,13 +28,21 @@ var EDGES_DEFAULT = 'accurate';   // or 'fast': the only place that says it
     function stored() {
         try { return known(localStorage.getItem(KEY)); } catch (e) { return null; }
     }
+    function part(name, dflt) {
+        var v = null;
+        try { v = new URLSearchParams(location.search).get(name); } catch (e) {}
+        return edges !== 'accurate' ? '0' : v === '0' || v === '1' ? v : dflt;
+    }
     var edges = asked() || stored() || EDGES_DEFAULT;
+    var scene = part('scene', SCENE_DEFAULT), blend = part('blend', BLEND_DEFAULT);
     Module['edges'] = edges;
 
     var before = Module['preRun'] || [];
     if (typeof before === 'function') before = [before];
     Module['preRun'] = before.concat(function() {
         ENV['SWF_HIGH_SCAN'] = edges === 'accurate' ? '2' : '0';
+        ENV['SWF_HIGH_SCENE'] = scene;
+        ENV['SWF_EXACT_BLEND'] = blend;
     });
 
     var place = typeof document !== 'undefined' && document.getElementById('swf-edges');

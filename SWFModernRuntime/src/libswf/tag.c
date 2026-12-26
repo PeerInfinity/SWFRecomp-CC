@@ -5095,12 +5095,12 @@ static int cab_group_plain(const DisplayObject* dl, size_t max)
 static MovieClip* avm1_masker_for_entry(const DisplayObject* obj);
 static void cab_group_note(const DisplayObject* obj)
 {
-	if (!EXACT_BLEND || !obj->cache_as_bitmap || g_cab_group_n >= LGA_MAX) return;
+	if (!obj->cache_as_bitmap || !exact_blend_on() || g_cab_group_n >= LGA_MAX) return;
 	if (obj->blend_mode > 2 || obj->clip_depth > 0 || g_lga_block > 0 || obj->filter_chain != NULL || obj_filter_routed(obj)) return;
 	// The group is laid down outside the entry's own setMask and scrollRect.
 	Avm1ScrollRect sr;
 	if (avm1_scroll_rect_for_entry(obj, &sr) || avm1_masker_for_entry(obj) != NULL) return;
-	if (cab_group_plain(obj->sprite_display_list, obj->sprite_max_depth)) g_cab_group[g_cab_group_n++] = obj;
+	if (cab_group_plain(obj->sprite_display_list, obj->sprite_max_depth) && renderer_cab_group(context, obj->blend_mode == 2)) g_cab_group[g_cab_group_n++] = obj;
 }
 
 static int g_clip_mask_capture;
@@ -7220,7 +7220,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			// s25 w2: a LAYER nested in a filter/blend offscreen (where
 			// is_layered refuses) still isolates its subtree: one child layer
 			// in that offscreen, composited premultiplied-over.
-			// So does a blend mode in there (graded builds only, else begin refuses).
+			// So does a blend mode in there (exact_blend_on() only, else begin refuses).
 			if ((obj->blend_mode == 2 || lga_fold_group(obj) || lga_blend_groups(obj->blend_mode))
 			    && !obj_filter_routed(obj) && renderer_begin_child_layer(context, lga_group_mode(obj)))
 			{
@@ -20134,13 +20134,14 @@ void tagSetColorMatrixLive(SWFAppContext* app_context, size_t depth)
 }
 
 // The fold rounds the recoloured paint; Flash's filter runs in integers, by pairs of
-// pixels (flash_color_matrix.h; Flash Player 32, visual/filters/color_matrix). Graded
-// builds therefore run a folded matrix as the filter pass it is, wherever that keeps
+// pixels (flash_color_matrix.h; Flash Player 32, visual/filters/color_matrix). With
+// exact_blend_on() a folded matrix is therefore run as the filter pass it is, wherever that keeps
 // Flash's order: not for a sprite that has a colour transform of its own, which its
-// children carry. A real-time build keeps the fold: the pass costs a layer.
+// children carry. Otherwise the fold stays: the pass costs a layer.
 static void cm_unfold(DisplayObject* obj, int own_cxform)
 {
 #if EXACT_BLEND && !defined(NO_GRAPHICS)
+	if (!exact_blend_on()) return;
 	const int t = dictionary[obj->char_id].type;
 	if (own_cxform && t != CHAR_TYPE_SHAPE && t != CHAR_TYPE_MORPH_SHAPE) return;
 	obj->cxform_id = obj->cm_plain_cxform_id;

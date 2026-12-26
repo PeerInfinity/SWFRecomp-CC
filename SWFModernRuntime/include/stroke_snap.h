@@ -93,21 +93,27 @@ typedef struct StrokeSnapSrc {
 #endif
 #endif
 // HIGH_SCENE: whether the objects of a scene share the sub-pixels of HIGH_SCAN
-// (render_webgpu.c, scn_*), as in Flash. CPU work on every painted pixel, so it is off in
-// real-time builds: -DHIGH_SCENE=1 turns it on there. Nothing without HIGH_SCAN.
+// (render_webgpu.c, scn_*), as in Flash. 0 = not built in, 1 = on, 2 = built in, and on
+// only when SWF_HIGH_SCENE=1 at the start: CPU work on every painted pixel, so that is
+// what real-time builds with the scan have. Nothing without HIGH_SCAN.
 #ifndef HIGH_SCENE
 #ifdef OFFSCREEN_RENDER
 #define HIGH_SCENE 1
+#elif HIGH_SCAN
+#define HIGH_SCENE 2
 #else
 #define HIGH_SCENE 0
 #endif
 #endif
-// EXACT_BLEND: whether LOW blends translucent paint in Flash's integers
-// (render_webgpu.c, over_*). It copies the target before each such draw, so it is
-// off in real-time builds: -DEXACT_BLEND=1 turns it on there.
+// EXACT_BLEND: whether translucent paint and layers are blended in Flash's integers:
+// at LOW every translucent draw (render_webgpu.c, over_*), at every quality colour
+// transforms, LAYER, SCREEN, blend modes inside a layer and cached clips. It copies
+// what is below. Values as HIGH_SCENE's, the start setting is SWF_EXACT_BLEND.
 #ifndef EXACT_BLEND
 #ifdef OFFSCREEN_RENDER
 #define EXACT_BLEND 1
+#elif HIGH_SCAN
+#define EXACT_BLEND 2
 #else
 #define EXACT_BLEND 0
 #endif
@@ -129,6 +135,22 @@ static inline int edge_scan_on(void)
 	{
 		const char* e = getenv("SWF_HIGH_SCAN");
 		on = e == NULL || e[0] == '\0' || atoi(e) != 0;
+	}
+	return on;
+#else
+	return 0;
+#endif
+}
+// Whether this run blends exactly: see EXACT_BLEND. At 2 never without the scan ("Fast").
+static inline int exact_blend_on(void)
+{
+#if EXACT_BLEND
+	static int on = -1;
+	if (on < 0)
+	{
+		const char* e = getenv("SWF_EXACT_BLEND");
+		on = e != NULL && e[0] != '\0' ? atoi(e) != 0 : EXACT_BLEND == 1;
+		if (EXACT_BLEND == 2 && !edge_scan_on()) on = 0;
 	}
 	return on;
 #else

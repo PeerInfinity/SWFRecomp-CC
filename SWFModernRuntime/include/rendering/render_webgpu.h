@@ -479,6 +479,9 @@ int render_webgpu_high_scan(const WebGPURenderContext* context);
 int render_webgpu_high_glyphs(const WebGPURenderContext* context);
 // 1 = also, the objects of a scene share their sub-pixels (HIGH_SCENE, scn_*).
 int render_webgpu_high_scene(const WebGPURenderContext* context);
+// 1 = a cached clip goes through a layer of its own (EXACT_BLEND). Counts it.
+// layer: it is in mode LAYER, so that it goes through one either way.
+int render_webgpu_cab_group(WebGPURenderContext* context, int layer);
 // A text field's border as Flash strokes it: p = the 4 corners of its box in twips.
 void render_webgpu_draw_border(WebGPURenderContext* context, const float p[8], float r, float g, float b, float a, u32 transform_id, u32 cxform_id);
 void render_webgpu_high_text_clip(const WebGPURenderContext* context, double scale, double t, float* v, float* size);

@@ -62,8 +62,9 @@ cat > "${OUR}/index.html" <<HTML
 <html><head>
 <noscript><meta http-equiv="refresh" content="0;url=../../../demo.html?test=avm2/${NAME}&perfhud=1"></noscript>
 <script>
-var edges = new URLSearchParams(location.search).get('edges');   // the switch of edge_switch.js
-window.location.replace('../../../demo.html?test=avm2/${NAME}&perfhud=1' + (edges ? '&edges=' + encodeURIComponent(edges) : ''));
+var q = new URLSearchParams(location.search), keep = '';   // the settings of edge_switch.js
+['edges', 'scene', 'blend'].forEach(function(k) { if (q.get(k)) keep += '&' + k + '=' + encodeURIComponent(q.get(k)); });
+window.location.replace('../../../demo.html?test=avm2/${NAME}&perfhud=1' + keep);
 </script>
 </head><body>Redirecting...</body></html>
 HTML

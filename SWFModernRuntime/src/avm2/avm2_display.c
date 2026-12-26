@@ -24947,7 +24947,7 @@ static int avm2_cab_group(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayOb
 	    || ext->filter_count > 0 || ext->is_3d || ext->mask != NULL || ext->maskee != NULL || ext->sr_committed
 	    || g_avm2_mask_capture > 0 || g_avm2_filter_active || g_avm2_w3.on || g_avm2_flat_root != NULL) return 0;
 	return avm2_is_bitmap_cached(obj, ext) && avm2_cab_plain(ctx, ext)
-	    && renderer_blend_mode_is_layered(context, 2);
+	    && renderer_blend_mode_is_layered(context, 2) && renderer_cab_group(context, ext->blend_mode_id == 2);
 }
 
 // s29 w2-lowq-tsnap: the AVM2 twin of tag.c lowq_tsnap_delta (Flash LOW
@@ -25085,7 +25085,7 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 		if (avm2_render_blend_shader(ctx, obj, ext, parent_world, parent_alpha))
 			return;
 	}
-	if (EXACT_BLEND && avm2_cab_group(ctx, obj, ext))
+	if (exact_blend_on() && avm2_cab_group(ctx, obj, ext))
 	{
 		// Its bitmap, laid over the stage once; the alpha stays with the children.
 		renderer_suspend_pass(context);
@@ -25148,7 +25148,7 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 			// ALPHA / ERASE node inside a group, or a LAYER nested in a
 			// filter/blend offscreen, renders into its own child layer and
 			// composites once (alpha/erase.wgsl, or premultiplied over). So does
-			// any other mode in there (graded builds only, else begin refuses).
+			// any other mode in there (exact_blend_on() only, else begin refuses).
 			float lga = 1.0f, lga_o = 0.0f;
 			if (bm != 11 && bm != 12)
 			{
