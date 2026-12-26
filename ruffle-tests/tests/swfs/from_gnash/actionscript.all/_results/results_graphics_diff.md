@@ -1,7 +1,7 @@
 # Ruffle Test Results Diff
 
-**Previous:** `0d31a7b9474e` (2026-12-25T22:24:32.610975+00:00)
-**Current:** `e9ecbed1fbb6` (2026-12-25T23:49:17.383983+00:00)
+**Previous:** `e9ecbed1fbb6` (2026-12-25T23:49:17.383983+00:00)
+**Current:** `a9af2899bb52` (2026-12-26T00:41:20.667268+00:00)
 
 ## Summary
 
