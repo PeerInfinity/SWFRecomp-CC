@@ -25,6 +25,10 @@ is defined only when the child walk actually emitted a `movie_registry.c`;
 defining it for a childless build leaves `findMovieEntry` / `getMovieEntryAt`
 undefined at link.
 
+`replay_input.py <web dir> <test dir> <stage width> <stage height>` plays a fixture's `input.json`
+with real mouse events and compares the trace with `output.txt`. Use it after a change to mouse,
+button or clip events: no graded build compiles the browser's input path.
+
 ## Why it exists
 
 Neither existing path can do this on its own:
