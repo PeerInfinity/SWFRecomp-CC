@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-26 00:25 UTC
+**Date**: 2026-12-26 02:31 UTC
 
-**Git SHA**: `a9af2899bb`
+**Git SHA**: `ecd4d77315`
 
-**Run Duration**: 0m 33s
+**Run Duration**: 0m 34s
 
 ## Summary
 
@@ -23,27 +23,27 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `clip_action_no_key_code` | 1 | 0.9s |  |
-| 2 | `frame_label_count_oom` | 1 | 1.1s |  |
-| 3 | `frame_script_button_order` | 14 | 1.4s |  |
-| 4 | `frame_script_cleanup` | 30 | 1.8s |  |
-| 5 | `frame_script_cleanup2` | 32 | 2.2s |  |
-| 6 | `frame_script_cleanup3` | 30 | 1.8s |  |
-| 7 | `frame_script_cleanup_goto` | 30 | 1.6s |  |
-| 8 | `frame_script_cleanup_goto2` | 34 | 2.1s |  |
-| 9 | `frame_script_cleanup_register_before_super` | 19 | 1.3s |  |
-| 10 | `frame_script_cleanup_remove_readd` | 17 | 1.3s |  |
-| 11 | `frame_script_cleanup_replace_then_goto` | 15 | 1.4s |  |
+| 1 | `clip_action_no_key_code` | 1 | 1.1s |  |
+| 2 | `frame_label_count_oom` | 1 | 1.0s |  |
+| 3 | `frame_script_button_order` | 14 | 1.7s |  |
+| 4 | `frame_script_cleanup` | 30 | 1.4s |  |
+| 5 | `frame_script_cleanup2` | 32 | 2.4s |  |
+| 6 | `frame_script_cleanup3` | 30 | 2.0s |  |
+| 7 | `frame_script_cleanup_goto` | 30 | 2.0s |  |
+| 8 | `frame_script_cleanup_goto2` | 34 | 1.6s |  |
+| 9 | `frame_script_cleanup_register_before_super` | 19 | 1.4s |  |
+| 10 | `frame_script_cleanup_remove_readd` | 17 | 1.1s |  |
+| 11 | `frame_script_cleanup_replace_then_goto` | 15 | 1.6s |  |
 | 12 | `frame_script_construct` | 25 | 2.2s |  |
-| 13 | `missing_frame_scripts` | 22 | 1.5s |  |
+| 13 | `missing_frame_scripts` | 22 | 1.8s |  |
 | 14 | `scene_count_oom` | 1 | 1.1s |  |
-| 15 | `swf_9_event_goto_frame_script` | 5 | 1.5s |  |
-| 16 | `swf_9_frame_script_button_order` | 15 | 1.2s |  |
-| 17 | `swf_9_frame_script_cleanup_goto` | 30 | 1.6s |  |
-| 18 | `swf_9_frame_script_cleanup_goto2` | 34 | 2.1s |  |
-| 19 | `swf_9_frame_script_dynamic_goto` | 34 | 1.4s |  |
-| 20 | `swf_9_frame_script_dynamic_goto_2` | 33 | 1.9s |  |
-| 21 | `swf_9_frame_script_goto_later_clip` | 10 | 1.2s |  |
+| 15 | `swf_9_event_goto_frame_script` | 5 | 1.6s |  |
+| 16 | `swf_9_frame_script_button_order` | 15 | 1.7s |  |
+| 17 | `swf_9_frame_script_cleanup_goto` | 30 | 1.5s |  |
+| 18 | `swf_9_frame_script_cleanup_goto2` | 34 | 1.4s |  |
+| 19 | `swf_9_frame_script_dynamic_goto` | 34 | 1.1s |  |
+| 20 | `swf_9_frame_script_dynamic_goto_2` | 33 | 1.8s |  |
+| 21 | `swf_9_frame_script_goto_later_clip` | 10 | 1.3s |  |
 
 ## Near-Passing Tests
 
