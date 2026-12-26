@@ -51,7 +51,7 @@ python3 tools/flash-oracle/run_trace.py <test_dir> --diff            # vs <test_
 python3 tools/flash-oracle/run_trace.py <test_dir> -o flash.txt      # save
 python3 tools/flash-oracle/run_trace.py <test_dir> --windows --diff  # Windows projector
 python3 tools/flash-oracle/run_trace.py <test_dir> --type CD --type-after "before:"   # XTest typing (input.json fixtures)
-python3 tools/flash-oracle/run_trace.py <test_dir> --mouse --type-after "ready"       # replay input.json's left-button mouse events
+python3 tools/flash-oracle/run_trace.py <test_dir> --mouse --type-after "ready"       # replay input.json's mouse events (left button, wheel)
 python3 tools/flash-oracle/run_trace.py <test_dir> --wrapped         # exact num_frames cut (see limits)
 python3 tools/flash-oracle/run_trace.py <test_dir> --no-pin --diff   # direct WITHOUT the window pin (old behaviour)
 python3 tools/flash-oracle/run_trace.py <test_dir> --overrun 0       # hard cut at the cap (see "Run cap")

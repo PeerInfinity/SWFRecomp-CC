@@ -9,7 +9,8 @@
  * xgrab --mouse STEPS [delay_ms]: replay real mouse input on the stage (the
  * largest child window of the largest toplevel), delay_ms after each step
  * (default 250). STEPS is space-separated: "x,y" moves, "D" / "U" press and
- * release the left button. Used by run_trace.py --mouse.
+ * release the left button, "+" / "-" one notch of the wheel up / down. Used by
+ * run_trace.py --mouse.
  *
  * xgrab --resize WxH: give the largest child of the largest toplevel (the
  * projector's drawing area) this size by resizing the toplevel. Used by
@@ -92,6 +93,11 @@ int main(int argc, char **argv) {
         for (char *s = strtok(argv[2], " "); s; s = strtok(NULL, " "), steps++) {
             int x, y;
             if (*s == 'D' || *s == 'U') XTestFakeButtonEvent(d, 1, *s == 'D', 0);
+            else if ((*s == '+' || *s == '-') && s[1] == 0) {
+                /* X11: button 4 is the wheel up, 5 down */
+                XTestFakeButtonEvent(d, *s == '+' ? 4 : 5, True, 0);
+                XTestFakeButtonEvent(d, *s == '+' ? 4 : 5, False, 0);
+            }
             else if (sscanf(s, "%d,%d", &x, &y) == 2)
                 XTestFakeMotionEvent(d, -1, best_x + x, best_y + y, 0);
             XFlush(d); usleep(delay * 1000);

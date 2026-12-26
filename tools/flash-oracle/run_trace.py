@@ -69,11 +69,15 @@ def type_trigger(marker, text, delay_ms=150):
 
 
 def mouse_steps(test_dir):
-    """input.json's mouse events as xgrab --mouse steps (left button only)."""
+    """input.json's mouse events as xgrab --mouse steps (left button only; a MouseWheel is
+    ONE notch up or down, whatever its size: the player sets the delta)."""
     import json
     steps, at = [], None
     for ev in json.load(open(os.path.join(test_dir, "input.json"))):
         kind = ev["type"]
+        if kind == "MouseWheel":
+            steps.append("+" if ev["lines"] > 0 else "-")
+            continue
         if kind not in ("MouseMove", "MouseDown", "MouseUp"):
             if kind != "Wait":
                 raise SystemExit(f"--mouse cannot replay {kind}")
