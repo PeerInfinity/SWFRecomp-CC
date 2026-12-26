@@ -27651,6 +27651,8 @@ int clipIndexBegin(void)
 	return prev;
 }
 void clipIndexEnd(int prev) { g_ci_open = prev; }
+// The same number as long as nothing that a mouse walk asks could have changed; 0: unknown.
+u32 clipIndexGen(void) { return g_ci_open ? g_ci_gen : 0; }
 int clipIndexSuspend(void) { const int prev = g_ci_open; g_ci_open = 0; return prev; }
 void clipIndexResume(int prev)
 {
@@ -93627,6 +93629,57 @@ bool actionWaitForFrame2(SWFAppContext* app_context)
 // ===========================================================================
 
 
+static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, float* y2);
+#if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+// The box of a clip that only holds clips is made of theirs, up to BOX_NEST_MAX levels
+// down. One walk over all clips asks for each box once for every holder above it, so
+// the boxes are kept as long as the lookup index: no script runs meanwhile.
+#define BOX_NEST_MAX 8
+#define BOX_CUT 1000          // the limit cut the box: do not keep it
+static int g_box_nest = 0;    // holders the present box is inside
+static int g_box_levels = 0;  // levels of holders the last box went down
+static int mc_box_kept(MovieClip* mc, float* x1, float* y1, float* x2, float* y2)
+{
+	static struct { u32 gen; int levels, has; float b[4]; }* kept;
+	static int cap;
+	const u32 gen = clipIndexGen();
+	const int slot = mc->cache_slot - 1;
+	if (gen == 0 || slot < 0 || slot >= child_mc_count || child_mc_cache[slot] != mc)
+		return mc_get_pixel_aabb_ng(mc, x1, y1, x2, y2);
+	if (slot >= cap) {
+		const int n = child_mc_count * 2;
+		void* v = realloc(kept, (size_t) n * sizeof(*kept));
+		if (v == NULL) return mc_get_pixel_aabb_ng(mc, x1, y1, x2, y2);
+		kept = v;
+		memset(kept + cap, 0, (size_t) (n - cap) * sizeof(*kept));
+		cap = n;
+	}
+	if (kept[slot].gen == gen && g_box_nest + kept[slot].levels <= BOX_NEST_MAX) {
+		const int has = kept[slot].has;
+		const float* b = kept[slot].b;
+#ifdef SWF_MOUSE_PICK_VERIFY
+		float v[4];
+		if (mc_get_pixel_aabb_ng(mc, &v[0], &v[1], &v[2], &v[3]) != has || (has && memcmp(v, b, sizeof(v)) != 0)) {
+			fprintf(stderr, "mouse pick: box\n"); abort();
+		}
+#endif
+		if (has) { *x1 = b[0]; *y1 = b[1]; *x2 = b[2]; *y2 = b[3]; }
+		g_box_levels = kept[slot].levels;
+		return has;
+	}
+	const int has = mc_get_pixel_aabb_ng(mc, x1, y1, x2, y2);
+	if (g_box_levels < BOX_CUT) {
+		kept[slot].gen = gen;
+		kept[slot].levels = g_box_levels;
+		kept[slot].has = has;
+		if (has) { kept[slot].b[0] = *x1; kept[slot].b[1] = *y1; kept[slot].b[2] = *x2; kept[slot].b[3] = *y2; }
+	}
+	return has;
+}
+#else
+#define mc_box_kept mc_get_pixel_aabb_ng   // no holder asks for the box of another clip
+#endif
+
 // Compute pixel AABB for a dynamic MC using its drawing-API bounds.
 // Returns 1 if bounds are available, 0 if not.
 static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, float* y2)
@@ -93634,6 +93687,7 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 	if (mc == NULL) return 0;
 
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+	g_box_levels = 0;
 	// Browser-WASM: an unloadMovie'd clip has no clickable area (Flash empties
 	// it). Its lingering child shape-wrapper MCs keep stale bounds in
 	// child_mc_cache, so without this an unloaded clip (e.g. FUIComponent's
@@ -93811,9 +93865,10 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 		// CI modes (NO_GRAPHICS/OFFSCREEN) keep the original empty-return: there
 		// process_sprite_needs_init populates the MC's own sprite_display_list,
 		// so this fallback isn't needed and output stays byte-identical.
-		static int s_hit_aabb_depth = 0;
-		if (s_hit_aabb_depth < 8) {
-			s_hit_aabb_depth++;
+		if (g_box_nest >= BOX_NEST_MAX) g_box_levels = BOX_CUT;
+		else {
+			g_box_nest++;
+			int levels = 0;
 			float ux1 = 0, uy1 = 0, ux2 = 0, uy2 = 0;
 			int any = 0;
 			for (int ci = clipChildNext(mc, -1); ci >= 0; ci = clipChildNext(mc, ci)) {
@@ -93828,7 +93883,9 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 				if (child->unloaded || child->avm1_removed || child->pending_removal)
 					continue;
 				float cx1, cy1, cx2, cy2;
-				if (!mc_get_pixel_aabb_ng(child, &cx1, &cy1, &cx2, &cy2)) continue;
+				const int has = mc_box_kept(child, &cx1, &cy1, &cx2, &cy2);
+				if (g_box_levels > levels) levels = g_box_levels;
+				if (!has) continue;
 				if (!any) {
 					ux1 = cx1; uy1 = cy1; ux2 = cx2; uy2 = cy2; any = 1;
 				} else {
@@ -93838,7 +93895,8 @@ static int mc_get_pixel_aabb_ng(MovieClip* mc, float* x1, float* y1, float* x2, 
 					if (cy2 > uy2) uy2 = cy2;
 				}
 			}
-			s_hit_aabb_depth--;
+			g_box_nest--;
+			g_box_levels = levels + 1;
 			if (any) {
 				*x1 = ux1; *y1 = uy1; *x2 = ux2; *y2 = uy2;
 				return 1;
@@ -94808,9 +94866,36 @@ static int propsHaveButtonHandler(ASObject* props)
 		"onRollOut", "onRollOver", "onDragOut", "onDragOver", NULL
 	};
 	static const int lens[] = {7, 9, 16, 9, 10, 9, 10};
+	const int may = chainHasMouseNames(props, MOUSE_NAMES_BUTTON);
+#ifndef SWF_MOUSE_PICK_VERIFY
+	if (!may) return 0;
+#endif
 	for (int i = 0; handlers[i]; i++)
-		if (getPropertyWithPrototype(props, handlers[i], lens[i]) != NULL) return 1;
+		if (getPropertyWithPrototype(props, handlers[i], lens[i]) != NULL) {
+			if (!may) { fprintf(stderr, "mouse pick: %s missed\n", handlers[i]); abort(); }
+			return 1;
+		}
 	return 0;
+}
+
+// The answer for MovieClip.prototype, which every clip asks, serves as long as the
+// lookup index does: no script runs meanwhile.
+static int clipPrototypeHasButtonHandler(int version)
+{
+	static struct { const ASObject* proto; u32 gen; int version, has; } known[2];
+	ASObject* proto = getMovieClipPrototype(version);
+	if (proto == NULL) return 0;
+	const int k = version > 6;
+	if (g_ci_open && known[k].gen == g_ci_gen && known[k].proto == proto && known[k].version == g_swf_version) {
+#ifdef SWF_MOUSE_PICK_VERIFY
+		if (known[k].has != propsHaveButtonHandler(proto)) { fprintf(stderr, "mouse pick: prototype\n"); abort(); }
+#endif
+		return known[k].has;
+	}
+	const int has = propsHaveButtonHandler(proto);
+	known[k].proto = proto; known[k].version = g_swf_version; known[k].has = has;
+	known[k].gen = g_ci_open ? g_ci_gen : 0;
+	return has;
 }
 
 int actionMCHasButtonHandlers(MovieClip* mc)
@@ -94820,8 +94905,7 @@ int actionMCHasButtonHandlers(MovieClip* mc)
 	if (mc->dynamic_props != NULL && propsHaveButtonHandler((ASObject*) mc->dynamic_props)) return 1;
 	// A clip that no registered class owns has no __proto__ link of its own
 	// (mc_call_as2_handler_ng has the same fall-back).
-	ASObject* proto = getMovieClipPrototype(mc->swf_version ? mc->swf_version : g_swf_version);
-	return proto != NULL && propsHaveButtonHandler(proto);
+	return clipPrototypeHasButtonHandler(mc->swf_version ? mc->swf_version : g_swf_version);
 }
 
 // tag.c's button pick at a sprite with button handlers: 1 = the sprite takes the
@@ -94965,9 +95049,12 @@ void actionDispatchMCRoll(SWFAppContext* app_context, int leave)
 		if (mc_removed_during_pick_ng(mc)) continue;
 
 		const int roll_candidate = ng_roll_pick_candidate(mc);
+		// Of a clip without handlers only its note changes: when the mouse leaves it
+		// in the one pass, when the mouse comes to it in the other.
+		if (!roll_candidate && !mc->is_button_mc && mc->mc_mouse_inside != leave) continue;
 		float x1, y1, x2, y2;
 		// A clip without handlers of its own keeps the box.
-		if (!roll_candidate && !mc->is_button_mc && !mc_get_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2))
+		if (!roll_candidate && !mc->is_button_mc && !mc_box_kept(mc, &x1, &y1, &x2, &y2))
 			continue;
 
 		// Skip this MC if a button-mode ancestor is currently catching the
@@ -95051,8 +95138,16 @@ int actionMouseMethodClip(int i, MovieClip** out, size_t* seq)
 }
 
 // No test for own properties: MovieClip.prototype may hold the method.
+// Most clips have none: actionMayHaveMouseMethod says so without a search.
+int actionMayHaveMouseMethod(MovieClip* mc)
+{
+	return chainHasMouseNames((ASObject*) mc->dynamic_props, MOUSE_NAMES_CLIP)
+	    || chainHasMouseNames(getMovieClipPrototype(mc->swf_version ? mc->swf_version : g_swf_version), MOUSE_NAMES_CLIP);
+}
+
 void actionCallMouseMethod(SWFAppContext* app_context, MovieClip* mc, u32 flag)
 {
+	if (!actionMayHaveMouseMethod(mc)) return;
 	if (flag & CLIP_EVENT_MOUSE_MOVE) mc_call_as2_handler_ng(app_context, mc, "onMouseMove", 11, NULL, 0);
 	else if (flag & CLIP_EVENT_MOUSE_DOWN) mc_call_as2_handler_ng(app_context, mc, "onMouseDown", 11, NULL, 0);
 	else mc_call_as2_handler_ng(app_context, mc, "onMouseUp", 9, NULL, 0);

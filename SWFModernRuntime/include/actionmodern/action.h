@@ -358,6 +358,7 @@ extern u32 g_clip_links_gen;
 int clipIndexBegin(void);
 void clipIndexEnd(int prev);
 int clipIndexSuspend(void);
+u32 clipIndexGen(void);
 void clipIndexResume(int prev);
 MovieClip* clipIndexOfEntry(const DisplayObject* e);
 size_t clipIndexNamedEntry(const DisplayObject* dl, size_t from, size_t max, const char* name, int exact);

@@ -286,8 +286,10 @@ int actionStaticTextRows(SWFAppContext* app_context, const Character* ch, int hi
 // s25 prototype: number of LAYER (blend mode 2) groups currently being drawn
 // into an offscreen; Alpha/Erase are only honoured when > 0.
 static int g_layer_group_depth = 0;
+#ifndef NO_GRAPHICS
 static void group_in(int cached) { g_layer_group_depth++; renderer_group_ground(1, cached); }
 static void group_out(void) { g_layer_group_depth--; renderer_group_ground(-1, 0); }
+#endif
 
 // --- Per-frame-walk MovieClip resolution cache -----------------------------
 // The hot per-frame tree walks (advance_sprite_children_only,
@@ -13478,6 +13480,61 @@ static DisplayObject* btn_content_dobj(const MovieClip* mc)
 	return (DisplayObject*)(mc->display_obj != NULL ? mc->display_obj : mc->loaded_dl_shell);
 }
 
+// What the walk of ng_update_button_states_in_dl can find in a list: the button, and in the
+// pick the clip that takes the mouse. A named sprite whose clip the walk would make or
+// connect counts as both. Without either the walk does nothing.
+enum { BTN_LIST_BUTTON = 1, BTN_LIST_TAKER = 2 };
+static int btn_list_has(DisplayObject* dl, size_t dl_max, MovieClip* parent_mc, int nest)
+{
+	extern int actionMCHasButtonHandlers(MovieClip* mc);
+	if (nest > 64) return BTN_LIST_BUTTON | BTN_LIST_TAKER;
+	int has = 0;
+	for (size_t i = dl_max; i >= 1; i--)
+	{
+		DisplayObject* obj = &dl[i];
+		if (obj->char_id == 0) continue;
+		const CharacterType type = dictionary[obj->char_id].type;
+		if (type == CHAR_TYPE_BUTTON) return BTN_LIST_BUTTON | BTN_LIST_TAKER;
+		if (type != CHAR_TYPE_SPRITE || obj->attach_registration) continue;
+		if (obj->sprite_display_list == NULL || obj->sprite_max_depth == 0) continue;
+		MovieClip* mc = NULL;
+		if (obj->instance_name != NULL)
+		{
+			mc = tag_cached_walk_mc(obj, parent_mc, 0);
+			if (mc == NULL || mc->display_obj == NULL) return BTN_LIST_BUTTON | BTN_LIST_TAKER;
+			if (!(has & BTN_LIST_TAKER) && (tagHasMouseClipEvents(obj) || actionMCHasButtonHandlers(mc)))
+				has |= BTN_LIST_TAKER;
+		}
+		has |= btn_list_has(obj->sprite_display_list, obj->sprite_max_depth, mc ? mc : parent_mc, nest + 1);
+		if (has & BTN_LIST_BUTTON) return has;
+	}
+	return has;
+}
+
+// The answer for the clip at `slot`, which the phases of one pick share while no script runs.
+static int btn_list_has_for(int slot, DisplayObject* d, MovieClip* mc)
+{
+	extern int child_mc_count;
+	static struct { u32 gen; const DisplayObject* dl; int has; }* known;
+	static int cap;
+	if (slot >= cap)
+	{
+		void* v = realloc(known, (size_t) child_mc_count * 2 * sizeof(*known));
+		if (v == NULL) return BTN_LIST_BUTTON | BTN_LIST_TAKER;
+		known = v;
+		memset(known + cap, 0, (size_t) (child_mc_count * 2 - cap) * sizeof(*known));
+		cap = child_mc_count * 2;
+	}
+	const u32 gen = clipIndexGen();
+	if (gen == 0 || known[slot].gen != gen || known[slot].dl != d->sprite_display_list)
+	{
+		known[slot].has = btn_list_has(d->sprite_display_list, d->sprite_max_depth, mc, 0);
+		known[slot].gen = gen;
+		known[slot].dl = d->sprite_display_list;
+	}
+	return known[slot].has;
+}
+
 static void ng_update_button_states_attached(SWFAppContext* app_context, int* found_hover)
 {
 	extern MovieClip* child_mc_cache[];
@@ -13510,6 +13567,8 @@ static void ng_update_button_states_attached(SWFAppContext* app_context, int* fo
 		for (MovieClip* a = mc->parent; a != NULL && a != &root_movieclip; a = a->parent)
 			if (!a->visible) { hidden_anc = 1; break; }
 		if (hidden_anc) continue;
+		if (!(btn_list_has_for(i, d, mc)
+		      & (g_btn_phase == BTN_PHASE_PICK ? BTN_LIST_BUTTON | BTN_LIST_TAKER : BTN_LIST_BUTTON))) continue;
 		// World transform of this attached clip (mirror render_attached_child).
 		float mc_xform[16];
 		btn_attached_world_xform(app_context, mc, mc_xform);
@@ -15009,6 +15068,16 @@ static int clip_flag_entry_cmp(const void* a, const void* b)
 static void clip_event_flag_add_methods(ClipFlagList* out)
 {
 	extern int actionMouseMethodClip(int i, MovieClip** mc, size_t* seq);
+	extern int actionMayHaveMouseMethod(MovieClip* mc);
+	// Without a handler to run, none can be made meanwhile.
+	int any = out->n > 0;
+	for (int i = -1; i < child_mc_count && !any; i++)
+	{
+		MovieClip* mc;
+		size_t seq;
+		any = actionMouseMethodClip(i, &mc, &seq) && actionMayHaveMouseMethod(mc);
+	}
+	if (!any) return;
 	const size_t cap = out->n + (size_t) child_mc_count + 1;
 	ClipFlagEntry* nv = realloc(out->v, cap * sizeof(ClipFlagEntry));
 	if (nv == NULL) return;
@@ -15019,7 +15088,20 @@ static void clip_event_flag_add_methods(ClipFlagList* out)
 		ClipFlagEntry e = { NULL, NULL, 0, 0, 1 };
 		if (actionMouseMethodClip(i, &e.mc, &e.place_seq)) out->v[out->n++] = e;
 	}
-	qsort(out->v, out->n, sizeof(ClipFlagEntry), clip_flag_entry_cmp);
+	// Clips mostly stand in the table by age, oldest first.
+	size_t k = 1;
+	while (k < out->n && clip_flag_entry_cmp(&out->v[k - 1], &out->v[k]) > 0) k++;
+	if (k < out->n)
+	{
+		qsort(out->v, out->n, sizeof(ClipFlagEntry), clip_flag_entry_cmp);
+		return;
+	}
+	for (size_t a = 0, b = out->n; a + 1 < b; a++)
+	{
+		const ClipFlagEntry e = out->v[a];
+		out->v[a] = out->v[--b];
+		out->v[b] = e;
+	}
 }
 
 void dispatch_clip_event_flag(SWFAppContext* app_context, uint32_t flag)

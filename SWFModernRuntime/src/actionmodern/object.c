@@ -566,6 +566,7 @@ ASObject* allocObject(SWFAppContext* app_context, u32 initial_capacity)
 	// Initialize native type (NATIVE_NONE = pure ActionScript object)
 	obj->native_type = NATIVE_NONE;
 	obj->lazy_props_defined = 0;
+	obj->mouse_names = 0;
 
 	// Allocate property array
 	if (initial_capacity > 0)
@@ -920,6 +921,7 @@ ActionVar* getPropertyHashed(ASObject* obj, const char* name, u32 name_length, u
  *
  * This implements proper prototype-based inheritance for ActionScript.
  */
+static u8 mouse_name_group(u32 qhash);
 ActionVar* getPropertyWithPrototype(ASObject* obj, const char* name, u32 name_length)
 {
 	if (obj == NULL || name == NULL)
@@ -983,6 +985,42 @@ ActionVar* getPropertyWithPrototype(ASObject* obj, const char* name, u32 name_le
 	}
 
 	return NULL;  // Property not found in entire prototype chain
+}
+
+// The group a new property belongs to, by the hash that every lookup compares first:
+// names that match in any SWF version have the same one.
+static u8 mouse_name_group(u32 qhash)
+{
+	static const char* const names[] = {
+		"onPress", "onRelease", "onReleaseOutside", "onRollOver", "onRollOut", "onDragOver", "onDragOut",
+		"onMouseMove", "onMouseDown", "onMouseUp"
+	};
+	enum { N = sizeof(names) / sizeof(names[0]) };
+	static u32 hashes[N];
+	if (hashes[0] == 0)
+		for (int i = N - 1; i >= 0; i--) hashes[i] = name_fold_hash(names[i], (u32) strlen(names[i]));
+	for (int i = 0; i < N; i++)
+		if (hashes[i] == qhash) return i < 7 ? MOUSE_NAMES_BUTTON : MOUSE_NAMES_CLIP;
+	return qhash == proto_name_hash() ? MOUSE_NAMES_PROTO : 0;
+}
+
+// The walk of getPropertyWithPrototype. A chain that it would halt on answers 1, so
+// that the lookup itself runs into it. Goes on past a hidden __proto__: 1 is no promise.
+int chainHasMouseNamesAbove(ASObject* obj, u8 group)
+{
+	const u32 proto_h = proto_name_hash();
+	ASObject* o = obj;
+	for (int depth = 1; o != NULL; depth++)
+	{
+		if (o->num_live > 16384 || (o->num_live > 0 && o->properties == NULL)) return 0;
+		if ((o->mouse_names & group) || depth >= 256) return 1;
+		if (!(o->mouse_names & MOUSE_NAMES_PROTO)) return 0;
+		const u32 ps = findPropertySlot(o, "__proto__", 9, proto_h);
+		if (ps == PROP_HASH_EMPTY) return 0;
+		o = resolveProtoVar(&o->properties[ps].value);
+		if (o == obj) return 1;
+	}
+	return 0;
 }
 
 /**
@@ -1154,6 +1192,8 @@ void setProperty(SWFAppContext* app_context, ASObject* obj, const char* name, u3
 	// Placed clips look for an inherited onConstruct only once one exists.
 	if (name_length == 11 && strncasecmp(name, "onConstruct", 11) == 0)
 		g_onconstruct_defined = 1;
+
+	obj->mouse_names |= mouse_name_group(qhash);
 
 	// Add new property
 #ifdef SWF_PROP_HOLES_VERIFY

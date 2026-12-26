@@ -102,6 +102,9 @@ typedef struct ASObject
 	// members on this object: at most once per object, whatever the class
 	// (action.c lazyProtoDefine; avm1/lazy_prototype_shared).
 	u8 lazy_props_defined;
+	// Groups of names (MOUSE_NAMES_*) of which the object was ever given one: set by
+	// setProperty, never cleared. See chainHasMouseNames.
+	u8 mouse_names;
 
 	// --- Memory-reclamation instrumentation (Stage 0 of
 	// SWFRecomp-CC-history:SWFRecompDocs/plans/memory-reclamation-plan.md). Also the sweep
@@ -265,6 +268,18 @@ ActionVar* getPropertyHashed(ASObject* obj, const char* name, u32 name_length, u
 // Get property by name with prototype chain traversal (returns NULL if not found)
 // Walks up the __proto__ chain to find inherited properties
 ActionVar* getPropertyWithPrototype(ASObject* obj, const char* name, u32 name_length);
+
+// The mouse asks every clip of a movie for its handlers, and most have none.
+#define MOUSE_NAMES_BUTTON 1   // onPress, onRelease, onReleaseOutside, onRollOver, onRollOut, onDragOver, onDragOut
+#define MOUSE_NAMES_CLIP   2   // onMouseMove, onMouseDown, onMouseUp
+#define MOUSE_NAMES_PROTO  4   // __proto__
+// 0: getPropertyWithPrototype finds none of the group's names. 1: ask it.
+int chainHasMouseNamesAbove(ASObject* obj, u8 group);
+static inline int chainHasMouseNames(ASObject* obj, u8 group)
+{
+	if (obj == NULL || (obj->mouse_names & (group | MOUSE_NAMES_PROTO)) == 0) return 0;
+	return (obj->mouse_names & group) != 0 || chainHasMouseNamesAbove(obj, group);
+}
 
 // Find property struct with prototype chain traversal (returns ASProperty* or NULL)
 // Unlike getPropertyWithPrototype which returns just the value, this returns the full
