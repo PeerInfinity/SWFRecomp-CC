@@ -1,14 +1,14 @@
 num_ticks = 1
 
 # Which pixels share one sum of 16 sub-pixels at HIGH, see create_test_swf.py. Golden = Flash
-# Player 32, run_image.py, draw(). On the screen the edges in the last row are one level lower.
-# The outliers are measured: about 20 pixels in which the rim of a gradient meets two other
+# Player 32's stage with the movie as the player's ROOT (s34; before, draw() under a version 13 root).
+# The outliers are measured: about 15 pixels in which the rim of a gradient meets two other
 # edges (up to 15 levels; the renderer does not know a gradient's colour there). The rest of what
-# differs, 1,670 channels in the gradient cells, is one level. Before s33 w4-scene-subpixels:
+# differs, 1,686 channels in the gradient cells, is one level. Before s33 w4-scene-subpixels:
 # 45,884 channels off, up to 51 levels.
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 50
+max_outliers = 44
 
 [player_options]
 with_renderer = { optional = false }

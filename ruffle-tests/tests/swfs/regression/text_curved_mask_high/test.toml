@@ -1,9 +1,9 @@
-# Left: translucent paint one level off (50,915 channels), and mask edges.
+# Left: translucent paint one level off (50,915 channels), and 3 px of the mask's edge (s34: curve steps; 111 channels before).
 num_ticks = 1
 
 [image_comparisons.output]
 tolerance = 1
-max_outliers = 111
+max_outliers = 9
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

@@ -6722,37 +6722,35 @@ static double lqs_bend(double ax, double ay)
 	return fabs(floor(ax * 0.5)) + fabs(floor(ay * 0.5));
 }
 
-// Rounded down, without a call: v is far inside the range of an s64.
-static inline double lqs_down(double v)
-{
-	const double q = (double) (s64) v;
-	return q > v ? q - 1.0 : q;
-}
-
-// lqs_bent's steps in 16.16: a point and its speed per unit of t; each step adds speed x dt,
-// and every product is cut DOWN to 1/65536. dt is finer than that (24 bits or more; with 16
-// or 20 the pictures get worse) and cut as well, so a curve that would reach a row exactly
-// falls short of it and takes one step more. Fitted on the disc and the thick curve of
-// regression/avm1_child_shapes_high; held out: avm1_morph_masks_high, avm1_morph_shapes_*,
-// text_curved_mask_high, avm1_draw_text.
+// lqs_bent's steps in fixed point. Flash keeps a point in 16.16 and its step in 8.24:
+//     dt = 1 / (2 h) cut to 2^-24,  dt2 = dt x dt rounded to 2^-24,
+//     step = 2 (c - p0) dt,  step += 2 (p0 - 2 c + p1) dt2 after each step,
+//     point += step, the step cut DOWN to 2^-16.
+// The cuts decide on which side of a row a curve lands that would reach it exactly (h = 60:
+// just short of it, one step more; h = 64: 1 / 128 is exact, on it). Nothing is relative to
+// the picture, so a curve is the same wherever it lies. Fitted on three captures at HIGH
+// (regression/avm1_curve_steps_v08_high, avm1_circle_steps_v08_high, avm1_many_curves_high).
+// Held out, and exact as well: avm1_many_curves_low, avm1_mask_edges_high, avm1_thick_stroke,
+// avm1_stroke_turned_curves, avm1_morph_masks_high.
 static void lqs_bent_fixed(double x0, double y0, double cx, double cy, double ex, double ey, int w)
 {
 	const int end = (int) ceil(ey < lqs_y1 ? ey : (double) lqs_y1);
-	const double ONE = 65536.0, by = ey - y0;
-	const double dt = lqs_down(1073741824.0 / (2.0 * by)) / 1073741824.0;
-	double vx = 2.0 * (cx - x0) * ONE, vy = 2.0 * (cy - y0) * ONE;   // speeds and steps in 1/65536
-	const double ax = lqs_down(2.0 * (ex - 2.0 * cx + x0) * ONE * dt), ay = lqs_down(2.0 * (ey - 2.0 * cy + y0) * ONE * dt);
+	const double ONE = 65536.0;
+	const int n = (int) (2.0 * (ey - y0));
+	if (n < 1) return;
+	const s64 dt = 16777216 / n, dt2 = (dt * dt + 8388608) >> 24;
+	s64 vx = (s64) (2.0 * (cx - x0)) * dt, vy = (s64) (2.0 * (cy - y0)) * dt;
+	const s64 ax = (s64) (2.0 * (ex - 2.0 * cx + x0)) * dt2, ay = (s64) (2.0 * (ey - 2.0 * cy + y0)) * dt2;
 	double xa = x0, ya = y0, xb = x0, yb = y0, sl = 0.0;
 	int i = 0;
-	const int n = (int) (2.0 * by) + 2;
 	for (int r = (int) ceil(y0); r < end; r++)
 	{
 		if (yb < r)
 		{
 			xa = xb; ya = yb;
-			for (; yb < r && i < n; i++)
+			for (; yb < r && i < n + 2; i++)
 			{
-				xb += lqs_down(vx * dt) / ONE; yb += lqs_down(vy * dt) / ONE;
+				xb += (double) (vx >> 8) / ONE; yb += (double) (vy >> 8) / ONE;
 				vx += ax; vy += ay;
 			}
 			sl = yb > ya ? lqs_fix((xb - xa) / (yb - ya)) : 0.0;

@@ -1,11 +1,11 @@
 num_ticks = 2
 
 [image_comparisons.output]
-# Golden: Flash Player 32 (Linux, direct_shot.py), 2026-12-25. The budget is the distance on that day,
-# in every channel that differs: edges of curves and strokes, a few levels; one mitre. It was 7,167 before
+# Golden: Flash Player 32 (Linux, direct_shot.py), 2026-12-25. The budget is what is left since s34
+# (curve steps; 324 before), in every channel that differs: edges of strokes; one mitre. It was 7,167 before
 # a pixel was added up once for the whole scene (s33). Lower it when it gets closer.
 tolerance = 0
-max_outliers = 324
+max_outliers = 111
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

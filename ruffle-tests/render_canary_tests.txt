@@ -1200,3 +1200,10 @@ regression/avm2_text_zones_big                         # 66 channels off by 1   
 # s33: the vertex buffer grows inside a frame; exact, known by construction.
 # tier=1
 regression/scan_vertices_grow                       # five frames, HIGH               5 cmp
+# s34 w1-curve-steps: the steps of curves, 16.16 up to root version 12, float from 13 on. Exact.
+# tier=1
+regression/avm1_curve_steps_v08_high                # 16 curves, 16 offsets, HIGH  1 cmp
+regression/avm1_curve_steps_v13_high                # the same, version 13         1 cmp
+regression/avm1_circle_steps_v08_high               # circles, HIGH                1 cmp
+regression/avm1_many_curves_high                    # 240 curves, HIGH             1 cmp
+regression/avm1_many_curves_low                     # the same, LOW                1 cmp

@@ -1,14 +1,10 @@
-# Flash Player 32 (Linux) at quality high. Left over: the steps of curves (circles), not the masks. See regression/README.md.
+# Flash Player 32 (Linux) at quality high. Exact since s34 (the steps of curves, render_webgpu.c lqs_bent_fixed). See regression/README.md.
 num_ticks = 2
 
 # s33: the picture is Flash's stage with the movie as the player's ROOT (SWFRecomp-CC-history:SWFRecompDocs/plans/
 # session33-fanout-reports/wave-6-captures/root_goldens/); the draw() capture before it had a version 13 root (root_version.h).
-[[image_comparisons.output.checks]]
-tolerance = 3
-max_outliers = 1133
-
-[[image_comparisons.output.checks]]
-tolerance = 64
+[image_comparisons.output]
+tolerance = 0
 max_outliers = 0
 
 [player_options]

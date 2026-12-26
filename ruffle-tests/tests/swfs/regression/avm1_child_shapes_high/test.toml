@@ -1,10 +1,10 @@
 num_ticks = 12
 
 [image_comparisons.output]
-# Golden: Flash Player 32 (Linux, direct_shot.py). The budget is the distance on 2026-12-25; both
-# halves are equally far off (curves and text). Lower it when they get closer.
+# Golden: Flash Player 32 (Linux, direct_shot.py). Since s34 (curve steps) only single
+# levels are left, 8 channels.
 tolerance = 2
-max_outliers = 30
+max_outliers = 0
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }
