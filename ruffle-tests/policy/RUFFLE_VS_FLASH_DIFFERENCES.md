@@ -2794,3 +2794,12 @@ This corrects two points of the entry on alignment zones above ("12 or less"; th
 - **Evidence (FP32, Linux; the movie played as the root):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/pre-launch-oracles/text_ties/`; for LOW `session30-fanout-reports/pre-launch-oracles/sprite_with_frames/lnx.low.png` and `session27-fanout-reports/golden-provenance/` (`acid-text`, `acid-chars`). Rows: `regression/avm1_text_ties_v9`, `avm1_text_ties_v10`, `avm2_text_ties`, `avm1_text_same_fonts`, `avm2_text_same_fonts`, `avm2_text_clip`.
 - **Not matched:** the first glyph of `from_shumway/acid/acid-text-x` (100 px, "pixel") stands on a third of a pixel, not on a whole one.
 - **Decision:** match Flash.
+
+## s34 Three pictures of text that were not Flash's (s34 coordinator, 2026-12-25)
+
+`from_shumway/acid/acid-text` (18,522 channels off), `from_shumway/acid/acid-chars` (3,024) and `visual/fonts/duplicate_font` (8,070): Flash Player 32 on Linux and on Windows
+give the same picture at LOW, and the upstream golden is another one, so `ruffle-tests/flash_fixes/` replaces it.
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/goldens/`.
+
+Prune criterion for each: the upstream golden equals the capture.
+**Decision:** match Flash.

@@ -2341,5 +2341,38 @@
   "reason": "In 364,500 channels the upstream golden is one level below Flash (179 where Flash has 180, 217 where it has 218).",
   "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s33 A cached clip under a colour transform, one level",
   "added": "2026-12-25"
+ },
+ {
+  "test": "from_shumway/acid/acid-text",
+  "file": "output.expected.png",
+  "upstream_sha256": "ae36cbd44ef0779966d64206bb0f5e654b6a5dbf08d62d1191a9fc90333a34a1",
+  "fix": "from_shumway/acid/acid-text/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/goldens/acid-text.lnx.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/goldens/acid-text.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output. 18,522 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s34 Three pictures of text that were not Flash's",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "from_shumway/acid/acid-chars",
+  "file": "output.expected.png",
+  "upstream_sha256": "e48a8e4f43e2e68d038e8df619a4d59f160275d666e3d65a1169e7d82c240616",
+  "fix": "from_shumway/acid/acid-chars/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/goldens/acid-chars.lnx.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/goldens/acid-chars.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output. 3,024 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s34 Three pictures of text that were not Flash's",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "visual/fonts/duplicate_font",
+  "file": "output.expected.png",
+  "upstream_sha256": "69f77cf765cab4eef59228a2ef4e9679e81ee7e44856e371f549753af9f047f0",
+  "fix": "visual/fonts/duplicate_font/output.expected.png",
+  "kind": "image",
+  "evidence": "Flash Player 32 captures SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/goldens/duplicate_font.lnx.png (Linux) and SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/goldens/duplicate_font.win.png (Windows), identical, quality=low",
+  "reason": "The upstream golden is not Flash Player 32 output. 8,070 channels differ from the captures.",
+  "rvf": "RUFFLE_VS_FLASH_DIFFERENCES.md: s34 Three pictures of text that were not Flash's",
+  "added": "2026-12-25"
  }
 ]

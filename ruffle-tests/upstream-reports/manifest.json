@@ -1,6 +1,6 @@
 {
  "_doc": "Written by scripts/generate_upstream_reports.py; read by ruffle-tests/apply_flash_fixes.py --check. source: flash_fixes (a fixes.json test), no swap (FP32-disproved image golden without a swap), not reproducible (FP32 nondeterministic).",
- "fixes_entries": 213,
+ "fixes_entries": 216,
  "reports": [
   {
    "test": "avm1/asnative_instrument",
@@ -851,6 +851,14 @@
    "fixes_entries": 1
   },
   {
+   "test": "from_shumway/acid/acid-chars",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/acid/acid-chars.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "from_shumway/acid/acid-color",
    "source": "flash_fixes",
    "kind": "image",
@@ -904,6 +912,14 @@
    "kind": "image",
    "strength": "image",
    "report": "from_shumway/acid/acid-large.md",
+   "fixes_entries": 1
+  },
+  {
+   "test": "from_shumway/acid/acid-text",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "from_shumway/acid/acid-text.md",
    "fixes_entries": 1
   },
   {
@@ -1387,6 +1403,14 @@
    "fixes_entries": 2
   },
   {
+   "test": "visual/fonts/duplicate_font",
+   "source": "flash_fixes",
+   "kind": "image",
+   "strength": "image",
+   "report": "visual/fonts/duplicate_font.md",
+   "fixes_entries": 1
+  },
+  {
    "test": "visual/fonts/font_lookup_as3",
    "source": "flash_fixes",
    "kind": "image/toml",
@@ -1515,27 +1539,11 @@
    "fixes_entries": 1
   },
   {
-   "test": "from_shumway/acid/acid-chars",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/acid/acid-chars.md",
-   "fixes_entries": 0
-  },
-  {
    "test": "from_shumway/acid/acid-color-0",
    "source": "no swap",
    "kind": "image",
    "strength": "image",
    "report": "from_shumway/acid/acid-color-0.md",
-   "fixes_entries": 0
-  },
-  {
-   "test": "from_shumway/acid/acid-text",
-   "source": "no swap",
-   "kind": "image",
-   "strength": "image",
-   "report": "from_shumway/acid/acid-text.md",
    "fixes_entries": 0
   },
   {

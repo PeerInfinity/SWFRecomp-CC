@@ -2,7 +2,7 @@
 
 Where a real Flash Player 32 capture disagrees with one of Ruffle's test goldens, this directory holds a report on it: the upstream test in `ruffle-rs/ruffle`, Ruffle's golden, the FP32 capture, the diff, and how the capture was made. **Nothing has been filed upstream yet.** The reports are held for the maintainer to file in person, rather than having an automated session open issues on `ruffle-rs/ruffle`.
 
-**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 2 that Ruffle already knows about. The other 191 are not worth filing one by one: 90 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 101 are pixel goldens, judged separately.
+**For a Ruffle developer, the short version:** 3 clear finding with nothing found upstream, and 2 that Ruffle already knows about. The other 192 are not worth filing one by one: 90 come from the capture host or are trivial (time zone, file I/O, the debug player, trailing spaces, a Ruffle-only debug hook), and 102 are pixel goldens, judged separately.
 
 ## The findings
 
@@ -23,16 +23,16 @@ Upstream status comes from a keyword search of Ruffle's issues and PRs and a sca
 ## The rest, by kind
 
 - **Host-dependent or trivial** (90): the difference comes from the capture host (time zone, file I/O, the debug player), a test-harness convention, or is one character. Each row in the table below says which.
-- **Image** (101): pixel goldens that FP32 renders differently. They are judged separately from trace output.
+- **Image** (102): pixel goldens that FP32 renders differently. They are judged separately from trace output.
 
 ## What is counted
 
-**196 reports:**
-- 189 tests with a `flash_fixes` correction (213 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
-- 5 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
+**197 reports:**
+- 192 tests with a `flash_fixes` correction (216 `fixes.json` entries; a test with several corrected files has one report), see [`../flash_fixes/README.md`](../flash_fixes/README.md);
+- 3 image rows whose golden FP32 disproves but which have no swap (our output is not FP32 either);
 - 2 rows reported as not reproducible (FP32 for-in order is nondeterministic).
 
-By kind: config 30, image 101, image/toml 8, input 2, nondeterministic 2, toml/trace 5, trace 48. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden. `input` means it is to `input.json`: the recording got other events.
+By kind: config 30, image 102, image/toml 8, input 2, nondeterministic 2, toml/trace 5, trace 48. `config` means the correction is to `test.toml` (time zone, capture instant, or warnings), not to the golden. `input` means it is to `input.json`: the recording got other events.
 
 Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle's golden to be right about ([`../policy/B1_RVF_AUDIT.md`](../policy/B1_RVF_AUDIT.md)).
 
@@ -148,6 +148,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_shumway/acid/acid-bitmap-draw_quality_low` | image | image | flash_fixes ×1 | 66,861 ch over tol 5 (max Δ 149) |  | [report](from_shumway/acid/acid-bitmap-draw_quality_low.md) |
 | `from_shumway/acid/acid-bitmap-fill` | image/toml | strong | flash_fixes ×2 | 49,166 ch over tol 12 (max Δ 154); test.toml +6 / −14 lines |  | [report](from_shumway/acid/acid-bitmap-fill.md) |
 | `from_shumway/acid/acid-blend` | image | image | flash_fixes ×1 | 10,161 ch over tol 11 (max Δ 255) |  | [report](from_shumway/acid/acid-blend.md) |
+| `from_shumway/acid/acid-chars` | image | image | flash_fixes ×1 | 3,024 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-chars.md) |
 | `from_shumway/acid/acid-color` | image | image | flash_fixes ×2 | 675 ch over tol 3 (max Δ 6); 2 ch over tol 3 (max Δ 4) |  | [report](from_shumway/acid/acid-color.md) |
 | `from_shumway/acid/acid-filter` | image | image | flash_fixes ×1 | 536 ch over tol 4 (max Δ 255) |  | [report](from_shumway/acid/acid-filter.md) |
 | `from_shumway/acid/acid-gradient` | image | image | flash_fixes ×1 | 75,465 ch over tol 1 (max Δ 172) |  | [report](from_shumway/acid/acid-gradient.md) |
@@ -155,6 +156,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `from_shumway/acid/acid-gradient-1` | image | image | flash_fixes ×1 | 384 ch over tol 1 (max Δ 255) |  | [report](from_shumway/acid/acid-gradient-1.md) |
 | `from_shumway/acid/acid-gradient-2` | image | image | flash_fixes ×1 | 3,002 ch over tol 1 (max Δ 255) |  | [report](from_shumway/acid/acid-gradient-2.md) |
 | `from_shumway/acid/acid-large` | image | image | flash_fixes ×1 | 178,720 ch over tol 11 (max Δ 115) |  | [report](from_shumway/acid/acid-large.md) |
+| `from_shumway/acid/acid-text` | image | image | flash_fixes ×1 | 18,522 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-text.md) |
 | `from_shumway/acid/acid-text-6` | image | image | flash_fixes ×1 | 13,110 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-text-6.md) |
 | `from_shumway/acid/acid-text-escape` | image | image | flash_fixes ×1 | 13,844 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-text-escape.md) |
 | `from_shumway/acid/acid-text-x` | image | image | flash_fixes ×1 | 21,534 ch over tol 0 (max Δ 255) |  | [report](from_shumway/acid/acid-text-x.md) |
@@ -215,6 +217,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `visual/filters/glow_with_alpha_strength` | image | image | flash_fixes ×1 | 67,343 ch over tol 4 (max Δ 254) |  | [report](visual/filters/glow_with_alpha_strength.md) |
 | `visual/filters/glow_without_composite_source` | image | image | flash_fixes ×1 | 30,907 ch over tol 3 (max Δ 255) |  | [report](visual/filters/glow_without_composite_source.md) |
 | `visual/fonts/device-font` | image/toml | host-dependent or trivial (device text: Flash's picture on a Linux host with free fonts, which `test.toml` names) | flash_fixes ×2 | 10,611 ch over tol 0 (max Δ 255); test.toml +7 / −0 lines |  | [report](visual/fonts/device-font.md) |
+| `visual/fonts/duplicate_font` | image | image | flash_fixes ×1 | 8,070 ch over tol 0 (max Δ 255) |  | [report](visual/fonts/duplicate_font.md) |
 | `visual/fonts/font_lookup_as3` | image/toml | host-dependent or trivial (device text: Flash's picture on a Linux host with free fonts, which `test.toml` names) | flash_fixes ×2 | 65,163 ch over tol 1 (max Δ 255); test.toml +53 / −2 lines |  | [report](visual/fonts/font_lookup_as3.md) |
 | `visual/fonts/glyph` | image | image | flash_fixes ×1 | 1,656 ch over tol 0 (max Δ 255) |  | [report](visual/fonts/glyph.md) |
 | `visual/opaque_background` | image | image | flash_fixes ×1 | 6,248 ch over tol 1 (max Δ 255) |  | [report](visual/opaque_background.md) |
@@ -231,9 +234,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 | `visual/simple_shapes/scroll_rect_mask` | image | image | flash_fixes ×1 | 11,612 ch over tol 0 (max Δ 255) |  | [report](visual/simple_shapes/scroll_rect_mask.md) |
 | `visual/simple_shapes/strokes/scale` | image | image | flash_fixes ×1 | 10,767 ch over tol 5 (max Δ 192) |  | [report](visual/simple_shapes/strokes/scale.md) |
 | `visual/simple_shapes/text_field_mask` | image | image | flash_fixes ×1 | 2,378 ch over tol 0 (max Δ 255) |  | [report](visual/simple_shapes/text_field_mask.md) |
-| `from_shumway/acid/acid-chars` | image | image | no swap | 3,024 ch over tol 0 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-chars.md) |
 | `from_shumway/acid/acid-color-0` | image | image | no swap | 26,477 ch over tol 3 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-color-0.md) |
-| `from_shumway/acid/acid-text` | image | image | no swap | 18,522 ch over tol 0 (max Δ 255); no swap |  | [report](from_shumway/acid/acid-text.md) |
 | `visual/drawing_api/fills_and_lines` | image | image | no swap | 36,155 ch over tol 2 (max Δ 255); no swap |  | [report](visual/drawing_api/fills_and_lines.md) |
 | `visual/video/colorconversion/h263` | image | image | no swap | 563,018 ch over tol 0 (max Δ 8); no swap |  | [report](visual/video/colorconversion/h263.md) |
 | `avm2/bom` | nondeterministic | host-dependent or trivial (FP32 `for-in` order is nondeterministic) | not reproducible | FP32 for-in order is nondeterministic; golden = one order |  | [report](avm2/bom.md) |
@@ -241,7 +242,7 @@ Excluded: entries that the Flash Player 32 audit of the policy docs found Ruffle
 
 ## Every `flash_fixes` entry
 
-All 213 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
+All 216 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, with their report.
 
 | # | test | file | kind | added | report |
 |---:|---|---|---|---|---|
@@ -458,3 +459,6 @@ All 213 [`fixes.json`](../flash_fixes/fixes.json) entries, in manifest order, wi
 | 211 | `from_gnash/misc-ming.all/DefineTextTest` | `input.json` | input | 2026-12-25 | [report](from_gnash/misc-ming.all/DefineTextTest.md) |
 | 212 | `visual/filters/blur_scales_with_screen` | `output.expected.png` | image | 2026-12-25 | [report](visual/filters/blur_scales_with_screen.md) |
 | 213 | `visual/cache_as_bitmap/color_transform` | `output.expected.png` | image | 2026-12-25 | [report](visual/cache_as_bitmap/color_transform.md) |
+| 214 | `from_shumway/acid/acid-text` | `output.expected.png` | image | 2026-12-25 | [report](from_shumway/acid/acid-text.md) |
+| 215 | `from_shumway/acid/acid-chars` | `output.expected.png` | image | 2026-12-25 | [report](from_shumway/acid/acid-chars.md) |
+| 216 | `visual/fonts/duplicate_font` | `output.expected.png` | image | 2026-12-25 | [report](visual/fonts/duplicate_font.md) |
