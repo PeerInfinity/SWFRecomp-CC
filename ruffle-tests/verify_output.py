@@ -4095,6 +4095,7 @@ def compile_wasm(test_dir, num_frames, build_dir):
         "src/libswf/tag_stubs.c",
         "src/libswf/shape_hit_test.c",
         "src/actionmodern/avm1_filter_kernels.c",   # AVM1 applyFilter (s27)
+        "src/avm2/avm2_cpu_raster.c",               # AVM1 draw() (s26)
     ]
 
     # AVM2 (AS3) test — same trigger and same module tree as compile_native.

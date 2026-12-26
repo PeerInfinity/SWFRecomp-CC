@@ -558,6 +558,35 @@ static int ng_wrapLeavesStale(void)
 	return 0;
 }
 
+#if defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)
+// The browser's wheel events, kept until the next tick. Each is played on its own
+// through the function graded builds call.
+#define LIVE_WHEEL_CAP 64
+static int g_live_wheel[LIVE_WHEEL_CAP];
+static int g_live_wheel_count;
+
+// A wheel event (render_webgpu.c on_wheel); `lines` is 0 while a touchpad has not moved
+// a whole line. Returns 1 if the movie uses it: the page then does not scroll.
+int liveWheelEvent(SWFAppContext* app_context, int lines)
+{
+	extern int actionWantsMouseWheel(SWFAppContext*);
+	if (lines != 0)
+	{
+		if (g_live_wheel_count < LIVE_WHEEL_CAP) g_live_wheel[g_live_wheel_count++] = lines;
+		else g_live_wheel[LIVE_WHEEL_CAP - 1] += lines;
+	}
+	return actionWantsMouseWheel(app_context);
+}
+
+static void live_wheel_play(SWFAppContext* app_context)
+{
+	extern void actionDispatchMouseWheel(SWFAppContext*, int lines);
+	for (int i = 0; i < g_live_wheel_count; i++)
+		actionDispatchMouseWheel(app_context, g_live_wheel[i]);
+	g_live_wheel_count = 0;
+}
+#endif
+
 void tagMain(SWFAppContext* app_context)
 {
 	frame_func* frame_funcs = app_context->frame_funcs;
@@ -939,6 +968,10 @@ void tagMain(SWFAppContext* app_context)
 				tagMouseRoll(app_context, 1, 0);             // release, then what is under the mouse
 				actionResetHighlightForEvent(2);             // 2=left_up
 			}
+
+#ifdef __EMSCRIPTEN__
+			live_wheel_play(app_context);
+#endif
 
 			// --- Keyboard ---
 			// Detect key down/up transitions by comparing current keys.down[] to

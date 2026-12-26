@@ -12123,6 +12123,13 @@ int avm2_text_mouse_wheel(Avm2Context* ctx, Avm2Object* obj, int32_t delta_lines
 	return 1;
 }
 
+// Does a wheel event over the field scroll it, in one direction at least?
+int avm2_text_wheel_scrolls(Avm2Context* ctx, Avm2Object* obj)
+{
+	Avm2EditTextExt* et = edittext_of(ctx, obj);
+	return et != NULL && et->mouse_wheel_enabled && et_maxscroll(ctx, et) > 1;
+}
+
 void avm2_text_input_control(Avm2Context* ctx, Avm2Object* focus,
                              const char* ctrl, const char* clipboard)
 {

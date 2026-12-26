@@ -2286,6 +2286,172 @@ static EM_BOOL on_mouse_up(int type, const EmscriptenMouseEvent* evt, void* ud) 
 	return EM_TRUE;
 }
 
+// A button that went down on the canvas belongs to the movie until it is let go,
+// wherever that is: the plug-in captured the mouse. The canvas hears nothing beyond its
+// edge, so the window listens too. Three layers call the handlers above:
+//   mouse_event    any event of the movie's, and what is held
+//   on_canvas_*    the canvas's listeners
+//   on_page_*      the window's, before the canvas's (capture phase): only while held
+// Bits are those of MouseEvent.buttons.
+static unsigned g_mouse_held;           // went down on the canvas, not let go yet
+static unsigned g_mouse_let_go;         // let go for the movie, before the browser said so
+static EmscriptenMouseEvent g_mouse_last;
+static int g_mouse_page_type;           // the event the window's listener has handled, 0 = none
+static EmscriptenMouseEvent g_mouse_page;
+
+static unsigned mouse_button_bit(unsigned button)
+{
+	return button == 0 ? 1u : button == 1 ? 4u : button == 2 ? 2u : 0u;
+}
+
+static void mouse_event(int type, const EmscriptenMouseEvent* evt);
+
+// Let go of `buttons` where the mouse was last seen: no mouseup will come, or has not.
+static void mouse_let_go(unsigned buttons)
+{
+	for (unsigned button = 0; button < 3; button++)
+	{
+		if (!(buttons & g_mouse_held & mouse_button_bit(button))) continue;
+		EmscriptenMouseEvent up = g_mouse_last;
+		up.button = (unsigned short) button;
+		mouse_event(EMSCRIPTEN_EVENT_MOUSEUP, &up);
+	}
+}
+
+static void mouse_event(int type, const EmscriptenMouseEvent* evt)
+{
+	const unsigned bit = mouse_button_bit(evt->button);
+	// A mouseup can be lost: to another window, a menu, a dialogue. The next event says
+	// which buttons are down.
+	if (type == EMSCRIPTEN_EVENT_MOUSEDOWN) mouse_let_go(~(unsigned) evt->buttons | bit);
+	g_mouse_last = *evt;
+	if (type == EMSCRIPTEN_EVENT_MOUSEMOVE)
+	{
+		on_mouse_move(type, evt, NULL);
+		mouse_let_go(~(unsigned) evt->buttons);
+		g_mouse_let_go &= evt->buttons;
+	}
+	else if (type == EMSCRIPTEN_EVENT_MOUSEDOWN)
+	{
+		g_mouse_held |= bit;
+		g_mouse_let_go &= ~bit;
+		on_mouse_down(type, evt, NULL);
+	}
+	else
+	{
+		const int told = (g_mouse_let_go & bit) != 0;
+		g_mouse_held &= ~bit;
+		g_mouse_let_go &= ~bit;
+		if (!told) on_mouse_up(type, evt, NULL);
+	}
+}
+
+static EM_BOOL on_canvas_mouse(int type, const EmscriptenMouseEvent* evt, void* ud)
+{
+	(void)ud;
+	// The time alone does not tell two events apart: several can carry the same one.
+	const EmscriptenMouseEvent* p = &g_mouse_page;
+	const int heard = g_mouse_page_type == type && p->timestamp == evt->timestamp && p->button == evt->button
+	                  && p->clientX == evt->clientX && p->clientY == evt->clientY;
+	g_mouse_page_type = 0;
+	if (!heard) mouse_event(type, evt);
+	return EM_TRUE;
+}
+
+static EM_BOOL on_page_mouse(int type, const EmscriptenMouseEvent* evt, void* ud)
+{
+	(void)ud;
+	if (g_mouse_held)
+	{
+		g_mouse_page_type = type;
+		g_mouse_page = *evt;
+		mouse_event(type, evt);
+	}
+	return EM_FALSE;   // the page's own business goes on
+}
+
+// The wheel. Flash's `delta` is in lines, up is positive; on Windows a notch is the
+// "lines to scroll" of the mouse settings, 3 by default. A browser makes 100 CSS pixels
+// of those 3 lines, or says 3 lines (Firefox). A touchpad sends less than a line at a
+// time: the rest is kept for the next event.
+//
+// The page scrolls unless the movie uses the wheel: a listener that would hear this
+// event, or a text field under the mouse that has more lines than it shows. With Ctrl
+// (also a pinch on a touchpad) it is the browser's zoom, never the movie's.
+extern int liveWheelEvent(SWFAppContext* app_context, int lines);
+#ifdef SWF_AVM2
+extern int avm2_input_inject_wheel(SWFAppContext* app_context, int lines);
+#endif
+
+static EM_BOOL on_wheel(int type, const EmscriptenWheelEvent* evt, void* ud)
+{
+	(void)type; (void)ud;
+	static double rest;
+	if (g_mouse_app_context == NULL || evt->mouse.ctrlKey || evt->deltaY == 0.0) return EM_FALSE;
+	// The wheel acts on what is under the mouse, which can be new after a scroll.
+	if (evt->mouse.clientX != g_mouse_last.clientX || evt->mouse.clientY != g_mouse_last.clientY)
+		mouse_event(EMSCRIPTEN_EVENT_MOUSEMOVE, &evt->mouse);
+	const double lines = -evt->deltaY * (evt->deltaMode == DOM_DELTA_PIXEL ? 0.03
+	                                   : evt->deltaMode == DOM_DELTA_PAGE ? 3.0 : 1.0);
+	if (rest * lines < 0.0) rest = 0.0;
+	rest += lines;
+	const int whole = (int) (rest + (rest < 0.0 ? -1e-6 : 1e-6));
+	rest -= whole;
+#ifdef SWF_AVM2
+	return avm2_input_inject_wheel(g_mouse_app_context, whole) ? EM_TRUE : EM_FALSE;
+#else
+	return liveWheelEvent(g_mouse_app_context, whole) ? EM_TRUE : EM_FALSE;
+#endif
+}
+
+// A finger. By default it is the browser's: a tap comes as mouse events, a drag scrolls
+// the page and the movie hears nothing. A page whose canvas has `touch-action: none`
+// has given the finger to the movie: the first one then is the mouse with its button
+// down.
+EM_JS(int, canvas_takes_touch, (void), {
+	var c = document.getElementById('canvas');
+	return c && getComputedStyle(c).touchAction === 'none' ? 1 : 0;
+});
+
+static EM_BOOL on_touch(int type, const EmscriptenTouchEvent* evt, void* ud)
+{
+	(void)ud;
+	static int finger, down;
+	if (!down && (type != EMSCRIPTEN_EVENT_TOUCHSTART || !canvas_takes_touch())) return EM_FALSE;
+	for (int i = 0; i < evt->numTouches; i++)
+	{
+		const EmscriptenTouchPoint* t = &evt->touches[i];
+		if (!t->isChanged) continue;
+		if (type == EMSCRIPTEN_EVENT_TOUCHSTART ? down || !t->onTarget : !down || t->identifier != finger) continue;
+		EmscriptenMouseEvent m = {0};
+		m.timestamp = evt->timestamp;
+		m.clientX = t->clientX;
+		m.clientY = t->clientY;
+		m.ctrlKey = evt->ctrlKey; m.shiftKey = evt->shiftKey;
+		m.altKey = evt->altKey; m.metaKey = evt->metaKey;
+		m.buttons = 1;
+		if (type == EMSCRIPTEN_EVENT_TOUCHSTART)
+		{
+			finger = t->identifier;
+			down = 1;
+			EmscriptenMouseEvent there = m;
+			there.buttons = 0;
+			mouse_event(EMSCRIPTEN_EVENT_MOUSEMOVE, &there);
+			mouse_event(EMSCRIPTEN_EVENT_MOUSEDOWN, &m);
+			// No mouse events come from a touch the movie takes, so no focus either.
+			EM_ASM({ var c = document.getElementById('canvas'); if (c) c.focus(); });
+		}
+		else if (type == EMSCRIPTEN_EVENT_TOUCHMOVE) mouse_event(EMSCRIPTEN_EVENT_MOUSEMOVE, &m);
+		else
+		{
+			down = 0;
+			m.buttons = 0;
+			mouse_event(EMSCRIPTEN_EVENT_MOUSEUP, &m);
+		}
+	}
+	return EM_TRUE;
+}
+
 #ifdef SWF_AVM2
 // AVM2 live-input bridge (Stage 13c): forward browser key events into the AVM2
 // KeyboardEvent queue (drained by avm2_input_pump_tick each frame). Declared
@@ -2380,6 +2546,10 @@ int g_window_focus_lost = 0;
 static EM_BOOL on_blur(int type, const EmscriptenFocusEvent* evt, void* ud) {
 	(void)type; (void)evt; (void)ud;
 	g_window_focus_lost = 1;
+	// The mouseup can go to the other window. If it still comes here, it is not told twice.
+	const unsigned held = g_mouse_held;
+	mouse_let_go(held);
+	g_mouse_let_go |= held;
 	return EM_TRUE;
 }
 
@@ -2665,9 +2835,16 @@ void render_webgpu_init(SWFAppContext* app_context, WebGPURenderContext* ctx)
 	// --- Register mouse input callbacks (WASM only, not headless) ---
 #if defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)
 	g_mouse_app_context = app_context;
-	emscripten_set_mousemove_callback("#canvas", NULL, 0, on_mouse_move);
-	emscripten_set_mousedown_callback("#canvas", NULL, 0, on_mouse_down);
-	emscripten_set_mouseup_callback("#canvas", NULL, 0, on_mouse_up);
+	emscripten_set_mousemove_callback("#canvas", NULL, 0, on_canvas_mouse);
+	emscripten_set_mousedown_callback("#canvas", NULL, 0, on_canvas_mouse);
+	emscripten_set_mouseup_callback("#canvas", NULL, 0, on_canvas_mouse);
+	emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, 1, on_page_mouse);
+	emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, 1, on_page_mouse);
+	emscripten_set_wheel_callback("#canvas", NULL, 0, on_wheel);
+	emscripten_set_touchstart_callback("#canvas", NULL, 0, on_touch);
+	emscripten_set_touchmove_callback("#canvas", NULL, 0, on_touch);
+	emscripten_set_touchend_callback("#canvas", NULL, 0, on_touch);
+	emscripten_set_touchcancel_callback("#canvas", NULL, 0, on_touch);
 	// Make canvas focusable, auto-focus, and re-focus on click
 	EM_ASM({
 		var c = document.getElementById('canvas');

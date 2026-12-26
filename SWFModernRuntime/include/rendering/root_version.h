@@ -16,7 +16,11 @@
 static inline int flash_own_version(void)   // of the movie itself, whatever root it is drawn under
 {
 #ifdef SWF_AVM2
+#ifdef DYNAMIC_HOST   // docs/recompiler: the loader sets it (avm2_abc.h)
+	extern unsigned char avm2_generated_swf_version;
+#else
 	extern const unsigned char avm2_generated_swf_version;
+#endif
 	return avm2_generated_swf_version;
 #else
 	extern int g_swf_version;

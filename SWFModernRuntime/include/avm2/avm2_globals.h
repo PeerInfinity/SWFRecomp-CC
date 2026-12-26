@@ -1176,6 +1176,7 @@ void avm2_text_input_control(Avm2Context* ctx, Avm2Object* focus,
 // Mouse wheel over a TextField: scroll by `delta_lines` (Ruffle EditText
 // event_dispatch(ClipEvent::MouseWheel)). Returns 1 if the field consumed it.
 int avm2_text_mouse_wheel(Avm2Context* ctx, Avm2Object* obj, int32_t delta_lines);
+int avm2_text_wheel_scrolls(Avm2Context* ctx, Avm2Object* obj);
 // IME composition (Ruffle EditText::ime). `cursor_from`/`cursor_to` are UTF-8
 // byte offsets into `text`, or -1 for Ruffle's `None`; an empty `text` clears
 // the preedit. `commit_pending` is ensure_ime_committed, run on focus loss.

@@ -6693,6 +6693,19 @@ static ActionVar builtin_noop_func(SWFAppContext* app_context, ActionVar* args, 
 	ActionVar r = {0}; r.type = ACTION_STACK_VALUE_UNDEFINED; return r;
 }
 
+// Mouse.hide, Mouse.show: the browser's cursor (tag.c live_cursor_show).
+int g_mouse_cursor_hidden = 0;
+static ActionVar builtin_mouse_hide(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	g_mouse_cursor_hidden = 1;
+	return builtin_noop_func(app_context, args, arg_count, registers, this_obj);
+}
+static ActionVar builtin_mouse_show(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj)
+{
+	g_mouse_cursor_hidden = 0;
+	return builtin_noop_func(app_context, args, arg_count, registers, this_obj);
+}
+
 // Forward declaration — definition lives next to builtin_asnative below.
 static ActionVar builtin_assetnative(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj);
 static ActionVar builtin_asconstructor(SWFAppContext* app_context, ActionVar* args, u32 arg_count, ActionVar* registers, void* this_obj);
@@ -49457,14 +49470,14 @@ int actionGetMCVisible(SWFAppContext* app_context, const char* instance_name, Mo
 	return mc->visible;
 }
 
-// The `enabled` of a clip or button.
-static int mcIsEnabled(MovieClip* mc)
+// A switch of a clip or button that is on unless it says otherwise.
+static int mcSwitchIsOn(MovieClip* mc, const char* name, u32 name_len)
 {
-	// Check dynamic_props for 'enabled' property (may be overridden from prototype default of true)
+	// Check dynamic_props for the property (may be overridden from prototype default of true)
 	ASObject* obj = (ASObject*)mc->dynamic_props;
 	if (obj != NULL)
 	{
-		ActionVar* val = getPropertyWithPrototype(obj, "enabled", 7);
+		ActionVar* val = getPropertyWithPrototype(obj, name, name_len);
 		if (val != NULL)
 		{
 			if (val->type == ACTION_STACK_VALUE_BOOLEAN)
@@ -49485,6 +49498,19 @@ static int mcIsEnabled(MovieClip* mc)
 		}
 	}
 	return 1;  // Default: enabled
+}
+
+// The `enabled` of a clip or button.
+static int mcIsEnabled(MovieClip* mc)
+{
+	return mcSwitchIsOn(mc, "enabled", 7);
+}
+
+// Does the mouse show a hand over the clip or button it is on? NULL: a button without
+// a name, which no script can switch.
+int actionHandCursor(MovieClip* mc)
+{
+	return mc == NULL || (mcIsEnabled(mc) && mcSwitchIsOn(mc, "useHandCursor", 13));
 }
 
 // A clip or button with `enabled` false still covers what is below it, but hears no
@@ -57294,7 +57320,8 @@ static void ensureGlobalInit(SWFAppContext* app_context)
 				memset(&mouse_methods[i], 0, sizeof(ASFunction));
 				strncpy(mouse_methods[i].name, mouse_names[i], 255);
 				mouse_methods[i].function_type = 2;
-				mouse_methods[i].advanced_func = (Function2Ptr)builtin_noop_func;
+				mouse_methods[i].advanced_func = (Function2Ptr)(i == 0 ? builtin_mouse_show
+				    : i == 1 ? builtin_mouse_hide : builtin_noop_func);
 				setupNativeFuncOwnProps(app_context, &mouse_methods[i]);
 			}
 			fv.data.numeric_value = (u64)&mouse_methods[i];
@@ -70047,15 +70074,7 @@ void actionSetMember(SWFAppContext* app_context)
 					ival = (int32_t)i64;
 				}
 				// Dynamically compute maxscroll from text content
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 				int32_t max_scroll = recomputeMaxScroll(app_context, mc);
-#else
-				int32_t max_scroll = 1;
-				ASObject* _sc_props = (ASObject*) mc->dynamic_props;
-				ActionVar* ms_var = getProperty(_sc_props, "maxscroll", 9);
-				if (ms_var && (ms_var->type == ACTION_STACK_VALUE_F64 || ms_var->type == ACTION_STACK_VALUE_F32))
-					max_scroll = (int32_t)varToDoubleSimple(ms_var);
-#endif
 				if (max_scroll < 1) max_scroll = 1;
 				if (ival < 1) ival = 1;
 				if (ival > max_scroll) ival = max_scroll;
@@ -95039,6 +95058,59 @@ void actionCallMouseMethod(SWFAppContext* app_context, MovieClip* mc, u32 flag)
 	else mc_call_as2_handler_ng(app_context, mc, "onMouseUp", 9, NULL, 0);
 }
 
+// The field a wheel event scrolls: the topmost one under the mouse, unless its
+// mouseWheelEnabled is false (it is true on every field we create, so only an
+// explicit `false` suppresses).
+static MovieClip* wheelField(SWFAppContext* app_context)
+{
+	float mx = app_context->mouse.stage_x / 20.0f;
+	float my = app_context->mouse.stage_y / 20.0f;
+	for (int i = child_mc_count - 1; i >= 0; i--)
+	{
+		MovieClip* mc = child_mc_cache[i];
+		if (mc == NULL || !MC_IS_TEXTFIELD(mc)) continue;
+		if (mc->dynamic_props == NULL) continue;
+		if (mc_is_avm1_gone_ng(mc)) continue;
+		float x1, y1, x2, y2;
+		if (!mc_get_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)) continue;
+		if (mx < x1 || mx > x2 || my < y1 || my > y2) continue;
+		ActionVar* mwe = getProperty((ASObject*) mc->dynamic_props, "mouseWheelEnabled", 17);
+		return mwe != NULL && mwe->type == ACTION_STACK_VALUE_BOOLEAN
+		       && mwe->data.numeric_value == 0 ? NULL : mc;
+	}
+	return NULL;
+}
+
+// Would the movie use a wheel event that comes now? A listener of Mouse with an
+// onMouseWheel, or a field under the mouse that holds more lines than it shows. Runs no
+// script: a browser asks from its event, to know if the page may scroll.
+int actionWantsMouseWheel(SWFAppContext* app_context)
+{
+	ASProperty* prop = g_mouse_obj == NULL ? NULL : findPropertyRaw(g_mouse_obj, "_listeners", 10);
+	int wants = 0;
+	if (prop != NULL && prop->getter == NULL)
+	{
+		u32 count = 0;
+		ActionVar* list = broadcastSnapshotListeners(app_context, &prop->value, &count);
+		for (u32 i = 0; i < count && !wants; i++)
+		{
+			ASObject* obj = NULL;
+			void* p = (void*)(uintptr_t) list[i].data.numeric_value;
+			if (p == NULL) continue;
+			if (list[i].type == ACTION_STACK_VALUE_OBJECT) obj = (ASObject*) p;
+			else if (list[i].type == ACTION_STACK_VALUE_FUNCTION) obj = ((ASFunction*) p)->own_props;
+			else if (list[i].type == ACTION_STACK_VALUE_MOVIECLIP && ((MovieClip*) p)->depth != INT_MIN)
+				obj = (ASObject*) ((MovieClip*) p)->dynamic_props;
+			ActionVar* f = obj == NULL ? NULL : getPropertyWithPrototype(obj, "onMouseWheel", 12);
+			wants = f != NULL && f->type == ACTION_STACK_VALUE_FUNCTION;
+		}
+		if (list != NULL) FREE(list);
+	}
+	if (wants) return 1;
+	MovieClip* field = wheelField(app_context);
+	return field != NULL && recomputeMaxScroll(app_context, field) > 1;
+}
+
 // Mouse-wheel delivery (w2-avm1-events G2). AVM1 parsed MOUSE_WHEEL into
 // EV_MOUSE_WHEEL and then dropped it on the floor — there was no case for it in
 // either event pump, so `Mouse.onMouseWheel` never broadcast and a hovered
@@ -95079,30 +95151,9 @@ void actionDispatchMouseWheel(SWFAppContext* app_context, int lines)
 	if (g_execution_halted) return;
 
 	// 2. Scroll the topmost TextField under the pointer.
-	float mx = app_context->mouse.stage_x / 20.0f;
-	float my = app_context->mouse.stage_y / 20.0f;
-	MovieClip* tf_mc = NULL;
-	for (int i = child_mc_count - 1; i >= 0; i--)
-	{
-		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || !MC_IS_TEXTFIELD(mc)) continue;
-		if (mc->dynamic_props == NULL) continue;
-		if (mc_is_avm1_gone_ng(mc)) continue;
-		float x1, y1, x2, y2;
-		if (!mc_get_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)) continue;
-		if (mx < x1 || mx > x2 || my < y1 || my > y2) continue;
-		tf_mc = mc;
-		break;
-	}
+	MovieClip* tf_mc = wheelField(app_context);
 	if (tf_mc == NULL) return;
-
 	ASObject* tf_props = (ASObject*) tf_mc->dynamic_props;
-	// mouseWheelEnabled gate (default true; the property is seeded true on
-	// every field we create, so only an explicit `false` suppresses).
-	ActionVar* mwe = getProperty(tf_props, "mouseWheelEnabled", 17);
-	if (mwe != NULL && mwe->type == ACTION_STACK_VALUE_BOOLEAN
-	    && mwe->data.numeric_value == 0)
-		return;
 
 	ActionVar* sc_var = getProperty(tf_props, "scroll", 6);
 	int cur = 1;
@@ -95111,17 +95162,7 @@ void actionDispatchMouseWheel(SWFAppContext* app_context, int lines)
 		cur = (int) varToDoubleSimple(sc_var);
 	if (cur < 1) cur = 1;
 
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	int max_scroll = recomputeMaxScroll(app_context, tf_mc);
-#else
-	int max_scroll = 1;
-	{
-		ActionVar* ms_var = getProperty(tf_props, "maxscroll", 9);
-		if (ms_var != NULL && (ms_var->type == ACTION_STACK_VALUE_F64
-		                       || ms_var->type == ACTION_STACK_VALUE_F32))
-			max_scroll = (int) varToDoubleSimple(ms_var);
-	}
-#endif
 	if (max_scroll < 1) max_scroll = 1;
 
 	int target = cur - lines;
@@ -96420,12 +96461,14 @@ int actionMouseOverFocusableTextField(SWFAppContext* app_context)
 	for (int i = child_mc_count - 1; i >= 0; i--) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL) continue;
+		// Clips do not hide a field: without mouse handlers they are no target, and
+		// with them the button pick has the mouse (the caller asks it first).
+		if (!MC_IS_TEXTFIELD(mc) || !mc_is_focusable_by_click(mc)) continue;
+		if (mc_is_avm1_gone_ng(mc) || !ng_mc_pick_visible(mc)) continue;
 		float x1, y1, x2, y2;
 		if (!mc_get_pixel_aabb_ng(mc, &x1, &y1, &x2, &y2)) continue;
 		if (mx < x1 || mx > x2 || my < y1 || my > y2) continue;
-		// Frontmost hit: report whether IT is a focusable text field. (Don't
-		// keep scanning under it — a field covered by an opaque MC isn't hovered.)
-		return mc_is_focusable_by_click(mc);
+		return 1;
 	}
 
 	// Fallback: SWF-defined text fields still on the display list (not yet

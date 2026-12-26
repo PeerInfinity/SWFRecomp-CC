@@ -3946,6 +3946,7 @@ static const Avm2String* g_str_timer_complete;
 // Defined below (Mouse section); rooted in avm2_gc_mark_roots_display.
 static const Avm2String* g_mouse_cursor;
 static const Avm2String* g_mouse_custom_cursor;
+static int g_mouse_hidden;   // Mouse.hide: only a browser shows it
 #define MOUSE_CUSTOM_CURSOR_MAX 64
 static const Avm2String* g_mouse_custom_cursors[MOUSE_CUSTOM_CURSOR_MAX];
 static uint32_t g_mouse_custom_cursor_count;
@@ -18665,6 +18666,98 @@ void avm2_input_inject_mouse(int kind, float x, float y, int button,
 	g_live_in_tail = next;
 }
 
+#if defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+#include <emscripten.h>
+extern int avm2_dispatcher_has_listener(Avm2Context* ctx, Avm2Object* obj, const Avm2String* type);
+static Avm2Context* g_live_ctx;   // set by the first pump
+
+// Live browser wheel (render_webgpu.c on_wheel). `lines` is MouseEvent.delta, 0 while a
+// touchpad has not moved a whole line. Returns 1 if the movie uses the wheel, so that
+// the page does not scroll: a mouseWheel listener on what the mouse is on or on
+// something that holds it, or a text field with more lines than it shows.
+int avm2_input_inject_wheel(SWFAppContext* app, int32_t lines)
+{
+	(void) app;
+	const size_t next = (g_live_in_tail + 1) % AVM2_LIVE_IN_CAP;
+	if (lines != 0 && next != g_live_in_head)
+	{
+		Avm2InputEvent* ev = &g_live_in[g_live_in_tail];
+		memset(ev, 0, sizeof(*ev));
+		ev->kind = IN_MOUSE_WHEEL;
+		ev->code = lines;
+		g_live_in_tail = next;
+	}
+	Avm2Context* ctx = g_live_ctx;
+	if (ctx == NULL || PICK_IS_AVM1(g_mouse_hovered)) return 0;
+	Avm2Object* obj = g_mouse_hovered != NULL ? g_mouse_hovered : ctx->stage;
+	if (avm2_text_wheel_scrolls(ctx, obj)) return 1;
+	const Avm2String* type = avm2_string_from_literal(ctx, "mouseWheel");
+	for (; obj != NULL; obj = display_parent_obj(ctx, obj))
+		if (avm2_dispatcher_has_listener(ctx, obj, type)) return 1;
+	return 0;
+}
+
+// The browser's cursor: what Mouse.hide and Mouse.cursor say, else what the mouse is on.
+// A hand over a button, and over a Sprite with buttonMode and all it holds, unless
+// useHandCursor or `enabled` is false; an I-beam over a selectable field.
+// Mouse.registerCursor's pictures are not drawn: the arrow stands for them.
+static const char* live_cursor_name(Avm2Context* ctx)
+{
+	if (g_mouse_hidden) return "none";
+	if (g_mouse_custom_cursor != NULL) return "default";
+	if (g_mouse_cursor != NULL)
+	{
+		const char* s = avm2_string_cstr(ctx, g_mouse_cursor);
+		return strcmp(s, "button") == 0 ? "pointer" : strcmp(s, "ibeam") == 0 ? "text"
+		       : strcmp(s, "hand") == 0 ? "grab" : "default";
+	}
+	Avm2Object* obj = g_mouse_hovered;
+	// An AVM1 child takes the mouse with buttons only.
+	if (PICK_IS_AVM1(obj)) return "pointer";
+	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
+	if (ext != NULL && ext->edittext != NULL)
+		return avm2_text_is_selectable(ext->edittext) ? "text" : "default";
+	for (; obj != NULL; obj = display_parent_obj(ctx, obj))
+	{
+		ext = avm2_display_ext_of(ctx, obj);
+		const int button = obj->cls != NULL && class_is_a(obj->cls, ctx->builtins.simple_button_class);
+		if (ext == NULL || (!button && !ext->button_mode)) continue;
+		// SimpleButton's accessor, or a plain property of a MovieClip.
+		Avm2Value* on = button ? avm2_object_find_dynamic(obj, "__enabled", 9)
+		                       : avm2_object_find_dynamic(obj, "enabled", 7);
+		Avm2Value* hand = button ? avm2_object_find_dynamic(obj, "__useHandCursor", 15) : NULL;
+		if (on != NULL && !avm2_coerce_to_boolean(*on)) return "default";
+		if (hand != NULL ? !avm2_coerce_to_boolean(*hand) : !button && !ext->use_hand_cursor) return "default";
+		return "pointer";
+	}
+	return "default";
+}
+
+// EM_JS, not EM_ASM: the caller of this, once inlined, has a setjmp.
+EM_JS(void, avm2_live_cursor_js, (const char* name), {
+	document.getElementById('canvas').style.cursor = UTF8ToString(name);
+});
+
+static void live_cursor_show(Avm2Context* ctx)
+{
+	static const char* shown;
+	const char* name = live_cursor_name(ctx);
+	if (name == shown) return;
+	shown = name;
+	avm2_live_cursor_js(name);
+}
+
+// The callbacks count from the canvas's first pixel, the top left of the movie's frame
+// rectangle. That need not be 0,0: stage_to_ndc holds where it is.
+static void live_mouse_origin(Avm2Context* ctx, Avm2InputEvent* ev)
+{
+	const float* m = ctx->app != NULL ? ctx->app->stage_to_ndc : NULL;
+	if (m == NULL || (ev->kind != IN_MOUSE_MOVE && ev->kind != IN_MOUSE_DOWN && ev->kind != IN_MOUSE_UP)) return;
+	if (m[0] != 0.0f) ev->x += rintf(-(1.0f + m[12]) / m[0]) / 20.0f;
+	if (m[5] != 0.0f) ev->y += rintf((1.0f - m[13]) / m[5]) / 20.0f;
+}
+#endif
+
 // --- Debug: read-only display-tree dump (env AVM2_DUMP_TREE), stage-space AABB
 // in px, per node. For SimpleButtons the state children live in btn_up/btn_hit
 // (NOT render_list), so the self bbox is EMPTY; print the up/hit state world
@@ -18736,11 +18829,18 @@ void avm2_input_pump_tick(Avm2Context* ctx)
 		avm2_try_push_catch_all(ctx, &ltop);
 		if (setjmp(ltop.jb) == 0)
 		{
+#if defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+			live_mouse_origin(ctx, ev);
+#endif
 			input_deliver(ctx, ev);
 		}
 		avm2_try_pop_frame(&ltop);
 		g_live_in_head = (g_live_in_head + 1) % AVM2_LIVE_IN_CAP;
 	}
+#if defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+	g_live_ctx = ctx;
+	live_cursor_show(ctx);
+#endif
 
 	// Harness file queue: one WAIT group per tick, none in a tick that ends with
 	// a load on its way (see g_loader_late_ticks, which already counts a load
@@ -19583,9 +19683,17 @@ static Avm2Value mouse_unregister_cursor(Avm2Activation* act)
 	return avm2_undefined();
 }
 
-static Avm2Value mouse_noop(Avm2Activation* act)
+static Avm2Value mouse_hide(Avm2Activation* act)
 {
 	(void) act;
+	g_mouse_hidden = 1;
+	return avm2_undefined();
+}
+
+static Avm2Value mouse_show(Avm2Activation* act)
+{
+	(void) act;
+	g_mouse_hidden = 0;
 	return avm2_undefined();
 }
 
@@ -20826,8 +20934,8 @@ void avm2_register_display(Avm2Context* ctx)
 		                                      "Mouse", b->object_class);
 		avm2_builtin_add_static_getset(ctx, mouse, "cursor",
 		                               mouse_get_cursor, mouse_set_cursor);
-		avm2_builtin_add_static_method(ctx, mouse, "hide", mouse_noop);
-		avm2_builtin_add_static_method(ctx, mouse, "show", mouse_noop);
+		avm2_builtin_add_static_method(ctx, mouse, "hide", mouse_hide);
+		avm2_builtin_add_static_method(ctx, mouse, "show", mouse_show);
 		avm2_builtin_add_static_method(ctx, mouse, "registerCursor",
 		                               mouse_register_cursor);
 		avm2_builtin_add_static_method(ctx, mouse, "unregisterCursor",

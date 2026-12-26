@@ -13531,6 +13531,43 @@ static void ng_update_button_states_attached(SWFAppContext* app_context, int* fo
 	}
 }
 
+#if defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+// The browser's cursor
+enum { CURSOR_ARROW = 0, CURSOR_HAND, CURSOR_TEXT, CURSOR_HIDDEN };
+static int g_live_cursor = CURSOR_ARROW;
+
+// After a pick: a hand over a button or a clip with mouse handlers, unless `enabled` or
+// `useHandCursor` is false: it then still covers what is below it. Else an I-beam over
+// a field that can take the focus.
+static void live_cursor_pick(SWFAppContext* app_context, int any_hover)
+{
+	extern int actionHandCursor(MovieClip*);
+	extern int actionMouseOverFocusableTextField(SWFAppContext*);
+	g_live_cursor = CURSOR_ARROW;
+	if (any_hover) {
+		MovieClip* mc = NULL;
+		unsigned seq;
+		ng_btn_last_pick(&mc, &seq);
+		if (mc == NULL) mc = tagPickedButton();
+		if (actionHandCursor(mc)) g_live_cursor = CURSOR_HAND;
+	}
+	else if (actionMouseOverFocusableTextField(app_context)) g_live_cursor = CURSOR_TEXT;
+}
+
+static void live_cursor_show(void)
+{
+	extern int g_mouse_cursor_hidden;   // Mouse.hide
+	static int shown = -1;
+	const int cursor = g_mouse_cursor_hidden ? CURSOR_HIDDEN : g_live_cursor;
+	if (cursor == shown) return;
+	shown = cursor;
+	EM_ASM({
+		document.getElementById('canvas').style.cursor =
+			$0 == 1 ? 'pointer' : $0 == 2 ? 'text' : $0 == 3 ? 'none' : 'default';
+	}, cursor);
+}
+#endif
+
 size_t g_s27_root_frames_shown = 0; // s27 w1-timers-robustness prototype (tagDoInitActionFrameLate)
 static int g_init_tag_frame;  // queue_placed_onconstruct
 void tagShowFrame(SWFAppContext* app_context)
@@ -13805,19 +13842,9 @@ void tagShowFrame(SWFAppContext* app_context)
 		s_pm_init = 1; s_pm_x = _cmx; s_pm_y = _cmy; s_pm_btn = _cbtn;
 		if (_mouse_changed) {
 			int any_hover = ng_update_button_states(app_context);
-			// Cursor: hand/pointer over interactive buttons (any_hover), I-beam
-			// (text) over a focusable text field (e.g. an editable name box), else
-			// default. Buttons take precedence (a button over a field is still a
-			// click target). text-field check is skipped when a button is hovered.
-			int over_text = 0;
-			if (!any_hover) {
-				extern int actionMouseOverFocusableTextField(SWFAppContext*);
-				over_text = actionMouseOverFocusableTextField(app_context);
-			}
-			EM_ASM({
-				document.getElementById('canvas').style.cursor = $0 ? 'pointer' : ($1 ? 'text' : 'default');
-			}, any_hover, over_text);
+			live_cursor_pick(app_context, any_hover);
 		}
+		live_cursor_show();
 #else
 		ng_update_button_states(app_context);
 #endif
