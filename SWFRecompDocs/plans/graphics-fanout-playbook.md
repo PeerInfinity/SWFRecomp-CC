@@ -1915,3 +1915,37 @@ Real GPU, builds without the switch / fast / accurate: N 87.5 / 86.2 / 90.4 fram
 - `run_image.py` makes the test a child of a version-13 root; `direct_shot.py` plays it as the root. Edges differ between the two for movies below version 13.
 - AVM2 movies that use `stage` in their constructor need `direct_shot.py`.
 - A row whose budget is far above its count hides a loss: lower the budget with the landing that earns it.
+
+## 33. Session-34 state of the board (2026-12-26)
+
+**Baseline:** `51879825415` at `ecd4d7731`: 870 pass / 41 fail. **Final:** `51947942400`, NG `51947957017` at `a5ba2aa05`: **955 / 40**. Trace side and run table: arc §35.
+84 new pictures, `acid-text` from fail to pass, none from pass to fail; 35 older pictures closer, 4 further (named in arc §35.0).
+
+**Models landed** (rules proved by FP32 captures):
+
+| model (commit or slot) | rule |
+|---|---|
+| Curve steps, roots up to version 12 (`w1-curve-steps`, `lqs_bent_fixed`) | A curve is always stepped from its top end, two steps a row, by forward differences: `dt = 1 / (2h)` cut to 2^-24, `dt²` rounded to 2^-24, steps in 8.24, points in 16.16 cut DOWN after each step. Exact for the 240 curves of the probe |
+| "Advanced" text (`w1-font-ramp`, `font_ramps.h`; `w1-text-ties`, `lqa_glyph`) | 43 font NAMES have tables of levels of their own; light text has its own too. In a "pixel" field the pen goes to 1/8 px, then the stretched left edge to a whole px, and the rest goes on to the next pen. Version 8 has all text half a px right and up; up to version 9 a half goes to the even px, from 10 up. Fonts with equal outlines use the zones of the one drawn first |
+| Text colours (`9255b79e7`) | Static text and fields take the whole colour transform of their placement; each record of a DefineText keeps its colour; the light/dark choice of "advanced" text is made after the transform |
+| Text cuts (`519b70dc5`, `rendering/text_clip.h`) | A field does not cut its letters, except: a line wider than the field (2 px inside), device text (2 px inside), "advanced" text (3 px outside), a cached or filtered field (its box and 1 px). A line that does not fit whole is left out, but for the first. Static text is cut by its tag's bounds only when it is cached, filtered or "advanced" |
+| Groups (`w1-pixel-small`, `w2-group-alpha`) | Every filter starts a new sum of the scene. An ALPHA or ERASE child is painted as one group first, and acts on any bitmap its parent has of its own. SUBTRACT, INVERT and HARDLIGHT over the clear part of a LAYER show the child's colour |
+| Made clips and button records (`63a572fcf`) | A clip made by a script is painted at its depth inside its holder's group, mask and crop. A button record has a blend mode and filters |
+| Taken ids (`519b70dc5`) | The first definition of an id counts, for every pair of kinds |
+
+**Browser builds:** `HIGH_SCENE` and `EXACT_BLEND` are built in and off (`SCENE_DEFAULT`, `BLEND_DEFAULT` in `edge_switch.js`; `?scene=1&blend=1`). A shape is scanned in a frame a whole number of px from the stage's, so text and edges are those of the graded scan. A scene that stands still is computed once.
+**Whoever edits the scene:** the bodies are in `scn_compute` and the `scn_*_now` functions; what they read from outside must go into `ScnIn`, a new field of a target into `scn_copy_box`, or a still scene misses its change (`SWF_SCENE_KEEP=0` against `1` shows it).
+Real GPU, N, of 120 frames a second: 93 with both off, 57 with both on before the scene merge, 63 after it; 300 translucent shapes 82 against 15. Mouse moving: 75.5 before the handler look-up, 83.3 with it and the event replay (`gpu-timing-2026-12-25/`, history repo).
+**Mouse in browser builds:** events wait in a queue and are replayed between two frames (`SWF_BUTTON_EVENTS`, `?button_events=0|1|2`, default 1, `LIVE_BUTTON_EVENTS_DEFAULT` in `swf.c`; ⚖ the maintainer 2026-12-26).
+
+**Kill switches:** `SWF_HIGH_SCAN=0`, `SWF_HIGH_SCENE=0`, `SWF_EXACT_BLEND=0`, `SWF_SCENE_KEEP=0`, `SWF_SCENE_PART=0`, `SWF_BITMAP_MIP=0`.
+
+### Flash fixes at closeout (`ruffle-tests/flash_fixes/fixes.json`, 216 entries)
+
+213 at the start; new: `acid-text`, `acid-chars`, `duplicate_font` (LOW captures, `70ac28bc0`).
+
+### Process notes added in session 34
+
+- **Link both browser modes for every landing:** `build_test.sh trace_swf_4 wasm` and `build_test.sh graphics/three_boxes wasm --graphics`. The mode without graphics broke twice; native builds only warn.
+- `run_image.py` and `direct_shot.py` show only what Flash repaints: put a box as large as the stage under a probe of text that leaves its bounds.
+- History repo, `session34-fanout-reports/coord-scripts/`: `rows2.sh` (rows of several suites, 5 at a time, one line each with the count and the limit), `both.sh` (the two links side by side).

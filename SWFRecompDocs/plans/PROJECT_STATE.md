@@ -8,7 +8,7 @@ of Flash Player 32. Ruffle's test corpus is the measuring instrument, and a real
 where Ruffle's expected output is wrong. See the [README](../../README.md) and
 [`ARCHITECTURE.md`](../ARCHITECTURE.md) for the full picture.
 
-**Where it stands.** On the graphics run of 2026-12-25, about 97% of the upstream corpus rows pass, about 2% fail only
+**Where it stands.** On the graphics run of 2026-12-26, about 97% of the upstream corpus rows pass, about 2% fail only
 where Ruffle fails too (`ruffle_matched`, not a Flash pass) and under 2% fail; nearly all of this project's own
 `regression` rows pass. The exact counts, and what a row is (a test, or one per-version variant of a test), are in the
 README's [Headline results](../../README.md#headline-results); the live per-suite tables, which CI regenerates on every
@@ -23,14 +23,14 @@ of session numbers and internal terms ([`GLOSSARY.md`](../GLOSSARY.md) decodes t
 
 ---
 
-**As of:** 2026-12-25, after fan-out session 33 (code `ecd4d7731`). **Maintained by:** each fan-out coordinator at
+**As of:** 2026-12-26, after fan-out session 34 (code `a5ba2aa05`). **Maintained by:** each fan-out coordinator at
 closeout (update §1–§3), plus any one-task session that changes a track's status (update §4).
 **Companion:** [`NO_GO_REGISTER.md`](NO_GO_REGISTER.md) lists everything ruled not worth doing, each entry with a
 reopen criterion.
 
 This page replaces the stale headline numbers in [`OVERVIEW.md`](https://github.com/PeerInfinity/SWFRecomp-CC-history/blob/master/ruffle-tests/tests/swfs/_investigation/OVERVIEW.md) (history repo) (2026-07)
-and `feature-priority-map.md` (2026-07). Per-session detail lives in `polish-sweep-arc.md` (trace, §34 = s33) and
-`graphics-fanout-playbook.md` (pixels, §32 = s33).
+and `feature-priority-map.md` (2026-07). Per-session detail lives in `polish-sweep-arc.md` (trace, §35 = s34) and
+`graphics-fanout-playbook.md` (pixels, §33 = s34).
 
 **The goal** (the maintainer's ruling, 2026-11-24): match **Flash Player 32**, not Ruffle. Ruffle's test corpus is the
 instrument. A Ruffle golden that FP32 proves wrong gets corrected in `ruffle-tests/flash_fixes/`, never chased. The
@@ -38,7 +38,7 @@ oracle is a real FP32 projector, scripted locally (`tools/flash-oracle/`).
 
 ## 1. Corpus state (Ruffle test suites)
 
-Source: the s33 FINAL runs. Graphics `51879825415` (results `d97cfacaf`); no-graphics `51879827536` (results `91e749ca3`). The no-graphics run has the same rows except `audio/aac` and `avm2/audio_computespectrum`, which fail there. Never quote these
+Source: the s34 FINAL runs. Graphics `51947942400` (results `93837ee87`); no-graphics `51947957017` (results `0ac21bb58`). The no-graphics run has the same rows except `audio/aac` and `avm2/audio_computespectrum`, which fail there. Never quote these
 forward: re-read the newest results (memory `ci-baseline-must-be-read-fresh`).
 
 ### Trace (graphics mode)
@@ -48,7 +48,7 @@ forward: re-read the newest results (memory `ci-baseline-must-be-read-fresh`).
 | from_avmplus | 1574 | 1572 | 0 | 2 | 99.9% |
 | avm2 | 1392 | 1385 | 4 | 3 | 99.8% |
 | avm1 | 882 | 878 | 2 | 2 | 99.8% |
-| regression | 715 | 714 | 0 | 1 | 99.9% |
+| regression | 819 | 818 | 0 | 1 | 99.9% |
 | from_gnash/actionscript.all | 371 | 246 | 66 | 59 | 84.1% |
 | from_shumway | 229 | 228 | 0 | 1 | 99.6% |
 | visual | 157 | 157 | 0 | 0 | 100% |
@@ -64,7 +64,7 @@ forward: re-read the newest results (memory `ci-baseline-must-be-read-fresh`).
 | swf | 9 | 9 | 0 | 0 | 100% |
 | audio | 5 | 5 | 0 | 0 | 100% |
 | import_assets | 3 | 3 | 0 | 0 | 100% |
-| **total** | **5577** | **5421** | **81** | **75** | **98.7%** |
+| **total** | **5681** | **5525** | **81** | **75** | **98.7%** |
 
 **Read "effective" with care.** `ruffle_matched` (rm) means "our diffs are a subset of Ruffle's diffs". It is not a
 Flash pass: most of these rows have Flash goldens and are real gaps (re-derive per row before citing).
@@ -77,13 +77,14 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
 
 ### Pixels (graphics `images=true`)
 
-- **870 pass / 41 fail** (interim runs: arc §34; every named move: the ledger in the history repo).
+- **955 pass / 40 fail** (interim runs: arc §35; every named move: the ledger in the history repo).
+- s34 Flash models: curve steps of older movies; where text is cut, its colours and the ramps of "advanced" text by font name; groups of ALPHA and ERASE children, of clips made by scripts and of button records (playbook §33).
 - s33 Flash models: edges by the SWF version of the root movie; mask edges, morphs, loaded movies and text at HIGH; "advanced" text with alignment zones; gradients and blends in whole levels; cached clips as bitmaps (playbook §32). Browser builds draw these edges too, by default.
 - s32 Flash models: HIGH fills and strokes with 16 samples (graded builds); gradients, filters and turned objects by Flash's integer rules; LOW caps, joins, curves and text (playbook §31).
 - s31 Flash models: HIGH vertices on the quarter-pixel grid; LOW shapes rasterised from their paths row by row; one
   bitmap sampler (with CPU-built mips) for fills, AVM2 `Bitmap` objects and AVM1 `attachBitmap`. Earlier: drawing-API and
   timeline HIGH curve flatten 0.01 px, LOW field-local pen, HIGH text coverage, the LOW stroke raster, seams.
-- 213 entries correct goldens and test settings to FP32 through `ruffle-tests/flash_fixes/fixes.json`.
+- 216 entries correct goldens and test settings to FP32 through `ruffle-tests/flash_fixes/fixes.json`.
 - Flash-exact HIGH AA: DONE in s32 for fills and strokes, in s33 for masks, text and browser builds (the s29 NO-GO measured 16 samples, not Flash's grid; `NO_GO_REGISTER.md` §1b). The residual convex stroke excess is NO-GO (s30).
 
 ### Trajectory
@@ -99,18 +100,21 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
 | s30 (2026-11-27) | 4891 / 4921 | 564 / 701 | +30 trace by name (26 rm→pass), 0 real regressions; pixels +3 / 0; flash_fixes 93 → 100 |
 | s31 (2026-12-24) | 5211 / 5294 | 621 / 750 | variant rows and 446 new Ruffle commits in the denominator; trace passes 4802 → 5064, rm 210 → 147; flash_fixes 98 → 104 |
 | s32 (2026-12-24) | 5323 / 5397 | 711 / 782 | trace passes 5064 → 5237, rm 147 → 86, 103 new rows; flash_fixes 104 → 188 |
-| **s33 (2026-12-25)** | **5502 / 5577** | **870 / 911** | trace passes 5237 → 5421, rm 86 → 81, 180 new rows; flash_fixes 188 → 213 |
+| s33 (2026-12-25) | 5502 / 5577 | 870 / 911 | trace passes 5237 → 5421, rm 86 → 81, 180 new rows; flash_fixes 188 → 213 |
+| **s34 (2026-12-26)** | **5606 / 5681** | **955 / 995** | trace passes 5421 → 5525, 104 new rows, no row lost; flash_fixes 213 → 216; a third of a session's size (16 slots) |
 
-## 2. Worth doing: corpus (ranked; detail in arc §34.4 and playbook §32)
+## 2. Worth doing: corpus (ranked; detail in arc §35.4 and playbook §33)
 
-The trace axis is nearly done: 23 bare rows do not pass, and each has a verdict in register §1a or in `ruffle-tests/policy/`. The best value left is in pictures and in what games do that no test does.
+The trace axis is done but for rows with a verdict (register §1a, `ruffle-tests/policy/`). What is left is small and in pictures, and in what games do that no test does. A session 35 of the old size has no board; single slots or a local ladder fit better.
 
-1. **"Advanced" text:** near ties in "pixel" fields (one capture with a picture per glyph pair at 1/20 px pen steps would settle them), the ramp of `duplicate_font`, zones shared by fonts with the same outlines. `from_shumway/acid/acid-text*` holds most of the wrong channels left.
-2. **AVM1 mouse, not captured yet:** two overlapping buttons that both have methods; `enabled = false` on a clip with clip events or `trackAsMenu`. In browser builds a button's actions run when the frame is drawn, not at the mouse event (arc §34.4).
-3. **Pictures at HIGH:** curve steps of circles (register §1b); `hqs_cxform_alpha`; the crop of a nested clip with a blend mode; blur alone.
-4. **Goldens:** root pictures for the rows in `ruffle-tests/wrapper_goldens.txt`, which were recorded inside a version-13 movie.
-5. **Browser:** `HIGH_SCENE` and `EXACT_BLEND` are off there (69 of 437 pictures have more pixels off than the graded build). Needs a real-GPU timing first.
-6. **AVM1 names:** `SetVariable` with `this.v` or `:v` sets nothing in Flash; in SWF 6 a clip called `number` or `object` is hidden by the global class.
+1. **Browser speed with Flash's whole picture:** `HIGH_SCENE` and `EXACT_BLEND` are built in and off, because N would fall from 93 to 63 frames a second. Scenes that stand still are free since s34; scenes in which most things move are the rest (arc §35.4).
+2. **Browser input leftovers:** keys that stay down after `blur`, `Event.MOUSE_LEAVE`, the hand over a link in a text field, the order of keys and mouse within one frame. `touch-action: none` on the game pages is the maintainer's decision.
+3. **Text:** `acid-text-x`; "advanced" letters that overlap (AVM2, LOW); `hscroll` in SWF 8 movies moves by whole letters; the text field in a filtered AVM1 sprite is missing.
+4. **Groups:** OVERLAY of a cached child at half alpha (rule known); `BitmapData.draw` at HIGH in a translucent LAYER.
+5. **AVM1 names:** fields placed by the timeline with a path as their variable (needs a capture).
+6. **Goldens:** root pictures for the three rows left in `ruffle-tests/wrapper_goldens.txt` (`w1-curve-steps` measured two of them: 6,478 and 2,192 channels off).
+7. **AVM2 mouse, capture in hand:** in graded builds the start of the frame rectangle is not added to the mouse; in browser builds it is, as in Flash (arc §35.4).
+8. **AVM1 movie loaded by an AVM2 one:** a button without methods hides nothing there (needs a capture; `w1-mouse-rest-report.md`, "Not finished").
 
 ## 3. Not worth doing (summary; full register in `NO_GO_REGISTER.md`)
 
@@ -184,6 +188,7 @@ The trace axis is nearly done: 23 bare rows do not pass, and each has a verdict 
   clip whose playhead does not move now gets `onEnterFrame` on every tick, in all builds (`363f5cc96`; the native build called it once).
 - **s32 (local ladder, slice 1):** the slash-path and variable resolvers, the unload of children a looping sprite drops, and dragging:
   `startDrag` now moves the clip in the browser and `_droptarget` is written. A one-frame movie that only waits for a click no longer goes dead.
+- **s34 (cloud slots, played here):** the mouse inside a canvas's border and scaling, the wheel, a release outside the canvas, touch, the cursor (`8bffd1d6b`, `38475b7f0`); a button acts at the mouse event, by a replay of the browser's events (`e2cfdb219`, ⚖ the maintainer 2026-12-26); text and edges scanned on the stage's grid (`a5ba2aa05`). `tools/browser-test/input_probe` plays mouse, wheel and touch in Chrome.
 - **Gate inventory:** triaged. 357 sites, 95 flagged: 5 `OPEN`, 72 closed, 18 unprobed. A gate can hide in a macro that the
   browser defines as `0`; the scan does not see those.
 - **Status:** ACTIVE. It is a local ladder between sessions.

@@ -2,7 +2,7 @@
 
 **Maintained by:** each fan-out coordinator at closeout. Add new verdicts, move refuted ones to §2, and keep every
 reopen criterion current. Companion doc: [`PROJECT_STATE.md`](PROJECT_STATE.md) (state + what IS worth doing).
-**Compiled:** 2026-11-26, after session 28; **updated 2026-11-27 at s29 closeout** (arc §30, PB §28) **at s30 closeout** (arc §31, PB §29) **and at s31 closeout** (arc §32, PB §30) **and at s33 closeout** (arc §34, PB §32), from the arc §20–§29, the playbook §18–§27, the s28 reports and the memory
+**Compiled:** 2026-11-26, after session 28; **updated 2026-11-27 at s29 closeout** (arc §30, PB §28) **at s30 closeout** (arc §31, PB §29) **and at s31 closeout** (arc §32, PB §30) **and at s33 closeout** (arc §34, PB §32) **and at s34 closeout** (arc §35, PB §33), from the arc §20–§29, the playbook §18–§27, the s28 reports and the memory
 notes. Each claim is cited to where it was ruled.
 
 
@@ -93,7 +93,8 @@ whose reason was "it costs a Ruffle-golden pass" is suspect wherever the golden 
 | ~~`visual/cache_as_bitmap/avm1_color`~~ (DONE s32) | 1 | Was NO-GO on cost: Flash stores floor(coverage x colour) in the cached surface. The HIGH scan can cut the alpha of such a draw the same way without a surface (`hqs_cached` in `render_webgpu.c`, `m[11]` in `tag.c`): 230 channels -> 0 | s31/w3-high-residues item 4; s32 | |
 | ~~`bitmapbuttons`~~ (DONE s33, `fb8712707`: bitmaps stay premultiplied) | shumway (14 px) | Was NO-GO: translucent drop shadow of a 1:1 JPEG3 bitmap | s31/w3-high-residues item 5 | A JPEG-alpha model that moves it |
 | AVM1 fields without "use outlines" while `embedFonts` is false | 16 `avm1` rows, no picture among them | NO-GO, priced: Flash draws them with the machine's font. No row can be gained and 15 can be lost, because our embedded glyphs give the widths the traces expect | s33/w7-field-variables | A graded picture has such a field, or a game shows letters missing that an embedded subset lacks |
-| Curve steps of circles at HIGH, roots up to version 12 | `avm1_mask_edges_high`: 120 px, one sub-pixel too wide (inside its limit) | NO-GO for another rounding: 768 combinations tried offline, the best leaves 14 of 20 px per circle | s33/w7-scan-memory | A capture that shows the steps of one curve at more than one place |
+| ~~Curve steps of circles at HIGH, roots up to version 12~~ (DONE s34, w1-curve-steps) | `avm1_mask_edges_high`: 120 px, now 0 | Was NO-GO for another rounding (768 tried). The form was right and the precision wrong: points in 16.16, steps in 8.24, each cut down | s33/w7-scan-memory, s34/w1-curve-steps | closed |
+| `HIGH_SCENE` and `EXACT_BLEND` as the browser's default | no graded row | NO-GO for now, timed: N 93 to 63 frames a second, 300 translucent shapes 82 to 15 (before the scene merge). Built in, off, `?scene=1&blend=1` | s34 `gpu-timing-2026-12-25/` | A scene in which most things move costs less than half of what it does |
 
 ### 1c. Infrastructure / perf
 
@@ -216,6 +217,14 @@ Older items that also fell (pre-s26; listed so they aren't re-cited):
 - "The minified sampler of `acid-bitmap-fill` is Flash's HIGH sampler" (an s31 slot's own claim): that golden is a LOW recording graded at HIGH. LOW reads the nearest texel of a mip level; HIGH smoothed is bilinear inside the level.
 - "`BeginBitmapFill`: the floor is the device-font label": it passes.
 - "An empty `restrict` reads back null" (matched to one Ruffle row): from SWF 9 Flash always keeps the empty string; through SWF 8 only on a field that already had a restriction (`132f9da2a`).
+
+### Overturned in s34 (2026-12-25 to 26)
+
+- "Curve steps of circles: no other rounding will do" (s33): see §1b.
+- "A movie of version 12 or less has its text half a pixel off" (s33): version 8 has; 8 and 9 round a half to the even pixel; from 10 on all are alike.
+- "A text field cuts its letters at its box" (ours since the start): only in four cases.
+- "Blur alone starts a new sum" (s33's board): every filter does.
+- "In a browser build every translucent object copies the target" (s34's brief): that code needs one sample, and browser builds draw with four.
 
 ### Overturned in s33 (2026-12-24 to 26)
 

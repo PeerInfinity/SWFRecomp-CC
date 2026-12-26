@@ -4404,3 +4404,82 @@ One line per group of landings; the history repo's ledger has a row for each of 
 - A button's actions run when the frame is drawn, not at the mouse event as in graded builds (`tagShowFrame`, `swf.c`), so `rollOut` of a button comes after `rollOver` of a clip. Moving them to the event is the clean fix; it changes when actions run in every game, so test the games with it.
 - The mouse is off by the width of the canvas's border (1 px on the recompiler page): `compute_canvas_mouse_pos` in `render_webgpu.c` should take off `clientLeft` and `clientTop`.
 - The recompiler page has no switch on it (`?edges=` works); it would have to keep the dropped SWF over the reload.
+
+## 35. Session 34 (2026-12-25 → 26) — dual-axis fan-out #26, CLOUD-FIRST, FLASH OVER RUFFLE, small: trace passes 5,421 → 5,525 (rows 5,577 → 5,681; not passing 156 → 156), pixels 870 → 955 pass (41 → 40 failing), flash_fixes 213 → 216
+
+Commits `0a73f053a..a5ba2aa05` on master. Three waves, 16 of at most 20 cloud slots, all Opus (⚖ the maintainer 2026-12-26: "smaller"). The N ladder stayed PARKED and the N procgen arc CANCELLED.
+Every report, patch, capture and per-run row list is under `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/`; the expected and measured moves per landing are in its `LEDGER.md`.
+Three coordinators ran it in turn.
+
+| run | code | trace pass / rm / failing | pixels pass / fail |
+|---|---|---|---|
+| `51879825415`, NG `51879827536` baseline (s33's final) | `ecd4d7731` | 5,421 / 81 / 75 | 870 / 41 |
+| `51911466002` interim 1 | `6b6307ab5` | 5,474 / 81 / 75 | 904 / 40 |
+| `51924604213` interim 2 | `38475b7f0` | 5,498 / 81 / 75 | 928 / 40 |
+| `51937965572` NG, landings 13 to 16 | `519b70dc5` | 5,523 / 81 / 77 | - |
+| **`51947942400` FINAL** | `a5ba2aa05` | **5,525 / 81 / 75** | **955 / 40** |
+| **`51947957017` FINAL, NG** | `a5ba2aa05` | **5,523 / 81 / 77** | - |
+
+(The graphics run of landings 13 to 16, `51937963465`, lost a runner and was cancelled; the final run grades them.)
+
+### 35.0 Closeout facts
+
+- Trace, by name against s33's final: **104 new rows, all pass; no other row moves**, in either mode. All of s34's trace gains are fixtures of behaviour that had no row (names with a path, the mouse on buttons, taken ids).
+- Pixels, by name: `acid-text` 18,954 wrong channels → 0 and passes; 84 new pictures pass; none goes from pass to fail. Of the pictures that were there before, 35 are closer and 4 further: `away3d_advanced_shallow_water_demo` (3,612 → 3,682) and `acid-text-6` frame 5 (276 → 360), both failing before; `avm1_turned_widths_high` (255 → 258) and `lowq_static_text` (2,271 → 2,277), inside their limits.
+- flash_fixes 213 → 216. No tolerance was raised; the limit of `avm1_child_places_low` went down to its count.
+- The browser changes have no graded row. Five games (N, Snake, Doodle Jump, Tetris, Seedling) were played on a real GPU after landings 13 to 16, N again after the last one, and N was timed (`gpu-timing-2026-12-25/README.md`, three windows). Live since Pages deploy `51948041380`.
+
+### 35.1 Ledger
+
+| commits | what changed |
+|---|---|
+| `0a73f053a`, `70ac28bc0` | five fixtures graded against a picture with the movie as the root; three `acid` pictures replaced by Flash's |
+| `w1-curve-steps` | curves up to root version 12 stepped by Flash's fixed-point differences: circles and masks exact |
+| `w1-mouse-rest` | AVM1 buttons that overlap, `enabled = false`, menus switched off |
+| `w1-font-ramp`, `w1-text-ties` | "advanced" text: 43 font names have ramps of their own; where a glyph goes to the next pixel; fonts with equal outlines share zones |
+| `w1-avm1-names` | AVM1 names with a path (`this.v`, `:v`), clips named like a global class |
+| `w1-pixel-small`, `w2-group-alpha` | nested clips with a blend mode keep their crop; a filter starts a new sum; ALPHA and ERASE children as one group |
+| `9255b79e7` | static text and fields take the colours their transforms give them; a DefineText with several colours |
+| `63a572fcf` | clips made by scripts painted inside their holder's group; blend mode and filters of button records |
+| `519b70dc5` | text cut where Flash cuts it; the first definition of an id counts |
+| `8bffd1d6b`, `38475b7f0`, `02e6539d7`, `e2cfdb219` | browser input: the canvas's border, the wheel, a release outside the canvas, touch, handler look-up without a walk, and a button's actions at the mouse event (⚖ the maintainer 2026-12-26: replay is the default) |
+| `6b6307ab5`, `a5ba2aa05` | `HIGH_SCENE` and `EXACT_BLEND` in browser builds, off by default |
+
+### 35.2 Standing verdicts that fell
+
+- **"Curve steps of circles: NO-GO for another rounding"** (s33, 768 combinations): the form was right, the precision wrong. Points in 16.16 and steps in 8.24, each cut down; 1,341 px to 0 (register §1b).
+- **"In a movie of version 12 or less text stands half a pixel off"** (s33): version 8 has the half pixel, versions 8 and 9 the other tie. A rule from two versions again.
+- **"A text field cuts its letters at its box"** (every build since the start, Ruffle too): Flash cuts in four cases only.
+- **"Blur alone"** (s33's board): every filter starts a new sum, not only blur.
+- **"There is a copy of the target per translucent object in browser builds"** (this session's brief): that code exists only at one sample.
+
+### 35.3 Method notes (deltas vs s33)
+
+- **Build both browser modes of every landing**, with and without graphics. GCC only warns about a call to a function that a mode does not have; the browser compiler refuses it. Two landings broke the mode without graphics this way, one was found only by CI's `WASM link-smoke`.
+- **Time a game, not only bench movies.** One look at what is under the mouse took 18 ms in N, ten times what the slot's movies showed; that decided the order of two landings.
+- **Commit several finished slots locally and check them as one tree** when they merge cleanly; push after the check. It saves a build of every row per landing.
+- **A README row that two branches touch** comes out twice from "keep both sides": compare against HEAD for removed lines.
+- **A golden recorded in a small repaint region** misses letters outside it (`text_cxform_child`). Put a box as large as the stage under everything in a probe.
+
+### 35.4 Left on the board (session 35)
+
+**Trace**
+- **Ready to do, capture in hand:** an AVM2 movie whose frame rectangle does not start at 0,0 gets the mouse without that start in graded builds; browser builds add it (`live_mouse_origin`, `avm2_display.c`), as Flash does (`wave-2-captures/w2-browser-input/`). Move it to the file queue as well and make the probe a fixture.
+- The rows of register §1a; `avm2_gradient_focal_steps` (1 of 81,920 pixels, ours). Nothing cheap is left.
+- Fields placed by the timeline with a path as their variable; `super` on clips (`w1-avm1-names-report.md`). Need captures.
+
+**Pixels**
+- `acid-text-x` and large "pixel" text; `acid-text-6` frame 5; single levels in "advanced" text (`w1-text-ties`, `w1-font-ramp`).
+- "Advanced" letters that overlap are too light at their edges in AVM2 at LOW (4,641 channels of `avm2_field_cuts_low`, the largest leftover of the new fixtures).
+- In a SWF 8 movie `hscroll` moves a line only to the start of a letter; a filter on an AVM1 sprite leaves out the text field in it; a bitmap character placed by an AVM2 timeline shows nothing in Flash and is drawn by us (`w3-text-edges`, leads 2, 3, 5).
+- How far an input field's room goes with the font size: two probe movies are described in `w3-text-edges-report.md` (oracle requests).
+- OVERLAY of a cached child at half alpha (the rule is known: the bitmap's clear part is blended too); `BitmapData.draw` at HIGH in a LAYER at half alpha (`w3-script-clips`, "What is left").
+- The box of a device-font field with an alpha in AVM2 is off by one level (not started).
+
+**Browser**
+- An AVM1 movie loaded by an AVM2 one: a button without methods hides nothing (`w1-mouse-rest`, "Not finished").
+- `HIGH_SCENE` and `EXACT_BLEND` stay off: N falls from 93 to 63 frames a second with both. A still scene costs nothing more since `a5ba2aa05`; what is left is scenes in which most things move (3 to 9 times the CPU work). Next steps: hand over only the changed rows of the picture; see whether the limit of 16 exact layers still saves anything.
+- Clips made by a script in a cached holder have wrong edges with both on (117 px, `avm1_script_clips_groups_high`).
+- Keys stay down after `blur`; `Event.MOUSE_LEAVE` never comes; no hand over a link in a text field; keys and mouse lose their order against each other within one frame (`w2-browser-input`, `w1-button-events`).
+- `touch-action: none` on the game pages would give a finger drag to the movie instead of the page: the maintainer decides.
+- The look at what is under the mouse makes its boxes twice an event (`w3-mouse-speed`, leads 1 and 2): N still loses 10 of 93 frames a second while the mouse moves.
