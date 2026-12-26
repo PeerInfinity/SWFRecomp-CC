@@ -200,7 +200,7 @@ static void lowq_glyph_path(size_t global_idx, const float m[6], const float* pe
 			o += lowq_advanced_rows(buf + o, global_idx, adv, slot < 0, m[1], m[2], m[3]);
 		}
 		if (slot >= 0) { buf[o][0] = 8.0f; buf[o][1] = (float) slot; buf[o][2] = 0.0f; o++; }
-		buf[o][0] = 9.0f; buf[o][1] = origin[0]; buf[o][2] = origin[1]; o++;
+		buf[o][0] = slot < 0 ? 15.0f : 9.0f; buf[o][1] = origin[0]; buf[o][2] = origin[1]; o++;
 #if MSAA_SAMPLES > 1
 		if (adv == 0 && slot < 0) {   // HIGH: the outline as it is, and its matrix
 			buf[o][0] = 11.0f; buf[o][1] = m[0]; buf[o][2] = m[1]; o++;
@@ -7056,7 +7056,10 @@ static void render_filtered_core_in_surface(SWFAppContext* app_context, DisplayO
 	}
 
 	if (draw_source_after)
+	{
 		filtered_draw_source(app_context, obj, src);
+		renderer_hq_filtered();   // one picture in Flash, the filter and the object
+	}
 
 	if (nested) renderer_end_nested_filter(context);
 	g_filter_capture_depth--;
@@ -7139,6 +7142,36 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 		if (obj->clip_depth == 0 && cxform_forces_invisible(app_context, obj->cxform_id))
 			continue;
 
+		// Alpha / Erase with no Layer above them: Flash drops the draw.
+		if (obj->clip_depth == 0 && !g_clip_mask_capture && g_layer_group_depth == 0
+		    && (obj->blend_mode == 11 || obj->blend_mode == 12)) continue;
+
+		// setMask maskee: push the masker's stencil around this entry's paint,
+		// the composite of its blend layer included (FP32, regression/avm1_nested_blend_crop_high).
+		u32 avm1_mask_saved_clip = 0;
+		if (avm1_masker != NULL && obj->clip_depth == 0)
+			avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
+
+		// MovieClip.scrollRect, the CROP half. Ruffle pushes it AFTER the
+		// DisplayObject.mask stencil and "in addition to" it
+		// (display_object.rs:1214-1223); compose_children already applied the
+		// translate to this entry's matrix and to its subtree's.
+		//
+		// Gated on `!g_clip_mask_capture` because Ruffle DISCARDS the crop
+		// while a masker subtree is being rasterised — push_mask emits nothing
+		// at nesting depth > 0 and the draw_rect command is dropped
+		// (render/commands.rs:47, "used to discard drawing commands of nested
+		// maskers, which Flash does not support"). The translate is NOT gated:
+		// it is a transform-stack push, not a command, so a scrolled clip
+		// inside a mask contributes its full, shifted silhouette. Same
+		// precedent as the EditText field-bounds clip below.
+		//
+		// A degenerate rect (w or h == 0) writes no stencil texels and so
+		// hides the subtree — Ruffle's and Flash's behaviour for a zero-sized
+		// scrollRect, not an accident.
+		u32 scroll_crop_saved_clip = 0;
+		const int pushed_scroll_crop = obj->clip_depth == 0 && scroll_crop_push(scroll_crop_for_entry(obj), &scroll_crop_saved_clip);
+
 		// Blend modes on a NESTED entry. The two root loops (tagShowFrame /
 		// tagRerenderFrame) handled these; this recursive renderer did not — and
 		// the visual/blend_modes suite authors its blend objects INSIDE a sprite,
@@ -7146,11 +7179,8 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 		// loops; see the comments there.
 		if (obj->clip_depth == 0 && !g_clip_mask_capture)
 		{
-			// Alpha / Erase with no Layer above them: Flash drops the draw.
 			if (obj->blend_mode == 11 || obj->blend_mode == 12)
 			{
-				if (g_layer_group_depth == 0)
-					continue;
 				// s25 w2 exact model: the subtree renders into its OWN child
 				// layer, which then multiplies (alpha) or cuts (erase) the
 				// group once (ruffle alpha/erase.wgsl). Overlapping draws
@@ -7159,7 +7189,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				{
 					render_single_object(app_context, obj);
 					renderer_end_child_layer(context, obj->blend_mode);
-					continue;
+					goto drawn;
 				}
 				// Fallback (the group is not the open offscreen, or a child
 				// layer is already open): s25 per-draw model, multiply (alpha)
@@ -7167,7 +7197,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				renderer_set_blend_mode(context, obj->blend_mode);
 				render_single_object(app_context, obj);
 				renderer_set_blend_mode(context, 0);
-				continue;
+				goto drawn;
 			}
 			// s27 w2b: lga_group_mode = 2 for a folded-CM group (obj_cm_folded).
 			if (!obj_filter_routed(obj)
@@ -7185,7 +7215,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
 				renderer_composite_blend(context, lga_group_mode(obj),
 					active_clip_depth > 0 ? 1 : 0);
-				continue;
+				goto drawn;
 			}
 			// s25 w2: a LAYER nested in a filter/blend offscreen (where
 			// is_layered refuses) still isolates its subtree: one child layer
@@ -7200,7 +7230,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				if (real_layer) g_layer_group_depth--;
 				lga_set_for_entry(obj);   // s27 (w2b: alpha row)
 				renderer_end_child_layer(context, lga_group_mode(obj));
-				continue;
+				goto drawn;
 			}
 		}
 
@@ -7273,34 +7303,10 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 					0.0f, 0.0f, obj->transform_id, obj->cxform_id);
 				free(argb);
 			}
-			continue;
+			goto drawn;
 		}
 #endif
 
-		// setMask maskee: push the masker's stencil around this entry's paint.
-		u32 avm1_mask_saved_clip = 0;
-		if (avm1_masker != NULL)
-			avm1_mask_saved_clip = avm1_mask_push(app_context, avm1_masker);
-
-		// MovieClip.scrollRect, the CROP half. Ruffle pushes it AFTER the
-		// DisplayObject.mask stencil and "in addition to" it
-		// (display_object.rs:1214-1223); compose_children already applied the
-		// translate to this entry's matrix and to its subtree's.
-		//
-		// Gated on `!g_clip_mask_capture` because Ruffle DISCARDS the crop
-		// while a masker subtree is being rasterised — push_mask emits nothing
-		// at nesting depth > 0 and the draw_rect command is dropped
-		// (render/commands.rs:47, "used to discard drawing commands of nested
-		// maskers, which Flash does not support"). The translate is NOT gated:
-		// it is a transform-stack push, not a command, so a scrolled clip
-		// inside a mask contributes its full, shifted silhouette. Same
-		// precedent as the EditText field-bounds clip below.
-		//
-		// A degenerate rect (w or h == 0) writes no stencil texels and so
-		// hides the subtree — Ruffle's and Flash's behaviour for a zero-sized
-		// scrollRect, not an accident.
-		u32 scroll_crop_saved_clip = 0;
-		const int pushed_scroll_crop = scroll_crop_push(scroll_crop_for_entry(obj), &scroll_crop_saved_clip);
 		// opaqueBackground: under this entry, cropped by its own mask and scrollRect
 		// (FP32, regression/avm1_clip_backgrounds_low).
 		if (!obj_filter_routed(obj)) draw_entry_opaque_background(app_context, obj);
@@ -7411,13 +7417,14 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				break;
 		}
 
+	drawn:
 		// restore_clip, never end_clip — end_clip zeroes mask_ref and would
 		// drop an enclosing clipDepth range (see the comment at the top of
 		// this function). Innermost push restored first.
 		if (pushed_scroll_crop)
 			renderer_restore_clip(context, scroll_crop_saved_clip);
 
-		if (avm1_masker != NULL)
+		if (avm1_masker != NULL && obj->clip_depth == 0)
 			renderer_restore_clip(context, avm1_mask_saved_clip);
 	}
 	if (active_clip_depth > 0)
@@ -10445,7 +10452,7 @@ static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
 	}
 	if (pen_local_on && !info->has_matrix) {
 		const float ox = info->x * 20.0f, oy = info->y * 20.0f;
-		const float sox = rintf(ox / q) * q, soy = rintf(oy / q) * q;
+		const float sox = (float) flash_text_place(ox / q, 1) * q, soy = (float) flash_text_place(oy / q, 1) * q;
 		float penx = rintf((x_pos - ox) / q);
 		// s31 w1-lowq-pixels: a DefineFont/DefineFont2 run (em 1024) rounds its
 		// .5 pens UP (FP32: morph_test1's 'a' at 68.5 -> 69, swfver_ceil_probe
@@ -10459,19 +10466,10 @@ static void tf_glyph_quarter_snap(float* xy, const TextFieldGlyphInfo* info,
 		if (pen_df2_up && g_tf_low_pen_run_em == 1024)
 			penx = floorf((x_pos - ox) / q + 0.5f);
 		dx = sox + penx * q - x_pos;
-		// s31: the field-local y holds up to SWF 9; from SWF 10 a DefineFont3 run
-		// rounds its baseline in world space, whatever its alignment (FP32 LOW,
-		// ypen_justify_probe relabelled SWF 6..15; style_changes_in_html is
-		// SWF 15). DefineFont2 at SWF 10+ is unmeasured and keeps the local y.
-		// SWF_TF_LOW_PEN_WORLD_V10=0 off.
-		extern int g_swf_version;
-		static int pen_world_v10 = -1;
-		if (pen_world_v10 < 0) {
-			const char* e = getenv("SWF_TF_LOW_PEN_WORLD_V10");
-			pen_world_v10 = !(e != NULL && e[0] == '0');
-		}
-		if (pen_world_v10 && g_swf_version >= 10 && g_tf_low_pen_run_em != 1024) { }
-		else if (pen_local_y_all || g_tf_low_pen_run_em == 1024)
+		// The y is local at every version. What looked like a baseline rounded in world
+		// space from SWF 10 on (ypen_justify_probe, style_changes_in_html) is the
+		// field's own .5 px, which goes up there (flash_text_place).
+		if (pen_local_y_all || g_tf_low_pen_run_em == 1024)
 			dy = soy + rintf((y_pos - oy) / q) * q - y_pos;
 	}
 	for (size_t v = 0; v < g_size; v++) {
@@ -10559,6 +10557,7 @@ static void tf_rows_glyph(size_t global_idx, float scale, float x, float y, u32 
 	if (adv != 0) o += lowq_advanced_rows(o, global_idx, adv, 1, 0.0f, 0.0f, scale);
 	// LOW: a pen at .5 px goes up in a DefineFont2 (tf_glyph_quarter_snap).
 	if (!g_tf_rows.high && adv == 0 && df2) x += 0.05f;
+	if (!g_tf_rows.high && adv == 0) { (*o)[0] = 15.0f; (*o)[1] = 0.0f; (*o++)[2] = 0.0f; }   // flash_text_place
 	if (units) {
 		(*o)[0] = 11.0f; (*o)[1] = scale; (*o++)[2] = 0.0f;
 		(*o)[0] = 12.0f; (*o)[1] = 0.0f; (*o++)[2] = scale;

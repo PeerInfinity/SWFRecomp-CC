@@ -124,8 +124,9 @@ class Code:
 
 
 class Movie:
-    def __init__(self, version=15, base='flash.display.Sprite', name='Test'):
+    def __init__(self, version=15, base='flash.display.Sprite', name='Test', sealed=True):
         self.version, self.base, self.name = version, base, name
+        self.sealed = sealed   # False where the timeline names children: Flash writes them into the class (#1056)
         self.int, self.double, self.string = Pool(), Pool(), Pool()
         self.ns, self.nsset, self.mname = Pool(), Pool(), Pool()
         self.methods, self.traits = [], []
@@ -195,7 +196,7 @@ class Movie:
         for n, kind, x in self.traits:
             traits += self.mn(n) + bytes([kind]) + u30(0)
             traits += u30(x) if kind == 1 else (self.mn(x) if x else u30(0)) + u30(0)
-        inst = name + base + b'\x01' + u30(0) + u30(self.iinit.index) + traits
+        inst = name + base + (b'\x01' if self.sealed else b'\x00') + u30(0) + u30(self.iinit.index) + traits
         klass = u30(self.cinit.index) + u30(0)
         script = u30(init.index) + u30(1) + name + b'\x04' + u30(1) + u30(0)
         bodies = b''.join(c.body(c.index) for c in self.methods)

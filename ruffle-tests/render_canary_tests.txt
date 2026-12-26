@@ -1222,3 +1222,20 @@ regression/avm1_many_curves_low                     # the same, LOW             
 regression/avm2_text_ramps_names                       # 84 names                      1 cmp
 regression/avm2_text_ramps_colors_white                # 70 colours on white           1 cmp
 regression/avm1_text_ramps_static                      # DefineText                    1 cmp
+# s34 w1-pixel-small: colour transforms, crops under blend modes, the sum of sub-pixels after a filter, places twip by twip.
+# tier=1
+regression/avm1_translucent_fills_high              # within 2 levels of Flash     1 cmp
+regression/avm1_nested_blend_crop_low               # 8 blend modes, crop and mask 1 cmp
+regression/avm1_nested_blend_crop_high              # the same, HIGH               1 cmp
+regression/avm1_sum_after_blur_high                 # exact                        1 cmp
+regression/avm1_sum_after_matrix_high               # 49 channels off by 1         1 cmp
+regression/avm1_sum_after_shadow_high               # 135 channels off             1 cmp
+regression/avm1_sum_before_blur_high                # 273 channels off by 1        1 cmp
+regression/avm2_sum_after_blur0_high                # exact                        1 cmp
+regression/avm2_sum_after_matrix_high               # 49 channels off by 1         1 cmp
+regression/avm1_twip_places_v8_low                  # squares, text, fields, draw  1 cmp
+regression/avm1_twip_places_v13_low                 # the same, version 13         1 cmp
+regression/avm2_twip_places_low                     # the same, AVM2               1 cmp
+regression/avm1_sum_after_glow_high                 # 108 channels off by 1        1 cmp
+regression/avm1_field_places_v8_low                 # advanced fields, exact       1 cmp
+regression/avm1_field_places_low                    # the same, version 13         1 cmp

@@ -55,6 +55,7 @@
 #include <perlin_noise.h>
 #include <pixel_dissolve.h>
 #include "../../include/stroke_snap.h"   // HIGH_SCAN
+#include "../../include/rendering/root_version.h"
 #endif
 
 #include <avm2/avm2_gc.h>
@@ -2196,6 +2197,7 @@ typedef struct
 } BdTextScan;
 
 static int g_bd_text_scan;   // BitmapData.draw() is painting
+static double g_bd_text_up[2];   // px from a field's place to that of its glyphs (bd_tsnap)
 
 // draw() scans glyphs as the stage does, at the quality of the draw: glyphs [*from,
 // n) of a text object, with the arguments of glyph_raster_core. Leaves *from at the
@@ -2215,6 +2217,9 @@ static void bd_scan_glyphs(uint32_t* buf, int W, int H, int transparent, const B
 	const int high = avm2_cpu_raster_set_aa(0);
 	avm2_cpu_raster_set_aa(high);
 	const double w[6] = { ma, mb, mc, md, 20.0 * mtx, 20.0 * mty };
+	double pen[6];
+	memcpy(pen, w, sizeof(pen));
+	if (t->field) { pen[4] += 20.0 * g_bd_text_up[0]; pen[5] += 20.0 * g_bd_text_up[1]; }
 	const int upright = mb == 0.0 && mc == 0.0 && ma > 0.0 && md > 0.0;
 	const double cff[2] = { upright ? ma / 20.0 : 0.0, upright ? md / 20.0 : 0.0 };
 	int box[4] = { 0, 0, W, H };
@@ -2237,7 +2242,7 @@ static void bd_scan_glyphs(uint32_t* buf, int W, int H, int transparent, const B
 			            ctx_channel(bmul, bo, (uint8_t) CB(color)), ctx_channel(am, ao, (uint8_t) CA(color)));
 		// As a colour transform: .5 is 127, not 128 (the stage's rule for text).
 		color = with_alpha(color, CA(color) * (uint32_t) nearbyint(fmin(node_alpha, 1.0) * 256.0) >> 8);
-		if (rows_n != 0 && CA(color) != 0 && !avm2_cpu_raster_glyphs(to, W, H, rows, rows_n, color, w, box)) break;
+		if (rows_n != 0 && CA(color) != 0 && !avm2_cpu_raster_glyphs(to, W, H, rows, rows_n, color, pen, box)) break;
 		*from = at;
 	}
 	avm2_cpu_raster_group(0);
@@ -3280,6 +3285,22 @@ static void bd_tsnap(double n[6], const double* w)
 #endif
 }
 
+// At LOW a field's glyphs go up at a tie (root_version.h). t = its place in twips
+// before bd_tsnap, n = its matrix after that.
+static void bd_text_up(const double t[2], const double n[6])
+{
+#if ((defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1) || HIGH_SCAN) && !defined(NO_GRAPHICS)
+	extern int lowq_tsnap_on(void);   // tag.c
+	const int aa = avm2_cpu_raster_set_aa(0);
+	avm2_cpu_raster_set_aa(aa);
+	if (aa || !edge_scan_on() || !lowq_tsnap_on()) return;
+	for (int i = 0; i < 2; i++)
+		if (fabs(t[i]) < 1.0e8) g_bd_text_up[i] = flash_text_place(t[i] / 20.0, 1) - n[4 + i] / 20.0;
+#else
+	(void) t; (void) n;
+#endif
+}
+
 // draw() renders at the stage's quality at that moment, not antialiased at LOW;
 // drawWithQuality's 7th argument names its own. As avm2_cpu_raster_set_aa takes it.
 static int bd_draw_aa(Avm2Context* ctx, Avm2Activation* act)
@@ -3395,13 +3416,16 @@ static void bd_draw_shape_walk(Avm2Context* ctx, Avm2BitmapDataExt* dst,
 		double n[6] = { wa * ca + wc * cb, wb * ca + wd * cb,
 		                wa * cc + wc * cd, wb * cc + wd * cd,
 		                wa * ctx_ + wc * cty + wtx, wb * ctx_ + wd * cty + wty };
+		const double raw[2] = { n[4], n[5] };
 		bd_tsnap(n, world);
+		if (cext->edittext != NULL) bd_text_up(raw, n);
 		const Avm2W3 saved_w3 = g_bd_w3;
 		if (g_bd_w3.on || cext->is_3d) bd_3d_child(cext, world, n);
 		double calpha = alpha * ((double) cext->alpha_fixed8 / 256.0);
 		BdCx saved_cx = bd_cx_push(cext);
 		bd_draw_shape_walk(ctx, dst, child, n[0], n[1], n[2], n[3], n[4], n[5],
 		                   calpha, depth + 1);
+		g_bd_text_up[0] = g_bd_text_up[1] = 0.0;
 		g_bd_w3 = saved_w3;
 		g_bd_cx = saved_cx;
 	}

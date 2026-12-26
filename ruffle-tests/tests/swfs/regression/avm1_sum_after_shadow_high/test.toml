@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: one level in the shadow, 2 at three channels.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 135
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

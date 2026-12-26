@@ -1,0 +1,8 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: levels of the shapes with a gradient differ by up to 2.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 2
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

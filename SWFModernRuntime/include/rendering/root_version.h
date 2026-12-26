@@ -1,4 +1,5 @@
 #pragma once
+#include <math.h>
 #include <stdlib.h>
 
 // The SWF version of the movie Flash Player runs as its ROOT. Its rasteriser depends on it, and
@@ -31,6 +32,15 @@ static inline int flash_root_version(void)
 		over = e != NULL ? atoi(e) : 0;
 	}
 	return over > 0 ? over : flash_own_version();
+}
+// Where a text object at v px stands, whole px: a tie goes to even, but up for a text FIELD of a movie
+// of version 10 or more. That is the version of the movie itself, under any root. Flash Player 32,
+// twip by twip, on the stage, nested and in draw(): regression/{avm1_twip_places_v8,avm1_twip_places_v13,
+// avm2_twip_places}_low (LOW); fields at versions 8 to 13 at HIGH: session 34, ties_*.
+static inline double flash_text_place(double v, int field)
+{
+	v = floor(v * 1024.0 + 0.5) / 1024.0;   // a float's noise is no tie
+	return field && flash_own_version() >= 10 ? floor(v + 0.5) : nearbyint(v);
 }
 static inline int flash_scan_fixed(void) { return flash_root_version() < 13; }
 static inline int flash_place_up(void) { return flash_root_version() < 8; }

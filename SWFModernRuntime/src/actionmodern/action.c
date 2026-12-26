@@ -9,6 +9,7 @@
 #include <setjmp.h>
 #include "tesselator.h"
 #include <curve_flatten.h>  // w2-gfx-flatten: lyon/Levien quadratic flattening
+#include <rendering/root_version.h>
 #include <stroke_outline.h> // thick outlines and their holes; stroke_snap.h, both shared with AVM2
 #include <fixed16_matrix.h>  // 16.16 transform setters + matrix inverse, shared with AVM2
 #include <gradient_ramp.h>  // w2-gfx-gradient: Ruffle CommonGradient::new ramp walk
@@ -17146,6 +17147,19 @@ static double bd1_tsnap(double t, const double* w)
 #endif
 }
 
+// px from there to the place of a FIELD's glyphs at LOW, where a tie goes up (root_version.h).
+static double g_bd1_text_up[2];
+static double bd1_text_up(double t, const double* w)
+{
+#ifdef BD1_SCAN
+	extern int lowq_tsnap_on(void);   // tag.c
+	if (edge_scan_on() && !bd1_draw_aa() && lowq_tsnap_on() && fabs(t) < 5.0e6) return flash_text_place(t, 1) - bd1_tsnap(t, w);
+#else
+	(void) t; (void) w;
+#endif
+	return 0.0;
+}
+
 // The dest pixels that the clip rect and the stencil keep, saved while an object is
 // painted straight onto the bitmap. NULL from begin = nothing is kept, or no memory.
 static uint32_t* bd1_keep_begin(const BitmapDataNative* dest, int dx0, int dy0, int dx1, int dy1, const uint8_t* stencil)
@@ -17520,7 +17534,7 @@ static void bd1_draw_textfield_glyphs(BitmapDataNative* dest, MovieClip* mc,
 	size_t runs = 0;
 	double field[4];
 	if (g_bd1_draw_app == NULL || !actionTextFieldRows(g_bd1_draw_app, mc, bd1_draw_aa(), &rows, &run, &runs, field)) return;
-	const double w[6] = { ma, mb, mc_, md, 20.0 * mtx, 20.0 * mty };
+	double w[6] = { ma, mb, mc_, md, 20.0 * mtx, 20.0 * mty };
 	const int W = dest->width, H = dest->height;
 	int box[4];
 	uint32_t* to = dest->pixels;
@@ -17531,12 +17545,14 @@ static void bd1_draw_textfield_glyphs(BitmapDataNative* dest, MovieClip* mc,
 	if (box[2] > dx1) box[2] = dx1;
 	if (box[3] > dy1) box[3] = dy1;
 	uint32_t* keep = stencil != NULL ? bd1_keep_begin(dest, dx0, dy0, dx1, dy1, stencil) : NULL;
+	w[4] += 20.0 * g_bd1_text_up[0]; w[5] += 20.0 * g_bd1_text_up[1];
 	for (size_t i = 0; i < runs; i++) {
 		const double c[4] = { (run[i].rgb >> 16 & 0xFF) / 255.0, (run[i].rgb >> 8 & 0xFF) / 255.0, (run[i].rgb & 0xFF) / 255.0, 1.0 };
 		const uint32_t argb = bd1_argb(c, cx);
 		if (argb >> 24 != 0) avm2_cpu_raster_glyphs(to, W, H, rows + run[i].at, run[i].n, argb, w, box);
 	}
 	avm2_cpu_raster_group(0);
+	w[4] = 20.0 * mtx; w[5] = 20.0 * mty;
 	if (turned) {
 		avm2_cpu_raster_text_layer(dest->pixels, to, W, H, w, field);
 		free(to);
@@ -17950,6 +17966,10 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
         double ctx = ma * ltx + mc_ * lty + mtx;
         double cty = mb * ltx + md  * lty + mty;
         if (stencil_out == NULL) {
+            if (child->ng_textfield_idx >= 0 || child->ng_textfield_idx == -2) {
+                g_bd1_text_up[0] = bd1_text_up(ctx, &mtx);
+                g_bd1_text_up[1] = bd1_text_up(cty, &mty);
+            }
             ctx = bd1_tsnap(ctx, &mtx);
             cty = bd1_tsnap(cty, &mty);
         }
@@ -17962,6 +17982,7 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
         rasterizeMovieClipToBitmap(dest, child, ca, cb, cc, cd, ctx, cty,
                                    dx0, dy0, dx1, dy1,
                                    stencil, stencil_write_value, stencil_out, ccx);
+        g_bd1_text_up[0] = g_bd1_text_up[1] = 0.0;
     }
     if (cropped) avm2_cpu_raster_crop_end(&crop, dest->pixels, w, h);
 }

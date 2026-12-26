@@ -22683,7 +22683,7 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	if (fd->glyph_path == NULL) { g_avm2_glyph_raw_ok = 0; return; }
 	const uint32_t a = fd->glyph_path_start[gl->glyph], b = fd->glyph_path_start[gl->glyph + 1];
 	const uint32_t first = g_avm2_glyph_raw_n == 0;
-	const uint32_t lead = first && g_avm2_glyph_origin != NULL, adv = g_avm2_glyph_adv != 0;
+	const uint32_t lead = first && (g_avm2_glyph_origin != NULL || g_avm2_glyph_field), adv = g_avm2_glyph_adv != 0;
 	const uint32_t rows = g_avm2_glyph_cff_on ? avm2_glyph_cff_rows(fd->glyph_path + a, b - a, 1.0, 0.0, 0.0, 0.0, NULL) : b - a;
 	const uint32_t units = !g_avm2_glyph_units || adv ? 0 : 2;   // HIGH: the outline as it is, and its matrix
 	const Avm2FontData* zfd = adv ? avm2_zone_font(fd) : fd;
@@ -22716,7 +22716,9 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	}
 	if (lead)
 	{
-		(*o)[0] = 9.0f; (*o)[1] = g_avm2_glyph_origin[0]; (*o)[2] = g_avm2_glyph_origin[1];
+		(*o)[0] = g_avm2_glyph_field ? 15.0f : 9.0f;   // lowq_scan_glyphs
+		(*o)[1] = g_avm2_glyph_origin != NULL ? g_avm2_glyph_origin[0] : 0.0f;
+		(*o)[2] = g_avm2_glyph_origin != NULL ? g_avm2_glyph_origin[1] : 0.0f;
 		o++;
 	}
 	if (units)
@@ -23923,7 +23925,14 @@ static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
 				return;
 			}
 		}
+#if !defined(MSAA_SAMPLES) || MSAA_SAMPLES != 1
+		renderer_hq_filtered();   // it is a bitmap in Flash's sum of sub-pixels
+		renderer_hq_cached(1);
+#endif
 		avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
+#if !defined(MSAA_SAMPLES) || MSAA_SAMPLES != 1
+		renderer_hq_cached(-1);
+#endif
 		g_avm2_filter_active = saved_active;
 		return;
 	}
@@ -24168,7 +24177,10 @@ static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
 			strength, f_inner, f_knockout, shader_composite);
 
 	if (draw_source_after)
+	{
 		avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
+		renderer_hq_filtered();   // one picture in Flash, the filter and the object
+	}
 
 	if (nested_filter) renderer_end_nested_filter(context);
 	g_avm2_filter_active = saved_active;

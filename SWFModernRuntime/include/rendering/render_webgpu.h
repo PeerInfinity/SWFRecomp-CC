@@ -483,6 +483,7 @@ int render_webgpu_high_scene(const WebGPURenderContext* context);
 void render_webgpu_draw_border(WebGPURenderContext* context, const float p[8], float r, float g, float b, float a, u32 transform_id, u32 cxform_id);
 void render_webgpu_high_text_clip(const WebGPURenderContext* context, double scale, double t, float* v, float* size);
 void render_webgpu_hq_cached(int add);
+void render_webgpu_hq_filtered(void);
 void render_webgpu_lowq_stroke_path(WebGPURenderContext* context, const float (*path)[3], u32 n, double decl_twips, u32 flags, u32 style, u32 vertex_count);
 const float* render_webgpu_stroke_snap(WebGPURenderContext* context, const struct StrokeSnapSrc* src, u32 transform_id, u32* out_n);
 void render_webgpu_draw_gradient_tris(WebGPURenderContext* context, const float* xy_pairs, u32 vertex_count, u8 gradient_type, u8 spread_mode, u8 interpolation, float focal_ratio, const u8* gradient_ramp, const float* gradient_matrix, u32 transform_id, u32 cxform_id);

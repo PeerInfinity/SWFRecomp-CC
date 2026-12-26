@@ -8268,8 +8268,9 @@ static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], 
 // HIGH), then to a whole px. The pen in it to 1/4 px. Upright text with a grid fit has its baseline on a whole px
 // (a half goes to the even px of the stage, wherever the text object stands: avm2_text_zones, 23.5 in objects at 300 and 301 is 324),
 // and "pixel" its pen on 1/8 px along it. All of it half a px to the right. Turned text is not rounded nor moved.
-// - At HIGH a half of T goes up in a movie of version 10 or more, to even in an older one. At LOW it goes to even
-//   (from_shumway/acid/acid-text and acid-chars in FP32: 383.45 is 383, 199.5 is 200, 12.5 is 12).
+// - At HIGH a half of T goes up in a movie of version 10 or more, to even in an older one (flash_text_place). At LOW it goes
+//   up in a text field of version 10 or more (regression/avm1_field_places_low), else to even (from_shumway/acid/acid-text and
+//   acid-chars in FP32: 383.45 is 383, 199.5 is 200, 12.5 is 12).
 // - In a movie of version 8 or less everything stands half a px further right and up. With zones and a grid fit the edge
 //   is rounded from .505 px further right, and the glyph then drawn .005 px back on both axes.
 // The movie's own version counts here, not the root's as for edges: regression/lowq_static_text, of version 8, was
@@ -8293,14 +8294,14 @@ static int lqa_glyph(WebGPURenderContext* ctx, const float* adv, const float (*z
 	const int font = named != FONT_RAMP_HINT ? named : hint == 2 ? FONT_RAMP_MEDIUM : hint == 3 ? FONT_RAMP_THICK : FONT_RAMP_THIN;
 	const int fit = code & 3, turned = fit == 3 || fabs(k[1]) > 1e-9 || fabs(k[3]) > 1e-9;
 	const double thickness = (code >> 5 & 511) - (code >> 13 & 1) * 512, sharpness = (code >> 14 & 1023) - (code >> 23 & 1) * 1024;
-	const int version = flash_own_version(), even = version < 10, old = version < 9;
+	const int old = flash_own_version() < 9;
 	const double more = old ? 0.5 : 0.0, less = old ? 0.005 : 0.0, em = lqa_em(adv, k);
 	double at[2], ramp[2], own[2];
 	for (int c = 0; c < 2; c++)
 	{
 		own[c] = 0.0;
 		if (turned) { at[c] = pen[c]; continue; }
-		own[c] = grid <= 1.0 ? lqs_rhe(T[c]) : even ? lqs_rhe(lqa_round(T[c], grid)) : floor(lqa_round(T[c], grid) + 0.5);
+		own[c] = flash_text_place(grid > 1.0 ? lqa_round(T[c], grid) : T[c], grid > 1.0 || (code & 16) != 0);
 		at[c] = c == 1 && fit != 0 ? lqs_rhe(own[c] + lqa_round(pen[c] - T[c], 1024.0))   // floats blur a tie
 		                           : own[c] + lqa_round(pen[c] - T[c] + 1.0e-4, c == 0 && fit == 1 ? 8.0 : 4.0);
 	}
@@ -8341,7 +8342,7 @@ static int lqa_glyph(WebGPURenderContext* ctx, const float* adv, const float (*z
 // whole px, ties to even (regression/lowq_avm2_text: 3019 wrong px -> 8; the
 // pen rounded in stage space 842, floored T 1020, outlines at the exact pen
 // 2508). T is k's translation unless the run starts with {9, x, y}, its place in
-// path space. A static glyph's own slot is rounded to whole twips, so there
+// path space ({15, x, y}: of a text field, flash_text_place). A static glyph's own slot is rounded to whole twips, so there
 // {8, slot, 0} comes first: the object's slot, which holds the exact T (FP32
 // probe lowq_static_text: a pen at 19.4875 px read as 19.5). {10, fit + 4 zones, em}
 // in front of all that or of a glyph: "advanced" text of that grid fit (0 none, 1
@@ -8354,7 +8355,8 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 	const float (*zone)[3] = NULL;
 	if (path[i][0] == 13.0f) { zone = path + i; i += 2; }
 	const int slot = path[i][0] == 8.0f ? (int) path[i++][1] : -1;
-	if (path[i][0] == 9.0f)
+	const int field = path[i][0] == 15.0f;
+	if (field || path[i][0] == 9.0f)
 	{
 		o[0] = path[i][1]; o[1] = path[i][2]; i++;
 		tx = k[0] * o[0] + k[1] * o[1] + k[2];
@@ -8381,8 +8383,8 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 			continue;
 		}
 		const double px = path[i][1] - o[0], py = path[i][2] - o[1];
-		lqs_glyph_px[0] = lqs_rhe(k[0] * px + k[1] * py) + lqs_rhe(tx);
-		lqs_glyph_px[1] = lqs_rhe(k[3] * px + k[4] * py) + lqs_rhe(ty);
+		lqs_glyph_px[0] = lqs_rhe(k[0] * px + k[1] * py) + flash_text_place(tx, field);
+		lqs_glyph_px[1] = lqs_rhe(k[3] * px + k[4] * py) + flash_text_place(ty, field);
 		lqs_glyph_on = 1;
 		if (j > i + 1) ok = lowq_scan_fill(ctx, path + i + 1, j - i - 1, -1, 0, 1, k);
 		lqs_glyph_on = 0;
@@ -8638,15 +8640,16 @@ int render_webgpu_draw_scan_glyphs(const float (*path)[3], u32 n, const double w
 	for (int c = 0; c < 4; c++) pk[c] = (float) k[c + (c >> 1)];
 	const float* adv = NULL;
 	const float (*zone)[3] = NULL;
-	int ok = 1;
+	int ok = 1, field = 0;
 	for (u32 i = 0; i < n && ok; )
 	{
 		float unit[4];
 		const float* units = NULL;
 		if (FONT_RAMP_IS_ROW(path[i][0])) { adv = path[i++]; zone = NULL; }
 		if (i < n && path[i][0] == 13.0f) { zone = path + i; i += 2; }
-		if (i < n && path[i][0] == 9.0f)
+		if (i < n && (path[i][0] == 9.0f || path[i][0] == 15.0f))
 		{
+			field = path[i][0] == 15.0f;
 			o[0] = path[i][1]; o[1] = path[i][2]; i++;
 			T[0] = kd[0] * o[0] + kd[1] * o[1] + kd[2];
 			T[1] = kd[3] * o[0] + kd[4] * o[1] + kd[5];
@@ -8687,8 +8690,8 @@ int render_webgpu_draw_scan_glyphs(const float (*path)[3], u32 n, const double w
 		if (high) lqs_tie = 1e-7;
 		lqs_glyph_pen[0] = z * pen[0];
 		lqs_glyph_pen[1] = z * pen[1];
-		lqs_glyph_px[0] = lqs_rhe((float) (lx * pk[0]) + (float) (ly * pk[1])) + lqs_rhe(z * T[0]);
-		lqs_glyph_px[1] = lqs_rhe((float) (lx * pk[2]) + (float) (ly * pk[3])) + lqs_rhe(z * T[1]);
+		lqs_glyph_px[0] = lqs_rhe((float) (lx * pk[0]) + (float) (ly * pk[1])) + (high ? lqs_rhe(z * T[0]) : flash_text_place(T[0], field));
+		lqs_glyph_px[1] = lqs_rhe((float) (lx * pk[2]) + (float) (ly * pk[3])) + (high ? lqs_rhe(z * T[1]) : flash_text_place(T[1], field));
 		lqs_glyph_on = 1;
 		lqs_glyph_units = units;
 		const size_t first = lqs_span_n;
@@ -8776,7 +8779,7 @@ static size_t hqs_vn = 0, hqs_vcap = 0;
 static u32* hqs_r = NULL;              // and its band data, words of 4
 static size_t hqs_rn = 0, hqs_rcap = 0;
 #define HQS_BAND 0xA0000u              // style bits of a band's vertices
-static float* hqs_cx_alpha = NULL;     // per cxform slot: alpha of an opaque colour
+static float* hqs_cx_alpha = NULL;     // per cxform slot: alpha of an opaque colour, NaN = never noted
 static size_t hqs_cx_cap = 0;
 
 static void hqs_note_cxform(u32 slot, const float* cx)
@@ -8784,7 +8787,7 @@ static void hqs_note_cxform(u32 slot, const float* cx)
 	const size_t had = hqs_cx_cap;
 	float* p = (float*) hqs_grow(hqs_cx_alpha, &hqs_cx_cap, (size_t) slot + 1, sizeof(float));
 	if (p == NULL) return;
-	for (size_t i = had; i < hqs_cx_cap; i++) p[i] = 1.0f;
+	for (size_t i = had; i < hqs_cx_cap; i++) p[i] = NAN;
 	hqs_cx_alpha = p;
 	p[slot] = cx[15] + cx[19];
 }
@@ -8792,7 +8795,7 @@ static void hqs_note_cxform(u32 slot, const float* cx)
 static float hqs_cxform_alpha(const WebGPURenderContext* ctx, u32 slot)
 {
 	float a = 1.0f;
-	if (slot < hqs_cx_cap) a = hqs_cx_alpha[slot];
+	if (slot < hqs_cx_cap && !isnan(hqs_cx_alpha[slot])) a = hqs_cx_alpha[slot];
 	else if (ctx->cxform_data != NULL && ((size_t) slot + 1) * 80 <= ctx->cxform_data_size)
 	{
 		const float* c = (const float*) ctx->cxform_data + (size_t) slot * 20;
@@ -9436,7 +9439,7 @@ static int scn_soup = 0;               // it has parts that were not scanned: no
 #define SCN_RECORD scn_rec
 #define SCN_RECORD_SIZE scn_record_size()
 static int scn_on(void);
-static int scn_blur_ran = 0, scn_blurred = 0;   // a blur is in the filter layer; the next draw is that picture
+static int scn_filter_ran = 0, scn_filtered = 0;   // a filter's picture is in the layer; the next draw is that
 static int scn_cached = 0;             // an AVM2 or AVM1 cacheAsBitmap group is open
 static void scn_cache_open(void);
 static void scn_merge(void);
@@ -9950,7 +9953,7 @@ static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n
 	const float (*zone)[3] = NULL;
 	if (path[i][0] == 13.0f) { zone = path + i; i += 2; }
 	const int slot = path[i][0] == 8.0f ? (int) path[i++][1] : -1;
-	if (path[i][0] == 9.0f)
+	if (path[i][0] == 9.0f || path[i][0] == 15.0f)
 	{
 		o[0] = path[i][1]; o[1] = path[i][2]; i++;
 		tx = k[0] * o[0] + k[1] * o[1] + k[2];
@@ -10126,7 +10129,7 @@ static int hqt_phase_key(const float (*path)[3], u32 n, const double kd[7], cons
 		const float c = path[i][0];
 		if (FONT_RAMP_IS_ROW(c)) return 0;
 		if (c == 8.0f) slot = 1;
-		if (c == 9.0f) { o[0] = path[i][1]; o[1] = path[i][2]; }
+		if (c == 9.0f || c == 15.0f) { o[0] = path[i][1]; o[1] = path[i][2]; }
 		if (c == 7.0f && !units && !slot) return 0;   // a glyph without its own matrix
 		if (c == 11.0f) units = 1;
 		else if (c == 7.0f) units = 0;
@@ -10306,6 +10309,14 @@ static int hqs_dynamic(WebGPURenderContext* ctx, size_t offset, size_t num_verts
 	return 1;
 }
 #endif
+
+// The next object has a filter that changes nothing, and is drawn as it is.
+void render_webgpu_hq_filtered(void)
+{
+#if MSAA_SAMPLES != 1 && SCN
+	if (scn_ctx != NULL) scn_break(scn_ctx, 1);
+#endif
+}
 
 void render_webgpu_hq_cached(int add)
 {
@@ -11518,14 +11529,15 @@ static void scn_paint_item(ScnTarget* t, const u32* v, ScnPaint c, const HqmMask
 	if (box[2] > box[0] && !scn_probe) scn_box_add(t, box[0], box[1], box[2], box[3]);
 }
 
-// Up to the first object with a BlurFilter the sub-pixels are added up over the stage's
+// Up to the first object with a filter the sub-pixels are added up over the stage's
 // colour. From there on what is painted is added up by itself, from nothing, and laid over the
 // picture, and each bitmap (a filter's, cacheAsBitmap) ends the sum before it: what comes
 // next starts from nothing again. A layer with a blend mode does not end it. That is one level at
-// an edge. regression/scene_edges_high, Flash Player 32 (first = 1: a blur). No other
-// trigger is known: after a cached object or a glow from_shumway/acid/acid-mask,
-// visual/cache_as_bitmap/masks and visual/edittext/edittext_selection_color go on over the
-// stage's colour.
+// an edge. Flash Player 32: regression/scene_edges_high; a blur, a blur of 0, a colour
+// matrix and a drop shadow alike (regression/avm{1,2}_sum_*_high; first = 1). An object that
+// is only cached does not start it: from_shumway/acid/acid-mask, visual/cache_as_bitmap/masks.
+// Not modelled: Flash repaints only what changed. What it repaints apart from the filtered
+// object goes on over the stage's colour (visual/edittext/edittext_selection_color).
 static void scn_break(WebGPURenderContext* ctx, int first)
 {
 	ScnTarget* t = scn_top();
@@ -12033,7 +12045,7 @@ static void scn_note_draw(WGPURenderPassEncoder p)
 	if (scn_last_ok == 2) scn_lay(ctx);
 	else
 	{
-		if (scn_blurred) scn_break(ctx, 1);
+		if (scn_filtered) scn_break(ctx, 1);
 		scn_forget(scn_scissor_on ? scn_scissor : NULL);
 	}
 	scn_last_ok = 0;
@@ -16680,7 +16692,7 @@ void render_webgpu_run_blur(WebGPURenderContext* ctx,
 	float strength, float r, float g, float b, float a, int colorize)
 {
 #if SCN
-	scn_blur_ran = g_ext.full || !g_ext.empty;
+	scn_filter_ran = g_ext.full || !g_ext.empty;
 #endif
 	if (!ctx->renderer_ok) return;
 
@@ -16853,13 +16865,7 @@ static void composite_filtered_impl(WebGPURenderContext* ctx,
 	// offset_x/y are in NDC space; tint rgba = 0 means passthrough
 	float has_tint = (tint_r != 0 || tint_g != 0 || tint_b != 0 || tint_a != 0) ? 1.0f : 0.0f;
 	float params[8] = {offset_x, offset_y, has_tint, group_alpha, tint_r, tint_g, tint_b, tint_a};
-#if SCN
-	scn_blurred = scn_blur_ran;
-#endif
 	composite_filtered_params(ctx, params);
-#if SCN
-	scn_blurred = scn_blur_ran = 0;
-#endif
 }
 
 #if MSAA_SAMPLES == 1
@@ -16925,7 +16931,19 @@ static void lowq_stage_draw(WebGPURenderContext* ctx, WGPURenderPipeline pipelin
 }
 #endif
 
+static void composite_layer(WebGPURenderContext* ctx, const float params[8]);
 static void composite_filtered_params(WebGPURenderContext* ctx, const float params[8])
+{
+#if SCN
+	scn_filtered = scn_filter_ran;
+#endif
+	composite_layer(ctx, params);
+#if SCN
+	scn_filtered = scn_filter_ran = 0;
+#endif
+}
+
+static void composite_layer(WebGPURenderContext* ctx, const float params[8])
 {
 	filter_ext_spoil();
 	if (params[0] != 0.0f || params[1] != 0.0f) g_ext.full = 1;   // no caller moves the layer
@@ -16985,7 +17003,7 @@ static void composite_filtered_params(WebGPURenderContext* ctx, const float para
 void render_webgpu_snapshot_filter_source(WebGPURenderContext* ctx)
 {
 #if SCN
-	scn_blur_ran = 0;   // a mask's or a shadow's, not a picture
+	scn_filter_ran = 0;   // set again by the blur that follows
 #endif
 	if (!ctx->renderer_ok) return;
 	render_webgpu_ensure_filter_resources(ctx);
@@ -17010,16 +17028,34 @@ void render_webgpu_snapshot_filter_source(WebGPURenderContext* ctx)
 }
 
 // Compose the blurred filter against the snapshotted source; see compose_wgsl.
+static void compose_filter(WebGPURenderContext* ctx, int kind,
+	float blur_off_x, float blur_off_y,
+	float c1r, float c1g, float c1b, float c1a,
+	float c2r, float c2g, float c2b, float c2a,
+	float strength, int variant, int knockout, int composite_source);
 void render_webgpu_compose_filter(WebGPURenderContext* ctx, int kind,
 	float blur_off_x, float blur_off_y,
 	float c1r, float c1g, float c1b, float c1a,
 	float c2r, float c2g, float c2b, float c2a,
 	float strength, int variant, int knockout, int composite_source)
 {
-#if SCN
-	scn_blur_ran = 0;
-#endif
 	if (!ctx->renderer_ok) return;
+#if SCN
+	scn_filtered = scn_filter_ran;
+#endif
+	compose_filter(ctx, kind, blur_off_x, blur_off_y, c1r, c1g, c1b, c1a, c2r, c2g, c2b, c2a,
+	               strength, variant, knockout, composite_source);
+#if SCN
+	scn_filtered = scn_filter_ran = 0;
+#endif
+}
+
+static void compose_filter(WebGPURenderContext* ctx, int kind,
+	float blur_off_x, float blur_off_y,
+	float c1r, float c1g, float c1b, float c1a,
+	float c2r, float c2g, float c2b, float c2a,
+	float strength, int variant, int knockout, int composite_source)
+{
 	filter_ext_spoil();
 	const double gx = ceil(fabs((double) blur_off_x) * ctx->width) + 1.0, gy = ceil(fabs((double) blur_off_y) * ctx->height) + 1.0;
 	// 80 bytes: color1, color2, blur_off, mode, misc — five vec4f.
@@ -17758,6 +17794,9 @@ void render_webgpu_run_color_matrix(WebGPURenderContext* ctx, const float* m20)
 		filter_ext_add((double) g_cm_bias_rect[0] + ctx->filter_pad, (double) g_cm_bias_rect[1] + ctx->filter_pad,
 		               (double) g_cm_bias_rect[2] + ctx->filter_pad + 1.0, (double) g_cm_bias_rect[3] + ctx->filter_pad + 1.0);
 	if (!ctx->renderer_ok || m20 == NULL) return;
+#if SCN
+	scn_filter_ran = g_ext.full || !g_ext.empty;
+#endif
 	render_webgpu_ensure_filter_resources(ctx);
 	ensure_color_matrix_resources(ctx);
 	if (g_cm_pipeline == NULL) return;
