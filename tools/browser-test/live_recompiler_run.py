@@ -44,6 +44,8 @@ async def main():
         pg = await br.new_page()
         t0 = time.time()
         def on_console(m):
+            if m.text.startswith("[host] WebGPU: "):
+                return  # the renderer's notice on a slow (software) GPU, not trace
             if m.text.startswith("[host] "):
                 if AFTER and not started[0]:
                     started[0] = AFTER in m.text
