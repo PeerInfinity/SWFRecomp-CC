@@ -3,7 +3,7 @@ num_ticks = 3
 
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 3644
+max_outliers = 3174
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

@@ -664,7 +664,7 @@ int ng_font_small_text(int font_idx);
 void ng_record_font_zones(u16 font_id, int hint, const float (*zones)[3], size_t count);
 int ng_font_has_zones(int font_idx);
 void ng_record_font_em(u16 font_id, int em_square);
-int ng_font_of_glyph(size_t global_idx, int* zones, int* em_square, const float** zone, float* advance);
+int ng_font_of_glyph(size_t global_idx, int* zones, int* em_square, const float** zone, float* advance, int* ramp);
 int ng_caretRoomTwips(u16 font_id, u16 font_height);
 s32 ng_font_kerning_by_idx(int font_idx, u16 left, u16 right);
 int ng_find_font_with_metrics(u16 font_id);

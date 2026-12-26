@@ -13,6 +13,7 @@
 #include <common.h>
 #include <render_webgpu.h>
 #include <rendering/root_version.h>
+#include <rendering/font_ramps.h>
 #include <stroke_snap.h>
 #include <flash_color_matrix.h>
 #include <swf.h>
@@ -742,10 +743,12 @@ HQ_PICK("fn hqs_sig(row: i32, k: i32, tab: i32, p: i32) -> vec4u {\n" \
 // Style bit 31 = the target is a transparent layer: there both are cut, and a paint is
 // stored as c * (a + 1) >> 8 (Flash Player 32, regression/blend_levels_high).
 // A dynamic bitmap (pools 8 and up) is premultiplied: all of it is scaled.
+// A coverage of 1024 + l is a px of "advanced" text of level l; its rule: see fs_over.
 #define HQS_FS_STAGE HQ_PICK("@group(1) @binding(0) var<uniform> hq_stage: mat4x4f;\n", "")
 #define HQS_FS \
 HQ_PICK("  if (hq_cov != 0u && color.a > 0.0) {\n" \
-"    let cov = f32(hq_cov) / 1024.0;\n" \
+"    let hq_l = i32(hq_cov) - 1024;\n" \
+"    let cov = select(f32(hq_cov) / 1024.0, f32(hq_l - select(0, 1, hq_l >= 128)) / 255.0, hq_l > 0);\n" \
 "    if ((in.v_style_type & 0xF0u) == 0x40u && (in.v_style_id >> 16u) >= 8u) { return color * cov; }\n" \
 "    let a = floor(color.a * 255.0 + 0.01) * cov;\n" \
 "    let hq_a = max(select(ceil(a - 0.01), floor(a + 0.01), (in.v_cxform_id & 0x8000000u) != 0u), 1.0);\n" \
@@ -755,6 +758,10 @@ HQ_PICK("  if (hq_cov != 0u && color.a > 0.0) {\n" \
 "    if ((in.v_cxform_id & 0x8000000u) == 0u) {\n" \
 "      let g = vec3f((vec3u(u32(hq_stage[2].z)) >> vec3u(16u, 8u, 0u)) & vec3u(255u));\n" \
 "      hq_c = clamp(floor(color.rgb * a + g * (1.0 - a / 255.0) + 0.01) - round(g * (255.0 - hq_a) / 255.0), vec3f(0.0), vec3f(hq_a));\n" \
+"      if (hq_l > 0 && hq_p == 255.0) {\n" \
+"        let gi = vec3i(g); let to = gi + (((vec3i(round(color.rgb * 255.0)) - gi + select(vec3i(0), vec3i(1), gi == vec3i(255))) * hq_l) >> vec3u(8u));\n" \
+"        hq_c = clamp(vec3f(to) - round(g * (255.0 - hq_a) / 255.0), vec3f(0.0), vec3f(hq_a));\n" \
+"      }\n" \
 "    }\n" \
 "    color = vec4f(hq_c / hq_a, hq_a / 255.0);\n" \
 "  }\n" \
@@ -873,11 +880,11 @@ static void hqm_replay(WebGPURenderContext* ctx);
 // This path serves draws whose slot.z has bit 8: every fill, and every Bitmap object
 // that is not copied 1:1 (draw_bitmap_object). Video keeps slot.z = 0 (no capture).
 // Kill switch: SWF_BITMAP_MIP=0.
-// LOW: bits 20 to 27 of a solid fill's style word = 255 - the level of its pixel
+// LOW: bits 20 to 27 of a solid fill's style word = 256 - the level of its pixel, of 256
 // ("advanced" text, lowq_scan_advanced). v_mip_size is free for solid fills.
 #if MSAA_SAMPLES == 1
 #define LOWQ_LOST_VS "    out.v_mip_size = vec2u((in.style.x >> 20u) & 0xFFu, 0u);\n"
-#define LOWQ_LOST_FS "  if (ftype == 0x00u) { color.a *= 1.0 - f32(in.v_mip_size.x) / 255.0; }\n"
+#define LOWQ_LOST_FS "  if (ftype == 0x00u && in.v_mip_size.x != 0u) { color.a *= f32(256u - in.v_mip_size.x - select(0u, 1u, in.v_mip_size.x <= 128u)) / 255.0; }\n"
 #else
 #define LOWQ_LOST_VS ""
 #define LOWQ_LOST_FS ""
@@ -1728,6 +1735,13 @@ static const char* over_wgsl =
 "  let c = shade_main(in);\n"
 "  let a = u32(round(c.a * 255.0));\n"
 "  let k = vec3u(round(c.rgb * 255.0));\n"
+// "Advanced" text of level l: ground + ((colour - ground) l >> 8), and white ground counts as 254 (Flash
+// Player 32, regression/avm2_text_ramps_colors, _white: every px of 70 colours on white and on black).
+"  let l = i32(256u - in.v_mip_size.x);\n"
+"  if ((in.v_style_type & 0xFFu) == 0u && in.v_mip_size.x != 0u && i32(a) >= l - select(0, 1, l >= 128)) {\n"
+"    let g = vec3i(round(textureLoad(over_tex, vec2i(in.position.xy), 0).rgb * 255.0));\n"
+"    return vec4f(vec3f(g + (((vec3i(k) - g + select(vec3i(0), vec3i(1), g == vec3i(255))) * l) >> vec3u(8u))) / 255.0, 1.0);\n"
+"  }\n"
 "  if ((in.v_style_type & 0xF0u) == 0x10u && (in.v_style_type & 0x800u) == 0u) { return flash_over((k * (a + 1u)) >> vec3u(8u), a, in.position); }\n"
 "  return flash_over(fill_level(c, k, a), a, in.position);\n"
 "}\n"
@@ -6601,7 +6615,7 @@ const float* render_webgpu_stroke_snap(WebGPURenderContext* ctx, const StrokeSna
 // ---------------------------------------------------------------------------
 #define LQS_PI 3.14159265358979323846
 typedef struct { int r, x, w; } LowqCross;
-typedef struct { int x0, y0, x1, y1, lost; } LowqSpan;   // lost: 255 - the pixel's level (lowq_scan_advanced), else 0
+typedef struct { int x0, y0, x1, y1, lost; } LowqSpan;   // lost: 256 - the pixel's level of 256 (lowq_scan_advanced), else 0
 static LowqCross* lqs_cross = NULL;
 static size_t lqs_cross_n = 0, lqs_cross_cap = 0;
 static LowqSpan* lqs_span = NULL;
@@ -8042,29 +8056,57 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 // regression/avm2_text_high and _low: equal in every channel). Flash does not alias it: each pixel gets a
 // level from the distance d (device px, inside > 0) between its centre and the
 // glyph's outline: floor(255 (d - lo) / (hi - lo)) of 256, in 0 .. 255.
-// lo and hi hang on the size (the em's height on the screen, given here in pt: 3/4 of its px) and on the font's weight in
-// its DefineFontAlignZones (CSMTableHint; thin is the same as no tag), straight between these. Read off FP32's pictures of
-// 8 .. 48 px (session 33, w7-align-zones/avm2_zone_sizes and _hints): 96 to 100 % of the edge pixels are exact, the rest 1 off.
-typedef struct { double pt, lo, hi; } LqaRamp;
-static const LqaRamp lqa_thin[] = { { 6.0, -0.53, 0.25 }, { 9.0, -0.44, 0.20 }, { 10.0, -0.438, 0.238 }, { 20.0, -0.60, 0.40 } };
-static const LqaRamp lqa_medium[] = { { 6.0, -0.44, 0.436 }, { 7.0, -0.435, 0.465 }, { 8.0, -0.43, 0.494 }, { 9.0, -0.42, 0.56 },
-                                      { 13.0, -0.42, 0.56 }, { 20.0, -0.47, 0.61 } };
-static const LqaRamp lqa_thick[] = { { 12.0, -0.42, 0.56 }, { 20.0, -0.47, 0.61 } };
-
+// lo and hi hang on the size, on the font and on the colour of the text: rendering/font_ramps.h.
+//
 // The ramp as {level at the outline, levels per px}. thickness and sharpness move
 // its ends as the SWF specification says, in 1/10000 em.
-static void lqa_ramp(int weight, double em, double thickness, double sharpness, double out[2])
+static void lqa_ramp(int ramp, int light, double em, double thickness, double sharpness, double out[2])
 {
-	const LqaRamp* t = weight == 2 ? lqa_medium : weight == 3 ? lqa_thick : lqa_thin;
-	const int n = weight == 2 ? 6 : weight == 3 ? 2 : 4;
+	const FontRampTable* t = &font_ramps[ramp][light];
+	const FontRampNode* q = t->at;
 	const double pt = 0.75 * em;
 	int i = 0;
-	while (i < n - 2 && pt > t[i + 1].pt) i++;
-	const double f = fmin(fmax((pt - t[i].pt) / (t[i + 1].pt - t[i].pt), 0.0), 1.0), u = em * 1.0e-4;
-	const double lo = t[i].lo + f * (t[i + 1].lo - t[i].lo) + u * (0.5 * sharpness - thickness);
-	const double hi = t[i].hi + f * (t[i + 1].hi - t[i].hi) - u * (0.5 * sharpness + thickness);
+	while (i < t->n - 2 && pt >= q[i + 1].pt) i++;
+	const double f = fmin(fmax((pt - q[i].pt) / (q[i + 1].pt - q[i].pt), 0.0), 1.0), u = em * 1.0e-4;
+	const double lo = q[i].lo + f * (q[i + 1].lo - q[i].lo) + u * (0.5 * sharpness - thickness);
+	const double hi = q[i].hi + f * (q[i + 1].hi - q[i].hi) - u * (0.5 * sharpness + thickness);
 	out[1] = 255.0 / fmax(hi - lo, 1.0e-3);
 	out[0] = -lo * out[1];
+}
+static int lqa_light = 0;   // the text at hand is light
+static float (*lqa_cx)[20] = NULL;   // the colour transforms written in this run; NaN = none
+static size_t lqa_cx_n = 0;
+static void lqa_note_cxform(u32 slot, const float* cx)
+{
+	if (slot >= lqa_cx_n)
+	{
+		const size_t n = ((size_t) slot + 1) * 2;
+		float (*p)[20] = (float (*)[20]) realloc(lqa_cx, n * sizeof(*p));
+		if (p == NULL) return;
+		for (size_t i = lqa_cx_n; i < n; i++) p[i][0] = NAN;
+		lqa_cx = p;
+		lqa_cx_n = n;
+	}
+	memcpy(lqa_cx[slot], cx, sizeof(*lqa_cx));
+}
+// Whether text of the style words sx, sy is light, by its colour after the colour transform.
+static int lqa_light_paint(const WebGPURenderContext* ctx, u32 sx, u32 sy, u32 cxform_id)
+{
+	const u32 id = sy & 0xFFFFu;
+	const float* c = (sx & 0xFFu) != 0 ? NULL
+	               : id < ctx->dynamic_color_base
+	               ? (ctx->color_data != NULL && ((size_t) id + 1) * 16 <= ctx->color_data_size ? (const float*) ctx->color_data + (size_t) id * 4 : NULL)
+	               : ctx->dyn_color_staging != NULL && id - ctx->dynamic_color_base < MAX_DYNAMIC_RECTS
+	               ? ctx->dyn_color_staging + (size_t) (id - ctx->dynamic_color_base) * 4 : NULL;
+	const float* m = cxform_id < lqa_cx_n && !isnan(lqa_cx[cxform_id][0]) ? lqa_cx[cxform_id]
+	               : ctx->cxform_data != NULL && ((size_t) cxform_id + 1) * 80 <= ctx->cxform_data_size
+	               ? (const float*) ctx->cxform_data + (size_t) cxform_id * 20 : NULL;
+	if (c == NULL || m == NULL) return 0;
+	double o[4];
+	for (int i = 0; i < 4; i++)
+		o[i] = fmin(fmax((double) m[i] * c[0] + m[4 + i] * c[1] + m[8 + i] * c[2] + m[12 + i] * c[3] + m[16 + i], 0.0), 1.0);
+	for (int i = 0; i < 3; i++) o[i] = floor(o[i] * 255.0 + 0.01) * o[3];
+	return font_ramp_light(o[0], o[1], o[2]);
 }
 // Past this em size, px, the text is aliased like any other. A field's limit is above 144 px (regression/
 // avm2_advanced_hints) and below 150 (session 33, w7-align-zones, avm2_zone_big: a field of 100 px at 1.4 and 1.5).
@@ -8139,7 +8181,7 @@ static int lqa_span(int x0, int x1, int y, int level)
 		lqs_span = p;
 		lqs_span_cap = cap;
 	}
-	const LowqSpan s = { x0, y, x1, y + 1, 255 - level };
+	const LowqSpan s = { x0, y, x1, y + 1, 256 - level };
 	lqs_span[lqs_span_n++] = s;
 	return 1;
 }
@@ -8206,8 +8248,7 @@ static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], 
 				in += wind[r * w + c];
 				const double d = sqrt((double) dist[r * w + c]);
 				v = (int) fmin(fmax(floor(level_of[0] + level_of[1] * (in != 0 ? d : -d) + 1.0 / 1024.0), 0.0), 255.0);   // d is a float
-				v -= v >= 128;   // of 256 -> of 255
-				if (ctx != NULL && ctx->mask_capture_depth != 0) v = v >= 128 ? 255 : 0;   // a stencil has no levels
+				if (ctx != NULL && ctx->mask_capture_depth != 0) v = v > 128 ? 256 : 0;   // a stencil has no levels
 			}
 			if (v == level) continue;
 			if (level != 0) ok = lqa_span(X0 + from, X0 + (int) c, Y0 + (int) r, level);
@@ -8220,7 +8261,7 @@ static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], 
 	return ok;
 }
 
-// Draws one "advanced" glyph of the row adv = {10, code, em} (textAdvancedCode + 4 x the
+// Draws one "advanced" glyph of the row adv = {10 + ramp / 64, code, em} (font_ramps.h; textAdvancedCode + 4 x the
 // weight + 16 for a text field), whose pen is at `pen` and whose text object at T, device px; k is the affine of
 // its outline, grid the sub-pixels per px of the quality.
 // The place (FP32, regression/avm1_advanced_text, avm2_advanced_text): T to the grid of the quality (1/4 px at
@@ -8246,7 +8287,8 @@ static struct { double T[2], x, y, em, late; } lqa_line_at;
 static int lqa_glyph(WebGPURenderContext* ctx, const float* adv, const float (*zone)[3], const float (*path)[3], u32 n, const double k[7],
                      const double pen[2], const double T[2], double grid)
 {
-	const int code = (int) adv[1], weight = code >> 2 & 3;
+	const int code = (int) adv[1], hint = code >> 2 & 3, named = FONT_RAMP_OF_ROW(adv[0]);
+	const int font = named != FONT_RAMP_HINT ? named : hint == 2 ? FONT_RAMP_MEDIUM : hint == 3 ? FONT_RAMP_THICK : FONT_RAMP_THIN;
 	const int fit = code & 3, turned = fit == 3 || fabs(k[1]) > 1e-9 || fabs(k[3]) > 1e-9;
 	const double thickness = (code >> 5 & 511) - (code >> 13 & 1) * 512, sharpness = (code >> 14 & 1023) - (code >> 23 & 1) * 1024;
 	const int old = flash_own_version() < 13;
@@ -8260,7 +8302,7 @@ static int lqa_glyph(WebGPURenderContext* ctx, const float* adv, const float (*z
 		at[c] = own[c] + (c == 1 && fit != 0 ? lqs_rhe(lqa_round(pen[c] - T[c], 1024.0))   // floats blur a tie
 		                                     : lqa_round(pen[c] - T[c] + 1.0e-4, c == 0 && fit == 1 ? 8.0 : 4.0));
 	}
-	lqa_ramp(weight, em, thickness, sharpness, ramp);
+	lqa_ramp(font, lqa_light, em, thickness, sharpness, ramp);
 	if (zone != NULL && !turned && fit != 0 && k[0] > 0.0 && k[4] > 0.0)
 	{
 		const double q = fit == 1 ? 1.0 : 3.0, across = em * k[0] / k[4];
@@ -8305,7 +8347,7 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 {
 	double tx = k[2], ty = k[5], o[2] = { 0.0, 0.0 };   // T; its place in path space
 	u32 i = 0;
-	const float* adv = path[0][0] == 10.0f ? path[i++] : NULL;
+	const float* adv = FONT_RAMP_IS_ROW(path[0][0]) ? path[i++] : NULL;
 	const float (*zone)[3] = NULL;
 	if (path[i][0] == 13.0f) { zone = path + i; i += 2; }
 	const int slot = path[i][0] == 8.0f ? (int) path[i++][1] : -1;
@@ -8320,7 +8362,7 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 	int ok = 1;
 	while (i < n && ok)
 	{
-		if (path[i][0] == 10.0f) { adv = path[i++]; zone = NULL; }
+		if (FONT_RAMP_IS_ROW(path[i][0])) { adv = path[i++]; zone = NULL; }
 		if (i < n && path[i][0] == 13.0f) { zone = path + i; i += 2; }
 		u32 j = i + 1;
 		while (j < n && path[j][0] < 7.0f) j++;
@@ -8348,12 +8390,15 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 
 // render_webgpu_draw_shape's pass for that draw: `offset` is its soup in the
 // dynamic region (already staged), replaced by the scan's rects.
-static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* num_verts, u32 transform_id)
+static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* num_verts, u32 transform_id, u32 cxform_id)
 {
 	const float (*path)[3] = g_lowq_next.path;
 	g_lowq_next.path = NULL;
 	if (path == NULL || g_lowq_next.vertex_count != *num_verts || !lowq_scan_on()) return;
 	if (ctx->dyn_vtx_staging == NULL || *num_verts == 0) return;
+	// A static glyph's style words come from the generated table.
+	const u32* from = *offset < ctx->dynamic_vertex_base ? (const u32*) ctx->shape_data + *offset * 4
+	                : ctx->dyn_vtx_staging + (*offset - ctx->dynamic_vertex_base) * 4;
 	double k[7], scale = 0.0;
 	if (!stroke_device_affine(ctx, transform_id, k, &scale) || lowq_scan_divided(transform_id)) return;
 	if (!(fabs(k[0] * k[4] - k[1] * k[3]) > 1e-12)) return;
@@ -8365,6 +8410,7 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	lqs_span_n = 0;
 	if (!g_lowq_next.stroke)
 	{
+		if (path[0][0] >= 7.0f) lqa_light = lqa_light_paint(ctx, from[2], from[3], cxform_id);
 		if (path[0][0] >= 7.0f) { if (!lowq_scan_glyphs(ctx, path, g_lowq_next.n, k)) return; }
 		else if (!lowq_scan_fill(ctx, path, g_lowq_next.n, -1, 0, g_lowq_next.nonzero, k)) return;
 	}
@@ -8385,9 +8431,6 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 	}
 	const size_t o = 6 * lqs_span_n;
 	if (!dyn_vtx_room(ctx, o)) return;
-	// A static glyph's style words come from the generated table.
-	const u32* from = *offset < ctx->dynamic_vertex_base ? (const u32*) ctx->shape_data + *offset * 4
-	                : ctx->dyn_vtx_staging + (*offset - ctx->dynamic_vertex_base) * 4;
 	const u32 sx = from[2] | lowq_scan_style(), sy = from[3];
 	const u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
 	if (o != 0)
@@ -8575,10 +8618,11 @@ int render_webgpu_draw_scan_run(u32 vert, u32* run_n, int* layer, const double w
 // The same for a run of glyphs in lowq_scan_glyphs' format, without its {8} rows.
 // The rule is that function's at LOW and hqs_glyph_run's at HIGH. The rects of
 // "advanced" glyphs are whole px at both qualities, and their last number is
-// -1 - (255 - level); every other rect has 0 there.
-int render_webgpu_draw_scan_glyphs(const float (*path)[3], u32 n, const double w[6], int W, int H, int high,
+// -1 - (256 - level of 256); every other rect has 0 there.
+int render_webgpu_draw_scan_glyphs(const float (*path)[3], u32 n, const double w[6], int W, int H, int high, int light,
                                    const int (**rects)[5])
 {
+	lqa_light = light;
 	double kd[7], k[7], scale;
 	if (!draw_scan_on() || path == NULL || n == 0 || path[0][0] < 7.0f) return -1;
 	lowq_draw_begin(w, W, H, kd, &scale);
@@ -8596,7 +8640,7 @@ int render_webgpu_draw_scan_glyphs(const float (*path)[3], u32 n, const double w
 	{
 		float unit[4];
 		const float* units = NULL;
-		if (path[i][0] == 10.0f) { adv = path[i++]; zone = NULL; }
+		if (FONT_RAMP_IS_ROW(path[i][0])) { adv = path[i++]; zone = NULL; }
 		if (i < n && path[i][0] == 13.0f) { zone = path + i; i += 2; }
 		if (i < n && path[i][0] == 9.0f)
 		{
@@ -9815,7 +9859,7 @@ static void hqs_flush(WebGPURenderContext* ctx)
 // outline is in font units, which this matrix takes to path space.
 // Curves: lqs_high. Flash Player 32, regression/avm2_text_high.
 #if HIGH_SCAN
-typedef struct { size_t at; u32 n; double kd[7]; int frame[2]; u32 sx, sy; } HqsTextRun;
+typedef struct { size_t at; u32 n; double kd[7]; int frame[2]; u32 sx, sy; int light; } HqsTextRun;
 static HqsTextRun* hqt_runs = NULL;
 static size_t hqt_run_cap = 0;
 static float (*hqt_points)[3] = NULL;
@@ -9899,7 +9943,7 @@ static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n
 	for (int i = 0; i < 7; i++) k[i] = 4.0 * kd[i];
 	double tx = k[2], ty = k[5], o[2] = { 0.0, 0.0 };
 	u32 i = 0;
-	const float* adv = path[0][0] == 10.0f ? path[i++] : NULL;
+	const float* adv = FONT_RAMP_IS_ROW(path[0][0]) ? path[i++] : NULL;
 	const float (*zone)[3] = NULL;
 	if (path[i][0] == 13.0f) { zone = path + i; i += 2; }
 	const int slot = path[i][0] == 8.0f ? (int) path[i++][1] : -1;
@@ -9917,7 +9961,7 @@ static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n
 	}
 	while (i < n)
 	{
-		if (path[i][0] == 10.0f) { adv = path[i++]; zone = NULL; }
+		if (FONT_RAMP_IS_ROW(path[i][0])) { adv = path[i++]; zone = NULL; }
 		if (i < n && path[i][0] == 13.0f) { zone = path + i; i += 2; }
 		float unit[4];
 		const float* units = NULL;
@@ -9954,9 +9998,8 @@ static int hqs_glyph_run(WebGPURenderContext* ctx, const float (*path)[3], u32 n
 			for (size_t s = first; s < lqs_span_n; s++)
 			{
 				const LowqSpan* p = &lqs_span[s];
-				// HQS_FS cuts the level on a layer and takes it up elsewhere: come from the other side.
-				const u32 cov = (u32) ((255 - p->lost) * 1024 + (hqs_layer ? 254 : 0)) / 255u;
-				if (!hqs_rect(p->x0, p->y0, p->x1, p->y1, (sx & 0x7FFFFu) | hqs_layer | (cov < 1024 ? cov << 20 : 0u), sy)) return 0;
+				const u32 cov = p->lost != 0 ? (u32) (1024 + 256 - p->lost) : 0;
+				if (!hqs_rect(p->x0, p->y0, p->x1, p->y1, (sx & 0x7FFFFu) | hqs_layer | cov << 20, sy)) return 0;
 			}
 			lqs_span_n = first;
 			continue;
@@ -10014,6 +10057,7 @@ static int hqs_text_flush(WebGPURenderContext* ctx)
 		HqsTextRun* t = &hqt_runs[r];
 		t->kd[2] += t->frame[0] - hqs_frame[0];
 		t->kd[5] += t->frame[1] - hqs_frame[1];
+		lqa_light = t->light;
 		if (!hqs_glyph_run(ctx, (const float (*)[3]) hqt_points + t->at, t->n, t->kd, t->sx, t->sy, 0))
 		{
 			hqt_part_n = from;
@@ -10077,7 +10121,7 @@ static int hqt_phase_key(const float (*path)[3], u32 n, const double kd[7], cons
 	for (u32 i = 0; i < n; i++)
 	{
 		const float c = path[i][0];
-		if (c == 10.0f) return 0;
+		if (FONT_RAMP_IS_ROW(c)) return 0;
 		if (c == 8.0f) slot = 1;
 		if (c == 9.0f) { o[0] = path[i][1]; o[1] = path[i][2]; }
 		if (c == 7.0f && !units && !slot) return 0;   // a glyph without its own matrix
@@ -10129,7 +10173,7 @@ static int hqs_glyphs(WebGPURenderContext* ctx, size_t offset, size_t num_verts,
 	const int same = sx == g_hqt.sx && (sy == g_hqt.sy || (c != NULL && c0 != NULL && memcmp(c, c0, 4 * sizeof(float)) == 0));
 	if (g_hqs.m != 0 || (g_hqt.runs != 0 && (cxform_id != g_hqt.cxform_id || (!same && (c == NULL || c0 == NULL))))) hqs_flush(ctx);
 	if (g_hqt.runs != 0 && same) { sx = g_hqt.sx; sy = g_hqt.sy; }
-	HqsTextRun run = { g_hqt.points, n, { 0 }, { 0, 0 }, sx, sy };
+	HqsTextRun run = { g_hqt.points, n, { 0 }, { 0, 0 }, sx, sy, lqa_light_paint(ctx, sx, sy, cxform_id) };
 	double k[7], ko[7], scale = 0.0;
 	if (!hqs_affine(ctx, transform_id, run.kd, k, &scale)) return 0;
 	memcpy(run.frame, hqs_frame, sizeof(run.frame));
@@ -10153,11 +10197,12 @@ static int hqs_glyphs(WebGPURenderContext* ctx, size_t offset, size_t num_verts,
 		hqs_hash(g_hqt.h, &sy, sizeof(sy));
 		if (c != NULL) hqs_hash(g_hqt.h, c, 4 * sizeof(float));   // mixed pixels hold the colour itself
 	}
+	if (run.light) hqs_hash(g_hqt.h, &run.light, sizeof(run.light));   // the colour transform is not in the key
 	memcpy(hqt_points + g_hqt.points, path, (size_t) n * sizeof(*path));
 	hqt_runs[g_hqt.runs++] = run;
 	g_hqt.points += n;
 	const int apart[2] = { run.frame[0] - hqt_runs[0].frame[0], run.frame[1] - hqt_runs[0].frame[1] };
-	const u32 lead = path[0][0] != 10.0f ? 0 : path[1][0] == 13.0f ? 3 : 1;
+	const u32 lead = !FONT_RAMP_IS_ROW(path[0][0]) ? 0 : path[1][0] == 13.0f ? 3 : 1;
 	const int ko_ok = path[lead][0] == 8.0f && stroke_device_affine(ctx, (u32) path[lead][1], ko, &scale);
 	double kq[7], ko2[7];
 	if (!hqt_phase_key(path, n, run.kd, run.frame, apart, ko_ok ? ko : NULL, kq, ko2))
@@ -12395,7 +12440,7 @@ void render_webgpu_draw_shape(WebGPURenderContext* ctx, size_t offset,
 		lqs_stage_o[0] = 0.5 * (double) ctx->width * (1.0 + (double) hairline_stage[12]);
 		lqs_stage_o[1] = 0.5 * (double) ctx->height * (1.0 - (double) hairline_stage[13]);
 		lowq_scan_restage(ctx, range, &offset, &num_verts, transform_id);
-		lowq_scan_dynamic(ctx, &offset, &num_verts, transform_id);
+		lowq_scan_dynamic(ctx, &offset, &num_verts, transform_id, cxform_id);
 		if (num_verts == 0) return;
 	}
 #else
@@ -14310,6 +14355,9 @@ void render_webgpu_write_cxform(WebGPURenderContext* ctx,
 #endif
 #if OVER_ON
 	over_note_cxform(cxform_slot, cxform);
+#endif
+#if MSAA_SAMPLES == 1 || HIGH_SCAN
+	lqa_note_cxform(cxform_slot, cxform);
 #endif
 	uint64_t offset = (uint64_t)cxform_slot * 20 * sizeof(float);
 	wgpuQueueWriteBuffer(ctx->queue, ctx->cxform_buffer, offset,

@@ -1,0 +1,10 @@
+num_ticks = 1
+
+# Golden: Flash Player 32 at HIGH (movie `avm2_styles_1`). The budget is the day's distance, all of it off by 1
+# (s34 w1-font-ramp).
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 633
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

@@ -32,6 +32,7 @@
 #include "avm2/avm2_cpu_raster.h"
 #include "../../include/gradient_ramp.h"
 #include "../../include/stroke_snap.h"
+#include <rendering/font_ramps.h>
 #ifdef SWF_AVM2
 #include <avm2/avm2_abc.h>
 #include <zlib.h>
@@ -826,7 +827,7 @@ extern int render_webgpu_draw_scan_path(const float (*path)[3], uint32_t n, int 
                                         const int (**rects)[5]);
 extern int render_webgpu_draw_scan_run(uint32_t vert, uint32_t* run_n, int* layer, const double w[6], int W, int H,
                                        int high, const int (**rects)[5]);
-extern int render_webgpu_draw_scan_glyphs(const float (*path)[3], uint32_t n, const double w[6], int W, int H, int high,
+extern int render_webgpu_draw_scan_glyphs(const float (*path)[3], uint32_t n, const double w[6], int W, int H, int high, int light,
                                           const int (**rects)[5]);
 #endif
 
@@ -1102,7 +1103,9 @@ int avm2_cpu_raster_glyphs(uint32_t* buf, int W, int H, const float (*path)[3], 
 	if (!edge_scan_on()) return 0;
 	if (buf == NULL || W <= 0 || H <= 0) return 1;
 	const int (*rects)[5] = NULL;
-	const int m = render_webgpu_draw_scan_glyphs(path, n, w, W, H, g_cpu_aa, &rects);
+	const double a = (double) (argb >> 24) / 255.0;
+	const int light = font_ramp_light(a * (argb >> 16 & 255), a * (argb >> 8 & 255), a * (argb & 255));
+	const int m = render_webgpu_draw_scan_glyphs(path, n, w, W, H, g_cpu_aa, light, &rects);
 	if (m < 0) return 0;
 	const int c[4] = { clip != NULL && clip[0] > 0 ? clip[0] : 0, clip != NULL && clip[1] > 0 ? clip[1] : 0,
 	                   clip != NULL && clip[2] < W ? clip[2] : W, clip != NULL && clip[3] < H ? clip[3] : H };
@@ -1124,11 +1127,22 @@ int avm2_cpu_raster_glyphs(uint32_t* buf, int W, int H, const float (*path)[3], 
 			continue;
 		}
 		uint32_t src = pm;
-		if (rects[i][4] < 0)   // "advanced": 255 + 1 + the number = the level
-			src = cpu_premul_solid((argb & 0xFFFFFFu) | ((argb >> 24) * (uint32_t) (256 + rects[i][4]) + 127) / 255 << 24);
+		const int l = rects[i][4] < 0 ? 257 + rects[i][4] : 0;   // "advanced": the level, of 256
+		if (l != 0)
+			src = cpu_premul_solid((argb & 0xFFFFFFu) | ((argb >> 24) * (uint32_t) (l - (l >= 128)) + 127) / 255 << 24);
 		for (int y = y0; y < y1; y++)
 			for (int x = x0; x < x1; x++)
-				buf[(size_t) y * W + x] = cpu_paint_over(buf[(size_t) y * W + x], src);
+			{
+				uint32_t* to = &buf[(size_t) y * W + x];
+				if (l == 0 || argb >> 24 != 255 || *to >> 24 != 255) { *to = cpu_paint_over(*to, src); continue; }
+				uint32_t out = 0xFF000000u;   // opaque on opaque: as on the stage (render_webgpu.c fs_over)
+				for (int c8 = 0; c8 < 24; c8 += 8)
+				{
+					const int g = (int) (*to >> c8 & 255), k = (int) (argb >> c8 & 255);
+					out |= (uint32_t) (g + ((k - g + (g == 255)) * l >> 8)) << c8;
+				}
+				*to = out;
+			}
 	}
 	int ok = 1;
 	if (fine_n > 0)

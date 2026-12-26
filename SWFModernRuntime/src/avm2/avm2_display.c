@@ -21453,6 +21453,7 @@ int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double wo
 #include <morph_lerp.h>
 #include <renderer.h>
 #include <rendering/device_freetype.h>
+#include <rendering/font_ramps.h>
 #include <libswf/swf.h>
 #ifdef OFFSCREEN_RENDER
 #include <libswf/capture.h>
@@ -22667,7 +22668,10 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	float (*o)[3] = g_avm2_glyph_raw + g_avm2_glyph_raw_n;
 	if (adv)
 	{
-		(*o)[0] = 10.0f; (*o)[1] = (float) (g_avm2_glyph_adv - 1 + 4 * fd->zones + (g_avm2_glyph_field ? 16 : 0));   // lqa_glyph
+		static const Avm2FontData* last = NULL;
+		static int ramp = 0;
+		if (fd != last) { last = fd; ramp = font_ramp_of(fd->name, fd->bold, fd->italic); }
+		(*o)[0] = FONT_RAMP_ROW(ramp); (*o)[1] = (float) (g_avm2_glyph_adv - 1 + 4 * fd->zones + (g_avm2_glyph_field ? 16 : 0));   // lqa_glyph
 		(*o)[2] = (float) (gl->scale * fd->em_square);
 		o++;
 		if (zone != NULL)

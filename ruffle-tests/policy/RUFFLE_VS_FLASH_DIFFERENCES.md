@@ -2749,3 +2749,16 @@ What Flash Player 32 does, the same at SWF 6, 7, 8 and 10. Ruffle was not run on
 
 Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/pre-launch-oracles/mouse/` and `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/w1-mouse-rest/`. Rows: `regression/avm1_mouse_buttons`, `_enabled`, `_menus_off`, `_switch`.
 **Decision:** match Flash.
+
+## s34 "Advanced" text: levels by font name and by colour (2026-12-26)
+
+Tests: `visual/fonts/duplicate_font` (golden), and any movie with `antiAliasType = "advanced"` or CSMTextSettings.
+**Flash Player 32:**
+- 43 font names have a table of their own for how dark the edge of a letter is (`SWFModernRuntime/include/rendering/font_ramps.h`). The name must match in every letter and blank; it is the one in DefineFont3. "Impact" is one: rename the two fonts of `duplicate_font` and 6,096 channels change.
+- The other fonts follow the hint of DefineFontAlignZones. Light text (.3 r + .59 g + .11 b over 200, after the colour transform) has other tables than dark text.
+- A level l of 0 to 255 is mixed as `ground + ((colour - ground) * l >> 8)`, where a ground of 255 counts as 254 in the bracket.
+
+The golden of `duplicate_font` is not Flash Player 32's: it differs from the capture in both lines of text. What Ruffle itself draws was not looked at.
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/w1-font-ramp/` and `.../pre-launch-oracles/duplicate_font/` (`orig/flash.low.png` for the golden). Rows: `regression/avm*_text_ramps*`.
+**Decision:** match Flash.

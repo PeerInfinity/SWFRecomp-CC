@@ -1207,3 +1207,8 @@ regression/avm1_curve_steps_v13_high                # the same, version 13      
 regression/avm1_circle_steps_v08_high               # circles, HIGH                1 cmp
 regression/avm1_many_curves_high                    # 240 curves, HIGH             1 cmp
 regression/avm1_many_curves_low                     # the same, LOW                1 cmp
+# s34 w1-font-ramp: levels of "advanced" text by font name and by colour, Flash goldens, HIGH; off by 1 at most.
+# tier=1
+regression/avm2_text_ramps_names                       # 84 names                      1 cmp
+regression/avm2_text_ramps_colors_white                # 70 colours on white           1 cmp
+regression/avm1_text_ramps_static                      # DefineText                    1 cmp

@@ -18,6 +18,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <limits.h>
+#include <rendering/font_ramps.h>
 
 // ---------------------------------------------------------------------------
 // External globals (defined per build mode: tag_stubs.c / swf.c / swf_core.c)
@@ -508,6 +509,7 @@ static struct ng_font_ent {
 	/* s30 w2-rm-avm1-gnash-land: DefineFont2/3 SmallText flag (0x20). */
 	u8 small_text;
 	u8 zones;   /* 1 + CSMTableHint of its DefineFontAlignZones, else 0 */
+	u8 ramp;    /* the levels of its "advanced" text, by name (rendering/font_ramps.h) */
 	const float (*zone_rows)[3];   /* its zones per glyph, in place; NULL = empty */
 	size_t zone_count;
 } *ng_fonts;
@@ -682,6 +684,7 @@ void ng_record_font(SWFAppContext* app_context, u16 font_id, const char* name, i
 	ng_fonts[slot].name[sizeof(ng_fonts[slot].name) - 1] = '\0';
 	ng_fonts[slot].bold = bold;
 	ng_fonts[slot].italic = italic;
+	ng_fonts[slot].ramp = (u8) font_ramp_of(name, bold, italic);
 }
 
 void ng_record_font_metrics(SWFAppContext* app_context, u16 font_id,
@@ -750,14 +753,15 @@ void ng_record_font_em(u16 font_id, int em_square)
 }
 
 // The embedded font that owns a glyph of the combined table, -1 if none; *zone = the glyph's row of
-// its DefineFontAlignZones, or NULL; *advance = its advance in em, 0 without a layout.
-int ng_font_of_glyph(size_t global_idx, int* zones, int* em_square, const float** zone, float* advance)
+// its DefineFontAlignZones, or NULL; *advance = its advance in em, 0 without a layout; *ramp = its font_ramps.h table.
+int ng_font_of_glyph(size_t global_idx, int* zones, int* em_square, const float** zone, float* advance, int* ramp)
 {
 	int at = -1;
 	for (size_t i = 0; i < ng_font_count; i++)
 		if (!ng_fonts[i].is_builtin && ng_fonts[i].glyph_base <= global_idx
 		    && (at < 0 || ng_fonts[i].glyph_base > ng_fonts[at].glyph_base)) at = (int) i;
 	*zones = at < 0 ? 0 : ng_fonts[at].zones;
+	*ramp = at < 0 ? 0 : ng_fonts[at].ramp;
 	*em_square = at < 0 ? 0 : ng_fonts[at].em_square;
 	const size_t own = at < 0 ? 0 : global_idx - ng_fonts[at].glyph_base;
 	*zone = at < 0 || own >= ng_fonts[at].zone_count ? NULL : ng_fonts[at].zone_rows[own];

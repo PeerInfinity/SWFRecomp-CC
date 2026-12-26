@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <math.h>
 #include <rendering/root_version.h>
+#include <rendering/font_ramps.h>
 #include <stroke_snap.h>  // s28 n-drawapi-stroke-snap
 #include <utils.h>
 #include <heap.h>
@@ -111,12 +112,12 @@ static const LowqGlyphTables* lowq_glyph_tables(size_t* idx)
 // = turned already (lqa_glyph sees only the rest of the matrix). field = of a text field, not static text.
 static u32 lowq_advanced_rows(float (*o)[3], size_t global_idx, int adv, int field, float b, float c, float d)
 {
-	int zones, em;
+	int zones, em, ramp;
 	const float* z;
 	float advance;
-	ng_font_of_glyph(global_idx, &zones, &em, &z, &advance);
+	ng_font_of_glyph(global_idx, &zones, &em, &z, &advance, &ramp);
 	if (b != 0.0f || c != 0.0f) adv = ((adv - 1) | 3) + 1;
-	o[0][0] = 10.0f; o[0][1] = (float) (adv - 1 + 4 * zones + (field ? 16 : 0));
+	o[0][0] = FONT_RAMP_ROW(ramp); o[0][1] = (float) (adv - 1 + 4 * zones + (field ? 16 : 0));
 	o[0][2] = (float) em * hypotf(c, d);
 	if (z == NULL) return 1;
 	o[1][0] = 13.0f; o[1][1] = z[0]; o[1][2] = z[1];
