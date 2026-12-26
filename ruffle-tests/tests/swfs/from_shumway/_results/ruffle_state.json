@@ -1,6 +1,6 @@
 {
 "metadata": {
-"generated": "2026-12-26T02:32:02.673166+00:00",
+"generated": "2026-12-26T07:36:50.019637+00:00",
 "suite": "from_shumway",
 "ruffle_commit": "406411b2570d542934b45c2adad69d8db9bf4a5f",
 "tests": 229
@@ -109,7 +109,10 @@
 "acid/acid-chars": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "acid/acid-child": {
 "toml": true,
@@ -268,7 +271,10 @@
 "acid/acid-text": {
 "toml": true,
 "known_failure": null,
-"output_txt": true
+"output_txt": true,
+"flash_fixed": [
+"output.expected.png"
+]
 },
 "acid/acid-text-2": {
 "toml": true,

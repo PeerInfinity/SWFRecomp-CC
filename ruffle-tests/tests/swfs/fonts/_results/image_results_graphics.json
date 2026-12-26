@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-26T02:26:48.090888+00:00",
+    "timestamp": "2026-12-26T07:35:33.960539+00:00",
     "suite": "fonts",
     "stem": "results_graphics",
-    "git_sha": "ecd4d773155a4ce8c0f70ccfaba61210a7d4a854",
+    "git_sha": "6b6307ab5b98b88c03779817f9e3fc583b6bd302",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51879825415",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51879825415",
+    "run_id": "51911466002",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51911466002",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 5,
