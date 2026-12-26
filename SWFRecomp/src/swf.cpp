@@ -7781,7 +7781,11 @@ namespace SWFRecomp
 				}
 
 				// Collect button records by state
-				struct ButtonRecord { u16 char_id; u16 depth; MATRIX matrix; u32 cxform_id; };
+				// `filters`: the bytes of its filter list, or NULL; `plain_cxform_id`: without the
+				// colour matrices that were folded into cxform_id.
+				struct ButtonRecord { u16 char_id; u16 depth; MATRIX matrix; u32 cxform_id;
+				                      u8 blend_mode; const unsigned char* filters; u32 plain_cxform_id; bool cm_live, cm_folded; };
+				bool btn_has_look = false;
 				std::vector<ButtonRecord> up_records, over_records, down_records;
 				std::vector<HitPiece> hit_records;
 
@@ -7811,7 +7815,11 @@ namespace SWFRecomp
 					MATRIX matrix;
 					parseMatrix(matrix);
 
-					u32 rec_cxform_id = 0;
+					u32 rec_cxform_id = 0, rec_plain_cxform_id = 0;
+					u8 rec_blend_mode = 0;
+					const unsigned char* rec_filters = NULL;
+					PlaceCmCompose rec_cm;
+					bool rec_cm_live = false;
 
 					if (is_button2)
 					{
@@ -7901,10 +7909,11 @@ namespace SWFRecomp
 
 							current_cxform += 1;
 						}
+						rec_plain_cxform_id = rec_cxform_id;
 
-						// Skip FilterList if present
 						if (has_filter_list)
 						{
+							rec_filters = (const unsigned char*) cur_pos;
 							u8 num_filters = *(u8*) cur_pos; cur_pos += 1;
 							for (u8 f = 0; f < num_filters; f++)
 							{
@@ -7928,7 +7937,14 @@ namespace SWFRecomp
 										cur_pos += 8 + mx * my * 4 + 5;
 										break;
 									}
-									case 6: cur_pos += 80; break; // ColorMatrixFilter
+									case 6: // ColorMatrixFilter
+									{
+										float cm[20];
+										memcpy(cm, cur_pos, 80);
+										cur_pos += 80;
+										rec_cm.apply(cm);
+										break;
+									}
 									case 7: // GradientBevelFilter
 									{
 										u8 nc = *(u8*) cur_pos; cur_pos += 1;
@@ -7939,14 +7955,28 @@ namespace SWFRecomp
 							}
 						}
 
-						// Skip BlendMode if present
+						if (rec_cm.any)
+						{
+							const s32 mult[4] = { mult_r, mult_g, mult_b, mult_a }, add[4] = { add_r, add_g, add_b, add_a };
+							rec_cm_live = rec_cm.live(mult, add, context.shape_char_ids.count(char_id) > 0);
+							if (!rec_cm_live)
+							{
+								rec_cm.emit(cxform_data, mult, add);
+								rec_cxform_id = (u32) current_cxform;
+								current_cxform += 1;
+							}
+						}
+
 						if (has_blend_mode)
 						{
+							rec_blend_mode = *(u8*) cur_pos;
 							cur_pos += 1;
 						}
+						btn_has_look |= rec_filters != NULL || rec_blend_mode > 1;
 					}
 
-					ButtonRecord rec = { char_id, depth, matrix, rec_cxform_id };
+					ButtonRecord rec = { char_id, depth, matrix, rec_cxform_id, rec_blend_mode, rec_filters, rec_plain_cxform_id,
+					                     rec_cm_live, rec_cm.any && !rec_cm_live };
 					if (flags & 0x01) up_records.push_back(rec);
 					if (flags & 0x02) over_records.push_back(rec);
 					if (flags & 0x04) down_records.push_back(rec);
@@ -7988,6 +8018,21 @@ namespace SWFRecomp
 										   << charId(rec.char_id) << ", "
 										   << to_string(transform_id) << ", "
 										   << to_string(rec.cxform_id) << ", 0, 0);" << endl;
+						// All records of such a button: a character that stands in the
+						// state before stays, and takes the look of its new record.
+						if (btn_has_look)
+						{
+							static unsigned s_button_filter_site = 0;
+							if (rec.filters != NULL)
+								emitSpriteFilterList(sprite_definitions, rec.depth, rec.filters, 1000000u + s_button_filter_site++);
+							sprite_definitions << "\t" << "tagSetRecordLook(app_context, " << to_string(rec.depth) << ", "
+							                   << to_string(rec.blend_mode) << ", " << (rec.filters != NULL ? 1 : 0) << ");" << endl;
+							if (rec.cm_live)
+								sprite_definitions << "\t" << "tagSetColorMatrixLive(app_context, " << to_string(rec.depth) << ");" << endl;
+							if (rec.cm_folded)
+								sprite_definitions << "\t" << "tagSetColorMatrixFolded(app_context, " << to_string(rec.depth) << ", "
+								                   << to_string(rec.plain_cxform_id) << ");" << endl;
+						}
 					}
 
 					sprite_definitions << "}" << endl << endl;

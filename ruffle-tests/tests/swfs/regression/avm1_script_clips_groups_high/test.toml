@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: one or two levels, and 144 at the edge of an attachBitmap under a mask.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 4696
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

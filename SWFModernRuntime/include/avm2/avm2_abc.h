@@ -668,6 +668,9 @@ typedef struct Avm2ButtonRecordData
 	int32_t mtx_tx, mtx_ty;
 	uint8_t has_cxform;   // the record's colour transform; left out when it is none
 	int16_t cx_mult[4], cx_add[4];   // r g b a, of 256 and of 255
+	uint8_t blend_mode;
+	uint16_t filter_count;
+	const Avm2TagFilter* filters;
 } Avm2ButtonRecordData;
 
 typedef struct Avm2ButtonData

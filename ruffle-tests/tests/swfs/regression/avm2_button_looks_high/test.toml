@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: one to three levels in filters.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 11809
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

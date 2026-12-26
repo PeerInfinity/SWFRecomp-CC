@@ -17619,7 +17619,7 @@ static void bd1_draw_textfield_glyphs(BitmapDataNative* dest, MovieClip* mc,
 // (multipliers in percent, offsets in 0..255). rasterizeMovieClipToBitmap used
 // to pass `cx` to children unchanged, so a descendant's Color never tinted a
 // draw(). Returns 0 (out untouched) when the child's transform is identity.
-// A placed clip's baked PlaceObject cxform is not read here (no row needs it).
+// A placed clip whose colour no script has changed has its placement's.
 static int bd1_compose_child_cx(const MovieClip* child, const DrawColorTransform* outer,
                                 DrawColorTransform* out)
 {
@@ -17629,6 +17629,18 @@ static int bd1_compose_child_cx(const MovieClip* child, const DrawColorTransform
 	int ident = 1;
 	for (int k = 0; k < 4; k++)
 		if (im[k] != 1.0 || io[k] != 0.0) ident = 0;
+#ifndef NO_GRAPHICS
+	const DisplayObject* e = (const DisplayObject*) child->display_obj;
+	if (ident && e != NULL && !e->cx_overridden && g_bd1_draw_app != NULL && e->cxform_id != 0
+	    && e->cxform_id < g_bd1_draw_app->cxform_data_size / (20 * sizeof(float))) {
+		const float* c = (const float*) g_bd1_draw_app->cxform_data + (size_t) e->cxform_id * 20;
+		for (int k = 0; k < 4; k++) {
+			im[k] = c[5 * k];
+			io[k] = c[16 + k] * 255.0;
+			if (im[k] != 1.0 || io[k] != 0.0) ident = 0;
+		}
+	}
+#endif
 	if (ident) return 0;
 	DrawColorTransform o = outer ? *outer : (DrawColorTransform){1,1,1,1, 0,0,0,0};
 	double om[4] = { o.rm, o.gm, o.bm, o.am }, oo[4] = { o.ro, o.go, o.bo, o.ao };
@@ -17748,6 +17760,127 @@ static void bd1_gradient_flush(BitmapDataNative* dest, uint8_t* mark, const Draw
 		}
 	}
 	free(mark);
+}
+
+static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
+                                       double ma, double mb, double mc_, double md,
+                                       double mtx, double mty,
+                                       int dx0, int dy0, int dx1, int dy1,
+                                       const uint8_t* stencil,
+                                       uint8_t stencil_write_value,
+                                       uint8_t* stencil_out,
+                                       const DrawColorTransform* cx);
+static uint32_t bd1_tint(const int16_t ct[8], uint32_t px);
+static int g_bd1_layers;   // LAYER groups open around what is drawn
+
+// The bitmap that attachBitmap or loadMovie gave a clip.
+static void bd1_draw_bitmap(BitmapDataNative* dest, const MovieClip* mc, double ma, double mb, double mc_, double md,
+                            double mtx, double mty, int dx0, int dy0, int dx1, int dy1,
+                            const uint8_t* stencil, uint8_t stencil_write_value, uint8_t* stencil_out,
+                            const DrawColorTransform* cx)
+{
+	const double det = ma * md - mb * mc_;
+	if (mc->attached_bitmap_pixels == NULL || det == 0.0) return;
+	const uint32_t solid = dest->transparent ? 0 : 0xFF000000u;
+	int16_t ct[8];
+	if (cx != NULL) {
+		const double v[8] = { cx->rm * 256.0, cx->gm * 256.0, cx->bm * 256.0, cx->am * 256.0, cx->ro, cx->go, cx->bo, cx->ao };
+		for (int k = 0; k < 8; k++) ct[k] = (int16_t) nearbyint(v[k] < -32768.0 ? -32768.0 : v[k] > 32767.0 ? 32767.0 : v[k]);
+	}
+	avm2_cpu_raster_sync();
+	for (int y = dy0; y < dy1; y++)
+		for (int x = dx0; x < dx1; x++)
+		{
+			const size_t i = (size_t) y * dest->width + x;
+			if (stencil != NULL && !stencil[i]) continue;
+			const double px = x + 0.5 - mtx, py = y + 0.5 - mty;
+			const double u = floor((md * px - mc_ * py) / det), v = floor((ma * py - mb * px) / det);
+			if (!(u >= 0 && v >= 0 && u < mc->attached_bitmap_width && v < mc->attached_bitmap_height)) continue;
+			if (stencil_out != NULL) { stencil_out[i] = stencil_write_value; continue; }
+			uint32_t p = mc->attached_bitmap_pixels[(size_t) v * mc->attached_bitmap_width + (size_t) u];
+			if (cx != NULL) p = bd1_tint(ct, p);
+			dest->pixels[i] = avm1_draw_blend(0, dest->pixels[i], p) | solid;
+		}
+}
+
+// A child of the clip that draw() paints: with its mask, and as one picture if it has a
+// blend mode. `m`: its matrix; `outer`: its parent's.
+static void bd1_draw_child(BitmapDataNative* dest, MovieClip* child, const double m[6], const double outer[6],
+                           int dx0, int dy0, int dx1, int dy1, const uint8_t* stencil, const DrawColorTransform* cx)
+{
+	const DisplayObject* e = (const DisplayObject*) child->display_obj;
+	const int mode = e != NULL && e->blend_mode != 0 ? e->blend_mode : child->blend_mode;
+	const size_t n = (size_t) dest->width * dest->height;
+	const int blends = mode > 1 && mode != 15;
+	if ((mode == 11 || mode == 12) && g_bd1_layers == 0) return;   // no layer to cut: nothing shows
+	if (dx0 < 0) dx0 = 0;
+	if (dy0 < 0) dy0 = 0;
+	if (dx1 > dest->width) dx1 = dest->width;
+	if (dy1 > dest->height) dy1 = dest->height;
+	uint8_t* cut = NULL;
+	uint32_t* cover = NULL;   // antialiased: the mask painted, its alpha counts
+	MovieClip* masker = (MovieClip*) actionAvm1MaskerForMC(child);
+	if (masker != NULL && (cut = (uint8_t*) calloc(n, 1)) != NULL)
+	{
+		// Taken to stand beside the clip.
+		double la, lb, lc, ld;
+		mcFieldsMatrix(masker, &la, &lb, &lc, &ld);
+		const double* const o = outer;
+		const u8 was = masker->is_mask;
+		masker->is_mask = 0;
+		BitmapDataNative shape = *dest;
+		shape.transparent = 1;
+		if (bd1_draw_aa()) shape.pixels = cover = (uint32_t*) calloc(n, sizeof(uint32_t));
+		rasterizeMovieClipToBitmap(cover != NULL ? &shape : dest, masker, o[0] * la + o[2] * lb, o[1] * la + o[3] * lb, o[0] * lc + o[2] * ld,
+		                           o[1] * lc + o[3] * ld, o[0] * masker->x + o[2] * masker->y + o[4],
+		                           o[1] * masker->x + o[3] * masker->y + o[5], dx0, dy0, dx1, dy1, NULL, 1,
+		                           cover != NULL ? NULL : cut, NULL);
+		masker->is_mask = was;
+		avm2_cpu_raster_sync();
+		if (cover != NULL) for (size_t i = 0; i < n; i++) cut[i] = cover[i] >> 24 != 0;
+		if (stencil != NULL) for (size_t i = 0; i < n; i++) cut[i] &= stencil[i];
+		stencil = cut;
+	}
+	BitmapDataNative layer = *dest;
+	layer.transparent = 1;
+	layer.pixels = (blends || cover != NULL) && n > 0 ? (uint32_t*) calloc(n, sizeof(uint32_t)) : NULL;
+	if (layer.pixels == NULL)
+		rasterizeMovieClipToBitmap(dest, child, m[0], m[1], m[2], m[3], m[4], m[5], dx0, dy0, dx1, dy1, stencil, 0, NULL, cx);
+	else
+	{
+		// The alpha goes to the whole.
+		DrawColorTransform own = cx != NULL ? *cx : (DrawColorTransform) { 1, 1, 1, 1, 0, 0, 0, 0 };
+		int k = (int) nearbyint(own.am * 256.0);
+		k = k < 0 ? 0 : k > 256 ? 256 : k;
+		own.am = 1.0;
+		const int same = own.rm == 1.0 && own.gm == 1.0 && own.bm == 1.0 && own.ro == 0.0 && own.go == 0.0 && own.bo == 0.0 && own.ao == 0.0;
+		g_bd1_layers += blends;
+		rasterizeMovieClipToBitmap(&layer, child, m[0], m[1], m[2], m[3], m[4], m[5], dx0, dy0, dx1, dy1, stencil, 0, NULL,
+		                           same ? NULL : &own);
+		g_bd1_layers -= blends;
+		avm2_cpu_raster_sync();
+		const uint32_t solid = dest->transparent ? 0 : 0xFF000000u;
+		const int16_t ct[8] = { 256, 256, 256, (int16_t) k, 0, 0, 0, 0 };
+		for (int y = dy0; y < dy1; y++)
+			for (int x = dx0; x < dx1; x++)
+			{
+				const size_t i = (size_t) y * dest->width + x;
+				uint32_t p = layer.pixels[i];
+				if (p >> 24 == 0) continue;
+				if (cover != NULL)
+				{
+					const uint32_t c = cover[i] >> 24, q = c + (c > 127);
+					uint32_t r = 0;
+					for (int sh = 0; sh < 32; sh += 8) r |= ((p >> sh & 0xFF) * q >> 8) << sh;
+					p = r;
+				}
+				if (k < 256) p = bd1_tint(ct, p);
+				dest->pixels[i] = avm1_draw_blend(mode, dest->pixels[i], p) | solid;
+			}
+		free(layer.pixels);
+	}
+	free(cover);
+	free(cut);
 }
 
 // Rasterize a MovieClip's finalized drawing paths into `dest_pixels`/`stencil`,
@@ -17964,6 +18097,8 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
 
     #undef RASTER_TRI
 
+    bd1_draw_bitmap(dest, mc, ma, mb, mc_, md, mtx, mty, dx0, dy0, dx1, dy1, stencil, stencil_write_value, stencil_out, cx);
+
     // Recursively render children. The registry holds dynamic child MCs in no
     // particular order — we render them in ascending depth so the higher depth
     // paints over the lower one (Flash's z-order). The clip's own timeline
@@ -18030,9 +18165,13 @@ static void rasterizeMovieClipToBitmap(BitmapDataNative* dest, MovieClip* mc,
         const DrawColorTransform* ccx = cx;
         if (stencil_out == NULL && bd1_compose_child_cx(child, cx, &child_cx))
             ccx = &child_cx;
-        rasterizeMovieClipToBitmap(dest, child, ca, cb, cc, cd, ctx, cty,
-                                   dx0, dy0, dx1, dy1,
-                                   stencil, stencil_write_value, stencil_out, ccx);
+        if (stencil_out == NULL)
+            bd1_draw_child(dest, child, (const double[6]) { ca, cb, cc, cd, ctx, cty },
+                           (const double[6]) { ma, mb, mc_, md, mtx, mty }, dx0, dy0, dx1, dy1, stencil, ccx);
+        else
+            rasterizeMovieClipToBitmap(dest, child, ca, cb, cc, cd, ctx, cty,
+                                       dx0, dy0, dx1, dy1,
+                                       stencil, stencil_write_value, stencil_out, ccx);
         g_bd1_text_up[0] = g_bd1_text_up[1] = 0.0;
     }
     if (cropped) avm2_cpu_raster_crop_end(&crop, dest->pixels, w, h);
@@ -36987,7 +37126,11 @@ static int tf_nested_anchor_depth(MovieClip* mc, int swf_max_depth)
 	if (mc->parent == NULL || mc->parent == &root_movieclip) return -1;
 	MovieClip* a = mc->parent;
 	int guard = 0;
-	while (a->parent != NULL && a->parent != &root_movieclip && guard++ < 256) a = a->parent;
+	while (a->parent != NULL && a->parent != &root_movieclip && guard++ < 256)
+	{
+		if (a->walk_flags & WALK_MADE) return -1;   // painted with that clip (actionTextFieldAnchorsBuild)
+		a = a->parent;
+	}
 	if (a->parent != &root_movieclip) return -1;
 	if (a->depth < TF_TIMELINE_DEPTH_BASE || a->depth > TF_TIMELINE_DEPTH_BASE + swf_max_depth) return -1;
 	int d = a->depth - TF_TIMELINE_DEPTH_BASE + 1;
@@ -41627,7 +41770,7 @@ int actionIterateDrawings(DrawingRenderCallback cb, void* user_data)
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
-		if (!mc->visible) continue;
+		if (!mc->visible || (mc->walk_flags & WALK_DRAWN)) continue;
 		if (mc->is_mask) continue;       // masks rendered via actionIterateMaskedDrawings
 		if (mc->mask_mc != NULL) continue; // masked MCs also via masked iterator
 		// AVM1 runtime filters on a dynamic subtree: the filter root renders
@@ -41693,7 +41836,7 @@ int actionIterateMaskedDrawings(DrawingMaskedCallback cb, void* user_data)
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
-		if (!mc->visible) continue;
+		if (!mc->visible || (mc->walk_flags & WALK_DRAWN)) continue;
 		if (mc->mask_mc == NULL) continue;
 		MovieClip* mask = (MovieClip*)mc->mask_mc;
 
@@ -41708,6 +41851,11 @@ int actionIterateMaskedDrawings(DrawingMaskedCallback cb, void* user_data)
 		count++;
 	}
 	return count;
+}
+
+int actionGetMCDrawingPaths(MovieClip* mc, DrawingRenderInfo* out, int max_out)
+{
+	return fillDrawingInfos(mc, out, max_out);
 }
 
 int actionGetMCDrawingPathsByName(const char* instance_name, DrawingRenderInfo* out, int max_out)
@@ -41744,7 +41892,7 @@ int actionIterateDynamicSubtreeBitmaps(void* root_mc, AttachedBitmapCallback cb,
 	if (root == NULL) return 0;
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc->depth == INT_MIN || !mc->visible) continue;
+		if (mc == NULL || mc->depth == INT_MIN || !mc->visible || (mc->walk_flags & WALK_DRAWN)) continue;
 		if (actionAvm1IsLiveMasker(mc)) continue;
 		if (mc->attached_bitmap_pixels == NULL || mc->display_obj != NULL) continue;
 		if (dynFilterRootOf(mc) != root) continue;
@@ -41785,6 +41933,25 @@ static uint32_t* bmpOpaqueAlphaForcedCopy(const uint32_t* px, int w, int h)
     return out;
 }
 
+void actionRenderWalkedClip(MovieClip* mc, DrawingRenderCallback cb, AttachedBitmapCallback bitmap)
+{
+	if (!mc->visible) return;
+	if (mc->drawing_state != NULL)
+	{
+		DrawingRenderInfo infos[64];
+		const int n = fillDrawingInfos(mc, infos, 64);
+		for (int j = 0; j < n; j++) cb(&infos[j], NULL);
+	}
+	if (mc->attached_bitmap_pixels == NULL || bitmap == NULL) return;
+	AttachedBitmapInfo info;
+	fillAttachedBitmapInfo(mc, &info);
+	info.alpha = mc == g_dyn_alpha_root ? 100.0f : info.alpha * dynMcChainAlpha(mc);
+	uint32_t* forced = bmpOpaqueAlphaForcedCopy(info.pixels, info.width, info.height);
+	if (forced != NULL) info.pixels = forced;
+	bitmap(&info, NULL);
+	free(forced);
+}
+
 int actionIterateAttachedBitmaps(AttachedBitmapCallback cb, void* user_data)
 {
 	int count = 0;
@@ -41793,7 +41960,7 @@ int actionIterateAttachedBitmaps(AttachedBitmapCallback cb, void* user_data)
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc->depth == INT_MIN) continue;
-		if (!mc->visible) continue;
+		if (!mc->visible || (mc->walk_flags & WALK_DRAWN)) continue;
 		// Live setMask masker: stencil-only, never ordinary content.
 		if (actionAvm1IsLiveMasker(mc)) continue;
 		if (mc->attached_bitmap_pixels == NULL) continue;

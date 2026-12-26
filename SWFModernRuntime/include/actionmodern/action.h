@@ -238,7 +238,14 @@ struct MovieClip {
 	// loaded movie (exec_loaded). See action.c clipExecSeq.
 	size_t exec_seq;
 	u8 exec_loaded;
+	u8 walk_flags;   // of the frame being painted: WALK_DRAWN, WALK_MADE
 };
+
+// The renderer paints this clip where it stands (tag.c units_build), so the passes over all
+// clips leave its drawings and its bitmap alone.
+#define WALK_DRAWN 1
+// It stands in a clip whose content a display list draws, and is painted in that walk.
+#define WALK_MADE 2
 
 static inline int mc_same_number(double a, double b)
 {
@@ -1003,6 +1010,7 @@ int actionIterateMaskedDrawings(DrawingMaskedCallback cb, void* user_data);
 
 // Get Drawing API paths for a specific MovieClip (by instance name).
 // Returns the number of paths filled into out[]. Used by tag.c for sprite clip masks.
+int actionGetMCDrawingPaths(MovieClip* mc, DrawingRenderInfo* out, int max_out);
 int actionGetMCDrawingPathsByName(const char* instance_name, DrawingRenderInfo* out, int max_out);
 
 // --- AVM1 setMask pairing (mask defect B) -----------------------------------
@@ -1066,6 +1074,8 @@ typedef struct AttachedBitmapInfo {
 } AttachedBitmapInfo;
 
 typedef void (*AttachedBitmapCallback)(const AttachedBitmapInfo* info, void* user_data);
+// The drawings and then the bitmap of a WALK_DRAWN clip; `bitmap` NULL = drawings only.
+void actionRenderWalkedClip(MovieClip* mc, DrawingRenderCallback cb, AttachedBitmapCallback bitmap);
 int actionIterateAttachedBitmaps(AttachedBitmapCallback cb, void* user_data);
 // 1 when a dynamic clip or one of its dynamic ancestors has runtime filters.
 int actionDynamicClipInFilter(void* mc);

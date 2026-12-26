@@ -1255,3 +1255,10 @@ regression/avm1_empty_layer_low                     # all modes, empty LAYER    
 regression/avm2_empty_layer_high                    # the same, AVM2, HIGH          1 cmp
 regression/avm1_child_rest_low                      # cached parents and the like   1 cmp
 regression/avm2_child_rest_high                     # the same, AVM2, HIGH          1 cmp
+# s34 w3-script-clips: clips made by scripts inside placed clips; looks of button records. Budgets = what is open.
+regression/avm1_script_clips_groups_low             # by what the holder carries    1 cmp
+regression/avm1_script_clips_groups_high            # the same, HIGH                1 cmp
+regression/avm1_script_clips_looks_low              # with a look of their own      1 cmp
+regression/avm1_script_clips_draw_low               # BitmapData.draw of them       1 cmp
+regression/avm1_button_looks_low                    # blend modes, filters          1 cmp
+regression/avm2_button_looks_high                   # the same, AVM2, HIGH          1 cmp

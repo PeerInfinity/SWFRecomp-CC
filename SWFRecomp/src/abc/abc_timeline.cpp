@@ -231,40 +231,6 @@ CxformRec parseCxform(ByteReader& r, bool with_alpha)
 	return cx;
 }
 
-// SurfaceFilterList skip (PlaceObject3 / ButtonRecord2). Filter payload
-// sizes per SWF spec.
-void skipFilterList(ByteReader& r)
-{
-	uint32_t n = r.u8();
-	for (uint32_t i = 0; i < n && r.ok(1); i++)
-	{
-		uint8_t id = r.u8();
-		switch (id)
-		{
-			case 0: r.skip(23); break;             // DropShadow
-			case 1: r.skip(9); break;              // Blur
-			case 2: r.skip(15); break;             // Glow
-			case 3: r.skip(27); break;             // Bevel
-			case 4:                                 // GradientGlow
-			case 7:                                 // GradientBevel
-			{
-				uint32_t nc = r.u8();
-				r.skip(nc * 5 + 19);
-				break;
-			}
-			case 5:                                 // Convolution
-			{
-				uint32_t mx = r.u8();
-				uint32_t my = r.u8();
-				r.skip(4 + 4 + 4 * mx * my + 4 + 1);
-				break;
-			}
-			case 6: r.skip(80); break;             // ColorMatrix
-			default: r.p = r.end; break;           // unknown: bail on this list
-		}
-	}
-}
-
 // One parsed SurfaceFilterList entry, in the SWF's own fixed-point encoding
 // (mirrors Avm2TagFilter). The runtime re-derives every AS-visible number from
 // these bits with the same arithmetic an AS-authored filter goes through, so a
@@ -968,6 +934,8 @@ struct ButtonRec
 	uint8_t state_flags;
 	Matrix mtx;
 	CxformRec cx;
+	std::vector<TagFilterRec> filters;
+	uint8_t blend_mode = 0;
 };
 
 struct ButtonDef
@@ -1141,8 +1109,8 @@ struct Scanner
 			if (tag_code == TAG_DEFINE_BUTTON2)
 			{
 				rec.cx = parseCxform(r, true);
-				if (rec_flags & 0x10) skipFilterList(r);
-				if (rec_flags & 0x20) r.u8();  // blend mode
+				if (rec_flags & 0x10) readFilterList(r, rec.filters);
+				if (rec_flags & 0x20) rec.blend_mode = r.u8();
 			}
 			bd.records.push_back(rec);
 		}
@@ -1955,6 +1923,76 @@ std::string fmtFloat(float f)
 	return buf;
 }
 
+// The table `base` of a filter list, and what its members point to.
+void emitTagFilters(std::ostream& out, const std::string& base, const std::vector<TagFilterRec>& filters)
+{
+	for (size_t fi = 0; fi < filters.size(); fi++)
+	{
+		const TagFilterRec& fr = filters[fi];
+		std::string sfx = base + "_" + std::to_string(fi);
+		if (!fr.cm.empty())
+		{
+			out << "static const float " << sfx << "_cm[] = {";
+			for (size_t k = 0; k < fr.cm.size(); k++)
+				out << (k ? ", " : " ") << fmtFloat(fr.cm[k]);
+			out << " };\n";
+		}
+		if (!fr.conv_matrix.empty())
+		{
+			out << "static const float " << sfx << "_cv[] = {";
+			for (size_t k = 0; k < fr.conv_matrix.size(); k++)
+				out << (k ? ", " : " ") << fmtFloat(fr.conv_matrix[k]);
+			out << " };\n";
+		}
+		if (!fr.grad_colors.empty())
+		{
+			out << "static const uint32_t " << sfx << "_gc[] = {";
+			for (size_t k = 0; k < fr.grad_colors.size(); k++)
+				out << (k ? ", " : " ") << fr.grad_colors[k] << "u";
+			out << " };\n";
+			out << "static const uint8_t " << sfx << "_ga[] = {";
+			for (size_t k = 0; k < fr.grad_alphas.size(); k++)
+				out << (k ? ", " : " ") << (int) fr.grad_alphas[k];
+			out << " };\n";
+			out << "static const uint8_t " << sfx << "_gr[] = {";
+			for (size_t k = 0; k < fr.grad_ratios.size(); k++)
+				out << (k ? ", " : " ") << (int) fr.grad_ratios[k];
+			out << " };\n";
+		}
+	}
+	out << "static const Avm2TagFilter " << base << "[] = {\n";
+	for (size_t fi = 0; fi < filters.size(); fi++)
+	{
+		const TagFilterRec& fr = filters[fi];
+		std::string sfx = base + "_" + std::to_string(fi);
+		out << "\t{ " << (int) fr.kind
+		    << ", " << fr.blur_x << ", " << fr.blur_y
+		    << ", " << fr.angle << ", " << fr.distance
+		    << ", " << (int) fr.strength << ", " << (int) fr.quality
+		    << ", " << (int) fr.inner << ", " << (int) fr.knockout
+		    << ", " << (int) fr.on_top << ", " << (int) fr.composite
+		    << ", " << fr.color << "u, " << (int) fr.alpha
+		    << ", " << fr.color2 << "u, " << (int) fr.alpha2
+		    << ", " << (fr.cm.empty() ? std::string("NULL")
+		                              : sfx + "_cm")
+		    << ", " << (int) fr.conv_cols << ", " << (int) fr.conv_rows
+		    << ", " << (fr.conv_matrix.empty() ? std::string("NULL")
+		                                       : sfx + "_cv")
+		    << ", " << fr.conv_matrix.size()
+		    << ", " << fmtFloat(fr.divisor) << ", " << fmtFloat(fr.bias)
+		    << ", " << (int) fr.preserve_alpha << ", " << (int) fr.clamp
+		    << ", " << fr.grad_colors.size()
+		    << ", " << (fr.grad_colors.empty() ? std::string("NULL")
+		                                       : sfx + "_gc")
+		    << ", " << (fr.grad_colors.empty() ? std::string("NULL")
+		                                       : sfx + "_ga")
+		    << ", " << (fr.grad_colors.empty() ? std::string("NULL")
+		                                       : sfx + "_gr")
+		    << " },\n";
+	}
+	out << "};\n";
+}
+
 }  // namespace
 
 // Shift every character id in the scanned tables by `base` (loader-arc
@@ -2066,71 +2104,7 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 					if (!op.has_filters || op.filters.empty()) continue;
 					std::string base = "tlf_" + std::to_string(t) + "_"
 					                 + std::to_string(oi);
-					for (size_t fi = 0; fi < op.filters.size(); fi++)
-					{
-						const TagFilterRec& fr = op.filters[fi];
-						std::string sfx = base + "_" + std::to_string(fi);
-						if (!fr.cm.empty())
-						{
-							out << "static const float " << sfx << "_cm[] = {";
-							for (size_t k = 0; k < fr.cm.size(); k++)
-								out << (k ? ", " : " ") << fmtFloat(fr.cm[k]);
-							out << " };\n";
-						}
-						if (!fr.conv_matrix.empty())
-						{
-							out << "static const float " << sfx << "_cv[] = {";
-							for (size_t k = 0; k < fr.conv_matrix.size(); k++)
-								out << (k ? ", " : " ") << fmtFloat(fr.conv_matrix[k]);
-							out << " };\n";
-						}
-						if (!fr.grad_colors.empty())
-						{
-							out << "static const uint32_t " << sfx << "_gc[] = {";
-							for (size_t k = 0; k < fr.grad_colors.size(); k++)
-								out << (k ? ", " : " ") << fr.grad_colors[k] << "u";
-							out << " };\n";
-							out << "static const uint8_t " << sfx << "_ga[] = {";
-							for (size_t k = 0; k < fr.grad_alphas.size(); k++)
-								out << (k ? ", " : " ") << (int) fr.grad_alphas[k];
-							out << " };\n";
-							out << "static const uint8_t " << sfx << "_gr[] = {";
-							for (size_t k = 0; k < fr.grad_ratios.size(); k++)
-								out << (k ? ", " : " ") << (int) fr.grad_ratios[k];
-							out << " };\n";
-						}
-					}
-					out << "static const Avm2TagFilter " << base << "[] = {\n";
-					for (size_t fi = 0; fi < op.filters.size(); fi++)
-					{
-						const TagFilterRec& fr = op.filters[fi];
-						std::string sfx = base + "_" + std::to_string(fi);
-						out << "\t{ " << (int) fr.kind
-						    << ", " << fr.blur_x << ", " << fr.blur_y
-						    << ", " << fr.angle << ", " << fr.distance
-						    << ", " << (int) fr.strength << ", " << (int) fr.quality
-						    << ", " << (int) fr.inner << ", " << (int) fr.knockout
-						    << ", " << (int) fr.on_top << ", " << (int) fr.composite
-						    << ", " << fr.color << "u, " << (int) fr.alpha
-						    << ", " << fr.color2 << "u, " << (int) fr.alpha2
-						    << ", " << (fr.cm.empty() ? std::string("NULL")
-						                              : sfx + "_cm")
-						    << ", " << (int) fr.conv_cols << ", " << (int) fr.conv_rows
-						    << ", " << (fr.conv_matrix.empty() ? std::string("NULL")
-						                                       : sfx + "_cv")
-						    << ", " << fr.conv_matrix.size()
-						    << ", " << fmtFloat(fr.divisor) << ", " << fmtFloat(fr.bias)
-						    << ", " << (int) fr.preserve_alpha << ", " << (int) fr.clamp
-						    << ", " << fr.grad_colors.size()
-						    << ", " << (fr.grad_colors.empty() ? std::string("NULL")
-						                                       : sfx + "_gc")
-						    << ", " << (fr.grad_colors.empty() ? std::string("NULL")
-						                                       : sfx + "_ga")
-						    << ", " << (fr.grad_colors.empty() ? std::string("NULL")
-						                                       : sfx + "_gr")
-						    << " },\n";
-					}
-					out << "};\n";
+					emitTagFilters(out, base, op.filters);
 				}
 			}
 		}
@@ -2279,6 +2253,9 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 	{
 		const ButtonDef& bd = sc.buttons[i];
 		if (bd.records.empty()) continue;
+		for (size_t k = 0; k < bd.records.size(); k++)
+			if (!bd.records[k].filters.empty())
+				emitTagFilters(out, "btnf_" + std::to_string(i) + "_" + std::to_string(k), bd.records[k].filters);
 		out << "static const Avm2ButtonRecordData btn_" << i << "_recs[] = {\n";
 		for (auto& rec : bd.records)
 		{
@@ -2296,6 +2273,9 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 				for (int16_t v : rec.cx.add) out << v << ", ";
 				out << "}";
 			}
+			if (rec.blend_mode != 0) out << ", .blend_mode = " << (int) rec.blend_mode;
+			if (!rec.filters.empty())
+				out << ", .filter_count = " << rec.filters.size() << ", .filters = btnf_" << i << "_" << (&rec - bd.records.data());
 			out << " },\n";
 		}
 		out << "};\n";

@@ -3772,6 +3772,12 @@ static void placed_anchor_world_cxform(float out[20], const MovieClip* mc)
 	}
 }
 
+// While made_draw paints: the holder, whose walk has set up all above, the matrix it is drawn
+// with (twips) and the colour transform its content is drawn with.
+static const MovieClip* g_made_holder;
+static const double* g_made_world;
+static float g_made_cx[20];
+static int g_made_cx_plain;   // it changes nothing
 static int dyn_mc_world_cxform(float out[20], const MovieClip* mc, int self_post)
 {
 	dyn_mc_local_cxform(out, mc, self_post);
@@ -3787,7 +3793,13 @@ static int dyn_mc_world_cxform(float out[20], const MovieClip* mc, int self_post
 		compose_cxform20(t, P, out);
 		memcpy(out, t, sizeof(t));
 	}
-	placed_anchor_world_cxform(out, top);
+	if (g_made_holder != NULL)
+	{
+		float t[20];
+		compose_cxform20(t, g_made_cx, out);
+		memcpy(out, t, sizeof(t));
+	}
+	else placed_anchor_world_cxform(out, top);
 	return !dyn_cx_is_identity(out);
 }
 
@@ -5327,7 +5339,7 @@ static int scroll_chain_push(const MovieClip* mc, int own, u32* saved)
 	if (actionAvm1ScrollRectCount() == 0 || mc == NULL || g_clip_mask_capture) return 0;
 	const MovieClip* chain[64];
 	int n = 0, pushed = 0;
-	for (const MovieClip* m = own ? mc : mc->parent; m != NULL && m != &root_movieclip && n < 64; m = m->parent)
+	for (const MovieClip* m = own ? mc : mc->parent; m != NULL && m != &root_movieclip && m != g_made_holder && n < 64; m = m->parent)
 		if (m->has_scroll_rect) chain[n++] = m;
 	while (n-- > 0)
 	{
@@ -5873,6 +5885,7 @@ static int avm1_mc_owns_entry(const MovieClip* mc, const DisplayObject* obj)
 		return mc->display_obj == (const void*)obj
 		    || (obj->attach_registration && obj->sprite_display_list != NULL   // stands for an attached clip
 		        && obj->sprite_display_list == ((const DisplayObject*) mc->display_obj)->sprite_display_list);
+	if (mc->as_created) return 0;   // a clip of drawings a script made has no entry, whatever has its name
 	if (obj->instance_name == NULL || mc->name[0] == '\0') return 0;
 	return strcmp(obj->instance_name, mc->name) == 0;
 }
@@ -6196,6 +6209,32 @@ static void draw_static_text(SWFAppContext* app_context, const DisplayObject* ob
 // paints inside the group.
 static const DisplayObject* g_group_entry;
 static void draw_group_members(SWFAppContext* app_context);
+
+// Clips a script made inside a clip whose content a display list draws, and which stand in
+// no list themselves: render_display_list paints them between the entries, by depth, so that
+// they are in the group, the mask and the crop of the clip that holds them.
+// One segment per holder: g_units.order[from .. to - 1], in render order.
+typedef struct { const DisplayObject* list; MovieClip* holder; int from, to; double world[6]; int has_world; } MadeSegment;
+static MadeSegment* g_made_segments;
+static size_t g_made_segment_cap;
+static int g_made_segment_n;
+static u32 g_walk_cx;   // the colour slot of what render_display_list is about to draw the content of
+static const MadeSegment* made_segment_of(const DisplayObject* list)
+{
+	int lo = 0, hi = g_made_segment_n;   // sorted by `list`
+	while (lo < hi)
+	{
+		const int mid = (lo + hi) / 2;
+		if ((uintptr_t) g_made_segments[mid].list < (uintptr_t) list) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo < g_made_segment_n && g_made_segments[lo].list == list ? &g_made_segments[lo] : NULL;
+}
+static int made_draw(SWFAppContext* app_context, const MadeSegment* seg, int from, size_t below, u32 cx);
+static void units_build(void (*draw)(SWFAppContext* app_context, MovieClip* mc));
+static void units_anchor_fields(void);
+static void units_draw_root(SWFAppContext* app_context, size_t below);
+static void made_unit_colour(MovieClip* mc);
 static void render_single_object_in(SWFAppContext* app_context, DisplayObject* obj)
 {
 	if (cxform_forces_invisible(app_context, obj->cxform_id)) return;
@@ -6270,6 +6309,7 @@ static void render_single_object_in(SWFAppContext* app_context, DisplayObject* o
 		case CHAR_TYPE_SPRITE:
 			if (!g_clip_mask_capture)
 				actionRenderMCDrawingsInlineEntryCx(actionFindMCForDisplayObj(obj), drawing_render_cb, NULL, obj->cxform_id);
+			g_walk_cx = obj->cxform_id;
 			if (obj->sprite_display_list != NULL)
 				render_display_list(app_context, obj->sprite_display_list, obj->sprite_max_depth);
 			if (obj == g_group_entry) draw_group_members(app_context);
@@ -7186,6 +7226,14 @@ static void draw_blend_child(SWFAppContext* app_context, DisplayObject* obj)
 	if (bitmap) renderer_hq_cached(-1);
 }
 
+// A filtered object in a blend mode: the filter's result is what is blended, so the blend's layer
+// opens first and the filter nests in it (FP32, regression/avm1_button_looks_low). A LAYER needs
+// none: the filter's own is one.
+static int filter_blended(const DisplayObject* obj)
+{
+	return obj->blend_mode > 2 && !mode_masks(obj->blend_mode) && g_filter_capture_depth == 0;
+}
+
 // A child in ALPHA or ERASE, into the layer that then cuts the group: its own alpha counts
 // once, for the whole (FP32, regression/avm1_child_alpha_high). A cached or filtered one is
 // a bitmap, and in ALPHA all of that bitmap's rectangle counts as painted.
@@ -7240,9 +7288,13 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 	// unchanged. Same fix s12 made on the AVM2 walk (avm2_display.c:15548+).
 	u32 pre_clip_ref = renderer_clip_ref(context);
 	u32 active_clip_depth = 0;
+	const MadeSegment* made = g_made_segment_n != 0 ? made_segment_of(dl) : NULL;
+	int made_at = made != NULL ? made->from : 0;
+	const u32 made_cx = g_walk_cx;
 	// From depth 0 (see compose_children).
 	for (size_t i = 0; i <= dl_max_depth; ++i)
 	{
+		if (made != NULL) made_at = made_draw(app_context, made, made_at, i, made_cx);
 		if (active_clip_depth > 0 && i > active_clip_depth)
 		{
 			renderer_restore_clip(context, pre_clip_ref);
@@ -7337,20 +7389,22 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				goto drawn;
 			}
 			// s27 w2b: lga_group_mode = 2 for a folded-CM group (obj_cm_folded).
-			if (!obj_filter_routed(obj)
+			const int filtered = obj_filter_routed(obj);
+			if ((!filtered || filter_blended(obj))
 			    && renderer_blend_mode_is_layered(context, lga_group_mode(obj)))
 			{
-				draw_entry_opaque_background(app_context, obj);   // not blended (FP32, avm1_clip_backgrounds_low)
+				if (!filtered) draw_entry_opaque_background(app_context, obj);   // not blended (FP32, avm1_clip_backgrounds_low)
 				if (cab_group(obj) == 2) renderer_cab_blended(context);
 				renderer_suspend_pass(context);
 				renderer_capture_backdrop(context, lga_group_mode(obj));
 				renderer_begin_offscreen_pass(context);
 				if (opens_bitmap(obj)) group_in(obj->blend_mode <= 1);
-				render_single_object(app_context, obj);
+				if (filtered) render_filtered_object(app_context, obj);
+				else render_single_object(app_context, obj);
 				if (opens_bitmap(obj)) group_out();
 				renderer_end_offscreen_pass(context);
 				renderer_resume_pass(context);
-				lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
+				if (!filtered) lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
 				renderer_composite_blend(context, lga_group_mode(obj),
 					active_clip_depth > 0 ? 1 : 0);
 				goto drawn;
@@ -7362,12 +7416,13 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			// And a cached clip with a blended child.
 			if (cab_group(obj) == 2 && !obj_filter_routed(obj)) renderer_cab_blended(context);
 			if ((obj->blend_mode == 2 || lga_fold_group(obj) || cab_group(obj) == 2 || lga_blend_groups(obj->blend_mode))
-			    && !obj_filter_routed(obj) && renderer_begin_child_layer(context, lga_group_mode(obj)))
+			    && (!filtered || filter_blended(obj)) && renderer_begin_child_layer(context, lga_group_mode(obj)))
 			{
 				group_in(obj->blend_mode <= 1);
-				draw_blend_child(app_context, obj);
+				if (filtered) render_filtered_object(app_context, obj);
+				else draw_blend_child(app_context, obj);
 				group_out();
-				lga_set_for_entry(obj);   // s27 (w2b: alpha row)
+				if (!filtered) lga_set_for_entry(obj);   // s27 (w2b: alpha row)
 				renderer_end_child_layer(context, lga_group_mode(obj));
 				goto drawn;
 			}
@@ -7498,6 +7553,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			case CHAR_TYPE_SPRITE:
 				if (!g_clip_mask_capture)
 					actionRenderMCDrawingsInlineEntryCx(actionFindMCForDisplayObj(obj), drawing_render_cb, NULL, obj->cxform_id);
+				g_walk_cx = obj->cxform_id;
 				if (obj->sprite_display_list != NULL)
 					render_display_list(app_context, obj->sprite_display_list, obj->sprite_max_depth);
 				break;
@@ -7526,8 +7582,10 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 		if (avm1_masker != NULL && obj->clip_depth == 0)
 			renderer_restore_clip(context, avm1_mask_saved_clip);
 	}
+	if (made != NULL && active_clip_depth > 0) made_at = made_draw(app_context, made, made_at, (size_t) active_clip_depth + 1, made_cx);
 	if (active_clip_depth > 0)
 		renderer_restore_clip(context, pre_clip_ref);
+	if (made != NULL) made_draw(app_context, made, made_at, (size_t) -1, made_cx);
 }
 #endif // NO_GRAPHICS
 
@@ -11770,11 +11828,18 @@ static void render_drawing_path(const DrawingRenderInfo* info)
 }
 
 // Callback for actionIterateDrawings: render Drawing API fills and strokes (unmasked).
+static void render_drawing_mc_paths_fill_only(const DrawingMCInfo* mc_info);
 static void drawing_render_cb(const DrawingRenderInfo* info, void* user_data)
 {
 	// The passes after the attached clips say so with `user_data`: no walk has
 	// pushed the crops of these clips.
 	u32 saved = 0;
+	if (g_clip_mask_capture)   // a mask has no lines
+	{
+		const DrawingMCInfo one = { 1, (DrawingRenderInfo*) info, (void*) info->mc };
+		render_drawing_mc_paths_fill_only(&one);
+		return;
+	}
 	const int cropped = user_data != NULL && scroll_chain_push((const MovieClip*) info->mc, 1, &saved);
 	render_drawing_path(info);
 	if (cropped) renderer_restore_clip(context, saved);
@@ -11850,6 +11915,7 @@ static void render_drawing_mc_paths_fill_only(const DrawingMCInfo* mc_info)
 // `masker->display_obj` is read FRESH here and never stored.
 // `drawings` = 0: the caller draws its Drawing-API paths.
 static void draw_mc_mask_text(SWFAppContext* app_context, MovieClip* masker);
+static void mask_draw_made(SWFAppContext* app_context, MovieClip* masker);
 static void draw_mc_mask_parts(SWFAppContext* app_context, MovieClip* masker, int drawings)
 {
 	if (masker == NULL) return;
@@ -11872,19 +11938,20 @@ static void draw_mc_mask_parts(SWFAppContext* app_context, MovieClip* masker, in
 		g_clip_mask_capture--;
 	}
 
-	if (!drawings) { draw_mc_mask_text(app_context, masker); return; }
+	if (!drawings) { mask_draw_made(app_context, masker); draw_mc_mask_text(app_context, masker); return; }
 
 	// (2) Drawing-API geometry drawn into the masker. Fill triangles only —
 	//     Flash masks ignore the mask clip's line style.
-	if (masker->drawing_state != NULL && masker->name[0] != '\0') {
+	if (masker->drawing_state != NULL) {
 		DrawingRenderInfo dinfos[64];
-		int dn = actionGetMCDrawingPathsByName(masker->name, dinfos, 64);
+		int dn = actionGetMCDrawingPaths(masker, dinfos, 64);
 		if (dn > 0) {
 			DrawingMCInfo dmc = { dn, dinfos, masker };
 			render_drawing_mc_paths_fill_only(&dmc);
 		}
 	}
 
+	mask_draw_made(app_context, masker);
 	draw_mc_mask_text(app_context, masker);
 }
 
@@ -11953,7 +12020,7 @@ static void attached_bitmap_render_cb(const AttachedBitmapInfo* info, void* user
 	u32 dyn_cx_slot = (info->cxform != NULL) ? info->cxform_slot : 0;
 	if (info->xform_slot != 0) {
 		u32 cx_slot = dyn_cx_slot;
-		if (info->alpha < 99.99f) {
+		if (info->alpha < 99.99f || dyn_cx_slot != 0) {
 			u32 slot = g_next_dynamic_cxform_slot;
 			if (slot < g_cxform_slot_capacity) {
 				g_next_dynamic_cxform_slot++;
@@ -11966,6 +12033,13 @@ static void attached_bitmap_render_cb(const AttachedBitmapInfo* info, void* user
 					float a = cx[15];
 					memcpy(cx, info->cxform, sizeof(cx));
 					for (int k = 3; k < 20; k += 4) cx[k] *= a;   // output-alpha row + add
+				}
+				// The texels are premultiplied: their levels take the factor of the alpha,
+				// and an offset counts by the alpha of the texel.
+				for (int k = 0; k < 3; k++) {
+					cx[k * 5] *= cx[15];
+					cx[12 + k] = cx[16 + k] * cx[15];
+					cx[16 + k] = 0.0f;
 				}
 				renderer_write_cxform(context, slot, cx);
 				cx_slot = slot;
@@ -12186,6 +12260,14 @@ static int attached_mc_world_cxform(const MovieClip* mc, float out[20], u32* slo
 	     p = p->parent, guard++)
 	{
 		float P[20], t[20];
+		if (p == g_made_holder)
+		{
+			if (g_made_cx_plain) break;
+			compose_cxform20(t, g_made_cx, out);
+			memcpy(out, t, sizeof(t));
+			any = 1;
+			break;
+		}
 		if (!attached_mc_local_cxform(P, p)) continue;
 		if (p == g_group_alpha_clip) P[15] = 1.0f;   // the group's composite applies it
 		compose_cxform20(t, P, out);
@@ -12513,7 +12595,8 @@ static void rerender_attached_clip(SWFAppContext* app_context, MovieClip* mc)
 		u32 saved = 0;
 		const int cropped = scroll_chain_push(mc, 1, &saved);
 		draw_holder_background(app_context, mc);
-		actionRenderHolderDrawingsInline(mc, drawing_render_cb, NULL);
+		if (mc->walk_flags & WALK_DRAWN) actionRenderWalkedClip(mc, drawing_render_cb, attached_bitmap_render_cb);
+		else actionRenderHolderDrawingsInline(mc, drawing_render_cb, NULL);
 		if (cropped) renderer_restore_clip(context, saved);
 		return;
 	}
@@ -12528,7 +12611,8 @@ static void rerender_attached_clip(SWFAppContext* app_context, MovieClip* mc)
 	uintptr_t dobj = (uintptr_t)d;
 	if (dobj >= dl_lo && dobj < dl_hi) return;
 
-	if (d->sprite_display_list == NULL || d->sprite_max_depth == 0)
+	if (d->sprite_display_list == NULL
+	    || (d->sprite_max_depth == 0 && made_segment_of(d->sprite_display_list) == NULL))
 		return;
 	if (draw_attached_as_entry(app_context, mc, d)) return;
 	float mc_xform[16] = {
@@ -12574,6 +12658,7 @@ static void rerender_attached_clip(SWFAppContext* app_context, MovieClip* mc)
 	draw_script_clip_background(mc, bg_world);
 	actionRenderMCDrawingsInlineEntryCx(mc, drawing_render_cb, NULL,
 		att_has_cx ? att_cx_slot : 0);
+	g_walk_cx = att_has_cx ? att_cx_slot : 0;
 	render_display_list(app_context, d->sprite_display_list,
 		d->sprite_max_depth);
 	if (own_cropped) renderer_restore_clip(context, own_saved);
@@ -12646,6 +12731,7 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		// allocate per-tick slots for any with AS-set transforms so their
 		// Drawing-API paths route through the freshly built matrix.
 		apply_dynamic_mc_transforms(app_context);
+		units_build(rerender_attached_clip);   // before anything is composed
 		__asm__ volatile("" ::: "memory");
 		for (size_t i = 1; i <= max_depth; ++i)
 		{
@@ -12831,11 +12917,13 @@ void tagRerenderFrame(SWFAppContext* app_context)
 	// loop below never visits, so it is flushed first.
 	compose_attached_maskers(app_context);
 	actionBeginTextFieldDepthPass((int) max_depth);
+	units_anchor_fields();
 	tf_draw_at_root_depth(app_context, 0, (int) max_depth);
 	actionDrawingInlineReset();
 	actionRenderMCDrawingsInline(actionGetRootMC(), drawing_render_cb, NULL);
 	for (size_t i = 1; i <= max_depth; ++i)
 	{
+		units_draw_root(app_context, i);
 		// End an active clip BEFORE the empty-depth skip, matching
 		// render_display_list and tagShowFrame. With the skip first, an EMPTY
 		// depth immediately after a clip range never reached the end-of-range
@@ -12906,9 +12994,8 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		int blend_skip = (obj->blend_mode == 11 || obj->blend_mode == 12)
 			&& g_layer_group_depth == 0;
 		// Non-trivial blend modes render the object's whole subtree into a layer
-		// and composite it once. Filter+blend on the same object both want
-		// filter_tex_a, so blend keeps the legacy per-draw pipeline there.
-		int blend_layered = !blend_skip && !obj_filter_routed(obj)
+		// and composite it once.
+		int blend_layered = !blend_skip && (!obj_filter_routed(obj) || filter_blended(obj))
 			&& renderer_blend_mode_is_layered(context, lga_group_mode(obj));   // s27 w2b
 		// setMask maskee: the masker's geometry becomes the stencil for this
 		// entry's paint, restored (not ended) afterwards.
@@ -12930,11 +13017,12 @@ void tagRerenderFrame(SWFAppContext* app_context)
 			renderer_capture_backdrop(context, lga_group_mode(obj));
 			renderer_begin_offscreen_pass(context);
 			if (opens_bitmap(obj)) group_in(obj->blend_mode <= 1);
-			render_single_object(app_context, obj);
+			if (obj_filter_routed(obj)) render_filtered_root_entry(app_context, obj, (int) i, (int) max_depth);
+			else render_single_object(app_context, obj);
 			if (opens_bitmap(obj)) group_out();
 			renderer_end_offscreen_pass(context);
 			renderer_resume_pass(context);
-			lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
+			if (!obj_filter_routed(obj)) lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
 			renderer_composite_blend(context, lga_group_mode(obj),
 				active_clip_depth > 0 ? 1 : 0);
 		} else if (obj_filter_routed(obj)) {
@@ -12951,38 +13039,17 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		if (avm1_masker != NULL)
 			renderer_restore_clip(context, avm1_mask_saved_clip);
 	}
-	if (active_clip_depth > 0)
+	if (active_clip_depth > 0) {
+		units_draw_root(app_context, (size_t) active_clip_depth + 1);
 		renderer_end_clip(context);
+	}
 	// s27 w2-holder-drawing-full: fields nested in the LAST root-depth sprite
 	// (tf_nested_anchor_depth's post-walk window), under all attached content.
 	tf_draw_at_root_depth(app_context, (int) max_depth + 1, (int) max_depth);
 
 	// Root-attached MovieClips (see comment in tagShowFrame for rationale —
-	// these live in child_mc_cache, not display_list, and need their own
-	// render pass after the timeline display loop).
-	{
-		extern MovieClip* child_mc_cache[];
-		extern int child_mc_count;
-		// Depth order, as tagShowFrame's pass (attached_sort_render_order).
-		MovieClip** order = attached_pass_list(child_mc_count);
-		int order_n = 0;
-		for (int i = 0; i < child_mc_count; i++) {
-			MovieClip* mc = child_mc_cache[i];
-			if (mc == NULL) continue;
-			if (mc->depth == INT_MIN) continue;
-			if (!offscreen_attached_pass_member(mc)) continue;
-			if (order != NULL) order[order_n++] = mc;
-		}
-		if (order != NULL) attached_sort_render_order(order, order_n);
-		if (order != NULL) actionTextFieldAnchorsBuild((void**) order, order_n);
-		int pass_n = (order != NULL) ? order_n : child_mc_count;
-		for (int i = 0; i < pass_n; ) {
-			MovieClip* mc = (order != NULL) ? order[i] : child_mc_cache[i];
-			if (mc == NULL || mc->depth == INT_MIN || !offscreen_attached_pass_member(mc)) i++;
-			else if (order != NULL) i = draw_attached_from(app_context, rerender_attached_clip, order, order_n, i);
-			else i += (rerender_attached_clip(app_context, mc), tf_draw_for_attached_unit(app_context, mc), 1);
-		}
-	}
+	// these live in child_mc_cache, not display_list): what stands above the timeline.
+	units_draw_root(app_context, (size_t) -1);
 
 	// Text field backgrounds/borders and glyph rendering. The root-timeline
 	// fields were already painted at their own depth inside the loop above, so
@@ -13043,6 +13110,17 @@ static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, fl
 		return;
 	}
 	DisplayObject* d = (DisplayObject*)mc->display_obj;
+	if (mc == g_made_holder && g_made_world != NULL && scrolled)
+	{
+		const double* w = g_made_world;
+		// As apply_dynamic_mc_transforms places the drawings of the clips made in it.
+		memcpy(out, identity, sizeof(identity));
+		out[0] = (float) w[0]; out[1] = (float) w[1]; out[4] = (float) w[2]; out[5] = (float) w[3];
+		out[12] = (float) w[4]; out[13] = (float) w[5];
+		float dx, dy;
+		if (d != NULL && cab_snap_delta(d, out, &dx, &dy)) { out[12] += dx; out[13] += dy; }
+		return;
+	}
 	uintptr_t lo = (uintptr_t)display_list;
 	uintptr_t hi = lo + display_list_capacity * sizeof(DisplayObject);
 	int in_root_dl = (d != NULL) && (uintptr_t)d >= lo && (uintptr_t)d < hi;
@@ -13074,48 +13152,6 @@ static void compute_mc_world_xform(SWFAppContext* app_context, MovieClip* mc, fl
 	if (scrolled && scroll_rect_of_mc(mc, &sr)) scroll_rect_translate(&sr, out, 1, NULL);
 }
 
-#ifndef OFFSCREEN_RENDER
-// Root display_list index of an attached MC's parent, or -1 if the parent is
-// _root or is not a timeline-placed object (i.e. itself an attached/dynamic MC
-// whose DisplayObject lives outside the global display_list array). Used to
-// layer attached (child_mc_cache) clips at their parent's depth rather than
-// above all timeline content. See the interleave in tagShowFrame.
-static int attached_parent_dl_index(MovieClip* mc)
-{
-	extern MovieClip root_movieclip;
-	if (mc == NULL || mc->parent == NULL || mc->parent == &root_movieclip)
-		return -1;
-	DisplayObject* pd = (DisplayObject*)mc->parent->display_obj;
-	if (pd == NULL) return -1;
-	uintptr_t lo = (uintptr_t)display_list;
-	uintptr_t hi = lo + (uintptr_t)display_list_capacity * sizeof(DisplayObject);
-	uintptr_t p = (uintptr_t)pd;
-	if (p < lo || p >= hi) return -1;
-	return (int)(pd - display_list);
-}
-
-// Next slot after `i` that can hold a child of a clip whose display_obj is `e`.
-static int entry_child_next(const DisplayObject* e, int i)
-{
-	extern MovieClip* child_mc_cache[];
-	extern int child_mc_count;
-	if (!clipParentsCached()) return i + 1 < child_mc_count ? i + 1 : -1;
-	int r = -1;
-	for (int p = clipEntryNext(e, -1); p >= 0; p = clipEntryNext(e, p)) {
-		if (child_mc_cache[p]->display_obj != (const void*) e) continue;
-		const int c = clipChildNext(child_mc_cache[p], i);
-		if (c >= 0 && (r < 0 || c < r)) r = c;
-	}
-#ifdef SWF_CLIP_INDEX_VERIFY
-	for (int k = i + 1; k < (r < 0 ? child_mc_count : r); k++)
-		if (child_mc_cache[k] != NULL && attached_parent_dl_index(child_mc_cache[k]) == (int)(e - display_list)) {
-			fprintf(stderr, "entry child missed slot %d\n", k); abort();
-		}
-#endif
-	return r;
-}
-#endif
-
 // Render one attached (child_mc_cache) MovieClip's sprite content under its
 // parent's world transform. Shared by the depth-interleaved pass and the
 // post-loop root-attached pass in tagShowFrame. No-op when the clip has no
@@ -13139,7 +13175,8 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 		u32 saved = 0;
 		const int cropped = scroll_chain_push(mc, 1, &saved);
 		draw_holder_background(app_context, mc);
-		actionRenderHolderDrawingsInline(mc, drawing_render_cb, NULL);
+		if (mc->walk_flags & WALK_DRAWN) actionRenderWalkedClip(mc, drawing_render_cb, attached_bitmap_render_cb);
+		else actionRenderHolderDrawingsInline(mc, drawing_render_cb, NULL);
 		if (cropped) renderer_restore_clip(context, saved);
 		return;
 	}
@@ -13156,7 +13193,8 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 	if (_content->ng_is_under) return;   // s28 keep-both: drawn via its occupant
 
 	DisplayObject* d = _content;
-	if (d->sprite_display_list == NULL || d->sprite_max_depth == 0) return;
+	if (d->sprite_display_list == NULL
+	    || (d->sprite_max_depth == 0 && made_segment_of(d->sprite_display_list) == NULL)) return;
 	// Skip timeline-placed NESTED children. The global-display_list guard above
 	// only catches ROOT timeline children; a sprite nested inside another sprite
 	// has its display_obj inside an ANCESTOR's sprite_display_list (not the
@@ -13214,6 +13252,7 @@ static void render_attached_child(SWFAppContext* app_context, MovieClip* mc)
 	draw_script_clip_background(mc, bg_world);
 	actionRenderMCDrawingsInlineEntryCx(mc, drawing_render_cb, NULL,
 		att_has_cx ? att_cx_slot : 0);
+	g_walk_cx = att_has_cx ? att_cx_slot : 0;
 	render_display_list(app_context, d->sprite_display_list,
 		d->sprite_max_depth);
 	if (own_cropped)
@@ -13232,6 +13271,30 @@ typedef void (*AttachedDraw)(SWFAppContext* app_context, MovieClip* mc);
 static struct { AttachedDraw draw; MovieClip** order; MovieClip* mc; int from, to; } g_group;
 static int draw_attached_from(SWFAppContext* app_context, AttachedDraw draw, MovieClip** order, int n, int i);
 
+// A filter draws its source twice, and what is placed once cannot be placed again: what
+// was placed since the marks were taken is put back.
+typedef struct { int xforms, cxforms, texts; } PlacedMarks;
+static PlacedMarks placed_marks(void)
+{
+	return (PlacedMarks) { g_xform_override_count, g_cxform_override_count, g_text_glyph_override_count };
+}
+static void placed_undo(PlacedMarks m)
+{
+	while (g_xform_override_count > m.xforms)
+	{
+		const int k = --g_xform_override_count;
+		g_xform_overrides[k].obj->transform_id = g_xform_overrides[k].original_id;
+		g_xform_override_head[xform_override_bucket(g_xform_overrides[k].obj)] = g_xform_override_next[k];
+	}
+	while (g_cxform_override_count > m.cxforms)
+	{
+		const int k = --g_cxform_override_count;
+		g_cxform_overrides[k].obj->cxform_id = g_cxform_overrides[k].original_id;
+	}
+	while (g_text_glyph_override_count > m.texts)
+		g_text_glyph_overrides[--g_text_glyph_override_count]->text_glyph_xform_base = 0;
+}
+
 // The content the pass holds of the open group below its top clip, text first.
 static void draw_group_members(SWFAppContext* app_context)
 {
@@ -13239,25 +13302,12 @@ static void draw_group_members(SWFAppContext* app_context)
 	const int to = g_group.to;
 	MovieClip** order = g_group.order;
 	const AttachedDraw draw = g_group.draw;
-	const int xforms = g_xform_override_count, cxforms = g_cxform_override_count, texts = g_text_glyph_override_count;
+	const PlacedMarks marks = placed_marks();
 	g_group_entry = NULL;
 	tf_draw_for_attached_unit(app_context, g_group.mc);
 	for (int i = g_group.from; i < to; ) i = draw_attached_from(app_context, draw, order, to, i);
 	g_group_entry = entry;
-	// A filter draws its source twice, and what is placed once cannot be placed again.
-	while (g_xform_override_count > xforms)
-	{
-		const int k = --g_xform_override_count;
-		g_xform_overrides[k].obj->transform_id = g_xform_overrides[k].original_id;
-		g_xform_override_head[xform_override_bucket(g_xform_overrides[k].obj)] = g_xform_override_next[k];
-	}
-	while (g_cxform_override_count > cxforms)
-	{
-		const int k = --g_cxform_override_count;
-		g_cxform_overrides[k].obj->cxform_id = g_cxform_overrides[k].original_id;
-	}
-	while (g_text_glyph_override_count > texts)
-		g_text_glyph_overrides[--g_text_glyph_override_count]->text_glyph_xform_base = 0;
+	placed_undo(marks);
 }
 
 // An attached clip with a mask, a blend mode or filters goes through the walk that draws a
@@ -13384,6 +13434,20 @@ static void draw_holder_group(SWFAppContext* app_context, MovieClip* mc)
 	if (masker != NULL) renderer_restore_clip(context, saved);
 }
 
+// The colour slot of a clip of drawings under the holder that is being painted: the holder's
+// alpha may have gone to the composite of its group since apply_dynamic_mc_transforms.
+static void made_unit_colour(MovieClip* mc)
+{
+	float cx[20];
+	if (mc->drawing_state == NULL && mc->attached_bitmap_pixels == NULL) return;
+	if (!dyn_mc_world_cxform(cx, mc, 0)) { mc->dynamic_cxform_slot = 0; return; }
+	if (mc->dynamic_cxform_slot != 0 && memcmp(cx, mc->dyn_cx, sizeof(cx)) == 0) return;
+	if (g_next_dynamic_cxform_slot >= g_cxform_slot_capacity) return;
+	mc->dynamic_cxform_slot = g_next_dynamic_cxform_slot++;
+	renderer_write_cxform(context, mc->dynamic_cxform_slot, cx);
+	memcpy(mc->dyn_cx, cx, sizeof(cx));
+}
+
 // Draws clip `i` of the pass, with the clips below it when it is a group. Returns the next.
 static int draw_attached_from(SWFAppContext* app_context, AttachedDraw draw, MovieClip** order, int n, int i)
 {
@@ -13392,16 +13456,19 @@ static int draw_attached_from(SWFAppContext* app_context, AttachedDraw draw, Mov
 	const DisplayObject* d = mc_content_dobj(mc);
 	const int masked = actionAvm1MaskerForMC(mc) != NULL;
 	const int masker = actionAvm1IsLiveMasker(mc);
-	const void* filters = d == NULL ? actionClipLayerFilters(mc) : NULL;
-	const int layer = d == NULL ? mc->blend_mode > 1 && mc->blend_mode != 15
+	const int plain = g_clip_mask_capture != 0;   // a mask takes shapes alone
+	const void* filters = d == NULL && !plain ? actionClipLayerFilters(mc) : NULL;
+	const int layer = plain ? 0 : d == NULL ? mc->blend_mode > 1 && mc->blend_mode != 15
 	                            : d->blend_mode > 1 || obj_filter_routed(d);
 	if (masked || masker || layer || filters != NULL)
 		while (end < n && clip_is_under(order[end], mc)) end++;
 	if (masker) return end;   // seen only through the clip it masks
 	int content = 0;   // clips below that hold more than drawings
 	for (int k = i + 1; k < end; k++) content |= mc_content_dobj(order[k]) != NULL;
-	// A clip of drawings alone keeps its own passes for masks and filters.
-	const int holder = d == NULL && ((layer && filters == NULL) || (masked && end > i + 1) || (filters != NULL && content));
+	// The other passes have the masks and filters of a clip of drawings alone that is not WALK_DRAWN.
+	const int walked = (mc->walk_flags & WALK_DRAWN) != 0;
+	if (d == NULL && g_made_holder != NULL) made_unit_colour(mc);
+	const int holder = d == NULL && (walked ? (layer || masked || filters != NULL) : (layer && filters == NULL) || (masked && end > i + 1) || (filters != NULL && content));
 	if (!holder && (d == NULL || end == i + 1))
 	{
 		draw(app_context, mc);
@@ -13423,6 +13490,206 @@ static int draw_attached_from(SWFAppContext* app_context, AttachedDraw draw, Mov
 	g_group.draw = outer.draw; g_group.order = outer.order; g_group.mc = outer.mc;
 	g_group.from = outer.from; g_group.to = outer.to;
 	return end;
+}
+
+// ---------------------------------------------------------------------------
+// Where the clips that stand in no display list are painted
+// ---------------------------------------------------------------------------
+// order[0 .. root_n - 1]: those under _root, for the root loops; the rest by holder, the
+// segments of render_display_list.
+static struct { MovieClip** order; int root_n; int at; } g_units;
+static AttachedDraw g_units_draw;
+
+// The clip whose display list holds the place of `mc`, a clip that stands in no list, or NULL.
+static MovieClip* made_holder_of(const MovieClip* mc)
+{
+	const DisplayObject* d = (const DisplayObject*) mc->display_obj;
+	if (d != NULL && (!d->attach_standalone || d->ng_is_under)) return NULL;
+#ifdef OFFSCREEN_RENDER
+	// ng_attachMovie has given it an entry there (offscreen_attached_pass_member).
+	if (d != NULL && mc->parent != NULL && mc->parent->display_obj != NULL
+	    && ((const DisplayObject*) mc->parent->display_obj)->sprite_display_list != NULL) return NULL;
+#endif
+	if (d == NULL && mc->ng_textfield_idx >= 0) return NULL;
+	for (MovieClip* p = mc->parent; p != NULL && p != &root_movieclip; p = p->parent)
+	{
+		if (p->depth == INT_MIN) return NULL;
+		const DisplayObject* pd = (const DisplayObject*) p->display_obj;
+		if (pd != NULL && pd->sprite_display_list != NULL) return p;
+		pd = (const DisplayObject*) p->loaded_dl_shell;
+		if (d != NULL && pd != NULL && d >= pd->sprite_display_list && d < pd->sprite_display_list + pd->sprite_dl_capacity) return NULL;
+	}
+	return NULL;
+}
+
+// The place in the list of `holder` (NULL: _root) at which order[i] is painted.
+static size_t unit_place(const MovieClip* mc, const MovieClip* holder)
+{
+	const MovieClip* stop = holder != NULL ? holder : &root_movieclip;
+	while (mc->parent != stop && mc->parent != NULL) mc = mc->parent;
+	return mc->depth <= -16384 ? 0 : (size_t) (mc->depth + 16384);
+}
+
+static int unit_in_root_pass(MovieClip* mc)
+{
+#ifdef OFFSCREEN_RENDER
+	return offscreen_attached_pass_member(mc);
+#else
+	(void) mc;
+	return 1;   // render_attached_child knows what is not its own
+#endif
+}
+
+typedef struct { MovieClip* mc; MovieClip* holder; const DisplayObject* list; int idx; } MadeUnit;
+static int made_unit_cmp(const void* a, const void* b)
+{
+	const MadeUnit* x = (const MadeUnit*) a;
+	const MadeUnit* y = (const MadeUnit*) b;
+	if (x->list != y->list) return (uintptr_t) x->list < (uintptr_t) y->list ? -1 : 1;
+	return x->idx - y->idx;
+}
+
+// Before the root loop: who paints which clip. `draw` = how the caller draws one.
+static void units_build(AttachedDraw draw)
+{
+	extern MovieClip* child_mc_cache[];
+	extern int child_mc_count;
+	static MadeUnit* made;
+	static size_t made_cap;
+	MovieClip** order = attached_pass_list(child_mc_count);
+	int root_n = 0, made_n = 0;
+	g_units.order = order;
+	g_units.at = 0;
+	g_units_draw = draw;
+	g_made_segment_n = 0;
+	for (int i = 0; i < child_mc_count; i++)
+	{
+		MovieClip* mc = child_mc_cache[i];
+		if (mc == NULL || mc->depth == INT_MIN) continue;
+		mc->walk_flags = 0;
+		if (order == NULL) continue;
+		if (mc->parent != &root_movieclip)
+		{
+			MovieClip* holder = made_holder_of(mc);
+			if (holder != NULL && ((size_t) made_n < made_cap
+			    || ng_table_grow((void**) &made, &made_cap, sizeof(*made), 64)))
+			{
+				made[made_n++].mc = mc;
+				continue;
+			}
+		}
+		if (!unit_in_root_pass(mc)) continue;
+		if (mc->display_obj == NULL) mc->walk_flags = WALK_DRAWN;
+		order[root_n++] = mc;
+	}
+	g_units.root_n = root_n;
+	if (order == NULL) return;
+	attached_sort_render_order(order, root_n);
+	if (made_n == 0) return;
+	MovieClip** rest = order + root_n;
+	for (int i = 0; i < made_n; i++) rest[i] = made[i].mc;
+	attached_sort_render_order(rest, made_n);
+	for (int i = 0; i < made_n; i++)
+	{
+		MovieClip* holder = made_holder_of(rest[i]);
+		made[i] = (MadeUnit) { rest[i], holder, ((const DisplayObject*) holder->display_obj)->sprite_display_list, i };
+	}
+	qsort(made, (size_t) made_n, sizeof(*made), made_unit_cmp);
+	for (int i = 0; i < made_n; i++)
+	{
+		MovieClip* mc = rest[i] = made[i].mc;
+		mc->walk_flags = (u8) (WALK_MADE | (mc->display_obj == NULL ? WALK_DRAWN : 0));
+		MadeSegment* seg = g_made_segment_n > 0 ? &g_made_segments[g_made_segment_n - 1] : NULL;
+		if (seg == NULL || seg->list != made[i].list)
+		{
+			if ((size_t) g_made_segment_n >= g_made_segment_cap
+			    && !ng_table_grow((void**) &g_made_segments, &g_made_segment_cap, sizeof(*g_made_segments), 16)) return;
+			seg = &g_made_segments[g_made_segment_n++];
+			seg->holder = made[i].holder;
+			seg->list = made[i].list;
+			seg->from = root_n + i;
+			seg->has_world = actionMCRenderMatrixTwips(seg->holder, seg->world, 1, 0);
+		}
+		seg->to = root_n + i + 1;
+	}
+}
+
+// The text fields of these clips follow them (tf_draw_for_attached_unit).
+static void units_anchor_fields(void)
+{
+	if (g_units.order == NULL) return;
+	const int n = g_made_segment_n > 0 ? g_made_segments[g_made_segment_n - 1].to : g_units.root_n;
+	actionTextFieldAnchorsBuild((void**) g_units.order, n);
+}
+
+// Sets the holder whose walk paints now, or puts the outer one back.
+typedef struct { const MovieClip* holder; const double* world; const DisplayObject* entry; float cx[20]; int plain; PlacedMarks marks; } MadeOuter;
+static MadeOuter made_enter(const MadeSegment* seg)
+{
+	MadeOuter o = { g_made_holder, g_made_world, g_group_entry, { 0 }, g_made_cx_plain, placed_marks() };
+	memcpy(o.cx, g_made_cx, sizeof(o.cx));
+	g_made_holder = seg != NULL ? seg->holder : NULL;
+	g_made_world = seg != NULL && seg->has_world ? seg->world : NULL;
+	g_group_entry = NULL;
+	cx_set_identity(g_made_cx);
+	g_made_cx_plain = 1;
+	return o;
+}
+static void made_leave(const MadeOuter* o)
+{
+	placed_undo(o->marks);
+	g_group_entry = o->entry;
+	g_made_holder = o->holder;
+	g_made_world = o->world;
+	memcpy(g_made_cx, o->cx, sizeof(o->cx));
+	g_made_cx_plain = o->plain;
+}
+
+// Into the stencil: the clips made in `masker`, a clip that stands in no list.
+static void mask_draw_made(SWFAppContext* app_context, MovieClip* masker)
+{
+	if (masker->display_obj != NULL || g_units.order == NULL) return;
+	const MadeSegment* seg = NULL;
+	const int n = g_made_segment_n > 0 ? g_made_segments[g_made_segment_n - 1].to : g_units.root_n;
+	int i = 0;
+	while (i < n && g_units.order[i] != masker) i++;
+	if (i >= n) return;
+	int end = i < g_units.root_n ? g_units.root_n : n;
+	for (int k = 0; k < g_made_segment_n; k++)
+		if (i >= g_made_segments[k].from && i < g_made_segments[k].to) { seg = &g_made_segments[k]; end = seg->to; }
+	const MadeOuter outer = made_enter(seg);
+	g_clip_mask_capture++;
+	for (i++; i < end && clip_is_under(g_units.order[i], masker); )
+		i = draw_attached_from(app_context, g_units_draw, g_units.order, end, i);
+	g_clip_mask_capture--;
+	made_leave(&outer);
+}
+
+// Paints the clips made in seg->holder that stand below place `below` of its list, from
+// order[from] on. Returns the next. `cx`: the colour slot the holder's content is drawn with.
+static int made_draw(SWFAppContext* app_context, const MadeSegment* seg, int from, size_t below, u32 cx)
+{
+	const int to = seg->to;
+	MovieClip* holder = seg->holder;
+	if (from >= to || unit_place(g_units.order[from], holder) >= below) return from;
+	GEN_EXTERN_CXFORM_DATA;
+	const u32 baked = (u32) (app_context->cxform_data_size / (20 * sizeof(float)));
+	const float* v = cx == 0 ? NULL : cx < baked ? (const float*) app_context->cxform_data + (size_t) cx * 20
+	               : cx < g_cx_written_cap ? g_cx_written[cx] : NULL;
+	const MadeOuter outer = made_enter(seg);
+	if (v != NULL) memcpy(g_made_cx, v, sizeof(g_made_cx));
+	g_made_cx_plain = v == NULL || cx_is_identity(v);
+	while (from < to && unit_place(g_units.order[from], holder) < below)
+		from = draw_attached_from(app_context, g_units_draw, g_units.order, to, from);
+	made_leave(&outer);
+	return from;
+}
+
+// The same for _root.
+static void units_draw_root(SWFAppContext* app_context, size_t below)
+{
+	while (g_units.at < g_units.root_n && unit_place(g_units.order[g_units.at], NULL) < below)
+		g_units.at = draw_attached_from(app_context, g_units_draw, g_units.order, g_units.root_n, g_units.at);
 }
 
 #endif // !NO_GRAPHICS (compute_mc_world_xform / render_attached_child)
@@ -13991,6 +14258,7 @@ void tagShowFrame(SWFAppContext* app_context)
 		// allocate per-tick slots for any with AS-set transforms so their
 		// Drawing-API paths route through the freshly built matrix.
 		apply_dynamic_mc_transforms(app_context);
+		units_build(render_attached_child);   // before anything is composed
 
 		// --- Runtime cxform updates ---
 		// When Color.setRGB()/setTransform() modifies display object color,
@@ -14200,12 +14468,14 @@ void tagShowFrame(SWFAppContext* app_context)
 	// loop below never visits, so it is flushed first.
 	compose_attached_maskers(app_context);
 	actionBeginTextFieldDepthPass((int) max_depth);
+	units_anchor_fields();
 	tf_draw_at_root_depth(app_context, 0, (int) max_depth);
 	actionDrawingInlineReset();
 	actionRenderMCDrawingsInline(actionGetRootMC(), drawing_render_cb, NULL);
 
 	for (size_t i = 1; i <= max_depth; ++i)
 	{
+		units_draw_root(app_context, i);
 		// End active clip if we've passed its range
 		if (active_clip_depth > 0 && i > active_clip_depth)
 		{
@@ -14298,7 +14568,7 @@ void tagShowFrame(SWFAppContext* app_context)
 		int blend_skip = (obj->blend_mode == 11 || obj->blend_mode == 12)
 			&& g_layer_group_depth == 0;
 		// Non-trivial blend modes render into their own layer and composite once.
-		int blend_layered = !blend_skip && !obj_filter_routed(obj)
+		int blend_layered = !blend_skip && (!obj_filter_routed(obj) || filter_blended(obj))
 			&& renderer_blend_mode_is_layered(context, lga_group_mode(obj));   // s27 w2b
 
 		// setMask maskee: push the masker's geometry as this entry's stencil.
@@ -14326,11 +14596,12 @@ void tagShowFrame(SWFAppContext* app_context)
 			renderer_capture_backdrop(context, lga_group_mode(obj));
 			renderer_begin_offscreen_pass(context);
 			if (opens_bitmap(obj)) group_in(obj->blend_mode <= 1);
-			render_single_object(app_context, obj);
+			if (obj_filter_routed(obj)) render_filtered_root_entry(app_context, obj, (int) i, (int) max_depth);
+			else render_single_object(app_context, obj);
 			if (opens_bitmap(obj)) group_out();
 			renderer_end_offscreen_pass(context);
 			renderer_resume_pass(context);
-			lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
+			if (!obj_filter_routed(obj)) lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
 			renderer_composite_blend(context, lga_group_mode(obj),
 				active_clip_depth > 0 ? 1 : 0);
 		}
@@ -14357,31 +14628,11 @@ void tagShowFrame(SWFAppContext* app_context)
 		if (avm1_masker != NULL)
 			renderer_restore_clip(context, avm1_mask_saved_clip);
 
-#ifndef OFFSCREEN_RENDER
-		// Interleave attached (child_mc_cache) clips parented to THIS timeline
-		// object right after it, so they layer at the parent's depth instead of
-		// above all timeline content. Without this, a clip attached to a sprite
-		// that sits below a later timeline object — Tetris's board cells are
-		// parented to b_mc (depth 198), below the game-over quitGame_mc overlay
-		// (depth 219) — paints OVER that object. Root-attached clips (parent ==
-		// _root, AS depth 16384+) keep going through the post-loop pass below so
-		// they stay above all timeline content, matching Flash. OFFSCREEN /
-		// skip non-root attaches entirely (see the post-loop pass), so
-		// this interleave is browser-WASM-only.
-		{
-			extern MovieClip* child_mc_cache[];
-			for (int ci = entry_child_next(obj, -1); ci >= 0; ci = entry_child_next(obj, ci)) {
-				MovieClip* cm = child_mc_cache[ci];
-				if (cm == NULL || cm->depth == INT_MIN) continue;
-				if (attached_parent_dl_index(cm) == (int)i)
-					render_attached_child(app_context, cm);
-			}
-		}
-#endif
 	}
 
 	if (active_clip_depth > 0)
 	{
+		units_draw_root(app_context, (size_t) active_clip_depth + 1);
 		renderer_end_clip(context);
 	}
 	// s27 w2-holder-drawing-full: fields nested in the LAST root-depth sprite
@@ -14394,43 +14645,8 @@ void tagShowFrame(SWFAppContext* app_context)
 	// to invalidate every cached `mc->display_obj`). Rendered after the
 	// timeline display loop so they sit above all timeline children, matching
 	// Flash's depth ordering (AS-attached depths are biased into 16384+).
-	{
-		extern MovieClip* child_mc_cache[];
-		extern int child_mc_count;
-		// Gather in cache order, then draw in depth order
-		// (attached_sort_render_order). Falls back to cache order on OOM.
-		MovieClip** order = attached_pass_list(child_mc_count);
-		int order_n = 0;
-		for (int i = 0; i < child_mc_count; i++) {
-			MovieClip* mc = child_mc_cache[i];
-			if (mc == NULL) continue;
-			if (mc->depth == INT_MIN) continue;            // removed
-#ifdef OFFSCREEN_RENDER
-			// Graphics-native: root-attached clips, plus nested attaches that
-			// have no attach_registration alias in a parent sprite_display_list
-			// (offscreen_attached_pass_member; aliased ones are drawn by their
-			// parent's recursion). Browser-WASM falls through to the general path.
-			if (!offscreen_attached_pass_member(mc)) continue;
-#else
-			// Clips parented to a timeline object were already drawn at their
-			// parent's depth by the interleave in the main render loop above.
-			// Only root-attached clips (AS depth 16384+) and nested-attached
-			// clips whose parent isn't a timeline object reach here — both
-			// correctly layer above all timeline content.
-			if (attached_parent_dl_index(mc) >= 0) continue;
-#endif
-			if (order != NULL) order[order_n++] = mc;
-			else render_attached_child(app_context, mc);
-		}
-		if (order != NULL) {
-			attached_sort_render_order(order, order_n);
-			// s27 w2-holder-drawing-full: each clip's anchored text fields
-			// follow it (tf_draw_for_attached_unit).
-			actionTextFieldAnchorsBuild((void**) order, order_n);
-			for (int i = 0; i < order_n; )
-				i = draw_attached_from(app_context, render_attached_child, order, order_n, i);
-		}
-	}
+	// Those at a lower depth were painted between the entries of that loop.
+	units_draw_root(app_context, (size_t) -1);
 
 	// --- Render text field backgrounds, borders, and glyphs ---
 	// Dynamic text fields (createTextField) are tracked in child_mc_cache but not
@@ -20155,6 +20371,58 @@ void tagPlaceObject3(SWFAppContext* app_context, size_t depth, size_t char_id,
 	tagPlaceObject2(app_context, depth, char_id, transform_id, cxform_id, clip_depth, is_replace);
 	display_list[depth].blend_mode = blend_mode;
 	display_list[depth].blend_zero = 0;
+}
+
+// The list of filters is the one tagBeginFilterListAt linked. The fields of the entry
+// describe its first member that is no colour matrix, as the recompiler gives them to
+// tagSetFilter for a PlaceObject3.
+void tagSetRecordLook(SWFAppContext* app_context, size_t depth, u8 blend_mode, u8 filtered)
+{
+	(void)app_context;
+	if (g_tag_skip_mode) return;
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+	if (g_script_only_mode) return;
+#endif
+	if (depth > max_depth) return;
+	DisplayObject* d = &display_list[depth];
+	d->blend_mode = blend_mode;
+	d->blend_zero = 0;
+	d->filter_type = 0;
+	d->cm_live = 0;
+	d->cm_folded = 0;
+	if (!filtered) d->filter_chain = NULL;
+	const FilterListData* fl = (const FilterListData*) d->filter_chain;
+	const FilterListEntry* e = NULL;
+	for (u8 i = 0; fl != NULL && e == NULL && i < fl->count; i++)
+		if (fl->entries[i].type != 6) e = &fl->entries[i];
+	if (e == NULL) return;
+	d->filter_blur_x = e->blur_x; d->filter_blur_y = e->blur_y;
+	d->filter_quality = e->quality; d->filter_flags = e->flags;
+	d->filter_color_r = e->color_r; d->filter_color_g = e->color_g;
+	d->filter_color_b = e->color_b; d->filter_color_a = e->color_a;
+	d->filter_strength = e->type == 1 ? 1.0 : e->strength; d->filter_angle = e->angle; d->filter_distance = e->distance;
+	d->filter_highlight_r = e->highlight_r; d->filter_highlight_g = e->highlight_g;
+	d->filter_highlight_b = e->highlight_b; d->filter_highlight_a = e->highlight_a;
+	d->filter_type = e->type;
+	if (e->type == 5)   // convolution: a blur of its size
+	{
+		d->filter_type = 1;
+		d->filter_blur_x = e->conv_mx; d->filter_blur_y = e->conv_my;
+		d->filter_quality = 1; d->filter_strength = 1.0;
+	}
+	else if (e->type >= 7)   // a gradient glow or bevel: a plain one in its outer colours
+	{
+		const int last = e->grad_count > 0 ? e->grad_count - 1 : 0, first = e->type == 7 ? last : 0;
+		d->filter_type = e->type == 7 ? 3 : 4;
+		d->filter_color_r = (e->grad_colors[first] >> 16 & 0xFF) / 255.0;
+		d->filter_color_g = (e->grad_colors[first] >> 8 & 0xFF) / 255.0;
+		d->filter_color_b = (e->grad_colors[first] & 0xFF) / 255.0;
+		d->filter_color_a = e->grad_alphas[first];
+		d->filter_highlight_r = (e->grad_colors[last] >> 16 & 0xFF) / 255.0;
+		d->filter_highlight_g = (e->grad_colors[last] >> 8 & 0xFF) / 255.0;
+		d->filter_highlight_b = (e->grad_colors[last] & 0xFF) / 255.0;
+		d->filter_highlight_a = e->grad_alphas[last];
+	}
 }
 
 void tagSetFilter(SWFAppContext* app_context, size_t depth,

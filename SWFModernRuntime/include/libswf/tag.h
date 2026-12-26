@@ -116,6 +116,8 @@ void tagSetFilter(SWFAppContext* app_context, size_t depth,
 // PlaceObject3 BackgroundColor -> DisplayObject.opaqueBackground.
 // `rgb` is 0xRRGGBB; `set` 0 clears (Ruffle drops an alpha==0 colour).
 void tagSetBlendZero(SWFAppContext* app_context, size_t depth);
+// The blend mode and the filters of a button record, after its placement and its filter list.
+void tagSetRecordLook(SWFAppContext* app_context, size_t depth, u8 blend_mode, u8 filtered);
 void tagSetOpaqueBackground(SWFAppContext* app_context, size_t depth,
     u8 set, u32 rgb);
 // PlaceObject3 BitmapCache -> DisplayObject.cacheAsBitmap.

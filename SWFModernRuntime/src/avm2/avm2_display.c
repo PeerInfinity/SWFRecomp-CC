@@ -15631,6 +15631,8 @@ static Avm2Object* button_create_state(Avm2Context* ctx, Avm2Object* button,
 			cext->cx_ba = rec->cx_add[2];
 			cext->cx_aa = rec->cx_add[3];
 		}
+		if (rec->blend_mode != 0) set_blend_mode_name(ctx, child, blend_mode_name(rec->blend_mode));
+		if (rec->filter_count != 0) avm2_display_apply_tag_filters(ctx, child, rec->filters, rec->filter_count);
 		{
 			const Avm2CharInfo* ci = char_info(rec->char_id);
 			if (ci != NULL && ci->kind == AVM2_CHAR_EDITTEXT)
@@ -25328,9 +25330,10 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 		// the twin of tag.c's g_layer_group_depth).
 		int blend_skip = (bm == 11 || bm == 12)
 			&& g_avm2_layer_group_depth == 0;
-		// Filter and blend both want filter_tex_a, so a filtered node keeps
-		// the legacy per-draw blend pipeline (tag.c's `filter_type == 0`).
-		int blend_layered = !blend_skip && ext->filter_count == 0
+		// The result of a filter is what is blended: its layer nests in the blend's
+		// (tag.c filter_blended).
+		const int flat = ext->filter_count == 0 || (bm > 2 && g_avm2_filter_active == 0);
+		int blend_layered = !blend_skip && flat
 			&& renderer_blend_mode_is_layered(context, bm);
 		Avm2Object* saved_blend = g_avm2_blend_wrapped;
 		g_avm2_blend_wrapped = obj;
@@ -25358,7 +25361,7 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 			renderer_composite_blend(context, bm,
 				renderer_clip_ref(context) > 0 ? 1 : 0);
 		}
-		else if ((bm == 11 || bm == 12 || ext->filter_count == 0)
+		else if ((bm == 11 || bm == 12 || flat)
 		         && renderer_begin_child_layer(context, (u8) bm))
 		{
 			// s25 w2 exact layer groups (tag.c render_display_list twin): an
