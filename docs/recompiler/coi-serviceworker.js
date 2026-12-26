@@ -150,8 +150,17 @@ if (typeof window === "undefined") {
             console.log(
               "Reloading page to make use of updated COOP/COEP Service Worker.",
             );
-          window.sessionStorage.setItem("coiReloadedBySelf", "updatefound");
-          coi.doReload();
+          // SWFRecomp-CC change: reload when the worker is active. Before that the
+          // reloaded page is served without it, is not isolated, and does not try again.
+          const worker = registration.installing;
+          const reload = () => {
+            window.sessionStorage.setItem("coiReloadedBySelf", "updatefound");
+            coi.doReload();
+          };
+          if (!worker || worker.state === "activated") return reload();
+          worker.addEventListener("statechange", () => {
+            if (worker.state === "activated") reload();
+          });
         });
 
         // If the registration is active, but it's not controlling the page
