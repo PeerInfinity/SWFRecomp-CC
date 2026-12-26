@@ -286,6 +286,8 @@ int actionStaticTextRows(SWFAppContext* app_context, const Character* ch, int hi
 // s25 prototype: number of LAYER (blend mode 2) groups currently being drawn
 // into an offscreen; Alpha/Erase are only honoured when > 0.
 static int g_layer_group_depth = 0;
+static void group_in(int cached) { g_layer_group_depth++; renderer_group_ground(1, cached); }
+static void group_out(void) { g_layer_group_depth--; renderer_group_ground(-1, 0); }
 
 // --- Per-frame-walk MovieClip resolution cache -----------------------------
 // The hot per-frame tree walks (advance_sprite_children_only,
@@ -4248,7 +4250,8 @@ static int g_cm_world_next = 0;
 static void cm_world_note(const DisplayObject* obj, const float composed[16])
 {
 	// + entries with an opaqueBackground (draw_entry_opaque_background).
-	if (!obj_live_cm_only(obj) && !obj->opaque_bg_set) return;
+	// + cached or filtered ALPHA children (draw_mask_child).
+	if (!obj_live_cm_only(obj) && !obj->opaque_bg_set && obj->blend_mode != 11) return;
 	int k;
 	for (k = 0; k < CM_WORLD_NOTES; k++)
 		if (g_cm_world[k].obj == obj) break;
@@ -5035,8 +5038,8 @@ static const float* lowq_tsnap_slot_xform(const DisplayObject* obj,
 //     offset -128 -> (128,128,254)): the row a' = a*m + o is applied to the
 //     unpremultiplied group at the composite.
 //   * cacheAsBitmap alone does NOT group its alpha (n3g_cab stays per child); see cab_group_note.
-// A non-LAYER blend group only opens on the main pass (is_layered refuses
-// inside any offscreen), so it splits only with no blend / filter ancestor.
+// A non-LAYER blend group opens on the main pass, or as a child layer (lga_entry_groups):
+// it splits with no filter ancestor.
 #define LGA_MAX 128
 static struct { const DisplayObject* obj; float ga; float go; u32 orig_cx; } g_lga[LGA_MAX];
 static int g_lga_n;
@@ -5046,6 +5049,7 @@ static int g_lga_n;
 // regression/{group_alpha_cab,cached_groups_low,cached_groups_high}). So the subtree goes
 // through a LAYER-shaped group, the alpha staying with the children.
 static const DisplayObject* g_cab_group[LGA_MAX];
+static u8 g_cab_group_blends[LGA_MAX];   // it holds a blended child
 static int g_cab_group_n;
 static int g_lga_block;       // > 0 while composing under a filtered ancestor
 static int g_lga_blend_anc;   // blend-mode (> 1) ancestors of the subtree
@@ -5096,13 +5100,20 @@ static inline int lga_fold_group(const DisplayObject* obj)
 {
 	return obj_cm_folded(obj) && lga_index(obj) >= 0;
 }
-// Nothing in the list needs a layer or a stencil of its own.
+// The two modes that cut the bitmap they are drawn into: ALPHA and ERASE.
+static inline int mode_masks(u8 m) { return m == 11 || m == 12; }
+
+// Nothing in the list needs a stencil or a filter's layer. A blended child gets a layer of its
+// own and acts on the cached bitmap alone (FP32, regression/avm1_child_{places,rest}_high).
+static int g_cab_blends;   // cab_group_plain met such a child
 static int cab_group_plain(const DisplayObject* dl, size_t max)
 {
 	for (size_t i = 0; dl != NULL && i <= max; i++)
 	{
 		if (dl[i].char_id == 0) continue;
-		if (dl[i].clip_depth > 0 || dl[i].blend_mode > 1 || obj_filter_routed(&dl[i])
+		if (dl[i].blend_mode > 1 && !mode_masks(dl[i].blend_mode) && !exact_blend_on()) return 0;
+		if (dl[i].blend_mode > 1) g_cab_blends = 1;
+		if (dl[i].clip_depth > 0 || obj_filter_routed(&dl[i])
 		    || !cab_group_plain(dl[i].sprite_display_list, dl[i].sprite_max_depth)) return 0;
 	}
 	return 1;
@@ -5111,12 +5122,18 @@ static int cab_group_plain(const DisplayObject* dl, size_t max)
 static MovieClip* avm1_masker_for_entry(const DisplayObject* obj);
 static void cab_group_note(const DisplayObject* obj)
 {
-	if (!obj->cache_as_bitmap || !exact_blend_on() || g_cab_group_n >= LGA_MAX) return;
+	if (!obj->cache_as_bitmap || g_cab_group_n >= LGA_MAX) return;
 	if (obj->blend_mode > 2 || obj->clip_depth > 0 || g_lga_block > 0 || obj->filter_chain != NULL || obj_filter_routed(obj)) return;
 	// The group is laid down outside the entry's own setMask and scrollRect.
 	Avm1ScrollRect sr;
 	if (avm1_scroll_rect_for_entry(obj, &sr) || avm1_masker_for_entry(obj) != NULL) return;
-	if (cab_group_plain(obj->sprite_display_list, obj->sprite_max_depth) && renderer_cab_group(context, obj->blend_mode == 2)) g_cab_group[g_cab_group_n++] = obj;
+	g_cab_blends = 0;
+	if (!cab_group_plain(obj->sprite_display_list, obj->sprite_max_depth)) return;
+	if (g_cab_blends || (exact_blend_on() && renderer_cab_group(context, obj->blend_mode == 2)))
+	{
+		g_cab_group_blends[g_cab_group_n] = (u8) g_cab_blends;
+		g_cab_group[g_cab_group_n++] = obj;
+	}
 }
 
 static int g_clip_mask_capture;
@@ -5124,8 +5141,15 @@ static int cab_group(const DisplayObject* obj)
 {
 	if (!obj->cache_as_bitmap || g_clip_mask_capture) return 0;
 	for (int i = 0; i < g_cab_group_n; i++)
-		if (g_cab_group[i] == obj) return 1;
+		if (g_cab_group[i] == obj) return 1 + g_cab_group_blends[i];
 	return 0;
+}
+
+// Whether obj is drawn into a bitmap of its own, which its children in ALPHA and ERASE cut:
+// any blend mode, a filter, cacheAsBitmap (FP32, regression/avm1_child_places_high).
+static inline int opens_bitmap(const DisplayObject* obj)
+{
+	return obj->blend_mode > 1 || lga_fold_group(obj) || cab_group(obj) || obj_filter_routed(obj);
 }
 
 // The blend mode a render arm composites obj's group with.
@@ -5140,9 +5164,14 @@ static int lga_entry_groups(const DisplayObject* obj)
 	if (g_lga_block > 0) return 0;
 	if (obj_filter_routed(obj)) return 1;            // the filter layer
 	if (obj->blend_mode == 2 || obj_cm_folded(obj)) return g_lga_blend_anc < 2;
+	// A child layer in the LAYER above; without one it is not drawn at all. CHILD_LAYER_MAX is 4.
+	if (obj->blend_mode == 11 || obj->blend_mode == 12) return g_lga_blend_anc < 4;
 	if (lga_blend_groups(obj->blend_mode))
-		return g_lga_blend_anc == 0
-		    && renderer_blend_mode_is_layered(context, obj->blend_mode);
+	{
+		// In another group it gets a child layer of its own, where blending is exact (a real-time build may run out of them).
+		if (g_lga_blend_anc > 0) return EXACT_BLEND == 1 && exact_blend_on() && g_lga_blend_anc < 4;
+		return renderer_blend_mode_is_layered(context, obj->blend_mode);
+	}
 	return 0;
 }
 
@@ -5156,10 +5185,14 @@ static int lga_split_entry(DisplayObject* obj, const float* cx,
 {
 	cab_group_note(obj);
 	if (cab_group(obj)) return 0;   // a cached LAYER keeps its alpha with the children, too
+	const int masks = mode_masks(obj->blend_mode);
+	if (obj->blend_mode > 1 && obj->cache_as_bitmap && !obj_filter_routed(obj)) return 0;   // so does any blended one
 	if (cx == NULL || g_lga_n >= LGA_MAX || !lga_entry_groups(obj)) return 0;
 	if (cx[3] != 0.0f || cx[7] != 0.0f || cx[11] != 0.0f) return 0;
 	float m = cx[15], o = cx[19];   // s27 w2b: the whole alpha row
-	if (!(m > 0.0f && m <= 1.0f) || (m == 1.0f && o == 0.0f)) return 0;
+	// An ALPHA child at alpha 0 still cuts, and more than 1 counts (FP32, regression/avm1_child_alpha_high).
+	if (obj->blend_mode == 11 && m == 0.0f) m = 1.0e-6f;
+	if (!(m > 0.0f && (m <= 1.0f || masks)) || (m == 1.0f && o == 0.0f)) return 0;
 	memcpy(stripped, cx, 20 * sizeof(float));
 	stripped[15] = 1.0f;
 	stripped[19] = 0.0f;
@@ -7138,6 +7171,56 @@ static void compose_cxform20(float out[20], const float* outer, const float* inn
 	}
 }
 
+// A blended child, into its own layer. A cached one is one bitmap: one paint, its edges averaged.
+static void draw_blend_child(SWFAppContext* app_context, DisplayObject* obj)
+{
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	const int bitmap = 0;   // render_single_object notes it
+#else
+	const int bitmap = obj->cache_as_bitmap;
+#endif
+	if (bitmap) renderer_hq_cached(1);
+	render_single_object(app_context, obj);
+	if (bitmap) renderer_hq_cached(-1);
+}
+
+// A child in ALPHA or ERASE, into the layer that then cuts the group: its own alpha counts
+// once, for the whole (FP32, regression/avm1_child_alpha_high). A cached or filtered one is
+// a bitmap, and in ALPHA all of that bitmap's rectangle counts as painted.
+static void draw_mask_child(SWFAppContext* app_context, DisplayObject* obj)
+{
+	const int filtered = obj_filter_routed(obj) && g_filter_capture_depth == 0;
+	int r[4];
+	if (obj->blend_mode == 11 && (filtered || obj->cache_as_bitmap) && cm_cache_rect_px(app_context, obj, r))
+	{
+		int grow = 0;
+		if (filtered)
+		{
+			FilterListEntry scratch;
+			const FilterListEntry* chain[MAX_FILTER_LIST_SIZE];
+			const int n = build_filter_chain(obj, &scratch, chain, MAX_FILTER_LIST_SIZE);
+			const double vs = context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0;
+			grow = (int) (filter_chain_reach_px(chain, n, vs) * 0.5);
+		}
+		const float px = 20.0f / (context->stage_scale > 0.0f ? context->stage_scale : 1.0f);
+		renderer_draw_rect(context, (float) (r[0] - grow) * px, (float) (r[1] - grow) * px,
+			(float) (r[2] - r[0] + 1 + 2 * grow) * px, (float) (r[3] - r[1] + 1 + 2 * grow) * px,
+			0.0f, 0.0f, 0.0f, 0.0f, 0, 0);
+	}
+	group_in(0);
+	if (filtered)
+	{
+		render_filtered_object(app_context, obj);   // with its alpha row, if that was split off
+		renderer_set_group_alpha(context, 1.0f);
+	}
+	else
+	{
+		draw_blend_child(app_context, obj);
+		lga_set_for_entry(obj);
+	}
+	group_out();
+}
+
 static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, size_t dl_max_depth)
 {
 	// Clip masks nested inside a sprite (e.g. Pacman's CPac: a box-with-wedge
@@ -7239,7 +7322,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				// inside the child composite normally first.
 				if (renderer_begin_child_layer(context, obj->blend_mode))
 				{
-					render_single_object(app_context, obj);
+					draw_mask_child(app_context, obj);
 					renderer_end_child_layer(context, obj->blend_mode);
 					goto drawn;
 				}
@@ -7256,12 +7339,13 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			    && renderer_blend_mode_is_layered(context, lga_group_mode(obj)))
 			{
 				draw_entry_opaque_background(app_context, obj);   // not blended (FP32, avm1_clip_backgrounds_low)
+				if (cab_group(obj) == 2) renderer_cab_blended(context);
 				renderer_suspend_pass(context);
 				renderer_capture_backdrop(context, lga_group_mode(obj));
 				renderer_begin_offscreen_pass(context);
-				if (obj->blend_mode == 2) g_layer_group_depth++;
+				if (opens_bitmap(obj)) group_in(obj->blend_mode <= 1);
 				render_single_object(app_context, obj);
-				if (obj->blend_mode == 2) g_layer_group_depth--;
+				if (opens_bitmap(obj)) group_out();
 				renderer_end_offscreen_pass(context);
 				renderer_resume_pass(context);
 				lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
@@ -7273,13 +7357,14 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 			// is_layered refuses) still isolates its subtree: one child layer
 			// in that offscreen, composited premultiplied-over.
 			// So does a blend mode in there (exact_blend_on() only, else begin refuses).
-			if ((obj->blend_mode == 2 || lga_fold_group(obj) || lga_blend_groups(obj->blend_mode))
+			// And a cached clip with a blended child.
+			if (cab_group(obj) == 2 && !obj_filter_routed(obj)) renderer_cab_blended(context);
+			if ((obj->blend_mode == 2 || lga_fold_group(obj) || cab_group(obj) == 2 || lga_blend_groups(obj->blend_mode))
 			    && !obj_filter_routed(obj) && renderer_begin_child_layer(context, lga_group_mode(obj)))
 			{
-				int real_layer = (obj->blend_mode == 2);
-				if (real_layer) g_layer_group_depth++;
-				render_single_object(app_context, obj);
-				if (real_layer) g_layer_group_depth--;
+				group_in(obj->blend_mode <= 1);
+				draw_blend_child(app_context, obj);
+				group_out();
 				lga_set_for_entry(obj);   // s27 (w2b: alpha row)
 				renderer_end_child_layer(context, lga_group_mode(obj));
 				goto drawn;
@@ -7383,9 +7468,9 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 		    && g_filter_capture_depth == 0)
 		{
 			// s25 w2: a filtered LAYER entry's filter offscreen IS its group.
-			if (obj->blend_mode == 2) g_layer_group_depth++;
+			if (opens_bitmap(obj)) group_in(obj->blend_mode <= 1);
 			render_filtered_object(app_context, obj);
-			if (obj->blend_mode == 2) g_layer_group_depth--;
+			if (opens_bitmap(obj)) group_out();
 		}
 		else
 		switch (ch->type)
@@ -11961,9 +12046,9 @@ static void render_filtered_root_entry(SWFAppContext* app_context,
 	}
 	g_filter_root_entry = 1;
 	// s25 w2: a filtered LAYER entry's filter offscreen IS its group.
-	if (obj->blend_mode == 2) g_layer_group_depth++;
+	if (opens_bitmap(obj)) group_in(obj->blend_mode <= 1);
 	render_filtered_object(app_context, obj);
-	if (obj->blend_mode == 2) g_layer_group_depth--;
+	if (opens_bitmap(obj)) group_out();
 	g_filter_root_entry = 0;
 	if (tf) {
 		g_tf_filter_obj = NULL;
@@ -12833,12 +12918,13 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		if (blend_skip) {
 			// nothing drawn
 		} else if (blend_layered) {
+			if (cab_group(obj) == 2) renderer_cab_blended(context);
 			renderer_suspend_pass(context);
 			renderer_capture_backdrop(context, lga_group_mode(obj));
 			renderer_begin_offscreen_pass(context);
-			if (obj->blend_mode == 2) g_layer_group_depth++;
+			if (opens_bitmap(obj)) group_in(obj->blend_mode <= 1);
 			render_single_object(app_context, obj);
-			if (obj->blend_mode == 2) g_layer_group_depth--;
+			if (opens_bitmap(obj)) group_out();
 			renderer_end_offscreen_pass(context);
 			renderer_resume_pass(context);
 			lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)
@@ -13272,9 +13358,9 @@ static void draw_holder_group(SWFAppContext* app_context, MovieClip* mc)
 			renderer_capture_backdrop(context, mode);
 			renderer_begin_offscreen_pass(context);
 		}
-		if (mode == 2) g_layer_group_depth++;
+		group_in(0);
 		draw_holder_members(app_context, mc);
-		if (mode == 2) g_layer_group_depth--;
+		group_out();
 		g_group_alpha_clip = outer_clip;
 		actionSetGroupAlphaClip(outer);
 		if (main_layer)
@@ -14144,12 +14230,13 @@ void tagShowFrame(SWFAppContext* app_context)
 		}
 		else if (blend_layered)
 		{
+			if (cab_group(obj) == 2) renderer_cab_blended(context);
 			renderer_suspend_pass(context);
 			renderer_capture_backdrop(context, lga_group_mode(obj));
 			renderer_begin_offscreen_pass(context);
-			if (obj->blend_mode == 2) g_layer_group_depth++;
+			if (opens_bitmap(obj)) group_in(obj->blend_mode <= 1);
 			render_single_object(app_context, obj);
-			if (obj->blend_mode == 2) g_layer_group_depth--;
+			if (opens_bitmap(obj)) group_out();
 			renderer_end_offscreen_pass(context);
 			renderer_resume_pass(context);
 			lga_set_for_entry(obj);   // s27 transparency group (w2b: every mode)

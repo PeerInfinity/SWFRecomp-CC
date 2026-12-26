@@ -24333,6 +24333,8 @@ static int g_avm2_blend_per_draw = 0;   // the draws carry the blend mode, not a
 // s25 layer groups: LAYER (2) groups currently open in an offscreen; ALPHA /
 // ERASE are only honoured when > 0 (twin of tag.c g_layer_group_depth).
 static int g_avm2_layer_group_depth = 0;
+static void avm2_group_in(int cached) { g_avm2_layer_group_depth++; renderer_group_ground(1, cached); }
+static void avm2_group_out(void) { g_avm2_layer_group_depth--; renderer_group_ground(-1, 0); }
 
 // blendShader backdrop root (s26 w2-blendshader-cpu-pbj). The CPU backdrop of a
 // shader-blended node is the target it is about to be composited into, i.e.
@@ -24921,6 +24923,8 @@ static int avm2_render_blend_shader(Avm2Context* ctx, Avm2Object* obj,
 // stripped (parent_cx's and its own), and the composite applies it once.
 // Only a pure multiplier in (0,1): no alpha offset on either side.
 static Avm2Object* g_avm2_lga_strip;   // the node whose OWN alpha is stripped
+// The two modes that cut the bitmap they are drawn into: ALPHA and ERASE.
+static inline int avm2_mode_masks(int m) { return m == 11 || m == 12; }
 
 // s27 w2b-group-alpha-triggers: the whole concatenated alpha ROW
 // a' = a*m + o (parent_cx then the node's own alpha / cx_aa), not only a
@@ -24932,7 +24936,10 @@ static int avm2_lga_split(const Avm2Cx* parent_cx, const Avm2DisplayObjectExt* e
 	float oa = (float) ext->cx_aa / 255.0f;
 	float m = parent_cx->mult[3] * om;
 	float o = parent_cx->mult[3] * oa + parent_cx->add[3];
-	if (!(m > 0.0f && m <= 1.0f) || (m == 1.0f && o == 0.0f)) return 0;
+	// A child in ALPHA or ERASE (tag.c lga_split_entry): at alpha 0 it still cuts, more than 1 counts.
+	const int masks = avm2_mode_masks(ext->blend_mode_id);
+	if (ext->blend_mode_id == 11 && m == 0.0f && ext->render_len > 0) m = 1.0e-6f;
+	if (!(m > 0.0f && (m <= 1.0f || masks)) || (m == 1.0f && o == 0.0f)) return 0;
 	*stripped_parent = *parent_cx;
 	stripped_parent->mult[3] = 1.0f;
 	stripped_parent->add[3] = 0.0f;
@@ -24954,7 +24961,11 @@ static float avm2_render_layer_group(Avm2Context* ctx, Avm2Object* obj,
 	Avm2Cx sp;
 	float ga = 1.0f;
 	*go = 0.0f;
-	if (avm2_lga_split(parent_cx, ext, &sp, &ga, go))
+	// The children of a cached one keep its alpha, whatever its mode. A filter applies it itself
+	// (avm2_render_filtered).
+	const int own_bitmap = ext->blend_mode_id > 1
+		&& (ext->filter_count > 0 ? g_avm2_filter_active == 0 : avm2_is_bitmap_cached(obj, ext));
+	if (!own_bitmap && avm2_lga_split(parent_cx, ext, &sp, &ga, go))
 	{
 		Avm2Object* saved = g_avm2_lga_strip;
 		g_avm2_lga_strip = obj;
@@ -24970,14 +24981,18 @@ static float avm2_render_layer_group(Avm2Context* ctx, Avm2Object* obj,
 // cab_group_note, the AVM1 twin: the rule and the capture).
 static Avm2Object* g_avm2_cab_grouped;   // the node whose group is open
 
-// Nothing below `ext` needs a layer or a stencil of its own.
+// Nothing below `ext` needs a stencil or a filter's layer. A blended child gets a layer of its
+// own and acts on the cached bitmap alone (tag.c cab_group_plain).
+static int g_avm2_cab_blends;   // avm2_cab_plain met one
 static int avm2_cab_plain(Avm2Context* ctx, const Avm2DisplayObjectExt* ext)
 {
 	for (uint32_t i = 0; i < ext->render_len; i++)
 	{
 		const Avm2DisplayObjectExt* e = avm2_display_ext_of(ctx, ext->render_list[i]);
 		if (e == NULL || !e->visible) continue;
-		if (e->is_3d || e->blend_mode_id > 1 || e->blend_shader_on || e->filter_count > 0 || e->mask != NULL
+		if (e->blend_mode_id > 1 && !avm2_mode_masks(e->blend_mode_id) && !exact_blend_on()) return 0;
+		if (e->blend_mode_id > 1) g_avm2_cab_blends = 1;
+		if (e->is_3d || e->blend_shader_on || e->filter_count > 0 || e->mask != NULL
 		    || !avm2_cab_plain(ctx, e)) return 0;
 	}
 	return 1;
@@ -24988,8 +25003,11 @@ static int avm2_cab_group(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayOb
 	if (g_avm2_cab_grouped != NULL || ext->render_len == 0 || ext->blend_mode_id > 2 || ext->blend_shader_on
 	    || ext->filter_count > 0 || ext->is_3d || ext->mask != NULL || ext->maskee != NULL || ext->sr_committed
 	    || g_avm2_mask_capture > 0 || g_avm2_filter_active || g_avm2_w3.on || g_avm2_flat_root != NULL) return 0;
-	return avm2_is_bitmap_cached(obj, ext) && avm2_cab_plain(ctx, ext)
-	    && renderer_blend_mode_is_layered(context, 2) && renderer_cab_group(context, ext->blend_mode_id == 2);
+	if (!avm2_is_bitmap_cached(obj, ext)) return 0;
+	g_avm2_cab_blends = 0;
+	if (!avm2_cab_plain(ctx, ext)) return 0;
+	if (g_avm2_cab_blends) return 2;   // needs its bitmap wherever it is
+	return exact_blend_on() && renderer_blend_mode_is_layered(context, 2) && renderer_cab_group(context, ext->blend_mode_id == 2);
 }
 
 // s29 w2-lowq-tsnap: the AVM2 twin of tag.c lowq_tsnap_delta (Flash LOW
@@ -25052,6 +25070,34 @@ static void avm2_lowq_tsnap(Avm2Object* obj, const Avm2DisplayObjectExt* ext,
 	g_avm2_tsnap_acc[1] += dy;
 }
 
+// A cached or filtered child in ALPHA is a bitmap: all of its rectangle counts as painted
+// (tag.c draw_mask_child).
+static void avm2_mark_bitmap(Avm2Context* ctx, Avm2Object* obj, const Avm2DisplayObjectExt* ext,
+                             const Mat* parent_world)
+{
+	const int filtered = ext->filter_count > 0 && g_avm2_filter_active == 0;
+	if (ext->is_3d || !(filtered || avm2_is_bitmap_cached(obj, ext))) return;
+	const Mat own = avm2_drawn_matrix(obj, ext);
+	const Mat w = mat_mul(parent_world, &own);
+	Rect r = { 0, 0, 0, 0, 0 };
+	bounds_with_transform(ctx, obj, &w, &r);
+	if (!r.valid) return;
+	const double px = 20.0 / (context->stage_scale > 0.0f ? (double) context->stage_scale : 1.0);
+	double grow = 0.0;
+	if (filtered)
+	{
+		const Avm2FilterVal* list[AVM2_RENDER_MAX_FILTERS];
+		uint32_t n = 0;
+		for (uint32_t i = 0; i < ext->filter_count && n < AVM2_RENDER_MAX_FILTERS; i++)
+			if (avm2_filter_renderable(&ext->filters[i])) list[n++] = &ext->filters[i];
+		grow = n > 0 ? floor((avm2_filter_reach_px(list, n, 20.0 / px, 0) - 2.0) * 0.5) : 0.0;
+	}
+	const double x0 = floor(r.xmin / px + 1e-6) - grow, y0 = floor(r.ymin / px + 1e-6) - grow;
+	const double x1 = floor(r.xmax / px + 1e-6) + grow + 1.0, y1 = floor(r.ymax / px + 1e-6) + grow + 1.0;
+	renderer_draw_rect(context, (float) (x0 * px), (float) (y0 * px), (float) ((x1 - x0) * px), (float) ((y1 - y0) * px),
+		0.0f, 0.0f, 0.0f, 0.0f, 0, 0);
+}
+
 #if HIGH_SCAN
 // The HIGH scan rounds a cacheAsBitmap object as in a layer (render_webgpu.c hqs_cached).
 static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
@@ -25091,6 +25137,10 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 	Avm2DisplayObjectExt* ext = avm2_display_ext_of(ctx, obj);
 	if (ext == NULL) return;
 	if (!ext->is_stage && !ext->visible && g_avm2_mask_capture == 0) return;
+	// A shape at alpha 0 paints nothing, not even for a child in ALPHA; a clip at alpha 0 does
+	// (FP32, regression/avm2_child_rest_high, avm2_child_alpha_high).
+	if (g_avm2_layer_group_depth > 0 && ext->render_len == 0 && ext->alpha_fixed8 == 0 && ext->cx_aa == 0
+	    && g_avm2_mask_capture == 0 && obj != g_avm2_lga_strip) return;
 	// flash.display.DisplayObject.blendMode. The AVM2 twin of tag.c's
 	// display-list blend arm (:6547-6586) — kept in the same shape and order so
 	// the two stay diffable. Until s18 this walk had NO blend arm at all: the
@@ -25127,15 +25177,32 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 		if (avm2_render_blend_shader(ctx, obj, ext, parent_world, parent_alpha))
 			return;
 	}
-	if (exact_blend_on() && avm2_cab_group(ctx, obj, ext))
+	const int cab_group = avm2_cab_group(ctx, obj, ext);
+	const int cab_child = cab_group == 2 && !renderer_blend_mode_is_layered(context, 2);
+	if (cab_child) renderer_cab_blended(context);
+	if (cab_child ? renderer_begin_child_layer(context, 2) : cab_group)
 	{
+		Avm2Object* outer = g_avm2_cab_grouped;
+		avm2_group_in(ext->blend_mode_id <= 1);
+		if (cab_child)
+		{
+			g_avm2_cab_grouped = obj;
+			avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
+			g_avm2_cab_grouped = outer;
+			avm2_group_out();
+			renderer_set_group_alpha(context, 1.0f);
+			renderer_end_child_layer(context, 2);
+			return;
+		}
 		// Its bitmap, laid over the stage once; the alpha stays with the children.
+		if (cab_group == 2) renderer_cab_blended(context);
 		renderer_suspend_pass(context);
 		renderer_capture_backdrop(context, 2);
 		renderer_begin_offscreen_pass(context);
 		g_avm2_cab_grouped = obj;
 		avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
 		g_avm2_cab_grouped = NULL;
+		avm2_group_out();
 		renderer_end_offscreen_pass(context);
 		renderer_resume_pass(context);
 		renderer_composite_blend(context, 2, renderer_clip_ref(context) > 0 ? 1 : 0);
@@ -25171,10 +25238,10 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 			// s27 transparency group; w2b: every blend mode's layer is a
 			// group in Flash (n3g_multiply), and the row may carry an offset.
 			float lga_o = 0.0f;
-			if (bm == 2) g_avm2_layer_group_depth++;
+			avm2_group_in(ext->blend_mode_id <= 1);
 			float lga = avm2_render_layer_group(ctx, obj, ext, parent_world,
 				parent_alpha, parent_cx, &lga_o);
-			if (bm == 2) g_avm2_layer_group_depth--;
+			avm2_group_out();
 			renderer_end_offscreen_pass(context);
 			renderer_resume_pass(context);
 			renderer_set_group_alpha_row(context, lga, lga_o);
@@ -25191,16 +25258,12 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 			// filter/blend offscreen, renders into its own child layer and
 			// composites once (alpha/erase.wgsl, or premultiplied over). So does
 			// any other mode in there (exact_blend_on() only, else begin refuses).
-			float lga = 1.0f, lga_o = 0.0f;
-			if (bm != 11 && bm != 12)
-			{
-				if (bm == 2) g_avm2_layer_group_depth++;
-				lga = avm2_render_layer_group(ctx, obj, ext, parent_world,
-					parent_alpha, parent_cx, &lga_o);   // s27 transparency group
-				if (bm == 2) g_avm2_layer_group_depth--;
-			}
-			else
-				avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
+			float lga_o = 0.0f;
+			avm2_group_in(ext->blend_mode_id <= 1);
+			if (bm == 11) avm2_mark_bitmap(ctx, obj, ext, parent_world);
+			const float lga = avm2_render_layer_group(ctx, obj, ext, parent_world,
+				parent_alpha, parent_cx, &lga_o);   // s27 transparency group
+			avm2_group_out();
 			renderer_set_group_alpha_row(context, lga, lga_o);
 			renderer_end_child_layer(context, bm);
 		}
@@ -25208,15 +25271,15 @@ static void avm2_render_node_in(Avm2Context* ctx, Avm2Object* obj,
 		{
 			// Per-draw fallback. A filtered LAYER node's filter offscreen IS
 			// its group, so ALPHA / ERASE descendants are honoured in it.
-			int filtered_layer = bm == 2 && ext->filter_count > 0;
-			if (filtered_layer) g_avm2_layer_group_depth++;
+			int filtered_layer = ext->filter_count > 0;
+			if (filtered_layer) avm2_group_in(ext->blend_mode_id <= 1);
 			const int saved_per_draw = g_avm2_blend_per_draw;
 			g_avm2_blend_per_draw = 1;
 			renderer_set_blend_mode(context, bm);
 			avm2_render_node(ctx, obj, parent_world, parent_alpha, parent_cx);
 			renderer_set_blend_mode(context, 0);
 			g_avm2_blend_per_draw = saved_per_draw;
-			if (filtered_layer) g_avm2_layer_group_depth--;
+			if (filtered_layer) avm2_group_out();
 		}
 		g_avm2_blend_wrapped = saved_blend;
 		return;

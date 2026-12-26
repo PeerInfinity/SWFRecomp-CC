@@ -53,10 +53,12 @@ typedef WebGPURenderContext RenderContext;
 #define renderer_high_glyphs(ctx)                   render_webgpu_high_glyphs(ctx)
 #define renderer_high_scene(ctx)                    render_webgpu_high_scene(ctx)
 #define renderer_cab_group(ctx, layer)              render_webgpu_cab_group(ctx, layer)
+#define renderer_cab_blended(ctx)                  render_webgpu_cab_blended(ctx)
 #define renderer_draw_border(ctx, p, r, g, b, a, tid, cid) render_webgpu_draw_border(ctx, p, r, g, b, a, tid, cid)
 #define renderer_high_text_clip(ctx, k, t, v, size) render_webgpu_high_text_clip(ctx, k, t, v, size)
 #define renderer_hq_cached(add)                    render_webgpu_hq_cached(add)
 #define renderer_hq_filtered()                     render_webgpu_hq_filtered()
+#define renderer_group_ground(add, cached)         render_webgpu_group_ground(add, cached)
 #define renderer_begin_clip_mask(ctx)              render_webgpu_begin_clip_mask(ctx)
 #define renderer_end_clip_mask(ctx)                render_webgpu_end_clip_mask(ctx)
 #define renderer_end_clip(ctx)                     render_webgpu_end_clip(ctx)
@@ -168,10 +170,12 @@ typedef FlashbangContext RenderContext;
 #define renderer_high_glyphs(ctx) 0
 #define renderer_high_scene(ctx) 0
 #define renderer_cab_group(ctx, layer) 0
+#define renderer_cab_blended(ctx) ((void)0)
 #define renderer_draw_border(ctx, p, r, g, b, a, tid, cid) ((void)0)
 #define renderer_high_text_clip(ctx, k, t, v, size) ((void)0)
 #define renderer_hq_cached(add) ((void)0)
 #define renderer_hq_filtered() ((void)0)
+#define renderer_group_ground(add, cached) ((void)(cached))
 #define renderer_lowq_stroke_path(ctx, p, n, w, f, st, vc) ((void)0)
 #define renderer_begin_clip_mask(ctx)              ((void)0)
 #define renderer_end_clip_mask(ctx)                ((void)0)

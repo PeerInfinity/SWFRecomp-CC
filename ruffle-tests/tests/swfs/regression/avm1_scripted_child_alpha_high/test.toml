@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: the middle row, a created clip in a placed LAYER: it is painted outside the LAYER.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 9958
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

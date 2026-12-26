@@ -1245,3 +1245,13 @@ regression/avm2_text_cxform_low                     # the same, AVM2            
 regression/avm2_text_cxform_high                    # the same, AVM2 at HIGH           1 cmp
 regression/avm1_text_cxform_child                   # through a loaded movie           1 cmp
 regression/avm2_text_cxform_child                   # the same, AVM2                   1 cmp
+# s34 w2-group-alpha: ALPHA, ERASE and the other modes on a clear or cached group. Budgets = what is open.
+regression/avm1_child_alpha_low                     # ALPHA, ERASE with an alpha    1 cmp
+regression/avm1_child_alpha_high                    # the same, HIGH                1 cmp
+regression/avm2_child_alpha_high                    # the same, AVM2                1 cmp
+regression/avm1_child_places_low                    # what they cut                 1 cmp
+regression/avm2_child_places_high                   # the same, AVM2, HIGH          1 cmp
+regression/avm1_empty_layer_low                     # all modes, empty LAYER        1 cmp
+regression/avm2_empty_layer_high                    # the same, AVM2, HIGH          1 cmp
+regression/avm1_child_rest_low                      # cached parents and the like   1 cmp
+regression/avm2_child_rest_high                     # the same, AVM2, HIGH          1 cmp

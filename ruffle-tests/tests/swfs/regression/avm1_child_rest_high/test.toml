@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: OVERLAY of a cached child at half alpha, and edges, by 1 level.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 319
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

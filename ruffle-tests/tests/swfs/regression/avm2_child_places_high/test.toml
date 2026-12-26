@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: the row of a MULTIPLY in the LAYER (5,800), the filtered LAYER, by 1 level where the child meets a clear LAYER.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 15936
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

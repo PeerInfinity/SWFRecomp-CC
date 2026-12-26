@@ -2803,3 +2803,15 @@ Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wav
 
 Prune criterion for each: the upstream golden equals the capture.
 **Decision:** match Flash.
+
+## s34 What a blended child does to the bitmap below it (s34 `w2-group-alpha`, 2026-12-26)
+
+Flash Player 32's behaviour, from captures. Ruffle was not run on any of this; what it does here is unverified.
+
+- **ALPHA and ERASE act on every bitmap the parent has of its own**, not only on a LAYER: a parent in any other blend mode, with a filter, or with `cacheAsBitmap` is cut as well. With no such parent the child is not drawn.
+- **Such a child is one group.** Its shapes are painted over each other first; then its own alpha multiplies the whole (more than 1 counts). In ALPHA what the child does not cover is kept, and an edge pixel is cut in part. A clip at alpha 0 cuts everything it covers, a shape placed at alpha 0 cuts nothing.
+- **SUBTRACT, INVERT and HARDLIGHT over the clear part of a LAYER** (or of a MULTIPLY group) give the child's own colour. Where two paints of the child overlap there, the mode's formula holds: SUBTRACT gives black, INVERT white, HARDLIGHT up to one level less. ADD, DIFFERENCE, SCREEN, LIGHTEN, DARKEN, MULTIPLY and OVERLAY give the child's own colour in either case.
+- **In a cached clip that is in no blend mode** the formula holds over the clear part everywhere, and the child sees that bitmap alone, not the stage.
+- **Open:** in a MULTIPLY group that is itself in a LAYER, a child in ALPHA or ERASE leaves its own colour where the group was clear.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-2-captures/w2-group-alpha/`. Rows: `regression/avm{1,2}_child_alpha_*`, `avm{1,2}_child_places_*`, `avm{1,2}_empty_layer_*`, `avm{1,2}_child_rest_*`.
+- **Decision:** match Flash.

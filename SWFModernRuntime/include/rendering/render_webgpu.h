@@ -484,11 +484,16 @@ int render_webgpu_high_scene(const WebGPURenderContext* context);
 // 1 = a cached clip goes through a layer of its own (EXACT_BLEND). Counts it.
 // layer: it is in mode LAYER, so that it goes through one either way.
 int render_webgpu_cab_group(WebGPURenderContext* context, int layer);
+// Before the layer of a cached clip that holds a blended child.
+void render_webgpu_cab_blended(WebGPURenderContext* context);
 // A text field's border as Flash strokes it: p = the 4 corners of its box in twips.
 void render_webgpu_draw_border(WebGPURenderContext* context, const float p[8], float r, float g, float b, float a, u32 transform_id, u32 cxform_id);
 void render_webgpu_high_text_clip(const WebGPURenderContext* context, double scale, double t, float* v, float* size);
 void render_webgpu_hq_cached(int add);
 void render_webgpu_hq_filtered(void);
+// +1: what is drawn from here on goes into a bitmap of its own, -1: back to the one around it.
+// cached: it has that bitmap for its cacheAsBitmap or its filters, not for a blend mode.
+void render_webgpu_group_ground(int add, int cached);
 void render_webgpu_lowq_stroke_path(WebGPURenderContext* context, const float (*path)[3], u32 n, double decl_twips, u32 flags, u32 style, u32 vertex_count);
 const float* render_webgpu_stroke_snap(WebGPURenderContext* context, const struct StrokeSnapSrc* src, u32 transform_id, u32* out_n);
 void render_webgpu_draw_gradient_tris(WebGPURenderContext* context, const float* xy_pairs, u32 vertex_count, u8 gradient_type, u8 spread_mode, u8 interpolation, float focal_ratio, const u8* gradient_ramp, const float* gradient_matrix, u32 transform_id, u32 cxform_id);

@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: the edge of a gradient below a half-covered pixel, mostly by 1 level.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 1072
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

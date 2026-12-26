@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 (Linux, session 34). Left: a gradient by 1 or 2 levels, one row of pixels of the text.
+num_ticks = 1
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 706
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }
