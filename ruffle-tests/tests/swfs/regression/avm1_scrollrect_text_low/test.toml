@@ -4,7 +4,7 @@ num_ticks = 2
 # which this build does not have.
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 4800
+max_outliers = 4797
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

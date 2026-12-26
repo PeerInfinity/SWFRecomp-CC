@@ -1,5 +1,5 @@
 # s33 w2-arc-joins. Golden = Flash Player 32 (LNX) HIGH (SWFRecomp-CC-history:SWFRecompDocs/plans/
-# session33-fanout-reports/wave-1-captures/w1-high-curves/turned_widths.high.png).
+# session34-fanout-reports/pre-launch-oracles/root_goldens/avm1_turned_widths_high.root.png; the movie as the root).
 # Squares with an outline of 40, 60, 100 and 200 twips, turned by 0 to 87 degrees: the width
 # of a turned stroke (render_webgpu.c stroke_scaled_px) and, in the lower half, with
 # pixelHinting, the direction of its legs (LqsSeg mid). Budget = the measured residual.
@@ -7,7 +7,7 @@ num_ticks = 1
 
 [image_comparisons.output]
 tolerance = 2
-max_outliers = 255
+max_outliers = 258
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

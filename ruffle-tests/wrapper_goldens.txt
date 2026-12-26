@@ -8,14 +8,9 @@
 #
 # <suite>/<test>   recorded: how the picture was taken is written down | fits: only the picture says so
 regression/avm1_scrollrect_text_high fits
-regression/avm1_scrollrect_text_low fits
 regression/avm1_stroke_pixel_snap_matrix fits
 regression/avm1_stroke_turned_curves recorded
 regression/avm1_thick_stroke fits
-regression/avm1_turned_widths_high fits
-regression/cached_disc_low recorded
-regression/lowq_pen_ties fits
 regression/lowq_sample_point_probe fits
-regression/lowq_static_text recorded
 regression/scene_edges_high recorded
 from_gnash/misc-ming.all/morph_test1 recorded
