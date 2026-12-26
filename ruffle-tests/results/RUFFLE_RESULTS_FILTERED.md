@@ -3,9 +3,9 @@
 *Tests on the [ignored list](../ignored_tests.txt) are excluded.*  
 *See [RUFFLE_RESULTS.md](RUFFLE_RESULTS.md) for unfiltered results.*
 
-**Commit:** `519b70dc56ae`  
-**Date:** 2026-12-26 11:49 UTC  
-**Total duration:** 3h41m08s
+**Commit:** `a5ba2aa05e77`  
+**Date:** 2026-12-26 13:42 UTC  
+**Total duration:** 3h26m04s
 
 ## Results by Suite
 
@@ -156,145 +156,145 @@ Tests verified against Flash's actual output (`output.flash.txt`).
 ### audio
 
 - **Pass:** 4/5 (80.0%)
-- **Duration:** 7s across 30 shards
+- **Duration:** 8s across 30 shards
 - **Lines:** 18/24 matching (75.0%)
-- **Avg test duration:** 1.4s — slowest: `g711` (2.3s)
+- **Avg test duration:** 1.5s — slowest: `aac` (3.1s)
 
 ### avm1
 
 - **Pass:** 874/875 (99.9%)
 - **Ignored:** 7 tests
-- **Duration:** 28m35s across 30 shards
+- **Duration:** 27m25s across 30 shards
 - **Lines:** 134,896/135,149 matching (99.8%)
-- **Avg test duration:** 1.9s — slowest: `define_font_glyph_table_order` (63.4s)
+- **Avg test duration:** 1.8s — slowest: `edittext_html_color` (39.3s)
 
 ### avm2
 
 - **Pass:** 1373/1375 (99.9%)
 - **Ignored:** 17 tests
-- **Duration:** 56m32s across 30 shards
+- **Duration:** 49m48s across 30 shards
 - **Lines:** 173,387/173,506 matching (99.9%)
-- **Avg test duration:** 2.4s — slowest: `bitmapdata_accuracy` (130.4s)
+- **Avg test duration:** 2.1s — slowest: `bitmapdata_accuracy` (122.0s)
 
 ### fonts
 
 - **Pass:** 11/11 (100%)
-- **Duration:** 18s across 30 shards
+- **Duration:** 16s across 30 shards
 - **Lines:** 1,188/1,188 matching (100%)
-- **Avg test duration:** 1.6s — slowest: `embed_matching/fallback_preferences` (5.0s)
+- **Avg test duration:** 1.4s — slowest: `embed_matching/fallback_preferences` (3.2s)
 
 ### from_avmplus
 
 - **Pass:** 1572/1572 (100%)
 - **Ignored:** 2 tests
-- **Duration:** 49m46s across 30 shards
+- **Duration:** 47m41s across 30 shards
 - **Lines:** 85,970/85,970 matching (100%)
-- **Avg test duration:** 1.9s — slowest: `ecma3/Statements/eregress_74474_003` (19.9s)
+- **Avg test duration:** 1.8s — slowest: `ecma3/Statements/eregress_74474_002` (22.1s)
 
 ### from_gnash/actionscript.all
 
 - **Pass:** 246/366 (67.2%)
 - **Ignored:** 5 tests
-- **Duration:** 23m11s across 30 shards
+- **Duration:** 22m59s across 30 shards
 - **Lines:** 85,184/111,793 matching (76.2%)
-- **Avg test duration:** 3.8s — slowest: `MovieClip-v8` (54.4s)
+- **Avg test duration:** 3.7s — slowest: `MovieClip-v8` (71.7s)
 
 ### from_gnash/misc-ming.all
 
 - **Pass:** 110/119 (92.4%)
 - **Ignored:** 1 tests
-- **Duration:** 6m41s across 30 shards
+- **Duration:** 6m44s across 30 shards
 - **Lines:** 5,839/5,911 matching (98.8%)
-- **Avg test duration:** 3.3s — slowest: `matrix_test` (73.0s)
+- **Avg test duration:** 3.3s — slowest: `matrix_test` (91.0s)
 
 ### from_gnash/misc-mtasc.all
 
 - **Pass:** 8/9 (88.9%)
-- **Duration:** 15s across 30 shards
+- **Duration:** 14s across 30 shards
 - **Lines:** 230/231 matching (99.6%)
-- **Avg test duration:** 1.6s — slowest: `levels` (3.7s)
+- **Avg test duration:** 1.5s — slowest: `levels` (3.7s)
 
 ### from_gnash/misc-swfc.all
 
 - **Pass:** 21/24 (87.5%)
 - **Duration:** 38s across 30 shards
 - **Lines:** 639/660 matching (96.8%)
-- **Avg test duration:** 1.6s — slowest: `movieclip_destruction_test1` (2.8s)
+- **Avg test duration:** 1.5s — slowest: `movieclip_destruction_test1` (3.0s)
 
 ### from_gnash/misc-swfmill.all
 
 - **Pass:** 20/22 (90.9%)
-- **Duration:** 20s across 30 shards
+- **Duration:** 19s across 30 shards
 - **Lines:** 129/139 matching (92.8%)
-- **Avg test duration:** 0.9s — slowest: `registers` (1.3s)
+- **Avg test duration:** 0.8s — slowest: `registers` (1.4s)
 
 ### from_shumway
 
 - **Pass:** 225/225 (100%)
 - **Ignored:** 4 tests
-- **Duration:** 7m41s across 30 shards
+- **Duration:** 7m43s across 30 shards
 - **Lines:** 2,431/2,431 matching (100%)
-- **Avg test duration:** 1.8s — slowest: `acid/acid-large` (49.7s)
+- **Avg test duration:** 1.8s — slowest: `acid/acid-large` (51.9s)
 
 ### from_shumway/avm1
 
 - **Pass:** 47/47 (100%)
-- **Duration:** 40s across 30 shards
+- **Duration:** 38s across 30 shards
 - **Lines:** 491/491 matching (100%)
-- **Avg test duration:** 0.8s — slowest: `text-bind` (1.2s)
+- **Avg test duration:** 0.8s — slowest: `xml/xmlload` (1.0s)
 
 ### import_assets
 
 - **Pass:** 3/3 (100%)
-- **Duration:** 48s across 30 shards
+- **Duration:** 45s across 30 shards
 - **Lines:** 14/14 matching (100%)
-- **Avg test duration:** 16.0s — slowest: `empty_url` (23.8s)
+- **Avg test duration:** 15.1s — slowest: `avm1_non_swf_import` (23.4s)
 
 ### mixed_avm
 
 - **Pass:** 11/12 (91.7%)
-- **Duration:** 14s across 30 shards
+- **Duration:** 13s across 30 shards
 - **Lines:** 75/79 matching (94.9%)
-- **Avg test duration:** 1.1s — slowest: `avm2_loads_avm1_events` (1.9s)
+- **Avg test duration:** 1.0s — slowest: `avm2_loads_avm1_events` (1.9s)
 
 ### regression
 
 - **Pass:** 818/819 (99.9%)
-- **Duration:** 34m54s across 30 shards
+- **Duration:** 31m25s across 30 shards
 - **Lines:** 51,603/51,604 matching (100.00%)
-- **Avg test duration:** 2.5s — slowest: `avm2_text_ramps_names` (120.5s)
+- **Avg test duration:** 2.3s — slowest: `avm2_text_ramps_names` (78.0s)
 
 ### stage3d
 
 - **Pass:** 9/9 (100%)
-- **Duration:** 30s across 30 shards
+- **Duration:** 31s across 30 shards
 - **Lines:** 216/216 matching (100%)
-- **Avg test duration:** 3.4s — slowest: `unbound_texture` (5.7s)
+- **Avg test duration:** 3.4s — slowest: `unbound_texture` (6.3s)
 
 ### swf
 
 - **Pass:** 9/9 (100%)
 - **Duration:** 8s across 30 shards
 - **Lines:** 94/94 matching (100%)
-- **Avg test duration:** 0.9s — slowest: `lzma_length_too_long` (1.2s)
+- **Avg test duration:** 0.8s — slowest: `swf_length_too_short_no_second_frame` (1.2s)
 
 ### text
 
 - **Pass:** 12/12 (100%)
-- **Duration:** 55s across 30 shards
+- **Duration:** 1m35s across 30 shards
 - **Lines:** 979/979 matching (100%)
-- **Avg test duration:** 4.5s — slowest: `auto_size/return` (36.7s)
+- **Avg test duration:** 7.9s — slowest: `auto_size/height` (42.5s)
 
 ### timeline
 
 - **Pass:** 21/21 (100%)
-- **Duration:** 32s across 30 shards
+- **Duration:** 31s across 30 shards
 - **Lines:** 432/432 matching (100%)
-- **Avg test duration:** 1.5s — slowest: `frame_script_cleanup_goto2` (2.3s)
+- **Avg test duration:** 1.4s — slowest: `frame_script_cleanup_goto2` (2.4s)
 
 ### visual
 
 - **Pass:** 157/157 (100%)
-- **Duration:** 8m19s across 30 shards
+- **Duration:** 6m23s across 30 shards
 - **Lines:** 415/415 matching (100%)
-- **Avg test duration:** 3.1s — slowest: `definefont4` (131.0s)
+- **Avg test duration:** 2.4s — slowest: `definefont4` (117.2s)

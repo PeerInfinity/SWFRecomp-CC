@@ -1,10 +1,10 @@
 # Ruffle Test Results (Filtered)
 
-**Date**: 2026-12-26 11:49 UTC
+**Date**: 2026-12-26 13:42 UTC
 
-**Git SHA**: `519b70dc56`
+**Git SHA**: `a5ba2aa05e`
 
-**Run Duration**: 0m 20s
+**Run Duration**: 0m 19s
 
 **Filtered**: 0 tests ignored out of 22 available
 
@@ -33,26 +33,26 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `afunc_dict` | 2 | 0.6s |  |
+| 1 | `afunc_dict` | 2 | 0.8s |  |
 | 2 | `background` | 0 | 0.6s |  |
-| 3 | `dict_callframe` | 3 | 1.2s |  |
-| 4 | `dict_cross` | 3 | 1.0s |  |
-| 5 | `dict_event` | 5 | 0.8s |  |
-| 6 | `dict_override` | 2 | 0.8s |  |
-| 7 | `func_dict` | 3 | 0.7s |  |
+| 3 | `dict_callframe` | 3 | 0.7s |  |
+| 4 | `dict_cross` | 3 | 0.7s |  |
+| 5 | `dict_event` | 5 | 0.7s |  |
+| 6 | `dict_override` | 2 | 0.6s |  |
+| 7 | `func_dict` | 3 | 0.6s |  |
 | 8 | `initaction_in_definesprite` | 2 | 1.0s |  |
 | 9 | `jump_after_end` | 3 | 0.6s |  |
-| 10 | `jump_to_prev_block` | 1 | 0.8s |  |
-| 11 | `missing_bitmap` | 0 | 0.7s |  |
-| 12 | `mixed-bytecode-as2` | 1 | 0.9s |  |
-| 13 | `registers` | 36 | 1.3s |  |
-| 14 | `tags_after_last_showframe` | 1 | 0.8s |  |
+| 10 | `jump_to_prev_block` | 1 | 0.9s |  |
+| 11 | `missing_bitmap` | 0 | 1.0s |  |
+| 12 | `mixed-bytecode-as2` | 1 | 0.6s |  |
+| 13 | `registers` | 36 | 1.4s |  |
+| 14 | `tags_after_last_showframe` | 1 | 1.1s |  |
 | 15 | `trace-as2/arguments` | 8 | 0.9s |  |
-| 16 | `trace-as2/root_onload` | 4 | 0.8s |  |
+| 16 | `trace-as2/root_onload` | 4 | 0.9s |  |
 | 17 | `trace-as2/shortstack` | 2 | 0.8s |  |
-| 18 | `trace-as2/super` | 8 | 0.7s |  |
-| 19 | `trace-as2/this` | 8 | 1.0s |  |
-| 20 | `zeroframe_definesprite` | 3 | 1.2s |  |
+| 18 | `trace-as2/super` | 8 | 1.0s |  |
+| 19 | `trace-as2/this` | 8 | 0.7s |  |
+| 20 | `zeroframe_definesprite` | 3 | 1.0s |  |
 
 ## Ruffle-Matched Tests
 

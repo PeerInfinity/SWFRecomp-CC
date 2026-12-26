@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp": "2026-12-26T11:49:38.864797+00:00",
-    "git_sha": "519b70dc56aed6aba523f58ebc908850841fc329",
-    "duration_seconds": 7.27,
+    "timestamp": "2026-12-26T13:42:08.271384+00:00",
+    "git_sha": "a5ba2aa05e7719e614b470b3a5cb424e4a6a8b4c",
+    "duration_seconds": 7.63,
     "total_available": 5,
     "shards": 30,
     "expected_shards": 30
@@ -21,9 +21,9 @@
     {
       "test": "aac",
       "phases": {
-        "recomp": 0.007,
-        "compile": 2.112,
-        "run": 0.006
+        "recomp": 0.009,
+        "compile": 3.047,
+        "run": 0.007
       },
       "num_frames": 400,
       "lines": {
@@ -31,7 +31,7 @@
         "expected_lines": 18,
         "matching_lines": 12
       },
-      "duration": 2.13,
+      "duration": 3.07,
       "status": "output_mismatch",
       "detail": "6 line(s) differ (actual=18, expected=18)",
       "actual_output": "Starting tone: tone_mono_22050hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_mono_44100hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_mono_48000hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_stereo_22050hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_stereo_44100hz.flv\nMeasuring...\nFAIL\nStarting tone: tone_stereo_48000hz.flv\nMeasuring...\nFAIL",
@@ -56,8 +56,8 @@
     {
       "test": "g711_event_alaw",
       "phases": {
-        "recomp": 0.006,
-        "compile": 0.739,
+        "recomp": 0.005,
+        "compile": 0.374,
         "run": 0.002
       },
       "num_frames": 2,
@@ -66,14 +66,14 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 0.75,
+      "duration": 0.39,
       "status": "pass"
     },
     {
       "test": "g711_event_mulaw",
       "phases": {
         "recomp": 0.006,
-        "compile": 0.887,
+        "compile": 0.686,
         "run": 0.002
       },
       "num_frames": 2,
@@ -82,14 +82,14 @@
         "expected_lines": 0,
         "matching_lines": 0
       },
-      "duration": 0.9,
+      "duration": 0.7,
       "status": "pass"
     },
     {
       "test": "stream_incomplete_loop",
       "phases": {
-        "recomp": 0.008,
-        "compile": 0.995,
+        "recomp": 0.006,
+        "compile": 1.001,
         "run": 0.002
       },
       "num_frames": 120,
