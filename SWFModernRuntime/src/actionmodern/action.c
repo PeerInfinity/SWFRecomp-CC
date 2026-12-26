@@ -49355,13 +49355,9 @@ int actionGetMCVisible(SWFAppContext* app_context, const char* instance_name, Mo
 	return mc->visible;
 }
 
-// Query button MC 'enabled' property for button state machine (tag.c)
-int actionGetMCEnabled(SWFAppContext* app_context, const char* instance_name, MovieClip* parent)
+// The `enabled` of a clip or button.
+static int mcIsEnabled(MovieClip* mc)
 {
-	if (instance_name == NULL) return 1;
-	if (parent == NULL) parent = &root_movieclip;
-	MovieClip* mc = actionFindOrCreateMovieClip(app_context, instance_name, parent);
-	if (mc == NULL) return 1;
 	// Check dynamic_props for 'enabled' property (may be overridden from prototype default of true)
 	ASObject* obj = (ASObject*)mc->dynamic_props;
 	if (obj != NULL)
@@ -49387,6 +49383,25 @@ int actionGetMCEnabled(SWFAppContext* app_context, const char* instance_name, Mo
 		}
 	}
 	return 1;  // Default: enabled
+}
+
+// A clip or button with `enabled` false still covers what is below it, but hears no
+// roll, press or release and holds none (regression/avm1_mouse_enabled, Flash Player
+// 32). One event asks once, before the first handler: a clip that its clip event or
+// its on() action switches off still gets the method of that event.
+int actionMouseAskEnabled(MovieClip* mc)
+{
+	mc->mouse_off = (u8) !mcIsEnabled(mc);
+	return !mc->mouse_off;
+}
+
+// The same for a button of the state machine in tag.c.
+int actionGetMCEnabled(SWFAppContext* app_context, const char* instance_name, MovieClip* parent)
+{
+	if (instance_name == NULL) return 1;
+	if (parent == NULL) parent = &root_movieclip;
+	MovieClip* mc = actionFindOrCreateMovieClip(app_context, instance_name, parent);
+	return mc == NULL || actionMouseAskEnabled(mc);
 }
 
 // Static function objects for MCL methods
@@ -94023,12 +94038,25 @@ static int ng_defbutton_won_pick(void)
 	MovieClip* sp = NULL;
 	return ng_btn_last_pick(&sp, NULL) && sp == NULL;
 }
-static MovieClip* ng_roll_pick_topmost(float mx, float my);
+static MovieClip* ng_roll_pick_topmost(float mx, float my, int buttons);
 static int ng_roll_pick_candidate(MovieClip* mc);
 
-// The clip the mouse is on, NULL when it is on a button or on nothing. Every event of
-// the mouse picks once and asks again after its handlers ran; `fresh` = resolve the
-// hitAreas, which can run getters and so happens once in an event.
+// The clip or button that tag.c's pick of the buttons found, if it still stands.
+static MovieClip* picked_button_clip(void)
+{
+	extern MovieClip* tagPickedButton(void);
+	MovieClip* const mc = tagPickedButton();
+	if (mc == NULL) return NULL;
+	for (int i = 0; i < child_mc_count; i++)
+		if (child_mc_cache[i] == mc) return mc;
+	return NULL;
+}
+
+// The clip or button the mouse is on, NULL when it is on nothing or on a button
+// without a clip. A button hides what is below it whether it has actions, methods or
+// neither (regression/avm1_mouse_buttons, Flash Player 32). Every event of the mouse
+// picks once and asks again after its handlers ran; `fresh` = resolve the hitAreas,
+// which can run getters and so happens once in an event.
 static MovieClip* g_mouse_picked;
 extern int g_mouse_captured;   // tag.c
 
@@ -94040,27 +94068,53 @@ MovieClip* actionMousePick(SWFAppContext* app_context, int fresh)
 		if (!g_pick_resting) ng_update_drag_droptarget();
 		mc_hit_area_pick_begin(app_context);
 	}
-	g_mouse_picked = ng_defbutton_won_pick() ? NULL
-		: ng_roll_pick_topmost(app_context->mouse.stage_x / 20.0f, app_context->mouse.stage_y / 20.0f);
+	extern int ng_btn_last_pick(MovieClip** sprite, unsigned* seq);
+	g_mouse_picked = ng_defbutton_won_pick() ? picked_button_clip()
+		: ng_roll_pick_topmost(app_context->mouse.stage_x / 20.0f, app_context->mouse.stage_y / 20.0f,
+		                       !ng_btn_last_pick(NULL, NULL));
 	return g_mouse_picked;
 }
 
 MovieClip* actionMousePicked(void) { return g_mouse_picked; }
 
-// onPress of the clip that was picked, or of the button the mouse is on: its own
-// methods ride on tag.c's button pick, and its hit area is asked here.
+// An AVM1 movie under AVM2 gets its mouse events one by one, without clip events and
+// before the state machine of the buttons: the methods ask for `enabled` themselves.
+static int g_mouse_methods_alone;
+
+// Is the clip or button switched off in this event? One that is lets go of the mouse,
+// so that a menu can be entered (regression/avm1_mouse_switch, Flash Player 32).
+// Only a mouse that rests on it with the button up stays noted: switched on again, it
+// is not entered anew (avm1/mouse_events_visible_enabled).
+static int mouse_switched_off(SWFAppContext* app_context, MovieClip* mc)
+{
+	extern int tagHasMouseClipEvents(const DisplayObject* obj);
+	// The state machine asked for a button, clip_mouse_event for a clip with clip events.
+	const int asked = !g_mouse_methods_alone && (mc->is_button_mc
+	    || (mc->display_obj != NULL && tagHasMouseClipEvents((const DisplayObject*) mc->display_obj)));
+	if (!asked) actionMouseAskEnabled(mc);
+	if (!mc->mouse_off) return 0;
+	const int held = mc->mc_as_pressed;
+	if (held) g_mouse_captured = 0;
+	mc->mc_as_pressed = 0;
+	if (mc != g_mouse_picked || app_context->mouse.button_down || held) {
+		mc->mc_mouse_inside = 0;
+		if (g_mouse_hovered_mc == mc) g_mouse_hovered_mc = NULL;
+	}
+	return 1;
+}
+
+// onPress of the clip or button that was picked.
 void actionDispatchMCPressPicked(SWFAppContext* app_context)
 {
 	const float mx = app_context->mouse.stage_x / 20.0f, my = app_context->mouse.stage_y / 20.0f;
 	MovieClip* const picked = g_mouse_picked;
-	if (picked != NULL && !actionTracksAsMenu(picked)) g_mouse_captured = 1;
+	if (picked == NULL || mouse_switched_off(app_context, picked)) return;
+	if (!actionTracksAsMenu(picked)) g_mouse_captured = 1;
 
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc_no_mouse_handlers_ng(mc)) continue;
-		if (picked != NULL || !mc->is_button_mc) {
-			if (mc != picked) continue;
-		}
+		if (mc != picked) continue;
 		// Text fields don't receive onPress/onRelease — clicking them acquires focus instead
 		if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) continue;
 		if (mc_removed_during_pick_ng(mc)) continue;
@@ -94078,8 +94132,16 @@ void actionDispatchMCPressPicked(SWFAppContext* app_context)
 void actionDispatchMCPress(SWFAppContext* app_context)
 {
 	g_mouse_captured = 0;
+	g_mouse_methods_alone = 1;
 	actionMousePick(app_context, 1);
 	actionDispatchMCPressPicked(app_context);
+	g_mouse_methods_alone = 0;
+}
+
+// Is the mouse on this button, and not on one above it?
+static int picked_button_is(MovieClip* mc, float mx, float my)
+{
+	return mc == g_mouse_picked && ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
 }
 
 // onRelease / onReleaseOutside of the pressed clips. In two parts around the pick
@@ -94099,8 +94161,10 @@ void actionDispatchMCReleasePart(SWFAppContext* app_context, int first)
 			continue;
 		}
 
+		if (mouse_switched_off(app_context, mc)) continue;
+
 		const int inside = ng_roll_pick_candidate(mc) ? mc == g_mouse_picked
-			: g_mouse_picked == NULL && ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
+			: picked_button_is(mc, mx, my);
 
 		if (first && inside && mc->is_button_mc) continue;
 		mc->mc_as_pressed = 0;
@@ -94114,9 +94178,11 @@ void actionDispatchMCReleasePart(SWFAppContext* app_context, int first)
 
 void actionDispatchMCRelease(SWFAppContext* app_context)
 {
+	g_mouse_methods_alone = 1;
 	actionMousePick(app_context, 1);
 	actionDispatchMCReleasePart(app_context, 1);
 	actionDispatchMCReleasePart(app_context, 0);
+	g_mouse_methods_alone = 0;
 }
 
 // Fire an AVM1 button's dynamically-assigned AS2 event handler (onPress,
@@ -94279,14 +94345,17 @@ static int ng_roll_pick_order_cmp(MovieClip* a, MovieClip* b)
 // The ONE button-mode sprite this mouse move picks (Ruffle mouse_pick_avm1,
 // movie_clip.rs:2994): the first hit in render order. Non-button-mode clips
 // do not occlude (require_button_mode => !check_non_interactive). Must run
-// after mc_hit_area_pick_begin so hitArea resolution is in place.
-static MovieClip* ng_roll_pick_topmost(float mx, float my)
+// after mc_hit_area_pick_begin so hitArea resolution is in place. `buttons`: those
+// with methods too, where tag.c's pick does not reach them (an AVM1 movie under AVM2).
+static MovieClip* ng_roll_pick_topmost(float mx, float my, int buttons)
 {
 	MovieClip* picked = NULL;
 	const int index = clipIndexBegin();
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
-		if (!ng_roll_pick_candidate(mc)) continue;
+		if (!ng_roll_pick_candidate(mc)
+		    && !(buttons && mc != NULL && mc->is_button_mc && !mc_no_mouse_handlers_ng(mc)
+		         && actionMCHasButtonHandlers(mc))) continue;
 		if (mc_removed_during_pick_ng(mc) || mc_is_avm1_gone_ng(mc)) continue;
 		if (!ng_mc_pick_visible(mc)) continue;
 		// The order test is cheap, the hit test is not: it goes last.
@@ -94345,10 +94414,12 @@ void actionDispatchMCRoll(SWFAppContext* app_context, int leave)
 		if (roll_candidate)
 			now_inside = (mc == roll_picked);
 		else if (mc->is_button_mc)
-			now_inside = roll_picked == NULL && ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
+			now_inside = picked_button_is(mc, mx, my);
 		else
 			now_inside = ng_mc_pick_visible(mc) &&
 			             (mx >= x1 && mx <= x2 && my >= y1 && my <= y2);
+		if ((roll_candidate || mc->is_button_mc) && (was_inside || now_inside || mc->mc_as_pressed)
+		    && mouse_switched_off(app_context, mc)) continue;
 		if (was_inside == now_inside || now_inside == leave) continue;
 		// With the button down a clip is entered by the press it holds. A menu needs
 		// none unless something else holds one; it is then the one that is pressed,
@@ -94388,9 +94459,11 @@ void actionDispatchMCRoll(SWFAppContext* app_context, int leave)
 
 void actionDispatchMCMouseMove(SWFAppContext* app_context)
 {
+	g_mouse_methods_alone = 1;
 	actionMousePick(app_context, 1);
 	actionDispatchMCRoll(app_context, 1);
 	actionDispatchMCRoll(app_context, 0);
+	g_mouse_methods_alone = 0;
 }
 
 // The clips whose own onMouseMove, onMouseDown or onMouseUp an event of the mouse

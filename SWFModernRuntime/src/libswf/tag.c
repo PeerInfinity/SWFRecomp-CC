@@ -7561,10 +7561,14 @@ static int g_btn_path_n;
 static int g_btn_pick_key[BTN_PICK_PATH_MAX];
 static int g_btn_pick_key_n;               // 0 = no winner yet
 static DisplayObject* g_btn_pick_obj;      // winning DefineButton entry
+static MovieClip* g_btn_pick_button;       // its clip, NULL for one without a name
 static MovieClip* g_btn_pick_sprite;       // winning button-mode sprite
 // s27 item 1: the last outermost pick's winner (read by ng_btn_last_pick).
 static DisplayObject* g_btn_last_pick_obj;
 static MovieClip* g_btn_last_pick_sprite;
+static MovieClip* g_btn_last_pick_button;
+// The clip of the button that won it. The clip can be gone since.
+MovieClip* tagPickedButton(void) { return g_btn_last_pick_button; }
 
 // Do clip events make the clip one that takes the mouse? One of them is enough.
 int tagHasMouseClipEvents(const DisplayObject* obj)
@@ -7596,7 +7600,7 @@ static void btn_path_push(int v)
 static void btn_path_pop(void) { if (g_btn_path_n > 0) g_btn_path_n--; }
 
 // PICK phase: offer the entry at list index `idx` (current path + idx).
-static void btn_pick_offer(DisplayObject* obj, MovieClip* sprite_mc, size_t idx)
+static void btn_pick_offer(DisplayObject* obj, MovieClip* button_mc, MovieClip* sprite_mc, size_t idx)
 {
 	int key[BTN_PICK_PATH_MAX];
 	int n = g_btn_path_n < BTN_PICK_PATH_MAX - 1 ? g_btn_path_n : BTN_PICK_PATH_MAX - 1;
@@ -7613,6 +7617,7 @@ static void btn_pick_offer(DisplayObject* obj, MovieClip* sprite_mc, size_t idx)
 	memcpy(g_btn_pick_key, key, (size_t) n * sizeof(int));
 	g_btn_pick_key_n = n;
 	g_btn_pick_obj = obj;
+	g_btn_pick_button = button_mc;
 	g_btn_pick_sprite = sprite_mc;
 }
 
@@ -7769,7 +7774,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 					{
 						*found_hover = 1;
 						if (g_btn_phase == BTN_PHASE_PICK)
-							btn_pick_offer(NULL, sprite_mc, i);
+							btn_pick_offer(NULL, NULL, sprite_mc, i);
 						continue;
 					}
 				}
@@ -7876,15 +7881,17 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 		// PICK phase: record this unit's hit, change nothing.
 		if (g_btn_phase == BTN_PHASE_PICK)
 		{
-			if (hit_now) btn_pick_offer(obj, NULL, i);
+			if (hit_now) btn_pick_offer(obj, obj->instance_name == NULL ? NULL
+				: actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc), NULL, i);
 			continue;
 		}
 
 		// When disabled: Ruffle-compatible state tracking.
 		if (!mc_enabled)
 		{
+			if (old_state >= 2) g_mouse_captured = 0;   // it held the mouse
 			int computed_is_over = (new_state == 1);
-			if (!computed_is_over)
+			if (!computed_is_over || old_state >= 2)
 				new_state = 0;
 			else
 				new_state = old_state;
@@ -8341,6 +8348,7 @@ int ng_update_button_states(SWFAppContext* app_context)
 	// re-enters here gets a full pick of its own, then the outer state returns.
 	int saved_phase = g_btn_phase;
 	DisplayObject* saved_obj = g_btn_pick_obj;
+	MovieClip* saved_button = g_btn_pick_button;
 	MovieClip* saved_sprite = g_btn_pick_sprite;
 	int saved_key_n = g_btn_pick_key_n;
 	int saved_path_n = g_btn_path_n;
@@ -8353,6 +8361,7 @@ int ng_update_button_states(SWFAppContext* app_context)
 	const int index = clipIndexBegin();
 	g_btn_phase = BTN_PHASE_PICK;
 	g_btn_pick_obj = NULL;
+	g_btn_pick_button = NULL;
 	g_btn_pick_sprite = NULL;
 	g_btn_pick_key_n = 0;
 	int unit_hover = 0;
@@ -8368,6 +8377,7 @@ int ng_update_button_states(SWFAppContext* app_context)
 	// actionDispatchMCMouseMove) defers to a DefineButton that won above it.
 	if (saved_phase == BTN_PHASE_LEGACY) {
 		g_btn_last_pick_obj = g_btn_pick_obj;
+		g_btn_last_pick_button = g_btn_pick_button;
 		g_btn_last_pick_sprite = g_btn_pick_sprite;
 		g_btn_last_pick_seq++;
 	}
@@ -8404,6 +8414,7 @@ picked:
 	if (saved_phase == BTN_PHASE_LEGACY && !g_btn_pick_only) g_btn_was_down = app_context->mouse.button_down;
 	g_btn_phase = saved_phase;
 	g_btn_pick_obj = saved_obj;
+	g_btn_pick_button = saved_button;
 	g_btn_pick_sprite = saved_sprite;
 	g_btn_pick_key_n = saved_key_n;
 	g_btn_path_n = saved_path_n;
@@ -14623,6 +14634,7 @@ static int loaded_shell_alive(const LoadedShell* s)
 extern MovieClip* actionMousePick(SWFAppContext*, int fresh);
 extern MovieClip* actionMousePicked(void);
 extern int actionTracksAsMenu(MovieClip* mc);
+extern int actionMouseAskEnabled(MovieClip* mc);
 
 // All that the mouse leaves comes before all that it enters.
 enum { ROLL_LEAVE = 1, ROLL_ENTER = 2 };
@@ -14650,6 +14662,12 @@ static void clip_mouse_event(SWFAppContext* app_context, DisplayObject* d, Movie
 {
 	const int in = mc == actionMousePicked() && (mc->display_obj == NULL || mc->display_obj == (void*)d);
 	const int down = app_context->mouse.button_down;
+	if (!actionMouseAskEnabled(mc)) {   // as mouse_switched_off (action.c)
+		if (d->clip_mc_pressed) g_mouse_captured = 0;
+		if (!in || down || d->clip_mc_pressed) d->clip_mouse_inside = 0;
+		d->clip_mc_pressed = 0;
+		return;
+	}
 	if (kind == CLIP_MOUSE_PRESS) {
 		if (!in) return;
 		d->clip_mc_pressed = 1;

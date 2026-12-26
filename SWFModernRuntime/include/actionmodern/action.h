@@ -123,6 +123,7 @@ struct MovieClip {
 	u8 mc_mouse_inside;    // 1 if mouse is currently inside this MC's hit area
 	u8 scroller_pending;   // 1 while a script-made `scroll` change still has its onScroller call queued
 	u8 mc_as_pressed;      // 1 if button was pressed while mouse was inside this MC
+	u8 mouse_off;          // `enabled` was false when the present mouse event reached the clip or button
 	u8 proto_read;         // s31 w2-init-action-order: `__proto__` was read once (action.c initFirstProtoRead)
 	u8 ts_stale_source;    // 1 if this MC was used as the source of a duplicateMovieClip call, or inherited the flag from such a source. Ruffle rejects `new TextSnapshot(mc)` for these in AVM1 (as_movie_clip() returns None), so we skip setting NATIVE_TEXTSNAPSHOT and getText returns undefined.
 	u8 mc_enterframe_eligible; // 0 on creation tick, set to 1 on next tick so onEnterFrame doesn't fire on creation frame

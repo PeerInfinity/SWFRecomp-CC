@@ -2734,3 +2734,18 @@ What Flash Player 32 does. Ruffle was not run on these movies; where a line name
 Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-event-order/`. Rows: `regression/avm1_loads_*`, `avm1_hit_*`, `avm1_mouse_order`, `_resting`, `_drag`, `_cover`, `_let_go`, `_menu`, `avm1_empty_bounds_seen`.
 **Not matched:** the empty bounds of turned clips nested in turned clips, up to 1.6 px in 20 million (`w7_empty_bounds`).
 **Decision:** match Flash.
+
+## s34 Buttons that overlap, and `enabled = false`, AVM1 (2026-12-26)
+
+What Flash Player 32 does, the same at SWF 6, 7, 8 and 10. Ruffle was not run on these movies; where a line names it, that is from its source.
+
+- **A button hides what is below it**, whether it has `on()` actions, methods or neither. The methods of a button follow this as its `on()` actions do.
+- **Switched off, it still hides.** A clip or button with `enabled = false` hears no roll, press or release, and what is below it hears none either. A parent that is switched off and has no mouse handler of its own does not matter to its children.
+- **`enabled` is read once for an event.** The method still follows the clip event or `on()` action that switched the clip off.
+- **Switched off while pressed**, it gets no `release`, `releaseOutside` or `dragOut`, and it holds the mouse no longer: a menu is entered with the button still down. Switched on again after the release, it gets no rollOut.
+- **Switched off and on under a mouse that stays on it with the button up:** no new rollOver, and rollOut when the mouse leaves. Entered while switched off: rollOver as soon as it is on again.
+- **Menus:** one that is switched off is not entered. A press on something switched off counts as a press on nothing.
+- Ruffle asks `enabled` in `filter_clip_event` (clips) and `event_dispatch` (buttons), separately for each event it derives.
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/pre-launch-oracles/mouse/` and `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/w1-mouse-rest/`. Rows: `regression/avm1_mouse_buttons`, `_enabled`, `_menus_off`, `_switch`.
+**Decision:** match Flash.
