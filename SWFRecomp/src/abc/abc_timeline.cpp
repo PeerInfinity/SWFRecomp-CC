@@ -13,6 +13,7 @@
 #include <fstream>
 #include <sstream>
 #include <array>
+#include <set>
 #include <vector>
 
 #include <zlib.h>
@@ -41,6 +42,7 @@ enum
 	TAG_JPEG_TABLES = 8,
 	TAG_DEFINE_BUTTON = 7,
 	TAG_SET_BACKGROUND_COLOR = 9,
+	TAG_DEFINE_FONT = 10,
 	TAG_DEFINE_SOUND = 14,
 	TAG_DEFINE_TEXT = 11,
 	TAG_DEFINE_BINARY_DATA = 87,
@@ -1154,9 +1156,6 @@ struct Scanner
 		CharInfo ci;
 		ci.char_id = body.u16();
 		ci.kind = 3;  // TEXT
-		// An id that is taken keeps its first definition (Flash Player 32).
-		for (const CharInfo& c : chars) if (c.char_id == ci.char_id) return;
-		for (const FontDef& f : fonts) if (f.font_id == ci.char_id) return;
 		skipRect(body, ci.bounds);
 		chars.push_back(ci);
 
@@ -1284,8 +1283,37 @@ struct Scanner
 		}
 	}
 
+	// A tag that gives a character its id, which is the first word of the body.
+	static bool definesCharacter(uint16_t code)
+	{
+		switch (code)
+		{
+			case TAG_DEFINE_SHAPE: case TAG_DEFINE_SHAPE2: case TAG_DEFINE_SHAPE3: case TAG_DEFINE_SHAPE4:
+			case TAG_DEFINE_MORPH_SHAPE: case TAG_DEFINE_MORPH_SHAPE2:
+			case TAG_DEFINE_BITS: case TAG_DEFINE_BITS_JPEG2: case TAG_DEFINE_BITS_JPEG3: case TAG_DEFINE_BITS_JPEG4:
+			case TAG_DEFINE_BITS_LOSSLESS: case TAG_DEFINE_BITS_LOSSLESS2:
+			case TAG_DEFINE_TEXT: case TAG_DEFINE_TEXT2: case TAG_DEFINE_EDIT_TEXT:
+			case TAG_DEFINE_FONT: case TAG_DEFINE_FONT2: case TAG_DEFINE_FONT3: case TAG_DEFINE_FONT4:
+			case TAG_DEFINE_BUTTON: case TAG_DEFINE_BUTTON2: case TAG_DEFINE_SPRITE:
+			case TAG_DEFINE_SOUND: case TAG_DEFINE_VIDEO_STREAM: case TAG_DEFINE_BINARY_DATA:
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	std::set<uint16_t> taken_ids;
+
 	void defineTag(ByteReader body, uint16_t code)
 	{
+		// An id that is taken keeps its first definition, whatever the kinds of
+		// the two (Flash Player 32, regression/avm2_taken_ids).
+		if (definesCharacter(code) && body.ok(2))
+		{
+			const uint16_t id = (uint16_t) (body.p[0] | (body.p[1] << 8));
+			if (!taken_ids.insert(id).second) return;
+		}
+
 		switch (code)
 		{
 			case TAG_SET_BACKGROUND_COLOR:

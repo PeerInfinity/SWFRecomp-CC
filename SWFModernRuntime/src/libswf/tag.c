@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
+#include <rendering/text_clip.h>
 #include <rendering/root_version.h>
 #include <rendering/font_ramps.h>
 #include <stroke_snap.h>  // s28 n-drawapi-stroke-snap
@@ -6184,8 +6185,51 @@ static u32 text_run_cxform(SWFAppContext* app_context, const DisplayObject* obj,
 	return slot;
 }
 
+// The cut of a static text (text_clip.h). 0 = none, 1 = pushed (renderer_restore_clip(*saved) ends it), -1 = nothing shows.
+static const float* entry_world_matrix(SWFAppContext* app_context, DisplayObject* obj);
+static int static_text_clip_push(SWFAppContext* app_context, const DisplayObject* obj, const Character* ch, u32* saved)
+{
+	const int bitmap = obj->cache_as_bitmap || obj_filter_routed(obj);
+	const int advanced = ch->text_flashtype != 0;
+	s32 x0, x1, y0, y1;
+	if ((!bitmap && !advanced) || g_clip_mask_capture || !ng_getCharBounds(obj->char_id, &x0, &x1, &y0, &y1)) return 0;
+	float r[4] = { (float) (x0 - TEXT_CLIP_ADVANCED_MARGIN), (float) (y0 - TEXT_CLIP_ADVANCED_MARGIN),
+	               (float) (x1 + TEXT_CLIP_ADVANCED_MARGIN), (float) (y1 + TEXT_CLIP_ADVANCED_MARGIN) };
+	u32 slot = obj->transform_id;
+	const float* m = bitmap ? entry_world_matrix(app_context, (DisplayObject*) obj) : NULL;
+	if (bitmap)
+	{
+		if (x1 <= x0 || y1 <= y0)   // no bounds: all of it, but nothing at HIGH in an older movie
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+			return 0;
+#else
+			return flash_own_version() < 13 ? -1 : 0;
+#endif
+		if (m == NULL) return 0;
+		const double w[6] = { m[0], m[1], m[4], m[5], m[12], m[13] };
+		const int box[4] = { x0, y0, x1 - x0, y1 - y0 };
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+		const int high = 0;
+#else
+		const int high = 1;
+#endif
+		text_clip_static_bitmap(w, box, 20.0 / (context->stage_scale > 0.0f ? context->stage_scale : 1.0f), high, 1, r);
+		slot = 0;
+	}
+	*saved = renderer_clip_ref(context);
+	renderer_begin_clip_mask(context);
+	const float path[5][3] = { { 5, r[0], r[1] }, { 2, r[2], r[1] }, { 2, r[2], r[3] }, { 2, r[0], r[3] }, { 2, r[0], r[1] } };
+	renderer_lowq_fill_path(context, path, 5, 0, 6);
+	renderer_draw_rect(context, r[0], r[1], r[2] - r[0], r[3] - r[1], 1.0f, 1.0f, 1.0f, 1.0f, slot, 0);
+	renderer_end_clip_mask(context);
+	return 1;
+}
+
 static void draw_static_text(SWFAppContext* app_context, const DisplayObject* obj, const Character* ch)
 {
+	u32 clip_saved = 0;
+	const int cut = static_text_clip_push(app_context, obj, ch, &clip_saved);
+	if (cut < 0) return;
 	const u32 base = obj->text_glyph_xform_base ? obj->text_glyph_xform_base : (u32) ch->transform_start;
 	u32 cx = 0;
 	size_t run_end = 0;
@@ -6203,6 +6247,21 @@ static void draw_static_text(SWFAppContext* app_context, const DisplayObject* ob
 	}
 	renderer_text_paint(context, 0);
 	renderer_hq_group(context, 0);
+	if (cut > 0) renderer_restore_clip(context, clip_saved);
+}
+
+// Static text placed as a mask (clipDepth): its letters cut what is above. 0 = a text field, which is no mask here.
+static int static_text_clip_layer(SWFAppContext* app_context, const DisplayObject* obj, const Character* ch)
+{
+#ifndef NO_GRAPHICS
+	if (ng_getCharTextfieldIdx(obj->char_id) >= 0) return 0;
+#endif
+	renderer_begin_clip_mask(context);
+	g_clip_mask_capture++;
+	draw_static_text(app_context, obj, ch);
+	g_clip_mask_capture--;
+	renderer_end_clip_mask(context);
+	return 1;
 }
 
 // An attached clip drawn as one group: what else the attached pass holds of its subtree
@@ -7456,6 +7515,10 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 					obj->transform_id, obj->cxform_id);
 				renderer_end_clip_mask(context);
 				active_clip_depth = obj->clip_depth;
+			}
+			else if (mch->type == CHAR_TYPE_TEXT)
+			{
+				if (static_text_clip_layer(app_context, obj, mch)) active_clip_depth = obj->clip_depth;
 			}
 			else if (mch->type == CHAR_TYPE_MORPH_SHAPE)
 			{
@@ -9749,6 +9812,41 @@ static int tf_border_skewed_line_rect(const TextFieldRenderInfo* info,
 	return 1;
 }
 
+static int g_tf_clip_probe = -1;   // -1: off; or the TEXT_CLIP_* kind of the field asked about
+static void textfield_glyph_render_cb(const TextFieldGlyphInfo* info, void* user_data);
+
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+// At LOW Flash draws a field with clipped letters on whole px, with its box (text_clip.h).
+static int tf_box_placed(const TextFieldRenderInfo* info, TextFieldRenderInfo* out)
+{
+	if (info->mc == NULL || info->device_font) return 0;
+	if (info->has_matrix && (info->m_b != 0.0f || info->m_c != 0.0f || !(info->m_a > 0.0f) || !(info->m_d > 0.0f))) return 0;
+	const double px = ((context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f) / 20.0;
+	const double x = (info->has_matrix ? info->m_a * info->x * 20.0 + info->m_tx : info->x * 20.0) * px;
+	const double y = (info->has_matrix ? info->m_d * info->y * 20.0 + info->m_ty : info->y * 20.0) * px;
+	const double dx = flash_text_place(x, 1) - x, dy = flash_text_place(y, 1) - y;
+	const double kx = info->has_matrix ? info->m_a * 20.0 * px : 20.0 * px, ky = info->has_matrix ? info->m_d * 20.0 * px : 20.0 * px;
+	const double w = flash_text_place(info->w * kx, 0), h = flash_text_place(info->h * ky, 0);
+	if (fabs(dx) < 1e-3 && fabs(dy) < 1e-3 && fabs(w - info->w * kx) < 1e-3 && fabs(h - info->h * ky) < 1e-3) return 0;
+	g_tf_clip_probe = TEXT_CLIP_NONE;
+	actionTextFieldGlyphs((MovieClip*) info->mc, textfield_glyph_render_cb, NULL);
+	const int kind = g_tf_clip_probe;
+	g_tf_clip_probe = -1;
+	if (kind != TEXT_CLIP_VIEW && kind != TEXT_CLIP_ADVANCED) return 0;
+	*out = *info;
+	out->w = (float) (w / kx);
+	out->h = (float) (h / ky);
+	if (info->has_matrix) {
+		out->m_tx += (float) (dx / px);
+		out->m_ty += (float) (dy / px);
+	} else {
+		out->x += (float) (dx / px / 20.0);
+		out->y += (float) (dy / px / 20.0);
+	}
+	return 1;
+}
+#endif
+
 // Callback for actionIterateTextFields: render text field background/border rectangles.
 static void textfield_box(const TextFieldRenderInfo* info, void* user_data)
 {
@@ -10033,6 +10131,10 @@ static void textfield_box(const TextFieldRenderInfo* info, void* user_data)
 
 static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data)
 {
+#if defined(MSAA_SAMPLES) && MSAA_SAMPLES == 1
+	TextFieldRenderInfo placed;
+	if (tf_box_placed(info, &placed)) info = &placed;
+#endif
 	renderer_text_paint(context, 1);
 	textfield_box(info, user_data);
 	renderer_text_paint(context, 0);
@@ -10800,7 +10902,9 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			else if (e != NULL && e[0] == '1') adv_ceil_on = 1;
 			else adv_ceil_on = g_swf_version >= ((mv != NULL && mv[0]) ? atoi(mv) : 7);
 		}
-		if (adv_ceil_on && em_square == 1024 && !info->device_font && !info->csm_advanced) {
+		// Only for a SmallText font, as at HIGH: every font above has that flag, and one without it
+		// keeps its fractional advances (regression/avm1_field_edges_v13_low, its scrolled lines).
+		if (adv_ceil_on && ng_font_small_text(font_idx) && !info->device_font && !info->csm_advanced) {
 			const float dsc = (context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f;
 			g_tf_low_adv_ceil_q = 20.0f / dsc;
 		}
@@ -10820,7 +10924,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 #if defined(LOWQ_RAW_PATH)
 		extern int g_swf_version;
 		g_tf_low_adv_ceil_q = g_swf_version >= 7 && !info->csm_advanced
-			&& (g_tf_rows.high ? ng_font_small_text(font_idx) : em_square == 1024) ? 20.0f : 0.0f;
+			&& ng_font_small_text(font_idx) ? 20.0f : 0.0f;
 #endif
 	}
 
@@ -10850,33 +10954,11 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 #define TF_TAB_REF(par) (gutter_twips + (float)({ s32 _lo = (par).cont ? info->left_margin_twips \
 		: info->left_margin_twips + info->indent_twips; _lo > 0 ? _lo : 0; }) + ((par).bullet ? 720.0f : 0.0f))
 
-	// Field clipping mask (stencil): gutter-inset horizontally, full height
-	// vertically. Matches Ruffle EditText::render_self mask.
 	// The text origin (and mask) is offset from the placement matrix by the
 	// field's bounds-RECT min (Ruffle edit_text.rs: translate(bounds.x_min+GUTTER)).
 	// info->x/y carry only the placement translation, so add bounds_min here.
 	float bxmin_off = (float)info->bounds_xmin_twips;
 	float bymin_off = (float)info->bounds_ymin_twips;
-	float mask_x = info->x * 20.0f + bxmin_off + gutter_twips;
-	float mask_y = info->y * 20.0f + bymin_off;
-	float mask_w = info->w * 20.0f - 2.0f * gutter_twips;
-	float mask_h = info->h * 20.0f;
-	// Suppressed while this field is being rasterised INTO a stencil: Ruffle's
-	// EditText bounds mask is a nested mask inside a mask capture and is
-	// therefore ignored (our renderer already no-ops the nested begin/end pair;
-	// only the rect draw itself needs gating). Without this the masked glyphs
-	// would be cut off at the field's right edge (~x=192 in text_field_mask)
-	// instead of running the full width of the text.
-	int has_clip = (mask_w > 0.0f && mask_h > 0.0f) && !g_clip_mask_capture;
-#if defined(LOWQ_RAW_PATH)
-	if (TF_ROWS_ON) {
-		g_tf_rows.clip[0] = mask_x; g_tf_rows.clip[1] = mask_y;
-		g_tf_rows.clip[2] = mask_x + mask_w; g_tf_rows.clip[3] = mask_y + mask_h;
-		if (mask_w < 0.0f) { g_tf_rows.clip[0] = mask_x + mask_w; g_tf_rows.clip[2] = mask_x; }
-		has_clip = 0;
-	}
-#endif
-
 	// s27 w2-avm1-text-layout: a scaled / rotated field (has_matrix) is laid
 	// out in FIELD-LOCAL twips and composed through its world matrix W, the
 	// way Ruffle's render_self does: the mask is `W * bounds` (local), the
@@ -10895,19 +10977,8 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		if (info->device_xform && info->m_a != 0.0f) tf_sx = info->m_d / info->m_a;
 		if (!(tf_sx > 0.0f) || !isfinite(tf_sx)) tf_sx = 1.0f;
 	}
-	if (has_clip) {
-		u32 mslot = tf_mm ? tf_glyph_xform_slot(tf_w) : 0;
-		if (!info->device_font && tf_w[1] == 0.0f && tf_w[2] == 0.0f) {
-			renderer_high_text_clip(context, tf_w[0], tf_w[4], &mask_x, &mask_w);
-			renderer_high_text_clip(context, tf_w[3], tf_w[5], &mask_y, &mask_h);
-			// "Advanced" text is cut 3 px below the field's bottom, not at it (FP32, a first line taller than its field:
-			// session 33, avm1_zone_sizes 48 px, avm2_zone_sizes 36 to 48 px, regression/avm2_text_clip). The other sides: not measured.
-			if (info->csm_advanced && tf_w[3] > 0.0f) mask_h += 60.0f / tf_w[3];
-		}
-		renderer_begin_clip_mask(context);
-		renderer_draw_rect(context, mask_x, mask_y, mask_w, mask_h, 1.0f, 1.0f, 1.0f, 1.0f, mslot, 0);
-		renderer_end_clip_mask(context);
-	}
+	int field_clip[4] = { (int) lrintf(info->x * 20.0f + bxmin_off), (int) lrintf(info->y * 20.0f + bymin_off),
+		(int) lrintf(info->w * 20.0f), (int) lrintf(info->h * 20.0f) };
 	if (tf_mm && tf_sx != 1.0f) {
 		tf_layout_info = *info;
 		tf_layout_info.w = info->w / tf_sx;
@@ -10980,6 +11051,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	int pars_cap = TF_PARS_INLINE;
 	#define MAX_TF_PARAGRAPHS_ROOM(i) tf_pars_room(&pars, &par_x_offset, &pars_cap, pars_inline, par_x_inline, (i))
 	int par_count = 0;
+	float widest = 0.0f;
 	{
 		size_t pos = 0;
 		int run_idx = 0;
@@ -10993,6 +11065,9 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		int par_has_run = 0;
 		int sb_mi = 0;
 		float trail = 0.0f;
+		// The line's width as the layout has it: without the whole-pixel pens of LOW
+		// (g_tf_low_adv_ceil_q), and for "advanced" text with unrounded advances.
+		float laid = 0.0f;
 
 		while (pos < text_len) {
 			// s27 w1-text-wordwrap: a soft break closes the line here without
@@ -11074,6 +11149,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 					pars[cur_par].cont = 0; pars[cur_par].soft_end = 0; pars[cur_par].trail_w = 0.0f;
 				}
 				trail = 0.0f;
+				laid = 0.0f;
 				par_has_run = 0;
 				continue;
 			}
@@ -11082,6 +11158,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 					pars[cur_par].width = tf_tab_stop(pars[cur_par].width, ascent, descent,
 					                                  em_square, cur_fh, TF_TAB_REF(pars[cur_par]),
 					                                  tab_stops, tab_stop_count);
+				if (MAX_TF_PARAGRAPHS_ROOM(cur_par)) laid = pars[cur_par].width;
 				trail = 0.0f;
 				continue;
 			}
@@ -11096,6 +11173,13 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 				adv += tf_kern_units(info, run_idx, run_font_idx, cp, pos);
 				float _aw = tf_glyph_advance_twips(adv, scale, info->device_font);
 				pars[cur_par].width += _aw;
+				float one = (float) adv * scale;
+				if (!info->csm_advanced) {
+					one = floorf(one);
+					if (info->device_font || ng_font_small_text(run_font_idx)) one = _aw;
+				}
+				laid += one;
+				if (laid > widest) widest = laid;
 				trail = (cp == ' ') ? trail + _aw : 0.0f;
 			}
 		}
@@ -11169,6 +11253,48 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		// justify: fall back to left for single-glyph paragraphs
 		if (offset < 0.0f) offset = 0.0f;
 		par_x_offset[p] = (float)lo + bul + offset;
+	}
+
+	// The clip of the letters (text_clip.h): a left margin counts as text, a right one does not. None in a mask: a mask within a mask does nothing.
+	const float text_width = widest + (float) first_line_left_off + (pars[0].bullet ? 720.0f : 0.0f);
+	const float input_room = info->is_input ? (float) TEXT_CLIP_INPUT_ROOM : 0.0f;
+	const int field_box[4] = { field_clip[0], field_clip[1], field_clip[2], field_clip[3] };
+	int clip_kind = text_clip_place(field_clip, info->device_font || (!info->word_wrap && !info->auto_size && text_width + input_room > line_width + 0.01f), info->csm_advanced);
+	if (info->in_bitmap && !info->device_font && (clip_kind == TEXT_CLIP_NONE || clip_kind == TEXT_CLIP_ADVANCED)) clip_kind = TEXT_CLIP_BITMAP;
+	if (g_tf_clip_probe >= 0) {
+		g_tf_clip_probe = clip_kind;
+		if (pars != pars_inline) free(pars);
+		if (par_x_offset != par_x_inline) free(par_x_offset);
+		free(sb);
+		return;
+	}
+	const int no_letters = clip_kind == TEXT_CLIP_ALL;
+	int has_clip = clip_kind != TEXT_CLIP_NONE && clip_kind != TEXT_CLIP_ALL && !g_clip_mask_capture;
+#if defined(LOWQ_RAW_PATH)
+	if (TF_ROWS_ON) {
+		g_tf_rows.clip[0] = (float) field_clip[0]; g_tf_rows.clip[1] = (float) field_clip[1];
+		g_tf_rows.clip[2] = (float) (field_clip[0] + field_clip[2]); g_tf_rows.clip[3] = (float) (field_clip[1] + field_clip[3]);
+		if (!has_clip) { g_tf_rows.clip[0] = g_tf_rows.clip[1] = -1e7f; g_tf_rows.clip[2] = g_tf_rows.clip[3] = 1e7f; }
+		has_clip = 0;
+	}
+#endif
+	if (has_clip) {
+		const u32 mslot = tf_mm && clip_kind != TEXT_CLIP_BITMAP ? tf_glyph_xform_slot(tf_w) : 0;
+		float cx = (float) field_clip[0], cy = (float) field_clip[1], cw = (float) field_clip[2], ch = (float) field_clip[3];
+		if (clip_kind == TEXT_CLIP_BITMAP) {
+			const double w[6] = { tf_w[0], tf_w[1], tf_w[2], tf_w[3], tf_w[4], tf_w[5] };
+			float b[4];
+			text_clip_bitmap(w, field_box, 20.0 / ((context != NULL && context->stage_scale > 0.0f) ? context->stage_scale : 1.0f), MSAA_SAMPLES > 1, 1, b);
+			cx = b[0]; cy = b[1]; cw = b[2] - b[0]; ch = b[3] - b[1];
+		} else if (!info->device_font && tf_w[1] == 0.0f && tf_w[2] == 0.0f) {
+			renderer_text_clip(context, tf_w[0], tf_w[4], field_box[0], &cx, &cw);
+			renderer_text_clip(context, tf_w[3], tf_w[5], field_box[1], &cy, &ch);
+		}
+		renderer_begin_clip_mask(context);
+		const float path[5][3] = { { 5, cx, cy }, { 2, cx + cw, cy }, { 2, cx + cw, cy + ch }, { 2, cx, cy + ch }, { 2, cx, cy } };
+		renderer_lowq_fill_path(context, path, 5, 0, 6);
+		renderer_draw_rect(context, cx, cy, cw, ch, 1.0f, 1.0f, 1.0f, 1.0f, mslot, 0);
+		renderer_end_clip_mask(context);
 	}
 
 	// Draw pass: same walk as measure, but pull per-paragraph x_offset at
@@ -11362,14 +11488,14 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 	// Ruffle itself only culls lines whose TOP is below the box, which is why
 	// avm1/edittext_tag_indent is known_failure there). A line other than the
 	// first visible one is drawn only when its bottom (top + ascent +
-	// descent) is inside height - 2*GUTTER. SCOPE: soft-wrapped
-	// fields only (sb_n > 0), so hard-line-only fields keep today's render.
-	int cull_from = INT_MAX;
-	if (sb_n > 0) {
+	// descent) is inside height - 2*GUTTER (FP32, regression/avm1_field_edges_*).
+	int cull_from = no_letters ? 0 : INT_MAX;
+	if (par_count > 1 && !no_letters) {
 		float pitch = tf_line_pitch_twips(ascent, descent, em_square, info->font_height, info->leading_twips);
 		float s_fh = (float)info->font_height / (float)em_square;
 		float asc_desc = tf_line_extent_twips(ascent, s_fh) + tf_line_extent_twips(descent, s_fh);
 		float target = info->h * 20.0f - 2.0f * gutter_twips;
+		if (pitch < 0.0f) cull_from = hidden_lines + 1;   // above the first line shown
 		for (int k = 1; pitch > 0.0f && k < 100000; k++) {
 			if ((float)k * pitch + asc_desc > target) { cull_from = hidden_lines + k; break; }
 		}
@@ -12962,6 +13088,8 @@ void tagRerenderFrame(SWFAppContext* app_context)
 				renderer_draw_shape(context, ch->shape_offset, ch->size, obj->transform_id, obj->cxform_id);
 				renderer_end_clip_mask(context);
 				active_clip_depth = obj->clip_depth;
+			} else if (ch->type == CHAR_TYPE_TEXT) {
+				if (static_text_clip_layer(app_context, obj, ch)) active_clip_depth = obj->clip_depth;
 			} else if (ch->type == CHAR_TYPE_MORPH_SHAPE) {
 				renderer_begin_clip_mask(context);
 				draw_morph_instance(app_context, ch, obj->ratio, obj->transform_id, obj->cxform_id);
@@ -14534,6 +14662,10 @@ void tagShowFrame(SWFAppContext* app_context)
 				renderer_draw_shape(context, ch->shape_offset, ch->size, obj->transform_id, obj->cxform_id);
 				renderer_end_clip_mask(context);
 				active_clip_depth = obj->clip_depth;
+			}
+			else if (ch->type == CHAR_TYPE_TEXT)
+			{
+				if (static_text_clip_layer(app_context, obj, ch)) active_clip_depth = obj->clip_depth;
 			}
 			else if (ch->type == CHAR_TYPE_MORPH_SHAPE)
 			{

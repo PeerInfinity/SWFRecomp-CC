@@ -36920,6 +36920,7 @@ static void mc_call_as2_handler_ng(SWFAppContext* app_context, MovieClip* mc,
 // World (stage) matrix for an MC: its local matrix composed up the parent
 // chain. a/b/c/d unitless, tx/ty in twips. Same composition as step 1 of
 // mc_get_local_mouse — factored out here for the textfield box renderer.
+static float tf_auto_shift(MovieClip* mc);
 static void tf_world_matrix(MovieClip* mc,
 	float* out_a, float* out_b, float* out_c, float* out_d,
 	float* out_tx, float* out_ty)
@@ -37018,7 +37019,8 @@ static int tf_glyph_csm_advanced(int tf_idx, ASObject* props)
 	extern float ng_getTextFieldCSMSharpness(int idx);
 	char type[16] = "", fit[16] = "";
 	double thickness = 0.0, sharpness = 0.0;
-	if (g_swf_version < 8 || !tf_csm_word(props, "antiAliasType", 13, type))
+	if (g_swf_version < 8) return 0;   // the tag counts from version 8 on (FP32, clip_a1_v6, v7 against v8)
+	if (!tf_csm_word(props, "antiAliasType", 13, type))
 	{
 		if (tf_idx < 0 || !ng_getTextFieldCSMApplied(tf_idx)) return 0;
 		const char* t = ng_getTextFieldCSMAntiAliasType(tf_idx);
@@ -37575,6 +37577,7 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		}
 
 		TextFieldRenderInfo info;
+		info.mc = mc;
 		if (embed_fonts) tf_cx_for_mc(mc);
 		else tf_cx_reset();
 		info.alpha = tf_cx_field_alpha();
@@ -37597,7 +37600,7 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 			s32 _bxmin, _bxmax, _bymin, _bymax;
 			ng_getTextFieldBounds(mc->ng_textfield_idx,
 				&_bxmin, &_bxmax, &_bymin, &_bymax);
-			info.x += (float)_bxmin / 20.0f;
+			info.x += (float)_bxmin / 20.0f + tf_auto_shift(mc);
 			info.y += (float)_bymin / 20.0f;
 		}
 		// RAW local size — the renderer adds Flash's right/bottom edge pixel in
@@ -37921,6 +37924,14 @@ static int tf_is_input_type(ASObject* props)
 	return (ty->str_size == 5 && tyu != NULL && tyu[0] == 'i') ? 1 : 0;
 }
 
+static int tf_is_auto_size(ASObject* props)
+{
+	ActionVar* v = props != NULL ? getProperty(props, "autoSize", 8) : NULL;
+	if (v == NULL || v->type != ACTION_STACK_VALUE_STRING || v->str_size == 0) return 0;
+	const uint16_t* u = varGetU16Ptr(v);
+	return u != NULL && u[0] != 'n' && u[0] != 'N';
+}
+
 static int tf_is_editable(ASObject* props)
 {
 	ActionVar* ty = getProperty(props, "type", 4);
@@ -37943,6 +37954,18 @@ static u16 tf_ft_face(u16 font_id, const char* name, int bold, int italic)
 	}
 	const u16 id = (name != NULL && name[0] != '\0') ? ng_resolveDeviceFontId(name, bold, italic) : 0;
 	return id != 0 ? id : tfDefaultDeviceFontId();
+}
+
+static int avm1McHasRuntimeFilters(const MovieClip* mc);
+static int tf_entry_in_bitmap(const DisplayObject* e)
+{
+	return e != NULL && (e->cache_as_bitmap || e->filter_type != 0 || (e->cm_live && e->filter_chain != NULL));
+}
+static int tf_in_bitmap(MovieClip* mc)
+{
+	for (int guard = 0; mc != NULL && mc != &root_movieclip && guard < 64; mc = mc->parent, guard++)
+		if (mc->cached_bitmap || avm1McHasRuntimeFilters(mc) || tf_entry_in_bitmap(mcPlacedEntry(mc))) return 1;
+	return 0;
 }
 
 static MovieClip* g_tf_only_mc = NULL;   // actionTextFieldGlyphs
@@ -38268,6 +38291,9 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		}
 
 		TextFieldGlyphInfo info;
+		info.in_bitmap = only == NULL && embed_fonts && tf_in_bitmap(mc);
+		info.is_input = tf_is_input_type(props);
+		info.auto_size = tf_is_auto_size(props);
 		info.font_id = font_id;
 		info.font_height = font_height;
 		info.text_color = tf_cx_rgb(text_color);
@@ -38348,6 +38374,8 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 			} else if (!tf_glyph_set_matrix(&info, _wa, _wb, _wc, _wd, _wtx, _wty, _dev,
 			                         vis_off_x, vis_off_y))
 				continue;
+			// (without a matrix the place is the field's _x, which autoSize has moved)
+			if (info.has_matrix) info.bounds_xmin_twips += (s32) lrintf(tf_auto_shift(mc) * 20.0f);
 		}
 		// Caret + selection range for the keyboard-focused field. Mirrors
 		// Ruffle's `EditText::visible_selection` (edit_text.rs:1059):
@@ -38511,6 +38539,7 @@ static int otf_resolve_var_path(SWFAppContext* app_context, const char* path,
 // of the field otf_emit_textfield is about to emit. The walk's pixel
 // translation arguments stay the source of the translation-only geometry.
 static float g_otf_parent_m[6] = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
+static int g_otf_in_bitmap = 0;   // the entry being emitted, or a parent of it, is drawn through a bitmap
 static float g_otf_field_m[6] = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
 static void otf_compose_entry_m(float out[6], const float par[6], const float* l16)
 {
@@ -38696,6 +38725,7 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 		if (ft_face != 0) font_id = ft_face;
 	}
 	TextFieldGlyphInfo info = {0};
+	info.in_bitmap = g_otf_in_bitmap || tf_entry_in_bitmap(obj);
 	info.font_id = font_id;
 	info.font_height = font_height;
 	info.text_color = tf_cx_rgb(text_color);
@@ -38719,6 +38749,8 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 	info.caret_char = -1;  // orphan/static path: never the focused editable field
 	info.mc = NULL;
 	info.device_font = !(ng_getTextFieldFlags(tf_idx) & 0x0080);
+	info.is_input = (ng_getTextFieldFlags(tf_idx) & 0x0008) == 0;
+	info.auto_size = (ng_getTextFieldFlags(tf_idx) & 0x0100) != 0;
 	info.word_wrap = (ng_getTextFieldFlags(tf_idx) & 0x0001) ? 1 : 0; // s27 w1-text-wordwrap
 	info.csm_advanced = tf_glyph_csm_advanced(tf_idx, NULL);
 	info.sel_begin = -1;
@@ -38818,11 +38850,14 @@ static void otf_walk_dl(SWFAppContext* app_context,
 			float saved_pm[6];
 			memcpy(saved_pm, g_otf_parent_m, sizeof saved_pm);
 			memcpy(g_otf_parent_m, entry_m, sizeof g_otf_parent_m);
+			const int saved_in_bitmap = g_otf_in_bitmap;
+			g_otf_in_bitmap |= tf_entry_in_bitmap(obj);
 			otf_walk_dl(app_context,
 				obj->sprite_display_list, obj->sprite_max_depth,
 				child_mc, world_x, world_y,
 				render_cb, glyph_cb, user_data, count);
 			memcpy(g_otf_parent_m, saved_pm, sizeof g_otf_parent_m);
+			g_otf_in_bitmap = saved_in_bitmap;
 			OTF_CX_RESTORE();
 		}
 	}
@@ -71783,6 +71818,15 @@ static void applyAutoSize(SWFAppContext* app_context, MovieClip* mc, int skip_if
 		mc->x = (float)((double)new_x_twips / 20.0);
 	}
 	// Left: x stays the same (no adjustment needed)
+	mc->tf_auto_dx += mc->x - (float) orig_x_twips / 20.0f;
+}
+
+// Where the painters find a field that autoSize has moved: the timeline's matrix has not changed,
+// a script's _x has taken it in already (regression/avm1_field_edges_v13_low).
+static float tf_auto_shift(MovieClip* mc)
+{
+	if (mc->tf_auto_dx == 0.0f || (mc->as_set_flags & 1) || mc->ng_textfield_idx < 0) return 0.0f;
+	return resolveMCDisplayEntry(mc) != NULL ? mc->tf_auto_dx : 0.0f;
 }
 
 // Dynamically compute maxscroll and bottomScroll for a textfield MC.

@@ -1262,3 +1262,20 @@ regression/avm1_script_clips_looks_low              # with a look of their own  
 regression/avm1_script_clips_draw_low               # BitmapData.draw of them       1 cmp
 regression/avm1_button_looks_low                    # blend modes, filters          1 cmp
 regression/avm2_button_looks_high                   # the same, AVM2, HIGH          1 cmp
+regression/avm1_field_edges_v8_low                  # where fields cut their text     1 cmp
+regression/avm1_field_edges_v8_high                 # the same at HIGH                1 cmp
+regression/avm1_field_edges_v13_low                 # the same, SWF 13                1 cmp
+regression/avm1_field_edges_v13_high                # the same, SWF 13, HIGH          1 cmp
+regression/avm2_field_edges_low                     # the same, AVM2                  1 cmp
+regression/avm2_field_edges_high                    # the same, AVM2, HIGH            1 cmp
+regression/avm1_field_cuts_low                      # when fields cut, lines left out 1 cmp
+regression/avm1_field_cuts_high                     # the same at HIGH                1 cmp
+regression/avm2_field_cuts_low                      # the same, AVM2                  1 cmp
+regression/avm2_field_cuts_high                     # the same, AVM2, HIGH            1 cmp
+regression/avm1_text_bounds_low                     # static text and its bounds      1 cmp
+regression/avm1_text_bounds_high                    # the same at HIGH                1 cmp
+regression/avm1_text_bounds_v13_high                # the same, SWF 13, HIGH          1 cmp
+regression/avm2_text_bounds_low                     # the same, AVM2                  1 cmp
+regression/avm2_text_bounds_high                    # the same, AVM2, HIGH            1 cmp
+regression/avm1_taken_ids                           # ids defined twice               1 cmp
+regression/avm2_taken_ids                           # the same, AVM2                  1 cmp

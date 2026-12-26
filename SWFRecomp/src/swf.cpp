@@ -1739,6 +1739,26 @@ namespace SWFRecomp
 		context.out_script_decls.close();
 	}
 	
+	// A tag that gives a character its id, which is the first word of the body.
+	static bool definesCharacter(int code)
+	{
+		switch (code)
+		{
+			case SWF_TAG_DEFINE_SHAPE: case SWF_TAG_DEFINE_SHAPE_2: case SWF_TAG_DEFINE_SHAPE_3: case SWF_TAG_DEFINE_SHAPE_4:
+			case SWF_TAG_DEFINE_MORPH_SHAPE: case SWF_TAG_DEFINE_MORPH_SHAPE_2:
+			case SWF_TAG_DEFINE_BITS: case SWF_TAG_DEFINE_BITS_JPEG2: case SWF_TAG_DEFINE_BITS_JPEG3: case SWF_TAG_DEFINE_BITS_JPEG4:
+			case SWF_TAG_DEFINE_BITS_LOSSLESS: case SWF_TAG_DEFINE_BITS_LOSSLESS2:
+			case SWF_TAG_DEFINE_TEXT: case SWF_TAG_DEFINE_TEXT_2: case SWF_TAG_DEFINE_EDIT_TEXT:
+			case SWF_TAG_DEFINE_FONT: case SWF_TAG_DEFINE_FONT_2: case SWF_TAG_DEFINE_FONT_3:
+			case SWF_TAG_DEFINE_BUTTON: case SWF_TAG_DEFINE_BUTTON_2: case SWF_TAG_DEFINE_SPRITE:
+			case SWF_TAG_DEFINE_SOUND: case SWF_TAG_DEFINE_VIDEO_STREAM:
+			case 87: case 91:   // DefineBinaryData, DefineFont4
+				return true;
+			default:
+				return false;
+		}
+	}
+
 	void SWF::interpretTag(Context& context, SWFTag& tag)
 	{
 		if (another_frame && tag.code != SWF_TAG_END_TAG)
@@ -1755,6 +1775,14 @@ namespace SWFRecomp
 			next_frame_i += 1;
 
 			another_frame = false;
+		}
+
+		// An id that is taken keeps its first definition, whatever the kinds of
+		// the two (Flash Player 32, regression/avm1_taken_ids, avm2_taken_ids).
+		if (definesCharacter(tag.code) && tag.length >= 2)
+		{
+			const u16 id = (u16) ((u8) cur_pos[0] | ((u8) cur_pos[1] << 8));
+			if (!taken_ids.insert(id).second) return;
 		}
 
 		switch (tag.code)
@@ -3644,7 +3672,6 @@ namespace SWFRecomp
 			case SWF_TAG_DEFINE_TEXT:
 			case SWF_TAG_DEFINE_TEXT_2:
 			{
-				char* const text_tag_end = cur_pos + tag.length;
 				bool text_has_alpha = (tag.code == SWF_TAG_DEFINE_TEXT_2);
 
 				tag.clearFields();
@@ -3656,14 +3683,8 @@ namespace SWFRecomp
 
 				u16 char_id = (u16) tag.fields[0].value;
 
-				// Register text char_id for place-before-define tracking. An id that
-				// is taken keeps its first definition (Flash Player 32: a text with
-				// the id of a font is not there, regression/avm1_text_cxform_*).
-				if (!defined_chars.insert(char_id).second)
-				{
-					cur_pos = text_tag_end;
-					break;
-				}
+				// Register text char_id for place-before-define tracking.
+				defined_chars.insert(char_id);
 
 				tag.clearFields();
 				tag.setFieldCount(5);

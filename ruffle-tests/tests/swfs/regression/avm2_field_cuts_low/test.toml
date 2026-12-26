@@ -1,0 +1,18 @@
+# Golden: Flash Player 32 (Linux, session 34): clipbox_a2_v13_low.png of w3-text-edges. Rows and columns: _lib/text_edges.py.
+# What the budgets hold past 20 levels (channels): rows 2, 4 and 8, the edges of "advanced" letters that overlap; row 5, turned border lines.
+num_ticks = 2
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 18960
+
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 5790
+
+[[image_comparisons.output.checks]]
+tolerance = 20
+max_outliers = 4740
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }

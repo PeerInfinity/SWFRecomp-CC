@@ -1,0 +1,18 @@
+# Golden: Flash Player 32 (Linux, session 34): static_a2_v13_f1_high.png of w3-text-edges. Rows and columns: _lib/text_edges.py.
+# What the budgets hold past 20 levels (channels): as avm1_text_bounds_low.
+num_ticks = 2
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 14060
+
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 2760
+
+[[image_comparisons.output.checks]]
+tolerance = 20
+max_outliers = 540
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

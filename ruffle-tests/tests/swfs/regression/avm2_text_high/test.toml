@@ -4,7 +4,7 @@ num_ticks = 2
 # a few px of the one "advanced" field (s33 w7-align-zones).
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 45
+max_outliers = 36
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

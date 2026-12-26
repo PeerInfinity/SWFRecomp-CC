@@ -78,6 +78,7 @@ struct MovieClip {
 	u32 dynamic_xform_slot;
 	u8 as_set_flags;       // Bitmask: bit 0 = _x set by AS, bit 1 = _y set by AS
 	int ng_textfield_idx;  // index into ng_textfields, or -1 if not a textfield
+	float tf_auto_dx;      // px an autoSize of center or right has moved a field; its place in the timeline does not know
 	// Cached skew (radians), preserved across _xscale/_yscale/_rotation setters (Ruffle parity).
 	// Decomposed from any direct `transform.matrix =` assignment or timeline PlaceObject2 matrix.
 	// 0 for the common rotation-only case.
@@ -1128,6 +1129,7 @@ typedef struct TextFieldRenderInfo {
 	int device_font;
 	float m_a, m_b, m_c, m_d;
 	float m_tx, m_ty;
+	void* mc;             // the field's MovieClip, or NULL
 } TextFieldRenderInfo;
 
 // Get text field count and info for rendering. Returns count of text fields.
@@ -1251,6 +1253,9 @@ typedef struct TextFieldGlyphInfo {
     // The _alpha of the field and of its parents, 0 .. 1, but for what the composite of a group applies.
     // Embedded fonts only (tag.c): Flash Player 32, regression/avm1_advanced_text.
     float alpha;
+    int in_bitmap;   // the field or a parent is cached as a bitmap or filtered
+    int is_input;    // editable
+    int auto_size;   // autoSize is not "none": the text always fits
 } TextFieldGlyphInfo;
 
 typedef void (*TextFieldGlyphCallback)(const TextFieldGlyphInfo* info, void* user_data);

@@ -70,8 +70,7 @@ int avm2_cpu_raster_glyphs(uint32_t* buf, int W, int H, const float (*path)[3], 
 void avm2_cpu_raster_set_radial_cut(int on);
 
 // The clip of a field drawn at w: `field` = {x0, y0, x1, y1} in its own twips. Upright,
-// it is the whole px box: at LOW the px whose centre is inside, at HIGH all it touches
-// (render_webgpu_high_text_clip). 1 = turned: box is the whole target, and the glyphs
+// it is a box of whole px (text_clip_edge in text_clip.h). 1 = turned: box is the whole target, and the glyphs
 // are painted into a clear layer that avm2_cpu_raster_text_layer puts onto buf, px by px.
 int avm2_cpu_raster_text_box(const double w[6], const double field[4], int W, int H, int box[4]);
 void avm2_cpu_raster_text_layer(uint32_t* buf, const uint32_t* layer, int W, int H, const double w[6], const double field[4]);

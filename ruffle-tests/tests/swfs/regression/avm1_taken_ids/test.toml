@@ -1,0 +1,8 @@
+# Golden: Flash Player 32 (Linux, session 34): dup_a1_v8.png of w3-text-edges. Rows and columns: _lib/text_edges.py.
+num_ticks = 3
+
+[image_comparisons.output]
+tolerance = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

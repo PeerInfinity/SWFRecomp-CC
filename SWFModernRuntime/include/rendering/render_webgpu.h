@@ -488,7 +488,7 @@ int render_webgpu_cab_group(WebGPURenderContext* context, int layer);
 void render_webgpu_cab_blended(WebGPURenderContext* context);
 // A text field's border as Flash strokes it: p = the 4 corners of its box in twips.
 void render_webgpu_draw_border(WebGPURenderContext* context, const float p[8], float r, float g, float b, float a, u32 transform_id, u32 cxform_id);
-void render_webgpu_high_text_clip(const WebGPURenderContext* context, double scale, double t, float* v, float* size);
+void render_webgpu_text_clip(const WebGPURenderContext* context, double scale, double t, double origin, float* v, float* size);
 void render_webgpu_hq_cached(int add);
 void render_webgpu_hq_filtered(void);
 // +1: what is drawn from here on goes into a bitmap of its own, -1: back to the one around it.

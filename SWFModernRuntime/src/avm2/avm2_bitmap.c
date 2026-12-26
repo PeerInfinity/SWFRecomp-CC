@@ -55,6 +55,7 @@
 #include <perlin_noise.h>
 #include <pixel_dissolve.h>
 #include "../../include/stroke_snap.h"   // HIGH_SCAN
+#include "../../include/rendering/text_clip.h"
 #include "../../include/rendering/root_version.h"
 #endif
 
@@ -1977,7 +1978,7 @@ static Avm2Value bd_color_transform(Avm2Activation* act)
 // twips, plus the local mask rect).
 uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
                                       Avm2GlyphPlacement** out,
-                                      int32_t out_clip[4]);
+                                      int32_t out_clip[5]);
 // avm2_text.c: static-text (DefineText/2) glyph collection — resolves the
 // recompiler's baked placements (avm2_generated_static_glyphs) to fonts.
 uint32_t avm2_statictext_collect_glyphs(Avm2Context* ctx,
@@ -2303,7 +2304,7 @@ static void text_raster_core(Avm2Context* ctx, uint32_t* buf, int W, int H,
                              int blend_mode, double node_alpha)
 {
 	Avm2GlyphPlacement* gl = NULL;
-	int32_t clip[4];
+	int32_t clip[5];
 	uint32_t n = avm2_edittext_collect_glyphs(ctx, tf_obj, &gl, clip);
 	if (n == 0)
 	{
@@ -2314,13 +2315,8 @@ static void text_raster_core(Avm2Context* ctx, uint32_t* buf, int W, int H,
 	struct Avm2EditTextExt* et = ext != NULL ? ext->edittext : NULL;
 	// Flash scans embedded text only.
 	const BdTextScan scan = { avm2_text_advanced(et), 1, NULL, 0 };
-	if (clip[2] < 0)   // narrower than its two gutters
-	{
-		clip[0] += clip[2];
-		clip[2] = -clip[2];
-	}
-	text_paint(ctx, buf, W, H, transparent, et != NULL && !avm2_text_is_device_font(et) ? &scan : NULL, gl, n, clip,
-	           ma, mb, mc, md, mtx, mty, has_cxform,
+	text_paint(ctx, buf, W, H, transparent, et != NULL && !avm2_text_is_device_font(et) ? &scan : NULL, gl, n,
+	           clip[4] != TEXT_CLIP_NONE ? clip : NULL, ma, mb, mc, md, mtx, mty, has_cxform,
 	           rm, gm, bmul, am, ro, go, bo, ao, blend_mode, node_alpha);
 	heap_free(ctx->app, gl);
 }

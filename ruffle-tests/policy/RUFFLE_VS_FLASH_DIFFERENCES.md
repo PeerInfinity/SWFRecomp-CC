@@ -2789,7 +2789,7 @@ This corrects two points of the entry on alignment zones above ("12 or less"; th
 - **The place of the text object** goes to a whole pixel first. At HIGH a half goes up in a movie of version 10 or more and in AVM2, to the even pixel in versions 8 and 9. At LOW it goes to the even pixel, .45 px goes down.
 - **Half a pixel further right and up** is version 8 (and presumably less), not "12 or less". Versions 10 to 13 and AVM2 give equal pictures.
 - **Fonts with the same outlines** use the alignment zones of the one that is drawn first, whatever their names and the order of their definitions. The weight is each font's own. What else than equal outlines would do is open.
-- **The field's lower edge:** "advanced" text is cut 3 px below it, not at it. The other edges were not measured.
+- **The field's lower edge:** "advanced" text is cut 3 px below it, not at it. All four edges are the same (`regression/avm1_field_edges_*`).
 - **`avm2/sprite_with_frames`:** the golden shows HIGH edges and a text rounded as at HIGH, while the test asks for LOW. FP32 at LOW puts that text one pixel elsewhere.
 - **Evidence (FP32, Linux; the movie played as the root):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/pre-launch-oracles/text_ties/`; for LOW `session30-fanout-reports/pre-launch-oracles/sprite_with_frames/lnx.low.png` and `session27-fanout-reports/golden-provenance/` (`acid-text`, `acid-chars`). Rows: `regression/avm1_text_ties_v9`, `avm1_text_ties_v10`, `avm2_text_ties`, `avm1_text_same_fonts`, `avm2_text_same_fonts`, `avm2_text_clip`.
 - **Not matched:** the first glyph of `from_shumway/acid/acid-text-x` (100 px, "pixel") stands on a third of a pixel, not on a whole one.
@@ -2814,4 +2814,20 @@ Flash Player 32's behaviour, from captures. Ruffle was not run on any of this; w
 - **In a cached clip that is in no blend mode** the formula holds over the clear part everywhere, and the child sees that bitmap alone, not the stage.
 - **Open:** in a MULTIPLY group that is itself in a LAYER, a child in ALPHA or ERASE leaves its own colour where the group was clear.
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-2-captures/w2-group-alpha/`. Rows: `regression/avm{1,2}_child_alpha_*`, `avm{1,2}_child_places_*`, `avm{1,2}_empty_layer_*`, `avm{1,2}_child_rest_*`.
+- **Decision:** match Flash.
+
+## s34 Where text is cut, and ids defined twice (s34 `w3-text-edges`, 2026-12-26)
+
+Flash Player 32's behaviour, from captures. Ruffle was not run on any of this; what it does here is unverified.
+
+- **A field does not cut its letters.** They run over the border and past it, on every side. Only a line wider than the field (left margin, indent and advances against the width less 4 px; never with word wrap or `autoSize`) is cut, 2 px inside the field on all four sides.
+  Device text is cut there at any width (`visual/fonts/font_lookup_as3`, left side; the others are not measured).
+- **"Advanced" text** is cut 3 px outside the field on all sides. Below SWF 8 the setting is ignored.
+- **A field that is cached or filtered**, or in a clip that is, is cut on the screen at its box and 1 px.
+- **A line that does not fit whole** is left out, but for the first one shown. A field under 4 px wide or high shows no letters.
+- **At HIGH the cut may fall inside a pixel.** At LOW it goes to whole pixels, and so does the box of a field that cuts.
+- **Static text is not cut by the bounds of its tag**, unless the text object itself is cached or filtered (at the bounds, in whole pixels) or "advanced" (3 px outside).
+- **The first definition of an id counts**, for every pair of kinds and also when the second comes in a later frame.
+- **Letters outside all bounds of what changed** may be missing in Flash, because it repaints only that part. Not modelled.
+- **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-3-captures/w3-text-edges/`. Rows: `regression/avm{1,2}_field_edges_*`, `avm{1,2}_field_cuts_*`, `avm{1,2}_text_bounds_*`, `avm{1,2}_taken_ids`.
 - **Decision:** match Flash.

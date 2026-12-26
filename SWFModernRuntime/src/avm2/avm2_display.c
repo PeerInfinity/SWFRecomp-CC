@@ -21573,6 +21573,7 @@ int avm2_draw_turned(Avm2Context* ctx, Avm2Object* obj, int own, const double wo
 
 #include <morph_lerp.h>
 #include <renderer.h>
+#include <rendering/text_clip.h>
 #include <rendering/device_freetype.h>
 #include <rendering/font_ramps.h>
 #include <libswf/swf.h>
@@ -22166,7 +22167,7 @@ static void avm2_render_graphics(Avm2Context* ctx, Avm2Object* obj,
 // avm2_text.c: layout-engine glyph collection (field-local twips placements).
 uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
                                       Avm2GlyphPlacement** out,
-                                      int32_t out_clip[4]);
+                                      int32_t out_clip[5]);
 float avm2_edittext_device_layout_sx(Avm2Context* ctx, Avm2Object* tf_obj,
                                      int32_t* out_off_x);
 uint32_t avm2_textline_collect_glyphs(Avm2Context* ctx, Avm2Object* line, Avm2GlyphPlacement** out);
@@ -22429,7 +22430,8 @@ static uint32_t avm2_textbox_cx_rgb(uint32_t rgb)
 	return out;
 }
 
-static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world)
+// whole: at LOW, a size in whole px (text_clip.h)
+static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world, int whole)
 {
 	const double alpha = avm2_textbox_level(255, 3) / 255.0;
 	int32_t bb[4];
@@ -22520,7 +22522,13 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world)
 #if MSAA_SAMPLES == 1
 	btx = tw_round_to_device_px(btx);
 	bty = tw_round_to_device_px(bty);
+	if (whole)
+	{
+		ba = flash_text_place(ba * 20.0 / dtw, 0) * dtw / 20.0;
+		bd = flash_text_place(bd * 20.0 / dtw, 0) * dtw / 20.0;
+	}
 #else
+	(void) whole;
 	int x_snap = fabs(bcm) < 0.001 || fabs(bd) < 0.001;
 	int y_snap = fabs(ba) < 0.001 || fabs(bbm) < 0.001;
 	// Ruffle snaps `matrix.tx + Twips::new(2)` in DEVICE twips and rounds the
@@ -22587,22 +22595,8 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world)
 		// corner, i.e. unchanged from before.
 		double bx = btx, by = bty, bw = ba * 20.0, bh = bd * 20.0;
 #if MSAA_SAMPLES == 1
-		// ...and the "fractional extent" reading above is BACKWARDS. Measured
-		// off four quality = "low" goldens, writing f = frac(by + bh) in device
-		// pixels (each row is "does the BR corner pixel carry ink"):
-		//   text/auto_size/height  250 x 204    at (25,25)   f = 0    MISSING
-		//   text/auto_size/return   75 x 103    at (25,25)   f = 0    MISSING
-		//   text/auto_size/return   75 x  29.25 at (375,25)  f = 0.25 PRESENT
-		//   text/auto_size/width   210 x  77.75 at (30,30)   f = 0.75 MISSING
-		// so the corner survives only for f in (0, 0.5) — it is NOT "whenever
-		// the extent is fractional". That matches the hardware line rule at the
-		// shared BR vertex: the right edge's segment ENDS inside that pixel
-		// without leaving its diamond, so the pixel is inked only when the
-		// bottom edge's segment leaves the diamond on its way left, i.e. only
-		// when the bottom edge passes strictly BELOW the pixel centre.
-		double bry_px = (by + bh) / dtw;
-		double bry_frac = bry_px - floor(bry_px);
-		int corner_missing = !(bry_frac > 1e-6 && bry_frac < 0.5 - 1e-6);
+		// Flash inks the shared corner at every place and size (regression/avm2_field_edges_low).
+		const int corner_missing = 0;
 		// Aliased: a pixel is all or nothing, so the present corner is full.
 		double corner_ext = dtw;
 #else
@@ -23093,47 +23087,49 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 
 	// Box first (Ruffle draws it before pushing the glyph mask), then the
 	// selection background, then the glyphs (render_text:1119-1126).
+	Avm2GlyphPlacement* gl = NULL;
+	int32_t clip[5] = { 0, 0, 0, 0, 0 };
+	uint32_t n = avm2_edittext_collect_glyphs(ctx, obj, &gl, clip);
+	if (n > 0 && !avm2_text_is_device_font(ext->edittext) && (clip[4] == TEXT_CLIP_NONE || clip[4] == TEXT_CLIP_ADVANCED))
+		for (Avm2Object* o = obj; o != NULL;)
+		{
+			const Avm2DisplayObjectExt* oe = avm2_display_ext_of(ctx, o);
+			if (oe == NULL) break;
+			if (avm2_is_bitmap_cached(o, oe)) { clip[4] = TEXT_CLIP_BITMAP; break; }
+			o = oe->parent;
+		}
+	Mat box = *world;
+	int whole = 0;
+#if MSAA_SAMPLES == 1
+	// Flash draws a field with clipped letters on whole px, with its box (text_clip.h).
+	int32_t bb[4];
+	uint32_t bflags = 0, bbg = 0, bbc = 0;
+	if (n > 0 && (clip[4] == TEXT_CLIP_VIEW || clip[4] == TEXT_CLIP_ADVANCED) && !avm2_text_is_device_font(ext->edittext)
+	    && world->b == 0 && world->c == 0 && world->a > 0 && world->d > 0 && avm2_text_box_info(ext->edittext, bb, &bflags, &bbg, &bbc))
+	{
+		const double dtw = avm2_text_device_twip();
+		const double x = world->a * bb[0] + world->tx, y = world->d * bb[1] + world->ty;
+		box.tx += flash_text_place(x / dtw, 1) * dtw - x;
+		box.ty += flash_text_place(y / dtw, 1) * dtw - y;
+		whole = 1;
+	}
+#endif
 	renderer_text_paint(context, 1);
-	avm2_render_textbox(ext->edittext, world);
+	avm2_render_textbox(ext->edittext, &box, whole);
 	renderer_text_paint(context, 0);
 
 	int32_t* sel = NULL;
 	uint32_t sel_color = 0;
 	uint32_t sn = avm2_edittext_collect_selection(ctx, obj, &sel, &sel_color);
-	Avm2GlyphPlacement* gl = NULL;
-	int32_t clip[4] = { 0, 0, 0, 0 };
-	uint32_t n = avm2_edittext_collect_glyphs(ctx, obj, &gl, clip);
 	int32_t* ul = NULL;
 	uint32_t un = avm2_edittext_collect_underlines(ctx, obj, &ul);
 	if (sn > 0 || n > 0 || un > 0)
 	{
 		uint32_t xid = 0, cxid = 0;
 		avm2_text_slots(world, alpha, &xid, &cxid);
-		// Field clipping mask (stencil): gutter-inset horizontally, full height
-		// vertically. Ruffle's EditText::render_self pushes exactly this mask
-		// (bounds.grow_x(-GUTTER)) around the layout and pops it afterwards, and
-		// the AVM1 twin has always honoured it (tag.c
-		// textfield_glyph_render_cb). The AVM2 path COLLECTED the rect and threw
-		// it away, so anything the layout put past the field's right edge or
-		// below its bottom edge was painted anyway — text/auto_size/return draws
-		// four whole runs of text outside its fields that the golden does not
-		// have. The rect comes back in FIELD-LOCAL twips, the same space the
-		// glyph placements use, so it rides the same transform slot; the box and
-		// border were already drawn ABOVE, outside the mask, which is also the
-		// order Ruffle uses.
-		// s25 w1-pixel-text: a field narrower than 2*GUTTER makes Ruffle's
-		// bounds.grow_x(-GUTTER) an INVERTED rect (x_min > x_max; grow_x does
-		// not normalise), and create_box_from_rectangle draws it reflected, so
-		// the mask covers [x_max, x_min]. A zero-width mask shows nothing.
-		// The old `clip[2] > 0` test dropped the mask for both and drew the
-		// glyphs unclipped (visual/edittext/edittext_gutter widths 0..3).
-		if (clip[2] < 0)
-		{
-			clip[0] += clip[2];
-			clip[2] = -clip[2];
-		}
-		int clip_empty = (n > 0 && (clip[2] == 0 || clip[3] <= 0));
-		int has_clip = (n > 0 && clip[2] > 0 && clip[3] > 0);
+		// The box and border were drawn above, outside the clip (text_clip.h). It
+		// is in field-local twips, like the placements of the glyphs.
+		int has_clip = n > 0 && clip[4] != TEXT_CLIP_NONE;
 #if defined(USE_WEBGPU)
 		// ...but never while some OUTER clip is already active. Each mask owns
 		// its own stencil reference, so writing the field rect on top of a live
@@ -23150,16 +23146,28 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 		if (has_clip)
 		{
 			float cx = (float) clip[0], cy = (float) clip[1], cw = (float) clip[2], ch = (float) clip[3];
-			if (world->b == 0 && world->c == 0 && !avm2_text_is_device_font(ext->edittext))
+			uint32_t clip_xid = xid;
+			int32_t fb[4] = { 0, 0, 0, 0 };
+			uint32_t ff = 0, f1 = 0, f2 = 0;
+			avm2_text_box_info(ext->edittext, fb, &ff, &f1, &f2);
+			if (clip[4] == TEXT_CLIP_BITMAP)
 			{
-				renderer_high_text_clip(context, world->a, world->tx, &cx, &cw);
-				renderer_high_text_clip(context, world->d, world->ty, &cy, &ch);
-				if (avm2_text_advanced(ext->edittext) != 0 && world->d > 0)   // 3 px more: textfield_glyph_render_cb (tag.c)
-					ch += 60.0f / (float) world->d;
+				const double w[6] = { world->a, world->b, world->c, world->d, world->tx, world->ty };
+				float b[4];
+				text_clip_bitmap(w, fb, avm2_text_device_twip(), MSAA_SAMPLES > 1, 0, b);
+				cx = b[0]; cy = b[1]; cw = b[2] - b[0]; ch = b[3] - b[1];
+				clip_xid = 0;
+			}
+			else if (world->b == 0 && world->c == 0 && !avm2_text_is_device_font(ext->edittext))
+			{
+				renderer_text_clip(context, world->a, world->tx, fb[0], &cx, &cw);
+				renderer_text_clip(context, world->d, world->ty, fb[1], &cy, &ch);
 			}
 			renderer_begin_clip_mask(context);
+			const float path[5][3] = { { 5, cx, cy }, { 2, cx + cw, cy }, { 2, cx + cw, cy + ch }, { 2, cx, cy + ch }, { 2, cx, cy } };
+			renderer_lowq_fill_path(context, path, 5, 0, 6);
 			renderer_draw_rect(context, cx, cy, cw, ch,
-			                   1.0f, 1.0f, 1.0f, 1.0f, xid, 0);
+			                   1.0f, 1.0f, 1.0f, 1.0f, clip_xid, 0);
 			renderer_end_clip_mask(context);
 		}
 		// HIGH: the selection boxes and the field's letters are one shape.
@@ -23205,9 +23213,9 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 		g_avm2_glyph_adv = avm2_text_advanced(ext->edittext);
 		g_avm2_glyph_field = 1;
 #endif
-		const int device_ft = !clip_empty && avm2_text_is_device_font(ext->edittext)
+		const int device_ft = avm2_text_is_device_font(ext->edittext)
 		                      && avm2_render_device_ft(gl, n, &gworld, cxid);
-		if (!clip_empty && !device_ft)
+		if (!device_ft)
 			avm2_render_glyphs(ctx, gl, n, gxid, cxid);
 		if (one_shape) renderer_hq_group(context, 0);
 #ifdef LOWQ_RAW_PATH
@@ -23274,9 +23282,31 @@ static void avm2_render_statictext(Avm2Context* ctx, Avm2Object* obj,
 	g_avm2_glyph_low = edge_scan_on();
 	g_avm2_glyph_adv = st->aa_advanced != 0 ? textAdvancedCode((int) st->aa_advanced - 1, st->thickness, st->sharpness) : 0;
 #endif
+	// What cuts it (text_clip.h).
+	const Avm2CharInfo* ci = char_info(ext->char_id);
+	const int bitmap = avm2_is_bitmap_cached(obj, ext) && ci != NULL && ci->xmax > ci->xmin && ci->ymax > ci->ymin;
+	const int cut = ci != NULL && (bitmap || st->aa_advanced != 0);
+	uint32_t clip_saved = 0;
+	if (cut)
+	{
+		const double w[6] = { world->a, world->b, world->c, world->d, world->tx, world->ty };
+		const int box[4] = { ci->xmin, ci->ymin, ci->xmax - ci->xmin, ci->ymax - ci->ymin };
+		float r[4] = { (float) (ci->xmin - TEXT_CLIP_ADVANCED_MARGIN), (float) (ci->ymin - TEXT_CLIP_ADVANCED_MARGIN),
+		               (float) (ci->xmax + TEXT_CLIP_ADVANCED_MARGIN), (float) (ci->ymax + TEXT_CLIP_ADVANCED_MARGIN) };
+		uint32_t rxid = 0, rcxid = 0;
+		if (bitmap) text_clip_static_bitmap(w, box, avm2_text_device_twip(), MSAA_SAMPLES > 1, 0, r);
+		else avm2_text_slots(world, 1.0, &rxid, &rcxid);
+		clip_saved = renderer_clip_ref(context);
+		renderer_begin_clip_mask(context);
+		const float path[5][3] = { { 5, r[0], r[1] }, { 2, r[2], r[1] }, { 2, r[2], r[3] }, { 2, r[0], r[3] }, { 2, r[0], r[1] } };
+		renderer_lowq_fill_path(context, path, 5, 0, 6);
+		renderer_draw_rect(context, r[0], r[1], r[2] - r[0], r[3] - r[1], 1.0f, 1.0f, 1.0f, 1.0f, rxid, 0);
+		renderer_end_clip_mask(context);
+	}
 	renderer_hq_group(context, 1);
 	avm2_render_glyphs(ctx, gl, n, xid, cxid);
 	renderer_hq_group(context, 0);
+	if (cut) renderer_restore_clip(context, clip_saved);
 #ifdef LOWQ_RAW_PATH
 	g_avm2_glyph_origin = NULL;
 	g_avm2_glyph_low = 0;

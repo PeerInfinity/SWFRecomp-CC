@@ -11,6 +11,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include <rendering/text_clip.h>
 #include <rendering/device_freetype.h>
 #include <avm2/cff_raster.h>
 #include <avm2/avm2_value.h>
@@ -4660,8 +4661,10 @@ static int64_t et_first_clipped_line(Avm2Context* ctx, Avm2EditTextExt* et);
 // Flash paints no line that only partly fits the field's height, the top one
 // aside: bottomScrollV's lines (text/auto_size/return, FP32 LOW: the third line
 // of a 75 px field, 1 px too tall, is missing).
-static int et_line_painted(const Avm2EditTextExt* et, const LLine* line, int64_t first_clipped)
+static int et_line_painted(const Avm2EditTextExt* et, const LLine* line, int64_t first_clipped, int32_t vscroll)
 {
+	if (line->y < vscroll) return 0;   // a negative leading put it above the first line shown
+	if ((int32_t) line->index < et->scroll - 1) return 0;   // scrolled away: no clip hides it
 	return first_clipped < 0 || (int64_t) line->index < first_clipped || (int32_t) line->index < et->scroll;
 }
 
@@ -4696,7 +4699,7 @@ uint32_t avm2_edittext_collect_underlines(Avm2Context* ctx, Avm2Object* tf_obj,
 	for (uint32_t li = 0; li < l->line_count; li++)
 	{
 		LLine* line = &l->lines[li];
-		if (!et_line_painted(et, line, first_clipped)) continue;
+		if (!et_line_painted(et, line, first_clipped, vscroll)) continue;
 		for (uint32_t bi = 0; bi < line->box_count; bi++)
 		{
 			LBox* b = &line->boxes[bi];
@@ -4754,9 +4757,50 @@ float avm2_edittext_device_layout_sx(Avm2Context* ctx, Avm2Object* tf_obj,
 // owned by the caller (heap_free it when done). Callers must check each
 // placement's font->glyph_pts for outline availability (the device
 // fallback has none).
+int avm2_text_advanced(Avm2EditTextExt* et);
+
+// The twips the advances of a box lost by being cut to whole ones.
+static double box_dropped_twips(const uint16_t* units, uint32_t len, const LBox* b)
+{
+	const Avm2FontData* fd = b->font.data;
+	if (fd == NULL || fd->advances == NULL || fd->em_square == 0) return 0.0;
+	const double scale = (double) twips_from_px(b->size_px) / fd->em_square;
+	double sum = 0.0;
+	uint32_t gi;
+	for (uint32_t i = b->start; i < b->start + b->char_count && i < len; i++)
+		if (glyph_index_of(fd, units[i], &gi)) { const double a = scale * fd->advances[gi]; sum += a - floor(a); }
+	return sum;
+}
+
+// What cuts the letters of a field: x, y, w, h in field-local twips, and a TEXT_CLIP_* kind
+// (text_clip.h).
+static void et_text_clip(const Avm2EditTextExt* et, const LLayout* l, const uint16_t* units, uint32_t len, int32_t clip[5])
+{
+	const int adv = avm2_text_advanced((Avm2EditTextExt*) et) != 0;
+	double wide = 0.0;   // the longest line, its left margin included
+	for (uint32_t i = 0; i < l->line_count && !et->word_wrap; i++)
+	{
+		double dropped = 0.0;   // by the whole-twip advances: "advanced" text counts it
+		for (uint32_t k = 0; k < l->lines[i].box_count; k++)
+		{
+			const LBox* b = &l->lines[i].boxes[k];
+			if (b->is_bullet || b->char_count == 0) continue;
+			if (adv && b->char_end != NULL) dropped += box_dropped_twips(units, len, b);
+			const double end = layout_x_to_local_x(b->x + b->w, et->lay_sx) + dropped;
+			if (end > wide) wide = end;
+		}
+	}
+	clip[0] = et->bounds_x;
+	clip[1] = et->bounds_y;
+	clip[2] = et->bounds_w;
+	clip[3] = et->bounds_h;
+	if (!et->read_only) wide += TEXT_CLIP_INPUT_ROOM;
+	clip[4] = text_clip_place(clip, et->device_font || (et->autosize == 0 && wide > et->bounds_w - 2 * GUTTER + 0.01), adv);
+}
+
 uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
                                       Avm2GlyphPlacement** out,
-                                      int32_t out_clip[4])
+                                      int32_t out_clip[5])
 {
 	Avm2EditTextExt* et = edittext_of(ctx, tf_obj);
 	if (et == NULL || et->text == NULL) return 0;
@@ -4770,13 +4814,14 @@ uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
 	}
 	int32_t off_x = et->bounds_x + GUTTER - twips_from_px(et->hscroll);
 	int32_t off_y = et->bounds_y + GUTTER - vscroll;
-	out_clip[0] = et->bounds_x + GUTTER;
-	out_clip[1] = et->bounds_y;
-	out_clip[2] = et->bounds_w - 2 * GUTTER;
-	out_clip[3] = et->bounds_h;
-
 	uint32_t text_len;
 	uint16_t* units = et_units(ctx, et, &text_len);
+	et_text_clip(et, l, units, text_len, out_clip);
+	if (out_clip[4] == TEXT_CLIP_ALL)
+	{
+		heap_free(ctx->app, units);
+		return 0;
+	}
 
 	// Selected glyphs render in SEL_TEXT (Ruffle render_layout_box:1259-1268 pushes
 	// ColorTransform::IDENTITY over the selected run — "Set text color to white").
@@ -4790,7 +4835,7 @@ uint32_t avm2_edittext_collect_glyphs(Avm2Context* ctx, Avm2Object* tf_obj,
 	for (uint32_t li = 0; li < l->line_count; li++)
 	{
 		LLine* line = &l->lines[li];
-		if (!et_line_painted(et, line, first_clipped)) continue;
+		if (!et_line_painted(et, line, first_clipped, vscroll)) continue;
 		for (uint32_t bi = 0; bi < line->box_count; bi++)
 		{
 			LBox* b = &line->boxes[bi];

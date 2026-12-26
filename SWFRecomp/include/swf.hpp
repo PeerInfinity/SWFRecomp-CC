@@ -448,6 +448,7 @@ namespace SWFRecomp
 		// registration path or do not appear before a referencing Place tag in
 		// our test corpus. See `ruffle-tests/policy/RUFFLE_VS_FLASH_DIFFERENCES.md`.
 		std::set<u16> defined_chars;
+		std::set<u16> taken_ids;   // of every definition tag so far (interpretTag)
 
 		// A character of a button's hit area, under its matrix in button space.
 		struct HitPiece { u16 char_id; u16 ratio; MATRIX matrix; };

@@ -13,6 +13,7 @@
 #include <common.h>
 #include <render_webgpu.h>
 #include <rendering/root_version.h>
+#include <rendering/text_clip.h>
 #include <rendering/font_ramps.h>
 #include <stroke_snap.h>
 #include <flash_color_matrix.h>
@@ -10755,18 +10756,25 @@ int render_webgpu_high_scene(const WebGPURenderContext* ctx)
 #endif
 }
 
-// The clip of a text field at HIGH, one axis: v + size (field twips, placed by
-// scale and t twips) grows to whole pixels, so that it never cuts the pixel in
-// which the last letter ends (Flash Player 32, regression/avm2_text_high).
-void render_webgpu_high_text_clip(const WebGPURenderContext* ctx, double scale, double t, float* v, float* size)
+// The clip of an upright text field, one axis: v + size, in field twips, placed by scale and
+// t twips; origin = where the field starts. At LOW it goes to whole px with the field's box
+// (text_clip.h); at HIGH it stays where it is.
+void render_webgpu_text_clip(const WebGPURenderContext* ctx, double scale, double t, double origin, float* v, float* size)
 {
+#if MSAA_SAMPLES == 1
 	const double z = ctx->stage_scale > 0.0f ? scale * ctx->stage_scale / 20.0 : scale / 20.0;
-	if (!render_webgpu_high_scan(ctx) || !(z > 1e-6) || !(*size > 0.0f)) return;
+	if (!(z > 1e-6) || !(*size > 0.0f)) return;
 	const double o = t * z / scale;
-	const double a = floor(*v * z + o + 1e-3), b = ceil((*v + *size) * z + o - 1e-3);
+	const double at = flash_text_place(origin * z + o, 1);
+	const double a = at + flash_text_place((*v - origin) * z, 0), b = at + flash_text_place((*v + *size - origin) * z, 0);
 	if (!(fabs(a) < 1.0e6) || !(fabs(b) < 1.0e6)) return;
-	*v = (float) ((a - o) / z);
+	// (the scan puts the path's own place on whole px)
+	const double own = flash_place_up() ? floor(o + 0.5) : nearbyint(o);
+	*v = (float) ((a - own) / z);
 	*size = (float) ((b - a) / z);
+#else
+	(void) ctx; (void) scale; (void) t; (void) origin; (void) v; (void) size;
+#endif
 }
 
 void render_webgpu_hq_group(WebGPURenderContext* ctx, int open)

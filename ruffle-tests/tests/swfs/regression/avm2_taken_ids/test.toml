@@ -1,0 +1,18 @@
+# Golden: Flash Player 32 (Linux, session 34): dup_a2_v13.png of w3-text-edges. Rows and columns: _lib/text_edges.py.
+# What the budgets hold past 20 levels (channels): row 7, a bitmap placed as a character: Flash draws nothing for it in AVM2.
+num_ticks = 3
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 1770
+
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 1770
+
+[[image_comparisons.output.checks]]
+tolerance = 20
+max_outliers = 1180
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

@@ -33,6 +33,7 @@
 #include "../../include/gradient_ramp.h"
 #include "../../include/stroke_snap.h"
 #include <rendering/font_ramps.h>
+#include <rendering/text_clip.h>
 #ifdef SWF_AVM2
 #include <avm2/avm2_abc.h>
 #include <zlib.h>
@@ -1072,7 +1073,7 @@ int avm2_cpu_raster_text_box(const double w[6], const double field[4], int W, in
 	for (int i = 0; i < 4; i++)
 	{
 		const double v = (w[i & 1 ? 3 : 0] * field[i] + w[4 + (i & 1)]) / 20.0;
-		const double e = !g_cpu_aa ? ceil(v - 0.5) : i < 2 ? floor(v + 1e-3) : ceil(v - 1e-3);
+		const double e = text_clip_edge(v, i >= 2, g_cpu_aa);
 		box[i] = (int) fmin(fmax(e, 0.0), i & 1 ? H : W);
 	}
 	return 0;

@@ -1,0 +1,18 @@
+# Golden: Flash Player 32 (Linux, session 34): edges_a1_v8_low.png of w3-text-edges. Rows and columns: _lib/text_edges.py.
+# What the budgets hold past 20 levels (channels): row 10, SWF 8 scrolls a line only to the start of a letter; row 21 column 2, a field in a sprite with a glow filter (the sprite's filter leaves the field alone); row 15, bounds at .5 px.
+num_ticks = 2
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 46810
+
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 4240
+
+[[image_comparisons.output.checks]]
+tolerance = 20
+max_outliers = 3850
+
+[player_options]
+with_renderer = { optional = false, quality = "low" }
