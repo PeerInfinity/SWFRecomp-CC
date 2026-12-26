@@ -92,7 +92,15 @@ __attribute__((weak)) float path_data[1][3] = {{0}};
 // ng_ht_path_tab is set once per ng_hitTestShapeChar call from the character's
 // DEFINING movie (ng_record_char_path recorded it); NULL = the main movie's.
 static const float (*ng_ht_path_tab)[3] = NULL;
-#define PD (ng_ht_path_tab != NULL ? ng_ht_path_tab : (const float (*)[3]) path_data)
+#ifdef DYNAMIC_HOST
+// The in-browser recompiler's host: the main movie's table is in the guest, and
+// the `path_data` above stays empty.
+extern const float (*guest_path_data)[3];
+#define MAIN_PATH_DATA (guest_path_data != NULL ? guest_path_data : (const float (*)[3]) path_data)
+#else
+#define MAIN_PATH_DATA ((const float (*)[3]) path_data)
+#endif
+#define PD (ng_ht_path_tab != NULL ? ng_ht_path_tab : MAIN_PATH_DATA)
 
 
 

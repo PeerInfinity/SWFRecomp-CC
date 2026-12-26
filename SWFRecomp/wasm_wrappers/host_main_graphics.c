@@ -181,6 +181,11 @@ EMSCRIPTEN_KEEPALIVE void setFrameLabels(void* data, int count) {
     frame_label_count = (size_t)count;
 }
 
+// The outlines of the shapes, for hit tests (shape_hit_test.c): without them no
+// button and no clip is ever under the mouse.
+const float (*guest_path_data)[3];
+EMSCRIPTEN_KEEPALIVE void setPathData(const float (*t)[3]) { guest_path_data = t; }
+
 // The outlines for the edge scan. A guest compiled before the scan has no
 // such table: guest_loader.js calls this only when the guest exports it.
 GuestScanTables guest_scan;

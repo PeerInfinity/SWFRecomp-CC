@@ -140,6 +140,11 @@ extern u16 __attribute__((weak)) text_char_codes[];
 __attribute__((export_name("get_text_char_codes")))
 void* get_text_char_codes(void) { return (void*)text_char_codes; }
 
+// The shapes' outlines, for the host's hit tests. Weak: not every movie has them.
+extern float __attribute__((weak)) path_data[][3];
+__attribute__((export_name("get_path_data")))
+const void* get_path_data(void) { return path_data; }
+
 #if (HIGH_SCAN + 0)
 // The outlines for the edge scan (host: GuestScanTables in generated_data.h, the
 // same order). Weak: not every movie has all of them.
@@ -147,7 +152,7 @@ extern u32 __attribute__((weak)) stroke_run_count, fill_run_count, morph_run_cou
 extern u32 __attribute__((weak)) stroke_run_data[][5], stroke_centre_data[][2], stroke_run_flags[];
 extern unsigned char __attribute__((weak)) stroke_snap_data[];
 extern u32 __attribute__((weak)) fill_run_data[][6], stroke_path_data[][5], morph_run_data[][9];
-extern float __attribute__((weak)) path_data[][3], glyph_path_data[][3];
+extern float __attribute__((weak)) glyph_path_data[][3];
 extern s32 __attribute__((weak)) morph_paint_data[];
 extern u32 __attribute__((weak)) glyph_low_data[], glyph_path_index[][2];
 __attribute__((export_name("get_scan_tables")))

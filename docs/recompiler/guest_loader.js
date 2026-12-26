@@ -184,6 +184,8 @@ export async function runGuest({ guestBytes, hostDir = "host/", canvas, log = ()
     host._setMorphData(g.get_morph_end_shape_data(), g.get_morph_end_shape_data_size(),
                        g.get_morph_end_color_data(), g.get_morph_end_color_data_size());
     host._setFrameLabels(g.get_frame_label_data(), g.get_frame_label_count());
+    // Outlines for hit tests (buttons, clips under the mouse).
+    if (host._setPathData && g.get_path_data) host._setPathData(g.get_path_data());
     // Outlines for the edge scan ("Accurate"); absent in a build without it.
     if (host._setScanTables && g.get_scan_tables) host._setScanTables(g.get_scan_tables());
     if (avm2) {
