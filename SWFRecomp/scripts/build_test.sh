@@ -178,7 +178,7 @@ if [ "$TARGET" == "wasm" ]; then
 <noscript><meta http-equiv="refresh" content="0;url=${DEMO_REL}"></noscript>
 <script>
 var q = new URLSearchParams(location.search), keep = '';   // the settings of edge_switch.js
-['edges', 'scene', 'blend'].forEach(function(k) { if (q.get(k)) keep += '&' + k + '=' + encodeURIComponent(q.get(k)); });
+['edges', 'scene', 'blend', 'button_events'].forEach(function(k) { if (q.get(k)) keep += '&' + k + '=' + encodeURIComponent(q.get(k)); });
 window.location.replace('${DEMO_REL}' + keep);
 </script>
 </head><body>Redirecting...</body></html>

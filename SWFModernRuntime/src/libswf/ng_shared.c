@@ -3627,3 +3627,81 @@ int ng_childBitmap(u32 slot, u32* nth, const void** tables, const u8** pixels, u
 	}
 }
 
+// ---------------------------------------------------------------------------
+// One mouse event, from its first handler to its last, in the order of Flash
+// (regression/avm1_mouse_*, Flash Player 32). Graded builds feed these from
+// input.json (input_events.c, swf_core.c), a browser build from the queue of the
+// browser's events (swf.c, live_mouse_replay). sx, sy = the place in twips; xm, ym =
+// the same in pixels.
+// ---------------------------------------------------------------------------
+extern void dispatch_clip_event_flag(SWFAppContext*, u32);
+extern void tagMouseRoll(SWFAppContext*, int release, int buttons);
+extern void tagMousePress(SWFAppContext*, int buttons);
+extern int g_mouse_has_moved;
+extern void actionTextFieldDragSelect(SWFAppContext*);
+extern void actionTextFieldDragEnd(SWFAppContext*);
+
+static void mouse_event_at(SWFAppContext* app_context, float sx, float sy, float xm, float ym)
+{
+	app_context->mouse.stage_x = sx;
+	app_context->mouse.stage_y = sy;
+	root_movieclip.xmouse = xm;
+	root_movieclip.ymouse = ym;
+}
+
+void mouseEventMove(SWFAppContext* app_context, float sx, float sy, float xm, float ym)
+{
+	MouseState* ms = &app_context->mouse;
+	const int mouse_actually_moved = sx != ms->stage_x || sy != ms->stage_y;
+	mouse_event_at(app_context, sx, sy, xm, ym);
+	ms->moved = 1;
+	if (ms->button_down) actionTextFieldDragSelect(app_context);
+	dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_MOVE);
+	actionDispatchMouseMove(app_context);
+	// The dragged clip follows only now: the handlers above still find it where
+	// the mouse was before (regression/avm1_mouse_drag, Flash Player 32).
+	g_mouse_has_moved = 1;
+	actionDragTo(ms->stage_x, ms->stage_y);
+	// A move to where the mouse is leaves a hover that came from Tab alone. Else
+	// that hover ends first: its rollOut comes before the rollOver of the mouse.
+	if (mouse_actually_moved || !actionHasVirtualHover()) {
+		if (mouse_actually_moved)
+			actionEndVirtualHoverOnMouse(app_context);
+		// Buttons and clips: rollOut before rollOver
+		tagMouseRoll(app_context, 0, 1);
+	}
+	actionResetHighlightForEvent(0); // 0=mouse_move
+}
+
+void mouseEventDown(SWFAppContext* app_context, float sx, float sy, float xm, float ym)
+{
+	MouseState* ms = &app_context->mouse;
+	ms->button_down = 1;
+	ms->clicked = 1;
+	app_context->keys.toggled[1] ^= 1;   // 1 = VK_LBUTTON
+	mouse_event_at(app_context, sx, sy, xm, ym);
+	dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
+	actionDispatchMouseDown(app_context);
+	actionMouseClickFocus(app_context);  // before the press, so focus events precede onPress
+	tagMousePress(app_context, 1);
+	actionResetHighlightForEvent(1); // 1=left_down
+	actionClearVirtualHover();
+}
+
+void mouseEventUp(SWFAppContext* app_context, float sx, float sy, float xm, float ym)
+{
+	MouseState* ms = &app_context->mouse;
+	// The end of a drag selection is where the button was let go.
+	ms->stage_x = sx;
+	ms->stage_y = sy;
+	ms->button_down = 0;
+	ms->released = 1;
+	actionTextFieldDragEnd(app_context);
+	mouse_event_at(app_context, sx, sy, xm, ym);
+	dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_UP);
+	actionDispatchMouseUp(app_context);
+	// Buttons and clips: what is let go, then what the mouse is on now
+	tagMouseRoll(app_context, 1, 1);
+	actionResetHighlightForEvent(2); // 2=left_up
+	actionClearVirtualHover();
+}

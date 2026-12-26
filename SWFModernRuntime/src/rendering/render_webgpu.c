@@ -2203,12 +2203,21 @@ static void compute_canvas_mouse_pos(const EmscriptenMouseEvent* evt, float* out
 
 // The place on the AVM1 stage, in twips. The buffer's first pixel is the top left of
 // the movie's frame rectangle, which need not be 0,0 (stage_to_ndc holds where it is).
-static void set_stage_mouse(SWFAppContext* app, float px, float py) {
+// kind: 0 a move, 1 the button down, 2 up. The frame loop replays the events between
+// two frames (swf.c); 0 = it does not (an AVM2 movie, SWF_BUTTON_EVENTS=0), and the
+// state is set at once, for the loop to sample.
+extern int liveMouseEvent(int kind, float sx, float sy);
+static void set_stage_mouse(SWFAppContext* app, int kind, float px, float py) {
 	const float* m = app->stage_to_ndc;
 	const float x0 = m != NULL && m[0] != 0.0f ? rintf(-(1.0f + m[12]) / m[0]) : 0.0f;
 	const float y0 = m != NULL && m[5] != 0.0f ? rintf((1.0f - m[13]) / m[5]) : 0.0f;
-	app->mouse.stage_x = px * 20.0f + x0;
-	app->mouse.stage_y = py * 20.0f + y0;
+	const float sx = px * 20.0f + x0, sy = py * 20.0f + y0;
+	if (liveMouseEvent(kind, sx, sy)) return;
+	if (kind == 1) app->mouse.clicked = 1;
+	if (kind == 2) app->mouse.released = 1;
+	if (kind != 0) app->mouse.button_down = kind == 1;
+	app->mouse.stage_x = sx;
+	app->mouse.stage_y = sy;
 }
 
 #ifdef SWF_AVM2
@@ -2226,7 +2235,7 @@ static EM_BOOL on_mouse_move(int type, const EmscriptenMouseEvent* evt, void* ud
 	float px = 0.0f, py = 0.0f;
 	compute_canvas_mouse_pos(evt, &px, &py);
 	if (g_mouse_app_context) {
-		set_stage_mouse(g_mouse_app_context, px, py);
+		set_stage_mouse(g_mouse_app_context, 0, px, py);
 	}
 #ifdef SWF_AVM2
 	avm2_input_inject_mouse(0, px, py, (int) evt->button, 0);
@@ -2239,9 +2248,7 @@ static EM_BOOL on_mouse_down(int type, const EmscriptenMouseEvent* evt, void* ud
 	float px = 0.0f, py = 0.0f;
 	compute_canvas_mouse_pos(evt, &px, &py);
 	if (g_mouse_app_context && evt->button == 0) {
-		g_mouse_app_context->mouse.button_down = 1;
-		g_mouse_app_context->mouse.clicked = 1;
-		set_stage_mouse(g_mouse_app_context, px, py);
+		set_stage_mouse(g_mouse_app_context, 1, px, py);
 	}
 #ifdef SWF_AVM2
 	if (evt->button <= 2) {
@@ -2275,9 +2282,7 @@ static EM_BOOL on_mouse_up(int type, const EmscriptenMouseEvent* evt, void* ud) 
 	float px = 0.0f, py = 0.0f;
 	compute_canvas_mouse_pos(evt, &px, &py);
 	if (g_mouse_app_context && evt->button == 0) {
-		g_mouse_app_context->mouse.button_down = 0;
-		g_mouse_app_context->mouse.released = 1;
-		set_stage_mouse(g_mouse_app_context, px, py);
+		set_stage_mouse(g_mouse_app_context, 2, px, py);
 	}
 #ifdef SWF_AVM2
 	if (evt->button <= 2)

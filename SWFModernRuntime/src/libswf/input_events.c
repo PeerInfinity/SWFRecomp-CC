@@ -31,6 +31,11 @@ extern void tagMousePress(SWFAppContext*, int buttons);
 extern int g_mouse_has_moved;
 extern int  dispatch_button_key_actions(SWFAppContext*, int code);
 
+// ng_shared.c
+extern void mouseEventMove(SWFAppContext*, float sx, float sy, float xm, float ym);
+extern void mouseEventDown(SWFAppContext*, float sx, float sy, float xm, float ym);
+extern void mouseEventUp(SWFAppContext*, float sx, float sy, float xm, float ym);
+
 typedef enum {
     EV_WAIT,
     EV_MOUSE_MOVE,
@@ -161,64 +166,17 @@ void input_events_load(const char* path)
 static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
 {
     MouseState* ms = &app_context->mouse;
+    const float sx = ev->x * 20.0f + FRAME_X_MIN_TWIPS, sy = ev->y * 20.0f + FRAME_Y_MIN_TWIPS;
+    const float xm = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f, ym = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
     switch (ev->type) {
-    case EV_MOUSE_MOVE: {
-        float new_sx = ev->x * 20.0f + FRAME_X_MIN_TWIPS;
-        float new_sy = ev->y * 20.0f + FRAME_Y_MIN_TWIPS;
-        int mouse_actually_moved = (new_sx != ms->stage_x || new_sy != ms->stage_y);
-        ms->stage_x = new_sx;
-        ms->stage_y = new_sy;
-        ms->moved = 1;
-        root_movieclip.xmouse = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f;
-        root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
-        if (ms->button_down) {
-            extern void actionTextFieldDragSelect(SWFAppContext* app_context);
-            actionTextFieldDragSelect(app_context);
-        }
-        dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_MOVE);
-        actionDispatchMouseMove(app_context);
-        // The dragged clip follows only now: the handlers above still find it where
-        // the mouse was before (regression/avm1_mouse_drag, Flash Player 32).
-        g_mouse_has_moved = 1;
-        actionDragTo(ms->stage_x, ms->stage_y);
-        if (mouse_actually_moved || !actionHasVirtualHover()) {
-            if (mouse_actually_moved)
-                actionEndVirtualHoverOnMouse(app_context);
-            // Buttons and clips: rollOut before rollOver
-            tagMouseRoll(app_context, 0, 1);
-        }
-        actionResetHighlightForEvent(0);
+    case EV_MOUSE_MOVE:
+        mouseEventMove(app_context, sx, sy, xm, ym);
         break;
-    }
     case EV_MOUSE_DOWN_LEFT:
-        ms->stage_x = ev->x * 20.0f + FRAME_X_MIN_TWIPS;
-        ms->stage_y = ev->y * 20.0f + FRAME_Y_MIN_TWIPS;
-        ms->button_down = 1;
-        ms->clicked = 1;
-        app_context->keys.toggled[1] ^= 1;
-        root_movieclip.xmouse = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f;
-        root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
-        dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
-        actionDispatchMouseDown(app_context);
-        actionMouseClickFocus(app_context);
-        tagMousePress(app_context, 1);
-        actionResetHighlightForEvent(1);
-        actionClearVirtualHover();
+        mouseEventDown(app_context, sx, sy, xm, ym);
         break;
     case EV_MOUSE_UP_LEFT:
-        ms->stage_x = ev->x * 20.0f + FRAME_X_MIN_TWIPS;
-        ms->stage_y = ev->y * 20.0f + FRAME_Y_MIN_TWIPS;
-        ms->button_down = 0;
-        ms->released = 1;
-        { extern void actionTextFieldDragEnd(SWFAppContext*); actionTextFieldDragEnd(app_context); }
-        root_movieclip.xmouse = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f;
-        root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
-        dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_UP);
-        actionDispatchMouseUp(app_context);
-        // Buttons and clips: what is let go, then what the mouse is on now
-        tagMouseRoll(app_context, 1, 1);
-        actionResetHighlightForEvent(2);
-        actionClearVirtualHover();
+        mouseEventUp(app_context, sx, sy, xm, ym);
         break;
     case EV_MOUSE_DOWN_RIGHT:
         ms->stage_x = ev->x * 20.0f + FRAME_X_MIN_TWIPS;

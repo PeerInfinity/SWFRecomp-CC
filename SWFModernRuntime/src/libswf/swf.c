@@ -558,9 +558,237 @@ static int ng_wrapLeavesStale(void)
 	return 0;
 }
 
+#ifdef __EMSCRIPTEN__
+// ---------------------------------------------------------------------------
+// The browser's mouse events, replayed one by one between two frames
+// ---------------------------------------------------------------------------
+// They arrive while the frame loop sleeps. They are played right after the sleep,
+// before the playhead goes on: that is after the scripts and the picture of frame N
+// and before the scripts of frame N+1, where Flash handles what comes in between two
+// frames, and the slot of input_events_pump_tick in graded builds. Each goes through
+// the functions graded builds use (ng_shared.c), buttons included.
+//
+// SWF_BUTTON_EVENTS (environment), ?button_events= (address, wins):
+//   0  the old way: one look at the mouse a frame, buttons act in tagShowFrame
+//   1  replay (default)
+//   2  replay, and look in every frame at what is under a resting mouse
+#define LIVE_BUTTON_EVENTS_DEFAULT 1
+extern int g_live_button_events;   // tag.c
+#define LIVE_MOUSE_CAP 512
+enum { LIVE_WHEEL = 3 };   // `kind` beside 0 move, 1 down, 2 up; x is the lines
+static struct { int kind; float x, y; } g_live_mouse[LIVE_MOUSE_CAP];
+static unsigned g_live_mouse_head, g_live_mouse_tail;   // ever read, ever written
+static float g_live_mouse_x, g_live_mouse_y;            // the place of the last event queued
+static int g_live_mouse_placed;
+
+EM_JS(int, live_button_events_asked, (void), {
+	try {
+		var v = new URLSearchParams(location.search).get('button_events');
+		return v === '0' || v === '1' || v === '2' ? +v : -1;
+	} catch (e) { return -1; }
+});
+
+static void live_mouse_start(void)
+{
+	const char* env = getenv("SWF_BUTTON_EVENTS");
+	int mode = live_button_events_asked();
+	if (mode < 0) mode = env != NULL && env[0] >= '0' && env[0] <= '2' ? env[0] - '0' : LIVE_BUTTON_EVENTS_DEFAULT;
+	g_live_button_events = mode;
+	g_live_mouse_head = g_live_mouse_tail = 0;
+	g_live_mouse_placed = 0;
+}
+
+static void live_mouse_queue(int kind, float x, float y)
+{
+	const unsigned n = g_live_mouse_tail - g_live_mouse_head;
+	// Far behind (a page that was not drawn): only the last of the moves is kept, so
+	// that there is always room for the button.
+	if (kind == 0 && n >= LIVE_MOUSE_CAP / 2 && g_live_mouse[(g_live_mouse_tail - 1) % LIVE_MOUSE_CAP].kind == 0)
+		g_live_mouse_tail--;
+	else if (n >= LIVE_MOUSE_CAP) return;
+	const unsigned at = g_live_mouse_tail++ % LIVE_MOUSE_CAP;
+	g_live_mouse[at].kind = kind;
+	g_live_mouse[at].x = x;
+	g_live_mouse[at].y = y;
+}
+
+// A mouse callback of render_webgpu.c. 0 = nobody replays, the caller sets the state.
+int liveMouseEvent(int kind, float sx, float sy)
+{
+	if (!g_live_button_events) return 0;
+	// A browser also reports moves that go nowhere, and a press can come at a place
+	// that no move led to.
+	if (!g_live_mouse_placed || sx != g_live_mouse_x || sy != g_live_mouse_y)
+		live_mouse_queue(0, sx, sy);
+	g_live_mouse_placed = 1;
+	g_live_mouse_x = sx;
+	g_live_mouse_y = sy;
+	if (kind != 0) live_mouse_queue(kind, sx, sy);
+	return 1;
+}
+
+static void live_mouse_replay(SWFAppContext* app_context)
+{
+	extern void mouseEventMove(SWFAppContext*, float, float, float, float);
+	extern void mouseEventDown(SWFAppContext*, float, float, float, float);
+	extern void mouseEventUp(SWFAppContext*, float, float, float, float);
+	extern void tagLiveMouseRest(SWFAppContext*);
+	extern void tagLiveMouseCursor(SWFAppContext*);
+	// Flash looks in every frame at what the mouse rests on. A pick is dear in a movie
+	// of many clips, so mode 1 does it only where a click can tell: before a press, and
+	// in the frames after an event, whose handlers can have changed the screen.
+	static int look = 0;
+	const int queued = g_live_mouse_tail != g_live_mouse_head;
+	const int press = queued && g_live_mouse[g_live_mouse_head % LIVE_MOUSE_CAP].kind == 1;
+	const int rest = g_live_button_events == 2 || press || (!queued && look > 0);
+	if (look > 0) look--;
+	if (rest) tagLiveMouseRest(app_context);
+	if (queued) look = 3;
+	while (g_live_mouse_tail != g_live_mouse_head)
+	{
+		const unsigned at = g_live_mouse_head++ % LIVE_MOUSE_CAP;
+		const int kind = g_live_mouse[at].kind;
+		const float x = g_live_mouse[at].x, y = g_live_mouse[at].y;
+		if (kind == LIVE_WHEEL)
+		{
+			extern void actionDispatchMouseWheel(SWFAppContext*, int lines);
+			actionDispatchMouseWheel(app_context, (int) x);
+			continue;
+		}
+		(kind == 0 ? mouseEventMove : kind == 1 ? mouseEventDown : mouseEventUp)
+			(app_context, x, y, x / 20.0f, y / 20.0f);
+		actionFlushDeferredRollEvents(app_context);
+	}
+	if (queued || rest) tagLiveMouseCursor(app_context);
+}
+#else
+enum { g_live_button_events = 0 };
+#endif
+
+// A wrap that leaves clips of later frames behind is finished at the top of the next
+// tick (see its call).
+static void ng_deferWrapPromotion(void)
+{
+	extern int g_force_quit;
+	if (manual_next_frame && !goto_from_action && next_frame < current_frame
+	    && current_frame + 1 == g_frame_count
+	    && !g_force_quit)
+	{
+		if (ng_wrapLeavesStale()) {
+			// DEFERRED BY ONE TICK (see g_pending_natural_wrap_promote).
+			// Setting goto_from_action here made the catch-up loop below
+			// run frame_funcs[0] inside THIS tick, before
+			// capture_tick_after_events / capture_tick_post_frame — so the
+			// movie's last frame was never displayed and every later
+			// capture was one tick early (simple_loop_test rendered with
+			// period 3 where Flash/Ruffle have period 4). The promotion
+			// exists for the survives_rewind *cleanup* semantics, not to
+			// re-execute the frame early, so hand the cleanup to the top
+			// of the next tick and let that tick's own frame_funcs[0] be
+			// the replay. The light wrap path below is suppressed for the
+			// same reason (it would clear the display list the deferred
+			// half still wants to diff against).
+			g_pending_natural_wrap_promote = 1;
+		}
+	}
+}
+
+// The end of a tick: where the playhead goes. `last_tick`: no other tick follows.
+static void ng_advancePlayhead(SWFAppContext* app_context, int last_tick)
+{
+	if (ng_lateRootWrap())
+	{
+		next_frame = 0;
+		manual_next_frame = 1;
+		if (ng_wrapLeavesStale()) g_pending_natural_wrap_promote = 1;
+	}
+	if (manual_next_frame)
+	{
+		// Natural backward wrap (recompiler-emitted at end of last frame
+		// when total frame count > 1): invalidate cached MCs and clear
+		// display entries placed at frames > target so names placed only
+		// at later frames don't bleed into the next loop's frame 0.
+		// Mirrors swf_core.c (line ~1395). Goto-from-action wraps go
+		// through ng_executeGotoCatchUp / the outer catch-up loop above,
+		// which handle their own cleanup. Key test (OFFSCREEN_RENDER):
+		// avm1/default_names — without this, the second-iteration
+		// auto-instance counter is short by the number of stale-depth
+		// modifies that would have been fresh placements. Key
+		// browser-WASM scenario: Snake game-over → menu → restart. The
+		// game-over button's Play() advances the timeline; frame 56
+		// natural-wraps to frame 0; without this cleanup the gameplay
+		// display-list entries (Snake/Food at depths 6/8 plus the
+		// SCORE/LEVEL textfields at 3/4/5) survive into the menu —
+		// "SCORE:" lingers on the title screen and a stale-depth black
+		// square paints over the countdown. After this widened cleanup
+		// the menu re-renders correctly. (A separate clone-rendering
+		// issue may still leave the snake invisible on restart even
+		// after this cleanup — tracked as a follow-up.)
+		// (s31 browser-root-wrap: Snake no longer comes through here. Its
+		// restart goes from frame index 56 straight to 3, a goto, and the
+		// browser log shows no natural wrap.)
+		//
+		// OFFSCREEN_RENDER skip on the last tick of the run: the
+		// wrap-back is preparation for the next tick's frame_0 which
+		// will re-place the cleared entries. If no next tick is going
+		// to run, the cleanup just destroys the display_list and leaves
+		// last_frame captures rendering blank. Key test:
+		// from_shumway/avm1/text-bind. (Per-iteration captures happen
+		// *before* this wrap-back so they're unaffected.) Browser-WASM
+		// runs forever — no "last tick" concern there.
+		int _wrap_is_last_tick = last_tick;
+		// The Phase-4 deferred promotion owns this wrap — it will run the
+		// survives_rewind cleanup at the top of the next tick. Running the
+		// light path here as well would clear the display list a tick
+		// early (the tick's captures already happened, but the deferred
+		// half's modify-vs-replace decisions read the pre-wrap entries).
+		if (g_pending_natural_wrap_promote) _wrap_is_last_tick = 1;
+		if (!goto_from_action && next_frame < current_frame && !_wrap_is_last_tick)
+		{
+			extern void actionInvalidateCachedMovieClip(SWFAppContext*, const char*, int);
+			for (size_t d = 1; d <= max_depth && d < 16384; d++)
+			{
+				if (display_list[d].char_id != 0 &&
+				    display_list[d].placed_at_frame > next_frame &&
+				    display_list[d].instance_name != NULL)
+				{
+					actionInvalidateCachedMovieClip(app_context,
+					    display_list[d].instance_name, (int)d);
+				}
+			}
+			ng_display_clear_after(app_context, next_frame);
+			ng_display_cleanup_unplaced_after(app_context, next_frame);
+			// The upcoming re-run of frame_funcs[next_frame] is a rewind
+			// (loop wrap); arm the flag so tagPlaceObject2 modifies rather
+			// than refuses a Place on a swapDepths-occupied depth.
+			g_loopback_replay_armed = 1;
+		}
+		// Goto/play command set next_frame directly
+		manual_next_frame = 0;
+	}
+	else if (is_playing)
+	{
+		next_frame += 1;
+		// Wrap around when reaching the end. SWFs loop by default in
+		// real playback; but in test mode (OFFSCREEN_RENDER), the
+		// recompiler emits its own natural-wrap as
+		// `manual_next_frame=1; next_frame=0` at the end of the last
+		// frame and pairs it with `quit_swf=1`. Auto-wrapping here on
+		// top of that re-runs frame 0 every tick whenever something
+		// else is keeping the loop alive (a playing child sprite,
+		// pending MCL load, etc.), producing duplicated trace output
+		// — the loadmovie_var_persistence cluster of failures.
+#ifndef OFFSCREEN_RENDER
+		if (next_frame >= g_frame_count)
+			next_frame = 0;
+#endif
+	}
+	// else: stopped — stay on current frame
+}
+
 #if defined(__EMSCRIPTEN__) && !defined(OFFSCREEN_RENDER)
-// The browser's wheel events, kept until the next tick. Each is played on its own
-// through the function graded builds call.
+// The browser's wheel events, played through the function graded builds call: in the
+// queue of the mouse events, or (button_events=0) on their own once a tick.
 #define LIVE_WHEEL_CAP 64
 static int g_live_wheel[LIVE_WHEEL_CAP];
 static int g_live_wheel_count;
@@ -570,7 +798,8 @@ static int g_live_wheel_count;
 int liveWheelEvent(SWFAppContext* app_context, int lines)
 {
 	extern int actionWantsMouseWheel(SWFAppContext*);
-	if (lines != 0)
+	if (lines != 0 && g_live_button_events) live_mouse_queue(LIVE_WHEEL, (float) lines, 0.0f);
+	else if (lines != 0)
 	{
 		if (g_live_wheel_count < LIVE_WHEEL_CAP) g_live_wheel[g_live_wheel_count++] = lines;
 		else g_live_wheel[LIVE_WHEEL_CAP - 1] += lines;
@@ -601,6 +830,7 @@ void tagMain(SWFAppContext* app_context)
 	// fractional rates (e.g. 30 -> 33.333 ms) don't round-drift either.
 	double frame_budget_ms = app_context->fps > 0 ? 1000.0 / (double)app_context->fps : 83.0;
 	double next_due_ms = 0.0;  // 0 = not yet anchored (set on the first frame)
+	live_mouse_start();
 #endif
 
 #ifdef MAX_FRAMES
@@ -908,7 +1138,8 @@ void tagMain(SWFAppContext* app_context)
 		// (last click was duplicated because the final EV_MOUSE_DOWN_LEFT in tick N
 		// set mouse.clicked=1, and tick N+1's top dispatched MouseDown again).
 		{
-			// --- Mouse ---
+			// --- Mouse (one look a frame; SWF_BUTTON_EVENTS=0 and native windows) ---
+			if (!g_live_button_events) {
 			static float prev_stage_x = 0.0f;
 			static float prev_stage_y = 0.0f;
 			static int   prev_mouse_initialized = 0;
@@ -967,6 +1198,7 @@ void tagMain(SWFAppContext* app_context)
 				actionDispatchMouseUp(app_context);          // Mouse listener broadcast
 				tagMouseRoll(app_context, 1, 0);             // release, then what is under the mouse
 				actionResetHighlightForEvent(2);             // 2=left_up
+			}
 			}
 
 #ifdef __EMSCRIPTEN__
@@ -1526,28 +1758,8 @@ void tagMain(SWFAppContext* app_context)
 		// graphics parity gap). The browser takes it too since s31
 		// browser-root-wrap; its slot is right after its own
 		// ng_runPendingRootGoto above, so a root goto has already been consumed.
-		extern int g_force_quit;
-		if (manual_next_frame && !goto_from_action && next_frame < current_frame
-		    && current_frame + 1 == g_frame_count
-		    && !g_force_quit)
-		{
-			if (ng_wrapLeavesStale()) {
-				// DEFERRED BY ONE TICK (see g_pending_natural_wrap_promote).
-				// Setting goto_from_action here made the catch-up loop below
-				// run frame_funcs[0] inside THIS tick, before
-				// capture_tick_after_events / capture_tick_post_frame — so the
-				// movie's last frame was never displayed and every later
-				// capture was one tick early (simple_loop_test rendered with
-				// period 3 where Flash/Ruffle have period 4). The promotion
-				// exists for the survives_rewind *cleanup* semantics, not to
-				// re-execute the frame early, so hand the cleanup to the top
-				// of the next tick and let that tick's own frame_funcs[0] be
-				// the replay. The light wrap path below is suppressed for the
-				// same reason (it would clear the display list the deferred
-				// half still wants to diff against).
-				g_pending_natural_wrap_promote = 1;
-			}
-		}
+		// A browser that replays its mouse events does it after them (the same order).
+		if (!g_live_button_events) ng_deferWrapPromotion();
 #ifdef OFFSCREEN_RENDER  // resumes the block closed above the promotion
 		ng_runPendingRootGoto(app_context);
 #endif  // OFFSCREEN_RENDER -- the load drains and event pumps below run in every swf.c build
@@ -1698,98 +1910,13 @@ void tagMain(SWFAppContext* app_context)
 			ng_promote_attached_playheads();
 		}
 #endif
-		if (ng_lateRootWrap())
-		{
-			next_frame = 0;
-			manual_next_frame = 1;
-			if (ng_wrapLeavesStale()) g_pending_natural_wrap_promote = 1;
-		}
-		if (manual_next_frame)
-		{
-			// Natural backward wrap (recompiler-emitted at end of last frame
-			// when total frame count > 1): invalidate cached MCs and clear
-			// display entries placed at frames > target so names placed only
-			// at later frames don't bleed into the next loop's frame 0.
-			// Mirrors swf_core.c (line ~1395). Goto-from-action wraps go
-			// through ng_executeGotoCatchUp / the outer catch-up loop above,
-			// which handle their own cleanup. Key test (OFFSCREEN_RENDER):
-			// avm1/default_names — without this, the second-iteration
-			// auto-instance counter is short by the number of stale-depth
-			// modifies that would have been fresh placements. Key
-			// browser-WASM scenario: Snake game-over → menu → restart. The
-			// game-over button's Play() advances the timeline; frame 56
-			// natural-wraps to frame 0; without this cleanup the gameplay
-			// display-list entries (Snake/Food at depths 6/8 plus the
-			// SCORE/LEVEL textfields at 3/4/5) survive into the menu —
-			// "SCORE:" lingers on the title screen and a stale-depth black
-			// square paints over the countdown. After this widened cleanup
-			// the menu re-renders correctly. (A separate clone-rendering
-			// issue may still leave the snake invisible on restart even
-			// after this cleanup — tracked as a follow-up.)
-			// (s31 browser-root-wrap: Snake no longer comes through here. Its
-			// restart goes from frame index 56 straight to 3, a goto, and the
-			// browser log shows no natural wrap.)
-			//
-			// OFFSCREEN_RENDER skip on the last tick of the run: the
-			// wrap-back is preparation for the next tick's frame_0 which
-			// will re-place the cleared entries. If no next tick is going
-			// to run, the cleanup just destroys the display_list and leaves
-			// last_frame captures rendering blank. Key test:
-			// from_shumway/avm1/text-bind. (Per-iteration captures happen
-			// *before* this wrap-back so they're unaffected.) Browser-WASM
-			// runs forever — no "last tick" concern there.
 #if defined(OFFSCREEN_RENDER) && defined(MAX_FRAMES)
-			int _wrap_is_last_tick = (tick_count >= max_ticks);
+		const int last_tick = tick_count >= max_ticks;
 #else
-			int _wrap_is_last_tick = 0;
+		const int last_tick = 0;
 #endif
-			// The Phase-4 deferred promotion owns this wrap — it will run the
-			// survives_rewind cleanup at the top of the next tick. Running the
-			// light path here as well would clear the display list a tick
-			// early (the tick's captures already happened, but the deferred
-			// half's modify-vs-replace decisions read the pre-wrap entries).
-			if (g_pending_natural_wrap_promote) _wrap_is_last_tick = 1;
-			if (!goto_from_action && next_frame < current_frame && !_wrap_is_last_tick)
-			{
-				extern void actionInvalidateCachedMovieClip(SWFAppContext*, const char*, int);
-				for (size_t d = 1; d <= max_depth && d < 16384; d++)
-				{
-					if (display_list[d].char_id != 0 &&
-					    display_list[d].placed_at_frame > next_frame &&
-					    display_list[d].instance_name != NULL)
-					{
-						actionInvalidateCachedMovieClip(app_context,
-						    display_list[d].instance_name, (int)d);
-					}
-				}
-				ng_display_clear_after(app_context, next_frame);
-				ng_display_cleanup_unplaced_after(app_context, next_frame);
-				// The upcoming re-run of frame_funcs[next_frame] is a rewind
-				// (loop wrap); arm the flag so tagPlaceObject2 modifies rather
-				// than refuses a Place on a swapDepths-occupied depth.
-				g_loopback_replay_armed = 1;
-			}
-			// Goto/play command set next_frame directly
-			manual_next_frame = 0;
-		}
-		else if (is_playing)
-		{
-			next_frame += 1;
-			// Wrap around when reaching the end. SWFs loop by default in
-			// real playback; but in test mode (OFFSCREEN_RENDER), the
-			// recompiler emits its own natural-wrap as
-			// `manual_next_frame=1; next_frame=0` at the end of the last
-			// frame and pairs it with `quit_swf=1`. Auto-wrapping here on
-			// top of that re-runs frame 0 every tick whenever something
-			// else is keeping the loop alive (a playing child sprite,
-			// pending MCL load, etc.), producing duplicated trace output
-			// — the loadmovie_var_persistence cluster of failures.
-#ifndef OFFSCREEN_RENDER
-			if (next_frame >= g_frame_count)
-				next_frame = 0;
-#endif
-		}
-		// else: stopped — stay on current frame
+		// A browser that replays its mouse events does it after them, below.
+		if (!g_live_button_events) ng_advancePlayhead(app_context, last_tick);
 #ifdef __EMSCRIPTEN__
 		double render_poll_start = emscripten_get_now();
 #endif
@@ -1830,6 +1957,19 @@ void tagMain(SWFAppContext* app_context)
 				// resync so we don't burst a catch-up storm.
 				if (remain_ms < -eff_budget_ms) next_due_ms = now_ms;
 			}
+		}
+		if (g_live_button_events)
+		{
+			// Then what graded builds do between their input pump and the next tick.
+			extern size_t actionActionQueuePending(void);
+			extern void actionFireDeferredRootEnterFrame(SWFAppContext*);
+			live_mouse_replay(app_context);
+			ng_deferWrapPromotion();
+			ng_runPendingRootGoto(app_context);
+			if (actionActionQueuePending() > 0)
+				actionDrainAllInPriorityOrder(app_context);
+			actionFireDeferredRootEnterFrame(app_context);
+			ng_advancePlayhead(app_context, 0);
 		}
 #endif
 		quit_swf |= bad_poll;
@@ -1908,6 +2048,7 @@ frame_loop_exit:
 				if (remain2_ms < -eff_budget2_ms) next_due_ms = now2_ms;
 			}
 		}
+		if (g_live_button_events) live_mouse_replay(app_context);
 #endif
 	}
 #endif

@@ -573,6 +573,11 @@ void ng_executeGotoTagsOnly(SWFAppContext* app_context)
 // Loads a pre-processed event file and delivers events at tick boundaries.
 // ---------------------------------------------------------------------------
 
+// ng_shared.c
+extern void mouseEventMove(SWFAppContext*, float sx, float sy, float xm, float ym);
+extern void mouseEventDown(SWFAppContext*, float sx, float sy, float xm, float ym);
+extern void mouseEventUp(SWFAppContext*, float sx, float sy, float xm, float ym);
+
 typedef enum {
     EV_WAIT,
     EV_MOUSE_MOVE,
@@ -706,86 +711,17 @@ void input_events_load(const char* path)
 static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
 {
     MouseState* ms = &app_context->mouse;
+    const float sx = ev->x * 20.0f + FRAME_X_MIN_TWIPS, sy = ev->y * 20.0f + FRAME_Y_MIN_TWIPS;
+    const float xm = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f, ym = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
     switch (ev->type) {
-    case EV_MOUSE_MOVE: {
-        float new_sx = ev->x * 20.0f + FRAME_X_MIN_TWIPS;
-        float new_sy = ev->y * 20.0f + FRAME_Y_MIN_TWIPS;
-        int mouse_actually_moved = (new_sx != ms->stage_x || new_sy != ms->stage_y);
-        ms->stage_x = new_sx;
-        ms->stage_y = new_sy;
-        ms->moved = 1;
-        root_movieclip.xmouse = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f;
-        root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
-        // Update text field drag selection
-        if (ms->button_down) {
-            extern void actionTextFieldDragSelect(SWFAppContext* app_context);
-            actionTextFieldDragSelect(app_context);
-        }
-        // Dispatch onClipEvent(mouseMove) to all clips
-        dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_MOVE);
-        // Broadcast Mouse.onMouseMove to Mouse listeners
-        actionDispatchMouseMove(app_context);
-        // The dragged clip follows only now: the handlers above still find it where
-        // the mouse was before (regression/avm1_mouse_drag, Flash Player 32).
-        g_mouse_has_moved = 1;
-        actionDragTo(ms->stage_x, ms->stage_y);
-        // Ruffle skips hover re-evaluation when mouse didn't move and
-        // there's a hovered object (skip_mouse_hover = true). Mirror this
-        // by only running button state + roll dispatch when mouse moved,
-        // OR when there is no Tab virtual hover to protect.
-        if (mouse_actually_moved || !actionHasVirtualHover()) {
-            // End Tab virtual hover FIRST — fires rollOut (DoAction+AS2) on
-            // the old Tab-hovered MC before ng_update_button_states fires
-            // rollOver on the new mouse-hovered MC. This gives correct
-            // per-object interleaving: old rollOut completes before new rollOver.
-            if (mouse_actually_moved)
-                actionEndVirtualHoverOnMouse(app_context);
-            // Buttons and clips: rollOut before rollOver
-            tagMouseRoll(app_context, 0, 1);
-        }
-        // Mouse move resets focus highlight (SWF<9 only; SWF9+ only left mouse down resets)
-        actionResetHighlightForEvent(0); // 0=mouse_move
+    case EV_MOUSE_MOVE:
+        mouseEventMove(app_context, sx, sy, xm, ym);
         break;
-    }
     case EV_MOUSE_DOWN_LEFT:
-        ms->stage_x = ev->x * 20.0f + FRAME_X_MIN_TWIPS;
-        ms->stage_y = ev->y * 20.0f + FRAME_Y_MIN_TWIPS;
-        ms->button_down = 1;
-        ms->clicked = 1;
-        // Key code 1 = VK_LBUTTON: toggle on mouse down
-        app_context->keys.toggled[1] ^= 1;
-        root_movieclip.xmouse = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f;
-        root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
-        // Dispatch onClipEvent(mouseDown) to all clips
-        dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
-        // Broadcast Mouse.onMouseDown to Mouse listeners
-        actionDispatchMouseDown(app_context);
-        // Mouse click focus acquisition (before press dispatch so focus traces precede onPress)
-        actionMouseClickFocus(app_context);
-        tagMousePress(app_context, 1);
-        // Left mouse down always resets focus highlight (all SWF versions)
-        actionResetHighlightForEvent(1); // 1=left_down
-        // Clear Tab virtual hover
-        actionClearVirtualHover();
+        mouseEventDown(app_context, sx, sy, xm, ym);
         break;
     case EV_MOUSE_UP_LEFT:
-        ms->stage_x = ev->x * 20.0f + FRAME_X_MIN_TWIPS;
-        ms->stage_y = ev->y * 20.0f + FRAME_Y_MIN_TWIPS;
-        ms->button_down = 0;
-        ms->released = 1;
-        { extern void actionTextFieldDragEnd(SWFAppContext*); actionTextFieldDragEnd(app_context); }
-        root_movieclip.xmouse = ev->x + (float)FRAME_X_MIN_TWIPS / 20.0f;
-        root_movieclip.ymouse = ev->y + (float)FRAME_Y_MIN_TWIPS / 20.0f;
-        // Dispatch onClipEvent(mouseUp) to all clips
-        dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_UP);
-        // Broadcast Mouse.onMouseUp to Mouse listeners
-        actionDispatchMouseUp(app_context);
-        // Buttons and clips: what is let go, then what the mouse is on now
-        tagMouseRoll(app_context, 1, 1);
-        // Mouse up (left) resets focus highlight (SWF<9 only)
-        actionResetHighlightForEvent(2); // 2=left_up
-        // Clear Tab virtual hover
-        actionClearVirtualHover();
+        mouseEventUp(app_context, sx, sy, xm, ym);
         break;
     case EV_MOUSE_DOWN_MIDDLE:
         ms->stage_x = ev->x * 20.0f + FRAME_X_MIN_TWIPS;

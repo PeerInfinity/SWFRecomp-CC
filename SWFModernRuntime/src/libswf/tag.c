@@ -7789,11 +7789,16 @@ static int g_btn_was_down = 0;
 // Only find the button under the mouse (btn_pick_for_clips).
 static int g_btn_pick_only = 0;
 
+// Set while a browser build replays the mouse events one by one (swf.c): the buttons
+// then act at the event, as in graded builds, and not in tagShowFrame.
+int g_live_button_events = 0;
+
 static int btn_going_down(void)
 {
 #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
 	return g_btn_going_down;
 #else
+	if (g_live_button_events) return g_btn_going_down;
 	// The live build samples the button once a frame: it goes down in the first
 	// pick that finds it down.
 	return g_btn_going_down || !g_btn_was_down;
@@ -13856,7 +13861,7 @@ void tagShowFrame(SWFAppContext* app_context)
 	// Not at the end of a loaded movie's frame: its own list is the active one
 	// then, and a walk of it as the root's would name its clips /s, not /t/s.
 #ifndef NO_GRAPHICS
-	if (!(g_rootdl_stash_on && display_list != g_rootdl_stash)) {
+	if (!g_live_button_events && !(g_rootdl_stash_on && display_list != g_rootdl_stash)) {
 #ifndef OFFSCREEN_RENDER
 		// A press AND its release inside one tick (s27 browser-parked-frame,
 		// goal 3): the state machine below samples mouse.button_down, which
@@ -15251,6 +15256,29 @@ void tagMouseRest(SWFAppContext* app_context)
 	tagMouseRoll(app_context, 0, 0);
 	g_pick_resting = 0;
 }
+
+#if defined(__EMSCRIPTEN__) && !defined(NO_GRAPHICS)
+// Look again at what the mouse is on, where it rests (swf.c, live_mouse_replay): the
+// buttons where they are now, clips by the rule of tagMouseRest. In graded builds
+// tagShowFrame and the frame loop do both in every frame.
+void tagLiveMouseRest(SWFAppContext* app_context)
+{
+	extern int actionHasVirtualHover(void);
+	if (!g_mouse_has_moved || actionHasVirtualHover()) return;
+	ng_update_button_states(app_context);
+	tagMouseRest(app_context);
+}
+
+// After a replay: a handler can have changed what the mouse is on.
+void tagLiveMouseCursor(SWFAppContext* app_context)
+{
+	g_btn_pick_only = 1;
+	const int hover = ng_update_button_states(app_context);
+	g_btn_pick_only = 0;
+	live_cursor_pick(app_context, hover);
+	live_cursor_show();
+}
+#endif
 
 void tagDefineShape(SWFAppContext* app_context, CharacterType type, size_t char_id,
     size_t shape_offset, size_t shape_size,
