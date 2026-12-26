@@ -235,28 +235,29 @@ static void up_write(WGPUQueue queue, WGPUBuffer buf, uint64_t offset, const voi
 	up_mark(u, at, n);
 }
 
+static void up_flush_one(WGPUQueue queue, UpBuf* u)
+{
+	const size_t gap = UP_GAP >> u->shift;
+	size_t b = u->lo;
+	while (b <= u->hi)
+	{
+		if (!u->dirty[b]) { b++; continue; }
+		size_t last = b;
+		for (size_t e = b + 1; e <= u->hi && e - last <= gap + 1; e++)
+			if (u->dirty[e]) last = e;
+		const size_t at = b << u->shift;
+		size_t end = (last + 1) << u->shift;
+		if (end > u->size) end = u->size;
+		wgpuQueueWriteBuffer(queue, u->buf, (uint64_t) (u->from + at), u->now + at, end - at);
+		b = last + 1;
+	}
+	if (u->lo <= u->hi) memset(u->dirty + u->lo, 0, u->hi - u->lo + 1);
+	u->lo = 1; u->hi = 0;
+}
+
 static void up_flush(WGPUQueue queue)
 {
-	for (int i = 0; i < g_up_n; i++)
-	{
-		UpBuf* u = &g_up[i];
-		const size_t gap = UP_GAP >> u->shift;
-		size_t b = u->lo;
-		while (b <= u->hi)
-		{
-			if (!u->dirty[b]) { b++; continue; }
-			size_t last = b;
-			for (size_t e = b + 1; e <= u->hi && e - last <= gap + 1; e++)
-				if (u->dirty[e]) last = e;
-			const size_t at = b << u->shift;
-			size_t end = (last + 1) << u->shift;
-			if (end > u->size) end = u->size;
-			wgpuQueueWriteBuffer(queue, u->buf, (uint64_t) (u->from + at), u->now + at, end - at);
-			b = last + 1;
-		}
-		if (u->lo <= u->hi) memset(u->dirty + u->lo, 0, u->hi - u->lo + 1);
-		u->lo = 1; u->hi = 0;
-	}
+	for (int i = 0; i < g_up_n; i++) up_flush_one(queue, &g_up[i]);
 	g_up_frame++;
 }
 #undef wgpuQueueWriteBuffer
@@ -3945,6 +3946,152 @@ static inline void hairline_note_stage(const float m[16])
 	memcpy(hairline_stage, m, sizeof(hairline_stage));
 }
 
+// ---------------------------------------------------------------------------
+// dyn_vtx_*: the room for dynamic vertices. It starts at DYN_VTX_START and doubles
+// when a frame needs more, up to MAX_DYNAMIC_VERTICES; it never shrinks.
+// Every draw that puts vertices there asks dyn_vtx_room (all or nothing) or
+// dyn_vtx_fit (as many as there is room for) BEFORE it takes its place.
+//
+// Growing in the middle of a frame: what the frame has recorded so far reads the old
+// GPU buffer (as vertices, and as band data through group 0). So all of the old buffer is
+// sent, then copied into the new one, in a submit of its own. The recorded draws keep
+// the old buffer, which the encoder holds; later ones get the new one. Places do not
+// move. The old CPU copy lives until the frame ends, because a caller may still read
+// vertices it found there.
+// ---------------------------------------------------------------------------
+// The HIGH scan (hqs_*) keeps the span ends of its bands here too, and where
+// bands cannot be used it draws one rect per run of pixels.
+#if MSAA_SAMPLES != 1 && HIGH_SCAN
+#define MAX_DYNAMIC_VERTICES (edge_scan_on() ? 2097152u : 262144u)
+#else
+#define MAX_DYNAMIC_VERTICES 262144u
+#endif
+#ifndef DYN_VTX_START
+#define DYN_VTX_START 262144u
+#endif
+// For tests: -DDYN_VTX_START=64 makes ordinary movies grow, and -DDYN_VTX_REGROW goes
+// back to that size before every frame. The harness draws a frame again to take its picture,
+// so without the second the frame that grows is never seen.
+static u32 dyn_vtx_cap = 0, dyn_vtx_limit = 0;   // vertices: allocated; allowed
+static void* dyn_vtx_old[32];                    // CPU copies outgrown in this frame
+static int dyn_vtx_old_n = 0;
+static WGPUBuffer dyn_vtx_old_buf[32];           // and GPU buffers
+static int dyn_vtx_old_buf_n = 0;
+static WGPUBindGroup storage_bind_group(WebGPURenderContext* ctx);
+
+static void dyn_vtx_free_old(void)
+{
+	while (dyn_vtx_old_n > 0) free(dyn_vtx_old[--dyn_vtx_old_n]);
+}
+
+// After the frame's submit. Destroyed, not only released: a browser would keep them until
+// its next garbage collection.
+static void dyn_vtx_destroy_old(void)
+{
+	while (dyn_vtx_old_buf_n > 0)
+	{
+		const WGPUBuffer b = dyn_vtx_old_buf[--dyn_vtx_old_buf_n];
+		wgpuBufferDestroy(b);
+		wgpuBufferRelease(b);
+	}
+}
+
+static WGPUBuffer dyn_vtx_buffer(WebGPURenderContext* ctx, u32 cap)
+{
+	return create_buffer(ctx->device, ctx->queue,
+		WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc | HQS_BUFFER_USAGE,
+		NULL, ctx->shape_data_size + (size_t) cap * 16, "vertex_buffer");
+}
+
+// Makes the room `cap` vertices; what is in it stays, up to there. 0 = no memory.
+static int dyn_vtx_resize(WebGPURenderContext* ctx, u32 cap)
+{
+	const size_t size = (size_t) cap * 16, keep = (size_t) (cap < dyn_vtx_cap ? cap : dyn_vtx_cap) * 16;
+	UpBuf* u = up_find(ctx->vertex_buffer);
+	u8 *now = NULL, *dirty = NULL;
+	WGPUBuffer buf = NULL;
+	if (u != NULL && dyn_vtx_old_n < (int) (sizeof(dyn_vtx_old) / sizeof(dyn_vtx_old[0])))
+	{
+		now = (u8*) malloc(size);
+		dirty = (u8*) calloc((size >> u->shift) + 1, 1);
+	}
+	if (u == NULL || (now != NULL && dirty != NULL)) buf = dyn_vtx_buffer(ctx, cap);
+	if (buf == NULL)
+	{
+		free(now);
+		free(dirty);
+		return 0;
+	}
+	if (u != NULL) up_flush_one(ctx->queue, u);
+	WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(ctx->device, NULL);
+	wgpuCommandEncoderCopyBufferToBuffer(enc, ctx->vertex_buffer, 0, buf, 0, ctx->shape_data_size + keep);
+	WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, NULL);
+	wgpuQueueSubmit(ctx->queue, 1, &cmd);
+	wgpuCommandBufferRelease(cmd);
+	wgpuCommandEncoderRelease(enc);
+	if (u != NULL)
+	{
+		memcpy(now, u->now, keep);
+		memset(now + keep, 0, size - keep);   // as the GPU's buffer
+		dyn_vtx_old[dyn_vtx_old_n++] = u->now;
+		free(u->dirty);
+		u->buf = buf;
+		u->now = now;
+		u->dirty = dirty;
+		u->size = size;
+		ctx->dyn_vtx_staging = (u32*) (void*) now;
+	}
+	if (dyn_vtx_old_buf_n < (int) (sizeof(dyn_vtx_old_buf) / sizeof(dyn_vtx_old_buf[0])))
+		dyn_vtx_old_buf[dyn_vtx_old_buf_n++] = ctx->vertex_buffer;
+	else
+		wgpuBufferRelease(ctx->vertex_buffer);
+	ctx->vertex_buffer = buf;
+	dyn_vtx_cap = cap;
+#if HQS_BINDINGS
+	if (edge_scan_on() && ctx->vertex_storage_bg != NULL)
+	{
+		const WGPUBindGroup old = ctx->vertex_storage_bg;
+		ctx->vertex_storage_bg = storage_bind_group(ctx);
+		if (g_rp.group[0] == old) g_rp.group[0] = ctx->vertex_storage_bg;   // the open pass goes on with it
+		wgpuBindGroupRelease(old);
+	}
+#endif
+	return 1;
+}
+
+// Makes room for `need` vertices in all; 0 = above the limit, or no memory (then what
+// there is becomes the limit).
+static int dyn_vtx_grow(WebGPURenderContext* ctx, size_t need)
+{
+	if (need > dyn_vtx_limit) return 0;
+	u32 cap = dyn_vtx_cap;
+	while (cap < need) cap *= 2;
+	if (cap > dyn_vtx_limit) cap = dyn_vtx_limit;
+	if (dyn_vtx_resize(ctx, cap)) return 1;
+	dyn_vtx_limit = dyn_vtx_cap;
+	return 0;
+}
+
+// Is there room for n more dynamic vertices?
+static inline int dyn_vtx_room(WebGPURenderContext* ctx, size_t n)
+{
+	return ctx->dynamic_vertex_used + n <= dyn_vtx_cap || dyn_vtx_grow(ctx, ctx->dynamic_vertex_used + n);
+}
+
+static u32 dyn_vtx_fit_grow(WebGPURenderContext* ctx, u32 n)
+{
+	if (dyn_vtx_room(ctx, n)) return n;
+	const u32 left = dyn_vtx_limit - ctx->dynamic_vertex_used;
+	if (n > left) n = left;
+	return dyn_vtx_room(ctx, n) ? n : dyn_vtx_cap - ctx->dynamic_vertex_used;
+}
+
+// As many of n vertices as there is room for.
+static inline u32 dyn_vtx_fit(WebGPURenderContext* ctx, u32 n)
+{
+	return (size_t) ctx->dynamic_vertex_used + n <= dyn_vtx_cap ? n : dyn_vtx_fit_grow(ctx, n);
+}
+
 static void create_buffers_and_upload(WebGPURenderContext* ctx)
 {
 	// Vertex buffer (shape geometry) — over-allocate for dynamic rendering.
@@ -3957,28 +4104,21 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 	// tessellates to ~340-440 vertices), which truncated a dense page mid-word
 	// (fonts/embed_matching/fallback_preferences stopped inside "Regular" and
 	// blanked every field below it). Cost: the dynamic vertex staging mirror and
-	// its GPU region grow 0.5 MB -> 4 MB, the colour region 16 KB -> 64 KB.
+	// its GPU region start at 4 MB instead of 0.5 MB (they grow, dyn_vtx_*), the
+	// colour region is 64 KB instead of 16 KB.
 	#define MAX_DYNAMIC_RECTS 4096      // max color slots for dynamic rendering
-	// The HIGH scan (hqs_*) keeps the span ends of its bands here too, and where
-	// bands cannot be used it draws one rect per run of pixels.
-#if MSAA_SAMPLES != 1 && HIGH_SCAN
-	#define MAX_DYNAMIC_VERTICES (edge_scan_on() ? 2097152 : 262144)
-#else
-	#define MAX_DYNAMIC_VERTICES 262144 // max vertices for dynamic rendering
-#endif
+	dyn_vtx_limit = MAX_DYNAMIC_VERTICES;
+	dyn_vtx_cap = DYN_VTX_START < dyn_vtx_limit ? DYN_VTX_START : dyn_vtx_limit;
 	{
 		u32 orig_verts = (u32)(ctx->shape_data_size / (4 * sizeof(u32)));
-		size_t extra_bytes = (size_t)MAX_DYNAMIC_VERTICES * 4 * sizeof(u32);
-		size_t total_size = ctx->shape_data_size + extra_bytes;
 		up_free();
+		dyn_vtx_free_old();
 #ifdef __EMSCRIPTEN__
 		up_diff = 1;
 #else
 		up_diff = getenv("SWF_PARTIAL_UPLOAD") != NULL && getenv("SWF_PARTIAL_UPLOAD")[0] == '1';
 #endif
-		ctx->vertex_buffer = create_buffer(ctx->device, ctx->queue,
-			WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst | HQS_BUFFER_USAGE,
-			NULL, total_size, "vertex_buffer");
+		ctx->vertex_buffer = dyn_vtx_buffer(ctx, dyn_vtx_cap);
 		if (ctx->shape_data && ctx->shape_data_size > 0)
 			wgpuQueueWriteBuffer(ctx->queue, ctx->vertex_buffer, 0,
 				ctx->shape_data, ctx->shape_data_size);
@@ -4037,10 +4177,10 @@ static void create_buffers_and_upload(WebGPURenderContext* ctx)
 
 	// CPU staging mirrors for the dynamic vertex/color regions (batched upload —
 	// see the comment on dyn_vtx_staging in render_webgpu.h).
-	ctx->dyn_vtx_staging = (u32*)calloc((size_t)MAX_DYNAMIC_VERTICES * 4, sizeof(u32));
+	ctx->dyn_vtx_staging = (u32*)calloc((size_t)dyn_vtx_cap * 4, sizeof(u32));
 	ctx->dyn_color_staging = (float*)calloc((size_t)MAX_DYNAMIC_RECTS * 4, sizeof(float));
 	if (ctx->dyn_vtx_staging != NULL && up_register(ctx->vertex_buffer, ctx->dyn_vtx_staging,
-		(size_t)ctx->dynamic_vertex_base * 4 * sizeof(u32), (size_t)MAX_DYNAMIC_VERTICES * 4 * sizeof(u32), 12) == NULL)
+		(size_t)ctx->dynamic_vertex_base * 4 * sizeof(u32), (size_t)dyn_vtx_cap * 4 * sizeof(u32), 12) == NULL)
 	{
 		free(ctx->dyn_vtx_staging);
 		ctx->dyn_vtx_staging = NULL;
@@ -4981,9 +5121,9 @@ static void rebuild_fragment_sampler_bg(WebGPURenderContext* ctx)
 		wgpuRenderPassEncoderSetBindGroup(ctx->render_pass, 2, ctx->fragment_sampler_bg, 0, NULL);
 }
 
-static void create_bind_groups(WebGPURenderContext* ctx)
+// Group 0: the storage buffers. Made again when the vertex buffer grows.
+static WGPUBindGroup storage_bind_group(WebGPURenderContext* ctx)
 {
-	// --- Group 0: storage buffers ---
 	WGPUBindGroupEntry bg0_entries[5 + HQS_BINDINGS] = {0};
 	bg0_entries[0].binding = 0;
 	bg0_entries[0].buffer = ctx->xform_buffer;
@@ -5011,7 +5151,12 @@ static void create_bind_groups(WebGPURenderContext* ctx)
 	bg0_desc.layout = ctx->vertex_storage_bgl;
 	bg0_desc.entryCount = 5 + (HQS_BINDINGS && edge_scan_on());
 	bg0_desc.entries = bg0_entries;
-	ctx->vertex_storage_bg = wgpuDeviceCreateBindGroup(ctx->device, &bg0_desc);
+	return wgpuDeviceCreateBindGroup(ctx->device, &bg0_desc);
+}
+
+static void create_bind_groups(WebGPURenderContext* ctx)
+{
+	ctx->vertex_storage_bg = storage_bind_group(ctx);
 
 	// --- Group 1: vertex uniforms ---
 	WGPUBindGroupEntry bg1_entries[2] = {0};
@@ -5334,6 +5479,9 @@ void render_webgpu_open_pass(WebGPURenderContext* ctx)
 		build_static_bitmap_pools(ctx);
 	ctx->dynamic_rect_count = 0;
 	ctx->dynamic_vertex_used = 0;
+#ifdef DYN_VTX_REGROW
+	if (dyn_vtx_cap > DYN_VTX_START) dyn_vtx_resize(ctx, DYN_VTX_START);
+#endif
 	ctx->dynamic_gradient_used = 0;
 	ctx->dynamic_bitmap_used = 0;
 	for (u32 i = BITMAP_STATIC_POOLS; i < BITMAP_POOL_COUNT; i++)
@@ -6024,7 +6172,7 @@ static size_t hairline_restage(WebGPURenderContext* ctx, size_t offset,
 	}
 	if (!changed) return offset;
 
-	if (ctx->dynamic_vertex_used + num_verts > MAX_DYNAMIC_VERTICES) return offset;
+	if (!dyn_vtx_room(ctx, num_verts)) return offset;
 	u32 vert_base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
 	u32* verts = (u32*) malloc(num_verts * 4 * sizeof(u32));
 	if (verts == NULL) return offset;
@@ -7862,7 +8010,7 @@ static void lowq_scan_restage(WebGPURenderContext* ctx, size_t offset, size_t* s
 	const u32* from = (const u32*) ctx->shape_data + offset * 4;
 	if (*src != offset)
 		from = ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (*src - ctx->dynamic_vertex_base) * 4 : NULL;
-	if (m != 0 && from != NULL && ctx->dynamic_vertex_used + out_n <= MAX_DYNAMIC_VERTICES)
+	if (m != 0 && from != NULL && dyn_vtx_room(ctx, out_n))
 		verts = (u32*) malloc((out_n ? out_n : 1) * 4 * sizeof(u32));
 	if (verts == NULL) { free(it); return; }
 
@@ -8238,7 +8386,7 @@ static void lowq_scan_dynamic(WebGPURenderContext* ctx, size_t* offset, size_t* 
 		if (!lqs_stroke(path, g_lowq_next.n, path[0][1], path[0][2], W, g_lowq_next.style, k) || !lqs_fill(1)) return;
 	}
 	const size_t o = 6 * lqs_span_n;
-	if (ctx->dynamic_vertex_used + o > MAX_DYNAMIC_VERTICES) return;
+	if (!dyn_vtx_room(ctx, o)) return;
 	// A static glyph's style words come from the generated table.
 	const u32* from = *offset < ctx->dynamic_vertex_base ? (const u32*) ctx->shape_data + *offset * 4
 	                : ctx->dyn_vtx_staging + (*offset - ctx->dynamic_vertex_base) * 4;
@@ -9315,7 +9463,7 @@ static void hqs_begin(const WebGPURenderContext* ctx)
 typedef struct { uint64_t key[2]; u32* v; size_t n, rn, sn; u8 bad; } HqsKept;
 #define HQS_KEPT_SLOTS 4096
 #define HQS_KEPT_MAX (48u << 20)   // bytes; then the cache starts again
-static HqsKept hqs_kept[HQS_KEPT_SLOTS];
+static HqsKept* hqs_kept = NULL;   // made with the first shape: 160 KB in the browser, which "fast" never needs
 static size_t hqs_kept_bytes = 0;
 
 static void hqs_hash(uint64_t h[2], const void* data, size_t n)
@@ -9358,6 +9506,7 @@ static void hqs_hash_place(uint64_t h[2], const double kd[7], u32 transform_id, 
 
 static HqsKept* hqs_find(const uint64_t h[2])
 {
+	if (hqs_kept == NULL) return NULL;
 	HqsKept* e = &hqs_kept[(h[0] ^ h[1]) & (HQS_KEPT_SLOTS - 1)];
 	return e->key[0] == h[0] && e->key[1] == h[1] ? e : NULL;
 }
@@ -9366,10 +9515,11 @@ static HqsKept* hqs_find(const uint64_t h[2])
 static void hqs_keep(const uint64_t h[2], size_t n, int bad)
 {
 	const size_t rn = n != 0 ? hqs_rn : 0, sn = n != 0 ? SCN_RECORD_SIZE : 0, bytes = (n + rn) * 16 + sn * 4;
+	if (hqs_kept == NULL && (hqs_kept = (HqsKept*) calloc(HQS_KEPT_SLOTS, sizeof(HqsKept))) == NULL) return;
 	if (hqs_kept_bytes + bytes > HQS_KEPT_MAX)
 	{
 		for (int i = 0; i < HQS_KEPT_SLOTS; i++) free(hqs_kept[i].v);
-		memset(hqs_kept, 0, sizeof(hqs_kept));
+		memset(hqs_kept, 0, HQS_KEPT_SLOTS * sizeof(HqsKept));
 		hqs_kept_bytes = 0;
 		if (bytes > HQS_KEPT_MAX) return;
 	}
@@ -9416,7 +9566,7 @@ static int hqs_stroke(const WebGPURenderContext* ctx, const float (*path)[3], u3
 // Stages n vertices and rn words of band data; 0 = no room.
 static int hqs_stage(WebGPURenderContext* ctx, const u32* v, size_t n, const u32* r, size_t rn, size_t* offset)
 {
-	if (ctx->dynamic_vertex_used + n + rn > MAX_DYNAMIC_VERTICES || (rn != 0 && ctx->dyn_vtx_staging == NULL)) return 0;
+	if ((rn != 0 && ctx->dyn_vtx_staging == NULL) || !dyn_vtx_room(ctx, n + rn)) return 0;
 	const u32 base = ctx->dynamic_vertex_base + ctx->dynamic_vertex_used;
 	if (rn != 0)
 	{
@@ -12327,8 +12477,8 @@ void render_webgpu_draw_morph(WebGPURenderContext* ctx, size_t start_offset,
 {
 	if (!ctx->renderer_ok || num_verts == 0) return;
 	num_verts = mask_stencil_vert_count(ctx, start_offset, num_verts);
-	if (ctx->dynamic_vertex_used + num_verts > MAX_DYNAMIC_VERTICES
-		|| (color_count > 0 && ctx->dynamic_rect_count + color_count > MAX_DYNAMIC_RECTS))
+	if ((color_count > 0 && ctx->dynamic_rect_count + color_count > MAX_DYNAMIC_RECTS)
+		|| !dyn_vtx_room(ctx, num_verts))
 	{
 		render_webgpu_draw_shape(ctx, start_offset, num_verts, transform_id, cxform_id);
 		return;
@@ -12510,7 +12660,7 @@ void render_webgpu_draw_rect_ex(WebGPURenderContext* ctx,
 {
 	if (!ctx->renderer_ok) return;
 	if (ctx->dynamic_rect_count >= MAX_DYNAMIC_RECTS) return;
-	if (ctx->dynamic_vertex_used + 6 > MAX_DYNAMIC_VERTICES) return;
+	if (!dyn_vtx_room(ctx, 6)) return;
 
 	u32 idx = ctx->dynamic_rect_count++;
 	u32 color_idx = ctx->dynamic_color_base + idx;
@@ -12580,8 +12730,8 @@ void render_webgpu_dyn_room(WebGPURenderContext* ctx, u32* verts_left, u32* colo
 {
 	u32 v = 0, c = 0;
 	if (ctx != NULL && ctx->renderer_ok) {
-		if (ctx->dynamic_vertex_used < MAX_DYNAMIC_VERTICES)
-			v = MAX_DYNAMIC_VERTICES - ctx->dynamic_vertex_used;
+		if (ctx->dynamic_vertex_used < dyn_vtx_limit)
+			v = dyn_vtx_limit - ctx->dynamic_vertex_used;
 		if (ctx->dynamic_rect_count < MAX_DYNAMIC_RECTS)
 			c = MAX_DYNAMIC_RECTS - ctx->dynamic_rect_count;
 	}
@@ -12598,9 +12748,9 @@ int render_webgpu_draw_cov_runs(WebGPURenderContext* ctx,
 	if (n_runs == 0) return 1;
 	if (n_pal == 0 || xywh == NULL || pal_idx == NULL || pal_rgba == NULL) return 0;
 	const u32 nv = 6u * n_runs;
-	if (n_runs > MAX_DYNAMIC_VERTICES / 6u
-	    || ctx->dynamic_vertex_used + nv > MAX_DYNAMIC_VERTICES
-	    || ctx->dynamic_rect_count + n_pal > MAX_DYNAMIC_RECTS)
+	if (n_runs > dyn_vtx_limit / 6u
+	    || ctx->dynamic_rect_count + n_pal > MAX_DYNAMIC_RECTS
+	    || !dyn_vtx_room(ctx, nv))
 		return 0;
 	u32* verts = (u32*)malloc((size_t)nv * 4 * sizeof(u32) + (size_t)n_pal * sizeof(u32));
 	if (verts == NULL) return 0;
@@ -12763,8 +12913,7 @@ void render_webgpu_draw_tris(WebGPURenderContext* ctx,
 {
 	if (!ctx->renderer_ok || vertex_count == 0 || xy_pairs == NULL) return;
 	if (ctx->dynamic_rect_count >= MAX_DYNAMIC_RECTS) return;
-	if (ctx->dynamic_vertex_used + vertex_count > MAX_DYNAMIC_VERTICES)
-		vertex_count = MAX_DYNAMIC_VERTICES - ctx->dynamic_vertex_used;
+	vertex_count = dyn_vtx_fit(ctx, vertex_count);
 	if (vertex_count == 0) return;
 
 	u32 idx = ctx->dynamic_rect_count++;
@@ -12847,8 +12996,7 @@ void render_webgpu_draw_gradient_tris(WebGPURenderContext* ctx,
 	g_lowq_stroke_soup_next = 0;   // s30 w2-lowq-land
 	if (!ctx->renderer_ok || vertex_count == 0 || xy_pairs == NULL) return;
 	if (ctx->dynamic_gradient_used >= ctx->dynamic_gradient_capacity) return;
-	if (ctx->dynamic_vertex_used + vertex_count > MAX_DYNAMIC_VERTICES)
-		vertex_count = MAX_DYNAMIC_VERTICES - ctx->dynamic_vertex_used;
+	vertex_count = dyn_vtx_fit(ctx, vertex_count);
 	if (vertex_count == 0) return;
 
 	// Allocate a gradient row (after all static gradients)
@@ -12976,7 +13124,7 @@ static void draw_bitmap_quad(WebGPURenderContext* ctx,
 	if (!ctx->renderer_ok || argb_pixels == NULL) return;
 	if (src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0) return;
 	if (!render_webgpu_fit_dynamic_bitmap(ctx, src_w, src_h)) return;
-	if (ctx->dynamic_vertex_used + 6 > MAX_DYNAMIC_VERTICES) return;
+	if (!dyn_vtx_room(ctx, 6)) return;
 
 	// Allocate a dynamic slot + a pool layer that fits the source.
 	u32 bmp_slot, bmp_pool, bmp_layer;
@@ -13334,8 +13482,7 @@ void render_webgpu_draw_bitmap_tris(WebGPURenderContext* ctx,
 	if (!ctx->renderer_ok || vertex_count == 0 || xy_pairs == NULL) return;
 	if (argb_pixels == NULL || src_w == 0 || src_h == 0) return;
 	if (!render_webgpu_fit_dynamic_bitmap(ctx, src_w, src_h)) return;
-	if (ctx->dynamic_vertex_used + vertex_count > MAX_DYNAMIC_VERTICES)
-		vertex_count = MAX_DYNAMIC_VERTICES - ctx->dynamic_vertex_used;
+	vertex_count = dyn_vtx_fit(ctx, vertex_count);
 	if (vertex_count == 0) return;
 
 	u32 mips = bitmap_mip_on() ? bitmap_mips_needed(ctx, transform_id, user_matrix6, src_w, src_h) : 0;
@@ -13543,7 +13690,7 @@ static void morph_draw_bitmap(WebGPURenderContext* ctx, const float* xy, u32 n, 
 	const float fwd[16] = { (float) m[0], (float) m[1], 0, 0, (float) m[2], (float) m[3], 0, 0, 0, 0, 1, 0,
 	                        (float) m[4], (float) m[5], 0, 1 };
 	float inv[16];
-	if (ctx->dynamic_vertex_used + n > MAX_DYNAMIC_VERTICES) return;
+	if (!dyn_vtx_room(ctx, n)) return;
 	const u32 mat = ctx->static_gradient_count + ctx->dynamic_gradient_used++;
 	if (!invert_4x4_matrix(fwd, inv))
 		for (int i = 0; i < 16; i++) inv[i] = (i % 5 == 0) ? 1.0f : 0.0f;
@@ -13604,7 +13751,7 @@ int render_webgpu_draw_morph_paths(WebGPURenderContext* ctx, u32 vert, u32 n, co
 	for (u32 i = 0; i < runs; i++) paints += m.paint[m.runs[i][5]] != 0;
 	if (ctx->dynamic_gradient_used + paints > ctx->dynamic_gradient_capacity
 	    || ctx->dynamic_rect_count + runs > MAX_DYNAMIC_RECTS
-	    || ctx->dynamic_vertex_used + (size_t) n + 3 * runs > MAX_DYNAMIC_VERTICES) return 0;
+	    || ctx->dynamic_vertex_used + (size_t) n + 3 * runs > dyn_vtx_limit) return 0;
 	float* xy = malloc(((size_t) n + 3) * 2 * sizeof(float));
 	MorphPath* path = calloc(runs, sizeof(*path));   // the scans read them until the group ends
 	int ok = xy != NULL && path != NULL;
@@ -13801,6 +13948,7 @@ void render_webgpu_close_pass(WebGPURenderContext* ctx)
 	// Send what this frame changed in the buffers (up_*). queue.writeBuffer is ordered
 	// before the submit below, so every recorded draw sees the final data.
 	up_flush(ctx->queue);
+	dyn_vtx_free_old();
 
 	wgpuRenderPassEncoderEnd(ctx->render_pass);
 
@@ -13854,6 +14002,7 @@ void render_webgpu_close_pass(WebGPURenderContext* ctx)
 	double _submit_t0 = emscripten_get_now();
 #endif
 	wgpuQueueSubmit(ctx->queue, 1, &cmd);
+	dyn_vtx_destroy_old();
 #if defined(RENDER_COUNTERS) && defined(OFFSCREEN_RENDER)
 	rc_flush();
 #endif

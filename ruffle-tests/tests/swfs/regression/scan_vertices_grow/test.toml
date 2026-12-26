@@ -1,0 +1,31 @@
+# The vertex buffer grows inside frame 2 and again inside frame 3 (create_test_swf.py). Expected pictures: known
+# by construction, whole pixels only.
+num_frames = 5
+
+[image_comparisons."output.01"]
+trigger = 1
+tolerance = 0
+max_outliers = 0
+
+[image_comparisons."output.02"]
+trigger = 2
+tolerance = 0
+max_outliers = 0
+
+[image_comparisons."output.03"]
+trigger = 3
+tolerance = 0
+max_outliers = 0
+
+[image_comparisons."output.04"]
+trigger = 4
+tolerance = 0
+max_outliers = 0
+
+[image_comparisons."output.05"]
+trigger = 5
+tolerance = 0
+max_outliers = 0
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

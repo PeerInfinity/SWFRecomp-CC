@@ -1197,3 +1197,6 @@ regression/avm1_text_zones_static                      # DefineText             
 regression/avm2_text_zones_static                      # the same, AVM2                1 cmp
 regression/avm2_text_zones_hints                       # 99 channels off by 1          1 cmp
 regression/avm2_text_zones_big                         # 66 channels off by 1          1 cmp
+# s33: the vertex buffer grows inside a frame; exact, known by construction.
+# tier=1
+regression/scan_vertices_grow                       # five frames, HIGH               5 cmp

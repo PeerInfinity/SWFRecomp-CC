@@ -300,7 +300,7 @@ typedef struct WebGPURenderContext
 	// Minesweeper difficulty screen). Instead, draws now memcpy into these CPU
 	// arrays and render_webgpu_close_pass sends the blocks that changed (up_* in
 	// render_webgpu.c): what the arrays hold is what the GPU has, frame after frame.
-	u32* dyn_vtx_staging;       // [MAX_DYNAMIC_VERTICES * 4] u32 (mirror of dynamic vertex region)
+	u32* dyn_vtx_staging;       // mirror of the dynamic vertex region; moves when it grows (dyn_vtx_* in render_webgpu.c)
 	float* dyn_color_staging;   // [MAX_DYNAMIC_RECTS * 4] float (mirror of dynamic color region)
 
 	// Browser only (NULL in native builds): the CPU copy of xform_buffer, and which
