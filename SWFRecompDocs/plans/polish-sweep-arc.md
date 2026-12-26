@@ -4402,4 +4402,5 @@ One line per group of landings; the history repo's ledger has a row for each of 
 **Browser**
 - "Accurate" leaves out `HIGH_SCENE` and `EXACT_BLEND`: 69 of 437 pictures have more pixels off than the graded build.
 - A button's actions run when the frame is drawn, not at the mouse event as in graded builds (`tagShowFrame`, `swf.c`), so `rollOut` of a button comes after `rollOver` of a clip. Moving them to the event is the clean fix; it changes when actions run in every game, so test the games with it.
+- The mouse is off by the width of the canvas's border (1 px on the recompiler page): `compute_canvas_mouse_pos` in `render_webgpu.c` should take off `clientLeft` and `clientTop`.
 - The recompiler page has no switch on it (`?edges=` works); it would have to keep the dropped SWF over the reload.
