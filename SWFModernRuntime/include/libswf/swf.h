@@ -395,6 +395,10 @@ typedef struct DisplayObject
 	// with cm_live.
 	u8 cm_folded;
 	u32 cm_plain_cxform_id;
+	// EXACT_BLEND == 2: 1 when either way is possible, a filter pass or the fold (whose
+	// cxform is kept here); tag.c cm_choose picks one each frame. Cleared with cm_live.
+	u8 cm_choice;
+	u32 cm_fold_cxform_id;
 
 	// s28 w2-occupied-depth: SWF <= 5 keep-both rule. Flash 5-era players keep a
 	// PlaceObject (Move=0) whose depth is already occupied: the newcomer is

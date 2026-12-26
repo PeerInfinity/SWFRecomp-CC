@@ -12792,6 +12792,38 @@ static void rerender_attached_clip(SWFAppContext* app_context, MovieClip* mc)
 }
 #endif
 
+#if EXACT_BLEND == 2 && !defined(NO_GRAPHICS)
+// A colour matrix that cm_unfold runs as a filter pass costs a layer, so in a real-time build
+// a frame gets a few (as exact_layer_room() in render_webgpu.c): the first of the list and the
+// clips in it. The others are folded, as without exact blending. Decided once a frame,
+// before anything is composed. The lists of clips attached by script are not gone over.
+#define CM_LAYERS_MAX 16
+static int cm_choice_made;   // 0: no matrix was ever unfolded
+static void cm_choose(DisplayObject* list, size_t max, int* room)
+{
+	for (size_t i = 1; list != NULL && i <= max; i++)
+	{
+		DisplayObject* obj = &list[i];
+		if (obj->char_id == 0) continue;
+		if (obj->cm_choice && (obj->cm_live || obj->cm_folded))   // neither: a script set other filters
+		{
+			const int live = (*room)-- > 0;
+			const u32 from = obj->cm_live ? obj->cm_plain_cxform_id : obj->cm_fold_cxform_id;
+			if (live != obj->cm_live && obj->cxform_id == from)
+			{
+				obj->cm_live = (u8) live;
+				obj->cm_folded = (u8) !live;
+				obj->cxform_id = live ? obj->cm_plain_cxform_id : obj->cm_fold_cxform_id;
+			}
+		}
+		if (dictionary[obj->char_id].type == CHAR_TYPE_SPRITE) cm_choose(obj->sprite_display_list, obj->sprite_max_depth, room);
+	}
+}
+#define CM_CHOOSE() do { int room_ = CM_LAYERS_MAX; if (cm_choice_made) cm_choose(display_list, max_depth, &room_); } while (0)
+#else
+#define CM_CHOOSE() ((void) 0)
+#endif
+
 // Re-render current display list state (for headless per-tick image capture).
 // Only does the rendering pass — no frame script processing, no sprite init, etc.
 #ifdef OFFSCREEN_RENDER
@@ -12819,6 +12851,7 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		g_next_dynamic_cxform_slot = orig_cxform_count;
 		g_cxform_slot_capacity = context->cxform_slot_count;
 		cxform_overrides_reset();
+		CM_CHOOSE();
 	}
 
 	// Runtime transform updates (AS _x/_y/_xscale/_rotation changes).
@@ -14343,6 +14376,7 @@ void tagShowFrame(SWFAppContext* app_context)
 		g_next_dynamic_cxform_slot = orig_cxform_count;
 		g_cxform_slot_capacity = context->cxform_slot_count;
 		cxform_overrides_reset();
+		CM_CHOOSE();
 	}
 
 	{
@@ -17417,6 +17451,7 @@ void tagPlaceObject2(SWFAppContext* app_context, size_t depth, size_t char_id, u
 	display_list[depth].filter_chain = NULL;
 	display_list[depth].cm_live = 0;
 	display_list[depth].cm_folded = 0;
+	display_list[depth].cm_choice = 0;
 	display_list[depth].depth_swapped = 0;
 	display_list[depth].attach_registration = 0;
 	// Restore persistent button state if the same character is being re-placed
@@ -17998,6 +18033,7 @@ void tagPlaceObject2Ratio(SWFAppContext* app_context, size_t depth, size_t char_
 	display_list[depth].filter_chain = NULL;
 	display_list[depth].cm_live = 0;
 	display_list[depth].cm_folded = 0;
+	display_list[depth].cm_choice = 0;
 	display_list[depth].depth_swapped = 0;
 	display_list[depth].attach_registration = 0;
 	// Restore persistent button state if the same character is being re-placed
@@ -20808,6 +20844,11 @@ static void cm_unfold(DisplayObject* obj, int own_cxform)
 	if (!exact_blend_on()) return;
 	const int t = dictionary[obj->char_id].type;
 	if (own_cxform && t != CHAR_TYPE_SHAPE && t != CHAR_TYPE_MORPH_SHAPE) return;
+#if EXACT_BLEND == 2
+	obj->cm_choice = 1;
+	obj->cm_fold_cxform_id = obj->cxform_id;
+	cm_choice_made = 1;
+#endif
 	obj->cxform_id = obj->cm_plain_cxform_id;
 	obj->cm_folded = 0;
 	obj->cm_live = 1;
