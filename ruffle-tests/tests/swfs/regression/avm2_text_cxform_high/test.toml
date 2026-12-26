@@ -1,0 +1,19 @@
+# Golden: Flash Player 32 (Linux, session 34). Every static text is exact but for "advanced" text.
+# What the budgets hold (channels): the grey ramps of the "advanced" row (up to 18) and the filter row by 2; past 20: 12 px per field
+# where its letters touch the border.
+num_ticks = 3
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 21100
+
+[[image_comparisons.output.checks]]
+tolerance = 2
+max_outliers = 3300
+
+[[image_comparisons.output.checks]]
+tolerance = 20
+max_outliers = 700
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

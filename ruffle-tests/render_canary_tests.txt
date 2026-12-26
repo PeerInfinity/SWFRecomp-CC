@@ -1239,3 +1239,9 @@ regression/avm2_twip_places_low                     # the same, AVM2            
 regression/avm1_sum_after_glow_high                 # 108 channels off by 1        1 cmp
 regression/avm1_field_places_v8_low                 # advanced fields, exact       1 cmp
 regression/avm1_field_places_low                    # the same, version 13         1 cmp
+regression/avm1_text_cxform_low                     # text under colour transforms     1 cmp
+regression/avm1_text_cxform_high                    # the same at HIGH                 1 cmp
+regression/avm2_text_cxform_low                     # the same, AVM2                   1 cmp
+regression/avm2_text_cxform_high                    # the same, AVM2 at HIGH           1 cmp
+regression/avm1_text_cxform_child                   # through a loaded movie           1 cmp
+regression/avm2_text_cxform_child                   # the same, AVM2                   1 cmp

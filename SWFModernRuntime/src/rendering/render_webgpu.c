@@ -8415,7 +8415,11 @@ static int lowq_scan_glyphs(WebGPURenderContext* ctx, const float (*path)[3], u3
 		ty = k[3] * o[0] + k[4] * o[1] + k[5];
 	}
 	double ko[7], scale = 0.0;
-	if (slot >= 0 && stroke_device_affine(ctx, (u32) slot, ko, &scale)) { tx = ko[2]; ty = ko[5]; }
+	if (slot >= 0 && stroke_device_affine(ctx, (u32) slot, ko, &scale))
+	{
+		tx = ko[2]; ty = ko[5];
+		if (g_filter_surface.on) { tx -= g_filter_surface.x; ty -= g_filter_surface.y; }   // as k (lowq_surface_frame)
+	}
 	int ok = 1;
 	while (i < n && ok)
 	{
@@ -12395,6 +12399,21 @@ static WGPUTexture over_target(const WebGPURenderContext* ctx)
 	return g_pass_view == ctx->filter_view_a ? ctx->filter_tex_a : NULL;
 }
 
+// 1 = what is drawn is text or the box of a field.
+static int g_text_paint = 0;
+static u32 g_draw_tris_style_or;
+#endif
+void render_webgpu_text_paint(WebGPURenderContext* ctx, int on)
+{
+	(void) ctx;
+#if OVER_ON
+	g_text_paint = on;
+#else
+	(void) on;
+#endif
+}
+#if OVER_ON
+
 // The px box of n vertices under k, grown as the vertex stage may; the whole target
 // if there is none.
 static void over_box(const WebGPURenderContext* ctx, const u32* v, size_t n, const double* k, int box[4])
@@ -12520,7 +12539,7 @@ static void over_run(OverDraw* r, size_t a, size_t b, int see)
 // render_webgpu_draw_shape's draw, paint by paint; 0 = nothing drawn, nothing changed.
 static int over_draw(WebGPURenderContext* ctx, size_t offset, size_t n, u32 transform_id, u32 cxform_id)
 {
-	const int kind = g_over_kind == 1 && g_pass_view != NULL ? 3 : g_over_kind;
+	int kind = g_over_kind == 1 && g_pass_view != NULL ? 3 : g_over_kind;
 	if (kind == 0 || !exact_blend_on() || ctx->mask_capture_depth > 0) return 0;
 	// An ALPHA child layer has a pipeline of its own (draw_pipeline).
 	if (ctx->child_layer_open > 0 && g_child_layer_mark[ctx->child_layer_open - 1]) return 0;
@@ -12530,6 +12549,12 @@ static int over_draw(WebGPURenderContext* ctx, size_t offset, size_t n, u32 tran
 	               ? (ctx->dyn_vtx_staging != NULL ? ctx->dyn_vtx_staging + (offset - ctx->dynamic_vertex_base) * 4 : NULL)
 	               : ctx->shape_data != NULL ? (const u32*) ctx->shape_data + offset * 4 : NULL;
 	if (v == NULL) return 0;
+	// Letters and field boxes are cut on the stage as well, "advanced" levels are not (fs_over).
+	if (kind == 1 && (g_text_paint || g_draw_tris_style_or == 0x10000u))
+	{
+		kind = 3;
+		for (size_t i = 0; i < n && kind == 3; i++) if ((v[i * 4 + 2] >> 20 & 0xFFu) != 0) kind = 1;
+	}
 	double kd[7];
 	const double* k = stroke_device_affine(ctx, transform_id, kd, NULL)
 	                  && hairline_xform[(size_t) transform_id * 16 + 15] == 1.0f ? kd : NULL;

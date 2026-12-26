@@ -15619,6 +15619,17 @@ static Avm2Object* button_create_state(Avm2Context* ctx, Avm2Object* button,
 			cext->mtx_ty = rec->mtx_ty;
 			cext->scale_rot_cached = 0;
 		}
+		if (rec->has_cxform)
+		{
+			cext->cx_rm = rec->cx_mult[0];
+			cext->cx_gm = rec->cx_mult[1];
+			cext->cx_bm = rec->cx_mult[2];
+			cext->alpha_fixed8 = rec->cx_mult[3];
+			cext->cx_ra = rec->cx_add[0];
+			cext->cx_ga = rec->cx_add[1];
+			cext->cx_ba = rec->cx_add[2];
+			cext->cx_aa = rec->cx_add[3];
+		}
 		{
 			const Avm2CharInfo* ci = char_info(rec->char_id);
 			if (ci != NULL && ci->kind == AVM2_CHAR_EDITTEXT)
@@ -22292,27 +22303,25 @@ static void avm2_render_caret(const int32_t c[4], const Mat* world)
 // (edit_text.rs:2887/2895/2970/2975). The box goes through cxform slot 0
 // (its geometry is stage twips on the identity slot), so the concatenated
 // node cx (g_avm2_cur_cx, published by avm2_render_node) is applied to the
-// RGB here on the CPU, the AVM1 tf_cx_rgb twin. Alpha keeps riding `alpha`.
+// colour and alpha here on the CPU, the AVM1 tf_cx_rgb twin.
+// Flash works in whole levels, cut (regression/avm2_text_cxform_*).
+static uint32_t avm2_textbox_level(uint32_t v, int i)
+{
+	const double l = floor(v * (double) g_avm2_cur_cx.mult[i] + 255.0 * g_avm2_cur_cx.add[i] + 1.0 / 128.0);
+	return l < 0.0 ? 0 : l > 255.0 ? 255 : (uint32_t) l;
+}
+
 static uint32_t avm2_textbox_cx_rgb(uint32_t rgb)
 {
-	rgb &= 0x00FFFFFFu;
-	if (avm2_cx_is_identity(&g_avm2_cur_cx)) return rgb;
 	uint32_t out = 0;
 	for (int i = 0; i < 3; i++)
-	{
-		int sh = 16 - 8 * i;
-		float v = (float) ((rgb >> sh) & 0xFF) / 255.0f * g_avm2_cur_cx.mult[i]
-		          + g_avm2_cur_cx.add[i];
-		if (v < 0.0f) v = 0.0f;
-		if (v > 1.0f) v = 1.0f;
-		out |= (uint32_t) (v * 255.0f + 0.5f) << sh;
-	}
+		out |= avm2_textbox_level((rgb >> (16 - 8 * i)) & 0xFF, i) << (16 - 8 * i);
 	return out;
 }
 
-static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
-                                double alpha)
+static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world)
 {
+	const double alpha = avm2_textbox_level(255, 3) / 255.0;
 	int32_t bb[4];
 	uint32_t flags = 0, bg = 0, bc = 0;
 	if (!avm2_text_box_info(et, bb, &flags, &bg, &bc)) return;
@@ -22344,13 +22353,9 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 		double h = tw_round_to_device_px(y1 - y0);
 		x0 = tw_round_to_device_px(x0);
 		y0 = tw_round_to_device_px(y0);
-		if (has_bg)
-			renderer_draw_rect(context, (float) x0, (float) y0,
-			                   (float) w, (float) h,
-			                   (float) ((bg >> 16) & 0xFF) / 255.0f,
-			                   (float) ((bg >> 8) & 0xFF) / 255.0f,
-			                   (float) (bg & 0xFF) / 255.0f,
-			                   (float) alpha, 0, 0);
+		// Flash fades the field as one picture: no ground under the border.
+		const double in = has_border && alpha < 1.0 ? dtw : 0.0;
+		if (has_bg && w > in && h > in) avm2_border_rect(x0 + in, y0 + in, w - in, h - in, bg, alpha);
 		if (has_border)
 		{
 			// Four INDEPENDENT 1px draw_line calls (edit_text.rs:2878-2909). Each
@@ -22376,8 +22381,10 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 			// twin (tag.c device_box, `line_rect = 1`) already drops the corner.
 			avm2_border_rect(x0, y0, w + dtw, dtw, bc, alpha);
 			avm2_border_rect(x0, y0 + h, w, dtw, bc, alpha);
-			avm2_border_rect(x0, y0, dtw, h + dtw, bc, alpha);
-			avm2_border_rect(x0 + w, y0, dtw, h, bc, alpha);
+			if (h > dtw) {   // no pixel twice
+				avm2_border_rect(x0, y0 + dtw, dtw, h - dtw, bc, alpha);
+				avm2_border_rect(x0 + w, y0 + dtw, dtw, h - dtw, bc, alpha);
+			}
 		}
 		return;
 	}
@@ -22427,6 +22434,12 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 		(ba + bcm) * 20.0 + btx,  (bbm + bd) * 20.0 + bty,
 		bcm * 20.0 + btx,         bd * 20.0 + bty,
 	};
+#if MSAA_SAMPLES > 1
+	// A rectangle to the renderer, so that box and letters share its sub-pixels.
+	if (has_bg && fabs(bbm) < 1e-6 && fabs(bcm) < 1e-6 && ba > 0.0 && bd > 0.0)
+		avm2_border_rect(btx, bty, ba * 20.0, bd * 20.0, bg, alpha);
+	else
+#endif
 	if (has_bg) avm2_draw_quad(p, bg, alpha);
 	if (!has_border) return;
 	if (renderer_high_scene(context))
@@ -22530,9 +22543,10 @@ static void avm2_render_textbox(struct Avm2EditTextExt* et, const Mat* world,
 		avm2_border_rect(bx, by, bw + dtw, dtw, bc, alpha);          // top
 		avm2_border_rect(bx, by + bh, corner_missing ? bw : bw + corner_ext,
 		                 dtw, bc, alpha);                            // bottom
-		avm2_border_rect(bx, by, dtw, bh + dtw, bc, alpha);          // left
-		avm2_border_rect(bx + bw, by, dtw,
-		                 corner_missing ? bh : bh + corner_ext,
+		const double cut = alpha < 1.0 && bh > dtw ? dtw : 0.0;   // no translucent pixel twice
+		avm2_border_rect(bx, by + cut, dtw, bh + dtw - 2.0 * cut, bc, alpha);   // left
+		avm2_border_rect(bx + bw, by + cut, dtw,
+		                 (corner_missing || cut > 0.0 ? bh : bh + corner_ext) - cut,
 		                 bc, alpha);                                 // right
 		return;
 	}
@@ -22810,7 +22824,7 @@ static void avm2_flush_glyph_batch(const float* v, uint32_t nfloats,
 	                   (float) ((color >> 16) & 0xFF) / 255.0f,
 	                   (float) ((color >> 8) & 0xFF) / 255.0f,
 	                   (float) (color & 0xFF) / 255.0f,
-	                   1.0f, xid, cxid);
+	                   (float) (255 - (color >> 24)) / 255.0f, xid, cxid);
 }
 
 static void avm2_render_glyphs(Avm2Context* ctx, const Avm2GlyphPlacement* gl,
@@ -22961,9 +22975,17 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 			return;
 	}
 
+	// Flash gives device text a colour transform only when it fades it; without
+	// alpha the field keeps its own colours, box and letters.
+	if (avm2_text_is_device_font(ext->edittext)
+	    && g_avm2_cur_cx.mult[3] == 1.0f && g_avm2_cur_cx.add[3] == 0.0f)
+		g_avm2_cur_cx = AVM2_CX_IDENTITY;
+
 	// Box first (Ruffle draws it before pushing the glyph mask), then the
 	// selection background, then the glyphs (render_text:1119-1126).
-	avm2_render_textbox(ext->edittext, world, alpha);
+	renderer_text_paint(context, 1);
+	avm2_render_textbox(ext->edittext, world);
+	renderer_text_paint(context, 0);
 
 	int32_t* sel = NULL;
 	uint32_t sel_color = 0;
@@ -23948,6 +23970,26 @@ static void avm2_render_filtered_in_surface(Avm2Context* ctx, Avm2Object* obj,
 	int group = avm2_lga_split(parent_cx, ext, &lga_sp, &lga_m, &lga_o);
 	Avm2Object* lga_saved = g_avm2_lga_strip;
 	if (group) { parent_cx = &lga_sp; parent_alpha = 1.0; }
+
+	// Flash gives the finished picture the object's colour transform, so the glow, shadow
+	// or bevel takes it as the object does (as tag.c; regression/avm2_text_cxform_high).
+	Avm2FilterVal tinted[AVM2_RENDER_MAX_FILTERS];
+	{
+		const Avm2Cx outer_cx = g_avm2_cur_cx;
+		Avm2Cx own_cx;
+		avm2_cx_of_ext(&own_cx, ext);
+		avm2_cx_compose(&g_avm2_cur_cx, parent_cx, &own_cx);
+		for (uint32_t i = 0; i < n && !avm2_cx_is_identity(&g_avm2_cur_cx); i++)
+		{
+			if (list[i]->kind != AVM2_FILTER_GLOW && list[i]->kind != AVM2_FILTER_DROP_SHADOW
+			    && list[i]->kind != AVM2_FILTER_BEVEL) continue;
+			tinted[i] = *list[i];
+			tinted[i].color = avm2_textbox_cx_rgb(tinted[i].color);
+			tinted[i].color2 = avm2_textbox_cx_rgb(tinted[i].color2);
+			list[i] = &tinted[i];
+		}
+		g_avm2_cur_cx = outer_cx;
+	}
 
 	// Only the LAST filter's composition flags reach the framebuffer; the
 	// earlier ones fold into the ping-pong (see the chaining note below).

@@ -2569,6 +2569,14 @@ static const Avm2EditTextData* edittext_data_by_id(uint16_t char_id)
 			return &avm2_generated_edittexts[i];
 		}
 	}
+	// A field of a loaded movie: its ids are offset past ours (font_by_id).
+	for (uint32_t m = 0, mc = avm2_display_child_movie_count(); m < mc; m++)
+	{
+		const Avm2MovieTables* t = avm2_display_child_movie(m);
+		if (t == NULL) continue;
+		for (uint32_t i = 0; i < t->edittext_count; i++)
+			if (t->edittexts[i].char_id == char_id) return &t->edittexts[i];
+	}
 	return NULL;
 }
 
@@ -2763,6 +2771,13 @@ void avm2_text_seed_from_tag(Avm2Context* ctx, Avm2Object* obj, uint16_t char_id
 			ci = &avm2_generated_chars[i];
 			break;
 		}
+	}
+	for (uint32_t m = 0, mc = avm2_display_child_movie_count(); ci == NULL && m < mc; m++)
+	{
+		const Avm2MovieTables* t = avm2_display_child_movie(m);
+		if (t == NULL) continue;
+		for (uint32_t i = 0; i < t->char_count && ci == NULL; i++)
+			if (t->chars[i].char_id == char_id) ci = &t->chars[i];
 	}
 	if (td == NULL) return;
 	edittext_init_common(ctx, obj, td, ci);

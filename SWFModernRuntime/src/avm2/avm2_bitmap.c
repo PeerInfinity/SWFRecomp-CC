@@ -2048,7 +2048,7 @@ static void glyph_raster_core(Avm2Context* ctx, uint32_t* buf, int W, int H,
 		uint32_t np = p1 - p0;
 		if (np < 3 || c1 <= c0) continue;
 
-		uint32_t color = 0xFF000000u | gl[g].color;
+		uint32_t color = 0xFF000000u ^ gl[g].color;
 		if (has_cxform)
 		{
 			uint8_t r = ctx_channel(rm, ro, (uint8_t) CR(color));
@@ -2234,7 +2234,7 @@ static void bd_scan_glyphs(uint32_t* buf, int W, int H, int transparent, const B
 	}
 	while (*from < n)
 	{
-		uint32_t color = 0xFF000000u | gl[*from].color, at = *from, rows_n = 0;
+		uint32_t color = 0xFF000000u ^ gl[*from].color, at = *from, rows_n = 0;
 		const float (*rows)[3] = NULL;
 		if (!avm2_draw_glyph_rows(gl, n, &at, high, t->advanced, t->field, t->origin, t->cff ? cff : NULL, &rows, &rows_n)) break;
 		if (has_cxform)

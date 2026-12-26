@@ -678,7 +678,11 @@ typedef struct {
 	u16 height;      // twips
 	u32 color;       // 0xAARRGGBB
 	double m[4];     // TextMatrix a b c d
+	u32 cxform_id;   // combined slot with the colour, if has_cxform
+	int has_cxform;
 } NgTextRecord;
+void ng_textRecordCxform(u32 text_start, u32 count, u32 cxform_id);
+u32 tag_text_run_cxform(const Character* ch, size_t j, size_t* run_end);
 const NgTextRecord* ng_findTextRecord(u32 text_index);
 void tagTextRecordStyle(size_t text_start, size_t count, u16 font_id, u16 height, u32 color, double a, double b, double c, double d);
 int ng_font_find_glyph(int font_idx, u16 code_point);

@@ -3644,6 +3644,7 @@ namespace SWFRecomp
 			case SWF_TAG_DEFINE_TEXT:
 			case SWF_TAG_DEFINE_TEXT_2:
 			{
+				char* const text_tag_end = cur_pos + tag.length;
 				bool text_has_alpha = (tag.code == SWF_TAG_DEFINE_TEXT_2);
 
 				tag.clearFields();
@@ -3655,8 +3656,14 @@ namespace SWFRecomp
 
 				u16 char_id = (u16) tag.fields[0].value;
 
-				// Register text char_id for place-before-define tracking.
-				defined_chars.insert(char_id);
+				// Register text char_id for place-before-define tracking. An id that
+				// is taken keeps its first definition (Flash Player 32: a text with
+				// the id of a font is not there, regression/avm1_text_cxform_*).
+				if (!defined_chars.insert(char_id).second)
+				{
+					cur_pos = text_tag_end;
+					break;
+				}
 
 				tag.clearFields();
 				tag.setFieldCount(5);

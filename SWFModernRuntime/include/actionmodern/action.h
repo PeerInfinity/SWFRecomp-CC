@@ -1097,6 +1097,7 @@ typedef struct TextFieldRenderInfo {
 	u32 background_color;  // 24-bit RGB
 	int has_border;
 	u32 border_color;      // 24-bit RGB
+	float alpha;           // of background and border, 0..1
 	float x, y, w, h;     // position and size in pixels
 	// World matrix of the field. When has_matrix != 0, x/y are the box origin
 	// in FIELD-LOCAL pixels (the createTextField visual offset, usually 0) and

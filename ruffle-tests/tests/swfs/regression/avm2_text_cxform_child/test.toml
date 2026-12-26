@@ -1,0 +1,15 @@
+# Golden: Flash Player 32 (Linux, session 34). Every static text is exact but for "advanced" text.
+# What the budgets hold (channels): 12 px per field where its letters touch the border, and the parent's own text past the
+# bounds its tag gives (50 px): Flash shows no more than those.
+num_ticks = 6
+
+[[image_comparisons.output.checks]]
+tolerance = 0
+max_outliers = 3350
+
+[[image_comparisons.output.checks]]
+tolerance = 20
+max_outliers = 2800
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

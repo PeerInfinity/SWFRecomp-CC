@@ -470,6 +470,8 @@ struct StrokeSnapSrc;
 // codes) | 0x40 (AVM1: square 2-px corners) | miter limit * 256 << 16. No-ops at other qualities.
 void render_webgpu_lowq_fill_path(WebGPURenderContext* context, const float (*path)[3], u32 n, int nonzero, u32 vertex_count);
 void render_webgpu_hq_group(WebGPURenderContext* context, int open);
+// LOW: between (ctx, 1) and (ctx, 0) letters and field boxes are drawn, whose translucent paint Flash cuts.
+void render_webgpu_text_paint(WebGPURenderContext* context, int on);
 // The box behind selected text. HIGH: inside a text object's group it is part of
 // the letters' shape, so where they share a pixel their sub-pixels add up.
 void render_webgpu_draw_selection_box(WebGPURenderContext* context, float x, float y, float w, float h,

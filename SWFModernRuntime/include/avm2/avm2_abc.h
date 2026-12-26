@@ -593,7 +593,7 @@ typedef struct Avm2GlyphPlacement
 	int32_t x_twips;   // pen x (left edge of the glyph cell)
 	int32_t y_twips;   // baseline y
 	float scale;       // twips per font unit
-	uint32_t color;    // straight 0xRRGGBB
+	uint32_t color;    // straight 0xRRGGBB; the top byte is 255 - alpha (static text only)
 	float x_rest;      // TextLine glyphs only: exact pen x - x_twips; renderingMode "normal" has whole twips
 	uint8_t cff;       // TextLine glyphs only: renderingMode "cff", 1 = unhinted, 2 = horizontal stems hinted
 } Avm2GlyphPlacement;
@@ -625,7 +625,7 @@ typedef struct Avm2StaticGlyph
 	int32_t x_twips;   // pen x (left edge of the glyph cell), field-local
 	int32_t y_twips;   // baseline y, field-local
 	float scale;       // twips per font unit (text_height / em_square)
-	uint32_t color;    // straight 0xRRGGBB
+	uint32_t color;    // straight 0xRRGGBB; the top byte is 255 - alpha (DefineText2)
 } Avm2StaticGlyph;
 
 // One DefineText/2 character: a contiguous run of placed glyphs in the flat
@@ -666,6 +666,8 @@ typedef struct Avm2ButtonRecordData
 	uint8_t has_matrix;
 	float mtx_a, mtx_b, mtx_c, mtx_d;
 	int32_t mtx_tx, mtx_ty;
+	uint8_t has_cxform;   // the record's colour transform; left out when it is none
+	int16_t cx_mult[4], cx_add[4];   // r g b a, of 256 and of 255
 } Avm2ButtonRecordData;
 
 typedef struct Avm2ButtonData

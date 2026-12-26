@@ -201,18 +201,6 @@ void skipRect(ByteReader& r, int32_t* out /* xmin xmax ymin ymax or NULL */)
 	}
 }
 
-void skipCxform(ByteReader& r, bool with_alpha)
-{
-	BitReader br(r);
-	uint32_t has_add = br.ub(1);
-	uint32_t has_mult = br.ub(1);
-	uint32_t nbits = br.ub(4);
-	uint32_t terms = with_alpha ? 4 : 3;
-	if (has_mult) br.ub(nbits * terms);
-	if (has_add) br.ub(nbits * terms);
-	br.align();
-}
-
 // CXFORMWITHALPHA -> Ruffle's ColorTransform layout: Fixed8 multipliers
 // (256 = 1.0) and i16 addends. Absent terms keep their identity value, which
 // is what makes a PlaceObject that carries a cxform with only add terms leave
@@ -979,6 +967,7 @@ struct ButtonRec
 	uint16_t depth;
 	uint8_t state_flags;
 	Matrix mtx;
+	CxformRec cx;
 };
 
 struct ButtonDef
@@ -1151,7 +1140,7 @@ struct Scanner
 			rec.mtx = parseMatrix(r);
 			if (tag_code == TAG_DEFINE_BUTTON2)
 			{
-				skipCxform(r, true);
+				rec.cx = parseCxform(r, true);
 				if (rec_flags & 0x10) skipFilterList(r);
 				if (rec_flags & 0x20) r.u8();  // blend mode
 			}
@@ -1197,6 +1186,9 @@ struct Scanner
 		CharInfo ci;
 		ci.char_id = body.u16();
 		ci.kind = 3;  // TEXT
+		// An id that is taken keeps its first definition (Flash Player 32).
+		for (const CharInfo& c : chars) if (c.char_id == ci.char_id) return;
+		for (const FontDef& f : fonts) if (f.font_id == ci.char_id) return;
 		skipRect(body, ci.bounds);
 		chars.push_back(ci);
 
@@ -1245,8 +1237,8 @@ struct Scanner
 			if (has_color)
 			{
 				uint8_t r = body.u8(), g = body.u8(), b = body.u8();
-				if (has_alpha) body.u8();  // alpha (glyph colour is straight RGB)
-				color = ((uint32_t) r << 16) | ((uint32_t) g << 8) | b;
+				const uint32_t clear = has_alpha ? 255u - body.u8() : 0u;   // DefineText2; 0 = opaque
+				color = clear << 24 | ((uint32_t) r << 16) | ((uint32_t) g << 8) | b;
 			}
 			if (has_x) pen_x = base_tx + (int16_t) body.u16();
 			if (has_y) pen_y = base_ty + (int16_t) body.u16();
@@ -2294,7 +2286,17 @@ void emitAvm2Timeline(const uint8_t* tags_start, const uint8_t* end,
 			    << (int) rec.state_flags << ", 1, " << fmtFloat(rec.mtx.a)
 			    << ", " << fmtFloat(rec.mtx.b) << ", " << fmtFloat(rec.mtx.c)
 			    << ", " << fmtFloat(rec.mtx.d) << ", " << rec.mtx.tx << ", "
-			    << rec.mtx.ty << " },\n";
+			    << rec.mtx.ty;
+			const CxformRec none;
+			if (memcmp(&rec.cx, &none, sizeof(none)) != 0)
+			{
+				out << ", 1, { ";
+				for (int16_t v : rec.cx.mult) out << v << ", ";
+				out << "}, { ";
+				for (int16_t v : rec.cx.add) out << v << ", ";
+				out << "}";
+			}
+			out << " },\n";
 		}
 		out << "};\n";
 	}

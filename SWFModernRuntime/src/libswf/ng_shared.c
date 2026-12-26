@@ -3208,23 +3208,38 @@ const NgTextRecord* ng_findTextRecord(u32 text_index)
 	return text_index - r->text_start < r->count ? r : NULL;
 }
 
-void tagTextRecordStyle(size_t text_start, size_t count, u16 font_id, u16 height, u32 color,
-    double a, double b, double c, double d)
+static NgTextRecord* ng_textRecordAt(u32 start)
 {
-	u32 start = (u32) text_start + ng_movieTextBase(g_current_movie_id);
 	size_t at = ng_text_records_upto(start);
 	// Idempotent: a movie whose define tags run again updates its records.
 	if (at > 0 && ng_text_records[at - 1].text_start == start) {
 		at--;
 	} else {
 		if (ng_text_record_count >= ng_text_record_cap
-		    && !ng_table_grow((void**)&ng_text_records, &ng_text_record_cap, sizeof(*ng_text_records), 64)) return;
+		    && !ng_table_grow((void**)&ng_text_records, &ng_text_record_cap, sizeof(*ng_text_records), 64)) return NULL;
 		memmove(&ng_text_records[at + 1], &ng_text_records[at],
 		        (ng_text_record_count - at) * sizeof(*ng_text_records));
 		ng_text_record_count++;
+		memset(&ng_text_records[at], 0, sizeof(*ng_text_records));
+		ng_text_records[at].text_start = start;
 	}
-	NgTextRecord* r = &ng_text_records[at];
-	r->text_start = start;
+	return &ng_text_records[at];
+}
+
+void ng_textRecordCxform(u32 text_start, u32 count, u32 cxform_id)
+{
+	NgTextRecord* r = ng_textRecordAt(text_start);
+	if (r == NULL) return;
+	r->count = count;
+	r->cxform_id = cxform_id;
+	r->has_cxform = 1;
+}
+
+void tagTextRecordStyle(size_t text_start, size_t count, u16 font_id, u16 height, u32 color,
+    double a, double b, double c, double d)
+{
+	NgTextRecord* r = ng_textRecordAt((u32) text_start + ng_movieTextBase(g_current_movie_id));
+	if (r == NULL) return;
 	r->count = (u32) count;
 	r->font_id = font_id;
 	r->height = height;

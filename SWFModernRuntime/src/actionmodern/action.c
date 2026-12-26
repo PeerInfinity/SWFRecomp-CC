@@ -14628,11 +14628,13 @@ static int32_t ecmaToInt32Color(double d)
 
 // Quantize a Color setTransform multiplier value (percentage units) through int16 fixed-point.
 // Input d is in percentage units (100.0 = 100%). Output is in same units.
-// Formula: int16 = (int32(d) * 256) / 100 (integer division), then stored as int16*100/256.
+// Formula: int16 = d * 256 / 100, cut, then stored as int16*100/256.
 static double quantifyColorMult(double d)
 {
 	int32_t i32 = ecmaToInt32Color(d);
 	int32_t scaled = (int32_t)((int64_t)i32 * 256 / 100);
+	// A fraction counts: 55.078125 % is 141/256, not 140 (regression/avm1_text_cxform_*).
+	if (isfinite(d) && fabs(d) < 2147483648.0) scaled = (int32_t)(int64_t)(d * 256.0 / 100.0);
 	return (double)(int16_t)scaled * 100.0 / 256.0;
 }
 
@@ -17348,7 +17350,7 @@ static DisplayObject* bd1_timeline_list(MovieClip* mc, size_t* out_n)
 // Draw ONE timeline entry (a DefineShape or static DefineText; anything else
 // is skipped: sprites come through the child-MC recursion, EditTexts render
 // dynamically, clip-depth entries are masks).
-static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject* o,
+static void bd1_draw_timeline_part(BitmapDataNative* dest, const DisplayObject* o, const Character* ch,
                                     double ma, double mb, double mc_, double md,
                                     double mtx, double mty,
                                     int dx0, int dy0, int dx1, int dy1,
@@ -17356,11 +17358,6 @@ static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject*
                                     uint8_t* stencil_out, const DrawColorTransform* cx)
 {
 	SWFAppContext* app = g_bd1_draw_app;
-	if (o->char_id == 0 || o->clip_depth > 0 || o->as_hidden) return;
-	Character* ch = &dictionary[o->char_id];
-	if (ch->type != CHAR_TYPE_SHAPE && ch->type != CHAR_TYPE_TEXT) return;
-	if (ch->type == CHAR_TYPE_TEXT && ng_getCharTextfieldIdx(o->char_id) >= 0) return;
-	if (dx1 <= dx0 || dy1 <= dy0) return;
 	size_t n = (size_t) dest->width * dest->height;
 	if (g_bd1_scratch_n < n) {
 		free(g_bd1_scratch);
@@ -17388,6 +17385,23 @@ static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject*
 #ifndef NO_GRAPHICS
 	const float* cxd = (const float*) app->cxform_data;
 	size_t ncx = app->cxform_data_size / (20 * sizeof(float));
+	// The placement's transform; static text has its colour in a transform too, under it.
+	const float* place_cx = o->cxform_id != 0 && o->cxform_id < ncx ? cxd + (size_t) o->cxform_id * 20 : NULL;
+	float text_cx[20];
+	if (ch->type == CHAR_TYPE_TEXT && ch->cxform_id < ncx) {
+		const float* t = cxd + (size_t) ch->cxform_id * 20;
+		memcpy(text_cx, t, sizeof(text_cx));
+		if (place_cx != NULL)
+			for (int i = 0; i < 4; i++) {
+				text_cx[16 + i] = place_cx[16 + i];
+				for (int k = 0; k < 4; k++) text_cx[16 + i] += place_cx[4 * k + i] * t[16 + k];
+				for (int j = 0; j < 4; j++) {
+					text_cx[4 * j + i] = 0.0f;
+					for (int k = 0; k < 4; k++) text_cx[4 * j + i] += place_cx[4 * k + i] * t[4 * j + k];
+				}
+			}
+		cx20 = text_cx;
+	}
 #endif
 #ifdef BD1_SCAN
 	// Static text: one run of glyphs, straight onto the bitmap.
@@ -17395,10 +17409,11 @@ static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject*
 		const float (*rows)[3];
 		uint32_t rows_n = 0;
 		double c[4] = { 0, 0, 0, 1 };
-		if (ch->cxform_id < ncx) {   // the colour is in its transform
-			const float* t = cxd + (size_t) ch->cxform_id * 20;
-			for (int k = 0; k < 4; k++) c[k] = t[16 + k] + t[k] + t[4 + k] + t[8 + k] + t[12 + k];
-		}
+		if (cx20 != NULL)   // the colour is in its transform
+			for (int k = 0; k < 4; k++) {
+				const float v = cx20[16 + k] + cx20[k] + cx20[4 + k] + cx20[8 + k] + cx20[12 + k];
+				c[k] = v < 0.0f ? 0.0 : v > 1.0f ? 1.0 : v;
+			}
 		const uint32_t argb = bd1_argb(c, cx);
 		const int clip[4] = { dx0, dy0, dx1, dy1 };
 		const double w[6] = { pa, pb, pc, pd, ptx, pty };
@@ -17417,7 +17432,7 @@ static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject*
 		                      (uint32_t) ch->shape_offset, (uint32_t) ch->size,
 		                      pa, pb, pc, pd, ptx, pty, 1.0);
 #ifndef NO_GRAPHICS
-		if (o->cxform_id != 0 && o->cxform_id < ncx) cx20 = cxd + (size_t) o->cxform_id * 20;
+		cx20 = place_cx;
 #endif
 	} else {
 		const float* tfd = (const float*) app->transform_data;
@@ -17432,14 +17447,37 @@ static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject*
 			                      app->glyph_data[gi], app->glyph_data[gi + 1],
 			                      ga, gb, gc, gd, gtx, gty, 1.0);
 		}
-#ifndef NO_GRAPHICS
-		// Static text is coloured through its baked cxform (zero RGB mult +
-		// colour add), the same row render_single_object feeds the GPU.
-		if (ch->cxform_id < ncx) cx20 = cxd + (size_t) ch->cxform_id * 20;
-#endif
 	}
 	bd1_apply_cx_over(dest, g_bd1_scratch, cx20, cx, dx0, dy0, dx1, dy1,
 	                  stencil, stencil_write_value, stencil_out);
+}
+
+// A static text goes record by record: each has a colour of its own.
+static void bd1_draw_timeline_entry(BitmapDataNative* dest, const DisplayObject* o,
+                                    double ma, double mb, double mc_, double md,
+                                    double mtx, double mty,
+                                    int dx0, int dy0, int dx1, int dy1,
+                                    const uint8_t* stencil, uint8_t stencil_write_value,
+                                    uint8_t* stencil_out, const DrawColorTransform* cx)
+{
+	if (o->char_id == 0 || o->clip_depth > 0 || o->as_hidden) return;
+	const Character* ch = &dictionary[o->char_id];
+	if (ch->type != CHAR_TYPE_SHAPE && ch->type != CHAR_TYPE_TEXT) return;
+	if (ch->type == CHAR_TYPE_TEXT && ng_getCharTextfieldIdx(o->char_id) >= 0) return;
+	if (dx1 <= dx0 || dy1 <= dy0) return;
+	Character part = *ch;
+	for (size_t j = 0, end = 0; ; j = end) {
+		if (ch->type == CHAR_TYPE_TEXT) {
+			if (j >= ch->text_size) return;
+			part.cxform_id = tag_text_run_cxform(ch, j, &end);
+			part.text_start = ch->text_start + j;
+			part.transform_start = ch->transform_start + j;
+			part.text_size = (end < ch->text_size ? end : ch->text_size) - j;
+		}
+		bd1_draw_timeline_part(dest, o, &part, ma, mb, mc_, md, mtx, mty, dx0, dy0, dx1, dy1,
+		                       stencil, stencil_write_value, stencil_out, cx);
+		if (ch->type != CHAR_TYPE_TEXT) return;
+	}
 }
 
 // s27 w2-draw-cx-text: a TextField clip's background + border in draw().
@@ -37175,9 +37213,12 @@ int actionHasTextFieldAtDepth(int swf_depth)
 // transform into the text colour (edit_text.rs render_self ->
 // set_mult_color under context.transform_stack). We compose the RGB diag
 // mult + add of every entry on the chain here and apply it on the CPU to the
-// background, border, default text colour and every run colour. ALPHA goes to
-// TextFieldGlyphInfo.alpha, and stops at an entry whose group takes it at its
-// composite (tag_entry_groups_alpha): it would be applied twice.
+// background, border, default text colour and every run colour. ALPHA (factor
+// and offset) goes to TextFieldGlyphInfo.alpha and TextFieldRenderInfo.alpha, and
+// stops at an entry whose group takes it at its composite (tag_entry_groups_alpha):
+// it would be applied twice. Flash works in whole levels, on factors cut to
+// 1/256, and gives a device-font field no transform at all, its box included
+// (regression/avm1_text_cxform_*).
 // `g_tf_cx_app` is set once by swfStart (actionTextFieldCxSetApp); the baked
 // table is app_context->cxform_data (the combined table once a child movie is
 // linked), indexed by the entry's ORIGINAL slot (tag_entry_baked_cxform_id).
@@ -37185,7 +37226,7 @@ static SWFAppContext* g_tf_cx_app = NULL;
 static float g_tf_cx_mult[3] = { 1.0f, 1.0f, 1.0f };
 static float g_tf_cx_add[3]  = { 0.0f, 0.0f, 0.0f };
 static int g_tf_cx_on = 0;
-static float g_tf_cx_alpha = 1.0f;
+static float g_tf_cx_alpha = 1.0f, g_tf_cx_aadd = 0.0f;
 
 void actionTextFieldCxSetApp(SWFAppContext* app_context)
 {
@@ -37196,54 +37237,50 @@ void actionTextFieldCxSetApp(SWFAppContext* app_context)
 extern u32 tag_entry_baked_cxform_id(const DisplayObject* obj);
 extern int tag_entry_groups_alpha(const DisplayObject* obj);
 
-static void tf_cx_push_alpha(const DisplayObject* obj, double alpha)
+static float tf_cx_factor(double v) { return (float) (floor(v * 256.0 + 1.0 / 1024.0) / 256.0); }
+
+static void tf_cx_push_alpha(const DisplayObject* obj, float mult, float add)
 {
-	if (tag_entry_groups_alpha(obj)) g_tf_cx_alpha = 1.0f;   // its row holds the parents' too
-	else g_tf_cx_alpha *= (float) (alpha > 0.0 ? alpha < 1.0 ? alpha : 1.0 : 0.0);
+	if (tag_entry_groups_alpha(obj)) { g_tf_cx_alpha = 1.0f; g_tf_cx_aadd = 0.0f; return; }   // its row holds the parents' too
+	g_tf_cx_aadd += g_tf_cx_alpha * add;
+	g_tf_cx_alpha *= mult;
 }
 
-// The RGB part of one display entry's own colour transform. 0 = identity.
-static int tf_entry_cx(const DisplayObject* obj, float mult[3], float add[3], double* alpha)
+// One display entry's own colour transform.
+static void tf_entry_cx(const DisplayObject* obj, float mult[4], float add[4])
 {
-	*alpha = 1.0;
-	if (obj == NULL) return 0;
+	for (int i = 0; i < 4; i++) { mult[i] = 1.0f; add[i] = 0.0f; }
+	if (obj == NULL) return;
 	if (obj->cx_overridden) {
-		mult[0] = (float)(obj->cx_ra / 100.0); mult[1] = (float)(obj->cx_ga / 100.0);
-		mult[2] = (float)(obj->cx_ba / 100.0);
-		*alpha = obj->cx_aa / 100.0;
-		add[0] = (float)(obj->cx_rb / 255.0); add[1] = (float)(obj->cx_gb / 255.0);
-		add[2] = (float)(obj->cx_bb / 255.0);
-	} else {
-		SWFAppContext* app = g_tf_cx_app;
-		if (app == NULL || app->cxform_data == NULL) return 0;
-		u32 baked = (app->cxform_data_size > 0)
-			? (u32)(app->cxform_data_size / (20 * sizeof(float))) : 0;
-		u32 id = tag_entry_baked_cxform_id(obj);
-		if (id == 0 || id >= baked) return 0;
-		const float* c = (const float*)app->cxform_data + (size_t)id * 20;
-		mult[0] = c[0]; mult[1] = c[5]; mult[2] = c[10];
-		*alpha = c[15];
-		add[0] = c[16]; add[1] = c[17]; add[2] = c[18];
+		const double m[4] = { obj->cx_ra, obj->cx_ga, obj->cx_ba, obj->cx_aa };
+		const double a[4] = { obj->cx_rb, obj->cx_gb, obj->cx_bb, obj->cx_ab };
+		for (int i = 0; i < 4; i++) { mult[i] = tf_cx_factor(m[i] / 100.0); add[i] = (float)(a[i] / 255.0); }
+		return;
 	}
-	for (int i = 0; i < 3; i++)
-		if (mult[i] != 1.0f || add[i] != 0.0f) return 1;
-	return 0;
+	SWFAppContext* app = g_tf_cx_app;
+	if (app == NULL || app->cxform_data == NULL) return;
+	u32 baked = (app->cxform_data_size > 0)
+		? (u32)(app->cxform_data_size / (20 * sizeof(float))) : 0;
+	u32 id = tag_entry_baked_cxform_id(obj);
+	if (id == 0 || id >= baked) return;
+	const float* c = (const float*)app->cxform_data + (size_t)id * 20;
+	for (int i = 0; i < 4; i++) { mult[i] = tf_cx_factor(c[5 * i]); add[i] = c[16 + i]; }
 }
 
 // Compose `obj`'s own transform UNDER the running g_tf_cx (outer o inner).
-// `mc`: the clip of the entry, whose _alpha counts then, or NULL.
+// `mc`: the clip of the entry, whose _alpha counts once a script has set it, or NULL.
 static void tf_cx_push_entry(const DisplayObject* obj, MovieClip* mc)
 {
-	float m[3], a[3];
-	double alpha;
-	const int on = tf_entry_cx(obj, m, a, &alpha);
-	tf_cx_push_alpha(obj, mc != NULL ? mcReadAlpha(mc) / 100.0 : alpha);
-	if (!on) return;
+	float m[4], a[4];
+	tf_entry_cx(obj, m, a);
+	if (mc != NULL && (obj == NULL || (mc->as_set_flags & 32))) m[3] = tf_cx_factor(mcReadAlpha(mc) / 100.0);
+	tf_cx_push_alpha(obj, m[3], a[3]);
 	for (int i = 0; i < 3; i++) {
+		if (m[i] == 1.0f && a[i] == 0.0f) continue;
 		g_tf_cx_add[i] = g_tf_cx_mult[i] * a[i] + g_tf_cx_add[i];
 		g_tf_cx_mult[i] = g_tf_cx_mult[i] * m[i];
+		g_tf_cx_on = 1;
 	}
-	g_tf_cx_on = 1;
 }
 
 static void tf_cx_reset(void)
@@ -37251,6 +37288,7 @@ static void tf_cx_reset(void)
 	for (int i = 0; i < 3; i++) { g_tf_cx_mult[i] = 1.0f; g_tf_cx_add[i] = 0.0f; }
 	g_tf_cx_on = 0;
 	g_tf_cx_alpha = 1.0f;
+	g_tf_cx_aadd = 0.0f;
 }
 
 // World colour transform of a TextField MovieClip: its own display entry and
@@ -37274,6 +37312,13 @@ static void tf_cx_for_mc(MovieClip* mc) { (void)mc; }
 static void tf_cx_reset(void) { }
 #endif
 
+// One level (0..255) through a factor and an offset (1 = a full level).
+static u32 tf_cx_level(u32 v, float mult, float add)
+{
+	const double l = floor(v * (double) mult + 255.0 * add + 1.0 / 128.0);
+	return l < 0.0 ? 0 : l > 255.0 ? 255 : (u32) l;
+}
+
 // Apply the current text colour transform to a 24-bit RGB.
 static u32 tf_cx_rgb(u32 rgb)
 {
@@ -37282,13 +37327,13 @@ static u32 tf_cx_rgb(u32 rgb)
 	u32 out = 0;
 	for (int i = 0; i < 3; i++) {
 		int sh = 16 - 8 * i;
-		float v = (float)((rgb >> sh) & 0xFF) / 255.0f * g_tf_cx_mult[i] + g_tf_cx_add[i];
-		if (v < 0.0f) v = 0.0f;
-		if (v > 1.0f) v = 1.0f;
-		out |= (u32)(v * 255.0f + 0.5f) << sh;
+		out |= tf_cx_level((rgb >> sh) & 0xFF, g_tf_cx_mult[i], g_tf_cx_add[i]) << sh;
 	}
 	return out;
 }
+
+// The alpha of a field, box and letters.
+static float tf_cx_field_alpha(void) { return (float) tf_cx_level(255, g_tf_cx_alpha, g_tf_cx_aadd) / 255.0f; }
 
 // A field's property by literal name; the text passes read a dozen per field and frame.
 #define TF_PROP(props, name, len) ({ static u32 h_ = 0; if (h_ == 0) h_ = propertyNameHash(name, len); \
@@ -37372,7 +37417,9 @@ int actionIterateTextFields(TextFieldRenderCallback cb, void* user_data)
 		}
 
 		TextFieldRenderInfo info;
-		tf_cx_for_mc(mc);
+		if (embed_fonts) tf_cx_for_mc(mc);
+		else tf_cx_reset();
+		info.alpha = tf_cx_field_alpha();
 		info.has_background = has_bg;
 		info.background_color = tf_cx_rgb(bg_color);
 		info.has_border = has_border;
@@ -37811,7 +37858,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		if (tf_embedded_font_missing(mc, font_id)) continue;
 		if (only != NULL && !embed_fonts) continue;
 
-		if (only != NULL) tf_cx_reset();
+		if (only != NULL || !embed_fonts) tf_cx_reset();
 		else tf_cx_for_mc(mc);
 		// Get text color (fallback when no run table or run color missing)
 		u32 text_color = 0x000000;
@@ -38066,7 +38113,7 @@ int actionIterateTextFieldGlyphs(TextFieldGlyphCallback cb, void* user_data)
 		info.font_id = font_id;
 		info.font_height = font_height;
 		info.text_color = tf_cx_rgb(text_color);
-		info.alpha = g_tf_cx_alpha;
+		info.alpha = tf_cx_field_alpha();
 		info.x = world_x + vis_off_x;
 		info.y = world_y + vis_off_y;
 		info.w = mc->width;
@@ -38346,8 +38393,10 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 
 	int has_bg = (tf_flags & 0x0020) ? 1 : 0;  // Border flag in DefineEditText
 	int has_border = has_bg;
+	if (!(tf_flags & 0x0080)) tf_cx_reset();   // device font (the callers restore)
 	if (render_cb && (has_bg || has_border)) {
 		TextFieldRenderInfo render_info = {0};
+		render_info.alpha = tf_cx_field_alpha();
 		render_info.has_background = has_bg;
 		render_info.background_color = tf_cx_rgb(0xFFFFFF);
 		render_info.has_border = has_border;
@@ -38492,7 +38541,7 @@ static void otf_emit_textfield(SWFAppContext* app_context, int tf_idx,
 	info.font_id = font_id;
 	info.font_height = font_height;
 	info.text_color = tf_cx_rgb(text_color);
-	info.alpha = g_tf_cx_alpha;
+	info.alpha = tf_cx_field_alpha();
 	info.x = field_x_px;
 	info.y = field_y_px;
 	info.w = field_w_px;
@@ -38534,10 +38583,10 @@ extern DisplayObject* display_list;
 // s26 w2-text-cx-jpeg3: the orphan walk carries the running ancestor colour
 // transform down the display-list recursion (g_tf_cx_*), saved and restored
 // around each sprite / field.
-#define OTF_CX_SAVE() float _cxm[3], _cxa[3]; int _cxon = g_tf_cx_on; const float _cxal = g_tf_cx_alpha; \
+#define OTF_CX_SAVE() float _cxm[3], _cxa[3]; int _cxon = g_tf_cx_on; const float _cxal = g_tf_cx_alpha, _cxab = g_tf_cx_aadd; \
 	memcpy(_cxm, g_tf_cx_mult, sizeof _cxm); memcpy(_cxa, g_tf_cx_add, sizeof _cxa)
 #define OTF_CX_RESTORE() do { memcpy(g_tf_cx_mult, _cxm, sizeof _cxm); \
-	memcpy(g_tf_cx_add, _cxa, sizeof _cxa); g_tf_cx_on = _cxon; g_tf_cx_alpha = _cxal; } while (0)
+	memcpy(g_tf_cx_add, _cxa, sizeof _cxa); g_tf_cx_on = _cxon; g_tf_cx_alpha = _cxal; g_tf_cx_aadd = _cxab; } while (0)
 static void otf_walk_dl(SWFAppContext* app_context,
 	DisplayObject* dl, size_t dl_max,
 	MovieClip* parent_mc, float parent_tx_px, float parent_ty_px,

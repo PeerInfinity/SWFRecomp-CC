@@ -3492,6 +3492,20 @@ u32 ng_get_original_transform_id(DisplayObject* obj)
 static u32 g_next_dynamic_cxform_slot;   // next available slot in cxform_buffer
 static u32 g_cxform_slot_capacity;       // total slots available
 
+// The values of the cxform slots this file writes, kept for the CPU: static text composes
+// the transform an entry is drawn with, whichever slot it is in (text_run_cxform).
+static float (*g_cx_written)[20];
+static size_t g_cx_written_cap;
+static void cx_slot_write(u32 slot, const float cx[20])
+{
+	renderer_write_cxform(context, slot, cx);
+	while (slot >= g_cx_written_cap)
+		if (!ng_table_grow((void**) &g_cx_written, &g_cx_written_cap, sizeof(*g_cx_written), 256)) return;
+	memcpy(g_cx_written[slot], cx, sizeof(*g_cx_written));
+}
+#undef renderer_write_cxform
+#define renderer_write_cxform(ctx, slot, cx) cx_slot_write(slot, cx)
+
 // Save/restore stack for cxform_id overrides during render. Growable (s26
 // w2-robustness-land): it was a fixed 256-entry array whose overflow pushes
 // were silently NOT recorded, so a tinted container with > 256 children left
@@ -3504,6 +3518,7 @@ static size_t g_cxform_override_cap;
 static int g_cxform_override_count;
 
 static int g_attached_cx_cache_n;   // attached_mc_world_cxform slot dedupe
+static int g_text_cx_n;             // text_run_cxform's
 static void lga_reset(void);
 static void cxform_overrides_reset(void)
 {
@@ -3512,6 +3527,7 @@ static void cxform_overrides_reset(void)
 	// Called at both per-frame rewinds of g_next_dynamic_cxform_slot: every
 	// cached dynamic slot is about to be reused for other content.
 	g_attached_cx_cache_n = 0;
+	g_text_cx_n = 0;
 }
 
 static void cxform_overrides_push(DisplayObject* obj, u32 original_id)
@@ -5613,9 +5629,9 @@ static void compose_children(SWFAppContext* app_context, DisplayObject* dl,
 		const float* child_cx = (eff_cx_valid && !cx_is_identity(eff_cx))
 			? eff_cx : NULL;
 
-		// s27 w2b: a FILTERED leaf shape's alpha moves to its filter composite
+		// s27 w2b: a FILTERED leaf's alpha moves to its filter composite
 		// (the glow / shadow must not show through the crisp source).
-		if ((ch->type == CHAR_TYPE_SHAPE || ch->type == CHAR_TYPE_MORPH_SHAPE)
+		if ((ch->type == CHAR_TYPE_SHAPE || ch->type == CHAR_TYPE_TEXT || ch->type == CHAR_TYPE_MORPH_SHAPE)
 		    && obj_filter_routed(obj))
 		{
 			const float* lsub; u32 lslot; float lcx[20];
@@ -6091,6 +6107,56 @@ static void render_single_object(SWFAppContext* app_context, DisplayObject* obj)
 #else
 #define render_single_object_in render_single_object
 #endif
+// The slot with the colour of one text record: its own colour under the transform the entry
+// is drawn with (its placement, and what lies around it). `own` = the record's baked slot.
+#define TEXT_CX_CACHE 32
+static struct { u32 slot; float cx[20]; } g_text_cx[TEXT_CX_CACHE];   // of this frame
+static u32 text_run_cxform(SWFAppContext* app_context, const DisplayObject* obj, u32 own)
+{
+	GEN_EXTERN_CXFORM_DATA;
+	const u32 baked = (u32) (app_context->cxform_data_size / (20 * sizeof(float)));
+	const float* data = (const float*) app_context->cxform_data;
+	const u32 outer = obj->cxform_id;
+	if (outer == 0 || g_clip_mask_capture || own >= baked) return own;
+	const float* cx = outer < baked ? data + (size_t) outer * 20
+	                : outer < g_cx_written_cap ? g_cx_written[outer] : NULL;
+	if (cx == NULL || cx_is_identity(cx)) return own;
+	float out[20];
+	compose_cxform20(out, cx, data + (size_t) own * 20);
+	for (int k = 0; k < g_text_cx_n; k++)
+		if (memcmp(g_text_cx[k].cx, out, sizeof(out)) == 0) return g_text_cx[k].slot;
+	if (g_next_dynamic_cxform_slot >= g_cxform_slot_capacity) return own;
+	const u32 slot = g_next_dynamic_cxform_slot++;
+	renderer_write_cxform(context, slot, out);
+	if (g_text_cx_n < TEXT_CX_CACHE)
+	{
+		g_text_cx[g_text_cx_n].slot = slot;
+		memcpy(g_text_cx[g_text_cx_n++].cx, out, sizeof(out));
+	}
+	return slot;
+}
+
+static void draw_static_text(SWFAppContext* app_context, const DisplayObject* obj, const Character* ch)
+{
+	const u32 base = obj->text_glyph_xform_base ? obj->text_glyph_xform_base : (u32) ch->transform_start;
+	u32 cx = 0;
+	size_t run_end = 0;
+	renderer_hq_group(context, 1);   // HIGH: the glyphs are one shape
+	renderer_text_paint(context, 1);
+	for (size_t j = 0; j < ch->text_size; ++j)
+	{
+		if (j >= run_end) cx = text_run_cxform(app_context, obj, tag_text_run_cxform(ch, j, &run_end));
+		const size_t glyph_index = 4*app_context->text_data[ch->text_start + j];
+		LOWQ_STATIC_GLYPH(app_context, ch, j, obj->transform_id);
+		renderer_draw_shape(context,
+			app_context->glyph_data[glyph_index],
+			app_context->glyph_data[glyph_index + 1],
+			base + (u32) j, cx);
+	}
+	renderer_text_paint(context, 0);
+	renderer_hq_group(context, 0);
+}
+
 // An attached clip drawn as one group: what else the attached pass holds of its subtree
 // paints inside the group.
 static const DisplayObject* g_group_entry;
@@ -6164,21 +6230,7 @@ static void render_single_object_in(SWFAppContext* app_context, DisplayObject* o
 			if (ng_getCharTextfieldIdx(obj->char_id) >= 0) break;
 			if (text_is_culled(obj)) break;
 #endif
-			{
-			u32 _tg_base = obj->text_glyph_xform_base ? obj->text_glyph_xform_base
-			                                           : (u32)ch->transform_start;
-			renderer_hq_group(context, 1);   // HIGH: the glyphs are one shape
-			for (size_t j = 0; j < ch->text_size; ++j)
-			{
-				size_t glyph_index = 4*app_context->text_data[ch->text_start + j];
-				LOWQ_STATIC_GLYPH(app_context, ch, j, obj->transform_id);
-				renderer_draw_shape(context,
-					app_context->glyph_data[glyph_index],
-					app_context->glyph_data[glyph_index + 1],
-					_tg_base + (u32)j, ch->cxform_id);
-			}
-			renderer_hq_group(context, 0);
-			}
+			draw_static_text(app_context, obj, ch);
 			break;
 		case CHAR_TYPE_SPRITE:
 			if (!g_clip_mask_capture)
@@ -7353,47 +7405,7 @@ static void render_display_list(SWFAppContext* app_context, DisplayObject* dl, s
 				// they render dynamically via actionIterateTextFieldGlyphs.
 				if (ng_getCharTextfieldIdx(obj->char_id) >= 0) break;
 #endif
-			{
-				// Compose the placement cxform (obj->cxform_id) over the text's
-				// baked cxform (ch->cxform_id). Static text glyphs are tinted only
-				// by ch->cxform_id, so a DefineText placed with a color transform
-				// — e.g. a button's OVER/DOWN state that darkens its label by
-				// placing the text with a darkening cxform — was rendered with the
-				// up-state color (Tetris game-over "ok" stayed white on hover).
-				// Only when the placement is a NON-identity BAKED slot (slot 0 is
-				// identity; dynamic/composed slots live GPU-side and can't be read
-				// back here) and a dynamic slot is free; otherwise fall back to the
-				// baked cxform (unchanged behavior).
-				u32 text_cx = ch->cxform_id;
-				GEN_EXTERN_CXFORM_DATA;
-				u32 baked_cx = (app_context->cxform_data_size > 0)
-					? (u32)(app_context->cxform_data_size / (20 * sizeof(float))) : 0;
-				if (obj->cxform_id != 0 && obj->cxform_id != ch->cxform_id &&
-				    obj->cxform_id < baked_cx && ch->cxform_id < baked_cx &&
-				    g_next_dynamic_cxform_slot < g_cxform_slot_capacity)
-				{
-					float comp[20];
-					const float* _cxd = (const float*)app_context->cxform_data;
-					compose_cxform20(comp, _cxd + obj->cxform_id * 20,
-						_cxd + ch->cxform_id * 20);
-					u32 slot = g_next_dynamic_cxform_slot++;
-					renderer_write_cxform(context, slot, comp);
-					text_cx = slot;
-				}
-				u32 _tg_base = obj->text_glyph_xform_base ? obj->text_glyph_xform_base
-				                                          : (u32)ch->transform_start;
-				renderer_hq_group(context, 1);
-				for (size_t j = 0; j < ch->text_size; ++j)
-				{
-					size_t glyph_index = 4*app_context->text_data[ch->text_start + j];
-					LOWQ_STATIC_GLYPH(app_context, ch, j, obj->transform_id);
-					renderer_draw_shape(context,
-						app_context->glyph_data[glyph_index],
-						app_context->glyph_data[glyph_index + 1],
-						_tg_base + (u32)j, text_cx);
-				}
-				renderer_hq_group(context, 0);
-			}
+				draw_static_text(app_context, obj, ch);
 				break;
 
 			case CHAR_TYPE_SPRITE:
@@ -9222,7 +9234,7 @@ int g_in_action_call = 0;
 // per-segment GPU transform slot whose columns are the segment and the
 // 1-device-px minor-axis step.
 static void tf_border_line_segment(float ax, float ay, float bx, float by,
-	float dtw, float r, float g, float b)
+	float dtw, float r, float g, float b, float alpha)
 {
 	float dx = bx - ax, dy = by - ay;
 	if (!(fabsf(dx) > 0.0f || fabsf(dy) > 0.0f)) return;
@@ -9260,7 +9272,7 @@ static void tf_border_line_segment(float ax, float ay, float bx, float by,
 		ax + half - wx * 0.5f, ay + half - wy * 0.5f, 0.0f, 1.0f,
 	};
 	renderer_write_transform(context, slot, xf);
-	renderer_draw_rect(context, 0.0f, 0.0f, 1.0f, 1.0f, r, g, b, 1.0f, slot, 0);
+	renderer_draw_rect(context, 0.0f, 0.0f, 1.0f, 1.0f, r, g, b, alpha, slot, 0);
 }
 
 // s29 w2-text-coverage-land (from the w1-text-pixels prototype): Flash
@@ -9523,7 +9535,7 @@ static int tf_border_skewed_line_rect(const TextFieldRenderInfo* info,
 	// 1/4 device px (rot30 border model error 413 -> 83 sixteenths). Slanted
 	// edges ink 1 + tan/2 px along the minor axis centred on the line; axis
 	// edges keep the pixel row/column below/right of the line.
-	if (tf_cpu_cov_enabled()) {
+	if (info->alpha == 1.0f && tf_cpu_cov_enabled()) {
 		float qx[4] = { TX, TX + A, TX + A + C, TX + C };
 		float qy[4] = { TY, TY + B, TY + B + D, TY + D };
 		for (int i = 0; i < 4; i++) {
@@ -9582,13 +9594,13 @@ static int tf_border_skewed_line_rect(const TextFieldRenderInfo* info,
 	for (int i = 0; i < 4; i++) {
 		int j = (i + 1) & 3;
 		tf_border_line_segment(px[i] * s, py[i] * s, px[j] * s, py[j] * s,
-			dtw, r, g, b);
+			dtw, r, g, b, info->alpha);
 	}
 	return 1;
 }
 
 // Callback for actionIterateTextFields: render text field background/border rectangles.
-static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data)
+static void textfield_box(const TextFieldRenderInfo* info, void* user_data)
 {
 	(void)user_data;
 
@@ -9750,7 +9762,7 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 		// The background is exactly the field's bounds — Ruffle's
 		// `draw_rect(bg, create_box(width, height, x_min, y_min))`. The extra
 		// edge pixel belongs to the BORDER polyline only.
-		renderer_draw_rect(context, x, y, w, h, r, g, b, 1.0f, xform_slot, 0);
+		renderer_draw_rect(context, x, y, w, h, r, g, b, info->alpha, xform_slot, 0);
 	}
 
 	if (device_box) {
@@ -9817,7 +9829,7 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 				p[i] = field->m_a * px + field->m_c * py + field->m_tx;
 				p[i + 1] = field->m_b * px + field->m_d * py + field->m_ty;
 			}
-			renderer_draw_border(context, p, r, g, b, 1.0f, 0, 0);
+			renderer_draw_border(context, p, r, g, b, info->alpha, 0, 0);
 		} else if (!device_box && info->has_matrix && xform_slot != 0
 		    && tf_border_skewed_line_rect(info, dscale, r, g, b)) {
 			// s21 w2-px-b: rotated / sheared embedded-font box — four
@@ -9829,10 +9841,10 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 			// all, once each segment is half-open at its far end. Reproducing
 			// that is what the last few outliers of
 			// visual/edittext/edittext_border_transform are.
-			renderer_draw_rect(context, x, y, w, bt, r, g, b, 1.0f, xform_slot, 0);                    // top
-			renderer_draw_rect(context, x, y + h - bt, w - bl, bt, r, g, b, 1.0f, xform_slot, 0);      // bottom
-			renderer_draw_rect(context, x, y + bt, bl, h - bt, r, g, b, 1.0f, xform_slot, 0);          // left
-			renderer_draw_rect(context, x + w - bl, y + bt, bl, h - 2*bt, r, g, b, 1.0f, xform_slot, 0); // right
+			renderer_draw_rect(context, x, y, w, bt, r, g, b, info->alpha, xform_slot, 0);                    // top
+			renderer_draw_rect(context, x, y + h - bt, w - bl, bt, r, g, b, info->alpha, xform_slot, 0);      // bottom
+			renderer_draw_rect(context, x, y + bt, bl, h - bt, r, g, b, info->alpha, xform_slot, 0);          // left
+			renderer_draw_rect(context, x + w - bl, y + bt, bl, h - 2*bt, r, g, b, info->alpha, xform_slot, 0); // right
 		} else {
 			// The CLOSED line-rect's bottom-right corner is PARTIAL, not binary.
 			// Ruffle emits it as one LineStrip [0,1,2,3,0] (wgpu
@@ -9861,12 +9873,19 @@ static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data
 			bot_w = w - bl * 0.5f;
 			rgt_h = h - 2*bt + bt * 0.5f;
 #endif
-			renderer_draw_rect(context, x, y, w, bt, r, g, b, 1.0f, xform_slot, 0);            // top
-			renderer_draw_rect(context, x, y + h - bt, bot_w, bt, r, g, b, 1.0f, xform_slot, 0);   // bottom
-			renderer_draw_rect(context, x, y + bt, bl, h - 2*bt, r, g, b, 1.0f, xform_slot, 0);          // left
-			renderer_draw_rect(context, x + w - bl, y + bt, bl, rgt_h, r, g, b, 1.0f, xform_slot, 0); // right
+			renderer_draw_rect(context, x, y, w, bt, r, g, b, info->alpha, xform_slot, 0);            // top
+			renderer_draw_rect(context, x, y + h - bt, bot_w, bt, r, g, b, info->alpha, xform_slot, 0);   // bottom
+			renderer_draw_rect(context, x, y + bt, bl, h - 2*bt, r, g, b, info->alpha, xform_slot, 0);          // left
+			renderer_draw_rect(context, x + w - bl, y + bt, bl, rgt_h, r, g, b, info->alpha, xform_slot, 0); // right
 		}
 	}
+}
+
+static void textfield_render_cb(const TextFieldRenderInfo* info, void* user_data)
+{
+	renderer_text_paint(context, 1);
+	textfield_box(info, user_data);
+	renderer_text_paint(context, 0);
 }
 
 // One glyph's pen advance in TWIPS, as Ruffle lays it out (core/src/font/font_like.rs
@@ -11952,6 +11971,15 @@ static void render_filtered_root_entry(SWFAppContext* app_context,
 	}
 }
 
+// The alpha of a filtered shape or text on the root moves to the composite of its filter.
+static void root_filtered_leaf_split(SWFAppContext* app_context, DisplayObject* obj)
+{
+	float seed[20], rest[20];
+	const float* sub;
+	u32 slot;
+	if (root_seed_cxform(app_context, obj, seed)) lga_split_entry(obj, seed, rest, &sub, &slot);
+}
+
 // s24 w2-text-pitch: compose a ROOT static-text (DefineText) instance's glyph
 // transforms into a per-INSTANCE run of dynamic slots, and cull it when its
 // placed tag bounds miss the stage.
@@ -12662,16 +12690,14 @@ void tagRerenderFrame(SWFAppContext* app_context)
 		else if (ch->type == CHAR_TYPE_TEXT)
 		{
 			compose_root_text_instance(app_context, obj, ch);
+			if (obj_filter_routed(obj)) root_filtered_leaf_split(app_context, obj);
 		}
 		else if ((ch->type == CHAR_TYPE_SHAPE || ch->type == CHAR_TYPE_MORPH_SHAPE)
 		         && obj_filter_routed(obj))
 		{
 			// s27 w2b: a root FILTERED shape's alpha row moves to its filter
 			// composite (lga_split_entry; the render arm reads the side table).
-			float seed_cx[20], lcx[20];
-			const float* lsub; u32 lslot;
-			if (root_seed_cxform(app_context, obj, seed_cx))
-				lga_split_entry(obj, seed_cx, lcx, &lsub, &lslot);
+			root_filtered_leaf_split(app_context, obj);
 		}
 	}
 	}
@@ -13957,16 +13983,14 @@ void tagShowFrame(SWFAppContext* app_context)
 		else if (ch->type == CHAR_TYPE_TEXT)
 		{
 			compose_root_text_instance(app_context, obj, ch);
+			if (obj_filter_routed(obj)) root_filtered_leaf_split(app_context, obj);
 		}
 		else if ((ch->type == CHAR_TYPE_SHAPE || ch->type == CHAR_TYPE_MORPH_SHAPE)
 		         && obj_filter_routed(obj))
 		{
 			// s27 w2b: a root FILTERED shape's alpha row moves to its filter
 			// composite (lga_split_entry; the render arm reads the side table).
-			float seed_cx[20], lcx[20];
-			const float* lsub; u32 lslot;
-			if (root_seed_cxform(app_context, obj, seed_cx))
-				lga_split_entry(obj, seed_cx, lcx, &lsub, &lslot);
+			root_filtered_leaf_split(app_context, obj);
 		}
 		// CHAR_TYPE_MORPH_SHAPE: lerped per instance at draw time
 		// (draw_morph_instance), not into the shared vertex region here.
@@ -15087,6 +15111,15 @@ void tagDefineMorphShape(SWFAppContext* app_context, size_t char_id,
 	ng_record_morph_end_bounds(char_id, end_bounds_xmin, end_bounds_xmax, end_bounds_ymin, end_bounds_ymax);
 }
 
+// The baked cxform slot with the colour of static text ch from its glyph j on, and where that
+// run ends: every record has a colour of its own.
+u32 tag_text_run_cxform(const Character* ch, size_t j, size_t* run_end)
+{
+	const NgTextRecord* r = ng_findTextRecord((u32) (ch->text_start + j));
+	*run_end = r != NULL ? (size_t) r->text_start + r->count - ch->text_start : ch->text_size;
+	return r != NULL && r->has_cxform ? r->cxform_id : (u32) ch->cxform_id;
+}
+
 void tagDefineText(SWFAppContext* app_context, size_t char_id, size_t text_start, size_t text_size, u32 transform_start, u32 cxform_id, s32 bounds_xmin, s32 bounds_xmax, s32 bounds_ymin, s32 bounds_ymax)
 {
 	(void)app_context;
@@ -15110,6 +15143,13 @@ void tagDefineText(SWFAppContext* app_context, size_t char_id, size_t text_start
 	if (cxform_id != 0) cxform_id += ng_movieCxformBase(g_current_movie_id);
 	// The glyph outlines this character draws carry path_data offsets numbered
 	// in the DEFINING movie's table; record it for the CPU glyph hit tester.
+	// A record without a colour keeps that of the one before it.
+	if (cxform_id == 0 && text_start > 0 && dictionary[char_id].type == CHAR_TYPE_TEXT)
+	{
+		const NgTextRecord* before = ng_findTextRecord((u32) text_start - 1);
+		if (before != NULL && before->has_cxform && text_start > dictionary[char_id].text_start) cxform_id = before->cxform_id;
+	}
+	if (text_size > 0) ng_textRecordCxform((u32) text_start, (u32) text_size, cxform_id);
 	ng_record_text_path_table(char_id);
 
 	if (dictionary[char_id].type == CHAR_TYPE_TEXT) {
