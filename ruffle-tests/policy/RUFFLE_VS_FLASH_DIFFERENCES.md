@@ -2750,6 +2750,23 @@ What Flash Player 32 does, the same at SWF 6, 7, 8 and 10. Ruffle was not run on
 Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/pre-launch-oracles/mouse/` and `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/w1-mouse-rest/`. Rows: `regression/avm1_mouse_buttons`, `_enabled`, `_menus_off`, `_switch`.
 **Decision:** match Flash.
 
+## s34 AVM1 names with a path, and clips named like a global class (2026-12-26)
+
+What Flash Player 32 does in SWF 5, 6, 7, 8 and 10. Ruffle was not run; where a line names it, that is from its source (`406411b25`).
+
+- **Reading `a.v`, `a/b:v`, `this.v`:** each scope (with-objects, function locals, target clip, `_global`) resolves the whole target from itself, and the first whose target has the variable gives it. Ruffle's `get_variable` does the same.
+- **Writing** takes the first such target that has the variable itself, but not that of `_global`. If there is none, the variable is made on the target as the target clip sees it, or else as `_global` does, and in this step `this` is no keyword. So `this.v`, `this:v` and `this.a.v` change a variable that is there and never make one, and in `with (c)` a new `a.v` goes to `_root.a` although `c.a` exists. Ruffle's `set_variable` makes it on the first scope whose target resolves, `this` included.
+- **An empty target** (`:v`, `.v`, `./v`) reads undefined and writes nothing. Ruffle's `set_variable` gives an empty target the innermost scope, so it writes `v` there.
+- **`var` in a function** stores the name as it is, dots included, as a local variable. On a timeline it is a plain write.
+- **The debug line about primitive types** comes once per scope whose walk meets one, and from SWF 7 once more for each when a read finds nothing.
+- **A clip named like a global class, function or constant** hides it for code on the timeline that holds the clip, in every version, `NaN`, `Infinity`, `undefined` and `null` included. Calling it or `new` gives undefined. In SWF 5 and 6 case is ignored, so a clip `number` hides `Number`. Code of another clip still gets the class.
+- **`delete number`** with a clip or text field `number` there deletes the class and leaves the clip.
+- **The variable of a field made by `createTextField`:** `this` is a plain name, an object is looked for from the root only, `:v` and `.v` are the field's own clip. Ruffle's `resolve_variable_path` treats `this` as a keyword.
+
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/w1-avm1-names/`. Rows: `regression/avm1_names_*`.
+**Not matched:** `super` in a method called on a clip (Flash: an object; ours: the clip); a string written to the `length` of an array (Flash keeps it); `this` in a function called by a path under `tellTarget`; `delete flash` and SWF 5 `delete function` a second time; `this` after `delete undefined.x` in SWF 5; fields with the variable `::v`, `.:v`, `../v`, `this._parent.v`, `this/..:v`, `v.` or `v:` (Flash: the root's `v`).
+**Decision:** match Flash.
+
 ## s34 "Advanced" text: levels by font name and by colour (2026-12-26)
 
 Tests: `visual/fonts/duplicate_font` (golden), and any movie with `antiAliasType = "advanced"` or CSMTextSettings.

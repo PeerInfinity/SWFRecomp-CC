@@ -28405,10 +28405,45 @@ static MovieClip* tfVarWalkClipPath(MovieClip* scope, const char* path, u32 len)
 	return cur;
 }
 
+static int namePathWalk(SWFAppContext* app_context, const char* path, u32 len,
+                        ActionVar start, const ActionVar* this_var, ActionVar* out);
+static ActionVar clipVar(MovieClip* mc);
+
+// The target of the variable of a field made by createTextField (FP32: regression/avm1_names_field_v8):
+// a clip as the field's own clip sees it, or else a clip or an object as the root sees it, so "o.v"
+// in _root.c is the root's o even when c has one. `this` is a plain name, an empty target
+// (":v", ".v") is the field's own clip, and the parent of the root is the root.
+static void tfMadeVarTarget(SWFAppContext* app_context, MovieClip* tf_mc,
+	const char* path, u32 len, ActionVar* out)
+{
+	MovieClip* scope = tfVarScopeClip(tf_mc);
+	*out = clipVar(scope);
+	if (len == 0) return;
+	if (namePathWalk(app_context, path, len, clipVar(scope), NULL, out) && out->type == ACTION_STACK_VALUE_MOVIECLIP) return;
+	if (scope == &root_movieclip) {
+		u32 n;
+		while ((n = len >= 7 && strncmp(path, "_parent", 7) == 0 ? 7 : len >= 2 && strncmp(path, "..", 2) == 0 ? 2 : 0) != 0
+		       && (n == len || strchr("/:.", path[n]) != NULL)) {
+			*out = clipVar(&root_movieclip);
+			if (len <= n + 1) return;
+			path += n + 1;
+			len -= n + 1;
+		}
+	}
+	if (!namePathWalk(app_context, path, len, clipVar(&root_movieclip), NULL, out)) {
+		memset(out, 0, sizeof(*out));
+		out->type = ACTION_STACK_VALUE_UNDEFINED;
+	}
+}
+
 // GetVariable of the target part of a path variable, from the field's scope.
 static void tfVarResolveTarget(SWFAppContext* app_context, MovieClip* tf_mc,
 	const char* var_name, u32 target_len, ActionVar* out)
 {
+	if (tf_mc != NULL && tf_mc->ng_textfield_idx == -2) {
+		tfMadeVarTarget(app_context, tf_mc, var_name, target_len, out);
+		return;
+	}
 	MovieClip* scope = tfVarScopeClip(tf_mc);
 	MovieClip* walked = tfVarWalkClipPath(scope, var_name, target_len);
 	if (walked != NULL) {
@@ -28855,14 +28890,11 @@ static void tfDynamicRebindVariable(SWFAppContext* app_context, MovieClip* tf_mc
 	ASObject* container = NULL;
 	MovieClip* container_mc = NULL;
 	const char* prop_name = var_name;
-	const char* last_dot = strrchr(var_name, '.');
-	if (last_dot != NULL) {
-		prop_name = last_dot + 1;
-		PUSH_STR(var_name, (u32)(last_dot - var_name));
-		actionGetVariable(app_context);
+	const char* sep = tfVarPathSep(var_name);
+	if (sep != NULL) {
+		prop_name = sep + 1;
 		ActionVar cvar;
-		peekVar(app_context, &cvar);
-		POP();
+		tfVarResolveTarget(app_context, tf_mc, var_name, (u32)(sep - var_name), &cvar);
 		if (cvar.type == ACTION_STACK_VALUE_OBJECT) {
 			container = (ASObject*) VAL(u64, &cvar.data.numeric_value);
 		} else if (cvar.type == ACTION_STACK_VALUE_MOVIECLIP) {
@@ -59504,6 +59536,362 @@ void actionGetVariable(SWFAppContext* app_context)
 	swf5TextFieldRefToClip(app_context);
 }
 
+// ----------------------------------------------------------------
+// Names with a path, SWF 5+: "a.v", "a/b:v", "this.v", "_root.o.v"
+// ----------------------------------------------------------------
+// GetVariable, SetVariable, Delete2 and `var` on a timeline split such a name at
+// its right-most ':' or '.' into a target and a variable (FP32: regression/avm1_names_path_v5..v7):
+//  1. The scopes are asked from the innermost to the outermost (with-objects, the
+//     function's locals, the target clip, _global). Each one resolves the whole target from
+//     itself, `this` being a keyword; the first whose target HAS the variable is used.
+//  2. When none has it, a write creates it, on the target as the target clip
+//     alone (or else _global) resolves it, and there `this` is a name like any other, which no
+//     clip has. So "this.v" writes a `v` that exists and never makes one, and
+//     in `with (c)` a new "a.v" goes to _root.a though c.a exists.
+// A target that names nothing (":v", ".v", "./v", "a:::v") reads undefined and
+// writes nothing.
+static const char* namePathSeparator(const char* name, u32 len)
+{
+	if (g_swf_version < 5) return NULL;
+	for (u32 i = len; i > 0; i--)
+		if (name[i - 1] == ':' || name[i - 1] == '.') return name + i - 1;
+	return NULL;
+}
+
+static int nameIs(const char* name, u32 len, const char* word)
+{
+	return len == strlen(word) &&
+	       (g_swf_version <= 6 ? strncasecmp(name, word, len) : strncmp(name, word, len)) == 0;
+}
+
+static ActionVar clipVar(MovieClip* mc)
+{
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_MOVIECLIP;
+	v.data.numeric_value = (u64)(uintptr_t) mc;
+	return v;
+}
+
+static ActionVar objectVar(ASObject* obj)
+{
+	ActionVar v = {0};
+	v.type = ACTION_STACK_VALUE_OBJECT;
+	v.data.numeric_value = (u64)(uintptr_t) obj;
+	return v;
+}
+
+static MovieClip* namePathTargetClip(void)
+{
+	return (g_current_context != NULL && g_current_context->depth != INT_MIN)
+		? g_current_context : &root_movieclip;
+}
+
+// What `this` is in a scope: a function has its own, and from SWF 6 the target clip and _global
+// have the clip the code belongs to (tellTarget does not change it). So "this.a.v" in a method of an object
+// without an `a` is the timeline's a.v.
+static ActionVar namePathThis(int in_function)
+{
+	if ((in_function || g_swf_version < 6) && g_this_depth > 0) return g_this_stack[g_this_depth - 1];
+	MovieClip* mc = g_base_clip;
+	if (mc == NULL && g_settarget_context_changed) mc = g_settarget_saved_context;
+	if (mc == NULL) mc = g_current_context;
+	return clipVar(mc != NULL ? mc : &root_movieclip);
+}
+
+static MovieClip* clipTop(MovieClip* mc, int stop_at_lockroot)
+{
+	while (mc->parent != NULL && !(stop_at_lockroot && mc->lockroot)) mc = mc->parent;
+	return mc;
+}
+
+static int isPrimitiveVar(const ActionVar* v)
+{
+	return v->type == ACTION_STACK_VALUE_STRING || v->type == ACTION_STACK_VALUE_BOOLEAN ||
+	       v->type == ACTION_STACK_VALUE_F32 || v->type == ACTION_STACK_VALUE_F64;
+}
+
+// Can hold variables: a clip, an object, a function, an array.
+static int isTargetVar(const ActionVar* v)
+{
+	return v->data.numeric_value != 0 &&
+	       (v->type == ACTION_STACK_VALUE_MOVIECLIP || v->type == ACTION_STACK_VALUE_OBJECT ||
+	        v->type == ACTION_STACK_VALUE_FUNCTION || v->type == ACTION_STACK_VALUE_ARRAY);
+}
+
+// Resolves the target `path` from `start` to `out`; 0 when it names nothing that can hold a
+// variable. `this_var` NULL: `this` is a plain name. g_path_hit_primitive is set when that is because of a string, number or boolean.
+static int namePathWalk(SWFAppContext* app_context, const char* path, u32 len,
+                        ActionVar start, const ActionVar* this_var, ActionVar* out)
+{
+	g_path_hit_primitive = 0;
+	ActionVar cur = start;
+	const char* p = path;
+	u32 left = len;
+	int is_slash_path = 0, first = 1, after_slash = 0, names = 0;
+	MovieClip* start_mc = start.type == ACTION_STACK_VALUE_MOVIECLIP
+		? (MovieClip*)(uintptr_t) start.data.numeric_value : namePathTargetClip();
+	if (left == 0) return 0;
+	if (*p == '/') {
+		cur = clipVar(clipTop(start_mc, 0));
+		is_slash_path = after_slash = 1;
+		first = 0;
+		p++; left--;
+	}
+	while (left > 0) {
+		if (*p == ':') {
+			while (left > 0 && *p == ':') { p++; left--; }
+			if (left == 0) return 0;   // asks for an empty name
+			if (left == 1 && *p == '/' && names) break;
+			after_slash = 0;
+		}
+		u32 n;
+		if (left >= 2 && p[0] == '.' && p[1] == '.' && (left == 2 || p[2] == '/' || p[2] == ':')) {
+			n = 2;
+			if (cur.type != ACTION_STACK_VALUE_MOVIECLIP) return 0;
+			MovieClip* mc = (MovieClip*)(uintptr_t) cur.data.numeric_value;
+			if (mc->parent == NULL) return 0;
+			cur = clipVar(mc->parent);
+			if (left > 2 && p[2] == '/') is_slash_path = 1;
+		} else {
+			n = pathNameLength(p, left, 1, &is_slash_path);
+			if (n == 0) return 0;
+			if ((first || after_slash) && (nameIs(p, 6 < n ? 6 : n, "_level") || nameIs(p, 6 < n ? 6 : n, "_flash"))) {
+				// Only here: "this._root._level0.v" is undefined (gnash getvariable.as:105).
+				int level = atoi(p + 6);
+				MovieClip* mc = level == 0 ? &root_movieclip : level > 0 ? levelByNumber(level) : NULL;
+				if (mc == NULL) return 0;
+				cur = clipVar(mc);
+			} else if (nameIs(p, n, "this")) {
+				if (!first || this_var == NULL) return 0;
+				cur = *this_var;
+			} else if (first && nameIs(p, n, "_root")) {
+				cur = clipVar(clipTop(start_mc, 1));
+			} else if (first && g_swf_version >= 6 && nameIs(p, n, "_global")) {
+				ensureGlobalInit(app_context);
+				cur = objectVar(getActiveGlobal());
+			} else {
+				if (!is_slash_path || memchr(p, '.', n) != NULL)
+					for (u32 i = 0; i + 1 < n; i++)
+						if (p[i] == '.' && p[i + 1] == '.') return 0;   // only a level has such a name
+				int saved_level0 = g_path_walk_level0_undef, saved_resolve = g_path_walk_no_resolve;
+				g_path_walk_level0_undef = g_path_walk_no_resolve = 1;
+				pushVar(app_context, &cur);
+				if (cur.type == ACTION_STACK_VALUE_MOVIECLIP && !(n > 6 && nameIs(p, 6, "_level"))) {
+					pathStepOnClip(app_context, (MovieClip*)(uintptr_t) cur.data.numeric_value, p, n);
+				} else {
+					PUSH_STR((char*) p, n);
+					actionGetMember(app_context);
+				}
+				peekVar(app_context, &cur);
+				POP();
+				g_path_walk_level0_undef = saved_level0;
+				g_path_walk_no_resolve = saved_resolve;
+			}
+		}
+		if (!isTargetVar(&cur)) {
+			g_path_hit_primitive = isPrimitiveVar(&cur);
+			return 0;
+		}
+		names++;
+		first = 0;
+		if (n == left) break;
+		after_slash = p[n] == '/';
+		p += n + 1;
+		left -= n + 1;
+	}
+	*out = cur;
+	return 1;
+}
+
+static ASObject* targetVarProps(const ActionVar* target)
+{
+	void* p = (void*)(uintptr_t) target->data.numeric_value;
+	switch (target->type) {
+		case ACTION_STACK_VALUE_MOVIECLIP: return (ASObject*) ((MovieClip*) p)->dynamic_props;
+		case ACTION_STACK_VALUE_OBJECT:    return (ASObject*) p;
+		case ACTION_STACK_VALUE_FUNCTION:  return ((ASFunction*) p)->own_props;
+		case ACTION_STACK_VALUE_ARRAY:     return ((ASArray*) p)->props;
+		default:                           return NULL;
+	}
+}
+
+// A variable of the root timeline that was set (a deleted one leaves an empty slot).
+static ActionVar* rootVariable(const char* name, u32 len)
+{
+	if (!hasVariable((char*) name, len)) return NULL;
+	ActionVar* v = getVariable((char*) name, len);
+	return v == NULL || (v->type == ACTION_STACK_VALUE_STRING && v->str_size == 0 &&
+	                     v->data.string_data.heap_ptr == NULL) ? NULL : v;
+}
+
+static int targetIsRoot(const ActionVar* target)
+{
+	return target->type == ACTION_STACK_VALUE_MOVIECLIP &&
+	       (MovieClip*)(uintptr_t) target->data.numeric_value == &root_movieclip;
+}
+
+// Has the target this variable, itself or (`inherited`) from a prototype? Runs no getter.
+static int targetHasVariable(const ActionVar* target, const char* name, u32 len, int inherited)
+{
+	ASObject* props = targetVarProps(target);
+	ASProperty* prop = props != NULL ? findPropertyStructWithPrototype(props, name, len) : NULL;
+	if (prop != NULL && (inherited || prop->setter != NULL || findPropertyRaw(props, name, len) != NULL)) return 1;
+	if (targetIsRoot(target) && rootVariable(name, len) != NULL) return 1;
+	if (target->type == ACTION_STACK_VALUE_MOVIECLIP) {
+		ActionVar unused = {0};
+		return getMCBuiltinProperty((MovieClip*)(uintptr_t) target->data.numeric_value, name, len, &unused) != 0;
+	}
+	if (target->type == ACTION_STACK_VALUE_ARRAY) {
+		ASArray* arr = (ASArray*)(uintptr_t) target->data.numeric_value;
+		return (len == 6 && memcmp(name, "length", 6) == 0) ||
+		       (len > 0 && strspn(name, "0123456789") >= len && (u32) atoi(name) < arr->length);
+	}
+	return 0;
+}
+
+static void pushTargetVariable(SWFAppContext* app_context, const ActionVar* target, const char* name, u32 len)
+{
+	ActionVar* own = targetIsRoot(target) ? rootVariable(name, len) : NULL;   // before a child of that name
+	if (own != NULL) { pushVar(app_context, own); return; }
+	pushVar(app_context, (ActionVar*) target);
+	PUSH_STR((char*) name, len);
+	actionGetMember(app_context);
+}
+
+// The scopes of a name, innermost first; 0 after the last.
+static int namePathScope(int i, ActionVar* scope, ActionVar* this_var)
+{
+	*this_var = namePathThis(i < (int) scope_depth);
+	if (i < (int) scope_depth) {
+		int s = (int) scope_depth - 1 - i;
+		if (scope_is_with[s] && scope_mc[s] != NULL) *scope = clipVar(scope_mc[s]);
+		else *scope = objectVar(scope_chain[s]);
+		return 1;
+	}
+	if (i == (int) scope_depth) *scope = clipVar(namePathTargetClip());
+	else if (i == (int) scope_depth + 1) *scope = objectVar(getActiveGlobal());
+	else return 0;
+	return 1;
+}
+
+// Step 1 above for a write or a delete, which want the target's own variable: "this.v" does not
+// write a `v` that `this` inherits (FP32: regression/avm1_names_more_v5..v8).
+// A write does not take _global's here: with a.b of the root it makes a.b.c there, though _global.a.b.c exists
+// (avm1/get_variable_in_scope).
+static int namePathFind(SWFAppContext* app_context, const char* name, const char* sep, u32 name_len, int write, ActionVar* target)
+{
+	const char* prop = sep + 1;
+	u32 path_len = (u32)(sep - name), prop_len = name_len - path_len - 1;
+	ActionVar scope, this_var;
+	for (int i = 0; namePathScope(i, &scope, &this_var); i++) {
+		if (scope.data.numeric_value == 0) continue;
+		int found = namePathWalk(app_context, name, path_len, scope, &this_var, target);
+		tracePathHitPrimitive();
+		if (write && i > (int) scope_depth) continue;
+		if (found && prop_len > 0 && targetHasVariable(target, prop, prop_len, 0)) return 1;
+	}
+	return 0;
+}
+
+static void namePathGet(SWFAppContext* app_context, const char* name, const char* sep, u32 name_len)
+{
+	const char* prop = sep + 1;
+	u32 path_len = (u32)(sep - name), prop_len = name_len - path_len - 1;
+	ActionVar scope, this_var, target, last = {0};
+	int primitives = 0;
+	for (int i = 0; namePathScope(i, &scope, &this_var); i++) {
+		if (scope.data.numeric_value == 0) continue;
+		int found = namePathWalk(app_context, name, path_len, scope, &this_var, &target);
+		primitives += g_path_hit_primitive != 0;
+		tracePathHitPrimitive();
+		// Two scopes that lead to one object ask it once (a getter, __resolve).
+		if (!found || prop_len == 0 || (last.type == target.type && last.data.numeric_value == target.data.numeric_value)) continue;
+		pushTargetVariable(app_context, &target, prop, prop_len);
+		if (STACK_TOP_TYPE != ACTION_STACK_VALUE_UNDEFINED || targetHasVariable(&target, prop, prop_len, 1)) return;
+		POP();
+		last = target;
+	}
+	// From SWF 7 a name that is not found is looked for twice, which says it twice.
+	for (; primitives > 0 && g_swf_version >= 7; primitives--) {
+		g_path_hit_primitive = 1;
+		tracePathHitPrimitive();
+	}
+	PUSH(ACTION_STACK_VALUE_UNDEFINED, 0);
+}
+
+static void namePathSet(SWFAppContext* app_context, const char* name, const char* sep, u32 name_len, ActionVar* value)
+{
+	ActionVar target;
+	u32 path_len = (u32)(sep - name), prop_len = name_len - path_len - 1;
+	if (!namePathFind(app_context, name, sep, name_len, 1, &target)) {
+		if (prop_len == 0) return;
+		int found = namePathWalk(app_context, name, path_len, clipVar(namePathTargetClip()), NULL, &target) ||
+		            namePathWalk(app_context, name, path_len, objectVar(getActiveGlobal()), NULL, &target);   // "Math.v"
+		g_path_hit_primitive = 0;   // said above already
+		if (!found) return;
+	}
+	pushVar(app_context, &target);
+	PUSH_STR((char*) sep + 1, prop_len);
+	pushVar(app_context, value);
+	actionSetMember(app_context);
+}
+
+static int namePathDelete(SWFAppContext* app_context, const char* name, const char* sep, u32 name_len)
+{
+	ActionVar target;
+	const char* prop = sep + 1;
+	u32 prop_len = name_len - (u32)(sep - name) - 1;
+	if (!namePathFind(app_context, name, sep, name_len, 0, &target)) return 0;
+	if (target.type == ACTION_STACK_VALUE_ARRAY) {
+		pushVar(app_context, &target);
+		PUSH_STR((char*) prop, prop_len);
+		actionDelete(app_context);
+		int deleted = STACK_TOP_VALUE != 0;
+		POP();
+		return deleted;
+	}
+	ASObject* props = targetVarProps(&target);
+	int deleted = props != NULL && getProperty(props, prop, prop_len) != NULL &&
+	              deleteProperty(app_context, props, prop, prop_len);
+	ActionVar* own = targetIsRoot(&target) ? rootVariable(prop, prop_len) : NULL;
+	if (own != NULL) {   // the root's variables are kept twice
+		// Its string is not freed: arguments and other values may still point to it.
+		memset(own, 0, sizeof(ActionVar));
+		deleted = 1;
+	}
+	return deleted;
+}
+
+// Is this the name of a class or constant that GetVariable gives without asking _global, and
+// that was deleted from _global?
+static int globalNameDeleted(SWFAppContext* app_context, const char* name, u32 len)
+{
+	static const char* const names[] = {
+		"NaN", "Infinity", "Array", "Object", "MovieClip", "TextField", "TextFormat", "String", "Number", "Boolean",
+		"isNaN", "isFinite", "Error", "XML", "XMLNode", "Math", "System", "Accessibility", "flash" };
+	for (u32 i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		if (!nameIs(name, len, names[i])) continue;
+		ensureGlobalInit(app_context);
+		return findPropertyRaw(global_object, name, len) == NULL &&
+		       findPropertyRaw(getActiveGlobal(), name, len) == NULL;
+	}
+	return 0;
+}
+
+// A call or `new` by the name of a global function or class that a clip hides here: does the
+// name lead to a clip? Then nothing is called and the result is undefined.
+static int globalNameIsClip(SWFAppContext* app_context, const char* name, u32 len)
+{
+	if (g_swf_version < 5 || len == 0 || findPropertyRaw(global_object, name, len) == NULL) return 0;
+	ASProperty* prop = findPropertyStructWithPrototype(global_object, name, len);
+	if (prop != NULL && prop->getter != NULL) return 0;   // asking would run it once too often
+	PUSH_STR((char*) name, len);
+	actionGetVariable(app_context);
+	int is_clip = STACK_TOP_TYPE == ACTION_STACK_VALUE_MOVIECLIP;
+	POP();
+	return is_clip;
+}
+
 static void actionGetVariableImpl(SWFAppContext* app_context)
 {
 	// Clear callable_this tracking — will be set if value is found on a WITH scope
@@ -59541,6 +59929,17 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 	// Pop variable name
 	POP();
 	tabRootNoteScopeLookup(var_name, var_name_len);  // s29 w2b-tabindex
+	{
+		const char* sep = namePathSeparator(var_name, var_name_len);
+		if (sep != NULL) {
+			namePathGet(app_context, var_name, sep, var_name_len);
+			return;
+		}
+		if (var_name_len == 0 && g_swf_version >= 5) {
+			PUSH(ACTION_STACK_VALUE_UNDEFINED, 0);
+			return;
+		}
+	}
 	// Handle slash-path resolution (paths starting with '/' or containing '/')
 	{
 		int has_slash = (memchr(var_name, '/', var_name_len) != NULL);
@@ -59771,11 +60170,11 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)target_mc);
 					return;
 				}
-				if (g_swf_version >= 6 && !g_path_walk_no_resolve) {
+				if (!g_path_walk_no_resolve) {
 					g_path_hit_primitive = 0;
 					resolveObjectPathToMC(app_context, var_name, var_name_len, ctx, 0);
-					// Once in SWF 6, twice from SWF 7 (FP32: gnash getvariable-v6..v8,
-					// "/mc/mc/mem"; the only such path captured above SWF 6).
+					// Once up to SWF 6, twice from SWF 7 (FP32: gnash getvariable-v6..v8,
+					// "/mc/mc/mem"; regression/avm1_names_path_v5..v7, "/v").
 					int hit = g_path_hit_primitive;
 					tracePathHitPrimitive();
 					g_path_hit_primitive = hit && g_swf_version >= 7;
@@ -60204,10 +60603,9 @@ static void actionGetVariableImpl(SWFAppContext* app_context)
 			super_var.data.numeric_value = (u64)getSuperThis();
 			super_var.str_size = (u32)getSuperDepth();
 			pushVar(app_context, &super_var);
-		} else {
-			PUSH(ACTION_STACK_VALUE_UNDEFINED, 0);
+			return;
 		}
-		return;
+		// Elsewhere it is a name like any other: a clip can have it.
 	}
 
 	// Inside tellTarget (non-root context): use target clip's variable scope
@@ -60562,6 +60960,179 @@ check_special_vars:
 			return;
 		}
 
+		// Children by instance name before the global constants and classes: a clip
+		// `number` hides Number in SWF 5 and 6, and a clip `Number`, `NaN` or `undefined`
+		// hides that name in every version (FP32: regression/avm1_names_lower_v5..v8,
+		// avm1_names_exact_v6..v8).
+		// (Flash resolution: target clip scope > _global).
+		// SWF4: bare clip names are NOT variables — GetVariable("a") is
+		// undefined even when a child named "a" exists (Flash; confirmed by
+		// avm1/target_paths/swf4 preamble traces). SWF5 introduced
+		// stage-object variable resolution.
+		if (g_swf_version >= 5)
+		{
+			char name_buf[64];
+			if (var_name_len < 64)
+			{
+				memcpy(name_buf, var_name, var_name_len);
+				name_buf[var_name_len] = '\0';
+			}
+			else
+			{
+				memcpy(name_buf, var_name, 63);
+				name_buf[63] = '\0';
+			}
+
+			// The root's list, for a name asked on the root only: a clip does not see
+			// its parent's other children (it finds its own above).
+			if (namePathTargetClip() == &root_movieclip) {
+			// In graphics-native (OFFSCREEN_RENDER) and NO_GRAPHICS, route name
+			// lookup through ng_findDisplayEntryByName, which uses swf_name_match
+			// (case-insensitive in SWF<=6). The wasm-graphics branch above uses
+			// findDisplayObjectByName (strcmp), which is case-sensitive — so
+			// `Button` would miss the "button" instance and fall through to
+			// _global, returning the global Button class instead of the instance.
+			// Key test: avm1/focusrect_property_swf6.
+			// Check pending_removal MCs first
+			{
+				int found_pending = 0;
+				for (int _pri = clipNamedChildNext(name_buf, &root_movieclip, -1); _pri >= 0;
+				     _pri = clipNamedChildNext(name_buf, &root_movieclip, _pri)) {
+					if (child_mc_cache[_pri] != NULL &&
+					    child_mc_cache[_pri]->parent == &root_movieclip &&
+					    child_mc_cache[_pri]->pending_removal &&
+					    swf_name_match(child_mc_cache[_pri]->name, name_buf)) {
+						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)child_mc_cache[_pri]);
+						found_pending = 1;
+						break;
+					}
+				}
+				if (found_pending) return;
+			}
+
+			{
+			// s27 phase 3: a lookup scoped to the ROOT timeline reads the root
+			// movie's list even while a loaded movie's list is active (a
+			// synchronous child-frame -> _root.f() call). Every return below
+			// goes through _GV_RDL_LEAVE.
+			DisplayObject* _gvr_dl = NULL; size_t _gvr_max = 0, _gvr_cap = 0;
+			int _gvr_sw = (g_current_context == NULL || g_current_context == &root_movieclip)
+				? ng_rootDLEnter(&_gvr_dl, &_gvr_max, &_gvr_cap) : 0;
+#define _GV_RDL_LEAVE() ng_rootDLLeave(_gvr_sw, _gvr_dl, _gvr_max, _gvr_cap)
+			size_t child_depth = ng_findDisplayEntryByName(name_buf);
+			if (child_depth == SIZE_MAX)
+			{
+				// s28 w2-occupied-depth: a SWF-5 keep-both entry lives in its
+				// occupant's under chain, not in a display_list slot. Same
+				// resolution as a slot entry: a non-scriptable (shape) name
+				// aliases the parent, a sprite resolves to its own MC.
+				extern DisplayObject* ng_findUnderEntryByName(const char* name, int* out_scriptable);
+				int _ue_scr = 0;
+				DisplayObject* _ue = ng_findUnderEntryByName(name_buf, &_ue_scr);
+				if (_ue != NULL)
+				{
+					extern MovieClip root_movieclip;
+					MovieClip* _ue_mc = _ue_scr
+						? findOrCreateMovieClip(app_context, name_buf, &root_movieclip) : NULL;
+					_GV_RDL_LEAVE();
+					if (!_ue_scr) {
+						g_shape_alias_resolution = 1;
+						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)&root_movieclip);
+						return;
+					}
+					if (_ue_mc != NULL) {
+						g_shape_alias_resolution = 0;
+						mcSetDisplayObj(_ue_mc, _ue);
+						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)_ue_mc);
+						return;
+					}
+				}
+			}
+			if (child_depth == SIZE_MAX) _GV_RDL_LEAVE();
+			if (child_depth != SIZE_MAX)
+			{
+				extern MovieClip root_movieclip;
+				if (!ng_isScriptableAtDepth(child_depth)) {
+					_GV_RDL_LEAVE();
+					// Flash quirk: sh.var = 10 actually sets var on the parent,
+					// so a shape/morph/static-text name resolves to the parent
+					// MC. Flag so actionCallMethod emulates
+					// `typeof(sh.getDepth()) == 'undefined'`.
+					g_shape_alias_resolution = 1;
+					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)&root_movieclip);
+					return;
+				}
+				g_shape_alias_resolution = 0;
+				// SWF5: buttons are transparent — accessing button by name returns parent MC
+				if (g_swf_version < 6) {
+					extern DisplayObject* display_list;
+					extern Character* dictionary;
+					size_t _cid = display_list[child_depth].char_id;
+					if (_cid > 0 && dictionary[_cid].type == CHAR_TYPE_BUTTON) {
+						_GV_RDL_LEAVE();
+						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)&root_movieclip);
+						return;
+					}
+				}
+				MovieClip* child_mc = findOrCreateMovieClip(app_context, name_buf, &root_movieclip);
+				if (child_mc != NULL)
+				{
+					extern DisplayObject* display_list;
+					mcSetDisplayObj(child_mc, &display_list[child_depth]);
+					extern Character* dictionary;
+					size_t _cid = display_list[child_depth].char_id;
+					if (_cid > 0 && dictionary[_cid].type == CHAR_TYPE_BUTTON)
+						child_mc->is_button_mc = 1;
+					_GV_RDL_LEAVE();
+					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)child_mc);
+					return;
+				}
+				_GV_RDL_LEAVE();
+			}
+#undef _GV_RDL_LEAVE
+			}
+			}
+
+			// AS-created clips (createEmptyMovieClip / attachMovie /
+			// duplicateMovieClip) have no display-list entry, so the searches
+			// above miss them once their var_map/dynamic_props binding was
+			// deleted or stolen (rename shuffles, removal of a same-named
+			// clip). Flash resolves child names against the live children by
+			// CURRENT name, lowest depth first — gnash MovieClip.as:843-845
+			// (`hardref4.removeMovieClip()` must reach the depth-62 clip after
+			// the renamed depth-60 clip stole and then dropped the binding).
+			// Scoped to the CURRENT context's children: a bare name inside a
+			// child clip must NOT resolve a root-level clip (bbb1's
+			// `trace(foo)` reads undefined even though _level0.foo exists —
+			// avm1/string_paths_other lines 29-30).
+			{
+				extern MovieClip root_movieclip;
+				MovieClip* _asf_scope =
+					(g_current_context != NULL && g_current_context->depth != INT_MIN)
+						? g_current_context : &root_movieclip;
+				MovieClip* _asf_best = NULL;
+				for (int _asf_i = clipNamedChildNext(name_buf, _asf_scope, -1); _asf_i >= 0; _asf_i = clipNamedChildNext(name_buf, _asf_scope, _asf_i)) {
+					MovieClip* _asf_c = child_mc_cache[_asf_i];
+					if (_asf_c == NULL || _asf_c->depth == INT_MIN) continue;
+					if (!_asf_c->as_created || _asf_c->name_displaced) continue;
+					if (_asf_c->parent != _asf_scope) continue;
+					if (_asf_best != NULL && _asf_c->depth >= _asf_best->depth) continue;
+					if (!swf_name_match(_asf_c->name, name_buf)) continue;
+					_asf_best = _asf_c;
+				}
+				if (_asf_best != NULL) {
+					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)_asf_best);
+					return;
+				}
+			}
+		}
+
+		// A class or constant deleted from _global is gone.
+		if (globalNameDeleted(app_context, var_name, var_name_len)) {
+			PUSH(ACTION_STACK_VALUE_UNDEFINED, 0);
+			return;
+		}
+
 		// Check built-in global constants
 		// SWF<=6 does case-insensitive variable resolution; SWF>=7 is case-sensitive.
 		#define _CMP_BUILTIN_NAME(_buf, _lit, _len) \
@@ -60582,11 +61153,6 @@ check_special_vars:
 		else if (var_name_len == 9 && _CMP_BUILTIN_NAME(var_name, "undefined", 9))
 		{
 			PUSH(ACTION_STACK_VALUE_UNDEFINED, 0);
-			return;
-		}
-		else if (var_name_len == 4 && _CMP_BUILTIN_NAME(var_name, "null", 4))
-		{
-			PUSH(ACTION_STACK_VALUE_NULL, 0);
 			return;
 		}
 		// Flash Player uses "o" as a temporary variable during global initialization
@@ -60950,164 +61516,6 @@ check_special_vars:
 		}
 		} // end if (EFFECTIVE_SWF_VERSION() >= 5)
 
-		// Check display list children by instance name BEFORE _global
-		// (Flash resolution: target clip scope > _global).
-		// SWF4: bare clip names are NOT variables — GetVariable("a") is
-		// undefined even when a child named "a" exists (Flash; confirmed by
-		// avm1/target_paths/swf4 preamble traces). SWF5 introduced
-		// stage-object variable resolution.
-		if (g_swf_version >= 5)
-		{
-			char name_buf[64];
-			if (var_name_len < 64)
-			{
-				memcpy(name_buf, var_name, var_name_len);
-				name_buf[var_name_len] = '\0';
-			}
-			else
-			{
-				memcpy(name_buf, var_name, 63);
-				name_buf[63] = '\0';
-			}
-
-			// In graphics-native (OFFSCREEN_RENDER) and NO_GRAPHICS, route name
-			// lookup through ng_findDisplayEntryByName, which uses swf_name_match
-			// (case-insensitive in SWF<=6). The wasm-graphics branch above uses
-			// findDisplayObjectByName (strcmp), which is case-sensitive — so
-			// `Button` would miss the "button" instance and fall through to
-			// _global, returning the global Button class instead of the instance.
-			// Key test: avm1/focusrect_property_swf6.
-			// Check pending_removal MCs first
-			{
-				int found_pending = 0;
-				for (int _pri = 0; _pri < child_mc_count; _pri++) {
-					if (child_mc_cache[_pri] != NULL &&
-					    child_mc_cache[_pri]->pending_removal &&
-					    swf_name_match(child_mc_cache[_pri]->name, name_buf)) {
-						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)child_mc_cache[_pri]);
-						found_pending = 1;
-						break;
-					}
-				}
-				if (found_pending) return;
-			}
-
-			{
-			// s27 phase 3: a lookup scoped to the ROOT timeline reads the root
-			// movie's list even while a loaded movie's list is active (a
-			// synchronous child-frame -> _root.f() call). Every return below
-			// goes through _GV_RDL_LEAVE.
-			DisplayObject* _gvr_dl = NULL; size_t _gvr_max = 0, _gvr_cap = 0;
-			int _gvr_sw = (g_current_context == NULL || g_current_context == &root_movieclip)
-				? ng_rootDLEnter(&_gvr_dl, &_gvr_max, &_gvr_cap) : 0;
-#define _GV_RDL_LEAVE() ng_rootDLLeave(_gvr_sw, _gvr_dl, _gvr_max, _gvr_cap)
-			size_t child_depth = ng_findDisplayEntryByName(name_buf);
-			if (child_depth == SIZE_MAX)
-			{
-				// s28 w2-occupied-depth: a SWF-5 keep-both entry lives in its
-				// occupant's under chain, not in a display_list slot. Same
-				// resolution as a slot entry: a non-scriptable (shape) name
-				// aliases the parent, a sprite resolves to its own MC.
-				extern DisplayObject* ng_findUnderEntryByName(const char* name, int* out_scriptable);
-				int _ue_scr = 0;
-				DisplayObject* _ue = ng_findUnderEntryByName(name_buf, &_ue_scr);
-				if (_ue != NULL)
-				{
-					extern MovieClip root_movieclip;
-					MovieClip* _ue_mc = _ue_scr
-						? findOrCreateMovieClip(app_context, name_buf, &root_movieclip) : NULL;
-					_GV_RDL_LEAVE();
-					if (!_ue_scr) {
-						g_shape_alias_resolution = 1;
-						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)&root_movieclip);
-						return;
-					}
-					if (_ue_mc != NULL) {
-						g_shape_alias_resolution = 0;
-						mcSetDisplayObj(_ue_mc, _ue);
-						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)_ue_mc);
-						return;
-					}
-				}
-			}
-			if (child_depth == SIZE_MAX) _GV_RDL_LEAVE();
-			if (child_depth != SIZE_MAX)
-			{
-				extern MovieClip root_movieclip;
-				if (!ng_isScriptableAtDepth(child_depth)) {
-					_GV_RDL_LEAVE();
-					// Flash quirk: sh.var = 10 actually sets var on the parent,
-					// so a shape/morph/static-text name resolves to the parent
-					// MC. Flag so actionCallMethod emulates
-					// `typeof(sh.getDepth()) == 'undefined'`.
-					g_shape_alias_resolution = 1;
-					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)&root_movieclip);
-					return;
-				}
-				g_shape_alias_resolution = 0;
-				// SWF5: buttons are transparent — accessing button by name returns parent MC
-				if (g_swf_version < 6) {
-					extern DisplayObject* display_list;
-					extern Character* dictionary;
-					size_t _cid = display_list[child_depth].char_id;
-					if (_cid > 0 && dictionary[_cid].type == CHAR_TYPE_BUTTON) {
-						_GV_RDL_LEAVE();
-						PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)&root_movieclip);
-						return;
-					}
-				}
-				MovieClip* child_mc = findOrCreateMovieClip(app_context, name_buf, &root_movieclip);
-				if (child_mc != NULL)
-				{
-					extern DisplayObject* display_list;
-					mcSetDisplayObj(child_mc, &display_list[child_depth]);
-					extern Character* dictionary;
-					size_t _cid = display_list[child_depth].char_id;
-					if (_cid > 0 && dictionary[_cid].type == CHAR_TYPE_BUTTON)
-						child_mc->is_button_mc = 1;
-					_GV_RDL_LEAVE();
-					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)child_mc);
-					return;
-				}
-				_GV_RDL_LEAVE();
-			}
-#undef _GV_RDL_LEAVE
-			}
-
-			// AS-created clips (createEmptyMovieClip / attachMovie /
-			// duplicateMovieClip) have no display-list entry, so the searches
-			// above miss them once their var_map/dynamic_props binding was
-			// deleted or stolen (rename shuffles, removal of a same-named
-			// clip). Flash resolves child names against the live children by
-			// CURRENT name, lowest depth first — gnash MovieClip.as:843-845
-			// (`hardref4.removeMovieClip()` must reach the depth-62 clip after
-			// the renamed depth-60 clip stole and then dropped the binding).
-			// Scoped to the CURRENT context's children: a bare name inside a
-			// child clip must NOT resolve a root-level clip (bbb1's
-			// `trace(foo)` reads undefined even though _level0.foo exists —
-			// avm1/string_paths_other lines 29-30).
-			{
-				extern MovieClip root_movieclip;
-				MovieClip* _asf_scope =
-					(g_current_context != NULL && g_current_context->depth != INT_MIN)
-						? g_current_context : &root_movieclip;
-				MovieClip* _asf_best = NULL;
-				for (int _asf_i = 0; _asf_i < child_mc_count; _asf_i++) {
-					MovieClip* _asf_c = child_mc_cache[_asf_i];
-					if (_asf_c == NULL || _asf_c->depth == INT_MIN) continue;
-					if (!_asf_c->as_created || _asf_c->name_displaced) continue;
-					if (_asf_c->parent != _asf_scope) continue;
-					if (_asf_best != NULL && _asf_c->depth >= _asf_best->depth) continue;
-					if (!swf_name_match(_asf_c->name, name_buf)) continue;
-					_asf_best = _asf_c;
-				}
-				if (_asf_best != NULL) {
-					PUSH(ACTION_STACK_VALUE_MOVIECLIP, (u64)_asf_best);
-					return;
-				}
-			}
-		}
-
 		// Check _global object properties as fallback. Primary `global_object`
 		// is checked first (this is where built-in class registrations live,
 		// including version-hidden stubs whose visibility is gated elsewhere).
@@ -61389,6 +61797,18 @@ void actionSetVariable(SWFAppContext* app_context)
 		? VAL(u32, &STACK[var_name_sp + 8]) : 0;
 	u32 var_name_len = (u32)u16_to_utf8((const uint16_t*)VAL(u64, &STACK[var_name_sp + 16]), _sv_u16_len, _sv_buf, sizeof(_sv_buf));
 	char* var_name = _sv_buf;
+
+	{
+		const char* sep = namePathSeparator(var_name, var_name_len);
+		if (sep != NULL) {
+			ActionVar value_var;
+			peekVar(app_context, &value_var);
+			POP_2();
+			namePathSet(app_context, var_name, sep, var_name_len, &value_var);
+			return;
+		}
+		if (var_name_len == 0 && g_swf_version >= 5) { POP_2(); return; }   // no variable has an empty name
+	}
 
 	// Handle path-based SetVariable: find RIGHTMOST ':' or '.', split into
 	// target path (left) and property name (right).
@@ -62203,11 +62623,23 @@ void actionDefineLocal(SWFAppContext* app_context)
 	u32 var_name_len = (u32)u16_to_utf8((const uint16_t*)VAL(u64, &STACK[var_name_sp + 16]), _dl_u16_len, _dl_buf, sizeof(_dl_buf));
 	char* var_name = _dl_buf;
 
+	// A name with a path: `var` on a timeline (also in `with` and tellTarget) is
+	// SetVariable; in a function the whole name is a local variable's, and no clip is
+	// touched (FP32: regression/avm1_names_path_v5..v7).
+	int _dl_in_function = 0;
+	for (u32 _s = 0; _s < scope_depth; _s++)
+		if (!scope_is_with[_s]) _dl_in_function = 1;
+	if (!_dl_in_function && g_swf_version >= 5 &&
+	    (var_name_len == 0 || namePathSeparator(var_name, var_name_len) != NULL)) {
+		actionSetVariable(app_context);
+		return;
+	}
+
 	// Handle slash-path variable names (e.g., "/:abc" → set abc on root, "/clip/:def" → set def on clip)
 	// Resolve at timeline level OR inside type 1 functions (DefineFunction).
 	// Type 2 functions (DefineFunction2) have proper local scopes, so store with literal name.
 	// In Ruffle, type 1 functions resolve via Callable this-binding; we approximate by storing on MC.
-	int _dl_resolve_paths = (g_call_depth == 0) ||
+	int _dl_resolve_paths = g_swf_version >= 5 ? 0 : (g_call_depth == 0) ||
 		(g_current_executing_func != NULL && g_current_executing_func->function_type == 1);
 	// A type-1 function called bare from a local scope now binds `this` to
 	// that scope object, so a literal path-shaped key must also land on the
@@ -62516,21 +62948,17 @@ void actionDefineLocal(SWFAppContext* app_context)
 		}
 	}
 
-	// At top-level, also sync to MC's dynamic_props if property already exists there.
-	// This keeps slash-path reads (e.g., /:abc → _root.abc via dynamic_props) in sync
-	// with var_array storage used by plain DefineLocal.
+	// At top-level, also sync to MC's dynamic_props, as actionSetVariable does. This keeps
+	// slash-path reads (e.g., /:abc → _root.abc via dynamic_props) in sync with var_array
+	// storage used by plain DefineLocal, and `for (k in _root)` finds the variable.
 	if (g_call_depth == 0) {
 		extern MovieClip root_movieclip;
 		MovieClip* _dl_mc = g_current_context ? g_current_context : &root_movieclip;
 		if (_dl_mc->dynamic_props != NULL) {
-			ActionVar* _dl_existing = getProperty((ASObject*)_dl_mc->dynamic_props,
-				var_name, var_name_len);
-			if (_dl_existing != NULL) {
-				ActionVar _dl_val;
-				peekVar(app_context, &_dl_val);
-				setProperty(app_context, (ASObject*)_dl_mc->dynamic_props,
-					var_name, var_name_len, &_dl_val);
-			}
+			ActionVar _dl_val;
+			peekVar(app_context, &_dl_val);
+			setProperty(app_context, (ASObject*)_dl_mc->dynamic_props,
+				var_name, var_name_len, &_dl_val);
 		}
 	}
 
@@ -63363,6 +63791,15 @@ void actionDelete2(SWFAppContext* app_context, char* str_buffer)
 	// Pop the variable name
 	POP();
 
+	if (var_name != NULL) {
+		const char* sep = namePathSeparator(var_name, var_name_len);
+		if (sep != NULL) {
+			int deleted = namePathDelete(app_context, var_name, sep, var_name_len);
+			PUSH(ACTION_STACK_VALUE_BOOLEAN, deleted ? 1ULL : 0ULL);
+			return;
+		}
+	}
+
 	// Default: assume deletion succeeds (Flash behavior)
 	bool success = true;
 
@@ -63378,9 +63815,7 @@ void actionDelete2(SWFAppContext* app_context, char* str_buffer)
 	if (var_name != NULL && var_name_len > 0 && var_name_len < 512)
 	{
 		var_name[var_name_len] = '\0';
-		ActionVar* _dv = NULL;
-		if (hasVariable(var_name, var_name_len))
-			_dv = getVariable(var_name, var_name_len);
+		ActionVar* _dv = rootVariable(var_name, var_name_len);
 		if (_dv == NULL && g_current_context != NULL && g_current_context->dynamic_props != NULL)
 			_dv = getProperty((ASObject*)g_current_context->dynamic_props, var_name, var_name_len);
 		if (_dv != NULL && _dv->type == ACTION_STACK_VALUE_MOVIECLIP)
@@ -63389,7 +63824,14 @@ void actionDelete2(SWFAppContext* app_context, char* str_buffer)
 			if (_dmc != NULL && !_dmc->avm1_removed && !_dmc->pending_removal &&
 			    _dmc->depth != INT_MIN && swf_name_match(_dmc->name, var_name))
 			{
-				PUSH(ACTION_STACK_VALUE_BOOLEAN, 0ULL);
+				// _global is the next scope: `delete number` with a field `number`
+				// deletes the class (FP32: regression/avm1_names_more_v5..v8).
+				ASObject* _dg[2] = { global_object, getActiveGlobal() };
+				int _dg_done = 0;
+				for (int _dgi = 0; _dgi < 2; _dgi++)
+					if (g_swf_version >= 5 && _dg[_dgi] != NULL && getProperty(_dg[_dgi], var_name, var_name_len) != NULL &&
+					    deleteProperty(app_context, _dg[_dgi], var_name, var_name_len)) _dg_done = 1;
+				PUSH(ACTION_STACK_VALUE_BOOLEAN, _dg_done ? 1ULL : 0ULL);
 				return;
 			}
 		}
@@ -63449,10 +63891,7 @@ void actionDelete2(SWFAppContext* app_context, char* str_buffer)
 			{
 				// Variable exists in var_array — reset to uninitialized sentinel
 				// (type=STRING=0, str_size=0, heap_ptr=NULL) so child MC lookup works
-				if (var->type == ACTION_STACK_VALUE_STRING && var->data.string_data.owns_memory)
-				{
-					free(var->data.string_data.heap_ptr);
-				}
+				// (its string is not freed: arguments and other values may still point to it)
 				memset(var, 0, sizeof(ActionVar));
 				found = true;
 			}
@@ -63464,10 +63903,7 @@ void actionDelete2(SWFAppContext* app_context, char* str_buffer)
 			if (var && !(var->type == ACTION_STACK_VALUE_STRING && var->str_size == 0 && var->data.string_data.heap_ptr == NULL))
 			{
 				// Reset to uninitialized sentinel
-				if (var->type == ACTION_STACK_VALUE_STRING && var->data.string_data.owns_memory)
-				{
-					free(var->data.string_data.heap_ptr);
-				}
+				// (its string is not freed: arguments and other values may still point to it)
 				memset(var, 0, sizeof(ActionVar));
 				found = true;
 			}
@@ -66346,8 +66782,15 @@ void actionGetURL2(SWFAppContext* app_context, u8 send_vars_method, u8 load_targ
 				extern MovieClip root_movieclip;
 				_lv_mc = (g_current_context != NULL) ? g_current_context : &root_movieclip;
 			} else {
+				// A target path ("/", "c.a", "../b")
+				ActionVar _lv_t;
+				MovieClip* _lv_from = g_current_context != NULL ? g_current_context : &root_movieclip;
+				if (g_swf_version >= 5 &&
+				    namePathWalk(app_context, target_utf8, (u32) strlen(target_utf8), clipVar(_lv_from), NULL, &_lv_t) &&
+				    _lv_t.type == ACTION_STACK_VALUE_MOVIECLIP)
+					_lv_mc = (MovieClip*)(uintptr_t) _lv_t.data.numeric_value;
 				// Try name lookup
-				for (int _lv_i = 0; _lv_i < child_mc_count; _lv_i++) {
+				if (_lv_mc == NULL) for (int _lv_i = 0; _lv_i < child_mc_count; _lv_i++) {
 					if (child_mc_cache[_lv_i] != NULL && child_mc_cache[_lv_i]->name != NULL
 						&& strcmp(child_mc_cache[_lv_i]->name, target_utf8) == 0) {
 						_lv_mc = child_mc_cache[_lv_i];
@@ -70217,8 +70660,8 @@ void actionDelete(SWFAppContext* app_context)
 				if (mc == &root_movieclip && hasVariable((char*)prop_name, prop_name_len)) {
 					ActionVar* var = getVariable((char*)prop_name, prop_name_len);
 					if (var != NULL) {
-						if (var->type == ACTION_STACK_VALUE_STRING && var->data.string_data.owns_memory)
-							free(var->data.string_data.heap_ptr);
+						// Its string is not freed: arguments and other values may still point
+						// to it (`f(v)` with `delete _root.v` in f).
 						memset(var, 0, sizeof(ActionVar));
 					}
 				}
@@ -73726,6 +74169,13 @@ static void actionNewObjectImpl(SWFAppContext* app_context)
 		}
 	}
 
+	if (globalNameIsClip(app_context, ctor_name, ctor_name_len))
+	{
+		if (args_heap != NULL) free(args_heap);
+		pushUndefined(app_context);
+		return;
+	}
+
 	// 4. Create new object based on constructor name
 	void* new_obj = NULL;
 	ActionStackValueType obj_type = ACTION_STACK_VALUE_OBJECT;
@@ -74593,7 +75043,18 @@ static void actionNewObjectImpl(SWFAppContext* app_context)
 
 		// Try to find user-defined constructor function
 		// First check function registry, then _global object properties, then global variable table
-		ASFunction* ctor_func = lookupFunctionByName(ctor_name, ctor_name_len);
+		ASFunction* ctor_func = NULL;
+		if (namePathSeparator(ctor_name, ctor_name_len) != NULL)
+		{
+			// "c.Made", "/:Made" (FP32: regression/avm1_names_more_v5..v8)
+			PUSH_STR(ctor_name, ctor_name_len);
+			actionGetVariable(app_context);
+			if (STACK_TOP_TYPE == ACTION_STACK_VALUE_FUNCTION)
+				ctor_func = (ASFunction*) STACK_TOP_VALUE;
+			POP();
+		}
+		else
+			ctor_func = lookupFunctionByName(ctor_name, ctor_name_len);
 		if (ctor_func == NULL)
 		{
 			// Check _global object for constructor (MTASC classes store constructors here)
@@ -74617,6 +75078,13 @@ static void actionNewObjectImpl(SWFAppContext* app_context)
 						ctor_func = (ASFunction*) sp->value.data.numeric_value;
 				}
 			}
+		}
+		// The target clip's own constructor comes before the root's.
+		if (ctor_func == NULL && namePathTargetClip() != &root_movieclip && g_current_context->dynamic_props != NULL)
+		{
+			ASProperty* own = findPropertyRaw((ASObject*) g_current_context->dynamic_props, ctor_name, ctor_name_len);
+			if (own != NULL && own->value.type == ACTION_STACK_VALUE_FUNCTION)
+				ctor_func = (ASFunction*) own->value.data.numeric_value;
 		}
 		if (ctor_func == NULL)
 		{
@@ -79093,6 +79561,13 @@ static void actionCallFunctionImpl(SWFAppContext* app_context, char* str_buffer)
 		{
 			popVar(app_context, &args[i]);
 		}
+	}
+
+	if (globalNameIsClip(app_context, func_name, func_name_len))
+	{
+		if (args != NULL) FREE(args);
+		pushUndefined(app_context);
+		return;
 	}
 
 	// 4. Handle CallFunction("super") — SWF6 Pattern A super() constructor call
@@ -92444,8 +92919,15 @@ _mc_user_dispatch: ;
 						_mc_o.flags = INV_CAPTURED_SCOPE | INV_LOCAL_SCOPE | INV_BIND_THIS |
 						              (_mc_is_t1 ? INV_THIS_STACK
 						                         : (INV_EVENT_THIS_MC | INV_MC_THIS_NULL_PTR));
+						// A type-1 body reads `arguments` by name, so its frame needs one (FP32:
+						// regression/avm1_names_lower_v5..v8, "meth arguments"); the core then
+						// has to do the swap below itself to know the caller.
+						if (_mc_is_t1) {
+							_mc_o.flags |= INV_EXEC_FUNC;
+							_mc_o.act_flags = INV_ACT_ARGUMENTS;
+						}
 
-						// g_current_executing_func is swapped OUTSIDE the core: INV_EXEC_FUNC
+						// For type 2 g_current_executing_func is swapped OUTSIDE the core: INV_EXEC_FUNC
 						// would additionally write g_prev_executing_func, which this arm never
 						// did, silently changing arguments.caller for a type-2 MC method whose
 						// prologue calls swf_setup_arguments_props. Same judgement as the
@@ -92453,7 +92935,7 @@ _mc_user_dispatch: ;
 						// stays outside: INV_DEPTH_GUARD adds a g_max_call_depth halt check
 						// this arm has never had.
 						ASFunction* prev_exec_mc = g_current_executing_func;
-						g_current_executing_func = func;
+						if (!_mc_is_t1) g_current_executing_func = func;
 						g_call_depth++;
 
 						ClosureFrame cf;
