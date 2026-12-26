@@ -107,8 +107,10 @@ Flash pass: most of these rows have Flash goldens and are real gaps (re-derive p
 
 The trace axis is done but for rows with a verdict (register §1a, `ruffle-tests/policy/`). What is left is small and in pictures, and in what games do that no test does. A session 35 of the old size has no board; single slots or a local ladder fit better.
 
+**PAUSED: ⚖ the maintainer 2026-12-26, "Pause the test work here".** The list below stays as it is; start nothing on it until the maintainer says so.
+
 1. **Browser speed with Flash's whole picture:** `HIGH_SCENE` and `EXACT_BLEND` are built in and off, because N would fall from 93 to 63 frames a second. Scenes that stand still are free since s34; scenes in which most things move are the rest (arc §35.4).
-2. **Browser input leftovers:** keys that stay down after `blur`, `Event.MOUSE_LEAVE`, the hand over a link in a text field, the order of keys and mouse within one frame. `touch-action: none` on the game pages is the maintainer's decision.
+2. **Browser input leftovers:** keys that stay down after `blur`, `Event.MOUSE_LEAVE`, the hand over a link in a text field, the order of keys and mouse within one frame. (A finger drag plays the game on the game page templates since 2026-12-26, ⚖ the maintainer: `touch-action: none`; the recompiler page and the demo page still scroll.)
 3. **Text:** `acid-text-x`; "advanced" letters that overlap (AVM2, LOW); `hscroll` in SWF 8 movies moves by whole letters; the text field in a filtered AVM1 sprite is missing.
 4. **Groups:** OVERLAY of a cached child at half alpha (rule known); `BitmapData.draw` at HIGH in a translucent LAYER.
 5. **AVM1 names:** fields placed by the timeline with a path as their variable (needs a capture).

@@ -4481,5 +4481,5 @@ Three coordinators ran it in turn.
 - `HIGH_SCENE` and `EXACT_BLEND` stay off: N falls from 93 to 63 frames a second with both. A still scene costs nothing more since `a5ba2aa05`; what is left is scenes in which most things move (3 to 9 times the CPU work). Next steps: hand over only the changed rows of the picture; see whether the limit of 16 exact layers still saves anything.
 - Clips made by a script in a cached holder have wrong edges with both on (117 px, `avm1_script_clips_groups_high`).
 - Keys stay down after `blur`; `Event.MOUSE_LEAVE` never comes; no hand over a link in a text field; keys and mouse lose their order against each other within one frame (`w2-browser-input`, `w1-button-events`).
-- `touch-action: none` on the game pages would give a finger drag to the movie instead of the page: the maintainer decides.
+- `touch-action: none` on the game pages gives a finger drag to the movie instead of the page: done 2026-12-26 in the three game page templates (⚖ the maintainer); pages that hold a movie among other things stay as they are.
 - The look at what is under the mouse makes its boxes twice an event (`w3-mouse-speed`, leads 1 and 2): N still loses 10 of 93 frames a second while the mouse moves.

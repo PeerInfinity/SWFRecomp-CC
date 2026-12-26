@@ -2415,7 +2415,7 @@ static EM_BOOL on_wheel(int type, const EmscriptenWheelEvent* evt, void* ud)
 // A finger. By default it is the browser's: a tap comes as mouse events, a drag scrolls
 // the page and the movie hears nothing. A page whose canvas has `touch-action: none`
 // has given the finger to the movie: the first one then is the mouse with its button
-// down.
+// down. The game page templates set it; the recompiler page and the demo page do not.
 EM_JS(int, canvas_takes_touch, (void), {
 	var c = document.getElementById('canvas');
 	return c && getComputedStyle(c).touchAction === 'none' ? 1 : 0;

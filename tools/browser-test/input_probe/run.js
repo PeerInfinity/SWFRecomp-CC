@@ -164,10 +164,12 @@ async function run(b, movie) {
     await f.tick(); await finger('touchEnd');
   };
   const scrolled = () => f.pg.evaluate(() => window.scrollY > 0);
+  // (`auto`, as on a page that holds a movie among other things)
+  await f.pg.evaluate(() => { document.getElementById('canvas').style.touchAction = 'auto'; });
   await f.lines('touch: a tap is a click', () => tap(HAND), [...downs(HAND, 'hand'), `up ${at(HAND)}`]);
   await f.lines('touch: a drag is the page\'s', () => swipe([40, 190], [40, 30]), []);
   await f.is('touch: and scrolls it', await scrolled(), true);
-  await f.pg.evaluate(() => { window.scrollTo(0, 0); document.getElementById('canvas').style.touchAction = 'none'; });
+  await f.pg.evaluate(() => { window.scrollTo(0, 0); document.getElementById('canvas').style.touchAction = ''; });   // the game page's own rule: none
   await f.lines('touch-action: none, a tap is a click', () => tap(HAND), [...downs(HAND, 'hand'), `up ${at(HAND)}`]);
   await f.lines('touch-action: none, a drag is the movie\'s', () => swipe(KNOB, [40, 120]), [...downs(KNOB), `up ${at([40, 120])}`, ...knob([40, 120])]);
   await f.is('touch-action: none, the page stays', await scrolled(), false);

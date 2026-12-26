@@ -16,7 +16,7 @@ Needs `emsdk/` in the repo and Playwright for Node. Both commands take movie nam
 | the movie twice on one page, in two frames | a release over the second belongs to the first |
 | the wheel | the lines the movie hears, and whether the page scrolls |
 | the cursor | over a button, one switched off, `useHandCursor = false`, a field that is or is not selectable |
-| a finger | a tap clicks; a drag scrolls the page, or is the movie's if the canvas has `touch-action: none` |
+| a finger | a tap clicks; a drag scrolls the page, or is the movie's if the canvas has `touch-action: none`, as the game pages have |
 | a frame rectangle that does not start at 0,0 | the two AVM2 movies: every place they tell is counted from -30,20 |
 
 The movies come from `make_movies.py` (nothing of them is in git). `blur` and the lost `mouseup` are made by the page's script, as headless Chrome has no second window to give the focus to.
