@@ -14191,8 +14191,6 @@ void tagShowFrame(SWFAppContext* app_context)
 	// Dispatch _root.onLoad once after first frame
 	actionDispatchRootOnLoad(app_context);
 
-	actionBindWaitingTextFields();
-
 	// Advance placement generation so next frame's placements are distinguishable
 	g_place_gen++;
 }

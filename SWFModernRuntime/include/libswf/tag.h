@@ -501,7 +501,6 @@ void actionInitTextFieldVariable(SWFAppContext* app_context, const char* var_nam
 // that comes to stand there takes it when the variable is written.
 int actionTryBindTextFieldVariable(SWFAppContext* app_context, MovieClip* tf_mc);
 void actionUnboundTextFieldsPush(MovieClip* mc);
-void actionBindWaitingTextFields(void);
 
 // Drop a freed/unloaded MC from the unbound queue (called from MC destruction
 // sites to avoid retrying dangling pointers).

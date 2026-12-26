@@ -4,7 +4,10 @@
 field_variable.py <out dir> writes one directory for each movie:
   avm1_field_variable_v6, _v8   every way a variable of a clip or of the root is set, before and after its field is there
   avm1_field_variable_loaded    the same inside a loaded movie (child.swf), and set from outside
-  avm1_field_variable_late      a variable of a clip that is not there yet, or comes back (no fixture: Flash's answer is not known)
+  avm1_field_variable_late      a variable of a clip that is not there yet, or comes back (text only: no picture was captured)
+  avm1_field_variable_made      a clip made by a script after the field: which of five things decides (text only)
+  avm1_field_variable_nested    a field inside a clip, with a relative path (text only)
+  avm1_field_variable_deep      _parent from two clips down, and a clip placed beside the field after it (text only)
   avm1_field_variable_values_v6, _v8   numbers, booleans, undefined, null, objects, HTML; delete; addProperty
   avm1_field_outlines           fields with and without "use outlines", and embedFonts set by a script (SWF 8)
 The expected text and pictures are Flash Player 32's (session 33, wave-7-captures/w7-field-variables). Two clips were
@@ -106,7 +109,7 @@ class Movie:
             out += [' ' + p + '=', get_path(*p.split('.'))]
         self.last += trace_expr(*out)
 
-    def write(self, d, version, extra=''):
+    def write(self, d, version, extra='', picture=True):
         d.mkdir(parents=True, exist_ok=True)
         self.act[-1] += self.last + STOP
         frames = [t + (do_action(a) if a else b'') for t, a in zip(self.root, self.act)]
@@ -115,8 +118,9 @@ class Movie:
         if self.name != 'test.swf':
             return
         (d / 'test.toml').write_text(
-            f'num_frames = {len(frames) + 2}\n{extra}\n[image_comparisons.output]\ntolerance = 0\n\n'
-            '[player_options]\nwith_renderer = { optional = false }\n')
+            f'num_frames = {len(frames) + 2}\n{extra}' + (
+                '\n[image_comparisons.output]\ntolerance = 0\n\n'
+                '[player_options]\nwith_renderer = { optional = false }\n' if picture else ''))
     name = 'test.swf'
 
 
@@ -314,7 +318,89 @@ def late(out):
     case('text', text='iiii')               # placed two frames later; the field has a text of its own
     place('text', 2, 67)
     m.act[3] += set_var('text.v', 'lli')
-    m.write(out / 'avm1_field_variable_late', 8)
+    m.write(out / 'avm1_field_variable_late', 8, picture=False)
+
+
+def made(out):
+    """A script makes the clip a field names, frames after the field. In `late` (above) the field of `madelate`
+    follows it, in avm1_edittext_path_variable_scope the field `t5` does not. Five things differ: a path from
+    _root or a relative one; SetVariable or SetMember; written by the script that makes the clip or a frame
+    later; a clip of the root or of another clip; a field with a text of its own. Flash: the field stays unbound
+    when the path is relative and the field is in a clip, whatever the rest. Letters of a name: the
+    things that are as in `t5` (r m l n t)."""
+    m = Movie(8)
+    cases = [('none', ''), ('r', 'r'), ('m', 'm'), ('l', 'l'), ('n', 'n'), ('t', 't'), ('rmlnt', 'rmlnt'),
+             ('mlnt', 'mlnt'), ('rlnt', 'rlnt'), ('rmnt', 'rmnt'), ('rmlt', 'rmlt'), ('rmln', 'rmln')]
+    for name, k in cases:
+        clip = 'c' + name                       # the clip the field names
+        path = (['h' + name] if 'n' in k else []) + [clip]
+        f = m.field(('' if 'r' in k else '_root.' + ('h%s.' % name if 'n' in k else '')) + clip + '.v',
+                    'iiii' if 't' in k else '')
+        if 'n' in k:                            # the field stands in the holder, beside the clip to come
+            m.put(0, m.sprite([fld(f)]), 'h' + name)
+            shown = 'h' + name + '.f.text'
+        else:
+            x, y = m.cell()
+            m.root[0] += place_object2(m.n, f, 'f' + name, x, y)
+            shown = 'f' + name + '.text'
+        m.act[2] += call_method(get_path('_root', *path[:-1]), 'createEmptyMovieClip', clip, 300 + m.n)
+        write = (set_member(get_path(*path), 'v', 'lil') if 'm' in k else set_var('.'.join(path) + '.v', 'lil'))
+        m.act[3 if 'l' in k else 2] += write
+        m.act[4] += trace_expr('early ' + name + ' ' + shown + '=', get_path(*shown.split('.')))
+        m.report(name, shown, '.'.join(path) + '.v')
+    # relative, and the timeline places the clip
+    f = m.field('cplaced.v')
+    x, y = m.cell()
+    m.root[0] += place_object2(m.n, f, 'fplaced', x, y)
+    m.root[2] += place_object2(90, m.sprite([b'']), 'cplaced', 0, 0)
+    m.act[3] += set_var('cplaced.v', 'lil')
+    m.report('placed', 'fplaced.text', 'cplaced.v')
+    m.write(out / 'avm1_field_variable_made', 8, picture=False)
+
+
+def nested(out):
+    """A field in a clip with a relative path, and its clip two frames later. Does the timeline placing the clip
+    bind it? Does the path lead to a clip of that name on the root instead?
+    Flash: the root's, unless the field was bound before."""
+    m = Movie(8)
+    empty = m.sprite([b''])
+
+    def holder(name, var, late=b'', first=b'', gone=b''):
+        f = m.field(var)
+        m.put(0, m.sprite([first + fld(f), gone, late, do_action(STOP)]), name)
+        return name + '.f.text'
+    clip = lambda n: place_object2(9, empty, n, 0, 0)
+    for name, args, write, var in (
+            ('placed', dict(var='a.v', late=clip('a')), 'placed.a.v', 'placed.a.v'),       # by the holder's timeline
+            ('again', dict(var='b.v', first=clip('b'), gone=remove_object2(9), late=clip('b')), 'again.b.v', 'again.b.v'),
+            ('onroot', dict(var='c.v'), 'c.v', 'c.v'),                                      # a script makes _root.c
+            ('up', dict(var='_parent.d.v'), 'd.v', 'd.v')):                                 # and _root.d
+        shown = holder(name, **args)
+        m.act[4] += set_var(write, 'lil')
+        m.report(name, shown, var)
+    for n in 'cd':
+        m.act[2] += call_method(get_var('_root'), 'createEmptyMovieClip', n, 300 + ord(n))
+    m.write(out / 'avm1_field_variable_nested', 8, picture=False)
+
+
+def deep(out):
+    """Relative paths of fields in clips: _parent from two clips down, when the clip comes two frames later (in the
+    outer clip, or on the root), and a clip that the same frame places beside the field, after it. Flash looks for both from the root."""
+    m = Movie(8)
+    empty = m.sprite([b''])
+    for name, where in (('outer', 'outer.d'), ('root', 'e'), ('beside', 'beside.g'), ('besidelater', 'besidelater.h')):
+        clip = where.split('.')[-1]
+        f = m.field(('_parent.' if clip in 'de' else '') + clip + '.v')
+        if clip in 'de':
+            m.put(0, m.sprite([place_object2(1, m.sprite([fld(f)]), 'in', 0, 0)]), name)
+            shown = name + '.in.f.text'
+            m.act[2] += call_method(get_path('_root', *where.split('.')[:-1]), 'createEmptyMovieClip', clip, 300 + ord(clip))
+        else:
+            m.put(0, m.sprite([fld(f) + place_object2(9, empty, clip, 0, 0)]), name)
+            shown = name + '.f.text'
+        m.act[0 if name == 'beside' else 3] += set_var(where + '.v', 'lil')
+        m.report(name, shown, where + '.v')
+    m.write(out / 'avm1_field_variable_deep', 8, picture=False)
 
 
 def values(out, version):
@@ -382,6 +468,9 @@ if __name__ == '__main__':
     order(out, 8)
     loaded(out)
     late(out)
+    made(out)
+    nested(out)
+    deep(out)
     values(out, 6)
     values(out, 8)
     outlines(out)

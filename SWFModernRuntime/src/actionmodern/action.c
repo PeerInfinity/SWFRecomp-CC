@@ -28059,22 +28059,26 @@ static int mc_is_nonscriptable_shape(MovieClip* mc) {
 }
 
 // Fields that wait for the clip their variable names. The clip takes the field when the variable is
-// written (tfBindWaiting). Flash Player 32 binds
-//  - a field placed before its clip in the same frame (from_gnash/misc-ming.all/DefineEditTextVariableNameTest);
-//  - a field whose clip went away and was put back later (avm1/textfield_variable);
-// and not a field whose clip a script makes in a later frame (regression/avm1_edittext_path_variable_scope, t5).
-// Not measured: the timeline placing the clip in a later frame, which binds here as in Ruffle.
+// written (tfBindWaiting). Where Flash Player 32 looks for it:
+//  - for a field that was never bound, from the root, also for a relative path: "c.v" in a clip leads to
+//    _root.c, never to a clip c that comes beside the field, and "_parent.d.v" to _root.d
+//    (regression/avm1_field_variable_late, _made, _nested, _deep, avm1_edittext_path_variable_scope t5);
+//  - for a field whose clip went away, from the clip the field stands in (avm1/textfield_variable, _nested).
 // A full queue drops the field.
 #define UNBOUND_TF_MAX 64
 static MovieClip* g_unbound_textfields[UNBOUND_TF_MAX];
 static int g_unbound_textfield_count;
 static char* g_unbound_textfield_vars[UNBOUND_TF_MAX];
-enum { TF_WAIT_FRAME, TF_WAIT_PLACED, TF_WAIT_ANY };
-static int g_unbound_textfield_wait[UNBOUND_TF_MAX];   // any clip: in the field's first frame, or once it was bound
+static int g_unbound_textfield_was_bound[UNBOUND_TF_MAX];
+
+static void unbound_tf_remove_at(int idx);
 
 // Takes over `var_name`.
-static void unbound_tf_push(MovieClip* mc, char* var_name, int wait)
+static void unbound_tf_push(MovieClip* mc, char* var_name, int was_bound)
 {
+	// Fields that are gone wait no longer.
+	for (int k = g_unbound_textfield_count - 1; k >= 0; k--)
+		if (g_unbound_textfields[k]->depth == INT_MIN || g_unbound_textfields[k]->avm1_removed) unbound_tf_remove_at(k);
 	int i = 0;
 	while (i < g_unbound_textfield_count && g_unbound_textfields[i] != mc) i++;
 	if (mc == NULL || var_name == NULL || i >= UNBOUND_TF_MAX) { free(var_name); return; }
@@ -28085,7 +28089,7 @@ static void unbound_tf_push(MovieClip* mc, char* var_name, int wait)
 		free(g_unbound_textfield_vars[i]);
 	}
 	g_unbound_textfield_vars[i] = var_name;
-	g_unbound_textfield_wait[i] = wait;
+	g_unbound_textfield_was_bound[i] = was_bound;
 }
 
 static void unbound_tf_remove_at(int idx)
@@ -28095,7 +28099,7 @@ static void unbound_tf_remove_at(int idx)
 	free(g_unbound_textfield_vars[idx]);
 	g_unbound_textfields[idx] = g_unbound_textfields[g_unbound_textfield_count - 1];
 	g_unbound_textfield_vars[idx] = g_unbound_textfield_vars[g_unbound_textfield_count - 1];
-	g_unbound_textfield_wait[idx] = g_unbound_textfield_wait[g_unbound_textfield_count - 1];
+	g_unbound_textfield_was_bound[idx] = g_unbound_textfield_was_bound[g_unbound_textfield_count - 1];
 	g_unbound_textfield_count--;
 }
 
@@ -28113,7 +28117,7 @@ void actionUnboundTextFieldsDrop(MovieClip* mc)
 void actionUnboundTextFieldsPush(MovieClip* mc)
 {
 	const char* var_name = mc != NULL && mc->ng_textfield_idx >= 0 ? ng_getTextFieldVariableName(mc->ng_textfield_idx) : NULL;
-	if (var_name != NULL) unbound_tf_push(mc, strdup(var_name), TF_WAIT_FRAME);
+	if (var_name != NULL) unbound_tf_push(mc, strdup(var_name), 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -28175,7 +28179,7 @@ void actionUnregisterTextFieldBindings(MovieClip* container)
 		char* var_name = container->avm1_text_field_bindings[i].variable_name;
 		container->avm1_text_field_bindings[i].variable_name = NULL;
 		// A plain name is a variable of the clip the field stands in, and goes with it.
-		if (var_name != NULL && strpbrk(var_name, ".:") != NULL) unbound_tf_push(tf_mc, var_name, TF_WAIT_ANY);
+		if (var_name != NULL && strpbrk(var_name, ".:") != NULL) unbound_tf_push(tf_mc, var_name, 1);
 		else free(var_name);
 	}
 	free(container->avm1_text_field_bindings);
@@ -28552,6 +28556,22 @@ int actionNotifyPropertyChange(SWFAppContext* app_context, MovieClip* container,
 	return notified;
 }
 
+// The clip waiting field `i` would be bound to now, or NULL. `len`: of the clip's part of the path.
+static MovieClip* tfWaitingClip(int i, u32 len)
+{
+	extern MovieClip root_movieclip;
+	const char* path = g_unbound_textfield_vars[i];
+	if (g_unbound_textfield_was_bound[i])
+		return tfVarWalkClipPath(tfVarScopeClip(g_unbound_textfields[i]), path, len);
+	// The parent of the root is the root here.
+	while (len >= 7 && strncmp(path, "_parent", 7) == 0 && (len == 7 || path[7] == '.' || path[7] == ':')) {
+		if (len <= 8) return &root_movieclip;
+		path += 8;
+		len -= 8;
+	}
+	return tfVarWalkClipPath(&root_movieclip, path, len);
+}
+
 // The waiting fields whose variable is `name` of `mc`. The write that follows reaches them; a value
 // the variable had before does not (FP32, avm1/textfield_variable "Movie clip recreated").
 static void tfBindWaiting(MovieClip* mc, const char* name, u32 name_len)
@@ -28562,27 +28582,8 @@ static void tfBindWaiting(MovieClip* mc, const char* name, u32 name_len)
 		if (sep == NULL || strlen(sep + 1) != name_len) continue;
 		if (g_swf_version >= 7 ? memcmp(sep + 1, name, name_len) : strncasecmp(sep + 1, name, name_len)) continue;
 		MovieClip* tf_mc = g_unbound_textfields[i];
-		if (tf_mc->depth == INT_MIN || (g_unbound_textfield_wait[i] == TF_WAIT_PLACED && mc->depth >= 0)) continue;
-		if (tfVarWalkClipPath(tfVarScopeClip(tf_mc), var_name, (u32)(sep - var_name)) != mc) continue;
+		if (tf_mc->depth == INT_MIN || tfWaitingClip(i, (u32)(sep - var_name)) != mc) continue;
 		actionRegisterTextFieldBinding(mc, tf_mc, var_name);
-		unbound_tf_remove_at(i);
-	}
-}
-
-// End of a frame: a field whose clip came in the same frame is bound to it from now on. Fields
-// that are gone wait no longer.
-void actionBindWaitingTextFields(void)
-{
-	for (int i = g_unbound_textfield_count - 1; i >= 0; i--) {
-		MovieClip* tf_mc = g_unbound_textfields[i];
-		if (tf_mc->depth == INT_MIN || tf_mc->avm1_removed) { unbound_tf_remove_at(i); continue; }
-		if (g_unbound_textfield_wait[i] != TF_WAIT_FRAME) continue;
-		const char* var_name = g_unbound_textfield_vars[i];
-		const char* sep = tfVarPathSep(var_name);
-		MovieClip* clip = sep != NULL ? tfVarWalkClipPath(tfVarScopeClip(tf_mc), var_name, (u32)(sep - var_name)) : NULL;
-		g_unbound_textfield_wait[i] = TF_WAIT_PLACED;
-		if (clip == NULL && sep != NULL) continue;
-		if (clip != NULL) actionRegisterTextFieldBinding(clip, tf_mc, var_name);
 		unbound_tf_remove_at(i);
 	}
 }
@@ -28821,7 +28822,7 @@ static void tfStaticRebindVariable(SWFAppContext* app_context, MovieClip* tf_mc,
 		if (clip == &root_movieclip) setVariableByName(name, &text);
 		if (clip != NULL) actionRegisterTextFieldBinding(clip, tf_mc, var_name);
 	} else {
-		unbound_tf_push(tf_mc, strdup(var_name), TF_WAIT_FRAME);
+		unbound_tf_push(tf_mc, strdup(var_name), 0);
 	}
 	tfShowValue(app_context, tf_mc, &text);
 }
@@ -28902,7 +28903,7 @@ static void tfDynamicRebindVariable(SWFAppContext* app_context, MovieClip* tf_mc
 	if (container_mc != NULL)
 		actionRegisterTextFieldBinding(container_mc, tf_mc, var_name);
 	else if (container == NULL)
-		unbound_tf_push(tf_mc, strdup(var_name), TF_WAIT_FRAME);
+		unbound_tf_push(tf_mc, strdup(var_name), 0);
 }
 
 // Cheap first-byte pre-reject for the child_mc_cache scan below. swf_name_match

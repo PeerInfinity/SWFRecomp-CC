@@ -2697,10 +2697,9 @@ Flash has two ways to walk an edge, and it picks one by the version of the movie
 What a field bound to a variable shows, where Ruffle's source (`406411b25`) says something else. Ruffle itself was not run.
 
 - **`addProperty` on the variable:** Flash Player 32 writes `undefined` to it, so the field reads "undefined" in SWF 8 and is empty in SWF 6; the getter is not asked for the field. Ruffle's `add_property` tells the field nothing, which leaves the old text. Pinned by `regression/avm1_field_variable_values_v6` and `_v8`, case `getter`.
-- **A clip that a script makes in a later frame than the field:** a field that was never bound stays unbound (`regression/avm1_edittext_path_variable_scope`, `s.t5.text=L`). Ruffle binds it on the next frame (`bind_variables`).
+- **A field whose clip comes after it, in the same frame or later:** Flash looks for the clip from the root, also for a relative path. A field in a clip with the variable `c.v` takes `_root.c`, not the clip `c` beside it, and `_parent.d.v` takes `_root.d` (`regression/avm1_field_variable_nested`, `_deep`, `_made`, `_late`, `avm1_edittext_path_variable_scope`). A field that was bound before finds its own clip again when that is put back. Ruffle looks from the clip the field stands in (`bind_variables`).
 - **A field without "use outlines"** draws with the font of the machine as long as its `embedFonts` is false, and with the embedded glyphs once a script sets it, also when that comes later. Capture `avm1_field_outlines`; no fixture, because the picture depends on the installed fonts.
 - **Evidence (FP32, Linux):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-field-variables/`.
-- **Unverified:** a clip that the timeline places in a later frame than a field naming its variable. Ours binds it, as Ruffle does.
 - **Decision:** match Flash, except for the device font (see `NO_GO_REGISTER.md` on device fonts), where the embedded glyphs stand in.
 ## s33 Alignment zones, curves and levels of "advanced" text (2026-12-25)
 
