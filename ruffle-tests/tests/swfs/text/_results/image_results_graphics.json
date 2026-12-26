@@ -1,13 +1,13 @@
 {
   "metadata": {
-    "timestamp": "2026-12-26T09:34:34.594790+00:00",
+    "timestamp": "2026-12-26T13:30:08.496869+00:00",
     "suite": "text",
     "stem": "results_graphics",
-    "git_sha": "38475b7f0d2e143693bc7c4b7143595f6e571313",
+    "git_sha": "a5ba2aa05e7719e614b470b3a5cb424e4a6a8b4c",
     "source": "results_graphics.json",
     "incomplete": false,
-    "run_id": "51924604213",
-    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51924604213",
+    "run_id": "51947942400",
+    "run_url": "https://github.com/PeerInfinity/SWFRecomp-CC/actions/runs/51947942400",
     "run_attempt": "1"
   },
   "tests_with_comparisons": 5,
@@ -28,25 +28,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 3 outliers (limit 3), max difference 255",
-      "max_diff": 255,
+      "message": "Image check passed: 0 outliers (limit 3), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 300,
       "height": 250,
       "total_channels": 300000,
-      "diff_channels": 3,
-      "mean_diff": 0.0026,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 3,
-          "outliers": 3,
+          "outliers": 0,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 3,
+      "outliers": 0,
       "max_outliers": 3,
       "tolerance": 0,
       "excess_outliers": 0
@@ -58,25 +58,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 12 outliers (limit 18), max difference 255",
-      "max_diff": 255,
+      "message": "Image check passed: 0 outliers (limit 18), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 550,
       "height": 375,
       "total_channels": 825000,
-      "diff_channels": 12,
-      "mean_diff": 0.0037,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 18,
-          "outliers": 12,
+          "outliers": 0,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 12,
+      "outliers": 0,
       "max_outliers": 18,
       "tolerance": 0,
       "excess_outliers": 0
@@ -88,25 +88,25 @@
       "trace_status": "pass",
       "known_failure": false,
       "status": "pass",
-      "message": "Image check passed: 18 outliers (limit 18), max difference 255",
-      "max_diff": 255,
+      "message": "Image check passed: 0 outliers (limit 18), max difference 0",
+      "max_diff": 0,
       "expected_source": "repo",
       "width": 500,
       "height": 350,
       "total_channels": 700000,
-      "diff_channels": 18,
-      "mean_diff": 0.0066,
+      "diff_channels": 0,
+      "mean_diff": 0.0,
       "checks": [
         {
           "tolerance": 0,
           "max_outliers": 18,
-          "outliers": 18,
+          "outliers": 0,
           "passed": true
         }
       ],
       "applicable_checks": 1,
       "failed_checks": 0,
-      "outliers": 18,
+      "outliers": 0,
       "max_outliers": 18,
       "tolerance": 0,
       "excess_outliers": 0

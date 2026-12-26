@@ -1,22 +1,22 @@
 {
   "metadata": {
-    "old_timestamp": "2026-12-26T07:35:32.400916+00:00",
-    "old_git_sha": "6b6307ab5b98b88c03779817f9e3fc583b6bd302",
-    "new_timestamp": "2026-12-26T09:34:31.314560+00:00",
-    "new_git_sha": "38475b7f0d2e143693bc7c4b7143595f6e571313",
+    "old_timestamp": "2026-12-26T09:34:31.314560+00:00",
+    "old_git_sha": "38475b7f0d2e143693bc7c4b7143595f6e571313",
+    "new_timestamp": "2026-12-26T13:30:05.831097+00:00",
+    "new_git_sha": "a5ba2aa05e7719e614b470b3a5cb424e4a6a8b4c",
     "partial": false,
     "same_commit": false
   },
   "summary": {
-    "old_pass": 767,
+    "old_pass": 791,
     "old_ruffle_matched": 0,
-    "old_effective_pass": 767,
-    "old_total": 768,
+    "old_effective_pass": 791,
+    "old_total": 792,
     "old_pass_rate": 99.9,
-    "new_pass": 791,
+    "new_pass": 818,
     "new_ruffle_matched": 0,
-    "new_effective_pass": 791,
-    "new_total": 792,
+    "new_effective_pass": 818,
+    "new_total": 819,
     "new_pass_rate": 99.9,
     "old_mismatched_lines": 1,
     "new_mismatched_lines": 1,
@@ -25,13 +25,13 @@
     "newly_passing": 0,
     "newly_failing": 0,
     "status_changed": 0,
-    "unchanged": 768,
-    "added": 24,
+    "unchanged": 792,
+    "added": 27,
     "removed": 0
   },
   "changes": [
     {
-      "test": "avm1_child_alpha_high",
+      "test": "avm1_button_looks_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -43,7 +43,7 @@
       }
     },
     {
-      "test": "avm1_child_alpha_low",
+      "test": "avm1_button_looks_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -55,7 +55,7 @@
       }
     },
     {
-      "test": "avm1_child_places_high",
+      "test": "avm1_field_cuts_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -67,7 +67,7 @@
       }
     },
     {
-      "test": "avm1_child_places_low",
+      "test": "avm1_field_cuts_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -79,7 +79,7 @@
       }
     },
     {
-      "test": "avm1_child_rest_high",
+      "test": "avm1_field_edges_v13_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -91,7 +91,7 @@
       }
     },
     {
-      "test": "avm1_child_rest_low",
+      "test": "avm1_field_edges_v13_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -103,7 +103,7 @@
       }
     },
     {
-      "test": "avm1_empty_layer_high",
+      "test": "avm1_field_edges_v8_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -115,7 +115,7 @@
       }
     },
     {
-      "test": "avm1_empty_layer_low",
+      "test": "avm1_field_edges_v8_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -127,7 +127,7 @@
       }
     },
     {
-      "test": "avm1_scripted_child_alpha_high",
+      "test": "avm1_script_clips_draw_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -139,7 +139,7 @@
       }
     },
     {
-      "test": "avm1_scripted_child_alpha_low",
+      "test": "avm1_script_clips_draw_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -151,19 +151,7 @@
       }
     },
     {
-      "test": "avm1_text_cxform_child",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 3,
-        "expected_lines": 3,
-        "matching_lines": 3
-      }
-    },
-    {
-      "test": "avm1_text_cxform_high",
+      "test": "avm1_script_clips_groups_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -175,7 +163,7 @@
       }
     },
     {
-      "test": "avm1_text_cxform_low",
+      "test": "avm1_script_clips_groups_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -187,7 +175,7 @@
       }
     },
     {
-      "test": "avm2_child_alpha_high",
+      "test": "avm1_script_clips_looks_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -199,7 +187,7 @@
       }
     },
     {
-      "test": "avm2_child_alpha_low",
+      "test": "avm1_script_clips_looks_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -211,7 +199,7 @@
       }
     },
     {
-      "test": "avm2_child_places_high",
+      "test": "avm1_taken_ids",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -223,7 +211,7 @@
       }
     },
     {
-      "test": "avm2_child_places_low",
+      "test": "avm1_text_bounds_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -235,7 +223,7 @@
       }
     },
     {
-      "test": "avm2_child_rest_high",
+      "test": "avm1_text_bounds_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -247,7 +235,7 @@
       }
     },
     {
-      "test": "avm2_child_rest_low",
+      "test": "avm1_text_bounds_v13_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -259,7 +247,7 @@
       }
     },
     {
-      "test": "avm2_empty_layer_high",
+      "test": "avm2_button_looks_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -271,7 +259,7 @@
       }
     },
     {
-      "test": "avm2_empty_layer_low",
+      "test": "avm2_button_looks_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -283,19 +271,7 @@
       }
     },
     {
-      "test": "avm2_text_cxform_child",
-      "change_type": "added",
-      "old_status": null,
-      "new_status": "pass",
-      "old_lines": null,
-      "new_lines": {
-        "actual_lines": 3,
-        "expected_lines": 3,
-        "matching_lines": 3
-      }
-    },
-    {
-      "test": "avm2_text_cxform_high",
+      "test": "avm2_field_cuts_high",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
@@ -307,7 +283,67 @@
       }
     },
     {
-      "test": "avm2_text_cxform_low",
+      "test": "avm2_field_cuts_low",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_field_edges_high",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_field_edges_low",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_taken_ids",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_text_bounds_high",
+      "change_type": "added",
+      "old_status": null,
+      "new_status": "pass",
+      "old_lines": null,
+      "new_lines": {
+        "actual_lines": 1,
+        "expected_lines": 1,
+        "matching_lines": 1
+      }
+    },
+    {
+      "test": "avm2_text_bounds_low",
       "change_type": "added",
       "old_status": null,
       "new_status": "pass",
