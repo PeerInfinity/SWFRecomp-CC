@@ -895,7 +895,7 @@ void tagMain(SWFAppContext* app_context)
 				// Without these, sprites with PlaceObject2 onClipEvent(mouseMove) /
 				// onClipEvent(rollOver/Out/dragOver/Out) handlers never fire in
 				// browser-WASM. Doodle Jump's button cursor and roll handlers
-				// rely on dispatch_clip_event_roll.
+				// rely on tagMouseRoll.
 				dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_MOVE);
 				actionDispatchMouseMove(app_context);       // Mouse listener broadcast
 				// The dragged clip follows after the handlers (dragMoveUpdate,
@@ -923,9 +923,7 @@ void tagMain(SWFAppContext* app_context)
 				dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
 				actionDispatchMouseDown(app_context);       // Mouse listener broadcast
 				actionMouseClickFocus(app_context);          // Focus acquisition
-				dispatch_clip_event_press(app_context);      // onClipEvent(press)
-				dispatch_clip_event_roll(app_context);       // ROLL→DRAG transition
-				actionDispatchMCPress(app_context);          // onPress
+				tagMousePress(app_context, 0);               // onClipEvent(press), onPress
 				actionResetHighlightForEvent(1);             // 1=left_down
 				actionClearVirtualHover();
 			}

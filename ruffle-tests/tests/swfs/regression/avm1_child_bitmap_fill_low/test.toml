@@ -6,7 +6,7 @@ num_ticks = 12
 
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 151
+max_outliers = 17
 
 [player_options]
 with_renderer = { optional = false, quality = "low" }

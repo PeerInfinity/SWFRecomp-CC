@@ -4,7 +4,7 @@ num_ticks = 1
 
 [[image_comparisons.output.checks]]
 tolerance = 1
-max_outliers = 303
+max_outliers = 62
 
 [[image_comparisons.output.checks]]
 tolerance = 2

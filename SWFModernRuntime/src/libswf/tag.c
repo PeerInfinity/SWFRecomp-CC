@@ -7565,6 +7565,17 @@ static MovieClip* g_btn_pick_sprite;       // winning button-mode sprite
 // s27 item 1: the last outermost pick's winner (read by ng_btn_last_pick).
 static DisplayObject* g_btn_last_pick_obj;
 static MovieClip* g_btn_last_pick_sprite;
+
+// Do clip events make the clip one that takes the mouse? One of them is enough.
+int tagHasMouseClipEvents(const DisplayObject* obj)
+{
+	const uint32_t mask = CLIP_EVENT_PRESS | CLIP_EVENT_RELEASE
+	    | CLIP_EVENT_RELEASE_OUTSIDE | CLIP_EVENT_ROLL_OVER | CLIP_EVENT_ROLL_OUT
+	    | CLIP_EVENT_DRAG_OVER | CLIP_EVENT_DRAG_OUT;
+	for (size_t a = 0; a < obj->clip_action_count; a++)
+		if (obj->clip_actions[a].event_flags & mask) return 1;
+	return 0;
+}
 static unsigned g_btn_last_pick_seq;
 // 1 when the last outermost ng_update_button_states pick was won by a
 // DefineButton (*sprite = NULL) or a button-mode sprite (*sprite set); 0 when
@@ -7614,25 +7625,58 @@ static const float* btn_place_xf(SWFAppContext* app_context, const DisplayObject
 	                  : (const float*)(app_context->transform_data) + obj->transform_id * 16;
 }
 
-// Set while the mouse button goes down. The live build has no such moment: it
-// samples the button once a frame.
-#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+// Set while the mouse button goes down (see btn_going_down for the live build).
 static int g_btn_going_down = 0;
-#else
-static int g_btn_going_down = 1;
-#endif
 
-// The mouse came on the button while held down from elsewhere: nothing, unless the
-// button tracks as a menu does, which the conditions of its actions tell (idle to
-// over-down exists for menus only).
-static int btn_held_from_elsewhere(MovieClip* parent, const DisplayObject* obj)
+// The mouse button was pressed on something that is no menu: until it is let go
+// nothing else is entered. Set by the press (action.c for clips, here for buttons).
+int g_mouse_captured = 0;
+// The mouse button was down already in the last pick of the buttons.
+static int g_btn_was_down = 0;
+// Only find the button under the mouse (btn_pick_for_clips).
+static int g_btn_pick_only = 0;
+
+static int btn_going_down(void)
+{
+#if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER)
+	return g_btn_going_down;
+#else
+	// The live build samples the button once a frame: it goes down in the first
+	// pick that finds it down.
+	return g_btn_going_down || !g_btn_was_down;
+#endif
+}
+
+// Does the button track as a menu? The flag of its tag, unless a script set
+// trackAsMenu (regression/avm1_mouse_menu, Flash Player 32).
+int tagButtonIsMenu(size_t char_id)
+{
+	return char_id < dictionary_capacity && dictionary[char_id].type == CHAR_TYPE_BUTTON
+	    && dictionary[char_id].button_is_menu;
+}
+
+static int btn_tracks_as_menu(MovieClip* parent, const DisplayObject* obj)
 {
 	extern int actionButtonTracksAsMenu(const char* name, MovieClip* parent);
-	if (g_btn_phase == BTN_PHASE_LEGACY || g_btn_going_down || obj->button_state != 0) return 0;
-	const Character* ch = &dictionary[obj->char_id];
-	for (size_t a = 0; a < ch->button_action_count; a++)
-		if (ch->button_actions[a].condition & (0x0080 | 0x0100)) return 0;
-	return !actionButtonTracksAsMenu(obj->instance_name, parent);
+	const int set = actionButtonTracksAsMenu(obj->instance_name, parent);
+	return set >= 0 ? set : tagButtonIsMenu(obj->char_id);
+}
+
+// The mouse came on the button while held down from elsewhere: only a menu is
+// entered, and only when a menu or nothing was pressed.
+static int btn_held_from_elsewhere(MovieClip* parent, const DisplayObject* obj)
+{
+	if (g_btn_phase == BTN_PHASE_LEGACY || btn_going_down() || obj->button_state != 0) return 0;
+	return g_mouse_captured || !btn_tracks_as_menu(parent, obj);
+}
+
+// The state of a button the mouse is not on. One that was pressed stays so until
+// the mouse button goes up; a menu lets go at once.
+static u8 btn_state_away(SWFAppContext* app_context, MovieClip* parent, const DisplayObject* obj)
+{
+	const u8 old = obj->button_state;
+	if (!app_context->mouse.button_down || (old != 2 && old != 3)) return 0;
+	return old == 2 && btn_tracks_as_menu(parent, obj) ? 0 : 3;
 }
 
 static void ng_update_button_states_in_dl(SWFAppContext* app_context,
@@ -7706,16 +7750,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				// CLIP_EVENT_RELEASE handlers via PlaceObject2 ClipActions but
 				// never set onPress/onRelease as MC properties, so
 				// actionMCHasButtonHandlers misses them.
-				int has_mouse_clip_event = 0;
-				const uint32_t mouse_clip_mask = CLIP_EVENT_PRESS | CLIP_EVENT_RELEASE
-				    | CLIP_EVENT_RELEASE_OUTSIDE | CLIP_EVENT_ROLL_OVER | CLIP_EVENT_ROLL_OUT
-				    | CLIP_EVENT_DRAG_OVER | CLIP_EVENT_DRAG_OUT;
-				for (size_t a = 0; a < obj->clip_action_count; a++) {
-					if (obj->clip_actions[a].event_flags & mouse_clip_mask) {
-						has_mouse_clip_event = 1;
-						break;
-					}
-				}
+				const int has_mouse_clip_event = tagHasMouseClipEvents(obj);
 				if (g_btn_phase == BTN_PHASE_LEAVE || g_btn_phase == BTN_PHASE_ENTER)
 				{
 					// The pick already decided: only the winning sprite
@@ -7805,11 +7840,7 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 
 		if (!mc_visible)
 		{
-			if (app_context->mouse.button_down &&
-			    (old_state == 2 || old_state == 3))
-				new_state = 3;
-			else
-				new_state = 0;
+			new_state = btn_state_away(app_context, parent_mc, obj);
 		}
 		else if (!(*found_hover))
 		{
@@ -7833,21 +7864,13 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 				}
 				else
 				{
-					if (app_context->mouse.button_down &&
-					    (old_state == 2 || old_state == 3))
-						new_state = 3;
-					else
-						new_state = 0;
+					new_state = btn_state_away(app_context, parent_mc, obj);
 				}
 			}
 		}
 		else
 		{
-			if (app_context->mouse.button_down &&
-			    (old_state == 2 || old_state == 3))
-				new_state = 3;
-			else
-				new_state = 0;
+			new_state = btn_state_away(app_context, parent_mc, obj);
 		}
 
 		// PICK phase: record this unit's hit, change nothing.
@@ -7866,6 +7889,8 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 			else
 				new_state = old_state;
 		}
+		if (new_state == 2 && (old_state == 0 || old_state == 1) && !btn_tracks_as_menu(parent_mc, obj))
+			g_mouse_captured = 1;
 		obj->button_state = new_state;
 		obj->sticky_char_id = obj->char_id;
 		obj->sticky_button_state = new_state;
@@ -8178,9 +8203,9 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 		// (actionDispatchMCPress/Release/MouseMove) already fires these
 		// handlers from swf_core.c / input_events — doing it here too would
 		// double-fire them (regressed focus_mouse / tab_ordering_events_mouse).
-		// Browser-WASM is the one build where process_sprite_needs_init is
-		// gated out, so button MCs have display_obj==NULL, the AABB dispatch
-		// skips them, and this precise-hit-test dispatch is the only path.
+		// In browser-WASM the per-MC dispatch leaves named buttons out
+		// (mc_no_mouse_handlers_ng), and this is their only path. It has the
+		// order of Flash: on() actions first, then the method.
 #if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
 		if (old_state != new_state && mc_enabled && obj->instance_name != NULL)
 		{
@@ -8220,8 +8245,8 @@ static void ng_update_button_states_in_dl(SWFAppContext* app_context,
 						g_current_sprite_obj = (DisplayObject*)parent_mc->display_obj;
 					else
 						g_current_sprite_obj = enclosing_sprite_obj;
-					extern void actionFireButtonAS2Event(SWFAppContext*, MovieClip*, u16);
-					actionFireButtonAS2Event(app_context, as_btn_mc, as_transition);
+					extern void actionFireButtonAS2Event(SWFAppContext*, MovieClip*, u16, int);
+					actionFireButtonAS2Event(app_context, as_btn_mc, as_transition, g_btn_was_down);
 					g_current_sprite_obj = as_saved_sprite;
 					actionSetCurrentContext(as_saved_ctx);
 				}
@@ -8346,6 +8371,7 @@ int ng_update_button_states(SWFAppContext* app_context)
 		g_btn_last_pick_sprite = g_btn_pick_sprite;
 		g_btn_last_pick_seq++;
 	}
+	if (g_btn_pick_only) goto picked;
 
 	// LEAVE: everything but the winner sees a miss (found_hover forced).
 	g_btn_phase = BTN_PHASE_LEAVE;
@@ -8373,7 +8399,9 @@ int ng_update_button_states(SWFAppContext* app_context)
 		ng_update_button_states_attached(app_context, &enter_hover);
 	}
 
+picked:
 	clipIndexEnd(index);
+	if (saved_phase == BTN_PHASE_LEGACY && !g_btn_pick_only) g_btn_was_down = app_context->mouse.button_down;
 	g_btn_phase = saved_phase;
 	g_btn_pick_obj = saved_obj;
 	g_btn_pick_sprite = saved_sprite;
@@ -14589,10 +14617,26 @@ static int loaded_shell_alive(const LoadedShell* s)
 	return 0;
 }
 
-static int roll_takes_part(int now_inside, int btn_down, int pressed);
-static void clone_fire_events(SWFAppContext* app_context, MovieClip* mc, uint32_t flag)
+// Press, release and roll go to the one clip or button the mouse is on: a clip with
+// a mouse clip event covers what is below it and what is in it, as one with a mouse
+// method does (regression/avm1_mouse_cover, Flash Player 32).
+extern MovieClip* actionMousePick(SWFAppContext*, int fresh);
+extern MovieClip* actionMousePicked(void);
+extern int actionTracksAsMenu(MovieClip* mc);
+
+// All that the mouse leaves comes before all that it enters.
+enum { ROLL_LEAVE = 1, ROLL_ENTER = 2 };
+enum { CLIP_MOUSE_PRESS = 4, CLIP_MOUSE_RELEASE = 8 };
+
+static uint32_t clone_event_mask(const DisplayObject* d)
 {
-	const DisplayObject* d = (const DisplayObject*)mc->display_obj;
+	uint32_t f = 0;
+	for (size_t a = 0; a < d->clip_action_count; a++) f |= d->clip_actions[a].event_flags;
+	return f;
+}
+
+static void clip_fire_events(SWFAppContext* app_context, const DisplayObject* d, MovieClip* mc, uint32_t flag)
+{
 	const ClipAction* const ca = d->clip_actions;
 	const size_t n = d->clip_action_count;
 	MovieClip* saved_ctx = g_current_context;
@@ -14602,390 +14646,78 @@ static void clone_fire_events(SWFAppContext* app_context, MovieClip* mc, uint32_
 	actionSetCurrentContext(saved_ctx);
 }
 
-static uint32_t clone_event_mask(const DisplayObject* d)
+static void clip_mouse_event(SWFAppContext* app_context, DisplayObject* d, MovieClip* mc, int kind)
 {
-	uint32_t f = 0;
-	for (size_t a = 0; a < d->clip_action_count; a++) f |= d->clip_actions[a].event_flags;
-	return f;
-}
-
-static int clone_under_mouse(SWFAppContext* app_context, MovieClip* mc)
-{
-	const DisplayObject* d = (const DisplayObject*)mc->display_obj;
-	for (const MovieClip* a = mc; a != NULL && a != &root_movieclip; a = a->parent)
-		if (!a->visible) return 0;
-	if (d->sprite_display_list == NULL || d->sprite_max_depth == 0) return 0;
-	float w[16];
-	btn_attached_world_xform(app_context, mc, w);
-	return ng_hitTestShapeFromDL(d->sprite_display_list, d->sprite_max_depth,
-		w[0], w[1], w[4], w[5], w[12], w[13],
-		app_context->mouse.stage_x, app_context->mouse.stage_y);
-}
-
-// press, release and roll of the copies' own clip events (the walks below handle
-// everything that stands in a list). `kind`: 0 press, 1 release, 2 roll.
-static void dispatch_clone_mouse_events(SWFAppContext* app_context, int kind)
-{
-	for (int i = clone_with_events_next(-1); i >= 0; i = clone_with_events_next(i)) {
-		MovieClip* mc = child_mc_cache[i];
-		DisplayObject* d = (DisplayObject*)mc->display_obj;
-		const uint32_t mask = clone_event_mask(d);
-		if (kind == 0) {
-			if (!(mask & (CLIP_EVENT_PRESS | CLIP_EVENT_RELEASE)) || !clone_under_mouse(app_context, mc)) continue;
-			d->clip_mc_pressed = 1;
-			clone_fire_events(app_context, mc, CLIP_EVENT_PRESS);
-		} else if (kind == 1) {
-			if (!d->clip_mc_pressed) continue;
+	const int in = mc == actionMousePicked() && (mc->display_obj == NULL || mc->display_obj == (void*)d);
+	const int down = app_context->mouse.button_down;
+	if (kind == CLIP_MOUSE_PRESS) {
+		if (!in) return;
+		d->clip_mc_pressed = 1;
+		d->clip_mouse_inside = 1;
+		char name[sizeof(g_drag_target_name)];
+		snprintf(name, sizeof(name), "%s", d->instance_name != NULL ? d->instance_name : "");
+		clip_fire_events(app_context, d, mc, CLIP_EVENT_PRESS);
+		if (is_dragging && name[0] != '\0')
+			snprintf(g_drag_target_name, sizeof(g_drag_target_name), "%s", name);
+	} else if (kind == CLIP_MOUSE_RELEASE) {
+		if (!d->clip_mc_pressed) return;
+		d->clip_mc_pressed = 0;
+		clip_fire_events(app_context, d, mc, in ? CLIP_EVENT_RELEASE : CLIP_EVENT_RELEASE_OUTSIDE);
+	} else if (in != d->clip_mouse_inside && (kind & (in ? ROLL_ENTER : ROLL_LEAVE))) {
+		if (down && !d->clip_mc_pressed) {
+			// Held down from elsewhere: a menu alone is entered, and is then the
+			// one that is pressed.
+			if (in && (g_mouse_captured || !actionTracksAsMenu(mc))) return;
+			d->clip_mc_pressed = (u8)in;
+		} else if (down && !in && actionTracksAsMenu(mc))
 			d->clip_mc_pressed = 0;
-			clone_fire_events(app_context, mc, CLIP_EVENT_RELEASE);
-		} else {
-			if (!(mask & (CLIP_EVENT_ROLL_OVER | CLIP_EVENT_ROLL_OUT | CLIP_EVENT_DRAG_OVER | CLIP_EVENT_DRAG_OUT))) continue;
-			const int in = clone_under_mouse(app_context, mc);
-			if (in == d->clip_mouse_inside
-			    || !roll_takes_part(in, app_context->mouse.button_down, d->clip_mc_pressed)) continue;
-			d->clip_mouse_inside = (u8)in;
-			const int down = app_context->mouse.button_down;
-			clone_fire_events(app_context, mc, in ? (down ? CLIP_EVENT_DRAG_OVER : CLIP_EVENT_ROLL_OVER)
-			                                      : (down ? CLIP_EVENT_DRAG_OUT : CLIP_EVENT_ROLL_OUT));
-		}
+		d->clip_mouse_inside = (u8)in;
+		clip_fire_events(app_context, d, mc, in ? (down ? CLIP_EVENT_DRAG_OVER : CLIP_EVENT_ROLL_OVER)
+		                                        : (down ? CLIP_EVENT_DRAG_OUT : CLIP_EVENT_ROLL_OUT));
 	}
 }
 
-// Recursive helper for dispatch_clip_event_press — walks into nested sprite
-// display lists to find entries with CLIP_EVENT_PRESS clip actions.
-static void dispatch_clip_event_press_dl(SWFAppContext* app_context,
-    DisplayObject* dl, size_t dl_max_depth,
-    double ma, double mb, double mc_m, double md, double mtx, double mty,
-    float mouse_x, float mouse_y, MovieClip* parent_mc)
-{
-	extern int ng_hitTestShapeFromDL(DisplayObject* dl, size_t dl_max,
-	    double ma, double mb, double mc_m, double md, double mtx, double mty,
-	    double test_x, double test_y);
-
-	for (size_t i = 1; i <= dl_max_depth; i++)
-	{
-		DisplayObject* obj = &dl[i];
-		if (obj->char_id == 0) continue;
-		// Invisible clips (and their whole subtree) receive no mouse events in
-		// Flash. Without this, Minesweeper's board `sensor` kept firing on(press)/
-		// on(release) after a mine set `_root.sensor._visible=false`, so the player
-		// could still reveal tiles after losing. as_hidden is synced from
-		// _visible=false (SetProperty / SetMember).
-		if (obj->as_hidden) continue;
-
-		// Compose parent transform with this entry's transform.
-		// If this entry is the current drag target, use the virtual drag position
-		// instead of the transform position (startDrag moves the clip visually
-		// without updating transform_data).
-		u32 tid = obj->transform_id;
-		float (*_otd)[16] = ng_entryTransformData(obj);
-		// Where a script or a drag put the clip: one dropped off-centre is not at
-		// the pointer (regression/avm1_drag_pick_up_again, Flash Player 32).
-		float _oa = _otd[tid][0], _ob = _otd[tid][1], _oc = _otd[tid][4], _od = _otd[tid][5];
-		float _ox = _otd[tid][12], _oy = _otd[tid][13];
-		extern void ng_overlayEntryAsTransform(DisplayObject*, float*, float*, float*, float*, float*, float*);
-		ng_overlayEntryAsTransform(obj, &_oa, &_ob, &_oc, &_od, &_ox, &_oy);
-		double ca = _oa, cb = _ob, cc = _oc, cd = _od, ctx_v = _ox, cty_v = _oy;
-		double na = ma*ca + mc_m*cb, nb = mb*ca + md*cb;
-		double nc = ma*cc + mc_m*cd, nd = mb*cc + md*cd;
-		double ntx = ma*ctx_v + mc_m*cty_v + mtx;
-		double nty = mb*ctx_v + md*cty_v + mty;
-
-		// Check if this entry has any mouse-related clip actions (PRESS or RELEASE).
-		// We need to mark entries with RELEASE actions as pressed too, so the
-		// release handler can fire later even if there's no PRESS handler.
-		int has_mouse_clip = 0;
-		int has_press_action = 0;
-		if (obj->clip_action_count > 0)
-		{
-			for (size_t a = 0; a < obj->clip_action_count; a++)
-			{
-				uint32_t flags = obj->clip_actions[a].event_flags;
-				if (flags & (CLIP_EVENT_PRESS | CLIP_EVENT_RELEASE)) {
-					has_mouse_clip = 1;
-					if (flags & CLIP_EVENT_PRESS) has_press_action = 1;
-				}
-			}
-		}
-
-		if (has_mouse_clip)
-		{
-			// Hit-test: check if mouse is inside this entry's visual content
-			int hit = 0;
-			if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0) {
-				hit = ng_hitTestShapeFromDL(obj->sprite_display_list, obj->sprite_max_depth,
-					na, nb, nc, nd, ntx, nty, (double)mouse_x, (double)mouse_y);
-			}
-			if (hit) {
-				obj->clip_mc_pressed = 1;
-				if (has_press_action) {
-					MovieClip* saved_ctx = g_current_context;
-					if (obj->instance_name) {
-						MovieClip* mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
-						if (mc) actionSetCurrentContext(mc);
-					}
-					for (size_t a = 0; a < obj->clip_action_count; a++) {
-						if (obj->clip_actions[a].event_flags & CLIP_EVENT_PRESS)
-							clip_action_indexed(app_context, &obj->clip_actions[a]);
-					}
-					actionSetCurrentContext(saved_ctx);
-				}
-
-				if (is_dragging && obj->instance_name && obj->instance_name[0] != '\0')
-					snprintf(g_drag_target_name, sizeof(g_drag_target_name), "%s", obj->instance_name);
-			}
-		}
-
-		// Recurse into sprite display lists to find nested clip actions
-		if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0) {
-			MovieClip* child_mc = parent_mc;
-			if (obj->instance_name) {
-				MovieClip* mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
-				if (mc) child_mc = mc;
-			}
-			dispatch_clip_event_press_dl(app_context,
-				obj->sprite_display_list, obj->sprite_max_depth,
-				na, nb, nc, nd, ntx, nty,
-				mouse_x, mouse_y, child_mc);
-		}
-	}
-}
-
-void dispatch_clip_event_press(SWFAppContext* app_context)
-{
-	float mx = app_context->mouse.stage_x;  // twips
-	float my = app_context->mouse.stage_y;  // twips
-
-	// Walk root display list with identity transform
-	const int index = clipIndexBegin();
-	dispatch_clip_event_press_dl(app_context,
-		display_list, max_depth,
-		1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
-		mx, my, &root_movieclip);
-	size_t n;
-	LoadedShell* sh = collect_loaded_shells(&n, 1);
-	for (size_t i = 0; i < n; i++)
-	{
-		if (!loaded_shell_alive(&sh[i])) continue;
-		float w[16];
-		btn_attached_world_xform(app_context, sh[i].mc, w);
-		dispatch_clip_event_press_dl(app_context,
-			sh[i].shell->sprite_display_list, sh[i].shell->sprite_max_depth,
-			w[0], w[1], w[4], w[5], w[12], w[13], mx, my, sh[i].mc);
-	}
-	free(sh);
-	dispatch_clone_mouse_events(app_context, 0);
-	clipIndexEnd(index);
-}
-
-// Recursive helper for dispatch_clip_event_release — walks into nested sprite
-// display lists to find entries with clip_mc_pressed flag.
-static void dispatch_clip_event_release_dl(SWFAppContext* app_context,
-    DisplayObject* dl, size_t dl_max_depth, MovieClip* parent_mc)
+static void clip_mouse_events_dl(SWFAppContext* app_context, DisplayObject* dl, size_t dl_max_depth,
+	MovieClip* parent_mc, int kind)
 {
 	for (size_t i = 1; i <= dl_max_depth; i++)
 	{
 		DisplayObject* obj = &dl[i];
 		if (obj->char_id == 0) continue;
-
-		// Fire RELEASE on entries that were pressed
-		if (obj->clip_mc_pressed && obj->clip_action_count > 0)
-		{
-			obj->clip_mc_pressed = 0;
-			MovieClip* saved_ctx = g_current_context;
-			if (obj->instance_name) {
-				MovieClip* mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
-				if (mc) actionSetCurrentContext(mc);
+		const int hears = tagHasMouseClipEvents(obj);
+		const int nested = obj->sprite_display_list != NULL && obj->sprite_max_depth > 0;
+		if (!hears && !nested) continue;
+		MovieClip* mc = NULL;
+		if (obj->instance_name) {
+			mc = tag_cached_walk_mc(obj, parent_mc, 0);
+			if (mc == NULL) {
+				mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
+				tag_store_walk_mc(obj, mc);
 			}
-			for (size_t a = 0; a < obj->clip_action_count; a++) {
-				if (obj->clip_actions[a].event_flags & CLIP_EVENT_RELEASE)
-					clip_action_indexed(app_context, &obj->clip_actions[a]);
-			}
-			actionSetCurrentContext(saved_ctx);
 		}
-		else if (obj->clip_mc_pressed)
-		{
-			obj->clip_mc_pressed = 0;
-		}
-
-		// Recurse into sprites
-		if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0) {
-			MovieClip* child_mc = parent_mc;
-			if (obj->instance_name) {
-				MovieClip* mc = actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
-				if (mc) child_mc = mc;
-			}
-			dispatch_clip_event_release_dl(app_context,
-				obj->sprite_display_list, obj->sprite_max_depth, child_mc);
-		}
+		if (hears && mc != NULL) clip_mouse_event(app_context, obj, mc, kind);
+		if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0)
+			clip_mouse_events_dl(app_context, obj->sprite_display_list, obj->sprite_max_depth,
+				mc ? mc : parent_mc, kind);
 	}
 }
 
-void dispatch_clip_event_release(SWFAppContext* app_context)
+static void clip_mouse_events(SWFAppContext* app_context, int kind)
 {
 	const int index = clipIndexBegin();
-	dispatch_clip_event_release_dl(app_context,
-		display_list, max_depth, &root_movieclip);
+	clip_mouse_events_dl(app_context, display_list, max_depth, &root_movieclip, kind);
 	size_t n;
 	LoadedShell* sh = collect_loaded_shells(&n, 0);
 	for (size_t i = 0; i < n; i++)
 		if (loaded_shell_alive(&sh[i]))
-			dispatch_clip_event_release_dl(app_context, sh[i].shell->sprite_display_list,
-				sh[i].shell->sprite_max_depth, sh[i].mc);
+			clip_mouse_events_dl(app_context, sh[i].shell->sprite_display_list,
+				sh[i].shell->sprite_max_depth, sh[i].mc, kind);
 	free(sh);
-	dispatch_clone_mouse_events(app_context, 1);
-	clipIndexEnd(index);
-}
-
-// ---------------------------------------------------------------------------
-// CLIP_EVENT_ROLL_OVER / ROLL_OUT / DRAG_OVER / DRAG_OUT dispatch
-// ---------------------------------------------------------------------------
-// Hit-test based: fired on placements when the mouse transitions across their
-// hit area boundary. ROLL_* gates on button-up; DRAG_* gates on button-down.
-
-// All that the mouse leaves comes before all that it enters.
-enum { ROLL_LEAVE = 1, ROLL_ENTER = 2 };
-static int g_roll_phase = ROLL_LEAVE | ROLL_ENTER;
-
-// Does a clip whose place under the mouse changed take part in this phase? A
-// button held down that was pressed elsewhere enters nothing.
-static int roll_takes_part(int now_inside, int btn_down, int pressed)
-{
-	if (!now_inside) return g_roll_phase & ROLL_LEAVE;
-	return (g_roll_phase & ROLL_ENTER) && (!btn_down || pressed);
-}
-
-static void dispatch_clip_event_roll_dl(SWFAppContext* app_context,
-    DisplayObject* dl, size_t dl_max_depth,
-    double ma, double mb, double mc_m, double md, double mtx, double mty,
-    float mouse_x, float mouse_y, int btn_down, MovieClip* parent_mc)
-{
-	extern int ng_hitTestShapeFromDL(DisplayObject* dl, size_t dl_max,
-	    double ma, double mb, double mc_m, double md, double mtx, double mty,
-	    double test_x, double test_y);
-
-	const uint32_t roll_drag_mask = CLIP_EVENT_ROLL_OVER | CLIP_EVENT_ROLL_OUT
-	                              | CLIP_EVENT_DRAG_OVER | CLIP_EVENT_DRAG_OUT;
-
-	for (size_t i = 1; i <= dl_max_depth; i++)
-	{
-		DisplayObject* obj = &dl[i];
-		if (obj->char_id == 0) continue;
-
-		// Compose parent transform with this entry's transform (drag-aware,
-		// matches dispatch_clip_event_press_dl).
-		u32 tid = obj->transform_id;
-		float (*_otd)[16] = ng_entryTransformData(obj);
-		// Where a script or a drag put the clip: one dropped off-centre is not at
-		// the pointer (regression/avm1_drag_pick_up_again, Flash Player 32).
-		float _oa = _otd[tid][0], _ob = _otd[tid][1], _oc = _otd[tid][4], _od = _otd[tid][5];
-		float _ox = _otd[tid][12], _oy = _otd[tid][13];
-		extern void ng_overlayEntryAsTransform(DisplayObject*, float*, float*, float*, float*, float*, float*);
-		ng_overlayEntryAsTransform(obj, &_oa, &_ob, &_oc, &_od, &_ox, &_oy);
-		double ca = _oa, cb = _ob, cc = _oc, cd = _od, ctx_v = _ox, cty_v = _oy;
-		double na = ma*ca + mc_m*cb, nb = mb*ca + md*cb;
-		double nc = ma*cc + mc_m*cd, nd = mb*cc + md*cd;
-		double ntx = ma*ctx_v + mc_m*cty_v + mtx;
-		double nty = mb*ctx_v + md*cty_v + mty;
-
-		// Check if this placement has any roll/drag clip actions.
-		int has_roll_clip = 0;
-		if (obj->clip_action_count > 0)
-		{
-			for (size_t a = 0; a < obj->clip_action_count; a++)
-			{
-				if (obj->clip_actions[a].event_flags & roll_drag_mask) {
-					has_roll_clip = 1;
-					break;
-				}
-			}
-		}
-
-		if (has_roll_clip)
-		{
-			extern int g_pick_resting;
-			extern int actionMCMouseInsidePick(MovieClip* mc, float mx, float my);
-			int hit = 0;
-			if (g_pick_resting) {
-				MovieClip* mc = obj->instance_name == NULL ? NULL
-					: actionFindOrCreateMovieClip(app_context, obj->instance_name, parent_mc);
-				hit = mc != NULL && actionMCMouseInsidePick(mc, mouse_x / 20.0f, mouse_y / 20.0f);
-			} else if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0) {
-				hit = ng_hitTestShapeFromDL(obj->sprite_display_list, obj->sprite_max_depth,
-					na, nb, nc, nd, ntx, nty, (double)mouse_x, (double)mouse_y);
-			}
-
-			int was_inside = obj->clip_mouse_inside;
-			int now_inside = hit;
-
-			if (was_inside != now_inside
-			    && roll_takes_part(now_inside, btn_down, obj->clip_mc_pressed))
-			{
-				obj->clip_mouse_inside = (u8)now_inside;
-				uint32_t fire_flag = 0;
-				if (now_inside) {
-					// Mouse entered: ROLL_OVER if button up, DRAG_OVER if button down
-					fire_flag = btn_down ? CLIP_EVENT_DRAG_OVER : CLIP_EVENT_ROLL_OVER;
-				} else {
-					// Mouse left: ROLL_OUT if button up, DRAG_OUT if button down
-					fire_flag = btn_down ? CLIP_EVENT_DRAG_OUT : CLIP_EVENT_ROLL_OUT;
-				}
-
-				MovieClip* saved_ctx = g_current_context;
-				if (obj->instance_name) {
-					MovieClip* mc = actionFindOrCreateMovieClip(app_context,
-					    obj->instance_name, parent_mc);
-					if (mc) actionSetCurrentContext(mc);
-				}
-				for (size_t a = 0; a < obj->clip_action_count; a++) {
-					if (obj->clip_actions[a].event_flags & fire_flag)
-						clip_action_indexed(app_context, &obj->clip_actions[a]);
-				}
-				actionSetCurrentContext(saved_ctx);
-			}
-		}
-
-		// Recurse into nested sprite display lists regardless of whether this
-		// entry has roll clip actions itself — children may have their own.
-		if (obj->sprite_display_list != NULL && obj->sprite_max_depth > 0) {
-			MovieClip* child_mc = parent_mc;
-			if (obj->instance_name) {
-				MovieClip* mc = actionFindOrCreateMovieClip(app_context,
-				    obj->instance_name, parent_mc);
-				if (mc) child_mc = mc;
-			}
-			dispatch_clip_event_roll_dl(app_context,
-				obj->sprite_display_list, obj->sprite_max_depth,
-				na, nb, nc, nd, ntx, nty,
-				mouse_x, mouse_y, btn_down, child_mc);
-		}
+	// Copies made by duplicateMovieClip stand in no list.
+	for (int i = clone_with_events_next(-1); i >= 0; i = clone_with_events_next(i)) {
+		MovieClip* mc = child_mc_cache[i];
+		clip_mouse_event(app_context, (DisplayObject*)mc->display_obj, mc, kind);
 	}
-}
-
-void dispatch_clip_event_roll(SWFAppContext* app_context)
-{
-	float mx = app_context->mouse.stage_x;  // twips
-	float my = app_context->mouse.stage_y;  // twips
-	int btn_down = app_context->mouse.button_down;
-
-	const int index = clipIndexBegin();
-	dispatch_clip_event_roll_dl(app_context,
-		display_list, max_depth,
-		1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
-		mx, my, btn_down, &root_movieclip);
-	size_t n;
-	LoadedShell* sh = collect_loaded_shells(&n, 1);
-	for (size_t i = 0; i < n; i++)
-	{
-		if (!loaded_shell_alive(&sh[i])) continue;
-		float w[16];
-		btn_attached_world_xform(app_context, sh[i].mc, w);
-		dispatch_clip_event_roll_dl(app_context,
-			sh[i].shell->sprite_display_list, sh[i].shell->sprite_max_depth,
-			w[0], w[1], w[4], w[5], w[12], w[13], mx, my, btn_down, sh[i].mc);
-	}
-	free(sh);
-	dispatch_clone_mouse_events(app_context, 2);
 	clipIndexEnd(index);
 }
 
@@ -15154,24 +14886,34 @@ void dispatch_mouse_methods(SWFAppContext* app_context, uint32_t flag)
 // ---------------------------------------------------------------------------
 // What the mouse is over
 // ---------------------------------------------------------------------------
-extern void actionDispatchMCRoll(SWFAppContext*, int leave, int fresh);
+extern void actionDispatchMCRoll(SWFAppContext*, int leave);
 extern void actionDispatchMCReleasePart(SWFAppContext*, int first);
+extern void actionDispatchMCPressPicked(SWFAppContext*);
 static int g_roll_release;   // the mouse button went up
 
-static void roll_clip_events(SWFAppContext* app_context, int phase)
+// The live build runs the buttons' state machine later, in tagShowFrame, but the
+// clips ask now whether a button has the mouse: find that button, change nothing.
+static void btn_pick_for_clips(SWFAppContext* app_context)
 {
-	g_roll_phase = phase;
-	dispatch_clip_event_roll(app_context);
-	g_roll_phase = ROLL_LEAVE | ROLL_ENTER;
+#if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+	g_btn_pick_only = 1;
+	ng_update_button_states(app_context);
+	g_btn_pick_only = 0;
+#else
+	(void) app_context;
+#endif
 }
 
 static void roll_leave(SWFAppContext* app_context)
 {
-	const int release = g_roll_release;
-	if (release) dispatch_clip_event_release(app_context);
-	roll_clip_events(app_context, ROLL_LEAVE);
-	if (release) actionDispatchMCReleasePart(app_context, 1);
-	actionDispatchMCRoll(app_context, 1, !release);
+	actionMousePick(app_context, 1);
+	if (g_roll_release) {
+		clip_mouse_events(app_context, CLIP_MOUSE_RELEASE);
+		actionDispatchMCReleasePart(app_context, 1);
+		actionMousePick(app_context, 0);   // a handler can have moved or hidden the clip
+	}
+	clip_mouse_events(app_context, ROLL_LEAVE);
+	actionDispatchMCRoll(app_context, 1);
 }
 
 // After a move, a release, or a frame in which clips moved under a resting
@@ -15181,6 +14923,7 @@ static void roll_leave(SWFAppContext* app_context)
 // live build runs in tagShowFrame.
 void tagMouseRoll(SWFAppContext* app_context, int release, int buttons)
 {
+	if (!buttons) btn_pick_for_clips(app_context);
 	g_roll_release = release;
 	g_btn_between = roll_leave;
 	if (buttons) ng_update_button_states(app_context);
@@ -15190,20 +14933,26 @@ void tagMouseRoll(SWFAppContext* app_context, int release, int buttons)
 		roll_leave(app_context);
 	}
 	g_roll_release = 0;
-	roll_clip_events(app_context, ROLL_ENTER);
+	clip_mouse_events(app_context, ROLL_ENTER);
 	if (release) actionDispatchMCReleasePart(app_context, 0);
-	actionDispatchMCRoll(app_context, 0, 0);
+	actionDispatchMCRoll(app_context, 0);
 }
 
-// The button goes down: what the mouse is on is pressed.
-void tagMousePress(SWFAppContext* app_context)
+// The button goes down: what the mouse is on is pressed. A clip whose handler takes
+// it away from the mouse is left at once.
+void tagMousePress(SWFAppContext* app_context, int buttons)
 {
 	const int before = g_btn_going_down;
+	g_mouse_captured = 0;
 	g_btn_going_down = 1;
-	ng_update_button_states(app_context);
+	if (buttons) ng_update_button_states(app_context);
+	else btn_pick_for_clips(app_context);
 	g_btn_going_down = before;
-	dispatch_clip_event_press(app_context);
-	dispatch_clip_event_roll(app_context);
+	actionMousePick(app_context, 1);
+	clip_mouse_events(app_context, CLIP_MOUSE_PRESS);
+	actionDispatchMCPressPicked(app_context);
+	actionMousePick(app_context, 0);
+	clip_mouse_events(app_context, ROLL_LEAVE);
 }
 
 // Every frame the mouse is looked up again where it rests, once it has moved: a
@@ -19840,6 +19589,7 @@ void tagDefineButton(SWFAppContext* app_context, size_t char_id, frame_func* sta
 	dictionary[char_id].button_action_count = action_count;
 	dictionary[char_id].button_hits = NULL;
 	dictionary[char_id].button_hit_count = 0;
+	dictionary[char_id].button_is_menu = 0;
 	// The matrix ids of the HIT records are rows of the defining movie's own table:
 	// unlike placement ids (ng_cache_transform), nothing moves them to the combined one.
 	dictionary[char_id].button_hit_td = (const float (*)[16])
@@ -19851,6 +19601,12 @@ void tagDefineButton(SWFAppContext* app_context, size_t char_id, frame_func* sta
 	// NG||OR, the browser resolved every named button to _root
 	// (s27 browser-arms-land: avm1/color "Pre-tinted button" read identity).
 	ng_record_button(char_id);
+}
+
+void tagSetButtonMenu(SWFAppContext* app_context, size_t char_id)
+{
+	(void)app_context;
+	dictionary[char_id].button_is_menu = 1;
 }
 
 void tagSetButtonHits(SWFAppContext* app_context, size_t char_id, const ButtonHitRecord* hits, size_t count)

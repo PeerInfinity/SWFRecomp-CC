@@ -762,9 +762,7 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         actionDispatchMouseDown(app_context);
         // Mouse click focus acquisition (before press dispatch so focus traces precede onPress)
         actionMouseClickFocus(app_context);
-        tagMousePress(app_context);
-        // Dispatch AS2 onPress to dynamic MCs
-        actionDispatchMCPress(app_context);
+        tagMousePress(app_context, 1);
         // Left mouse down always resets focus highlight (all SWF versions)
         actionResetHighlightForEvent(1); // 1=left_down
         // Clear Tab virtual hover

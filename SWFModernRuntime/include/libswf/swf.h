@@ -175,6 +175,7 @@ typedef struct Character
 			// NULL otherwise.
 			const ButtonHitRecord* button_hits;
 			size_t button_hit_count;
+			u8 button_is_menu;                  // TrackAsMenu of DefineButton2
 			const float (*button_hit_td)[16];   // the transform table of the defining movie
 		};
 	};

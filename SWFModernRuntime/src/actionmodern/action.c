@@ -93584,12 +93584,12 @@ static int mc_pick_covers_ng(MovieClip* mc, float mx, float my, int flags)
 	return pickClip(mc, dl, max, w, &pt, 0) && (!g_pick_resting || pickCoversAsDrawn(mc, &pt));
 }
 
-// Read the trackAsMenu property from mc->dynamic_props.
-static int mc_get_track_as_menu_ng(MovieClip* mc)
+// What a script set trackAsMenu to: 0 or 1, -1 when none did.
+static int track_as_menu_set(MovieClip* mc)
 {
-	if (mc == NULL || mc->dynamic_props == NULL) return 0;
+	if (mc == NULL || mc->dynamic_props == NULL) return -1;
 	ActionVar* v = getProperty((ASObject*)mc->dynamic_props, "trackAsMenu", 11);
-	if (v == NULL) return 0;
+	if (v == NULL || v->type == ACTION_STACK_VALUE_UNDEFINED) return -1;
 	if (v->type == ACTION_STACK_VALUE_BOOLEAN)
 		return (int)(v->data.numeric_value != 0);
 	if (v->type == ACTION_STACK_VALUE_F32) {
@@ -93605,9 +93605,20 @@ static int mc_get_track_as_menu_ng(MovieClip* mc)
 
 // (was: #if defined(NO_GRAPHICS) || defined(OFFSCREEN_RENDER) — also un-gated for AS2 mouse dispatch)
 
+// Of a button on a timeline: what a script set, or -1.
 int actionButtonTracksAsMenu(const char* name, MovieClip* parent)
 {
-	return name != NULL && mc_get_track_as_menu_ng(ciNamedClip(name, parent, 1));
+	return name != NULL ? track_as_menu_set(ciNamedClip(name, parent, 1)) : -1;
+}
+
+// Can the clip or button be entered while the mouse button is held down?
+int actionTracksAsMenu(MovieClip* mc)
+{
+	extern int tagButtonIsMenu(size_t char_id);
+	const int set = track_as_menu_set(mc);
+	if (set >= 0) return set;
+	return mc->is_button_mc && mc->display_obj != NULL
+	    && tagButtonIsMenu(((const DisplayObject*) mc->display_obj)->char_id);
 }
 
 // Invoke a named AS2 event handler (onPress, onRelease, onDragOver, ...) stored
@@ -93924,14 +93935,28 @@ static int ng_hit_order_cmp(const void* a, const void* b)
 int actionMCHasButtonHandlers(MovieClip* mc);
 static int mc_no_mouse_handlers_ng(MovieClip* mc)
 {
+#if !defined(NO_GRAPHICS) && !defined(OFFSCREEN_RENDER)
+	// The live build calls the methods of a named button where its state changes,
+	// after its on() actions (tag.c, actionFireButtonAS2Event). Not here too.
+	if (mc->is_button_mc && (mc->display_obj == NULL
+	    || ((DisplayObject*) mc->display_obj)->instance_name != NULL)) return 1;
+#endif
 	return mc->dynamic_props == NULL && (mc->is_button_mc || !actionMCHasButtonHandlers(mc));
+}
+
+// Button mode: a mouse method, or a clip event of the mouse.
+static int takesMouse(MovieClip* mc)
+{
+	extern int tagHasMouseClipEvents(const DisplayObject* obj);
+	return actionMCHasButtonHandlers(mc)
+	    || (mc->parent != NULL && !mc->is_button_mc && mc->display_obj != NULL
+	        && tagHasMouseClipEvents((const DisplayObject*) mc->display_obj));
 }
 
 // Begin one mouse pick: resolve every button-mode clip's hitArea, topmost
 // first. Must run before any mc_hit_covers_ng consumer in that pick.
 static void mc_hit_area_pick_begin(SWFAppContext* app_context)
 {
-	extern int actionMCHasButtonHandlers(MovieClip* mc);
 	s_hit_area_tbl_count = 0;
 	s_hit_alive_snap_taken = 0;
 	s_hit_alive_snap_count = 0;
@@ -93946,11 +93971,11 @@ static void mc_hit_area_pick_begin(SWFAppContext* app_context)
 	int n_cand = 0;
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
-		if (mc == NULL || mc_no_mouse_handlers_ng(mc)) continue;
+		if (mc == NULL || mc->dynamic_props == NULL) continue;   // no hitArea
 		if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) continue;
 		if (mc_is_avm1_gone_ng(mc)) continue;
 		if (!ng_mc_pick_visible(mc)) continue;   // invisible owner: no pick, no getter
-		if (!actionMCHasButtonHandlers(mc)) continue;
+		if (!takesMouse(mc)) continue;
 		s_hit_order[n_cand++] = i;
 	}
 	if (n_cand == 0) return;
@@ -93999,30 +94024,43 @@ static int ng_defbutton_won_pick(void)
 	return ng_btn_last_pick(&sp, NULL) && sp == NULL;
 }
 static MovieClip* ng_roll_pick_topmost(float mx, float my);
+static int ng_roll_pick_candidate(MovieClip* mc);
 
-// Dispatch AS2 onPress to all dynamic MCs whose hit area contains the mouse.
-// Called from swf_core.c on EV_MOUSE_DOWN_LEFT (after dispatch_clip_event_press).
-void actionDispatchMCPress(SWFAppContext* app_context)
+// The clip the mouse is on, NULL when it is on a button or on nothing. Every event of
+// the mouse picks once and asks again after its handlers ran; `fresh` = resolve the
+// hitAreas, which can run getters and so happens once in an event.
+static MovieClip* g_mouse_picked;
+extern int g_mouse_captured;   // tag.c
+
+MovieClip* actionMousePick(SWFAppContext* app_context, int fresh)
 {
-	float mx = app_context->mouse.stage_x / 20.0f;  // stage_x is in twips; convert to pixels
-	float my = app_context->mouse.stage_y / 20.0f;
+	if (fresh) {
+		// Ruffle refreshes the drag snapshot on mouse-event delivery, before the
+		// event's own dispatch (player.rs:1408).
+		if (!g_pick_resting) ng_update_drag_droptarget();
+		mc_hit_area_pick_begin(app_context);
+	}
+	g_mouse_picked = ng_defbutton_won_pick() ? NULL
+		: ng_roll_pick_topmost(app_context->mouse.stage_x / 20.0f, app_context->mouse.stage_y / 20.0f);
+	return g_mouse_picked;
+}
 
-	// Ruffle refreshes the drag snapshot on mouse-event delivery, before the
-	// event's own dispatch (player.rs:1408).
-	ng_update_drag_droptarget();
+MovieClip* actionMousePicked(void) { return g_mouse_picked; }
 
-	mc_hit_area_pick_begin(app_context);
-	// s27 item 1: ONE target. The topmost button-mode clip (ancestors before
-	// descendants), and none when a DefineButton above it won tag.c's pick.
-	MovieClip* press_picked = ng_defbutton_won_pick() ? NULL : ng_roll_pick_topmost(mx, my);
+// onPress of the clip that was picked, or of the button the mouse is on: its own
+// methods ride on tag.c's button pick, and its hit area is asked here.
+void actionDispatchMCPressPicked(SWFAppContext* app_context)
+{
+	const float mx = app_context->mouse.stage_x / 20.0f, my = app_context->mouse.stage_y / 20.0f;
+	MovieClip* const picked = g_mouse_picked;
+	if (picked != NULL && !actionTracksAsMenu(picked)) g_mouse_captured = 1;
 
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
 		if (mc == NULL || mc_no_mouse_handlers_ng(mc)) continue;
-		// s27 item 1: sprite clips take part in the single pick; a DefineButton
-		// instance's own AS handlers (is_button_mc wrapper) ride on tag.c's
-		// button pick and keep their own path.
-		if (!mc->is_button_mc && mc != press_picked) continue;
+		if (picked != NULL || !mc->is_button_mc) {
+			if (mc != picked) continue;
+		}
 		// Text fields don't receive onPress/onRelease — clicking them acquires focus instead
 		if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) continue;
 		if (mc_removed_during_pick_ng(mc)) continue;
@@ -94036,6 +94074,14 @@ void actionDispatchMCPress(SWFAppContext* app_context)
 	}
 }
 
+// An AVM1 movie under AVM2, whose mouse events come one by one (no clip events).
+void actionDispatchMCPress(SWFAppContext* app_context)
+{
+	g_mouse_captured = 0;
+	actionMousePick(app_context, 1);
+	actionDispatchMCPressPicked(app_context);
+}
+
 // onRelease / onReleaseOutside of the pressed clips. In two parts around the pick
 // of the buttons (tag.c tagMouseRoll): the methods of a button that is let go with
 // the mouse on it follow its own on(release).
@@ -94043,11 +94089,6 @@ void actionDispatchMCReleasePart(SWFAppContext* app_context, int first)
 {
 	float mx = app_context->mouse.stage_x / 20.0f;
 	float my = app_context->mouse.stage_y / 20.0f;
-
-	if (first) {
-		ng_update_drag_droptarget();   // see actionDispatchMCPress
-		mc_hit_area_pick_begin(app_context);
-	}
 
 	for (int i = 0; i < child_mc_count; i++) {
 		MovieClip* mc = child_mc_cache[i];
@@ -94058,7 +94099,8 @@ void actionDispatchMCReleasePart(SWFAppContext* app_context, int first)
 			continue;
 		}
 
-		int inside = ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
+		const int inside = ng_roll_pick_candidate(mc) ? mc == g_mouse_picked
+			: g_mouse_picked == NULL && ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
 
 		if (first && inside && mc->is_button_mc) continue;
 		mc->mc_as_pressed = 0;
@@ -94072,6 +94114,7 @@ void actionDispatchMCReleasePart(SWFAppContext* app_context, int first)
 
 void actionDispatchMCRelease(SWFAppContext* app_context)
 {
+	actionMousePick(app_context, 1);
 	actionDispatchMCReleasePart(app_context, 1);
 	actionDispatchMCReleasePart(app_context, 0);
 }
@@ -94089,7 +94132,7 @@ void actionDispatchMCRelease(SWFAppContext* app_context)
 // button's instance_name); `transition` uses the same SWFBUTTON_* condition
 // bit that tag.c computes for the state change. No-op for transitions with no
 // associated handler, or when mc/dynamic_props is NULL.
-void actionFireButtonAS2Event(SWFAppContext* app_context, MovieClip* mc, u16 transition)
+void actionFireButtonAS2Event(SWFAppContext* app_context, MovieClip* mc, u16 transition, int was_down)
 {
 	if (mc == NULL || mc->dynamic_props == NULL || g_execution_halted) return;
 
@@ -94104,8 +94147,11 @@ void actionFireButtonAS2Event(SWFAppContext* app_context, MovieClip* mc, u16 tra
 		case 0x0010: name = "onDragOut";        name_len = 9;  break; // overDown->outDown
 		case 0x0020: name = "onDragOver";       name_len = 10; break; // outDown->overDown
 		case 0x0040: name = "onReleaseOutside"; name_len = 16; break; // outDown->idle
-		case 0x0080: name = "onPress";          name_len = 7;  break; // idle->overDown
-		case 0x0100: name = "onRelease";        name_len = 9;  break; // overDown->idle
+		case 0x0080:                                                  // idle->overDown: a menu, or pressed since the last frame
+			if (was_down) { name = "onDragOver"; name_len = 10; }
+			else          { name = "onPress";    name_len = 7; }
+			break;
+		case 0x0100: name = "onDragOut";        name_len = 9;  break; // overDown->idle, a menu
 		default: return;
 	}
 	mc_call_as2_handler_ng(app_context, mc, name, name_len, NULL, 0);
@@ -94194,7 +94240,7 @@ static int mc_has_button_mode_ancestor_with_mouse(MovieClip* mc, float mx, float
 	extern MovieClip root_movieclip;
 	MovieClip* p = mc->parent;
 	while (p != NULL && p != &root_movieclip) {
-		if (actionMCHasButtonHandlers(p) && actionMCMouseInsidePick(p, mx, my))
+		if (takesMouse(p) && actionMCMouseInsidePick(p, mx, my))
 			return 1;
 		p = p->parent;
 	}
@@ -94202,14 +94248,13 @@ static int mc_has_button_mode_ancestor_with_mouse(MovieClip* mc, float mx, float
 }
 
 // A sprite clip that takes part in the single AVM1 roll pick: button mode
-// (own BUTTON_EVENT_METHODS handler) and not a DefineButton wrapper, whose
+// (own BUTTON_EVENT_METHODS handler or a mouse clip event) and not a DefineButton wrapper, whose
 // hover machine is tag.c's ng_update_button_states.
 static int ng_roll_pick_candidate(MovieClip* mc)
 {
-	extern int actionMCHasButtonHandlers(MovieClip* mc);
 	if (mc == NULL || mc->is_button_mc) return 0;
 	if (mc->ng_textfield_idx >= 0 || mc->ng_textfield_idx == -2) return 0;
-	return actionMCHasButtonHandlers(mc);
+	return takesMouse(mc);
 }
 
 // Render-order compare for the roll pick: >0 when Ruffle's mouse_pick_avm1
@@ -94261,28 +94306,14 @@ static void mc_call_as2_handler_indexed(SWFAppContext* app_context, MovieClip* m
 	clipIndexResume(index);
 }
 
-// onRollOut/onDragOut (`leave`) or onRollOver/onDragOver of the clips. The pick is
-// made for the first and kept for the second; `fresh` = resolve the hitAreas,
-// which can run getters and so happens once in an event.
-void actionDispatchMCRoll(SWFAppContext* app_context, int leave, int fresh)
+// onRollOut/onDragOut (`leave`) or onRollOver/onDragOver of the clips, for the pick
+// that actionMousePick made.
+void actionDispatchMCRoll(SWFAppContext* app_context, int leave)
 {
-	static MovieClip* roll_picked;
+	MovieClip* const roll_picked = g_mouse_picked;
 	float mx = app_context->mouse.stage_x / 20.0f;
 	float my = app_context->mouse.stage_y / 20.0f;
 	int btn_down = app_context->mouse.button_down;
-
-	// Resolve every button-mode clip's hitArea first, topmost-depth first: the
-	// property get can run a user getter, and Ruffle orders those by depth and
-	// excludes any clip such a getter removes from the rest of the pick.
-	if (fresh) {
-		if (!g_pick_resting) ng_update_drag_droptarget();   // see actionDispatchMCPress
-		mc_hit_area_pick_begin(app_context);
-	}
-
-	// Button-mode sprites share ONE pick: only the topmost one under the
-	// pointer is "inside" (avm1/hitarea_remove_owner_drag: btnRm at depth 2
-	// occludes btnZ at depth 1).
-	if (leave) roll_picked = ng_defbutton_won_pick() ? NULL : ng_roll_pick_topmost(mx, my); // s27 item 1
 
 	const int index = clipIndexBegin();   // each handler call suspends it
 	for (int i = 0; i < child_mc_count; i++) {
@@ -94314,20 +94345,27 @@ void actionDispatchMCRoll(SWFAppContext* app_context, int leave, int fresh)
 		if (roll_candidate)
 			now_inside = (mc == roll_picked);
 		else if (mc->is_button_mc)
-			now_inside = ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
+			now_inside = roll_picked == NULL && ng_mc_pick_visible(mc) && mc_hit_covers_ng(mc, mx, my);
 		else
 			now_inside = ng_mc_pick_visible(mc) &&
 			             (mx >= x1 && mx <= x2 && my >= y1 && my <= y2);
 		if (was_inside == now_inside || now_inside == leave) continue;
-		// With the button down a clip is entered only by the press it holds.
-		if (now_inside && btn_down && !mc->mc_as_pressed && !mc_get_track_as_menu_ng(mc)) continue;
+		// With the button down a clip is entered by the press it holds. A menu needs
+		// none unless something else holds one; it is then the one that is pressed,
+		// and no longer once it is left.
+		const int menu = btn_down && actionTracksAsMenu(mc);
+		if (now_inside && btn_down && !mc->mc_as_pressed) {
+			if (g_mouse_captured || !menu) continue;
+			mc->mc_as_pressed = 1;
+		}
+		const int held = mc->mc_as_pressed;
+		if (menu && !now_inside) mc->mc_as_pressed = 0;
 		mc->mc_mouse_inside = (u8)now_inside;
 
 		if (!was_inside && now_inside) {
 			// Mouse entered this MC's hit area
 			if (btn_down) {
-				// onDragOver fires if trackAsMenu=true OR button was pressed inside this MC
-				if (mc_get_track_as_menu_ng(mc) || mc->mc_as_pressed)
+				if (held)
 					mc_call_as2_handler_indexed(app_context, mc, "onDragOver", 10, NULL, 0);
 			} else {
 				mc_call_as2_handler_indexed(app_context, mc, "onRollOver", 10, NULL, 0);
@@ -94336,7 +94374,7 @@ void actionDispatchMCRoll(SWFAppContext* app_context, int leave, int fresh)
 		} else if (was_inside && !now_inside) {
 			// Mouse exited this MC's hit area
 			if (btn_down) {
-				if (mc_get_track_as_menu_ng(mc) || mc->mc_as_pressed)
+				if (held)
 					mc_call_as2_handler_indexed(app_context, mc, "onDragOut", 9, NULL, 0);
 			} else {
 				mc_call_as2_handler_indexed(app_context, mc, "onRollOut", 9, NULL, 0);
@@ -94350,8 +94388,9 @@ void actionDispatchMCRoll(SWFAppContext* app_context, int leave, int fresh)
 
 void actionDispatchMCMouseMove(SWFAppContext* app_context)
 {
-	actionDispatchMCRoll(app_context, 1, 1);
-	actionDispatchMCRoll(app_context, 0, 0);
+	actionMousePick(app_context, 1);
+	actionDispatchMCRoll(app_context, 1);
+	actionDispatchMCRoll(app_context, 0);
 }
 
 // The clips whose own onMouseMove, onMouseDown or onMouseUp an event of the mouse

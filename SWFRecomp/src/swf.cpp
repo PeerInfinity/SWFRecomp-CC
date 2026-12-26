@@ -7753,14 +7753,16 @@ namespace SWFRecomp
 
 				u16 action_offset = 0;
 				char* action_offset_pos = nullptr;
+				bool track_as_menu = false;
 
 				if (is_button2)
 				{
-					// TrackAsMenu (UI8) — skip for now
+					// Reserved (UB7), TrackAsMenu (UB1)
 					tag.clearFields();
 					tag.setFieldCount(1);
 					tag.configureNextField(SWF_FIELD_UI8);
 					tag.parseFields(cur_pos);
+					track_as_menu = (tag.fields[0].value & 1) != 0;
 
 					// ActionOffset (UI16) — byte offset from this field to first BUTTONCONDACTION
 					action_offset_pos = cur_pos;
@@ -8110,6 +8112,8 @@ namespace SWFRecomp
 								 << to_string(hit_pieces.empty() ? 0 : hit_transform_id) << ", "
 								 << (btn_actions.empty() ? "NULL" : bp + "_actions") << ", "
 								 << to_string(btn_actions.size()) << ");" << endl;
+				if (track_as_menu)
+					context.tag_main << "\t" << "tagSetButtonMenu(app_context, " << charId(button_id) << ");" << endl;
 				if (hit_table)
 					context.tag_main << "\t" << "tagSetButtonHits(app_context, "
 									 << charId(button_id) << ", "

@@ -2724,11 +2724,13 @@ What Flash Player 32 does. Ruffle was not run on these movies; where a line name
 - **Loads.** All loads of a tick arrive in one slot after the frame scripts and `onEnterFrame`; those of the first frame a tick later. First the `onLoadInit`s of the last tick, newest first; then the events of the `loadClip`s, oldest first, `onLoadError` among them; then the frame 1s of all movies, newest first, whether `loadMovie` or `loadClip`, clip or level. Of two loads into one clip only the later runs, with one `onLoadInit`.
 - **`hitTest(x, y, true)`** needs the point in the present box and on the shape where it was last drawn, at each nested clip. The forms with two arguments, with `false` and with a clip take the new place.
 - **Mouse events.** Newest clip first, each its `onClipEvent` and then its method, `_root` last, `_root.onMouseMove` too; then the listeners; then what is released, all rollOut, all rollOver. The place of the rolls among the listener calls is a race: three runs of one movie differ there. We put the listeners first.
-- **Button held down:** another clip gets nothing until it is let go; `onRollOver` then follows `onReleaseOutside` at once.
+- **One target:** the topmost clip or button takes the mouse. A clip with any mouse clip event (one `onClipEvent(rollOut)` is enough) covers what is below it and what is in it, as one with a mouse method does. `onClipEvent(mouseMove)` and `(enterFrame)` cover nothing.
+- **Button held down:** another clip gets nothing until it is let go; `onRollOver` then follows `releaseOutside` at once. `onClipEvent(release)` comes only on the clip itself, `releaseOutside` everywhere else.
+- **Menus** (`TrackAsMenu` of the DefineButton2 tag, or `trackAsMenu` set by a script, which wins either way): when a menu or nothing was pressed, each menu that the held mouse comes on is entered (`onDragOver`, on(idle to down)) and left (`onDragOut`, on(down to idle), not `on(dragOut)`), and the one it is let go on gets the release. A menu that was left gets no `releaseOutside`. When something that is no menu was pressed, no menu is entered.
 - **Resting mouse:** looked up each frame by the `hitTest` rule, once the mouse has moved.
 - **Drag:** the clip and its `_droptarget` follow after the handlers of a move, and only on a mouse event. Ruffle's `Player::update_drag` also runs once a frame.
 - **Bounds of an empty clip** seen from another: the point 0x7FFFFFF (twips) taken through each matrix up to the stage and back.
 
-Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-event-order/`. Rows: `regression/avm1_loads_*`, `avm1_hit_*`, `avm1_mouse_order`, `_resting`, `_drag`, `avm1_empty_bounds_seen`.
+Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session33-fanout-reports/wave-7-captures/w7-event-order/`. Rows: `regression/avm1_loads_*`, `avm1_hit_*`, `avm1_mouse_order`, `_resting`, `_drag`, `_cover`, `_let_go`, `_menu`, `avm1_empty_bounds_seen`.
 **Not matched:** the empty bounds of turned clips nested in turned clips, up to 1.6 px in 20 million (`w7_empty_bounds`).
 **Decision:** match Flash.

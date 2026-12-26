@@ -28,22 +28,12 @@ int ng_update_button_states(SWFAppContext* app_context);
 u32 ng_get_original_transform_id(DisplayObject* obj);
 #endif
 
-// Dispatch CLIP_EVENT_PRESS for all sprites whose hit area contains the mouse.
-// Called from swf_core.c on EV_MOUSE_DOWN_LEFT, input_events.c, and from
-// swf.c's per-tick mouse handler in browser-WASM.
-void dispatch_clip_event_press(SWFAppContext* app_context);
-// Dispatch CLIP_EVENT_RELEASE for sprites that had PRESS fired (clip_mc_pressed=1).
-// Called from swf_core.c on EV_MOUSE_UP_LEFT and from swf.c in browser-WASM.
-void dispatch_clip_event_release(SWFAppContext* app_context);
-// Dispatch CLIP_EVENT_ROLL_OVER/ROLL_OUT/DRAG_OVER/DRAG_OUT on hit-area transitions.
-// Called from swf_core.c on EV_MOUSE_MOVE and from swf.c in browser-WASM.
-void dispatch_clip_event_roll(SWFAppContext* app_context);
 // After a move or a release: releases, then what the mouse leaves, then what it enters.
 void tagMouseRoll(SWFAppContext* app_context, int release, int buttons);
 // The same in a frame without a mouse event.
 void tagMouseRest(SWFAppContext* app_context);
-// The mouse button goes down.
-void tagMousePress(SWFAppContext* app_context);
+// The mouse button goes down: press, on(press) and onPress.
+void tagMousePress(SWFAppContext* app_context, int buttons);
 extern int g_mouse_has_moved;
 // Dispatch a generic clip event flag (CLIP_EVENT_MOUSE_DOWN/UP/MOVE, KEY_DOWN/UP)
 // to ALL clips in the display list (global events, no hit-test).
@@ -205,6 +195,8 @@ void tagSetSpriteNoEndTag(SWFAppContext* app_context, size_t char_id);
 void tagSetSpriteFrameCounts(SWFAppContext* app_context, size_t char_id,
                              size_t func_count, size_t loaded_frames);
 void tagDefineButton(SWFAppContext* app_context, size_t char_id, frame_func* state_funcs, size_t hit_char_id, u32 hit_transform_id, ButtonAction* actions, size_t action_count);
+// The button tracks as a menu does. Follows its tagDefineButton.
+void tagSetButtonMenu(SWFAppContext* app_context, size_t char_id);
 // The hit area of a button with several HIT records (or a sprite as one): the
 // union of `hits`. Follows the button's tagDefineButton, whose hit character is hits[0].
 void tagSetButtonHits(SWFAppContext* app_context, size_t char_id, const ButtonHitRecord* hits, size_t count);

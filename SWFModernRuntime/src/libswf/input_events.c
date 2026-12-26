@@ -27,7 +27,7 @@ extern MovieClip root_movieclip;
 
 extern void dispatch_clip_event_flag(SWFAppContext*, int);
 extern void tagMouseRoll(SWFAppContext*, int release, int buttons);
-extern void tagMousePress(SWFAppContext*);
+extern void tagMousePress(SWFAppContext*, int buttons);
 extern int g_mouse_has_moved;
 extern int  dispatch_button_key_actions(SWFAppContext*, int code);
 
@@ -201,8 +201,7 @@ static void input_events_deliver(SWFAppContext* app_context, InputEvent* ev)
         dispatch_clip_event_flag(app_context, CLIP_EVENT_MOUSE_DOWN);
         actionDispatchMouseDown(app_context);
         actionMouseClickFocus(app_context);
-        tagMousePress(app_context);
-        actionDispatchMCPress(app_context);
+        tagMousePress(app_context, 1);
         actionResetHighlightForEvent(1);
         actionClearVirtualHover();
         break;
