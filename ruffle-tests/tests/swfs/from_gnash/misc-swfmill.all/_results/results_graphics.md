@@ -1,10 +1,10 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-26 00:41 UTC
+**Date**: 2026-12-26 02:26 UTC
 
-**Git SHA**: `a9af2899bb`
+**Git SHA**: `ecd4d77315`
 
-**Run Duration**: 0m 56s
+**Run Duration**: 0m 55s
 
 ## Summary
 
@@ -31,26 +31,26 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `afunc_dict` | 2 | 2.1s |  |
-| 2 | `background` | 0 | 1.8s |  |
-| 3 | `dict_callframe` | 3 | 2.2s |  |
-| 4 | `dict_cross` | 3 | 2.8s |  |
-| 5 | `dict_event` | 5 | 2.2s |  |
-| 6 | `dict_override` | 2 | 2.6s |  |
+| 1 | `afunc_dict` | 2 | 2.4s |  |
+| 2 | `background` | 0 | 2.8s |  |
+| 3 | `dict_callframe` | 3 | 2.1s |  |
+| 4 | `dict_cross` | 3 | 2.0s |  |
+| 5 | `dict_event` | 5 | 2.4s |  |
+| 6 | `dict_override` | 2 | 2.2s |  |
 | 7 | `func_dict` | 3 | 2.4s |  |
-| 8 | `initaction_in_definesprite` | 2 | 2.2s |  |
-| 9 | `jump_after_end` | 3 | 2.0s |  |
-| 10 | `jump_to_prev_block` | 1 | 3.2s |  |
-| 11 | `missing_bitmap` | 0 | 2.1s |  |
-| 12 | `mixed-bytecode-as2` | 1 | 2.8s |  |
-| 13 | `registers` | 36 | 3.0s |  |
-| 14 | `tags_after_last_showframe` | 1 | 3.4s |  |
-| 15 | `trace-as2/arguments` | 8 | 2.4s |  |
-| 16 | `trace-as2/root_onload` | 4 | 2.3s |  |
+| 8 | `initaction_in_definesprite` | 2 | 3.3s |  |
+| 9 | `jump_after_end` | 3 | 3.1s |  |
+| 10 | `jump_to_prev_block` | 1 | 2.2s |  |
+| 11 | `missing_bitmap` | 0 | 2.0s |  |
+| 12 | `mixed-bytecode-as2` | 1 | 2.5s |  |
+| 13 | `registers` | 36 | 2.2s |  |
+| 14 | `tags_after_last_showframe` | 1 | 2.4s |  |
+| 15 | `trace-as2/arguments` | 8 | 2.0s |  |
+| 16 | `trace-as2/root_onload` | 4 | 2.4s |  |
 | 17 | `trace-as2/shortstack` | 2 | 2.2s |  |
 | 18 | `trace-as2/super` | 8 | 2.7s |  |
-| 19 | `trace-as2/this` | 8 | 2.2s |  |
-| 20 | `zeroframe_definesprite` | 3 | 2.5s |  |
+| 19 | `trace-as2/this` | 8 | 3.0s |  |
+| 20 | `zeroframe_definesprite` | 3 | 2.4s |  |
 
 ## Ruffle-Matched Tests
 
@@ -58,7 +58,7 @@
 
 | # | Test | Our diffs | Ruffle diffs | Duration | Notes |
 |---|------|-----------|--------------|----------|-------|
-| 1 | `trace-as2/arguments__fp10` | 1 | 1 | 3.0s |  |
+| 1 | `trace-as2/arguments__fp10` | 1 | 1 | 2.8s |  |
 
 ## Near-Passing Tests
 
