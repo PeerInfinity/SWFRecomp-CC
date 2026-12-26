@@ -740,9 +740,15 @@ void ng_record_font_zones(u16 font_id, int hint, const float (*zones)[3], size_t
 		}
 }
 
-int ng_font_has_zones(int font_idx)
+// The row of a glyph in the font's DefineFontAlignZones, NULL if it has none.
+const float* ng_font_zone_row(int font_idx, size_t glyph)
 {
-	return font_idx >= 0 && (size_t) font_idx < ng_font_count && ng_fonts[font_idx].zone_count != 0;
+	return font_idx < 0 || (size_t) font_idx >= ng_font_count || glyph >= ng_fonts[font_idx].zone_count ? NULL : ng_fonts[font_idx].zone_rows[glyph];
+}
+
+size_t ng_font_get_glyph_count(int font_idx)
+{
+	return font_idx < 0 || (size_t) font_idx >= ng_font_count ? 0 : ng_fonts[font_idx].glyph_count;
 }
 
 // The em of a font without a layout (one with a layout has it from its metrics).

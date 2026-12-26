@@ -2779,3 +2779,18 @@ The golden of `duplicate_font` is not Flash Player 32's: it differs from the cap
 
 Captures: `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/wave-1-captures/w1-font-ramp/` and `.../pre-launch-oracles/duplicate_font/` (`orig/flash.low.png` for the golden). Rows: `regression/avm*_text_ramps*`.
 **Decision:** match Flash.
+
+## s34 Where "advanced" text stands, and fonts that share zones (2026-12-26)
+
+This corrects two points of the entry on alignment zones above ("12 or less"; the place at LOW) and settles its "Not matched" lines on ties and on fonts with the same outlines. Ruffle was not run on any of this.
+
+- **"pixel" in a text field:** the pen, with what the glyphs before it handed on, goes to 1/8 px. The left edge of the glyph, stretched with it, goes from there to a whole pixel. That move and the growth of the advance are handed on to the next pen before it is rounded. "subpixel": 1/4 px, then 1/3 px, nothing handed on.
+- **The base line** goes to a whole pixel of the stage, a half to the even one, wherever the field stands.
+- **The place of the text object** goes to a whole pixel first. At HIGH a half goes up in a movie of version 10 or more and in AVM2, to the even pixel in versions 8 and 9. At LOW it goes to the even pixel, .45 px goes down.
+- **Half a pixel further right and up** is version 8 (and presumably less), not "12 or less". Versions 10 to 13 and AVM2 give equal pictures.
+- **Fonts with the same outlines** use the alignment zones of the one that is drawn first, whatever their names and the order of their definitions. The weight is each font's own. What else than equal outlines would do is open.
+- **The field's lower edge:** "advanced" text is cut 3 px below it, not at it. The other edges were not measured.
+- **`avm2/sprite_with_frames`:** the golden shows HIGH edges and a text rounded as at HIGH, while the test asks for LOW. FP32 at LOW puts that text one pixel elsewhere.
+- **Evidence (FP32, Linux; the movie played as the root):** `SWFRecomp-CC-history:SWFRecompDocs/plans/session34-fanout-reports/pre-launch-oracles/text_ties/`; for LOW `session30-fanout-reports/pre-launch-oracles/sprite_with_frames/lnx.low.png` and `session27-fanout-reports/golden-provenance/` (`acid-text`, `acid-chars`). Rows: `regression/avm1_text_ties_v9`, `avm1_text_ties_v10`, `avm2_text_ties`, `avm1_text_same_fonts`, `avm2_text_same_fonts`, `avm2_text_clip`.
+- **Not matched:** the first glyph of `from_shumway/acid/acid-text-x` (100 px, "pixel") stands on a third of a pixel, not on a whole one.
+- **Decision:** match Flash.

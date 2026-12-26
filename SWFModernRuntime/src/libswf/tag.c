@@ -107,6 +107,46 @@ static const LowqGlyphTables* lowq_glyph_tables(size_t* idx)
 		return &t;
 	}
 }
+// The font whose alignment zones count for "advanced" text of font `font`. Of fonts with the same outlines, Flash uses
+// the zones of the one it draws first for all, whatever their names and the order of their definitions (FP32, session 34,
+// text_ties/same_1 .. same_5; session 33, avm2_zone_parts). The same = as many glyphs, the same em, every outline equal.
+static int lowq_zone_font(int font)
+{
+	static int (*seen)[2] = NULL;   // {font, the font with its zones}, in the order of their first use
+	static size_t n = 0, cap = 0;
+	for (size_t i = 0; i < n; i++) if (seen[i][0] == font) return seen[i][1];
+	if (font < 0) return font;
+	if (n == cap) {
+		int (*p)[2] = (int (*)[2]) realloc(seen, (cap + 16) * sizeof(*p));
+		if (p == NULL) return font;
+		seen = p;
+		cap += 16;
+	}
+	const size_t count = ng_font_get_glyph_count(font), base = ng_font_get_glyph_base(font);
+	int same = font;
+	for (size_t i = 0; i < n && same == font && count != 0; i++) {
+		const int f = seen[i][0];
+		s16 asc, desc;
+		int em = 0, em_f = 0;
+		ng_font_get_metrics(font, &asc, &desc, &em);
+		ng_font_get_metrics(f, &asc, &desc, &em_f);
+		if (seen[i][1] != f || em != em_f || ng_font_get_glyph_count(f) != count) continue;
+		size_t g = 0;
+		for (; g < count; g++) {
+			size_t a = base + g, b = ng_font_get_glyph_base(f) + g;
+			const LowqGlyphTables* t = lowq_glyph_tables(&a);
+			if (t == NULL || t->index == NULL) break;
+			const float (*pa)[3] = t->path + t->index[a][0];
+			const u32 na = t->index[a][1];
+			t = lowq_glyph_tables(&b);
+			if (t == NULL || t->index == NULL || t->index[b][1] != na || memcmp(pa, t->path + t->index[b][0], na * sizeof(*pa)) != 0) break;
+		}
+		if (g == count) same = f;
+	}
+	seen[n][0] = font; seen[n][1] = same; n++;
+	return same;
+}
+
 // The rows {10, code, em} and, if its font has alignment zones, {13, left edge, right zone} {14, height,
 // advance} of an "advanced" glyph; returns their number. It is one whose outline is baked through a matrix a b c d: grid fit 3
 // = turned already (lqa_glyph sees only the rest of the matrix). field = of a text field, not static text.
@@ -115,7 +155,8 @@ static u32 lowq_advanced_rows(float (*o)[3], size_t global_idx, int adv, int fie
 	int zones, em, ramp;
 	const float* z;
 	float advance;
-	ng_font_of_glyph(global_idx, &zones, &em, &z, &advance, &ramp);
+	const int font = ng_font_of_glyph(global_idx, &zones, &em, &z, &advance, &ramp), from = lowq_zone_font(font);
+	if (from != font) z = ng_font_zone_row(from, global_idx - ng_font_get_glyph_base(font));
 	if (b != 0.0f || c != 0.0f) adv = ((adv - 1) | 3) + 1;
 	o[0][0] = FONT_RAMP_ROW(ramp); o[0][1] = (float) (adv - 1 + 4 * zones + (field ? 16 : 0));
 	o[0][2] = (float) em * hypotf(c, d);
@@ -10691,6 +10732,9 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 		if (!info->device_font && tf_w[1] == 0.0f && tf_w[2] == 0.0f) {
 			renderer_high_text_clip(context, tf_w[0], tf_w[4], &mask_x, &mask_w);
 			renderer_high_text_clip(context, tf_w[3], tf_w[5], &mask_y, &mask_h);
+			// "Advanced" text is cut 3 px below the field's bottom, not at it (FP32, a first line taller than its field:
+			// session 33, avm1_zone_sizes 48 px, avm2_zone_sizes 36 to 48 px, regression/avm2_text_clip). The other sides: not measured.
+			if (info->csm_advanced && tf_w[3] > 0.0f) mask_h += 60.0f / tf_w[3];
 		}
 		renderer_begin_clip_mask(context);
 		renderer_draw_rect(context, mask_x, mask_y, mask_w, mask_h, 1.0f, 1.0f, 1.0f, 1.0f, mslot, 0);
@@ -11448,8 +11492,7 @@ static void textfield_glyph_render_cb_impl(const TextFieldGlyphInfo* info, void*
 			adv += tf_kern_units(info, run_idx, run_font_idx, cp, pos);
 			const float step = tf_glyph_advance_twips(adv, scale, info->device_font);
 			x_pos += step;
-			// "pixel" on alignment zones: Flash adds up whole twips (render_webgpu.c lqa_glyph).
-			if (info->csm_advanced && !(((info->csm_advanced - 1) & 3) == 1 && ng_font_has_zones(run_font_idx)))
+			if (info->csm_advanced)
 				x_late += (float) adv * scale - step;
 		}
 	}

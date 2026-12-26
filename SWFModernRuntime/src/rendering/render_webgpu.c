@@ -8266,23 +8266,25 @@ static int lowq_scan_advanced(WebGPURenderContext* ctx, const float (*path)[3], 
 // its outline, grid the sub-pixels per px of the quality.
 // The place (FP32, regression/avm1_advanced_text, avm2_advanced_text): T to the grid of the quality (1/4 px at
 // HIGH), then to a whole px. The pen in it to 1/4 px. Upright text with a grid fit has its baseline on a whole px
-// (a half goes to even: 18.5 is 18, 19.5 is 20, 23.5 is 24),
+// (a half goes to the even px of the stage, wherever the text object stands: avm2_text_zones, 23.5 in objects at 300 and 301 is 324),
 // and "pixel" its pen on 1/8 px along it. All of it half a px to the right. Turned text is not rounded nor moved.
-// - A movie of version 13 or more: a half of T goes up. At LOW .45 px goes up, .4 px down
-//   (sprite_with_frames, acid-textfield): 1/8 px.
-// - An older one: half a px further right and up. A half goes to even. The movie's own version counts here, not the root's
-//   as for edges: regression/lowq_static_text, of version 8, was recorded under a root of version 13.
+// - At HIGH a half of T goes up in a movie of version 10 or more, to even in an older one. At LOW it goes to even
+//   (from_shumway/acid/acid-text and acid-chars in FP32: 383.45 is 383, 199.5 is 200, 12.5 is 12).
+// - In a movie of version 8 or less everything stands half a px further right and up. With zones and a grid fit the edge
+//   is rounded from .505 px further right, and the glyph then drawn .005 px back on both axes.
+// The movie's own version counts here, not the root's as for edges: regression/lowq_static_text, of version 8, was
+// recorded under a root of version 13. (FP32, session 34, text_ties: AVM1 of version 8 to 13 and AVM2.)
 // Alignment zones (zone = the rows {13, left edge, right zone} {14, height, advance}, in em; FP32, regression/
-// avm2_text_zones and its siblings) count in upright text with a grid fit only, and stretch the glyph:
+// avm2_text_zones and its siblings) count in upright text with a grid fit only, and stretch the glyph about its pen:
 // - its height, to the floor of h + .75 px;
 // - its right zone, to the nearest step: 1 px in "pixel", 1/3 px in "subpixel";
-// - then its left edge goes to the nearest step. In "pixel" what that moved it by, and what the right zone grew by,
-//   goes on to the next glyph of the line in a text field, not in static text (the space right of the glyph is stretched with it); in "subpixel" each
-//   glyph stands for itself.
-// In an older movie the stretched glyph stands 1/256 px less far up, and 1/256 ("pixel") or 2/256 ("subpixel") less far right.
+// - then its left edge, stretched too, goes to the nearest step from where the rounded pen puts it (1/8 px in "pixel",
+//   1/4 px in "subpixel"). In "pixel" in a text field the move and the growth of the advance go on to the pen of the next
+//   glyph of the line, before it is rounded (all 194 glyphs of text_ties, avm2_zone_sizes and avm2_zone_pens; 1/4 and 1/16 px
+//   or advances in whole twips miss some). In static text, and in "subpixel", each glyph stands for itself.
 static double lqa_round(double v, double q) { return floor(v * q + 0.5) / q; }
 static double lqa_em(const float* adv, const double k[7]) { return adv[2] * hypot(k[1], k[4]); }
-// The glyph before, for "pixel": where it was and what it hands on.
+// The glyph before, for "pixel": where it was and how much later the next one stands.
 static struct { double T[2], x, y, em, late; } lqa_line_at;
 static int lqa_glyph(WebGPURenderContext* ctx, const float* adv, const float (*zone)[3], const float (*path)[3], u32 n, const double k[7],
                      const double pen[2], const double T[2], double grid)
@@ -8291,16 +8293,16 @@ static int lqa_glyph(WebGPURenderContext* ctx, const float* adv, const float (*z
 	const int font = named != FONT_RAMP_HINT ? named : hint == 2 ? FONT_RAMP_MEDIUM : hint == 3 ? FONT_RAMP_THICK : FONT_RAMP_THIN;
 	const int fit = code & 3, turned = fit == 3 || fabs(k[1]) > 1e-9 || fabs(k[3]) > 1e-9;
 	const double thickness = (code >> 5 & 511) - (code >> 13 & 1) * 512, sharpness = (code >> 14 & 1023) - (code >> 23 & 1) * 1024;
-	const int old = flash_own_version() < 13;
-	const double more = old ? 0.5 : 0.0, em = lqa_em(adv, k);
+	const int version = flash_own_version(), even = version < 10, old = version < 9;
+	const double more = old ? 0.5 : 0.0, less = old ? 0.005 : 0.0, em = lqa_em(adv, k);
 	double at[2], ramp[2], own[2];
 	for (int c = 0; c < 2; c++)
 	{
 		own[c] = 0.0;
 		if (turned) { at[c] = pen[c]; continue; }
-		own[c] = old ? lqs_rhe(grid > 1.0 ? lqa_round(T[c], grid) : T[c]) : floor(lqa_round(T[c], grid > 1.0 ? grid : 8.0) + 0.5);
-		at[c] = own[c] + (c == 1 && fit != 0 ? lqs_rhe(lqa_round(pen[c] - T[c], 1024.0))   // floats blur a tie
-		                                     : lqa_round(pen[c] - T[c] + 1.0e-4, c == 0 && fit == 1 ? 8.0 : 4.0));
+		own[c] = grid <= 1.0 ? lqs_rhe(T[c]) : even ? lqs_rhe(lqa_round(T[c], grid)) : floor(lqa_round(T[c], grid) + 0.5);
+		at[c] = c == 1 && fit != 0 ? lqs_rhe(own[c] + lqa_round(pen[c] - T[c], 1024.0))   // floats blur a tie
+		                           : own[c] + lqa_round(pen[c] - T[c] + 1.0e-4, c == 0 && fit == 1 ? 8.0 : 4.0);
 	}
 	lqa_ramp(font, lqa_light, em, thickness, sharpness, ramp);
 	if (zone != NULL && !turned && fit != 0 && k[0] > 0.0 && k[4] > 0.0)
@@ -8311,18 +8313,19 @@ static int lqa_glyph(WebGPURenderContext* ctx, const float* adv, const float (*z
 		const double sy = h > 0.0 ? fmax(floor(h + 0.75), 1.0) / h : 1.0;
 		const double x = pen[0] - T[0] + 1.0e-4, y = pen[1] - T[1];
 		const int chained = fit == 1 && (code & 16) != 0;
-		double late = 0.0, edge = (fit == 1 ? x : lqa_round(x, 4.0)) + left + 0.5 + more;
+		double late = 0.0;
 		if (chained && lqa_line_at.T[0] == T[0] && lqa_line_at.T[1] == T[1] && fabs(lqa_line_at.y - y) < 1e-3
 		    && lqa_line_at.x < x && fabs(lqa_line_at.em - em) < 1e-3) late = lqa_line_at.late;
-		const double p = floor((edge + late) * q + 0.5 + (fit == 1 ? 0.04 : 0.0)) / q;
+		const double edge = lqa_round(x + late, fit == 1 ? 8.0 : 4.0) + sx * left + 0.5 + more + less;
+		const double p = lqa_round(edge, q);
 		if (chained)
 		{
 			lqa_line_at.T[0] = T[0]; lqa_line_at.T[1] = T[1];
 			lqa_line_at.x = x; lqa_line_at.y = y; lqa_line_at.em = em;
-			lqa_line_at.late = p - edge + (sx - 1.0) * fmax(zone[1][2] * across - left, right);
+			lqa_line_at.late = late + p - edge + (sx - 1.0) * fmax(zone[1][2] * across, left + right);
 		}
 		const double ks[7] = { k[0] * sx, k[1], pen[0] + sx * (k[2] - pen[0]), k[3], k[4] * sy, pen[1] + sy * (k[5] - pen[1]), k[6] };
-		return lowq_scan_advanced(ctx, path, n, ks, own[0] + p - pen[0] - sx * left - (old ? (fit == 1 ? 1.0 : 2.0) / 256.0 : 0.0), at[1] - 2.0 * more + (old ? 1.0 / 256.0 : 0.0) - pen[1], ramp);
+		return lowq_scan_advanced(ctx, path, n, ks, own[0] + p - pen[0] - sx * left - less, at[1] - 2.0 * more + less - pen[1], ramp);
 	}
 	at[0] += more + (turned ? 0.0 : 0.5);
 	at[1] -= more;

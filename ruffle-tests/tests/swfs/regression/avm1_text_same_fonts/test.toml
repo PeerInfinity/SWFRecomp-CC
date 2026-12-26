@@ -1,0 +1,9 @@
+# Golden: Flash Player 32 at HIGH (Linux, 2026-12-26). The budget is what is left: single channels, each off by one level.
+num_ticks = 3
+
+[image_comparisons.output]
+tolerance = 0
+max_outliers = 96
+
+[player_options]
+with_renderer = { optional = false, quality = "high" }

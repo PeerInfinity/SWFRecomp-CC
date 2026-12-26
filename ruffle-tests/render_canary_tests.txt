@@ -1200,6 +1200,16 @@ regression/avm2_text_zones_big                         # 66 channels off by 1   
 # s33: the vertex buffer grows inside a frame; exact, known by construction.
 # tier=1
 regression/scan_vertices_grow                       # five frames, HIGH               5 cmp
+
+# s34 w1-text-ties: where an "advanced" glyph goes to the next pixel; equal fonts share zones; the field's lower edge.
+# tier=1
+regression/avm2_text_ties                              # Flash golden, HIGH            1 cmp
+regression/avm1_text_ties_v9                           # a half goes to even           1 cmp
+regression/avm1_text_ties_v10                          # the same movie, a half up     1 cmp
+regression/avm1_text_same_fonts                        # zones of the font drawn first 1 cmp
+regression/avm2_text_same_fonts                        # the same, AVM2; exact         1 cmp
+regression/avm2_text_clip                              # 3 px below the field          1 cmp
+
 # s34 w1-curve-steps: the steps of curves, 16.16 up to root version 12, float from 13 on. Exact.
 # tier=1
 regression/avm1_curve_steps_v08_high                # 16 curves, 16 offsets, HIGH  1 cmp

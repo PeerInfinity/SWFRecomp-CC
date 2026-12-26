@@ -1,9 +1,9 @@
-# Golden: Flash Player 32 at HIGH (Linux, 2026-12-25). The budget is that day's distance: the last two columns (a second font with the same outlines, which Flash draws as the first), and one level elsewhere.
+# Golden: Flash Player 32 at HIGH (Linux, 2026-12-25). The budget is what is left: single channels, each off by one level.
 num_ticks = 3
 
 [image_comparisons.output]
 tolerance = 0
-max_outliers = 31803
+max_outliers = 168
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }

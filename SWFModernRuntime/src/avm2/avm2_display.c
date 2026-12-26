@@ -22634,8 +22634,6 @@ static void avm2_glyph_late(const Avm2GlyphPlacement* gl, uint32_t gi)
 	const Avm2GlyphPlacement* p = &gl[gi - 1];
 	if (p->y_twips != gl[gi].y_twips || gl[gi].x_twips < p->x_twips) { g_avm2_glyph_late = 0.0; return; }
 	if (p->font == NULL || p->font->advances == NULL) return;
-	// "pixel" on alignment zones: Flash adds up whole twips (acid-text-4; render_webgpu.c lqa_glyph).
-	if (((g_avm2_glyph_adv - 1) & 3) == 1 && p->font->zone_count != 0) return;
 	double a = (double) p->scale * p->font->advances[p->glyph];
 	if (p->font->kern_count != 0 && p->font == gl[gi].font && gl[gi].x_twips - p->x_twips != (int32_t) a)
 	{
@@ -22643,6 +22641,38 @@ static void avm2_glyph_late(const Avm2GlyphPlacement* gl, uint32_t gi)
 		if (gl[gi].x_twips - p->x_twips == (int32_t) kerned) a = kerned;
 	}
 	g_avm2_glyph_late += a - floor(a);
+}
+
+// The font whose alignment zones count for "advanced" text of `fd`: of fonts with the same outlines, the one
+// drawn first (the twin of lowq_zone_font, tag.c).
+static const Avm2FontData* avm2_zone_font(const Avm2FontData* fd)
+{
+	static const Avm2FontData* (*seen)[2] = NULL;   // {font, the font with its zones}
+	static uint32_t n = 0, cap = 0;
+	for (uint32_t i = 0; i < n; i++) if (seen[i][0] == fd) return seen[i][1];
+	if (n == cap)
+	{
+		const Avm2FontData* (*p)[2] = (const Avm2FontData* (*)[2]) realloc((void*) seen, (cap + 16) * sizeof(*p));
+		if (p == NULL) return fd;
+		seen = p;
+		cap += 16;
+	}
+	const Avm2FontData* same = fd;
+	for (uint32_t i = 0; i < n && same == fd; i++)
+	{
+		const Avm2FontData* f = seen[i][0];
+		if (seen[i][1] != f || f->glyph_count != fd->glyph_count || f->em_square != fd->em_square || fd->glyph_count == 0) continue;
+		if (f->glyph_path == NULL || fd->glyph_path == NULL) continue;
+		uint32_t g = 0;
+		for (; g < fd->glyph_count; g++)
+		{
+			const uint32_t a = fd->glyph_path_start[g], b = f->glyph_path_start[g], m = fd->glyph_path_start[g + 1] - a;
+			if (f->glyph_path_start[g + 1] - b != m || memcmp(fd->glyph_path + a, f->glyph_path + b, m * sizeof(*fd->glyph_path)) != 0) break;
+		}
+		if (g == fd->glyph_count) same = f;
+	}
+	seen[n][0] = fd; seen[n][1] = same; n++;
+	return same;
 }
 
 static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
@@ -22656,7 +22686,8 @@ static void avm2_glyph_raw_add(const Avm2GlyphPlacement* gl)
 	const uint32_t lead = first && g_avm2_glyph_origin != NULL, adv = g_avm2_glyph_adv != 0;
 	const uint32_t rows = g_avm2_glyph_cff_on ? avm2_glyph_cff_rows(fd->glyph_path + a, b - a, 1.0, 0.0, 0.0, 0.0, NULL) : b - a;
 	const uint32_t units = !g_avm2_glyph_units || adv ? 0 : 2;   // HIGH: the outline as it is, and its matrix
-	const float* zone = adv && gl->glyph < fd->zone_count ? fd->zone_rows[gl->glyph] : NULL;
+	const Avm2FontData* zfd = adv ? avm2_zone_font(fd) : fd;
+	const float* zone = adv && gl->glyph < zfd->zone_count ? zfd->zone_rows[gl->glyph] : NULL;
 	const uint32_t need = g_avm2_glyph_raw_n + adv + (zone != NULL ? 2 : 0) + lead + units + rows + 1;
 	if (need > g_avm2_glyph_raw_cap)
 	{
@@ -22989,6 +23020,8 @@ static void avm2_render_text(Avm2Context* ctx, Avm2Object* obj,
 			{
 				renderer_high_text_clip(context, world->a, world->tx, &cx, &cw);
 				renderer_high_text_clip(context, world->d, world->ty, &cy, &ch);
+				if (avm2_text_advanced(ext->edittext) != 0 && world->d > 0)   // 3 px more: textfield_glyph_render_cb (tag.c)
+					ch += 60.0f / (float) world->d;
 			}
 			renderer_begin_clip_mask(context);
 			renderer_draw_rect(context, cx, cy, cw, ch,
