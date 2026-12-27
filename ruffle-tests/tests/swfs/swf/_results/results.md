@@ -1,8 +1,8 @@
 # Ruffle Test Results (Unfiltered)
 
-**Date**: 2026-12-26 13:42 UTC
+**Date**: 2026-12-27 08:36 UTC
 
-**Git SHA**: `a5ba2aa05e`
+**Git SHA**: `02621d76b2`
 
 **Run Duration**: 0m 8s
 
@@ -23,15 +23,15 @@
 
 | # | Test | Lines | Duration | Notes |
 |---|------|-------|----------|-------|
-| 1 | `convolution_filter_big_matrix` | 2 | 0.9s |  |
-| 2 | `define_shape_style_count/swf1` | 0 | 0.7s |  |
+| 1 | `convolution_filter_big_matrix` | 2 | 0.7s |  |
+| 2 | `define_shape_style_count/swf1` | 0 | 1.0s |  |
 | 3 | `define_shape_style_count/swf2` | 0 | 0.8s |  |
-| 4 | `lzma_length_too_long` | 19 | 0.9s |  |
-| 5 | `lzma_length_too_short` | 18 | 0.7s |  |
-| 6 | `swf_length_too_long` | 18 | 0.7s |  |
-| 7 | `swf_length_too_short_no_end` | 19 | 0.7s |  |
-| 8 | `swf_length_too_short_no_second_frame` | 18 | 1.2s |  |
-| 9 | `swf_length_zero` | 0 | 0.6s |  |
+| 4 | `lzma_length_too_long` | 19 | 0.5s |  |
+| 5 | `lzma_length_too_short` | 18 | 0.9s |  |
+| 6 | `swf_length_too_long` | 18 | 0.8s |  |
+| 7 | `swf_length_too_short_no_end` | 19 | 1.0s |  |
+| 8 | `swf_length_too_short_no_second_frame` | 18 | 0.9s |  |
+| 9 | `swf_length_zero` | 0 | 0.8s |  |
 
 ## Near-Passing Tests
 
