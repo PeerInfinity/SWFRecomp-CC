@@ -369,3 +369,46 @@ PR-vehicle forks presented as live). Corrected September 22, 2026:
 | `SWFRecomp/libtess2` | Upstream's tessellator fork. We vendor libtess2 independently (recompile-time). |
 | `PeerInfinity/SWFRecomp`, `PeerInfinity/SWFModernRuntime` | **Historical.** The forks that carried the `wasm-support` branches (2025) and then hosted LittleCube's `feature/objects-and-functions` PR branches. Last push Jul 3, 2026. Their commit history is the only unsquashed record of PRs #3/#4. Not used for anything current. |
 | `SWFRecomp/SWFRecompDocs` | **Frozen** (Nov 5, 2025). The docs were flattened into this repo's `SWFRecompDocs/` on Nov 5, 2025 and have been maintained there since. |
+
+---
+
+## 8. Status check — December 29, 2026
+
+Three months after §7. (Commit detail: `upstream/MERGE-ANALYSIS.md` §"December 29, 2026"; code review:
+[`2026-12-upstream-review.md`](../upstream-comparison/2026-12-upstream-review.md).)
+
+### 8.1 Delivery record
+
+As far as this repository records, nothing new was sent to LittleCube, and no reaction to the AVM2 plan of July 10 is noted (this review could not see Discord). No issues have been filed on the org repos.
+
+### 8.2 Upstream since September
+
+**Master moved again**, for the first time since July: recompiler 17 commits (`4e7c773` → `c16934b`), runtime 15 (`b17653d` →
+`c2486fd`), AS2Runtime 5 (`a02f1e0` → `592d3d5`), all by LittleCube between November 4 and December 28.
+
+- The engine changes of `mavlink` were merged through a `patch-1` branch (PRs #5 and #4). The MAVLink code was removed first and lives on in
+  the `mavlink` branch, whose last commit is of September 24.
+- The rest is game work: DefineFont2, DefineText2, `createTextField`, `TextField`, `TextFormat`, `_root` in the scope chain, interned strings.
+- `RecompTemplate` was updated on November 8 and 15 to use the merged runtime.
+
+Reading: §7.2 said that upstream's direction was not games or AVM1 breadth. That no longer holds. Upstream is building the text path, where this
+fork has many Flash recordings.
+
+### 8.3 SWFRecomp-CC since September
+
+The target became Flash Player 32 itself (ruling of November 24), with a real projector as the oracle; most of the work since then was on text, rendering at
+HIGH and LOW quality, and AVM1 details. Test work has been paused since December 26. Current figures: root [`README.md`](../../README.md).
+
+### 8.4 What the offers look like now
+
+- **§5.2 warnings:** the most useful item again. New §13 (text) and §14 (scope), with the evidence for each rule. Not sent yet.
+- **§5.4 / the issue channel:** the two candidates of §7.1 are settled. The string escaper was correct all along, and the `trace()` leak went
+  away with interning. The December review found new ones, three of them small and serious: a slow frame sleeps for 49 days, `var x; x = 5`
+  writes to the timeline, and computed property names can be lost. Whether to file them is the maintainer's decision.
+- **§5.3 tests:** still deferred at LittleCube's request. A few text tests would now be meaningful for upstream.
+- **The friendly fork:** unchanged. Nothing in the new code is worth merging in either direction.
+
+### 8.5 Repository map
+
+As in §7.5, with two changes: `RecompTemplate` is active again (November 15), and `PeerInfinity/SWFRecomp` and `PeerInfinity/SWFModernRuntime` show a
+push on September 23. They are still historical.

@@ -318,9 +318,9 @@ The trace axis is done but for rows with a verdict (register §1a, `ruffle-tests
 
 ### 14. Upstream relationship
 
-- **State:** The arrangement is a permanent friendly fork with knowledge exchange only, confirmed by LittleCube on 2026-07-04. The September 2026 review is done: upstream master hadn't moved, and the warnings doc was delivered.
+- **State:** The arrangement is a permanent friendly fork with knowledge exchange only, confirmed by LittleCube on 2026-07-04. The December 2026 review is done (`SWFRecompDocs/upstream-comparison/2026-12-upstream-review.md`): upstream master moved again in November and is building text fields, fonts and `TextFormat`. The warnings doc has new sections on text and scope (§13, §14), not sent yet.
 - **Status:** PARKED.
-- **Next step:** Two issue candidates are still unfiled (memory `upstream-comparison-doc-directory`). File them only if wanted.
+- **Next step:** The maintainer decides whether to send LittleCube the review's defects (§2 there; 2.1, 2.2 and 2.4 are small fixes) and the new warnings sections. The two September issue candidates are settled: one was our misreading, the other changed.
 - **Ruled out:** Code-level merges in either direction (`SWFRecompDocs/merge/upstream-relationship-2026-07.md`). Linking Ruffle's render crates (user decision, 2026-07-29, memory `ruffle-code-reuse-ruled-out`).
 
 ---
@@ -343,4 +343,4 @@ The trace axis is done but for rows with a verdict (register §1a, `ruffle-tests
 | In-browser recompiler | DONE (maintained) | 2026-11-22 (live verify); code 2026-10-14 | none (payload blob weak); DYNAMIC_HOST repeat-trace lead UNCONFIRMED |
 | Archipelago integration | ACTIVE in Archipelago-CC; this repo DONE / on demand | 2026-11-22 here; 2026-11-15 in Archipelago-CC | Slice 3 status UNCONFIRMED (Archipelago-CC) |
 | Docs site / Pages | ACTIVE (maintenance) | 2026-12-24 (`51580933666`) | deploy after `docs/` changes |
-| Upstream relationship | PARKED | 2026-09 | 2 unfiled issue candidates |
+| Upstream relationship | PARKED | 2026-12-29 (review) | maintainer: send the review's defects and warnings §13–§14? |

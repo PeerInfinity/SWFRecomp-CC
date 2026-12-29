@@ -1,16 +1,18 @@
 # AVM1 Traps Ahead: Warnings for Upstream
 
-**Living document.** Last updated: September 22, 2026 (previous: July 4, 2026).
+**Living document.** Last updated: December 29, 2026 (previous: September 22, 2026).
 **Audience:** LittleCube / upstream contributors — written to be shared. Expanded
 from §5.2 of [`../merge/upstream-relationship-2026-07.md`](../merge/upstream-relationship-2026-07.md).
 **Delivery:** shared on the SWFRecomp Discord on July 4, 2026 and acknowledged.
 The September revision adds §1's correction, the post-July AVM1 findings in
-§§2, 6, 8, 11, and a new §12 (AVM2) for whenever upstream gets there.
+§§2, 6, 8, 11, and a new §12 (AVM2) for whenever upstream gets there. The
+December revision adds §13 (text fields, TextFormat, fonts, static text) and §14
+(scope), the areas upstream entered in November and December 2026.
 
 > **This is the deliverable LittleCube asked for** (July 2026): *"whatever
 > information you have about flash features that games will expect to behave in a
 > particular way, that are not obvious to implement/normally undefined behavior."*
-> Sections 1–8 and 11 are the non-obvious behaviors; section 10 covers the
+> Sections 1–8, 11, 13 and 14 are the non-obvious behaviors; section 10 covers the
 > normally-undefined / Flash-bug territory; section 9 is test methodology.
 
 SWFRecomp-CC has spent nine months making the Ruffle/Gnash/Shumway AVM1 test suites
@@ -354,6 +356,87 @@ traps below each cost a session.
   SWF) with only native-flagged leaf methods in Rust; its build metadata is an
   inventory of the minimal native surface an AVM2 host must provide. That is
   the same shape as your AS2 prelude — the approach transfers.
+
+## 13. Text fields, TextFormat, fonts and static text (December 2026)
+
+Each rule names its evidence. **FP32** = Flash Player 32 on Linux printed it; the probe captures are in
+[`2026-12-upstream-review-probes/captures/`](2026-12-upstream-review-probes/captures/) (SWF 6, 7 and 8). Test names
+are in Ruffle's corpus, or in our `ruffle-tests/tests/swfs/regression/`. A rule without a test or "FP32" comes from the
+SWF specification or from games we ran, and was not checked separately against Flash.
+
+**`createTextField`**
+
+- **It returns the field only from SWF 8.** In SWF 6 and 7 the call returns `undefined`, and the field is reached by its name (FP32
+  probe, line D).
+- **x, y, width and height are cut to whole pixels**, -2.9 to -2, and a negative width or height is made positive. Setting `_x` or `_width`
+  afterwards keeps fractions (`avm1/movieclip_create_text_field`, FP32).
+- **A new field replaces whatever is at that depth**, and `createEmptyMovieClip` replaces a field; a numeric name is converted to a string
+  (`regression/avm1_create_text_field_depth`, FP32).
+- **`_x`, `_y`, `_width`, `_height`, `_alpha` and `_visible` work on a field as on a clip** (FP32 probe, line I, for `_x` and
+  the sizes; the other two unverified). Send whatever the field's own
+  table does not know to the clip's table.
+
+**`TextField` members**
+
+- **`text` converts to a string:** `tf.text = 42` reads back as `"42"`, a string (FP32 probe, line E).
+- **`undefined` depends on the version:** a field shows "undefined" in SWF 8 and is empty in SWF 6
+  (`regression/avm1_field_variable_values_v6` / `_v8`, FP32).
+- **`new TextField()` returns an object** in SWF 6 to 8 (FP32 probe, line J), so it must not abort.
+- **The value members (`background`, `autoSize`, `border`, ...) live on `TextField.prototype`, and appear when the first field is made**;
+  the methods are there from the start (gnash `TextField.as`, rows `TextField-v6` to `-v8`, FP32).
+- **`variable` is a two-way binding** with a variable of the field's *parent* clip. A path such as `c.v` is looked up from the root when its clip
+  arrives after the field (`regression/avm1_field_variable_*`, FP32).
+
+**`TextFormat`**
+
+- **Every field starts as `null`, and `null` means "leave it alone".** `typeof` gives `"null"` (FP32 probe, line F). A native struct
+  of plain integers cannot express this; give each field a "set" flag.
+- **The constructor stores its arguments** (line G). Setting a field to `undefined` makes it `null` (`avm1/text_format`).
+- **`setNewTextFormat` applies only the fields that are set.** A format with just `size = 30` keeps the field's colour (line H).
+- **It formats *later* text only.** Text already in the field keeps its size, font and colour until the next `text =`
+  (`regression/avm1_set_new_text_format_instance`, FP32). `setTextFormat` is the one that changes existing text.
+- **So a field needs a format per character range**, not one per field. We added that late, and it was a large change.
+- **A plain object is not a `TextFormat`:** `setNewTextFormat({size: 40})` does nothing (`regression/avm1_set_new_text_format_size`, FP32).
+- **`size` rounds halves to even** (-3.5 is -4, 2.5 is 2); **`color` is cut**, not rounded (3.5 is 3) (`avm1/text_format`). A
+  font name is cut to 64 characters (`avm1/text_format_font_max_length`, FP32).
+
+**Finding the font**
+
+- **A field asks for a font by its DefineFont2 name**, bold and italic included, not only by an export name
+  (`fonts/embed_name_font_info_priority` and `fonts/embed_name_lookup`). The recompiler has to keep the name and the two flags.
+- **The style must match exactly up to SWF 8.** From SWF 9 another style of the same name is used
+  (`fonts/embed_name_font_info_brute_force`, FP32).
+- **`embedFonts = false` means a font of the machine**, even when the SWF embeds one with that name. SWFs often embed only the
+  letters their static text needs, so using the embedded one leaves holes ("Difficulty:" became "ii" in Minesweeper).
+- **Glyph numbers are per font.** With all glyphs in one table, add the font's first index, in static text and in fields.
+
+**Laying out**
+
+- **Text starts 2 px inside the box, and wraps 2 px before its right edge** (FP32 captures behind
+  `regression/avm1_textfield_layout_v6` to `_v8`).
+- **Advances come from the DefineFont2 layout block**, scaled by size / 1024 (DefineFont3: size / 20480). They are unsigned 16-bit
+  (`visual/fonts/advance_u16`).
+- **A font with the SmallText flag advances in whole pixels, rounded up, from SWF 7**; SWF 6 keeps fractions
+  (`regression/avm1_textfield_layout_v6` / `_v7`, FP32).
+
+**The tags**
+
+- **A DefineText is a list of records, and state carries over.** The offsets set the pen; without them it continues where the last record
+  stopped. Font, height and colour carry over too. We had the pen wrong: a second run was drawn on top of the first (Tetris high scores).
+- **A glyph's matrix is TextMatrix × (height / em)**, translation included; do not overwrite the scale (`regression/avm1_definetext_matrix`).
+- **A DefineFont2 with no glyphs is common** (it names a device font), and its CodeTableOffset may or may not be there. Use the tag
+  length to find the next tag, always.
+- **What comes next:** real SWFs also need DefineEditText (37), DefineFont3 (75), DefineFontAlignZones (73), CSMTextSettings (74) and
+  DefineFontName (88). In our samples the current recompiler stops at 37 and 75.
+
+## 14. Scope: "declared" is not "defined" (December 2026)
+
+- **A declared variable that holds `undefined` still exists.** `var x;` must stop the scope walk, for reading and for writing. If the walk tests the value,
+  `var x; x = 5;` writes to the timeline, and an unset local shows an outer variable of the same name (FP32 probe, lines A and C).
+- **Timeline variables are members of the clip.** After `yy = 7` on the root, `_root.yy` is 7 (line B). A separate scope object between
+  `_root` and the functions breaks every `_root.score` in a game.
+- **A string interner must own its keys.** If the table keeps the caller's pointer, a computed name gets a second id once that memory is reused, and
+  `o["k" + i]` loses its value now and then. Test by reading the property back at another stack depth.
 
 ---
 

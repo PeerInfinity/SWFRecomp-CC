@@ -1,0 +1,12 @@
+in f xx=5
+A after f: typeof xx=undefined
+B _root.yy=7
+C in g after var zz: typeof zz=undefined
+D typeof ret=undefined typeof tf=object
+E text=42 string
+F new TextFormat: color=null null size=null null font=null null align=null
+G ctor args: font=Arial size=20 color=1122867
+H setNewTextFormat({size:30 only}): textColor=16711680 newfmt.color=16711680 newfmt.size=30
+I _x=55 _width=300 _height=100
+J new TextField: object
+done

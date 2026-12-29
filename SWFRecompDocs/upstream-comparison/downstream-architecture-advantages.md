@@ -1,6 +1,7 @@
 # Advantages of the Downstream (SWFRecomp-CC) Architecture
 
-**Living document.** Last updated: September 22, 2026 (previous: July 4, 2026).
+**Living document.** Last updated: December 29, 2026 (previous: September 22, 2026). Corpus figures below are from
+September unless dated; current ones are in the root `README.md`.
 
 What this fork's architecture and process do better than upstream's. The flip side
 is [`upstream-architecture-advantages.md`](upstream-architecture-advantages.md).
@@ -42,8 +43,8 @@ channel, `XMLSocket`) — with the deep semantics
 attached: `super` depth-based dispatch, `__resolve`, `Object.registerClass`,
 `addProperty` virtual properties with Flash's re-entry budget, `with` scope, soft
 references, clip events, intervals/timeouts, drag, `tellTarget`, slash paths.
-Upstream is at the "Sound class started, DefineFont2 in progress" stage of this
-curve; we are at the long tail.
+Upstream is at the "DefineFont2 done, first text field drawn with placeholder
+transforms" stage of this curve (December 2026); we are at the long tail.
 
 **AVM2 (ActionScript 3), July–September 2026.** A second VM under
 `SWFModernRuntime/src/avm2/` (~93K lines, 36 files, deliberately *not* a second
@@ -73,8 +74,10 @@ and its sequels, Elephant Quest, Snailiad, and a 235-title Flixel survey.
    in-page with no toolchain) — the whole pipeline is deployable as static
    files.
 
-Upstream renders via SDL3 GPU natively; it has no headless trace mode, no
-pixel-oracle harness, and no browser deployment. For a *correctness-first* project
+Upstream renders via SDL3 GPU natively (since November 2026 with one sample per
+pixel, so without anti-aliasing); it has a `NO_GRAPHICS` console
+build and a small opcode test suite, but no pixel-oracle harness and no browser
+deployment. For a *correctness-first* project
 these modes are the whole game.
 
 ## 4. Test and debugging infrastructure
@@ -162,7 +165,7 @@ hooks, injected scripts).
 | # | Advantage | Upstream's position |
 |---|-----------|---------------------|
 | 1 | Behavioral parity (98.2% of a 4,437-test corpus), classified diffs, playable games | Early on the same curve |
-| 2 | Full AVM1 opcode + builtin surface, **plus a complete AVM2 runtime** | ~10 AVM1 builtin classes; no AVM2 |
+| 2 | Full AVM1 opcode + builtin surface, **plus a complete AVM2 runtime** | ~12 AVM1 builtin classes, text fields started; no AVM2 |
 | 3 | Headless / pixel-oracle / browser-WASM modes | SDL3 native only |
 | 4 | Test + debugging infrastructure, determinism policy | 56 test dirs, no harness |
 | 5 | Single-threaded deterministic model (WASM-friendly) | Threads + concurrent GC |

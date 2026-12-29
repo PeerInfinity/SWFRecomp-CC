@@ -3,15 +3,16 @@
 Analyses comparing SWFRecomp-CC ("downstream") with the upstream SWFRecomp org
 repositories, now that the two projects have settled into a permanent-friendly-fork
 relationship (see [`../merge/upstream-relationship-2026-07.md`](../merge/upstream-relationship-2026-07.md);
-its §7 is the September 2026 status check — what was delivered, what upstream did
-since, and the corrected repository map).
+its §7 and §8 are the September and December 2026 status checks: what was delivered,
+what upstream did since, and the corrected repository map).
 
-**Status at a glance (September 22, 2026):** upstream master has not moved since
-the July 3 merges; all new upstream work is a `mavlink` branch (ArduPilot SITL
-front-end). SWFRecomp-CC added a full AVM2 runtime and mirrored the whole
-upstream test corpus (98.2% effective of 4,437). The living docs below were
-refreshed for both facts; the AVM2 work is where upstream's interning and
-single-call-convention ideas were adopted.
+**Status at a glance (December 29, 2026):** upstream master moved again. In November
+and December LittleCube finished DefineFont2, added DefineText2, started text fields
+and `TextFormat`, put `_root` in the scope chain, and merged the engine half of the
+`mavlink` branch. The review is
+[`2026-12-upstream-review.md`](2026-12-upstream-review.md); the matching Flash rules
+are §13 and §14 of the warnings document. SWFRecomp-CC has a full AVM2 runtime and
+runs the whole upstream test corpus (counts: root `README.md`).
 
 This directory answers questions of the form *"what would X buy us?"*, *"what does
 upstream do better?"*, *"what do we do better?"* — analysis, not merge planning.
@@ -53,6 +54,11 @@ tracking lives in `upstream/MERGE-ANALYSIS.md` (local-only, gitignored).
   "stale bounds" model. New FP32-golden test `regression/avm1_hittest_shapeflag_stale_matrix`, which we fail;
   issue draft §5.)
 
+- [`2026-12-upstream-review.md`](2026-12-upstream-review.md) — What did upstream do between July and December 2026,
+  and what is wrong in the new code? (Text fields, fonts, scope. Nine groups of defects, the main ones reproduced: `var x; x = 5`
+  leaks to the timeline, computed property names get lost, a slow frame sleeps for 49 days. Both September issue candidates are
+  settled: one was our misreading, the other changed shape. Nothing has been sent upstream.)
+
 ### Living references
 
 - [`upstream-architecture-advantages.md`](upstream-architecture-advantages.md) —
@@ -64,9 +70,11 @@ tracking lives in `upstream/MERGE-ANALYSIS.md` (local-only, gitignored).
   What this fork's architecture and process do better.
 - [`warnings-for-upstream.md`](warnings-for-upstream.md) — AVM1 traps upstream is
   likely to hit as its coverage grows, with what we learned the hard way, plus a
-  short AVM2 section (§12) for whenever upstream gets there. Kept as a
+  short AVM2 section (§12) for whenever upstream gets there, and text, fonts and
+  scope (§13, §14), which upstream entered in November 2026. Kept as a
   **separate document** (rather than folded into the advantages docs) because its
   audience is different: it is written to be shared with LittleCube (delivered
   July 4, 2026, acknowledged), and it grows over time — from upstream tracking
   (`upstream/MERGE-ANALYSIS.md`) when upstream enters territory we have maps of,
-  and from our own arcs otherwise (the September 2026 revision).
+  and from our own arcs otherwise (the September 2026 revision). The December 2026
+  additions have not been sent yet.

@@ -1,8 +1,7 @@
 # Advantages of the Upstream Architecture
 
-**Living document.** Last updated: September 22, 2026 (upstream master still
-`4e7c773` / `b17653d`, the merged objects-and-functions architecture; all
-post-July upstream work is on a `mavlink` branch — see §11). Previous update July 4, 2026.
+**Living document.** Last updated: December 29, 2026 (upstream master at
+`c16934b` / `c2486fd`; what changed since July is in §11). Previous update September 22, 2026.
 
 > **September 2026 scope note.** Every entry below compares *AVM1* runtimes.
 > SWFRecomp-CC has since built an AVM2 (ActionScript 3) runtime
@@ -251,7 +250,7 @@ better starting point. Structural.
   growth discipline.
 - **Deliberate pre-merge hygiene** — upstream held a PR open ~4 months to finish
   consolidation before merging; the discipline itself is an asset.
-- **Scope-object reuse** (`mavlink` branch, Aug 2026): per-call scope objects are
+- **Scope-object reuse** (Aug 2026 on `mavlink`, in master since `3db4645`): per-call scope objects are
   pre-allocated at init and emptied on function exit instead of freed and
   re-allocated. Small, but it removes an alloc/lock/release round trip from
   every call. We allocate a fresh `var_map` per call; worth a look if AVM1
@@ -259,16 +258,15 @@ better starting point. Structural.
 
 ## 11. Where upstream went after July (context, not an advantage)
 
-All upstream commits since the July 3 merges are on a `mavlink` branch (runtime
-15 commits, recompiler 3, AS2Runtime 2; Aug 18 → Sep 8, 2026): SWFRecomp used as
-a **simulation front-end for ArduPilot SITL over MAVLink** — a socket layer
-(Linux + Windows), vendored MAVLink headers, yyjson, and `recompSITL*` natives
-exposed to AS2 through the prelude. The engine deltas are minor (the `Duplicate`
-opcode, the scope reuse above, an idle sleep in the free thread, a renderer
-multisample fix). It tells us upstream's near-term optimization target is *not*
-game/AVM1 breadth, which is why the "issues in downstream that upstream has
-already fixed" list did not grow this quarter. Details:
-`upstream/MERGE-ANALYSIS.md` §"September 22, 2026".
+**August to September 2026:** a `mavlink` branch that uses SWFRecomp as a front-end for ArduPilot SITL (sockets, MAVLink
+headers, `recompSITL*` natives). **November 2026:** its engine changes were merged to master (`e65172d`, `3db4645`: the `Duplicate`
+opcode, the scope reuse above, an idle sleep in the free thread); the MAVLink part stayed on the branch. **November to December 2026:**
+back to game features: DefineFont2, DefineText2, `createTextField`, `TextField`, `TextFormat`, `_root` in the scope chain.
+
+None of it adds to the list of "issues in downstream that upstream has already fixed": we have each of these features. One design
+point is worth noting. All computed strings are now interned and never freed (`0c09e4c`), so string ownership needs no flags; the price is a
+table that grows with every distinct string. Details: [`2026-12-upstream-review.md`](2026-12-upstream-review.md).
+
 ---
 
 ## Summary table
