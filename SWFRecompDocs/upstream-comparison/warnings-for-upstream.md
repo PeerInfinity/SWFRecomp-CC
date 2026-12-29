@@ -410,7 +410,7 @@ SWF specification or from games we ran, and was not checked separately against F
   letters their static text needs, so using the embedded one leaves holes ("Difficulty:" became "ii" in Minesweeper).
 - **Glyph numbers are per font.** With all glyphs in one table, add the font's first index, in static text and in fields.
 
-**Laying out**
+**Laying out** (formulas and measurements: [`2026-12-textfield-text-position.md`](2026-12-textfield-text-position.md))
 
 - **Text starts 2 px inside the box, and wraps 2 px before its right edge** (FP32 captures behind
   `regression/avm1_textfield_layout_v6` to `_v8`).

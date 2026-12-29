@@ -59,6 +59,9 @@ tracking lives in `upstream/MERGE-ANALYSIS.md` (local-only, gitignored).
   leaks to the timeline, computed property names get lost, a slow frame sleeps for 49 days. Both September issue candidates are
   settled: one was our misreading, the other changed shape. Nothing has been sent upstream.)
 
+- [`2026-12-textfield-text-position.md`](2026-12-textfield-text-position.md) — Where does Flash draw the text of an AVM1 text field?
+  (Asked by LittleCube. The baseline is 2 px plus the font's ascent below the field's top; line spacing, alignment and `autoSize` too. Measured in Flash Player 32.)
+
 ### Living references
 
 - [`upstream-architecture-advantages.md`](upstream-architecture-advantages.md) —

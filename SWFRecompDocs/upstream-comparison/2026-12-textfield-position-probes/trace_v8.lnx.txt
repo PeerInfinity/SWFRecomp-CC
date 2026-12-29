@@ -1,0 +1,14 @@
+a_size20 x=0 y=0 w=90 h=90 textWidth=20 textHeight=20
+b_size32 x=100 y=0 w=90 h=90 textWidth=32 textHeight=32
+c_lines x=200 y=0 w=90 h=90 textWidth=16 textHeight=64
+d_leading6 x=300 y=0 w=90 h=90 textWidth=16 textHeight=70
+e_right x=0 y=100 w=90 h=90 textWidth=16 textHeight=32
+f_center x=100 y=100 w=90 h=90 textWidth=16 textHeight=32
+g_margin x=200 y=100 w=90 h=90 textWidth=16 textHeight=64
+h_mixed x=300 y=100 w=90 h=90 textWidth=26 textHeight=32
+i_fontB x=0 y=200 w=90 h=90 textWidth=16 textHeight=48
+j_autoleft x=100 y=200 w=20 h=36 textWidth=16 textHeight=32
+k_autocenter x=235 y=200 w=20 h=36 textWidth=16 textHeight=32
+l_autoright x=370 y=200 w=20 h=36 textWidth=16 textHeight=32
+m_tag x=10 y=310 w=90 h=90
+done
