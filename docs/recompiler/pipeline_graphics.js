@@ -15,17 +15,18 @@ export { loadHost, runGuest, hostAlreadyUsed };
 
 // The Wasmer SDK is vendored (vendor/wasmer-sdk/, @wasmer/sdk 0.8.0-beta.1,
 // MIT; vendor/README.md). The clang package is NOT vendored (110.7 MB, over
-// GitHub's file limit): it is fetched by its content address on cdn.wasmer.io
+// GitHub's file limit): it is fetched by its content address on registry.wasmer.io
 // and its sha256 is checked before use, so the compiler under the page cannot
 // change. `fromRegistry("clang/clang")` named no version and needed a registry
 // lookup; this needs one host and pins the bytes. `?clangWebc=<url>` points
 // the fetch somewhere else (a local copy for a fully offline run); the hash
 // is checked all the same.
+// The registry redirects browsers to a zstd-compressed copy on cdn.wasmer.io.
 const SDK_URL = new URL("./vendor/wasmer-sdk/index.mjs", import.meta.url).href;
 export const CLANG_WEBC_SHA256 = "c127b7bfc0041d02c94045f40be7fb4b3eeb98cede25fad96261b7b90a82f405";
 export const CLANG_WEBC_BYTES = 110713421;
 const CLANG_WEBC_URL = new URLSearchParams(location.search).get("clangWebc")
-    || `https://cdn.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`;
+    || `https://registry.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`;
 const HOST_DIR = "host/";
 
 let sdk = null;
@@ -49,7 +50,8 @@ async function fetchClangWebc(setStatus) {
             "Recompiling to C and the build-bundle download work offline.");
     }
     if (!r.ok) throw new Error(`Could not download the clang compiler package from ${CLANG_WEBC_URL}: HTTP ${r.status}`);
-    const total = Number(r.headers.get("content-length")) || CLANG_WEBC_BYTES;
+    // Not content-length: a compressed answer gives its compressed size there.
+    const total = CLANG_WEBC_BYTES;
     const reader = r.body.getReader();
     const buf = new Uint8Array(total);
     let got = 0, lastPct = -1;
@@ -71,6 +73,38 @@ async function fetchClangWebc(setStatus) {
     return bytes;
 }
 
+// The registry answers `cache-control: no-store`, so the page keeps the verified
+// package itself (Cache API), under a key that names its sha256: every page of this
+// origin, and any `?clangWebc=` source, shares the one copy. Storage that is
+// refused, full or missing is never an error: the package is downloaded instead.
+const CLANG_CACHE = "swfrecomp-clang";
+const CLANG_CACHE_KEY = `/swfrecomp-clang/${CLANG_WEBC_SHA256}.webc`;
+
+// The stored package, or null. A copy that fails the sha256 is deleted.
+async function readStoredClangWebc(setStatus) {
+    try {
+        const cache = await caches.open(CLANG_CACHE);
+        const hit = await cache.match(CLANG_CACHE_KEY);
+        if (!hit) return null;
+        setStatus("Verifying the Clang package");
+        const bytes = new Uint8Array(await hit.arrayBuffer());
+        if (await sha256Hex(bytes) === CLANG_WEBC_SHA256) return bytes;
+        await cache.delete(CLANG_CACHE_KEY);
+    } catch (e) {
+        console.warn("clang package: stored copy not readable:", e);
+    }
+    return null;
+}
+
+async function storeClangWebc(bytes) {
+    try {
+        const cache = await caches.open(CLANG_CACHE);
+        await cache.put(CLANG_CACHE_KEY, new Response(bytes));
+    } catch (e) {
+        console.warn("clang package: not stored:", e);
+    }
+}
+
 export async function loadClang(setStatus) {
     if (clangPkg) return clangPkg;
     setStatus("Loading Wasmer SDK");
@@ -79,7 +113,11 @@ export async function loadClang(setStatus) {
         await mod.init({});
         sdk = mod;
     }
-    const webc = await fetchClangWebc(setStatus);
+    let webc = await readStoredClangWebc(setStatus);
+    if (!webc) {
+        webc = await fetchClangWebc(setStatus);
+        await storeClangWebc(webc);
+    }
     setStatus("Loading Clang");
     clangPkg = await sdk.Wasmer.fromFile(webc);
     return clangPkg;
