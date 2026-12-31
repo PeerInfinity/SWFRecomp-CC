@@ -40,12 +40,11 @@ async function sha256Hex(bytes) {
 }
 
 async function fetchClangWebc(setStatus) {
-    const mb = (CLANG_WEBC_BYTES / 1048576).toFixed(1);
     let r;
     try {
         r = await fetch(CLANG_WEBC_URL);
     } catch (e) {
-        throw new Error(`Could not download the clang compiler package (${mb} MB) from ${CLANG_WEBC_URL}: ${e.message || e}.\n` +
+        throw new Error(`Could not download the clang compiler package (about 33 MB, stored as about 110 MB) from ${CLANG_WEBC_URL}: ${e.message || e}.\n` +
             "The in-browser compile needs network access to fetch it (the browser caches it afterwards). " +
             "Recompiling to C and the build-bundle download work offline.");
     }
@@ -62,7 +61,7 @@ async function fetchClangWebc(setStatus) {
         buf.set(value, got);
         got += value.length;
         const pct = Math.floor(got * 100 / total);
-        if (pct !== lastPct && pct % 5 === 0) { lastPct = pct; setStatus(`Downloading Clang (${mb} MB, cached by the browser after the first time): ${pct}%`); }
+        if (pct !== lastPct && pct % 5 === 0) { lastPct = pct; setStatus(`Downloading Clang (about 33 MB, stored as about 110 MB, cached by the browser after the first time): ${pct}%`); }
     }
     const bytes = got === buf.length ? buf : buf.subarray(0, got);
     setStatus("Verifying the Clang package");
