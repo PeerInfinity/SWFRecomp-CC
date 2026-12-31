@@ -224,7 +224,7 @@ def main():
             ],
             "fetches": [
                 {"what": "clang/clang (wasmer registry package)", "version": "0.160000.1",
-                 "url": "https://cdn.wasmer.io/webcimages/c127b7bfc0041d02c94045f40be7fb4b3eeb98cede25fad96261b7b90a82f405.webc",
+                 "url": "https://registry.wasmer.io/webcimages/c127b7bfc0041d02c94045f40be7fb4b3eeb98cede25fad96261b7b90a82f405.webc",
                  "sha256": "c127b7bfc0041d02c94045f40be7fb4b3eeb98cede25fad96261b7b90a82f405", "bytes": 110713421,
                  "pinned": True, "verified": "the page checks the sha256 before use; `?clangWebc=<url>` fetches it elsewhere (same check)",
                  "license": "not declared in the registry (contents: LLVM/clang 16 + lld, Apache-2.0 WITH LLVM-exception; a WASIX libc sysroot)"},

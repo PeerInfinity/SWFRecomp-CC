@@ -131,9 +131,9 @@ To check the run, send:
 ## Network
 
 `compile` fetches one file, the clang package. It is 110.7 MB, fetched from
-`cdn.wasmer.io/webcimages/<sha256>.webc`, and its sha256 is verified before use; the
+`registry.wasmer.io/webcimages/<sha256>.webc`, and its sha256 is verified before use; the
 browser caches it after that. The Wasmer SDK and fflate are vendored (`vendor/`).
 
-**With no network,** everything up to `recompile` works, and `compile` fails at once with
+**With no network and no stored compiler package,** everything up to `recompile` works, and `compile` fails at once with
 an error naming the URL. `?clangWebc=<url>` fetches the package from somewhere else, such
 as a local copy, for a fully offline run; the hash is still checked.

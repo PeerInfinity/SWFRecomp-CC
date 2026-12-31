@@ -19,7 +19,7 @@ URL. So keep the two files together.
 wasmer registry, 110,713,421 bytes). That is over GitHub's 100 MB file limit,
 and its registry entry declares no licence. `pipeline_graphics.js` fetches it
 from its content-addressed URL,
-`https://cdn.wasmer.io/webcimages/<sha256>.webc`, and refuses it unless its
+`https://registry.wasmer.io/webcimages/<sha256>.webc`, and refuses it unless its
 sha256 is `CLANG_WEBC_SHA256`. Recompiling to C works without it. The compile
 step needs the network the first time; after that the browser cache serves it.
 For a fully offline run, serve a copy yourself and pass `?clangWebc=<url>`. The
