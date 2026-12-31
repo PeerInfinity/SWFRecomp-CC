@@ -111,7 +111,7 @@ The events that follow, abridged:
 ```
 {event:"stage", stage:"load", state:"done", ms:15, name:"avm2_graphics_runtime", label:"graphics/avm2_graphics_runtime/test.swf", bytes:1181}
 {event:"stage", stage:"recompile", state:"done", ms:278, recompileMs:256, avm2:true, fileCount:14, cBytes:30666}
-{event:"stage", stage:"compile", state:"active", text:"Downloading Clang (105.6 MB, …): 50%"}
+{event:"stage", stage:"compile", state:"active", text:"Downloading Clang (about 33 MB, …): 50%"}
 {event:"stage", stage:"compile", state:"done", ms:20703, clangMs:12276, fileCount:11, guestBytes:103765, avm2:true}
 {event:"stage", stage:"run", state:"done", ms:534, status:"Running 200x200, 1 frames @ 30 fps, SWF v38", width:200, height:200}
 {event:"trace", index:4, line:"bg=ffffff"}  … "solid=ff0000" "triangles=ffff" "grad_start=ff0000" "grad_end=ff00" "stroke=ff" "grad_mid=7c8300"
@@ -130,7 +130,7 @@ To check the run, send:
 
 ## Network
 
-`compile` fetches one file, the clang package. It is 110.7 MB, fetched from
+`compile` fetches one file, the clang package. It is about 33 MB to download and 110.7 MB stored, fetched from
 `registry.wasmer.io/webcimages/<sha256>.webc`, and its sha256 is verified before use; the
 browser caches it after that. The Wasmer SDK and fflate are vendored (`vendor/`).
 
